@@ -36,10 +36,26 @@
 
 ## 下一步
 
-1. 每天定时跑 A/B（计划任务），切换前攒够样本
-2. Wails 外壳（托盘 + 页面）——API 已基本齐，可开始
-3. 剩余细节：`/api/health` 的 pid/version 与 v1 对齐、`/api/state` 的 currentAway/currentReserved 字段
-4. 数据迁移脚本：v1 `state.json` → v2 SQLite 一键切换 + 回滚
+1. 迁移脚本：v1 `state.json` → v2 SQLite 一键切换 + 回滚（切换前必备）
+2. 每天定时跑 A/B（计划任务），切换前攒样本
+3. Wails 外壳（托盘 + 页面）——**需要先装 wails CLI 和前端工具链，属于环境变更，等用户确认**
+4. 细节：`/api/health` 的 pid/version 已对齐；`expiredLeases`、`pending` 等 v1 状态字段待补
+
+## 当前时段字段（2026-11-30 23:18）
+
+`/api/state` 补上 v1 的 `currentAway` / `currentReserved`（`{title,start,end}`，无则 null）。
+
+A/B 的 state 对比从「只比数量」加深到「比当前时段」：
+
+```
+mode=reserved tasks=7 leases=2 debts=0 resv=0.0
+away=None resvTitle=现在保留 signin=True week=15
+```
+
+两边逐字段一致。这也验证了课表优先：课表块命中时 `currentAway` 有值、`mode=available`，
+保留段被挡住；课表结束后 `currentAway` 变 null、`currentReserved` 顶上、`mode=reserved`。
+
+63 个 Go 测试函数全绿。
 
 ## 登记表与健康检查（2026-11-30 23:10）
 
