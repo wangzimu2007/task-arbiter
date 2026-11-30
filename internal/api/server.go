@@ -64,6 +64,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/protected/defaults", s.handleProtectedDefaults)
 	mux.HandleFunc("/api/signin", s.handleSignin)
 	mux.HandleFunc("/api/signin/delete", s.handleSigninDelete)
+	mux.HandleFunc("/api/signin/done", s.handleSigninDone)
+	mux.HandleFunc("/api/signin/reset", s.handleSigninReset)
 	mux.HandleFunc("/api/debts", s.handleDebtCreate)
 	mux.HandleFunc("/api/debts/done", s.handleDebtDone)
 	mux.HandleFunc("/api/debts/delete", s.handleDebtDelete)
@@ -201,6 +203,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"calendar":       orEmpty(cal),
 		"reserved":       orEmpty(st.Reserved),
 		"signinWindows":  orEmpty(st.SigninWindows),
+		"signinDone":     signinDoneToday(st, now),
+		"currentSignin":  currentSignin(st, now),
 		"timetable":      map[string]any{"defaultPolicy": st.Timetable.DefaultPolicy, "termStart": st.Timetable.TermStart, "blocks": orEmpty(st.Timetable.Blocks)},
 		"policy":         policyOut,
 		"reservedLegacy": resv,

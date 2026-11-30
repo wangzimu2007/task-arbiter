@@ -102,17 +102,40 @@ func findTask(st *core.State, id string) *core.Task {
 
 // currentSignin 返回当前生效的签到窗口。
 func currentSignin(st *core.State, now time.Time) *core.Window {
-	for i := range st.SigninWindows {
-		w := &st.SigninWindows[i]
-		if !w.Enabled {
-			continue
-		}
-		b := core.Block{Days: w.Days, Start: w.Start, End: w.End}
-		if b.ActiveAt(nil, now) {
-			return w
+	done := doneSet(st)
+	for _, off := range []int{0, -1} {
+		day := now.AddDate(0, 0, off)
+		key := day.Format("2006-01-02")
+		for i := range st.SigninWindows {
+			w := &st.SigninWindows[i]
+			if !w.Enabled {
+				continue
+			}
+			// 按「这一天的实际区间」判断，避免昨天同一条窗口被算成现在生效
+			start, end, ok := core.Block{Days: w.Days, Start: w.Start, End: w.End}.SpanOn(day)
+			if !ok || now.Before(start) || !now.Before(end) {
+				continue
+			}
+			if windowDaysMatch(w, day) {
+				if done[key+"|"+w.ID] {
+					continue // 这个窗口今天已经签完，不再拦人
+				}
+				return w
+			}
 		}
 	}
 	return nil
+}
+
+// windowDaysMatch 判断窗口的星期是否包含 day。
+func windowDaysMatch(w *core.Window, day time.Time) bool {
+	d := int(day.Weekday()+6)%7 + 1
+	for _, x := range w.Days {
+		if x == d {
+			return true
+		}
+	}
+	return false
 }
 
 func signinRetryAfter(w *core.Window, now time.Time) int {
@@ -401,6 +424,13 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			t.LeaseID = ""
 			if req.Result != "" {
 				t.Reason = req.Result
+			}
+			// 签到任务报成功 → 立刻解除窗口拦截，剩下的时间还给别人（v1 行为）
+			if isSigninTask(t) {
+				switch strings.ToLower(req.Result) {
+				case "ok", "signed", "success", "done":
+					markSigninDone(st, "", true, s.now())
+				}
 			}
 		}
 		if err := s.Store.Save(st); err != nil {

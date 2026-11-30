@@ -87,6 +87,14 @@ CREATE TABLE IF NOT EXISTS debts (
   data   TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS signin_log (
+  date      TEXT NOT NULL,
+  window_id TEXT NOT NULL,
+  ok        INTEGER NOT NULL,
+  data      TEXT NOT NULL,
+  PRIMARY KEY (date, window_id)
+);
+
 CREATE TABLE IF NOT EXISTS events (
   id   INTEGER PRIMARY KEY AUTOINCREMENT,
   at   TEXT,
@@ -168,7 +176,7 @@ func (d *DB) Save(st *core.State) error {
 	}
 	defer tx.Rollback()
 
-	for _, t := range []string{"settings", "resources", "blocks", "registry", "protected", "windows", "tasks", "leases", "debts"} {
+	for _, t := range []string{"settings", "resources", "blocks", "registry", "protected", "windows", "tasks", "leases", "debts", "signin_log"} {
 		if _, err := tx.Exec("DELETE FROM " + t); err != nil {
 			return err
 		}
@@ -236,6 +244,12 @@ func (d *DB) Save(st *core.State) error {
 	for _, l := range st.Leases {
 		if _, err := tx.Exec(`INSERT INTO leases(id,task_id,expires_at,data) VALUES(?,?,?,?)`,
 			l.ID, l.TaskID, l.ExpiresAt.Format(), mustJSON(l)); err != nil {
+			return err
+		}
+	}
+	for _, e := range st.SigninLog {
+		if _, err := tx.Exec(`INSERT INTO signin_log(date,window_id,ok,data) VALUES(?,?,?,?)`,
+			e.Date, e.WindowID, boolInt(e.OK), mustJSON(e)); err != nil {
 			return err
 		}
 	}
@@ -338,6 +352,16 @@ func (d *DB) Load() (*core.State, error) {
 			return err
 		}
 		st.Leases = append(st.Leases, l)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if err := d.each(`SELECT date || ':' || window_id, data FROM signin_log`, func(key string, raw []byte) error {
+		var e core.SigninLogEntry
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return err
+		}
+		st.SigninLog = append(st.SigninLog, e)
 		return nil
 	}); err != nil {
 		return nil, err

@@ -291,6 +291,15 @@ type Settings struct {
 	DefaultBufferAfter  int    `json:"defaultBufferAfter,omitempty"`
 }
 
+// SigninLogEntry 记录"某个签到窗口在某天已完成"，之后当天不再拦别人。
+type SigninLogEntry struct {
+	Date     string `json:"date"`
+	WindowID string `json:"windowId"`
+	Title    string `json:"title,omitempty"`
+	DoneAt   Time   `json:"doneAt"`
+	OK       bool   `json:"ok"`
+}
+
 // State 是持久化根对象（v2 用 SQLite 存，这里保留等价结构便于迁移与测试）。
 type State struct {
 	SchemaVersion int                 `json:"schemaVersion"`
@@ -304,5 +313,6 @@ type State struct {
 	Reserved      []Window            `json:"reserved"`
 	Calendar      []Block             `json:"calendar"`
 	SigninWindows []Window            `json:"signinWindows"`
+	SigninLog     []SigninLogEntry    `json:"signinLog,omitempty"`
 	Timetable     Timetable           `json:"timetable"`
 }
