@@ -137,6 +137,9 @@ def steps():
         # 令牌还原
         ("建5GB令牌", "POST", "/api/debts",
          lambda ids: {"resource": {"kind": "vram", "amountGB": 5}}),
+        # 令牌转手：arbiter 代持 → 任务接手
+        ("令牌转手", "POST", "/api/debts/take",
+         lambda ids: {"taskId": "task-ab", "taskName": "AB任务"}),
         ("试还", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
         ("重复试还(幂等)", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
         ("可还列表", "GET", "/api/debts/due", None),
@@ -240,6 +243,9 @@ def norm(path, body):
             idpart, e.get("title"), e.get("start"), e.get("enabled"))
     if path == "/api/debts/due":
         return "due=" + str(len(body.get("due") or []))
+    if path == "/api/debts/take":
+        # v2 额外返回 taken 列表（契约允许只增），比较时只看两边都有的 ok
+        return "ok=" + str(body.get("ok"))
     if path == "/api/reserved":
         return "ok=" + str(body.get("ok"))
     if path == "/api/signin":
