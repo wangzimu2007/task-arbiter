@@ -256,3 +256,28 @@ func TestEmptyArraysSerializeAsArray(t *testing.T) {
 		}
 	}
 }
+
+func TestNotApprovedStringAndIdempotentRelease(t *testing.T) {
+	// v1 的 acquire 对非 approved 任务返回字符串 "not approved" + status
+	s := newTestServer(t, reservedState(), goodProbe())
+	_, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "后台", "resources": map[string]int{"cpu": 1},
+	})
+	task := body["task"].(map[string]any)
+	if task["status"] != "pending" {
+		t.Fatalf("保留时段非预批准应 pending：%v", task["status"])
+	}
+	if reason, _ := task["reason"].(string); !strings.Contains(reason, "（") {
+		t.Fatalf("pending 原因应带保留段标题：%v", task["reason"])
+	}
+	code, errBody := post(t, s, "/api/acquire", map[string]any{"id": task["id"]})
+	if code != 409 || errBody["error"] != "not approved" || errBody["status"] != "pending" {
+		t.Fatalf("应为 not approved + status：%d %v", code, errBody)
+	}
+
+	// release 幂等：没有租约也 200
+	code, body = post(t, s, "/api/release", map[string]any{"id": "nope"})
+	if code != 200 || body["ok"] != true {
+		t.Fatalf("release 应幂等：%d %v", code, body)
+	}
+}

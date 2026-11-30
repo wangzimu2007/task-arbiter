@@ -36,10 +36,32 @@
 
 ## 下一步
 
-1. **写路径对拍**：同一操作序列分别打 8787/8788，比对最终 state（下一步重点）
-2. `/api/signin/done`、`/api/signin/reset`（需要 signinDone 表和跨天语义）
-3. `/api/debts/take`、`/api/debts/repay-start`、`/api/debts/request-repay`（还原租约链路）
+1. 把 A/B 对拍扩到 acquire/release 全链路 + 失败路径（令牌、让路、签到窗口）
+2. `/api/signin/done`、`/api/signin/reset`（需要 signinDone 表）
+3. `/api/debts/take`、`repay-start`、`request-repay`
 4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## A/B 对拍（2026-11-30 22:20）
+
+脚本 `scripts/ab_compare.py`：
+- v1 用**进程内**方式起（和 v1 自己的 pytest 一样，临时 state + 随机端口）——绝不碰生产 8787 的 state
+- v2 用临时 SQLite + `-import` 同一份初始 state
+- 17 个场景，比对 (状态码, 稳定字段)
+
+结果：**17 项全部一致，差异 0**。
+
+对拍抓到并修正的差异（都是我按文档理解写错、看 v1 源码才对的）：
+
+| 项 | 我原来的实现 | v1 真实行为 |
+|---|---|---|
+| 保留时段拦截 | 只拦前台任务 | **非 manual/非签到一律拦**，除非「60 分钟内批准过」或「preapproved 且后台」 |
+| 建任务批准 | preapproved 只对后台有效 | preapproved **一律** approved，拦截留到 acquire |
+| 保留段响应 | `{"window": ...}` | `{"event": ...}` |
+| 保护名单响应 | `{"item": ...}`，match 转小写 | `{"entry": ...}`，match 原样保留 |
+| free-slots | 返回槽位 | 返回 `{mode, awayWindows}`（8 天窗口），槽位是 v2 附加字段 |
+| 文案 | 「手动任务：直接批准」等 | 「手动任务：直接放行」「预批准」「非保留时段，可自动使用」 |
+
+> 教训：文档写的和代码实际做的会不一致（审计也提过这类）。**以源码为准**，A/B 是唯一能发现这种偏差的手段。
 
 ## 第三轮接口（2026-11-30 22:12）
 

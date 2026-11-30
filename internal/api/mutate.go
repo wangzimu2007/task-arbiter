@@ -216,7 +216,7 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			t.Reason = "非保留时段，可自动使用"
 		default:
 			t.Status = core.TaskPending
-			t.Reason = "保留时段：需要批准"
+			t.Reason = "保留时段（" + reservedTitle(st, now) + "），需要批准"
 		}
 		st.Tasks = append(st.Tasks, t)
 		if err := s.Store.Save(st); err != nil {
@@ -266,11 +266,11 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
 		}
-		if t.Status == core.TaskRunning {
-			return http.StatusConflict, errBody("bad_state", "任务已在运行")
-		}
 		if t.Status != core.TaskApproved {
-			return http.StatusConflict, errBody("bad_state", "任务未批准，当前 "+string(t.Status))
+			// v1 的原文案就是这个（不带 code 风格），客户端按字符串判断
+			return http.StatusConflict, map[string]any{
+				"error": "not approved", "status": string(t.Status),
+			}
 		}
 		now := s.now()
 		mode := st.Timetable.ModeAt(now)
@@ -391,7 +391,8 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if idx < 0 {
-			return http.StatusNotFound, errBody("lease_not_found", "找不到对应租约")
+			// v1 的 release 是幂等的：没有匹配的租约也返回 ok
+			return http.StatusOK, map[string]any{"ok": true, "released": nil}
 		}
 		taskID := st.Leases[idx].TaskID
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
@@ -470,4 +471,19 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		}
 		return http.StatusOK, map[string]any{"ok": true, "returnedDebts": []string{}}
 	})
+}
+
+// reservedTitle 返回当前命中的保留段标题（v1 的 pending 文案会带上它）。
+func reservedTitle(st *core.State, now time.Time) string {
+	for i := range st.Reserved {
+		w := st.Reserved[i]
+		if !w.Enabled {
+			continue
+		}
+		b := core.Block{Days: w.Days, Start: w.Start, End: w.End}
+		if b.ActiveAt(nil, now) {
+			return w.Title
+		}
+	}
+	return "白天/晚上"
 }
