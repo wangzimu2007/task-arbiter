@@ -38,21 +38,21 @@ func Allocate(leases []Lease, need map[string]int, capacity map[string]int) (boo
 func MarkExpired(leases []Lease, now time.Time, grace time.Duration, alive func(pid int) bool) (kept []Lease, changed bool) {
 	kept = make([]Lease, 0, len(leases))
 	for _, l := range leases {
-		if now.Before(l.ExpiresAt) {
+		if now.Before(l.ExpiresAt.Std()) {
 			kept = append(kept, l)
 			continue
 		}
 		if !l.Expired {
-			t := now
+			t := TimeOf(now)
 			l.Expired = true
 			l.ExpiredAt = &t
 			changed = true
 			kept = append(kept, l)
 			continue
 		}
-		base := l.ExpiresAt
+		base := l.ExpiresAt.Std()
 		if l.ExpiredAt != nil {
-			base = *l.ExpiredAt
+			base = l.ExpiredAt.Std()
 		}
 		if now.Sub(base) < grace {
 			kept = append(kept, l)
@@ -79,13 +79,13 @@ func Renew(l *Lease, ttl time.Duration, now time.Time) error {
 	if l == nil {
 		return fmt.Errorf("lease not found")
 	}
-	if l.Expired || now.After(l.ExpiresAt) {
+	if l.Expired || now.After(l.ExpiresAt.Std()) {
 		return fmt.Errorf("lease_expired")
 	}
 	if ttl <= 0 {
 		return fmt.Errorf("ttlMin 必须大于 0")
 	}
-	l.ExpiresAt = now.Add(ttl)
+	l.ExpiresAt = TimeOf(now.Add(ttl))
 	l.Renews++
 	return nil
 }

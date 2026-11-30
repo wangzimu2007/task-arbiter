@@ -2,8 +2,57 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 )
+
+// Time 是"本地无时区时间"，与 v1 的约定一致：
+//
+//	v1 的 state.json / API 里全是 "2026-11-30T20:18:43" 这种不带时区的时间戳，
+//	用 time.Time 默认的 RFC3339 解析会失败，所以这里统一用 Time 收发。
+type Time struct{ time.Time }
+
+// TimeOf 把标准 time.Time 包成 Time。
+func TimeOf(t time.Time) Time { return Time{t} }
+
+// Std 取出标准 time.Time（给 time 包函数用）。
+func (t Time) Std() time.Time { return t.Time }
+
+// Format 用 v1 的格式输出。
+func (t Time) Format() string { return t.Time.Format("2006-01-02T15:04:05") }
+
+// MarshalJSON 按 v1 格式序列化（无时区）。
+func (t Time) MarshalJSON() ([]byte, error) {
+	return json.Marshal(t.Format())
+}
+
+// UnmarshalJSON 容忍多种格式：v1 的本地时间、RFC3339、带毫秒。
+func (t *Time) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	if s == "" || s == "null" {
+		t.Time = time.Time{}
+		return nil
+	}
+	layouts := []string{
+		"2006-01-02T15:04:05",
+		"2006-01-02T15:04:05.000",
+		time.RFC3339Nano,
+		time.RFC3339,
+	}
+	for _, l := range layouts {
+		if v, err := time.ParseInLocation(l, s, time.Local); err == nil {
+			t.Time = v
+			return nil
+		}
+	}
+	return fmt.Errorf("无法解析时间：%q", s)
+}
+
+// Now 返回当前本地时间。
+func Now() Time { return TimeOf(time.Now()) }
 
 // Policy 是时间块的策略：free=可用（自动化能跑），busy=保留（要批准）。
 type Policy string
@@ -68,16 +117,16 @@ type Task struct {
 	Status      TaskStatus     `json:"status"`
 	Reason      string         `json:"reason,omitempty"`
 	LeaseID     string         `json:"leaseId,omitempty"`
-	ApprovedAt  *time.Time     `json:"approvedAt,omitempty"`
-	CreatedAt   time.Time      `json:"createdAt"`
+	ApprovedAt  *Time          `json:"approvedAt,omitempty"`
+	CreatedAt   Time           `json:"createdAt"`
 	Warnings    []string       `json:"warnings,omitempty"`
 }
 
 // YieldRequest 记录"谁在请你让路"。
 type YieldRequest struct {
-	By      string    `json:"by"`
-	ByTitle string    `json:"byTitle"`
-	At      time.Time `json:"at"`
+	By      string `json:"by"`
+	ByTitle string `json:"byTitle"`
+	At      Time   `json:"at"`
 }
 
 // Lease 是资源租约。过期后仍占槽直到宽限结束（或持有进程已死）。
@@ -87,10 +136,10 @@ type Lease struct {
 	Title          string         `json:"title"`
 	Resources      map[string]int `json:"resources"`
 	HolderPID      int            `json:"holderPid,omitempty"`
-	StartedAt      time.Time      `json:"startedAt"`
-	ExpiresAt      time.Time      `json:"expiresAt"`
+	StartedAt      Time           `json:"startedAt"`
+	ExpiresAt      Time           `json:"expiresAt"`
 	Expired        bool           `json:"expired,omitempty"`
-	ExpiredAt      *time.Time     `json:"expiredAt,omitempty"`
+	ExpiredAt      *Time          `json:"expiredAt,omitempty"`
 	Overrun        bool           `json:"overrun,omitempty"`
 	Renews         int            `json:"renews,omitempty"`
 	YieldRequested *YieldRequest  `json:"yieldRequested,omitempty"`
@@ -116,9 +165,9 @@ type DebtResource struct {
 
 // DebtEvent 是令牌传递链上的一环。
 type DebtEvent struct {
-	At     time.Time `json:"at"`
-	Who    string    `json:"who"`
-	Action string    `json:"action"`
+	At     Time   `json:"at"`
+	Who    string `json:"who"`
+	Action string `json:"action"`
 }
 
 // Debt 是恢复令牌：关掉的资源要还回来。
@@ -131,7 +180,7 @@ type Debt struct {
 	State          DebtState       `json:"state"`
 	RestoreLeaseID string          `json:"restoreLeaseId,omitempty"`
 	Chain          []DebtEvent     `json:"chain,omitempty"`
-	CreatedAt      time.Time       `json:"createdAt"`
+	CreatedAt      Time            `json:"createdAt"`
 	Tries          int             `json:"tries,omitempty"`
 	RepayRequested bool            `json:"repayRequested,omitempty"`
 }

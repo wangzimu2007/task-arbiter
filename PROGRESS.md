@@ -26,15 +26,23 @@
   - `ModeAt`：映射回 v1 的 `available` / `reserved`
 - [x] **`internal/core/lease.go`**：`Usage` / `Allocate` / `MarkExpired` / `Renew` / `HolderLease`
   - `MarkExpired` 实现 v1 语义：过期先标 `expired` 仍占槽 → 宽限后持有进程**存活则保留并标 overrun**，进程已死才释放
-- [x] 单元测试：**10 个测试函数（表驱动共 40+ 用例）**，`go test -cover` = **95.9%**
+- [x] 单元测试：**15 个测试函数（表驱动）**，`go test -cover` = **94.5%**
+- [x] `internal/core/policy.go`：准入判定 `Admit`
+  - `Probes` 接口 + `ProbeResult`（显存/内存/CPU/前台，ok=false 即 fail-closed）
+  - 槽位 → 前台探测 → 显存（扣借出未还）+ 算力双阈值 → 内存 + CPU 闸
+  - `DefaultAdmitConfig()` 与 v1 的 POLICY 对齐（headroom 2GB、60/85 线、小任务 6GB、CPU 95%）
+  - 优先级与让路：`PriorityRank` / `IsYieldable` / `CanPreempt` / `Blockers`
+- [x] `internal/core/compat.go`：`TimetableFromLegacy` / `BlocksToLegacy`
+  - 课表 → `Block{free, source:semester}`，保留段 → `Block{busy, source:manual}`，**课表排在前面**以复现 v1 的"课表优先"
+  - 停用的保留段不导入
 - [x] `go build` / `go vet` / `go test` 全绿
 
 ## 下一步
 
-1. `internal/core/policy.go`：把 v1 的准入判定搬过来（GPU 显存/算力、RAM、CPU、前台探测的**接口化**；平台相关走 adapters）
-2. v1 兼容映射：`calendar[]` → `Block{Policy:free}`、`reserved[]` → `Block{Policy:busy}`，以及 `Task/Lease/Debt` 的 JSON 字段对齐 `docs/API-v1.md`
-3. `internal/store`：SQLite 建表 + 从 `state.json` 导入
-4. `internal/api`：HTTP 层（先 `/api/health`、`/api/state`）
+1. `internal/store`：SQLite（modernc.org/sqlite，纯 Go 免 cgo）+ 建表 + `state.json` 导入
+2. `internal/api`：HTTP 层，先 `/api/health`、`/api/state`（字段对齐 `docs/API-v1.md`）
+3. `internal/adapters`：Windows 探针（nvidia-smi / GetSystemTimes / tasklist）
+4. `cmd/arbiter`：`serve` 子命令
 
 ## 已知坑
 

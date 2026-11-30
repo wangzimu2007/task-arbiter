@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -43,7 +44,8 @@ func TestMarkExpired(t *testing.T) {
 	alive := func(pid int) bool { return pid == 1234 }
 
 	base := func(id string, expires time.Time) Lease {
-		return Lease{ID: id, TaskID: "t-" + id, ExpiresAt: expires, Resources: map[string]int{"gpu": 1}}
+		return Lease{ID: id, TaskID: "t-" + id, ExpiresAt: TimeOf(expires),
+			Resources: map[string]int{"gpu": 1}}
 	}
 
 	// 1) 未过期：保留、不改
@@ -60,7 +62,7 @@ func TestMarkExpired(t *testing.T) {
 
 	// 3) 过期但在宽限内：保留
 	l3 := base("c", now.Add(-10*time.Minute))
-	exp := now.Add(-10 * time.Minute)
+	exp := TimeOf(now.Add(-10 * time.Minute))
 	l3.Expired = true
 	l3.ExpiredAt = &exp
 	kept, changed = MarkExpired([]Lease{l3}, now, grace, alive)
@@ -70,7 +72,7 @@ func TestMarkExpired(t *testing.T) {
 
 	// 4) 超过宽限但持有进程活着：保留 + overrun
 	l4 := base("d", now.Add(-2*time.Hour))
-	exp4 := now.Add(-2 * time.Hour)
+	exp4 := TimeOf(now.Add(-2 * time.Hour))
 	l4.Expired = true
 	l4.ExpiredAt = &exp4
 	l4.HolderPID = 1234
@@ -96,18 +98,17 @@ func TestMarkExpired(t *testing.T) {
 
 func TestRenew(t *testing.T) {
 	now := d(2026, 11, 30, 12, 0)
-	l := &Lease{ID: "l", ExpiresAt: now.Add(10 * time.Minute)}
+	l := &Lease{ID: "l", ExpiresAt: TimeOf(now.Add(10 * time.Minute))}
 	if err := Renew(l, 30*time.Minute, now); err != nil {
 		t.Fatalf("续租应成功：%v", err)
 	}
-	if l.Renews != 1 || !l.ExpiresAt.Equal(now.Add(30*time.Minute)) {
-		t.Fatalf("续租结果不对：renews=%d expires=%s", l.Renews, l.ExpiresAt)
+	if l.Renews != 1 || !l.ExpiresAt.Std().Equal(now.Add(30*time.Minute)) {
+		t.Fatalf("续租结果不对：renews=%d expires=%s", l.Renews, l.ExpiresAt.Format())
 	}
 	if err := Renew(l, 0, now); err == nil {
 		t.Fatalf("ttl 为 0 应报错")
 	}
-	exp := now.Add(-time.Minute)
-	l2 := &Lease{ID: "l2", ExpiresAt: exp, Expired: true}
+	l2 := &Lease{ID: "l2", ExpiresAt: TimeOf(now.Add(-time.Minute)), Expired: true}
 	if err := Renew(l2, time.Minute, now); err == nil {
 		t.Fatalf("已过期租约不应允许续租")
 	}
@@ -123,5 +124,34 @@ func TestHolderLease(t *testing.T) {
 	}
 	if l := HolderLease(ls, "nope"); l != nil {
 		t.Fatalf("不存在的任务应返回 nil")
+	}
+}
+
+func TestTimeJSON(t *testing.T) {
+	// v1 的无时区时间必须能解析
+	var v struct {
+		T Time `json:"t"`
+	}
+	if err := json.Unmarshal([]byte(`{"t":"2026-11-30T20:18:43"}`), &v); err != nil {
+		t.Fatalf("解析 v1 时间失败：%v", err)
+	}
+	if v.T.Std().Hour() != 20 || v.T.Std().Minute() != 18 {
+		t.Fatalf("时间解析不对：%s", v.T.Format())
+	}
+	// 输出也必须是无时区格式
+	out, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("序列化失败：%v", err)
+	}
+	if string(out) != `{"t":"2026-11-30T20:18:43"}` {
+		t.Fatalf("输出格式不对：%s", out)
+	}
+	// RFC3339 也要能收
+	if err := json.Unmarshal([]byte(`{"t":"2026-11-30T20:18:43+08:00"}`), &v); err != nil {
+		t.Fatalf("RFC3339 解析失败：%v", err)
+	}
+	// 空值
+	if err := json.Unmarshal([]byte(`{"t":""}`), &v); err != nil {
+		t.Fatalf("空时间应容忍：%v", err)
 	}
 }
