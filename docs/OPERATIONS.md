@@ -132,6 +132,15 @@ powershell -NoProfile -File scripts\parallel-report.ps1
 `refresh-parallel.ps1` 的三道保护：复制 v1 的 `state.json` 再导入（不写 v1）、
 快照解析失败重试 3 次后放弃、只重建 `data/parallel.db`。
 
+## 7.1 改完脚本先跑 BOM 检查
+
+```powershell
+powershell -NoProfile -File scripts\check-bom.ps1
+```
+
+Windows PowerShell 5.1 在没有 UTF-8 BOM 时按 GBK 读 `.ps1`：中文注释和字符串会乱码，
+严重时直接 ParserError。今夜踩过一次（编辑工具写文件不带 BOM）。
+
 ## 8. 升级与回滚（v2）
 
 ```powershell
