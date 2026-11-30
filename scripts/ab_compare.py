@@ -303,6 +303,16 @@ def main():
     for r in rows:
         print(f"{r[0]:<{w}}{r[1]:>4}{r[2]:>4}  {r[3]:<44}{r[4]:<44}{r[5]}")
     print(f"\n共 {len(rows)} 项，差异 {diffs} 项")
+
+    # 写一行汇总，供 build-overnight-report 读取（手动运行也要留痕）
+    try:
+        logs = pathlib.Path(__file__).resolve().parent.parent / "logs"
+        logs.mkdir(exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(logs / "ab-summary.log", "a", encoding="utf-8") as fh:
+            fh.write(f"{stamp} steps={len(rows)} diffs={diffs} result={'OK' if diffs == 0 else 'DIFF'}\n")
+    except Exception as exc:  # 统计写不进去不影响对拍结论
+        print(f"（汇总写入失败：{exc}）")
     return 0 if diffs == 0 else 1
 
 

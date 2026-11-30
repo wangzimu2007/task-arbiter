@@ -81,12 +81,18 @@ if ($zip) {
 } else {
     $lines += '| 便携包 | 未生成 |'
 }
-$abLog = Get-ChildItem 'logs' -Filter 'ab-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($abLog) {
-    $abTail = (Get-Content $abLog.FullName -Tail 3 -Encoding UTF8 | Out-String).Trim()
-    $lines += ("| 最近 A/B | ``{0}``：{1} |" -f $abLog.Name, ($abTail -replace "`r?`n", ' / '))
+$abSummary = 'logs\ab-summary.log'
+if (Test-Path $abSummary) {
+    $last = (Get-Content $abSummary -Tail 1 -Encoding UTF8).Trim()
+    $lines += ("| 最近 A/B（手动/对拍） | {0} |" -f $last)
 } else {
-    $lines += '| 最近 A/B | 无记录 |'
+    $abLog = Get-ChildItem 'logs' -Filter 'ab-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($abLog) {
+        $abTail = (Get-Content $abLog.FullName -Tail 2 -Encoding UTF8 | Out-String).Trim()
+        $lines += ("| 最近 A/B（计划任务） | ``{0}``：{1} |" -f $abLog.Name, ($abTail -replace "`r?`n", ' / '))
+    } else {
+        $lines += '| 最近 A/B | 无记录 |'
+    }
 }
 $lines += ''
 
