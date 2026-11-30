@@ -36,10 +36,36 @@
 
 ## 下一步
 
-1. 04:10 起盯 v1 六条夜间任务（只记录，不改 v1）
-2. 空闲窗口（08:15 后）跑全量测试 + A/B + 重新打包
-3. 明早 08:30 前写 `docs/OVERNIGHT-REPORT-20261201.md`
-4. NSIS 安装包：装 `makensis` 后才能出
+1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告（会写 `docs/OVERNIGHT-REPORT-<日期>.md`）
+2. 04:10–08:15 每轮用 `scripts\overnight-digest.ps1` 记六条夜间任务结果
+3. 空闲后：全量测试 + A/B + 重新打包（`dist\` 里当前是 6973ebf 的包）
+4. NSIS 安装包：装 `makensis` 后 `.\scripts\package.ps1 -Nsis`
+
+## 今夜工具链（23:1x 完成）
+
+| 脚本 | 作用 |
+|---|---|
+| `sample-parallel.ps1` | 每 10 分钟抓 v1/v2 state 写 CSV；每 6 个点自动重导 v1 快照 |
+| `refresh-parallel.ps1` | 只读 v1 快照 → 重建 `data/parallel.db` → 重启 8788（三道保护） |
+| `parallel-report.ps1` | 按「必须一致 / 预期分叉」分组统计一致率与 vram 抖动 |
+| `overnight-digest.ps1` | 从 wrap 日志 + state 生成夜间任务结果表（时间窗 04:00–09:00） |
+| `build-overnight-report.ps1` | 一键拼装：并行统计 + 夜间任务 + 提交清单 + 验证结果 |
+
+## A/B 覆盖（46 步，差异 0）
+
+tasks / acquire / release / renew / approve / calendar（同 id 更新）/ reserved（建、停用）/
+signin / settings / protected（含大小写）/ registry（含同名更新）/
+debts（建、转手、试还、幂等、due、销账）/ free-slots / yield / state / health。
+
+今夜通过 A/B 抓到的真问题：
+1. `POST /api/calendar` 响应字段是 `label` 而不是 v1 的 `title`（已修）
+2. `debts/take` v2 多返回 `taken`（契约允许只增，比较时只看 `ok`）
+
+## 并行观察口径
+
+- 时间表派生（`mode/calendar/reserved/currentWeek`）：**必须全程一致**
+- 活动派生（`tasks/leases/debts`）：刷新点之后可比，v1 有新活动后会分叉
+- `vramFree`：允许零点几 GB 抖动
 
 ## 整夜无人值守（2026-11-30 23:12 起）
 
