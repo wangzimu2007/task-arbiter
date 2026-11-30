@@ -133,14 +133,35 @@ task-27799f7d  崩铁-货币战争+差分宇宙冲级   running  租约到 03:43
 task-5d126ea1  ??-??????(??)              running  租约到 02:25
 ```
 
-第二条标题里是**字面量 `?`**，说明中文在到达 arbiter 之前就已经被编码转换丢掉了
-（不是 arbiter 存储时坏的——存进去的就是 `?`）。23:03 也出现过一次 `??-????????`。
+**已定位根因（23:58）**：不是 arbiter 的问题，是调用方少了 charset。
 
-`wrap-20261130.log` 里 23:54–23:56 没有对应记录，说明**不是走 wrap-task 创建的**，
-而是某个外部调用方直接 POST `/api/tasks`，且其字符串在传参/序列化时已经按非 UTF-8 编码转换过。
+`D:\tools\wuwa-echo\tools\stageA-midnight.ps1` 第 20–21 行：
 
-影响：只影响任务标题可读性，不影响租约与调度。属于 v1 侧调用方问题，**今晚不修**（不动 v1）。
-明早报告会把它列进「未闭环项」，建议查那个调用方（可能是某个游戏助手的集成脚本）。
+```powershell
+$body = @{ title = '鸣潮-莉莉闭环培养(午夜)'; ... } | ConvertTo-Json
+$r = Invoke-RestMethod 'http://127.0.0.1:8787/api/tasks' -Method Post -ContentType 'application/json' -Body $body
+```
+
+字符数完全对上：`鸣潮`(2) + `-` + `莉莉闭环培养`(6) + `(午夜)`(2) → `??-??????(??)`。
+
+原因：`-ContentType 'application/json'` **没带 `charset=utf-8`**，PowerShell 5.1 用默认编码
+（ASCII/ISO-8859-1）把中文全变成 `?`。对比 `m7a-hsr-loop.ps1` 第 240 行写的是
+`-ContentType 'application/json; charset=utf-8'` 且 Body 送 `$bytes`（UTF-8 字节），所以标题正常。
+
+**修复方案（明早做，今晚不动用户脚本）**，二选一：
+
+```powershell
+# 方案 A：ContentType 补 charset
+-ContentType 'application/json; charset=utf-8'
+
+# 方案 B：Body 转 UTF-8 字节（更稳，不受 ContentType 影响）
+$bytes = [Text.Encoding]::UTF8.GetBytes($body)
+... -Body $bytes
+```
+
+同一文件在 `E:` 和 `D:` 各有一份（`E:\tools\wuwa-echo` 与 `D:\tools\wuwa-echo`），要一起改。
+
+影响：只影响任务标题可读性，不影响租约与调度。**今晚不修**（不动用户脚本），明早报告列入未闭环项。
 
 ### 采样与预期的分叉
 
