@@ -111,15 +111,26 @@ D:\AI\task-arbiter\restore-state.ps1            # 自动挑最新可用
 # 1) 用仓库脚本起（默认跑副本库 data/parallel.db）
 .\bin\arbiter.exe serve -addr 127.0.0.1:8788 -db data\parallel.db
 
-# 2) 采样（每 10 分钟一行，跑到次日 08:30）
+# 2) 采样（每 10 分钟一行，跑到次日 08:30；每 6 个点自动重导一次 v1 快照）
 powershell -NoProfile -File scripts\sample-parallel.ps1
 
-# 3) 小结
+# 3) 需要立刻对齐数量时，手动刷新一次（只读 v1，只重建 parallel.db）
+powershell -NoProfile -File scripts\refresh-parallel.ps1
+
+# 4) 小结（按"必须一致 / 预期分叉"分组）
 powershell -NoProfile -File scripts\parallel-report.ps1
 ```
 
-判定标准：`mode / tasks / leases / debts / calendar / reserved / week` **全程一致**；
-`vramFree` 允许零点几 GB 抖动（两边采样时刻不同）。
+判定标准分两类：
+
+| 类别 | 字段 | 期望 |
+|---|---|---|
+| 时间表派生 | `mode / calendar / reserved / currentWeek` | **全程必须一致** |
+| 活动派生 | `tasks / leases / debts` | 刷新点之后可比；v1 有新活动后会分叉，属正常 |
+| 探针 | `vramFree` | 允许零点几 GB 抖动（采样时刻不同） |
+
+`refresh-parallel.ps1` 的三道保护：复制 v1 的 `state.json` 再导入（不写 v1）、
+快照解析失败重试 3 次后放弃、只重建 `data/parallel.db`。
 
 ## 8. 升级与回滚（v2）
 
