@@ -181,7 +181,7 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
-		return http.StatusOK, map[string]any{"ok": true, "window": w}
+		return http.StatusOK, map[string]any{"ok": true, "event": w}
 	})
 }
 

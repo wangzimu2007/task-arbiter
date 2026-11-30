@@ -204,18 +204,19 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			t.Priority = "P2"
 		}
 		// 批准规则（与 v1 一致）：manual / 签到 / 后台预批准 / 空闲时段 → approved；否则 pending
+		// 与 v1 代码一致：preapproved 一律批准（保留时段的拦截发生在 acquire）
 		switch {
 		case t.Manual:
-			t.Reason = "手动任务：直接批准"
+			t.Reason = "手动任务：直接放行"
 		case isSigninTask(&t):
 			t.Reason = "签到类：不拦截"
-		case t.Preapproved && !requiresForeground(&t):
-			t.Reason = "预批准（后台任务）"
+		case t.Preapproved:
+			t.Reason = "预批准"
 		case mode == core.ModeAvailable:
-			t.Reason = "当前时段可自由使用"
+			t.Reason = "非保留时段，可自动使用"
 		default:
 			t.Status = core.TaskPending
-			t.Reason = "保留时段：前台任务需要批准"
+			t.Reason = "保留时段：需要批准"
 		}
 		st.Tasks = append(st.Tasks, t)
 		if err := s.Store.Save(st); err != nil {
@@ -284,9 +285,19 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		// 2) 保留时段：前台任务需要批准（manual 按 v1 语义不受限）
-		if !signin && !t.Manual && requiresForeground(t) && mode == core.ModeReserved {
-			return http.StatusConflict, errBody("reserved_now", "保留时段：前台任务需要批准")
+		// 2) 保留时段（与 v1 的 acquire 完全一致）：
+		//    manual / 签到 放行；
+		//    否则需要「60 分钟内被批准过」或「preapproved 且后台任务」。
+		if mode != core.ModeAvailable && !signin && !t.Manual {
+			background := !requiresForeground(t)
+			fresh := false
+			if t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour {
+				fresh = true
+			}
+			if !fresh && !(t.Preapproved && background) {
+				return http.StatusConflict, errBody("reserved_now",
+					"已进入保留时段，需要批准（前台任务必须刚刚批准过）")
+			}
 		}
 		// 3) 槽位 + 让路
 		capacity := map[string]int{}

@@ -40,16 +40,16 @@ func (s *Server) handleProtected(w http.ResponseWriter, r *http.Request) {
 		if id == "" {
 			id = "prot-" + core.NewID(6)
 		}
-		p := core.Protected{ID: id, Name: req.Name, Match: strings.ToLower(req.Match),
+		p := core.Protected{ID: id, Name: req.Name, Match: req.Match,
 			Kind: req.Kind, Reason: req.Reason, Enabled: enabled}
 		for i := range st.Protected {
 			if st.Protected[i].ID == id {
 				st.Protected[i] = p
-				return http.StatusOK, map[string]any{"ok": true, "item": p}
+				return http.StatusOK, map[string]any{"ok": true, "entry": p}
 			}
 		}
 		st.Protected = append(st.Protected, p)
-		return http.StatusOK, map[string]any{"ok": true, "item": p}
+		return http.StatusOK, map[string]any{"ok": true, "entry": p}
 	})
 }
 
@@ -279,15 +279,37 @@ func (s *Server) handleFreeSlots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	usage := core.Usage(st.Leases)
-	out := map[string]any{}
+	slots := map[string]any{}
 	for name, res := range st.Resources {
-		out[name] = map[string]any{
+		slots[name] = map[string]any{
 			"capacity": res.Capacity,
 			"used":     usage[name],
 			"free":     max0(res.Capacity - usage[name]),
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "slots": out})
+	// v1 这个接口返回 {mode, awayWindows}；awayWindows 覆盖今天起 8 天（v1 就是这么算的）
+	now := s.now()
+	away := []map[string]any{}
+	for offset := 0; offset < 8; offset++ {
+		day := now.AddDate(0, 0, offset)
+		for _, b := range st.Timetable.Blocks {
+			if b.Policy != core.PolicyFree || !b.ActiveOnDay(&st.Timetable, day) {
+				continue
+			}
+			start, end, ok := b.SpanOn(day)
+			if !ok {
+				continue
+			}
+			away = append(away, map[string]any{
+				"id": b.ID, "title": b.Label, "start": core.TimeOf(start), "end": core.TimeOf(end),
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mode":        string(st.Timetable.ModeAt(now)),
+		"awayWindows": away,
+		"slots":       slots,
+	})
 }
 
 func max0(n int) int {

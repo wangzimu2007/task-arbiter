@@ -94,19 +94,13 @@ func TestReservedBlocksForeground(t *testing.T) {
 		t.Fatalf("创建失败：%d %v", code, body)
 	}
 	task := body["task"].(map[string]any)
-	if task["status"] != "pending" {
-		t.Fatalf("保留时段的前台任务应 pending：%v", task["status"])
+	// v1 语义：preapproved 一律批准，保留时段的拦截发生在 acquire
+	if task["status"] != "approved" {
+		t.Fatalf("preapproved 应直接 approved：%v", task["status"])
 	}
 	id := task["id"].(string)
 
-	// 未批准不能申请
-	if code, body = post(t, s, "/api/acquire", map[string]any{"id": id}); code != 409 || body["error"] != "bad_state" {
-		t.Fatalf("未批准应 bad_state：%d %v", code, body)
-	}
-	// 批准后仍被保留时段挡住
-	if code, _ = post(t, s, "/api/approve", map[string]any{"id": id}); code != 200 {
-		t.Fatalf("批准失败：%d", code)
-	}
+	// 保留时段仍会挡住前台任务
 	if code, body = post(t, s, "/api/acquire", map[string]any{"id": id}); code != 409 || body["error"] != "reserved_now" {
 		t.Fatalf("应 reserved_now：%d %v", code, body)
 	}

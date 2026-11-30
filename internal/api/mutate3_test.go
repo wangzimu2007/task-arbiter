@@ -17,9 +17,9 @@ func TestProtectedCRUDAndDefaults(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("新增保护项失败：%d %v", code, body)
 	}
-	item := body["item"].(map[string]any)
-	if item["match"] != "rustdesk" {
-		t.Fatalf("match 应转小写：%v", item["match"])
+	item := body["entry"].(map[string]any)
+	if item["match"] != "RustDesk" {
+		t.Fatalf("match 应保留原样（v1 不转小写）：%v", item["match"])
 	}
 
 	// 默认三项幂等：重复调用不重复添加

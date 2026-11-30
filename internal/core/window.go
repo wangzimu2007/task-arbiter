@@ -182,3 +182,25 @@ func (tt *Timetable) ModeAt(t time.Time) Mode {
 	}
 	return ModeAvailable
 }
+
+// SpanOn 返回块在 day 这天的实际起止时间（含缓冲；跨零点时 end 落在次日）。
+func (b Block) SpanOn(day time.Time) (start, end time.Time, ok bool) {
+	s, e, valid := b.blockRange()
+	if !valid {
+		return time.Time{}, time.Time{}, false
+	}
+	base := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+	return base.Add(time.Duration(s) * time.Minute), base.Add(time.Duration(e) * time.Minute), true
+}
+
+// ActiveOnDay 判断块在 day 这天是否生效（按星期 + 周次；跨零点块记在起始日）。
+func (b Block) ActiveOnDay(tt *Timetable, day time.Time) bool {
+	d := int(day.Weekday()+6)%7 + 1
+	if !containsDay(b.Days, d) {
+		return false
+	}
+	if tt != nil && !b.Weeks.Matches(WeekOf(tt.TermStart, day)) {
+		return false
+	}
+	return true
+}

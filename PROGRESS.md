@@ -36,9 +36,28 @@
 
 ## 下一步
 
-1. 剩余写接口：`/api/signin*`、`/api/protected*`、`/api/debts/*`、`/api/free-slots`
-2. **写路径对拍**：同一操作序列分别打 8787/8788，比对最终 state
-3. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+1. **写路径对拍**：同一操作序列分别打 8787/8788，比对最终 state（下一步重点）
+2. `/api/signin/done`、`/api/signin/reset`（需要 signinDone 表和跨天语义）
+3. `/api/debts/take`、`/api/debts/repay-start`、`/api/debts/request-repay`（还原租约链路）
+4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## 第三轮接口（2026-11-30 22:12）
+
+- `POST /api/protected`、`/api/protected/delete`、`/api/protected/defaults`
+  - 默认三项 **RustDesk / ToDesk / Tailscale**，幂等（重复调用不重复添加）
+  - match 统一转小写（与 v1 的匹配方式一致）
+- `POST /api/signin`、`/api/signin/delete`：签到窗口 CRUD，立刻影响前台拦截
+- `POST /api/debts`、`/api/debts/done`、`/api/debts/delete`：令牌生命周期，`ledger.vram.reservedGB` 立即反映
+- `GET /api/free-slots`：按真实资源返回 capacity/used/free
+
+真机验证（8788，真实导入库）：
+```
+free-slots: cpu 2/0/2  foreground 1/0/1  gpu 1/0/1  network 1/0/1
+protected/defaults: 3 条（RustDesk, ToDesk, Tailscale）
+state: mode=reserved calendar=15 reserved=1 signin=2 vramFreeReal=11.42GB
+```
+
+50 个测试函数全绿。
 
 ## 丢更新修复（2026-11-30 22:05）
 
