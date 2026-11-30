@@ -76,8 +76,24 @@ v2 用临时库，跑同一套 **37 步**操作，比对 (状态码, 稳定字�
 已抓到并通过 A/B 修正的真实差异：保留时段规则、`not approved` 文案、release 幂等、
 销账未释放还原租约、`free-slots` 返回形状、保护名单大小写。
 
-另外 `scripts/sample-parallel.ps1` 做**只读**并行采样（每 10 分钟），
-把 8787 与 8788 的 state 逐列写进 `logs/parallel-YYYYMMDD.csv`，用于长时间观察。
+另外还有一套**只读**的并行观察工具链（都在 `scripts/`）：
+
+| 脚本 | 作用 |
+|---|---|
+| `sample-parallel.ps1` | 每 10 分钟抓一次 8787/8788 的 state，写 `logs/parallel-YYYYMMDD.csv` |
+| `refresh-parallel.ps1` | 只读 v1 快照 → 重建 `data/parallel.db` → 重启 8788（三道保护：复制后再导入、解析失败重试 3 次、只重建副本库） |
+| `parallel-report.ps1` | 按「必须一致 / 预期分叉」分组统计，并按刷新点切分活动字段 |
+| `overnight-digest.ps1` | 从 wrap 日志 + state 生成夜间任务结果表（时间窗 04:00–09:00） |
+| `build-overnight-report.ps1` | 一键拼装完整隔夜报告 |
+
+**为什么需要 refresh**：v2 的观察实例用的是导入时的快照，v1 之后新建的任务不会自动同步，
+`tasks/leases` 会永远分叉。定期重导后这些字段才可比。
+
+观察口径（写死在报告脚本里）：
+
+- 时间表派生（`mode/calendar/reserved/currentWeek`）→ **必须全程一致**
+- 活动派生（`tasks/leases/debts`）→ 刷新点之后可比，其余时段允许分叉
+- `vramFree` → 允许零点几 GB 抖动（两边采样时刻不同）
 
 ## 存储
 
