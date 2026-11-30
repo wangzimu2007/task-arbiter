@@ -84,6 +84,44 @@ ab_compare.py               → 46 项，差异 0
 
 下次运行时间均为 12-01 对应时刻。**没有缺失脚本或非 Ready 的任务**。
 
+## 值守交接（2026-11-30 23:30）
+
+### 已交付（今晚，33 个提交）
+
+| 领域 | 内容 | 证据 |
+|---|---|---|
+| 代码 | core/store/adapters/api/desktop 全部落地 | `go vet` + 85 个测试函数 |
+| 行为对拍 | A/B 46 步，差异 0 | `logs/ab-summary.log` |
+| 质量 | 5 个 fuzzer，各 8–10 秒无 panic | `internal/*/fuzz*_test.go` |
+| 桌面 | Wails 窗口 + 托盘 + 写操作 + 应用内确认框 | `docs/screenshot-*.png` |
+| 打包 | 便携 zip（6.5MB，解压即用实测） | `dist\arbiter-0.0.1-dev-2d3bc25-win64.zip` |
+| 观察 | 采样/重导/汇总/报告 五件套脚本 | `scripts\*.ps1` |
+| 文档 | README / ARCHITECTURE / OPERATIONS / TESTING / SWITCHOVER / MORNING | `docs\` |
+| 预检 | 六条夜间任务全部 Ready、脚本齐全 | 本文「04:10 前体检」 |
+| 基线 | vet/测试/A-B 全绿（23:26） | 本文「夜间基线验证」 |
+
+### 还在跑的（无人值守）
+
+| 进程 | 作用 | 退出条件 |
+|---|---|---|
+| `sample-parallel.ps1` | 每 10 分钟采样；每 6 点重导；v2 连续失败自愈 | 08:30 自动结束 |
+| v2 实例（8788） | 只读观察对象，读 `data/parallel.db` | 由刷新脚本重启 |
+
+### 等待中的时间点
+
+| 时间 | 事件 | 我会做什么 |
+|---|---|---|
+| 00:25 左右 | 采样器第一次自动重导 | 确认 `logs/parallel-events.log` 有记录 |
+| 03:36 | 星铁任务租约到期 | 确认 v1 leases 归零 |
+| 04:10–08:15 | 六条夜间任务 | 逐条记录结果（`overnight-digest.ps1`） |
+| 08:30 | 出终版报告 | `build-overnight-report.ps1` |
+
+### 如果我不在（比如上下文耗尽/进程被杀）
+
+1. 采样器自己会跑完并写 CSV；8788 挂了会自愈
+2. 明早按 `docs/MORNING.md` 三步走
+3. 需要补跑 A/B：`python scripts\ab_compare.py`
+
 ## 下一步
 
 1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告（**路径已空跑验证过**）
