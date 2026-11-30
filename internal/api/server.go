@@ -59,6 +59,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/reserved/delete", s.handleReservedDelete)
 	mux.HandleFunc("/api/yield", s.handleYield)
 	mux.HandleFunc("/api/settings", s.handleSettings)
+	mux.HandleFunc("/api/registry", s.handleRegistry)
+	mux.HandleFunc("/api/registry/delete", s.handleRegistryDelete)
 	mux.HandleFunc("/api/protected", s.handleProtected)
 	mux.HandleFunc("/api/protected/delete", s.handleProtectedDelete)
 	mux.HandleFunc("/api/protected/defaults", s.handleProtectedDefaults)
@@ -94,10 +96,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	readable := true
-	if _, err := s.Store.Load(); err != nil {
-		readable = false
-	}
+	readable := s.Store.Healthy() == nil
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":            true,
 		"pid":           os.Getpid(),

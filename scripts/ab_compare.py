@@ -141,6 +141,11 @@ def steps():
         ("重复试还(幂等)", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
         ("可还列表", "GET", "/api/debts/due", None),
         ("还原完成", "POST", "/api/debts/done", lambda ids: {"id": ids["debt"], "ok": True}),
+        # 登记表
+        ("登记项", "POST", "/api/registry",
+         lambda ids: {"name": "Daily-X", "title": "每日X", "resources": ["bogus"],
+                      "durationMin": 20, "preapproved": True}),
+        ("删除登记", "POST", "/api/registry/delete", lambda ids: {"name": "Daily-X"}),
         ("总览", "GET", "/api/state", None),
         ("空闲槽位", "GET", "/api/free-slots", None),
     ]
@@ -181,6 +186,11 @@ def norm(path, body):
         return f'reused={body.get("reused")} hasLease={bool(body.get("lease"))}'
     if path == "/api/debts/due":
         return "due=" + str(len(body.get("due") or []))
+    if path == "/api/registry":
+        e = body.get("entry") or {}
+        return f'res={e.get("resources")} prio={e.get("priority")} enabled={e.get("enabled")}'
+    if path == "/api/registry/delete":
+        return "removed=" + str(body.get("removed"))
     if path == "/api/reserved":
         return "ok=" + str(body.get("ok"))
     if path == "/api/signin":

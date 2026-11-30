@@ -450,3 +450,9 @@ func (d *DB) UpdateAlways(fn func(*core.State)) error {
 	fn(st)
 	return d.Save(st)
 }
+
+// Healthy 做一次极轻量的可用性检查（不读全表），给 /api/health 用。
+func (d *DB) Healthy() error {
+	var one int
+	return d.sql.QueryRow(`SELECT 1`).Scan(&one)
+}
