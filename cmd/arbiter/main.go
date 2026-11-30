@@ -68,6 +68,7 @@ func serveCmd(args []string) {
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
 	addr := fs.String("addr", "127.0.0.1:8788", "监听地址（v2 默认 8788，不和 v1 的 8787 抢）")
 	importFrom := fs.String("import", "", "启动前先导入 v1 state.json")
+	probeMode := fs.String("probe", "real", "探针模式：real=真实 / fake=固定值（仅测试用，让 A/B 在同等条件比较）")
 	_ = fs.Parse(args)
 
 	db, err := store.Open(*dbPath)
@@ -86,7 +87,12 @@ func serveCmd(args []string) {
 
 	go startExpiryLoop(db)
 
-	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
+	var probes core.Probes
+	if *probeMode == "fake" {
+		probes = fakeProbes{}
+	} else {
+		probes = adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
+	}
 	srv := api.New(db, probes)
 	httpSrv := &http.Server{
 		Addr:              *addr,
@@ -157,4 +163,15 @@ func verifyCmd(args []string) {
 	fmt.Printf("OK schema=%d blocks=%d tasks=%d leases=%d debts=%d registry=%d protected=%d signinLog=%d termStart=%s\n",
 		ver, len(st.Timetable.Blocks), len(st.Tasks), len(st.Leases), len(st.Debts),
 		len(st.Registry), len(st.Protected), len(st.SigninLog), st.Settings.TermStart)
+}
+
+// fakeProbes 只给 A/B 用：固定值，避免真实 GPU 占用干扰"行为是否一致"的判断。
+type fakeProbes struct{}
+
+func (fakeProbes) Snapshot() core.ProbeResult {
+	return core.ProbeResult{
+		VramTotalGB: 24, VramUsedGB: 4, VramUtilPct: 5, VramOK: true,
+		RamTotalGB: 64, RamFreeGB: 48, RamLoadPct: 20, RamOK: true,
+		CPUUtilPct: 10, CPUOK: true, ForegroundOK: true,
+	}
 }

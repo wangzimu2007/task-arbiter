@@ -81,7 +81,7 @@ def start_v2(tmp, port):
     state_file.write_text(json.dumps(initial_state(), ensure_ascii=False), encoding="utf-8")
     proc = subprocess.Popen(
         [str(V2_EXE), "serve", "-addr", f"127.0.0.1:{port}", "-db", str(tmp / "v2.db"),
-         "-import", str(state_file)],
+         "-import", str(state_file), "-probe", "fake"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
         try:
