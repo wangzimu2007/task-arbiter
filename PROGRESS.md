@@ -135,6 +135,27 @@ ab_compare.py  → 46 项，差异 0
 2. 明早按 `docs/MORNING.md` 三步走
 3. 需要补跑 A/B：`python scripts\ab_compare.py`
 
+## 夜间任务执行记录（12-01）
+
+数据源：`D:\AI\task-arbiter\logs\wrap-20261201.log` + `GET 8787/api/state`
+
+| 时间 | 任务 | 申请 | 租约 | 结果 | 备注 |
+|---|---|---|---|---|---|
+| 03:50:02 | Purge-Guard | approved（预批准） | 5 秒后释放 | **ok** | 短任务，租约干净 |
+| 04:10:01 | Daily-All | approved（预批准） | lease-9e2fd53d，到期 06:00 | 运行中 | 凌晨 available 直接放行 |
+
+**观察点**：凌晨 `mode=available`，任务走"预批准"直接拿租约，不进待批准队列——符合设计。
+`fg=True`（有前台窗口，游戏/工具在跑）但没有被拦，因为 available 不限制。
+
+### 04:10 Daily-All 启动日志原文
+
+```
+04:10:01 [INFO] [Daily-All] 申请成功 id=task-904f875e 状态=approved 原因=预批准
+04:10:01 [INFO] [Daily-All] 拿到租约 lease-9e2fd53d
+04:10:01 [INFO] [Daily-All] 开始执行 E:\tools\bgi-scan\run-daily-all.ps1
+04:10:02 [INFO] [Daily-All] 子进程已启动 pid=47288，每 300 秒续租、每 60 秒查让路
+```
+
 ## 夜间观察记录
 
 ### 02:30 检查点（定时提醒触发）
