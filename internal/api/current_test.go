@@ -68,8 +68,9 @@ func TestAwayWindowsPendingExpired(t *testing.T) {
 	_, body := get(t, s, "/api/state")
 
 	away := body["awayWindows"].([]any)
-	if len(away) != 1 {
-		t.Fatalf("awayWindows 应有 1 条（今天周一），实际 %d", len(away))
+	// 窗口覆盖 8 天，周一会出现两次（今天 + 下周），v1 也是这样
+	if len(away) != 2 {
+		t.Fatalf("awayWindows 应有 2 条（8 天窗口里周一出现两次），实际 %d", len(away))
 	}
 	if away[0].(map[string]any)["title"] != "课" {
 		t.Fatalf("awayWindows 内容不对：%v", away[0])
