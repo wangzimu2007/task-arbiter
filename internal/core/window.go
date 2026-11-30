@@ -1,0 +1,184 @@
+package core
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// ParseClock 把 "HH:MM" 解析成当天的分钟数。"24:00" 返回 1440。
+func ParseClock(s string) (int, error) {
+	s = strings.TrimSpace(s)
+	if s == "24:00" {
+		return 24 * 60, nil
+	}
+	parts := strings.Split(s, ":")
+	if len(parts) != 2 {
+		return 0, fmt.Errorf("时间必须是 HH:MM：%q", s)
+	}
+	h, err := strconv.Atoi(parts[0])
+	if err != nil || h < 0 || h > 23 {
+		return 0, fmt.Errorf("小时非法：%q", s)
+	}
+	m, err := strconv.Atoi(parts[1])
+	if err != nil || m < 0 || m > 59 {
+		return 0, fmt.Errorf("分钟非法：%q", s)
+	}
+	return h*60 + m, nil
+}
+
+// WeekOf 返回 t 落在学期的第几周（第 1 周从 termStart 所在周一开始）。
+// termStart 为空或非法时返回 0（表示"不按周次限制"）。
+func WeekOf(termStart string, t time.Time) int {
+	termStart = strings.TrimSpace(termStart)
+	if termStart == "" {
+		return 0
+	}
+	start, err := time.ParseInLocation("2006-01-02", termStart, t.Location())
+	if err != nil {
+		return 0
+	}
+	// 对齐到当周周一
+	offset := int(start.Weekday()+6) % 7 // 周一=0
+	start = start.AddDate(0, 0, -offset)
+	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, t.Location())
+	days := int(t.Sub(start).Hours() / 24)
+	if days < 0 {
+		return 0
+	}
+	return days/7 + 1
+}
+
+// WeekMatches 判断第 week 周是否命中 weeks 规则。
+// 支持：""（每周）、"1-16"、"1-16,18"、"3"、"单周"、"双周"。
+func WeekMatches(weeks string, week int) bool {
+	weeks = strings.TrimSpace(weeks)
+	if weeks == "" || week <= 0 {
+		return weeks == "" // 没有学期基准时，只有"每周"能放行
+	}
+	switch weeks {
+	case "单周", "odd":
+		return week%2 == 1
+	case "双周", "even":
+		return week%2 == 0
+	}
+	for _, part := range strings.Split(weeks, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if strings.Contains(part, "-") {
+			se := strings.SplitN(part, "-", 2)
+			lo, err1 := strconv.Atoi(strings.TrimSpace(se[0]))
+			hi, err2 := strconv.Atoi(strings.TrimSpace(se[1]))
+			if err1 == nil && err2 == nil && week >= lo && week <= hi {
+				return true
+			}
+			continue
+		}
+		if n, err := strconv.Atoi(part); err == nil && n == week {
+			return true
+		}
+	}
+	return false
+}
+
+// containsDay 判断 1..7 的星期集合是否包含 day。
+func containsDay(days []int, day int) bool {
+	for _, d := range days {
+		if d == day {
+			return true
+		}
+	}
+	return false
+}
+
+// blockRange 把块归一化成 [start, end) 分钟区间；跨零点时 end 会 > 1440。
+// 返回 ok=false 表示时间非法。
+func (b Block) blockRange() (start, end int, ok bool) {
+	s, err1 := ParseClock(b.Start)
+	e, err2 := ParseClock(b.End)
+	if err1 != nil || err2 != nil {
+		return 0, 0, false
+	}
+	if e <= s {
+		e += 24 * 60 // 跨零点
+	}
+	if b.Buffer > 0 {
+		s -= b.Buffer
+		e += b.Buffer
+		if s < 0 {
+			s = 0
+		}
+	}
+	return s, e, true
+}
+
+// ActiveAt 判断块在 t 时刻是否生效（含跨零点与前后缓冲）。
+func (b Block) ActiveAt(tt *Timetable, t time.Time) bool {
+	s, e, ok := b.blockRange()
+	if !ok {
+		return false
+	}
+	if tt != nil {
+		if !WeekMatches(b.Weeks, WeekOf(tt.TermStart, t)) && strings.TrimSpace(b.Weeks) != "" {
+			return false
+		}
+	}
+	day := int(t.Weekday()+6)%7 + 1 // 周一=1
+	mins := t.Hour()*60 + t.Minute()
+
+	if containsDay(b.Days, day) && mins >= s && mins < e {
+		return true
+	}
+	if e > 24*60 {
+		prev := day - 1
+		if prev == 0 {
+			prev = 7
+		}
+		if containsDay(b.Days, prev) && mins+24*60 >= s && mins+24*60 < e {
+			return true
+		}
+	}
+	return false
+}
+
+// PolicyAt 返回 t 时刻的策略与命中的块（未命中返回 DefaultPolicy, nil）。
+// 重叠时**先定义者优先**：加载时把课表（free/away）排在保留段（busy）之前，即可复现 v1 的"课表优先"。
+func (tt *Timetable) PolicyAt(t time.Time) (Policy, *Block) {
+	if tt == nil {
+		return PolicyFree, nil
+	}
+	for i := range tt.Blocks {
+		if tt.Blocks[i].ActiveAt(tt, t) {
+			p := tt.Blocks[i].Policy
+			if p == "" {
+				p = PolicyFree
+			}
+			return p, &tt.Blocks[i]
+		}
+	}
+	def := tt.DefaultPolicy
+	if def == "" {
+		def = PolicyFree
+	}
+	return def, nil
+}
+
+// Modes 是时间判定的三态（与 v1 的 mode 对齐）。
+type Mode string
+
+const (
+	ModeAvailable Mode = "available" // 可自动使用
+	ModeReserved  Mode = "reserved"  // 保留：需要批准
+)
+
+// ModeAt 把策略翻译成 v1 的 mode。
+func (tt *Timetable) ModeAt(t time.Time) Mode {
+	p, _ := tt.PolicyAt(t)
+	if p == PolicyBusy {
+		return ModeReserved
+	}
+	return ModeAvailable
+}
