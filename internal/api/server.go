@@ -5,11 +5,20 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
+
+// orEmpty 保证空切片序列化成 [] 而不是 null（v1 的 Python 列表就是这个语义）。
+func orEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
 
 // Server 持有依赖，便于测试注入。
 type Server struct {
@@ -17,6 +26,8 @@ type Server struct {
 	Probes core.Probes
 	Policy core.AdmitConfig
 	Now    func() time.Time
+
+	mu sync.Mutex // 串行化写操作（SQLite 单连接，简单可靠）
 }
 
 // New 创建 Server。
@@ -36,6 +47,12 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/state", s.handleState)
+	mux.HandleFunc("/api/tasks", s.handleTasks)
+	mux.HandleFunc("/api/tasks/delete", s.handleTaskDelete)
+	mux.HandleFunc("/api/approve", s.handleApprove)
+	mux.HandleFunc("/api/acquire", s.handleAcquire)
+	mux.HandleFunc("/api/release", s.handleRelease)
+	mux.HandleFunc("/api/renew", s.handleRenew)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
 	})
@@ -161,15 +178,15 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"resources":      st.Resources,
 		"usage":          usage,
 		"ledger":         s.ledger(st, p),
-		"tasks":          st.Tasks,
-		"leases":         st.Leases,
-		"debts":          st.Debts,
-		"registry":       st.Registry,
-		"protected":      st.Protected,
-		"calendar":       cal,
-		"reserved":       st.Reserved,
-		"signinWindows":  st.SigninWindows,
-		"timetable":      st.Timetable,
+		"tasks":          orEmpty(st.Tasks),
+		"leases":         orEmpty(st.Leases),
+		"debts":          orEmpty(st.Debts),
+		"registry":       orEmpty(st.Registry),
+		"protected":      orEmpty(st.Protected),
+		"calendar":       orEmpty(cal),
+		"reserved":       orEmpty(st.Reserved),
+		"signinWindows":  orEmpty(st.SigninWindows),
+		"timetable":      map[string]any{"defaultPolicy": st.Timetable.DefaultPolicy, "termStart": st.Timetable.TermStart, "blocks": orEmpty(st.Timetable.Blocks)},
 		"policy":         policyOut,
 		"reservedLegacy": resv,
 	})

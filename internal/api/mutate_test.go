@@ -1,0 +1,264 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+)
+
+func post(t *testing.T, s *Server, path string, body any) (int, map[string]any) {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	s.Handler().ServeHTTP(rec, req)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+func freeState() *core.State {
+	return &core.State{
+		Resources: map[string]core.Resource{"gpu": {Capacity: 1}, "cpu": {Capacity: 2}, "foreground": {Capacity: 1}},
+		Timetable: core.Timetable{DefaultPolicy: core.PolicyFree},
+	}
+}
+
+func reservedState() *core.State {
+	st := freeState()
+	st.Timetable = core.Timetable{
+		DefaultPolicy: core.PolicyFree,
+		Blocks: []core.Block{{ID: "r1", Days: []int{1, 2, 3, 4, 5, 6, 7},
+			Start: "09:00", End: "24:00", Policy: core.PolicyBusy}},
+	}
+	return st
+}
+
+func goodProbe() core.ProbeResult {
+	return core.ProbeResult{
+		VramTotalGB: 24, VramUsedGB: 4, VramUtilPct: 10, VramOK: true,
+		RamTotalGB: 64, RamFreeGB: 48, RamLoadPct: 20, RamOK: true,
+		CPUUtilPct: 10, CPUOK: true, ForegroundOK: true,
+	}
+}
+
+func TestCreateAndAcquireRelease(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	code, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "出图", "resources": map[string]int{"gpu": 1}, "durationMin": 10,
+	})
+	if code != 200 {
+		t.Fatalf("创建失败：%d %v", code, body)
+	}
+	task := body["task"].(map[string]any)
+	if task["status"] != "approved" {
+		t.Fatalf("空闲时段应直接 approved：%v", task["status"])
+	}
+	id := task["id"].(string)
+
+	code, body = post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5})
+	if code != 200 {
+		t.Fatalf("申请失败：%d %v", code, body)
+	}
+	lease := body["lease"].(map[string]any)
+	leaseID := lease["id"].(string)
+
+	code, body = post(t, s, "/api/release", map[string]any{"leaseId": leaseID})
+	if code != 200 {
+		t.Fatalf("释放失败：%d %v", code, body)
+	}
+	_, st := get(t, s, "/api/state")
+	if len(st["leases"].([]any)) != 0 {
+		t.Fatalf("释放后不应有租约")
+	}
+}
+
+func TestReservedBlocksForeground(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	code, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "日常", "resources": map[string]int{"foreground": 1, "cpu": 1},
+		"preapproved": true,
+	})
+	if code != 200 {
+		t.Fatalf("创建失败：%d %v", code, body)
+	}
+	task := body["task"].(map[string]any)
+	if task["status"] != "pending" {
+		t.Fatalf("保留时段的前台任务应 pending：%v", task["status"])
+	}
+	id := task["id"].(string)
+
+	// 未批准不能申请
+	if code, body = post(t, s, "/api/acquire", map[string]any{"id": id}); code != 409 || body["error"] != "bad_state" {
+		t.Fatalf("未批准应 bad_state：%d %v", code, body)
+	}
+	// 批准后仍被保留时段挡住
+	if code, _ = post(t, s, "/api/approve", map[string]any{"id": id}); code != 200 {
+		t.Fatalf("批准失败：%d", code)
+	}
+	if code, body = post(t, s, "/api/acquire", map[string]any{"id": id}); code != 409 || body["error"] != "reserved_now" {
+		t.Fatalf("应 reserved_now：%d %v", code, body)
+	}
+}
+
+func TestManualBypassesReserved(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	code, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "手动前台", "resources": map[string]int{"foreground": 1}, "manual": true,
+	})
+	if code != 200 {
+		t.Fatalf("创建失败：%d %v", code, body)
+	}
+	id := body["task"].(map[string]any)["id"].(string)
+	if code, body = post(t, s, "/api/acquire", map[string]any{"id": id}); code != 200 {
+		t.Fatalf("手动任务不应被保留时段拦住：%d %v", code, body)
+	}
+}
+
+func TestSigninBypassesEverything(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	code, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "签到", "kind": "signin", "resources": map[string]int{"foreground": 1},
+	})
+	if code != 200 {
+		t.Fatalf("创建失败：%d %v", code, body)
+	}
+	task := body["task"].(map[string]any)
+	if task["status"] != "approved" {
+		t.Fatalf("签到应直接 approved：%v", task["status"])
+	}
+	if code, body = post(t, s, "/api/acquire", map[string]any{"id": task["id"]}); code != 200 {
+		t.Fatalf("签到不该被拦：%d %v", code, body)
+	}
+}
+
+func TestSigninWindowBlocksForeground(t *testing.T) {
+	st := freeState()
+	st.SigninWindows = []core.Window{{ID: "s1", Days: []int{1, 2, 3, 4, 5, 6, 7},
+		Start: "00:00", End: "24:00", Enabled: true}}
+	s := newTestServer(t, st, goodProbe())
+	code, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "前台任务", "resources": map[string]int{"foreground": 1}, "manual": true,
+	})
+	if code != 200 {
+		t.Fatalf("创建失败：%d %v", code, body)
+	}
+	id := body["task"].(map[string]any)["id"].(string)
+	code, body = post(t, s, "/api/acquire", map[string]any{"id": id})
+	if code != 409 || body["error"] != "signin_window" {
+		t.Fatalf("签到窗口应拦非签到前台任务：%d %v", code, body)
+	}
+	if body["retryAfterSec"].(float64) <= 0 {
+		t.Fatalf("应给 retryAfterSec：%v", body)
+	}
+}
+
+func TestYieldAndNonYieldable(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	// 持有者：普通后台任务
+	_, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "占用", "resources": map[string]int{"gpu": 1}, "durationMin": 30,
+	})
+	holder := body["task"].(map[string]any)["id"].(string)
+	if code, _ := post(t, s, "/api/acquire", map[string]any{"id": holder}); code != 200 {
+		t.Fatalf("持有者申请失败")
+	}
+	// 抢的人：手动（可要求让路）
+	_, body = post(t, s, "/api/tasks", map[string]any{
+		"title": "抢的", "resources": map[string]int{"gpu": 1}, "manual": true,
+	})
+	reqID := body["task"].(map[string]any)["id"].(string)
+	code, body := post(t, s, "/api/acquire", map[string]any{"id": reqID})
+	if code != 409 || body["error"] != "yield_requested" {
+		t.Fatalf("应请求让路：%d %v", code, body)
+	}
+	// 让路标记落到持有者租约上
+	_, st := get(t, s, "/api/state")
+	leases := st["leases"].([]any)
+	if len(leases) != 1 {
+		t.Fatalf("租约数应为 1：%d", len(leases))
+	}
+	if leases[0].(map[string]any)["yieldRequested"] == nil {
+		t.Fatalf("租约上应有让路标记")
+	}
+
+	// 不可让路：持有者换成游戏
+	s2 := newTestServer(t, freeState(), goodProbe())
+	_, body = post(t, s2, "/api/tasks", map[string]any{
+		"title": "游戏", "kind": "game", "resources": map[string]int{"gpu": 1},
+	})
+	gameID := body["task"].(map[string]any)["id"].(string)
+	if code, _ := post(t, s2, "/api/acquire", map[string]any{"id": gameID}); code != 200 {
+		t.Fatalf("游戏申请失败")
+	}
+	_, body = post(t, s2, "/api/tasks", map[string]any{
+		"title": "抢的", "resources": map[string]int{"gpu": 1}, "manual": true,
+	})
+	code, body = post(t, s2, "/api/acquire", map[string]any{"id": body["task"].(map[string]any)["id"]})
+	if code != 409 || body["error"] != "blocked_by_non_yieldable" {
+		t.Fatalf("游戏不可让路：%d %v", code, body)
+	}
+}
+
+func TestRenewAndExpired(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	code := 0
+	_, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "长任务", "resources": map[string]int{"cpu": 1}, "durationMin": 5,
+	})
+	id := body["task"].(map[string]any)["id"].(string)
+	if code, _ := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5}); code != 200 {
+		t.Fatalf("申请失败")
+	}
+	if code, body = post(t, s, "/api/renew", map[string]any{"id": id, "ttlMin": 30}); code != 200 {
+		t.Fatalf("续租失败：%d %v", code, body)
+	}
+	if code, body = post(t, s, "/api/renew", map[string]any{"id": id, "ttlMin": 0}); code != 400 {
+		t.Fatalf("非法 ttl 应 400：%d %v", code, body)
+	}
+	if code, body = post(t, s, "/api/renew", map[string]any{"id": "nope"}); code != 404 {
+		t.Fatalf("没有租约应 404：%d %v", code, body)
+	}
+}
+
+func TestTaskValidation(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	cases := []map[string]any{
+		{"title": "", "resources": map[string]int{"gpu": 1}},
+		{"title": "x", "resources": map[string]int{}},
+		{"title": "x", "resources": map[string]int{"bogus": 1}},
+		{"title": "x", "resources": map[string]int{"gpu": 0}},
+		{"title": "x", "resources": map[string]int{"gpu": 1}, "durationMin": 0},
+		{"title": "x", "resources": map[string]int{"gpu": 1}, "durationMin": 9999},
+	}
+	for _, c := range cases {
+		if code, body := post(t, s, "/api/tasks", c); code != 400 {
+			t.Errorf("非法输入应 400：%v → %d %v", c, code, body)
+		}
+	}
+}
+
+func TestEmptyArraysSerializeAsArray(t *testing.T) {
+	// v1 的 Python 列表空值序列化成 []，Go 的 nil slice 默认是 null —— 客户端会崩。
+	s := newTestServer(t, freeState(), core.ProbeResult{})
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+	body := rec.Body.String()
+	for _, k := range []string{"tasks", "leases", "debts", "registry", "protected",
+		"calendar", "reserved", "signinWindows"} {
+		if strings.Contains(body, `"`+k+`":null`) {
+			t.Fatalf("%s 不能是 null（v1 是 []）：%s", k, body)
+		}
+	}
+}
