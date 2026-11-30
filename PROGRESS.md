@@ -41,6 +41,29 @@
 3. 明早看 `logs/parallel-20261130.csv` + `scripts/parallel-report.ps1` 的汇总
 4. 需要安装包时装 NSIS（`makensis`），再跑 `.\scripts\package.ps1 -Nsis`
 
+## 今夜第 7 轮：运维手册（2026-11-30 22:48）
+
+前台游戏仍未退出，继续只写。
+
+新增 `docs/OPERATIONS.md`：
+- 30 秒日常检查（health + mode + freeReal + 探针 ok）
+- v1/v2 路径与端口对照表，强调「不要两个进程写同一个 .db」
+- 日志速查表（wrap/health/guard/debt/desktop/parallel）
+- **故障码表**：`reserved_now` / `signin_window` / `not approved` / `resource_busy` /
+  `yield_requested` / `blocked_by_non_yieldable` 各是什么、怎么处理
+- 探针 `ok=false`、数据库被锁、令牌挂着不降的处理步骤
+- 备份与恢复（v1 `restore-state.ps1`、v2 `migrate.ps1 -Rollback`）
+- 并行观察三步法 + 判定标准（哪些字段必须一致、vram 抖动允许）
+
+## 今夜四条主线的最终状态
+
+| 主线 | 状态 | 证据 |
+|---|---|---|
+| 并行观察 | 运行中 | 8788 在线；采样每 10 分钟；`parallel-report.ps1` 汇总 |
+| 桌面写操作 | 完成 | `cmd/desktop/app_test.go` 4 个测试；前端批准/删除/释放 |
+| 打包 | 完成 | `dist\arbiter-0.0.1-dev-56b5fbc-win64.zip`（6.5MB，解压即用实测） |
+| 文档 | 完成 | ARCHITECTURE / OPERATIONS / SWITCHOVER-PLAN / README |
+
 ## 今夜第 6 轮：README 对齐现状（2026-11-30 22:48）
 
 前台检测到 `yuanshen.exe` 在跑（22:46 启动，路径读不到，多半提权），
