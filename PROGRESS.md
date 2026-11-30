@@ -34,11 +34,33 @@
 - [x] 测试：**20 个测试函数**（core 93.7%、store 72%），`go build` / `go vet` / `go test` 全绿
 - [x] 依赖管理：`go mod tidy` 需 `GOSUMDB=off` + 本机代理，否则卡 sum.golang.org（IPv6 不通）
 
+## 今夜测试与脚本加固（23:20–23:25）
+
+**测试**：从 81 个函数扩到 85（+4 个 fuzzer 之外的表驱动用例），并新增 **5 个 fuzzer**：
+
+| 包 | Fuzzer | 保护什么 | 结果 |
+|---|---|---|---|
+| core | `FuzzParseClock` | 时间串解析 | 8s 无 panic |
+| core | `FuzzWeekSet` | 周次三种 JSON 形状 | 8s 无 panic |
+| core | `FuzzBlockActiveAt` | 块判定（跨零点/24:00） | 8s 无 panic |
+| core | `FuzzAdmit` | 准入不变式 + 探针降级必拒 | 10s 无 panic |
+| store | `FuzzStateFromLegacy` | v1 导入坏 JSON 不 panic | 10s 无 panic |
+
+**事故：`.ps1` 丢 BOM 导致汇总脚本崩**
+
+- 现象：`parallel-report.ps1` 一运行就 ParserError，中文全乱码
+- 根因：编辑工具写 `.ps1` **不带 UTF-8 BOM**，PowerShell 5.1 按 GBK 读
+- 修复：补 BOM；新增 `scripts/check-bom.ps1`（检查所有 `.ps1` 的 BOM + 语法）
+- 已写进 `docs/OPERATIONS.md` 7.1 节：**改完 `.ps1` 必须跑 check-bom**
+
+**文档**：新增 `docs/TESTING.md`（三层测试 + 行为对拍方法 + 已知缺口 + CI 现状）；
+`docs/ARCHITECTURE.md` 补并行观察工具链与刷新语义。
+
 ## 下一步
 
-1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告（会写 `docs/OVERNIGHT-REPORT-<日期>.md`）
+1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告
 2. 04:10–08:15 每轮用 `scripts\overnight-digest.ps1` 记六条夜间任务结果
-3. 空闲后：全量测试 + A/B（`dist\` 已用 **2d3bc25** 重打，含 calendar 响应形状修复）
+3. 空闲后：全量测试 + A/B（`dist\` 已用 2d3bc25 重打）
 4. NSIS 安装包：装 `makensis` 后 `.\scripts\package.ps1 -Nsis`
 
 ## 今夜工具链（23:1x 完成）
