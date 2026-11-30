@@ -145,6 +145,13 @@ ab_compare.py  → 46 项，差异 0
 | 04:10:01 | Daily-All | approved（预批准） | lease-9e2fd53d | **ok**（69.5 分钟） | 05:19:34 结束，退出码 0 |
 | 04:30:02 | M7A-Relic | approved（预批准） | lease-d0bcee4b | **ok**（5 秒） | 与 Daily-All 并发持租 |
 | 05:30:02 | ZZZ-Stop | approved（预批准） | lease-ca6f2994 | **ok**（5 秒） | 短任务 |
+| 05:50:02 | Salvage | approved（预批准） | lease-04a426b1 | **ok**（5 秒） | **未等待**，无 foreground 抢占 |
+| 06:24:40 | M7A-Main | （预批准） | lease-efdf898d | **ok**（18 分钟） | 计划外任务 |
+| 07:20:02 | Signin-Morning | approved，**原因=签到类：不拦截** | lease-89cabae6 | **ok**（10 秒） | 签到豁免生效，`signinDone=1` |
+
+**签到类验证（今晚最关键的一条）**：`Signin-Morning` 的 approved 原因是
+「**签到类：不拦截**」而不是"预批准"——说明 v1 的签到豁免规则被正确识别并放行，
+在 `available` 时段、前台有窗口的情况下都没有被保留时段规则拦住。
 
 **并发观察（04:30:04）**：Daily-All 正在续租的同一秒，M7A-Relic 申请并拿到租约、
 5 秒后释放——**长任务续租不会被短任务阻塞，短任务也不会被长任务的账本挡住**。
