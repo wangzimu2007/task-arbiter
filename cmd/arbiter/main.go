@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
@@ -90,10 +93,27 @@ func serveCmd(args []string) {
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	log.Printf("task-arbiter %s 监听 http://%s（db=%s）", core.Version, *addr, *dbPath)
-	if err := httpSrv.ListenAndServe(); err != nil {
-		log.Fatalf("服务退出：%v", err)
+	// Ctrl+C / 关窗口时先收尾再退出，别把 SQLite 写到一半
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("task-arbiter %s 监听 http://%s（db=%s）", core.Version, *addr, *dbPath)
+		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Printf("监听失败：%v", err)
+			stop()
+		}
+	}()
+
+	<-ctx.Done()
+	log.Printf("收到退出信号，5 秒内收尾…")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("优雅退出超时：%v", err)
 	}
+	db.Close()
+	log.Printf("已退出")
 }
 
 // startExpiryLoop 每分钟清理一次过期租约：

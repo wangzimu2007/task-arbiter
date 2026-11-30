@@ -179,6 +179,10 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	cal, resv := core.BlocksToLegacy(st.Timetable)
 
 	mode := st.Timetable.ModeAt(now)
+	needDefaults := map[string]any{}
+	for k, v := range s.Policy.NeedDefaults {
+		needDefaults[k] = map[string]any{"vramGB": v.VramGB, "ramGB": v.RamGB}
+	}
 	policyOut := map[string]any{
 		"vramHeadroomGB":      s.Policy.VramHeadroomGB,
 		"ramHeadroomGB":       s.Policy.RamHeadroomGB,
@@ -186,6 +190,13 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"gpuShareCeilingPct":  s.Policy.GPUShareCeilingPct,
 		"smallTaskMaxVramGB":  s.Policy.SmallTaskMaxVramGB,
 		"cpuGatePct":          s.Policy.CPUGatePct,
+		"needDefaultsGB":      needDefaults,
+		"expiredGraceMin":     60,
+		"maxOverrunMin":       180,
+		"restoreFloorVramGB":  restoreFloorVramGB,
+		"restoreFloorRamGB":   restoreFloorRamGB,
+		"restoreLeaseMin":     restoreLeaseMin,
+		"foregroundProcesses": []string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"},
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
