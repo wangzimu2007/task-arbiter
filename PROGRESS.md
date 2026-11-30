@@ -69,6 +69,21 @@ ab_compare.py               → 46 项，差异 0
 
 这条记下来是为了：**明早如果出现回归，可以和这个基线对比**。
 
+### 04:10 前夜间任务体检（23:28）
+
+在夜间任务开跑前检查了六条任务的状态与目标脚本（只读）：
+
+| 计划时间 | 任务 | 状态 | 目标脚本 | 脚本存在 |
+|---|---|---|---|---|
+| 04:10 | Daily-All | Ready | run-daily-all.ps1 | ✅ |
+| 04:30 | M7A-Relic | Ready | m7a-relic-daily.ps1 | ✅ |
+| 05:30 | ZZZ-Stop | Ready | zzz-stop-flag.ps1 | ✅ |
+| 05:50 | Salvage | Ready | daily-salvage-v2.ps1 | ✅ |
+| 07:20 | Signin-Morning | Ready | auto-signin-0720.ps1 | ✅ |
+| 08:05 | MuMu-Close | Ready | close-mumu.ps1 | ✅ |
+
+下次运行时间均为 12-01 对应时刻。**没有缺失脚本或非 Ready 的任务**。
+
 ## 下一步
 
 1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告（**路径已空跑验证过**）
