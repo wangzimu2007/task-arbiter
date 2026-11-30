@@ -7,7 +7,8 @@
 param(
     [string]$Out = 'logs\parallel-20261130.csv',
     [string]$Until = '2026-12-01 08:30',
-    [int]$IntervalSec = 600
+    [int]$IntervalSec = 600,
+    [int]$RefreshEvery = 6   # 每 N 个采样点重导一次 v1 快照（让 tasks/leases 可比）
 )
 
 $ErrorActionPreference = 'Continue'
@@ -47,6 +48,14 @@ while ((Get-Date) -lt $deadline) {
     ) -join ','
     $row | Out-File $Out -Append -Encoding utf8
     $n++
+
+    # 定期重导：让 v2 的 tasks/leases 跟上 v1，否则这两个字段永远分叉
+    if ($RefreshEvery -gt 0 -and ($n % $RefreshEvery) -eq 0) {
+        $refresh = Join-Path $PSScriptRoot 'refresh-parallel.ps1'
+        if (Test-Path $refresh) {
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $refresh *>> (Join-Path $root 'logs\parallel-refresh.log')
+        }
+    }
     Start-Sleep -Seconds $IntervalSec
 }
 "采样结束：$n 行 → $Out"
