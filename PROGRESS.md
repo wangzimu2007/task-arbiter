@@ -37,9 +37,35 @@
 ## 下一步
 
 1. 剩余写接口：`/api/signin*`、`/api/protected*`、`/api/debts/*`、`/api/free-slots`
-2. **写路径对拍**：同一操作序列分别打 8787/8788，比对最终 state（比只对读更有价值）
-3. 并发写保护复核（当前 `Server.mu` 串行化，但过期循环是独立 goroutine，load-modify-save 有竞态，后续要加版本号或行锁）
-4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+2. **写路径对拍**：同一操作序列分别打 8787/8788，比对最终 state
+3. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## 丢更新修复（2026-11-30 22:05）
+
+**问题**：过期清理 goroutine 和 HTTP 写操作都做 `Load → 改 → Save`，
+`Server.mu` 只保护 HTTP，管不到 goroutine，会丢更新。
+
+**修法**：把锁下沉到 `store.DB`，所有读改写走同一把锁：
+
+```go
+db.Update(func(st *core.State) error)      // fn 报错则不保存
+db.UpdateIf(func(st *core.State) bool)     // 返回 false 不保存（过期清理用）
+db.UpdateAlways(func(st *core.State))      // 409 但确实写了标记时用（让路请求）
+```
+
+API 的 `withState` / `withStatePersist` 都改走 `Update` / `UpdateAlways`；
+过期清理改用 `UpdateIf`，没变化就不写盘。
+
+**反证（关键证据）**：临时去掉 `Update` 里的锁，跑并发测试——
+
+```
+--- FAIL: TestConcurrentUpdatesNoLostWrites
+    丢更新了：期望 20，实际 1
+```
+
+加锁后 20/20，连跑 5 次 0 失败。说明这个测试真能抓到问题，不是摆设。
+
+45 个测试函数全绿。
 
 ## 写接口第二轮（2026-11-30 21:56）
 
