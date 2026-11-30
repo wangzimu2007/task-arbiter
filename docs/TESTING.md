@@ -45,10 +45,22 @@ python scripts/ab_compare.py       # 行为对拍（v2 用 -probe fake，排除�
 | 缺口 | 影响 | 计划 |
 |---|---|---|
 | 没开 `-race` | Windows 上需要 cgo 工具链 | 有 CI 后跑 |
-| 没有 fuzz | 极端输入靠手工构造 | 可对 `Time`/`WeekSet` 解析加 fuzz |
+| fuzz 只覆盖解析层 | `FuzzParseClock` / `FuzzWeekSet` / `FuzzBlockActiveAt` 各跑 8 秒无 panic；业务逻辑仍靠表驱动 | 可加 `FuzzAdmit`（需构造 ProbeResult） |
 | `internal/adapters` 只测解析 | 探针本身依赖真实硬件 | 采样逻辑抽出来才能测 |
 | 桌面 UI 无自动化测试 | 用 agent-desktop 手工点过批准/释放/删除 | 至少保住绑定层测试 |
 | `ab_compare.py` 没进 CI | 需要 v1 的 Python 环境 | 手动跑 |
+
+## fuzz
+
+```powershell
+go test -run '^$' -fuzz '^FuzzParseClock$' -fuzztime 8s ./internal/core
+```
+
+三个 fuzzer 的目标都是「**任何输入都不能 panic**」：
+
+- `FuzzParseClock`：时间串解析
+- `FuzzWeekSet`：周次（数组 / 字符串 / null 三种 JSON 形状）
+- `FuzzBlockActiveAt`：块判定（含跨零点与 `24:00`）
 
 ## CI
 
