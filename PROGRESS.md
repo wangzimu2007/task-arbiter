@@ -56,6 +56,19 @@
 **文档**：新增 `docs/TESTING.md`（三层测试 + 行为对拍方法 + 已知缺口 + CI 现状）；
 `docs/ARCHITECTURE.md` 补并行观察工具链与刷新语义。
 
+## 夜间基线验证（2026-11-30 23:26）
+
+在 v1 有任务在跑的情况下做了一次全量验证（低并发，不抢前台）：
+
+```
+go vet ./...                → 0
+go test -p 1 -count=1 ./... → 全 ok（cmd/desktop, adapters, api, core, store）
+ab_compare.py               → 46 项，差异 0
+耗时 13 秒
+```
+
+这条记下来是为了：**明早如果出现回归，可以和这个基线对比**。
+
 ## 下一步
 
 1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告
