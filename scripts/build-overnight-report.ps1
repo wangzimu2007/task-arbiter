@@ -50,7 +50,13 @@ $lines += ''
 
 $lines += '## 2. 夜间任务结果'
 $lines += ''
-$lines += (Run 'overnight-digest.ps1' @('-Date', $Date))
+$digest = Run 'overnight-digest.ps1' @('-Date', $Date)
+# digest 自带一个 "## 夜间任务结果" 标题，这里去掉避免与本节的 ## 2 重复
+$digestLines = ($digest -split "`r?`n")
+if ($digestLines.Count -gt 0 -and $digestLines[0] -match '^##\s') {
+    $digestLines = $digestLines[1..($digestLines.Count - 1)]
+}
+$lines += ($digestLines -join "`n").TrimStart("`r", "`n")
 $lines += ''
 
 $lines += '## 3. 今夜提交'
@@ -77,7 +83,7 @@ if ($zip) {
 }
 $abLog = Get-ChildItem 'logs' -Filter 'ab-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($abLog) {
-    $abTail = (Get-Content $abLog.FullName -Tail 3 | Out-String).Trim()
+    $abTail = (Get-Content $abLog.FullName -Tail 3 -Encoding UTF8 | Out-String).Trim()
     $lines += ("| 最近 A/B | ``{0}``：{1} |" -f $abLog.Name, ($abTail -replace "`r?`n", ' / '))
 } else {
     $lines += '| 最近 A/B | 无记录 |'

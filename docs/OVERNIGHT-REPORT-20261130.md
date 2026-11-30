@@ -1,6 +1,6 @@
 # 隔夜报告 · 20261130
 
-> 自动生成于 2026-11-30 23:16，数据源：v1 日志 + 并行采样 + git
+> 自动生成于 2026-11-30 23:26，数据源：v1 日志 + 并行采样 + git
 
 ## 1. 并行观察（v1 8787 vs v2 8788）
 
@@ -8,30 +8,30 @@
 
 ```
 并行观察小结：E:\task-arbiter-v2\logs\parallel-20261130.csv
-  采样点：5 个，2026-11-30 22:42:29 → 2026-11-30 23:14:55
+  采样点：7 个，2026-11-30 22:42:29 → 2026-11-30 23:25:37
 
   【必须一致】时间表派生
 
 字段          一致  百分比 次数
 --          --  --- --
-mode        5/5 100  0
-calendar    5/5 100  0
-reserved    5/5 100  0
-currentWeek 5/5 100  0
+mode        7/7 100  0
+calendar    7/7 100  0
+reserved    7/7 100  0
+currentWeek 7/7 100  0
 
 
 
   【预期分叉】活动派生（v2 不跑任务，数量本就不同）
 
-字段     一致  百分比 次数
---     --  --- --
-tasks  4/5  80  1
-leases 5/5 100  0
-debts  5/5 100  0
+字段     一致   百分比 次数
+--     --   --- --
+tasks  6/7 85.7  1
+leases 7/7  100  0
+debts  7/7  100  0
 
 
 
-  vramFree 抖动：平均 0.1 GB，最大 0.24 GB（两边采样时刻不同，属正常）
+  vramFree 抖动：平均 0.09 GB，最大 0.24 GB（两边采样时刻不同，属正常）
 
 结论：时间表派生字段全程一致（切换前的核心判据）。
 
@@ -41,8 +41,6 @@ debts  5/5 100  0
 ```
 
 ## 2. 夜间任务结果
-
-## 夜间任务结果（20261130，窗口 04:00–09:00）
 
 （日志存在，但 04:00–09:00 窗口内没有任务记录：D:\AI\task-arbiter\logs\wrap-20261130.log）
 
@@ -66,6 +64,23 @@ debts  5/5 100  0
 ## 3. 今夜提交
 
 ```
+669cd30 docs(progress): 夜间基线验证（vet/测试/A-B 全绿），供明早回归对比
+51a94a0 feat(observe): 采样器自愈——8788 连续两次取不到就重导重启，保证整夜观察不断
+ac546b2 docs(progress): 今夜 fuzz 覆盖与 BOM 事故记录
+c30cd7b docs: OPERATIONS 补 check-bom 说明（并修正标题与代码块之间的空行）
+572d95a fix(scripts): parallel-report 丢 BOM 导致 PS5.1 乱码；新增 check-bom.ps1 防复发
+644dffa test(core): FuzzAdmit（放行/拒绝原因不变式 + 探针降级必拒），10 秒无异常
+0a58270 test(store): FuzzStateFromLegacy（坏 JSON/错类型时间戳不 panic），10 秒无异常
+bcab288 test(core): 三个 fuzzer（时钟解析/周次 JSON/块判定），各跑 8 秒无 panic；TESTING 同步
+aeaabb9 docs(arch): 并行观察工具链与刷新语义
+617dc32 docs: TESTING.md（三层测试 + 行为对拍方法 + 已知缺口 + CI 现状）
+00a552b feat(observe): 刷新时写事件日志，报告按刷新点切分统计活动字段
+0e8c589 chore: 记录 dist 已用 2d3bc25 重打
+2d3bc25 docs(progress): 今夜工具链、A/B 46 步覆盖、观察口径与下一步
+f656a27 test(ab): 补 debts/take 场景，46 步全一致（v2 的 taken 字段属契约允许的只增）
+7e2342b test(ab): 扩到 45 步（登记同名更新 / 保护名单大小写 / 删除）；全一致
+448348d fix(api): calendar 响应按 v1 形状返回 title/type/allowAutomation；A/B 扩到 42 步全一致
+cffe5ec feat(report): build-overnight-report.ps1 一键拼装报告（并行统计+夜间任务+提交+验证）；删手写骨架
 662d2f6 feat(report): overnight-digest.ps1 自动生成夜间任务结果表（时间窗 04:00-09:00，关键信息去重）
 e642b5e docs: 隔夜报告填改动清单与验证结果；运维手册补 refresh-parallel 与判定口径
 b94080f feat(observe): 采样器每 6 个点自动重导 v1 快照（默认每小时），并记录刷新日志
@@ -141,8 +156,8 @@ e2cbc4b fix: LICENSE 恢复标准换行格式
 
 | 项 | 结果 |
 |---|---|
-| 便携包 | `arbiter-0.0.1-dev-6973ebf-win64.zip`（6.5 MB，11-30 23:12） |
-| 最近 A/B | `ab-20261130.log`：鍏?37 椤癸紝宸紓 0 椤? / [2026/11/30 22:21:31] exit=0 |
+| 便携包 | `arbiter-0.0.1-dev-2d3bc25-win64.zip`（6.5 MB，11-30 23:19） |
+| 最近 A/B | `ab-20261130.log`：共 37 项，差异 0 项 / [2026/11/30 22:21:31] exit=0 |
 
 ## 5. 未闭环项
 
