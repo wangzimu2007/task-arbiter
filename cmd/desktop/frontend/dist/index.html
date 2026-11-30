@@ -51,6 +51,12 @@
     .empty { color: var(--muted); padding: 14px 12px; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #eef2f7; color: #334155; }
     .pill.pending { background: #fff4e5; color: #b45309; }
+    button {
+      font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px;
+      border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+    }
+    button:hover { background: #f3efe6; }
+    button.danger { border-color: #f0c9c9; color: var(--busy); }
     footer { color: var(--muted); font-size: 12px; padding: 0 22px 20px; }
   </style>
 </head>
@@ -88,7 +94,7 @@
     <section>
       <h2>租约</h2>
       <table>
-        <thead><tr><th>任务</th><th>资源</th><th>到期</th><th>状态</th></tr></thead>
+        <thead><tr><th>任务</th><th>资源</th><th>到期</th><th>状态</th><th>操作</th></tr></thead>
         <tbody id="leases"><tr><td colspan="4" class="empty">暂无租约</td></tr></tbody>
       </table>
     </section>
@@ -96,7 +102,7 @@
     <section>
       <h2>待批准</h2>
       <table>
-        <thead><tr><th>任务</th><th>原因</th><th>资源</th></tr></thead>
+        <thead><tr><th>任务</th><th>原因</th><th>资源</th><th>操作</th></tr></thead>
         <tbody id="pending"><tr><td colspan="3" class="empty">没有待批准任务</td></tr></tbody>
       </table>
     </section>
@@ -154,13 +160,15 @@
         const res = Object.entries(l.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
         const exp = hhmm(l.expiresAt);
         return `<tr><td>${l.title || l.taskId}</td><td>${res}</td><td>${exp}</td>
-          <td>${l.expired ? '<span class="pill pending">已过期</span>' : '<span class="pill">运行中</span>'}</td></tr>`;
+          <td>${l.expired ? '<span class="pill pending">已过期</span>' : '<span class="pill">运行中</span>'}</td>
+          <td><button data-release="${l.taskId}" class="danger">释放</button></td></tr>`;
       }).join("") : '<tr><td colspan="4" class="empty">暂无租约</td></tr>';
 
       const pending = st.pending || [];
       $("pending").innerHTML = pending.length ? pending.map((t) => {
         const res = Object.entries(t.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
-        return `<tr><td>${t.title}</td><td>${t.reason || ""}</td><td>${res}</td></tr>`;
+        return `<tr><td>${t.title}</td><td>${t.reason || ""}</td><td>${res}</td>
+          <td><button data-approve="${t.id}">批准</button></td></tr>`;
       }).join("") : '<tr><td colspan="3" class="empty">没有待批准任务</td></tr>';
 
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
@@ -170,6 +178,23 @@
 
       $("footer").textContent = `更新于 ${(st.now || "").slice(11, 19)} · ${leases.length} 条租约 · ${pending.length} 条待批准`;
     }
+
+    document.addEventListener("click", async (e) => {
+      const a = e.target.closest("[data-approve]");
+      const r = e.target.closest("[data-release]");
+      if (!a && !r) return;
+      try {
+        if (a) {
+          const res = await window.go.main.App.ApproveTask(a.dataset.approve);
+          if (res && res.indexOf('"ok":true') < 0) alert(res);
+        } else if (r) {
+          if (!confirm("确定释放这个租约？任务会被标记为已完成。")) return;
+          const res = await window.go.main.App.ReleaseTask(r.dataset.release);
+          if (res && res.indexOf('"ok":true') < 0) alert(res);
+        }
+        tick();
+      } catch (err) { alert(String(err)); }
+    });
 
     async function tick() {
       try {

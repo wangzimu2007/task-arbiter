@@ -256,26 +256,9 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
-		t := findTask(st, req.ID)
-		if t == nil {
-			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
-		}
-		if t.Status != core.TaskPending {
-			return http.StatusConflict, errBody("bad_state", "只有 pending 能批准，当前 "+string(t.Status))
-		}
-		now := s.now()
-		t.Status = core.TaskApproved
-		t.ApprovedAt = &core.Time{}
-		*t.ApprovedAt = core.TimeOf(now)
-		t.Reason = "人工批准"
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		return http.StatusOK, map[string]any{"ok": true, "task": t}
-	})
+	body, code := s.ApproveTask(req.ID)
+	writeJSON(w, code, body)
 }
-
 func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID     string `json:"id"`

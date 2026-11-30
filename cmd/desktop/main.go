@@ -7,6 +7,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -53,6 +54,32 @@ func (a *App) GetState() (string, error) {
 
 // Version 给前端显示。
 func (a *App) Version() string { return core.Version }
+
+func (a *App) result(body map[string]any, code int) (string, error) {
+	b, _ := json.Marshal(body)
+	if code >= 500 {
+		return string(b), errors.New("服务端错误")
+	}
+	return string(b), nil
+}
+
+// ApproveTask 批准待批准任务。
+func (a *App) ApproveTask(id string) (string, error) {
+	body, code := a.srv.ApproveTask(id)
+	return a.result(body, code)
+}
+
+// DeleteTask 删除任务（连带清租约）。
+func (a *App) DeleteTask(id string) (string, error) {
+	body, code := a.srv.DeleteTask(id)
+	return a.result(body, code)
+}
+
+// ReleaseTask 释放任务租约。
+func (a *App) ReleaseTask(id string) (string, error) {
+	body, code := a.srv.ReleaseTask(id)
+	return a.result(body, code)
+}
 
 var (
 	appCtx    context.Context
