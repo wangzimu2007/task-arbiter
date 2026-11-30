@@ -38,8 +38,30 @@
 
 1. 04:10 后转轻量：只写代码/文档，不重编译
 2. 明早看 `logs/parallel-20261130.csv` 的整夜对比
-3. 安装包：`wails build -nsis` 返回 0 但**没有产物**，需要单独排查（可能缺 NSIS 或需要 `-nsis` 之外的参数）
-4. 桌面壳：删除任务按钮（API 已有，界面未暴露）
+3. 需要安装包时装 NSIS（`makensis`），再跑 `.\scripts\package.ps1 -Nsis`
+4. 桌面壳：`hhmm()` 对 24:00 的显示（现在显示 00:00）
+
+## 今夜第 3 轮：NSIS 排查 + 打包脚本修复（2026-11-30 22:46）
+
+**NSIS 结论**：`wails build -nsis` 在缺 `makensis` 时只打
+`Warning: Cannot create installer: makensis not found`，**退出码仍是 0**。
+装 NSIS 属系统级变更，没有擅自装。
+
+`package.ps1` 现在先 `Get-Command makensis`：
+- 没装 → 明确打印「跳过 NSIS」+ 原因 + 怎么补
+- 装了 → 跑 `-nsis` 并检查 `*installer*.exe` 产物是否存在
+
+顺手修了一个真 bug：编辑工具改 `package.ps1` 时把 here-string 的结束符弄坏了，
+脚本直接 ParserError。已改成数组拼 README，彻底避开 here-string。
+
+重打产物：
+```
+打包 arbiter-0.0.1-dev-68d432e-win64
+zip 产物：dist\arbiter-0.0.1-dev-68d432e-win64.zip（6.5 MB）
+跳过 NSIS：没找到 makensis（NSIS 未安装）。
+```
+
+**桌面壳**：待批准表加「删除」按钮（带 confirm），与「批准」并列。
 
 ## 今夜第 2 轮：打包 + 架构文档（2026-11-30 22:45）
 
