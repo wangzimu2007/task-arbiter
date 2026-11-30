@@ -79,6 +79,8 @@ func serveCmd(args []string) {
 		log.Printf("已导入 %s：时间块 %d", *importFrom, len(st.Timetable.Blocks))
 	}
 
+	go startExpiryLoop(db)
+
 	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
 	srv := api.New(db, probes)
 	httpSrv := &http.Server{
@@ -89,5 +91,27 @@ func serveCmd(args []string) {
 	log.Printf("task-arbiter %s 监听 http://%s（db=%s）", core.Version, *addr, *dbPath)
 	if err := httpSrv.ListenAndServe(); err != nil {
 		log.Fatalf("服务退出：%v", err)
+	}
+}
+
+// startExpiryLoop 每分钟清理一次过期租约：
+// 过期先标记，宽限后持有进程还活着就保留（overrun），否则释放。
+func startExpiryLoop(db *store.DB) {
+	t := time.NewTicker(60 * time.Second)
+	defer t.Stop()
+	const grace = 60 * time.Minute
+	for range t.C {
+		st, err := db.Load()
+		if err != nil {
+			continue
+		}
+		kept, changed := core.MarkExpired(st.Leases, time.Now(), grace, adapters.PIDAlive)
+		if !changed {
+			continue
+		}
+		st.Leases = kept
+		if err := db.Save(st); err != nil {
+			log.Printf("过期清理保存失败：%v", err)
+		}
 	}
 }

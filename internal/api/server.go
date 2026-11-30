@@ -53,6 +53,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/acquire", s.handleAcquire)
 	mux.HandleFunc("/api/release", s.handleRelease)
 	mux.HandleFunc("/api/renew", s.handleRenew)
+	mux.HandleFunc("/api/calendar", s.handleCalendar)
+	mux.HandleFunc("/api/calendar/delete", s.handleCalendarDelete)
+	mux.HandleFunc("/api/reserved", s.handleReserved)
+	mux.HandleFunc("/api/reserved/delete", s.handleReservedDelete)
+	mux.HandleFunc("/api/yield", s.handleYield)
+	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
 	})

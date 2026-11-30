@@ -36,10 +36,38 @@
 
 ## 下一步
 
-1. `internal/api` 补齐写接口（tasks/acquire/release/approve/calendar/reserved…）——v1 契约的其余部分
-2. 实现 `admit` 服务层（复用 core.Admit + 让路），把 `/api/acquire` 真正跑通
-3. 长时间并行对拍：让 v2 在 8788 跑一整天，定时脚本比对 `/api/state` 的 mode/账本/实体数
+1. `internal/api` 补剩余写接口：`/api/calendar`、`/api/reserved`、`/api/signin`、`/api/settings`、`/api/protected`、`/api/debts/*`、`/api/yield`
+2. 定时器：过期清理（`core.MarkExpired`）、令牌到期自愈
+3. 与 v1 的写路径对拍：同一个操作序列分别打 8787/8788，比对最终 state
 4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## 写接口完成情况（2026-11-30 21:47）
+
+已实现并测试：
+`POST /api/tasks`、`/api/tasks/delete`、`/api/approve`、`/api/acquire`、`/api/release`、`/api/renew`
+
+语义对齐 v1：
+- 批准规则：manual / 签到 / 后台预批准 / 空闲时段 → approved，否则 pending
+- `reserved_now` 只拦**前台**且非 manual 非签到（与 v1 一致）
+- `signin_window` 拦非签到的前台任务，返回 `retryAfterSec`
+- 让路：`yield_requested`（持有者可让路）vs `blocked_by_non_yieldable`（游戏/签到/手动）
+- 释放支持 taskId 或 leaseId；续租拒绝已过期租约
+
+真机端到端（8788）：
+```
+创建 manual gpu 任务 → approved（手动任务：直接批准）
+acquire → lease-809d2635，到期 21:45
+renew 30min → renews=1，到期 22:10
+release → ok，leases 归零，任务 done
+```
+
+## 又一个 v1 兼容坑
+
+Go 的 **nil slice 序列化成 `null`**，而 v1（Python）空列表是 `[]`。
+`wrap-task` 等客户端会按数组解析，遇到 null 会崩。
+已加 `orEmpty[T]` 统一包一层，并补回归测试 `TestEmptyArraysSerializeAsArray`。
+
+37 个测试函数全绿；`internal/api` 覆盖 78.9%。
 
 ## 对拍结果（2026-11-30 21:38，真机真实数据）
 
