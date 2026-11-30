@@ -29,6 +29,13 @@ function Num($st, [scriptblock]$pick) {
     try { return (& $pick $st) } catch { return 'ERR' }
 }
 
+function Invoke-Refresh {
+    $refresh = Join-Path $PSScriptRoot 'refresh-parallel.ps1'
+    if (-not (Test-Path $refresh)) { return $false }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $refresh *>> (Join-Path $root 'logs\parallel-refresh.log')
+    return $true
+}
+
 $deadline = Get-Date $Until
 $failStreak = 0
 $n = 0
@@ -52,20 +59,15 @@ while ((Get-Date) -lt $deadline) {
 
     # 自愈：v2 连续两次取不到 state，就重导快照重启（只影响观察实例）
     if ($null -eq $b) { $failStreak++ } else { $failStreak = 0 }
+    $refreshed = $false
     if ($failStreak -ge 2) {
-        $refresh = Join-Path $PSScriptRoot 'refresh-parallel.ps1'
-        if (Test-Path $refresh) {
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $refresh *>> (Join-Path $root 'logs\parallel-refresh.log')
-            $failStreak = 0
-        }
+        if (Invoke-Refresh) { $refreshed = $true; $failStreak = 0 }
     }
 
     # 定期重导：让 v2 的 tasks/leases 跟上 v1，否则这两个字段永远分叉
-    if ($RefreshEvery -gt 0 -and ($n % $RefreshEvery) -eq 0) {
-        $refresh = Join-Path $PSScriptRoot 'refresh-parallel.ps1'
-        if (Test-Path $refresh) {
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $refresh *>> (Join-Path $root 'logs\parallel-refresh.log')
-        }
+    # 同一次迭代已经刷过就不再刷（否则会连着重启两次）
+    if (-not $refreshed -and $RefreshEvery -gt 0 -and ($n % $RefreshEvery) -eq 0) {
+        $null = Invoke-Refresh
     }
     Start-Sleep -Seconds $IntervalSec
 }
