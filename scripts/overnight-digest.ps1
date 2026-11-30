@@ -17,7 +17,7 @@ param(
     [string]$Date = (Get-Date -Format 'yyyyMMdd'),
     [string]$WrapLog = '',
     [string]$OutFile = '',
-    [string]$Since = '04:00',   # 只统计这个时间窗内的记录（夜间任务窗）
+    [string]$Since = '03:30',   # 只统计这个时间窗内的记录（夜间任务窗，03:30 起以覆盖 Purge-Guard）
     [string]$Until = '09:00'
 )
 
@@ -51,7 +51,7 @@ if (Test-Path $WrapLog) {
             if ($msg -match '拿到租约') { $e['租约'] = $msg }
             if ($msg -match '已释放租约.*result=(\w+)') { $e['结果'] = $Matches[1] }
             if ($lvl -eq 'ERROR') { $e['错误'] = [int]$e['错误'] + 1 }
-            if ($msg -match '拒绝|延期|让路|失败') {
+            if ($msg -match '拒绝|延期|失败|等租约|抢占') {
                 if (-not $e['关键'].Contains($msg)) { $e['关键'].Add($msg) }
             }
         }
