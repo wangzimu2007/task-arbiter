@@ -36,10 +36,29 @@
 
 ## 下一步
 
-1. Wails 托盘（用 getlantern/systray 或 wails 插件）——当前只有窗口
-2. 桌面壳加写操作（批准/删除任务），现在只读展示
-3. 按 `docs/SWITCHOVER-PLAN.md` 走阶段 0/1
-4. `hhmm()` 显示 24:00 的边界（现在显示 00:00）
+1. 桌面壳加写操作（批准 / 删除任务 / 切换 mode）——现在只读展示
+2. `hhmm()` 对 `24:00` 的边界显示（现在显示 00:00）
+3. 按 `docs/SWITCHOVER-PLAN.md` 走阶段 0/1（只读并行）
+4. 打包：`wails build` 出 portable zip + NSIS 安装包（模板已带 installer）
+
+## 托盘与关窗行为（2026-11-30 22:24）
+
+- **托盘**：`getlantern/systray`，两个图标 `tray-free.ico`（绿）/ `tray-busy.ico`（红），
+  每 5 秒按 `mode` 切换图标与 tooltip；菜单「显示窗口」「退出」
+- **关窗不退出**：`OnBeforeClose` 里 `WindowHide` 并返回 true；
+  只有从托盘菜单点「退出」才 `runtime.Quit`
+- **取证**：托盘就绪写 `logs/desktop.log`
+
+实测：
+```
+关闭窗口后：进程存活=True 窗口句柄=0（已隐藏）
+logs/desktop.log: 2026-11-30 22:23:34 tray ready，图标已注册
+```
+
+> 说明：Windows 默认把新应用的托盘图标收进溢出区，截图看不到图标本身；
+> 颜色切换逻辑已在代码里按 mode 走，但**没有肉眼确认颜色**（图标被折叠）。
+
+构建：`wails build -s` → 1.4 秒，`build/bin/arbiter.exe` 15.6MB。
 
 ## 桌面外壳 + 定时对拍（2026-11-30 22:22）
 
