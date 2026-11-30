@@ -36,10 +36,35 @@
 
 ## 下一步
 
-1. 桌面壳加写操作（批准 / 删除任务 / 切换 mode）——现在只读展示
-2. `hhmm()` 对 `24:00` 的边界显示（现在显示 00:00）
-3. 按 `docs/SWITCHOVER-PLAN.md` 走阶段 0/1（只读并行）
-4. 打包：`wails build` 出 portable zip + NSIS 安装包（模板已带 installer）
+1. 04:10 后转轻量：只写代码/文档，不重编译
+2. 明早看 `logs/parallel-20261130.csv` 的整夜对比
+3. 安装包：`wails build -nsis` 返回 0 但**没有产物**，需要单独排查（可能缺 NSIS 或需要 `-nsis` 之外的参数）
+4. 桌面壳：删除任务按钮（API 已有，界面未暴露）
+
+## 今夜第 2 轮：打包 + 架构文档（2026-11-30 22:45）
+
+**打包** `scripts/package.ps1`：
+```
+打包 arbiter-0.0.1-dev-efb3261-win64
+zip 产物：dist\arbiter-0.0.1-dev-efb3261-win64.zip（6.5 MB）
+zip 内容：arbiter.exe 15.9MB + README.txt 2KB
+```
+
+**便携性实测**（解压到临时目录直接跑）：
+```
+进程存活=True 窗口='任务仲裁 · task-arbiter'
+data 目录自动创建=True
+logs 目录=True
+```
+
+**NSIS**：`wails build -s -nsis` 退出码 0，但 `build/bin` 里**没有安装包产物**——
+不硬装 NSIS，已列为待排查项（下次单独试，不阻塞 zip 分发）。
+
+**文档**：新增 `docs/ARCHITECTURE.md`（分层职责表、一次租约申请的数据流、
+时间块模型、v1 兼容四原则、A/B 方法、存储与安全边界）。
+
+**桌面写操作**（上一轮）：`ApproveTask / DeleteTask / ReleaseTask` 下沉到 `api.Server`，
+HTTP 与桌面共用同一实现；前端加「批准」「释放（confirm）」按钮；68 个测试全绿。
 
 ## 托盘与关窗行为（2026-11-30 22:24）
 
