@@ -122,6 +122,12 @@
     const $ = (id) => document.getElementById(id);
     const fmtGB = (v) => (v === null || v === undefined) ? "—" : Number(v).toFixed(1) + " GB";
     const hhmm = (iso) => (iso || "").slice(11, 16);
+    // 跨到次日 00:00 的结束时间显示成 24:00（保留段的写法）
+    const span = (s, e) => {
+      const st = hhmm(s), et = hhmm(e);
+      const sameDay = (s || "").slice(0, 10) === (e || "").slice(0, 10);
+      return `${st}-${!sameDay && et === "00:00" ? "24:00" : et}`;
+    };
 
     function setMode(mode) {
       const el = $("mode");
@@ -151,8 +157,8 @@
 
       $("week").textContent = st.currentWeek ? `第 ${st.currentWeek} 周` : "—";
       const away = st.currentAway, resv = st.currentReserved;
-      $("span").textContent = away ? `上课：${away.title} ${hhmm(away.start)}-${hhmm(away.end)}`
-        : resv ? `保留：${resv.title} ${hhmm(resv.start)}-${hhmm(resv.end)}`
+      $("span").textContent = away ? `上课：${away.title} ${span(away.start, away.end)}`
+        : resv ? `保留：${resv.title} ${span(resv.start, resv.end)}`
         : "自由时段";
 
       const leases = st.leases || [];
@@ -174,7 +180,7 @@
 
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
       $("away").innerHTML = today.length ? today.map((w) => {
-        return `<tr><td>${hhmm(w.start)} - ${hhmm(w.end)}</td><td>${w.title || ""}</td></tr>`;
+        return `<tr><td>${span(w.start, w.end)}</td><td>${w.title || ""}</td></tr>`;
       }).join("") : '<tr><td colspan="2" class="empty">今天没有课表</td></tr>';
 
       $("footer").textContent = `更新于 ${(st.now || "").slice(11, 19)} · ${leases.length} 条租约 · ${pending.length} 条待批准`;
