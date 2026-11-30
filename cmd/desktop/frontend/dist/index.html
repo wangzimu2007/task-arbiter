@@ -56,8 +56,38 @@
       border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
     }
     button:hover { background: #f3efe6; }
+    button:focus-visible { outline: 2px solid #c93b3b; outline-offset: 2px; }
     button.danger { border-color: #f0c9c9; color: var(--busy); }
     footer { color: var(--muted); font-size: 12px; padding: 0 22px 20px; }
+
+    /* 应用内确认框（不用原生 confirm，保持视觉统一） */
+    .mask {
+      position: fixed; inset: 0; background: rgba(31, 41, 51, .38);
+      display: flex; align-items: center; justify-content: center; z-index: 50;
+    }
+    .mask[hidden] { display: none; }
+    .dialog {
+      width: 360px; background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 20px 22px 18px;
+      box-shadow: 0 18px 48px rgba(31, 41, 51, .18);
+    }
+    .dialog h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+    .dialog p { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .dialog .actions { display: flex; justify-content: flex-end; gap: 10px; }
+    .dialog button { padding: 7px 16px; border-radius: 9px; font-size: 13px; }
+    .dialog button.primary-danger {
+      background: #c93b3b; border-color: #c93b3b; color: #fff;
+    }
+    .dialog button.primary-danger:hover { filter: brightness(.94); }
+
+    /* 轻量提示，替代 alert */
+    .toast {
+      position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+      background: #2b3440; color: #fff; font-size: 13px; padding: 10px 18px;
+      border-radius: 10px; max-width: 70%; box-shadow: 0 8px 24px rgba(0,0,0,.2);
+      opacity: 0; transition: opacity .18s ease; pointer-events: none; z-index: 60;
+    }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
@@ -118,6 +148,18 @@
 
   <footer id="footer">数据来自本地 state（只读展示）</footer>
 
+  <div id="mask" class="mask" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+      <h3 id="dlgTitle"></h3>
+      <p id="dlgBody"></p>
+      <div class="actions">
+        <button id="dlgCancel">取消</button>
+        <button id="dlgOk" class="primary-danger">确定</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+
   <script>
     const $ = (id) => document.getElementById(id);
     const fmtGB = (v) => (v === null || v === undefined) ? "—" : Number(v).toFixed(1) + " GB";
@@ -136,7 +178,15 @@
       document.documentElement.style.setProperty("--mode", mode === "available" ? "var(--free)" : "var(--busy)");
     }
 
+    let lastState = null;
+    const taskTitle = (id) => {
+      const all = [...(lastState?.leases || []), ...(lastState?.pending || []), ...(lastState?.tasks || [])];
+      const hit = all.find((x) => x.id === id || x.taskId === id);
+      return hit ? (hit.title || hit.taskId || id) : id;
+    };
+
     function render(st) {
+      lastState = st;
       setMode(st.mode);
       const v = st.ledger?.vram || {}, r = st.ledger?.ram || {}, c = st.ledger?.cpu || {};
       const fg = st.ledger?.foreground || {};
@@ -186,6 +236,50 @@
       $("footer").textContent = `更新于 ${(st.now || "").slice(11, 19)} · ${leases.length} 条租约 · ${pending.length} 条待批准`;
     }
 
+    // 应用内确认框：替代原生 confirm（原生弹窗和这套米色风格不搭）
+    const mask = $("mask"), dlgTitle = $("dlgTitle"), dlgBody = $("dlgBody");
+    const dlgOk = $("dlgOk"), dlgCancel = $("dlgCancel");
+    let dlgResolve = null;
+    let dlgTrigger = null;
+    function askConfirm(title, body, okText) {
+      dlgTitle.textContent = title;
+      dlgBody.textContent = body;
+      dlgOk.textContent = okText || "确定";
+      dlgTrigger = document.activeElement;
+      mask.hidden = false;
+      dlgCancel.focus();          // 默认焦点落在取消，避免回车误操作
+      return new Promise((resolve) => { dlgResolve = resolve; });
+    }
+    function closeDialog(v) {
+      mask.hidden = true;
+      const r = dlgResolve; dlgResolve = null;
+      if (dlgTrigger && dlgTrigger.focus) dlgTrigger.focus();  // 焦点回到触发按钮
+      dlgTrigger = null;
+      if (r) r(v);
+    }
+    dlgCancel.addEventListener("click", () => closeDialog(false));
+    dlgOk.addEventListener("click", () => closeDialog(true));
+    mask.addEventListener("click", (e) => { if (e.target === mask) closeDialog(false); });
+    document.addEventListener("keydown", (e) => {
+      if (mask.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); closeDialog(false); return; }
+      if (e.key === "Tab") {
+        // 焦点锁在弹窗内（APG 要求），两个按钮之间循环
+        e.preventDefault();
+        (document.activeElement === dlgCancel ? dlgOk : dlgCancel).focus();
+      }
+    });
+
+    // 轻量提示：替代 alert
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove("show"), 4000);
+    }
+
     document.addEventListener("click", async (e) => {
       const a = e.target.closest("[data-approve]");
       const r = e.target.closest("[data-release]");
@@ -194,18 +288,22 @@
       try {
         if (a) {
           const res = await window.go.main.App.ApproveTask(a.dataset.approve);
-          if (res && res.indexOf('"ok":true') < 0) alert(res);
+          if (res && res.indexOf('"ok":true') < 0) showToast("批准失败：" + res);
         } else if (r) {
-          if (!confirm("确定释放这个租约？任务会被标记为已完成。")) return;
+          const name = taskTitle(r.dataset.release);
+          const yes = await askConfirm(`释放「${name}」的租约？`, "任务会标记为已完成，租约记录不再保留。", "释放");
+          if (!yes) return;
           const res = await window.go.main.App.ReleaseTask(r.dataset.release);
-          if (res && res.indexOf('"ok":true') < 0) alert(res);
+          if (res && res.indexOf('"ok":true') < 0) showToast("释放失败：" + res);
         } else if (d) {
-          if (!confirm("确定删除这个任务？它的租约也会一起清掉。")) return;
+          const name = taskTitle(d.dataset.delete);
+          const yes = await askConfirm(`删除「${name}」？`, "任务和它的租约都会被删掉，记录不再保留。", "删除");
+          if (!yes) return;
           const res = await window.go.main.App.DeleteTask(d.dataset.delete);
-          if (res && res.indexOf('"ok":true') < 0) alert(res);
+          if (res && res.indexOf('"ok":true') < 0) showToast("删除失败：" + res);
         }
         tick();
-      } catch (err) { alert(String(err)); }
+      } catch (err) { showToast(String(err)); }
     });
 
     async function tick() {
