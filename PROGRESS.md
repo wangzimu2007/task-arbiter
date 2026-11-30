@@ -36,10 +36,29 @@
 
 ## 下一步
 
-1. `/api/signin/done`、`/api/signin/reset`（需要 signinDone 表）
-2. `/api/debts/take`、`repay-start`、`request-repay`
-3. `/api/signin` 之外的 `awayWindows` 细节（跨零点课表在 awayWindows 里的呈现）
+1. A/B 加 signin/done 场景（含 result=signed 自动标记）
+2. `/api/debts/take`、`repay-start`、`request-repay`（还原租约链路）
+3. `/api/registry` 写入（登记表增删）
 4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## 签到完成标记（2026-11-30 22:40）
+
+新增：
+
+- `core.SigninLogEntry` + `State.SigninLog`（字段对齐 v1 的 `signinLog`）
+- store 新表 `signin_log(date, window_id, ok, data)`，PK 是 (date, window_id)
+- `POST /api/signin/done`：标记当天某窗口完成；不传 windowId 时按「当前窗口」或「刚结束 30 分钟内」推断
+- `POST /api/signin/reset`：撤销标记（可按 date / windowId 精确删）
+- `currentSignin` **排除当天已完成的窗口**；`/api/state` 新增 `signinDone`、`currentSignin`
+- `release` 时若任务是签到类且 `result ∈ {ok,signed,success,done}` → 自动标记完成
+
+两个真实 bug（都是测试抓出来的）：
+
+1. store 的 `Load` 漏了 `signin_log` 读取 → 写入成功但读不回来
+2. `currentSignin` 跨天判断写错：昨天同一条 00:00-24:00 窗口也被算成"现在生效"，
+   导致签完后仍返回窗口。改成按「该日期的实际区间」判断（`Block.SpanOn(day)`）
+
+54 个测试函数全绿。
 
 ## A/B 扩到全链路（2026-11-30 22:28）
 

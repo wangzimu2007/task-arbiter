@@ -69,6 +69,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/debts", s.handleDebtCreate)
 	mux.HandleFunc("/api/debts/done", s.handleDebtDone)
 	mux.HandleFunc("/api/debts/delete", s.handleDebtDelete)
+	mux.HandleFunc("/api/debts/due", s.handleDebtDue)
+	mux.HandleFunc("/api/debts/take", s.handleDebtTake)
+	mux.HandleFunc("/api/debts/repay-start", s.handleDebtRepayStart)
+	mux.HandleFunc("/api/debts/request-repay", s.handleDebtRequestRepay)
 	mux.HandleFunc("/api/free-slots", s.handleFreeSlots)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
