@@ -25,6 +25,8 @@ func main() {
 		fmt.Printf("task-arbiter %s\n", core.Version)
 	case "import":
 		importCmd(os.Args[2:])
+	case "verify":
+		verifyCmd(os.Args[2:])
 	case "serve":
 		serveCmd(os.Args[2:])
 	default:
@@ -113,4 +115,26 @@ func startExpiryLoop(db *store.DB) {
 			log.Printf("过期清理失败：%v", err)
 		}
 	}
+}
+
+// verifyCmd 读取库并打印实体计数，供迁移脚本验收用。
+func verifyCmd(args []string) {
+	fs := flag.NewFlagSet("verify", flag.ExitOnError)
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
+	_ = fs.Parse(args)
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		fmt.Printf("FAIL 打开库失败：%v\n", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	st, err := db.Load()
+	if err != nil {
+		fmt.Printf("FAIL 读取失败：%v\n", err)
+		os.Exit(1)
+	}
+	ver, _ := db.StoredSchemaVersion()
+	fmt.Printf("OK schema=%d blocks=%d tasks=%d leases=%d debts=%d registry=%d protected=%d signinLog=%d termStart=%s\n",
+		ver, len(st.Timetable.Blocks), len(st.Tasks), len(st.Leases), len(st.Debts),
+		len(st.Registry), len(st.Protected), len(st.SigninLog), st.Settings.TermStart)
 }
