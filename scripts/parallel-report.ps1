@@ -1,4 +1,4 @@
-﻿<#
+<#
   parallel-report.ps1 —— 读 logs\parallel-*.csv，出"v1 vs v2 并行观察"小结
 
   判定口径（重要）：
@@ -76,6 +76,29 @@ if ($vramDeltas.Count -gt 0) {
 $mustBad = 0
 foreach ($c in $must) {
     foreach ($r in $rows) { if ("$($r."v1_$($c.k)")" -ne "$($r."v2_$($c.k)")") { $mustBad++ } }
+}
+
+# 刷新点：最近一次重导之后的行，活动字段才真正可比
+$evFile = Join-Path $root 'logs\parallel-events.log'
+if (Test-Path $evFile) {
+    $events = @(Get-Content $evFile -Encoding utf8 | Where-Object { $_ })
+    if ($events.Count -gt 0) {
+        $lastEv = $events[-1]
+        $m = [regex]::Match($lastEv, '^(?<ts>[\d\-: ]+)')
+        if ($m.Success) {
+            $ts = $m.Groups['ts'].Value.Trim()
+            $after = @($rows | Where-Object { $_.time -ge $ts })
+            Write-Host ''
+            Write-Host ("  刷新事件：{0} 次，最近一次 {1}" -f $events.Count, $ts) -ForegroundColor DarkGray
+            if ($after.Count -gt 0) {
+                $okCnt = 0
+                foreach ($r in $after) {
+                    if ("$($r.v1_tasks)" -eq "$($r.v2_tasks)" -and "$($r.v1_leases)" -eq "$($r.v2_leases)") { $okCnt++ }
+                }
+                Write-Host ("  刷新后采样 {0} 个，其中 tasks/leases 完全一致 {1} 个" -f $after.Count, $okCnt) -ForegroundColor DarkGray
+            }
+        }
+    }
 }
 Write-Host ''
 if ($mustBad -eq 0) {

@@ -77,6 +77,10 @@ Start-Sleep -Seconds 2
 try {
     $st = Invoke-RestMethod "http://$Addr/api/state" -TimeoutSec 8
     Log ("已恢复：mode={0} tasks={1} leases={2} pid={3}" -f $st.mode, @($st.tasks).Count, @($st.leases).Count, $proc.Id)
+    # 记一条刷新事件，供报告按"刷新点"切分统计
+    $evFile = Join-Path $root 'logs\parallel-events.log'
+    ("{0} refresh tasks={1} leases={2} mode={3}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), @($st.tasks).Count, @($st.leases).Count, $st.mode) |
+        Out-File $evFile -Append -Encoding utf8
 } catch {
     Log ("启动后查询失败：$($_.Exception.Message)")
 }
