@@ -36,10 +36,40 @@
 
 ## 下一步
 
-1. `internal/adapters`：Windows 探针（nvidia-smi / GetSystemTimes / tasklist / PID 存活），实现 `core.Probes`
-2. `internal/api`：HTTP 层，先 `/api/health`、`/api/state`（字段对齐 `docs/API-v1.md`）
-3. `cmd/arbiter`：`serve` 子命令（读 SQLite，监听 127.0.0.1:8788 用于对拍）
-4. 对拍：同一份 state.json，v1（8787）与 v2（8788）的 `/api/state` 逐字段比较
+1. `internal/api` 补齐写接口（tasks/acquire/release/approve/calendar/reserved…）——v1 契约的其余部分
+2. 实现 `admit` 服务层（复用 core.Admit + 让路），把 `/api/acquire` 真正跑通
+3. 长时间并行对拍：让 v2 在 8788 跑一整天，定时脚本比对 `/api/state` 的 mode/账本/实体数
+4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## 对拍结果（2026-11-30 21:38，真机真实数据）
+
+导入 `D:\AI\task-arbiter\data\state.json` 后同时启动 v1(8787) 与 v2(8788)：
+
+```
+字段            v1        v2        一致
+mode            reserved  reserved  OK
+registry        14        14        OK
+calendar        15        15        OK
+reserved        1         1         OK
+signinWindows   2         2         OK
+protected       3         3         OK
+currentWeek     15        15        OK
+tasks/leases/debts 0/0/0  0/0/0     OK
+
+课表首条：数学分析（Ⅰ） 08:00-10:25 weeks=15,16,17,18,19  ← 两边逐字一致
+vram 账本：total 23.89 / used 12.42 / freeReal 11.47 / util 26  ← 完全一致
+```
+
+已知差异：v2 首次采样 CPU 返回 0% 且 `ok=false`（需要两次采样算差分），
+第二次调用即正常；`Admit` 对 `CPUOK=false` 是跳过 CPU 闸（与 v1 fail-open 一致）。
+
+## 真实数据打脸记录
+
+- **v1 的 `calendar[].weeks` 是周次数组**（`[15,16,17,18,19]`），不是 `"1-16"` 字符串。
+  靠 fixture 自测时没发现，导入真实 state.json 立刻报错。已加 `WeekSet` 类型：
+  数组/字符串/null 都能收，回写保持原形状。
+- `golang.org/x/sys/windows` **没有** `GetSystemTimes` / `GlobalMemoryStatusEx`，
+  改用 `syscall.NewLazyDLL("kernel32.dll")` 直接调，FILETIME/MEMORYSTATUSEX 自己定义。
 
 ## 已知坑
 
