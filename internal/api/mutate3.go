@@ -297,24 +297,9 @@ func (s *Server) handleFreeSlots(w http.ResponseWriter, r *http.Request) {
 			"free":     max0(res.Capacity - usage[name]),
 		}
 	}
-	// v1 这个接口返回 {mode, awayWindows}；awayWindows 覆盖今天起 8 天（v1 就是这么算的）
+	// v1 这个接口返回 {mode, awayWindows}；slots 是 v2 附加字段
 	now := s.now()
-	away := []map[string]any{}
-	for offset := 0; offset < 8; offset++ {
-		day := now.AddDate(0, 0, offset)
-		for _, b := range st.Timetable.Blocks {
-			if b.Policy != core.PolicyFree || !b.ActiveOnDay(&st.Timetable, day) {
-				continue
-			}
-			start, end, ok := b.SpanOn(day)
-			if !ok {
-				continue
-			}
-			away = append(away, map[string]any{
-				"id": b.ID, "title": b.Label, "start": core.TimeOf(start), "end": core.TimeOf(end),
-			})
-		}
-	}
+	away := awayWindows(st, now)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"mode":        string(st.Timetable.ModeAt(now)),
 		"awayWindows": away,

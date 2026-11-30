@@ -141,6 +141,10 @@ def steps():
         ("重复试还(幂等)", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
         ("可还列表", "GET", "/api/debts/due", None),
         ("还原完成", "POST", "/api/debts/done", lambda ids: {"id": ids["debt"], "ok": True}),
+        # 课表（不传 weeks，验证两边对"空 weeks"的处理是否一致）
+        ("加课表(无weeks)", "POST", "/api/calendar",
+         lambda ids: {"title": "课", "days": [datetime.date.today().isoweekday()],
+                      "start": "08:00", "end": "09:00"}),
         # 登记表
         ("登记项", "POST", "/api/registry",
          lambda ids: {"name": "Daily-X", "title": "每日X", "resources": ["bogus"],
@@ -178,7 +182,10 @@ def norm(path, body):
                 f'leases={len(body.get("leases") or [])} debts={len(body.get("debts") or [])} '
                 f'resv={float(led.get("reservedGB") or 0):.1f} '
                 f'away={away.get("title")} resvTitle={resv.get("title")} '
-                f'signin={bool(body.get("currentSignin"))} week={body.get("currentWeek")}')
+                f'signin={bool(body.get("currentSignin"))} week={body.get("currentWeek")} '
+                f'away={len(body.get("awayWindows") or [])} '
+                f'pending={len(body.get("pending") or [])} '
+                f'expired={len(body.get("expiredLeases") or [])}')
     if path == "/api/free-slots":
         return f'mode={body.get("mode")} away={len(body.get("awayWindows") or [])}'
     if path == "/api/signin/done":

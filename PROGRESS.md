@@ -36,10 +36,30 @@
 
 ## 下一步
 
-1. 迁移脚本：v1 `state.json` → v2 SQLite 一键切换 + 回滚（切换前必备）
-2. 每天定时跑 A/B（计划任务），切换前攒样本
-3. Wails 外壳（托盘 + 页面）——**需要先装 wails CLI 和前端工具链，属于环境变更，等用户确认**
-4. 细节：`/api/health` 的 pid/version 已对齐；`expiredLeases`、`pending` 等 v1 状态字段待补
+1. 每天定时跑 A/B（计划任务），切换前攒样本
+2. Wails 外壳（托盘 + 页面）——**需要装 wails CLI + 前端工具链，属环境变更，等用户确认**
+3. 补齐 v1 状态字段：`expiredLeases`、`pending`、`policy` 全量
+4. 切换演练：v1 8787 与 v2 8788 同跑一天，对比每日结果后再切
+
+## 迁移脚本（2026-11-30 23:25）
+
+`scripts/migrate.ps1` + `arbiter verify`：
+
+- **默认只预览**：打印 v1 源计数、预期时间块数、现有库状态
+- `-Apply`：备份现有库（含 `-wal`/`-shm`）→ 导入 → `arbiter verify`
+- **数量验收**：把 verify 的输出与 state.json 逐项对比（blocks/tasks/leases/debts/registry/protected），
+  不一致就自动回滚并退出 1
+- `-Rollback`：用最近备份还原
+
+实测（临时库，跑完已清理）：
+```
+第一次 Apply：blocks=16 tasks=0 registry=14 protected=3  → 验收通过
+第二次 Apply：已备份 migrate-test.db.bak-20261130-215253 → 验收通过
+Rollback：已回滚 → verify OK schema=1 blocks=16 ...
+```
+
+> 注意：验收比的是"导入前后实体数量"，不是内容哈希。
+> 内容正确性靠 store 的单测 + A/B 保证。
 
 ## 当前时段字段（2026-11-30 23:18）
 

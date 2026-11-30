@@ -53,3 +53,31 @@ func TestCurrentReservedNilWhenFree(t *testing.T) {
 		t.Fatalf("空时间表不该有当前块：%v %v", body["currentAway"], body["currentReserved"])
 	}
 }
+
+func TestAwayWindowsPendingExpired(t *testing.T) {
+	st := freeState()
+	st.Timetable = core.Timetable{
+		DefaultPolicy: core.PolicyFree,
+		Blocks: []core.Block{{ID: "c1", Days: []int{1}, Start: "08:00", End: "09:00",
+			Policy: core.PolicyFree, Label: "课"}},
+	}
+	st.Tasks = []core.Task{{ID: "task-p", Title: "待批准", Status: core.TaskPending}}
+	st.Leases = []core.Lease{{ID: "lease-e", TaskID: "task-old", Resources: map[string]int{"gpu": 1},
+		Expired: true}}
+	s := newTestServer(t, st, goodProbe())
+	_, body := get(t, s, "/api/state")
+
+	away := body["awayWindows"].([]any)
+	if len(away) != 1 {
+		t.Fatalf("awayWindows 应有 1 条（今天周一），实际 %d", len(away))
+	}
+	if away[0].(map[string]any)["title"] != "课" {
+		t.Fatalf("awayWindows 内容不对：%v", away[0])
+	}
+	if len(body["pending"].([]any)) != 1 {
+		t.Fatalf("pending 应有 1 条")
+	}
+	if len(body["expiredLeases"].([]any)) != 1 {
+		t.Fatalf("expiredLeases 应有 1 条")
+	}
+}
