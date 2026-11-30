@@ -1,4 +1,4 @@
-<#
+﻿<#
   parallel-report.ps1 —— 读 logs\parallel-*.csv，出"v1 vs v2 并行观察"小结
 
   判定口径（重要）：
