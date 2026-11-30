@@ -36,10 +36,39 @@
 
 ## 下一步
 
-1. 每天定时跑 A/B（计划任务），切换前攒样本
-2. Wails 外壳（托盘 + 页面）——**需要装 wails CLI + 前端工具链，属环境变更，等用户确认**
-3. 切换演练：v1 8787 与 v2 8788 同跑一天
-4. `policy` 字段补全（v1 的 POLICY 有十几个键，目前只暴露了阈值）
+1. **Wails 外壳**（托盘 + 页面）——需要装 wails CLI + 前端工具链，属环境变更，**等用户确认**
+2. **每天定时跑 A/B**——要新增计划任务，**按规矩也得用户同意**
+3. 切换演练：v1 8787 与 v2 8788 同跑一天，对比每日结果
+4. `policy.needDefaultsGB` 与 v1 的数值逐个复核（目前照 POLICY 抄的，未逐项对拍）
+
+## 收尾状态（2026-11-30 23:45）
+
+`policy` 补全到 13 个键（与 v1 POLICY 对齐），`needDefaultsGB` 12 类任务预算；
+`serve` 增加优雅退出（SIGINT/SIGTERM → 5 秒内收尾 → 关库）。
+
+真机验证：
+```
+policy keys = cpuGatePct, expiredGraceMin, foregroundProcesses, gpuExclusiveLinePct,
+              gpuShareCeilingPct, maxOverrunMin, needDefaultsGB, ramHeadroomGB,
+              restoreFloorRamGB, restoreFloorVramGB, restoreLeaseMin,
+              smallTaskMaxVramGB, vramHeadroomGB
+needDefaults 12 类；expiredGraceMin=60；restoreLeaseMin=5
+awayWindows=15（真实课表 8 天窗口）；pending=0；expiredLeases=0
+```
+
+## 今晚总账（01:00 前）
+
+| 模块 | 状态 |
+|---|---|
+| core（types/window/lease/policy/compat） | 完成，覆盖 93%+ |
+| store（SQLite + 导入 + 加锁） | 完成，含并发丢更新回归 |
+| adapters（Windows 探针） | 完成 |
+| api（v1 契约全量） | 完成，36→37 步 A/B 全一致 |
+| 迁移脚本 | 完成（预览/备份/验收/回滚） |
+| 测试 | 64 个函数全绿 |
+| Wails / 定时 A/B | **未做，需用户批准** |
+
+> 明早建议先看：`PROGRESS.md` 本节 + `scripts/ab_compare.py` 的 37 步表格。
 
 ## 状态字段补全（2026-11-30 23:35）
 
