@@ -4,7 +4,8 @@
 
 A local resource arbiter for scheduled automation on Windows: time windows, leases, and VRAM/RAM admission.
 
-> 状态：**v2 重构中（Go + Wails）**。当前可运行的参考实现是 v1（Python），保留在 `legacy` 分支。
+> 状态：**v2 已在功能上对齐 v1**（37 步 A/B 对拍全一致），桌面版可构建分发；
+> v1（Python）仍是生产线，跑着 13 条计划任务。切换方案见 `docs/SWITCHOVER-PLAN.md`。
 
 ---
 
@@ -63,7 +64,37 @@ v2 的目标：
 
 ## 技术栈
 
-Go 1.27 · Wails v2 · Svelte · SQLite（纯 Go 驱动，无 cgo）· Apache-2.0
+Go 1.27 · Wails v2 · 静态 HTML（无 npm 构建）· SQLite（纯 Go 驱动，无 cgo）· Apache-2.0
+
+## v2 现在能跑到什么程度
+
+| 能力 | 状态 | 怎么验证 |
+|---|---|---|
+| v1 HTTP API 全量 | ✅ | `python scripts/ab_compare.py` → 37 步、差异 0 |
+| 数据迁移 | ✅ | `scripts/migrate.ps1`（预览/备份/数量验收/自动回滚） |
+| 桌面应用 | ✅ | `wails build -s`；`cmd/desktop/build/bin/arbiter.exe` |
+| 托盘 + 关窗不退出 | ✅ | 托盘菜单「显示窗口/退出」；WM_CLOSE 后进程仍在 |
+| 桌面写操作 | ✅ | 批准 / 释放 / 删除（`cmd/desktop/app_test.go` 覆盖） |
+| 便携包 | ✅ | `scripts/package.ps1` → `dist/arbiter-<ver>-win64.zip` |
+| 并行观察 | ✅ | `scripts/sample-parallel.ps1` + `scripts/parallel-report.ps1` |
+
+测试：**72 个 Go 测试函数**（core / store / api / adapters / desktop）。
+
+常用命令：
+
+```powershell
+go test ./...                                   # 全部测试
+go build -o bin/arbiter.exe ./cmd/arbiter        # 命令行版
+wails build -s                                   # 桌面版（在 cmd/desktop 下）
+.\scripts\migrate.ps1 -From <v1 state.json>      # 迁移预览（加 -Apply 才写）
+.\scripts\package.ps1                            # 打便携 zip
+```
+
+## 设计文档
+
+- `docs/ARCHITECTURE.md` —— 分层、数据流、时间块模型、v1 兼容四原则
+- `docs/SWITCHOVER-PLAN.md` —— 切换四阶段与回滚
+- `docs/V2-PLAN.md` —— 完整移植计划
 
 ## 许可证
 
