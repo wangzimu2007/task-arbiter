@@ -1,0 +1,36 @@
+# Go
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+/bin/
+/dist/
+/build/
+
+# Go workspace
+go.work
+go.work.sum
+
+# Node / Svelte
+node_modules/
+web/dist/
+web/build/
+.pnpm-store/
+
+# Wails
+build/bin/
+frontend/node_modules/
+
+# Local / IDE
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
+
+# v1 运行数据不进仓库
+data/
+logs/
+deferred/
