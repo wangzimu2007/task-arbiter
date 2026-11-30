@@ -172,9 +172,13 @@ def norm(path, body):
         return "ok=" + str(body.get("ok"))
     if path == "/api/state":
         led = (body.get("ledger") or {}).get("vram") or {}
+        away = body.get("currentAway") or {}
+        resv = body.get("currentReserved") or {}
         return (f'mode={body.get("mode")} tasks={len(body.get("tasks") or [])} '
                 f'leases={len(body.get("leases") or [])} debts={len(body.get("debts") or [])} '
-                f'resv={float(led.get("reservedGB") or 0):.1f}')
+                f'resv={float(led.get("reservedGB") or 0):.1f} '
+                f'away={away.get("title")} resvTitle={resv.get("title")} '
+                f'signin={bool(body.get("currentSignin"))} week={body.get("currentWeek")}')
     if path == "/api/free-slots":
         return f'mode={body.get("mode")} away={len(body.get("awayWindows") or [])}'
     if path == "/api/signin/done":

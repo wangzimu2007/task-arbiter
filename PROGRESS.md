@@ -36,10 +36,20 @@
 
 ## 下一步
 
-1. `/api/registry` 写入（登记表增删改）
-2. `/api/health` 的 `stateReadable` 复核（现在每次 Load 一遍，偏重）
-3. 每天定时对拍（cron/计划任务）持续跑，切换前攒够样本
-4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+1. 每天定时跑 A/B（计划任务），切换前攒够样本
+2. Wails 外壳（托盘 + 页面）——API 已基本齐，可开始
+3. 剩余细节：`/api/health` 的 pid/version 与 v1 对齐、`/api/state` 的 currentAway/currentReserved 字段
+4. 数据迁移脚本：v1 `state.json` → v2 SQLite 一键切换 + 回滚
+
+## 登记表与健康检查（2026-11-30 23:10）
+
+- `POST /api/registry`：按 `name` 覆盖并追加到末尾；资源名过滤（全不认识 → `cpu`）；
+  `durationMin` 1..1440；`priority` 默认 P2；`enabled` 默认 true；返回 `{ok, entry}`
+- `POST /api/registry/delete`：按 name 删除，返回 `removed` 计数
+- `/api/health` 不再每次 `Load()` 全表，改用 `SELECT 1` 的轻量探活
+  （原先健康检查每 3 分钟跑一次全表读，纯浪费）
+
+A/B 扩到 **36 步**，差异 0。61 个 Go 测试函数全绿。
 
 ## A/B 扩到 34 步（2026-11-30 23:00）
 
