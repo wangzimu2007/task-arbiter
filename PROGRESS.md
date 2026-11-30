@@ -18,31 +18,28 @@
 
 - [x] 仓库骨架（cmd/internal/{core,store,adapters,api}、web、docs）
 - [x] CI 已写好但**暂未入库**：token 缺 `workflow` scope，`.github/workflows/ci.yml` 在本地且被 .gitignore 忽略；补权限后 `git add -f` 收编
-- [x] **`internal/core/types.go`**：State / Task / Lease / Debt / Block / Timetable / Policy / Registry / Protected / Window
-- [x] **`internal/core/window.go`**：时间块判定
-  - `ParseClock`（支持 `24:00`）、`WeekOf`（学期第几周）、`WeekMatches`（`1-16` / `单周` / `双周` / 逗号列表）
-  - `Block.ActiveAt`：星期 + 时段 + **跨零点** + 前后缓冲 + 周次
-  - `Timetable.PolicyAt`：先定义者优先（课表块排在保留段之前即可复现 v1 的"课表优先"）；未命中用 `DefaultPolicy`（默认 free）
-  - `ModeAt`：映射回 v1 的 `available` / `reserved`
-- [x] **`internal/core/lease.go`**：`Usage` / `Allocate` / `MarkExpired` / `Renew` / `HolderLease`
-  - `MarkExpired` 实现 v1 语义：过期先标 `expired` 仍占槽 → 宽限后持有进程**存活则保留并标 overrun**，进程已死才释放
-- [x] 单元测试：**15 个测试函数（表驱动）**，`go test -cover` = **94.5%**
-- [x] `internal/core/policy.go`：准入判定 `Admit`
-  - `Probes` 接口 + `ProbeResult`（显存/内存/CPU/前台，ok=false 即 fail-closed）
-  - 槽位 → 前台探测 → 显存（扣借出未还）+ 算力双阈值 → 内存 + CPU 闸
-  - `DefaultAdmitConfig()` 与 v1 的 POLICY 对齐（headroom 2GB、60/85 线、小任务 6GB、CPU 95%）
-  - 优先级与让路：`PriorityRank` / `IsYieldable` / `CanPreempt` / `Blockers`
-- [x] `internal/core/compat.go`：`TimetableFromLegacy` / `BlocksToLegacy`
-  - 课表 → `Block{free, source:semester}`，保留段 → `Block{busy, source:manual}`，**课表排在前面**以复现 v1 的"课表优先"
-  - 停用的保留段不导入
-- [x] `go build` / `go vet` / `go test` 全绿
+- [x] **`internal/core`**：types / window / lease / policy / compat
+  - 时间块（busy/free，默认 free，跨零点、前后缓冲、周次）
+  - 租约（容量、TTL、过期、宽限、overrun、续租）
+  - 准入 `Admit`（Probes 接口 + fail-closed；槽位→前台→显存+算力→内存+CPU）
+  - 优先级让路（PriorityRank / IsYieldable / CanPreempt / Blockers）
+  - v1 兼容映射（calendar→free 块、reserved→busy 块，课表排前）
+- [x] **`internal/core/time.go 里的 Time`**：v1 的时间戳是"无时区本地时间"，
+  自定义 `Time` 类型收发（收 RFC3339 也兼容，出固定 `2006-01-02T15:04:05`）
+- [x] **`internal/store`**：SQLite（`modernc.org/sqlite`，纯 Go 免 cgo）
+  - WAL + `schemaVersion`；表：meta/settings/resources/blocks/registry/protected/windows/tasks/leases/debts/events
+  - `Save` 单事务全量替换；`Load` 还原（块按 rowid 保序，课表在前）
+  - `StateFromLegacy` / `ImportLegacyInto`：v1 state.json → 时间块 + 各实体
+  - 关键列（id/status/holder/expires_at…）单列，完整对象存 data JSON
+- [x] 测试：**20 个测试函数**（core 93.7%、store 72%），`go build` / `go vet` / `go test` 全绿
+- [x] 依赖管理：`go mod tidy` 需 `GOSUMDB=off` + 本机代理，否则卡 sum.golang.org（IPv6 不通）
 
 ## 下一步
 
-1. `internal/store`：SQLite（modernc.org/sqlite，纯 Go 免 cgo）+ 建表 + `state.json` 导入
+1. `internal/adapters`：Windows 探针（nvidia-smi / GetSystemTimes / tasklist / PID 存活），实现 `core.Probes`
 2. `internal/api`：HTTP 层，先 `/api/health`、`/api/state`（字段对齐 `docs/API-v1.md`）
-3. `internal/adapters`：Windows 探针（nvidia-smi / GetSystemTimes / tasklist）
-4. `cmd/arbiter`：`serve` 子命令
+3. `cmd/arbiter`：`serve` 子命令（读 SQLite，监听 127.0.0.1:8788 用于对拍）
+4. 对拍：同一份 state.json，v1（8787）与 v2（8788）的 `/api/state` 逐字段比较
 
 ## 已知坑
 

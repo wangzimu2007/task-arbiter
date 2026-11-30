@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -102,8 +103,8 @@ func TestBlockActiveAt(t *testing.T) {
 		{"缓冲前仍不生效", Block{Days: []int{1}, Start: "08:00", End: "10:00", BufferBefore: 30}, mon(7, 20), false},
 		{"课后缓冲内仍生效", Block{Days: []int{1}, Start: "08:00", End: "10:00", BufferAfter: 30}, mon(10, 20), true},
 		{"课后缓冲结束后失效", Block{Days: []int{1}, Start: "08:00", End: "10:00", BufferAfter: 30}, mon(10, 40), false},
-		{"周次不匹配", Block{Days: []int{1}, Start: "08:00", End: "10:00", Weeks: "1-10"}, mon(9, 0), false},
-		{"周次匹配", Block{Days: []int{1}, Start: "08:00", End: "10:00", Weeks: "15"}, mon(9, 0), true},
+		{"周次不匹配", Block{Days: []int{1}, Start: "08:00", End: "10:00", Weeks: WeekSpec("1-10")}, mon(9, 0), false},
+		{"周次匹配", Block{Days: []int{1}, Start: "08:00", End: "10:00", Weeks: WeekSpec("15")}, mon(9, 0), true},
 		{"时间非法", Block{Days: []int{1}, Start: "aa", End: "bb"}, mon(9, 0), false},
 	}
 	for _, c := range cases {
@@ -146,5 +147,47 @@ func TestPolicyAt(t *testing.T) {
 	busyDefault := &Timetable{DefaultPolicy: PolicyBusy}
 	if busyDefault.ModeAt(mon(9, 0)) != ModeReserved {
 		t.Errorf("默认 busy 时 mode 应为 reserved")
+	}
+}
+
+func TestWeekSet(t *testing.T) {
+	// v1 实际数据：具体周次数组
+	var a struct {
+		W WeekSet `json:"w"`
+	}
+	if err := json.Unmarshal([]byte(`{"w":[15,16,17,18,19]}`), &a); err != nil {
+		t.Fatalf("数组形式解析失败：%v", err)
+	}
+	if len(a.W.List) != 5 || !a.W.Matches(15) || a.W.Matches(14) {
+		t.Fatalf("数组形式不对：%+v", a.W)
+	}
+	// 规则字符串
+	var b struct {
+		W WeekSet `json:"w"`
+	}
+	if err := json.Unmarshal([]byte(`{"w":"1-16"}`), &b); err != nil {
+		t.Fatalf("字符串形式解析失败：%v", err)
+	}
+	if !b.W.Matches(10) || b.W.Matches(17) {
+		t.Fatalf("字符串形式不对：%+v", b.W)
+	}
+	// 空值 = 不限
+	var c struct {
+		W WeekSet `json:"w"`
+	}
+	if err := json.Unmarshal([]byte(`{"w":null}`), &c); err != nil {
+		t.Fatalf("null 应容忍：%v", err)
+	}
+	if !c.W.IsEmpty() || !c.W.Matches(3) {
+		t.Fatalf("空集合应匹配所有周：%+v", c.W)
+	}
+	// 回写保持原形状
+	out, _ := json.Marshal(a)
+	if string(out) != `{"w":[15,16,17,18,19]}` {
+		t.Fatalf("数组回写不对：%s", out)
+	}
+	out, _ = json.Marshal(b)
+	if string(out) != `{"w":"1-16"}` {
+		t.Fatalf("字符串回写不对：%s", out)
 	}
 }

@@ -8,7 +8,7 @@ import (
 func TestTimetableFromLegacy(t *testing.T) {
 	cal := []LegacyCalendarEvent{
 		{ID: "c1", Title: "高数", Days: []int{1}, Start: "08:00", End: "09:40",
-			Weeks: "1-16", BufferBefore: 10, BufferAfter: 20},
+			Weeks: WeekSpec("1-16"), BufferBefore: 10, BufferAfter: 20},
 	}
 	resv := []Window{
 		{ID: "r1", Title: "保留", Days: []int{1, 2, 3, 4, 5, 6, 7}, Start: "09:00", End: "24:00", Enabled: true},
@@ -54,7 +54,7 @@ func TestBlocksToLegacyRoundTrip(t *testing.T) {
 		DefaultPolicy: PolicyFree,
 		Blocks: []Block{
 			{ID: "c1", Days: []int{2}, Start: "08:00", End: "10:00", Policy: PolicyFree,
-				Weeks: "1-8", Label: "英语", BufferAfter: 15},
+				Weeks: WeekSpec("1-8"), Label: "英语", BufferAfter: 15},
 			{ID: "r1", Days: []int{1, 2, 3}, Start: "19:00", End: "24:00", Policy: PolicyBusy, Label: "晚上"},
 		},
 	}

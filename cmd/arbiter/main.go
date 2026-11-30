@@ -1,22 +1,93 @@
 package main
 
 import (
+	"flag"
 	"fmt"
+	"log"
+	"net/http"
 	"os"
+	"path/filepath"
+	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/adapters"
+	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 func main() {
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "version":
-			fmt.Printf("task-arbiter %s\n", core.Version)
-			return
-		case "serve":
-			fmt.Println("serve: 待实现")
-			return
-		}
+	if len(os.Args) < 2 {
+		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|import|version>\n", core.Version)
+		return
 	}
-	fmt.Printf("task-arbiter %s\n用法: arbiter <serve|version>\n", core.Version)
+	switch os.Args[1] {
+	case "version":
+		fmt.Printf("task-arbiter %s\n", core.Version)
+	case "import":
+		importCmd(os.Args[2:])
+	case "serve":
+		serveCmd(os.Args[2:])
+	default:
+		fmt.Fprintf(os.Stderr, "未知命令：%s\n", os.Args[1])
+		os.Exit(2)
+	}
+}
+
+func defaultDB() string {
+	return filepath.Join("data", "arbiter.db")
+}
+
+func importCmd(args []string) {
+	fs := flag.NewFlagSet("import", flag.ExitOnError)
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
+	src := fs.String("from", "", "v1 state.json 路径")
+	_ = fs.Parse(args)
+	if *src == "" {
+		log.Fatal("用法: arbiter import -from <state.json> [-db data/arbiter.db]")
+	}
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		log.Fatalf("打开库失败：%v", err)
+	}
+	defer db.Close()
+	st, err := db.ImportLegacyInto(*src)
+	if err != nil {
+		log.Fatalf("导入失败：%v", err)
+	}
+	fmt.Printf("已导入 %s → %s：时间块 %d，任务 %d，租约 %d，令牌 %d，登记 %d\n",
+		*src, *dbPath, len(st.Timetable.Blocks), len(st.Tasks), len(st.Leases), len(st.Debts), len(st.Registry))
+}
+
+func serveCmd(args []string) {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
+	addr := fs.String("addr", "127.0.0.1:8788", "监听地址（v2 默认 8788，不和 v1 的 8787 抢）")
+	importFrom := fs.String("import", "", "启动前先导入 v1 state.json")
+	_ = fs.Parse(args)
+
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		log.Fatalf("打开库失败：%v", err)
+	}
+	defer db.Close()
+
+	if *importFrom != "" {
+		st, err := db.ImportLegacyInto(*importFrom)
+		if err != nil {
+			log.Fatalf("导入失败：%v", err)
+		}
+		log.Printf("已导入 %s：时间块 %d", *importFrom, len(st.Timetable.Blocks))
+	}
+
+	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
+	srv := api.New(db, probes)
+	httpSrv := &http.Server{
+		Addr:              *addr,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	log.Printf("task-arbiter %s 监听 http://%s（db=%s）", core.Version, *addr, *dbPath)
+	if err := httpSrv.ListenAndServe(); err != nil {
+		log.Fatalf("服务退出：%v", err)
+	}
 }

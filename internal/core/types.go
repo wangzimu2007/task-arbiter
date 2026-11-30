@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -62,15 +63,80 @@ const (
 	PolicyBusy Policy = "busy"
 )
 
+// WeekSet 兼容两种写法（v1 实际数据里两种都出现过）：
+//
+//	[15,16,17,18,19]   具体周次数组（v1 的 calendar 里是这种）
+//	"1-16" / "单周" / "双周"  范围/奇偶规则
+type WeekSet struct {
+	Spec string
+	List []int
+}
+
+// WeekSpec 用规则字符串构造。
+func WeekSpec(s string) WeekSet { return WeekSet{Spec: s} }
+
+// WeekList 用具体周次构造。
+func WeekList(xs ...int) WeekSet { return WeekSet{List: xs} }
+
+// UnmarshalJSON 先看是不是数组，再看是不是字符串。
+func (w *WeekSet) UnmarshalJSON(b []byte) error {
+	s := strings.TrimSpace(string(b))
+	if s == "null" || s == "" || s == `""` {
+		*w = WeekSet{}
+		return nil
+	}
+	if strings.HasPrefix(s, "[") {
+		var list []int
+		if err := json.Unmarshal(b, &list); err != nil {
+			return err
+		}
+		*w = WeekSet{List: list}
+		return nil
+	}
+	var spec string
+	if err := json.Unmarshal(b, &spec); err != nil {
+		return err
+	}
+	*w = WeekSet{Spec: spec}
+	return nil
+}
+
+// MarshalJSON 原样回写：有列表就写列表，否则写规则字符串。
+func (w WeekSet) MarshalJSON() ([]byte, error) {
+	if len(w.List) > 0 {
+		return json.Marshal(w.List)
+	}
+	if w.Spec != "" {
+		return json.Marshal(w.Spec)
+	}
+	return []byte("null"), nil
+}
+
+// Matches 判断第 week 周是否命中。
+func (w WeekSet) Matches(week int) bool {
+	if len(w.List) > 0 {
+		for _, x := range w.List {
+			if x == week {
+				return true
+			}
+		}
+		return false
+	}
+	return WeekMatches(w.Spec, week)
+}
+
+// IsEmpty 表示"不限周次"。
+func (w WeekSet) IsEmpty() bool { return len(w.List) == 0 && strings.TrimSpace(w.Spec) == "" }
+
 // Block 是时间块，对应 v1 的 calendar（away→free）与 reserved（busy）。
 type Block struct {
-	ID     string `json:"id"`
-	Days   []int  `json:"days"`  // 1=周一 … 7=周日
-	Start  string `json:"start"` // "HH:MM"
-	End    string `json:"end"`   // "HH:MM"，允许 "24:00"
-	Policy Policy `json:"policy"`
-	Weeks  string `json:"weeks,omitempty"` // "" / "1-16" / "单周" / "双周"
-	Label  string `json:"label,omitempty"`
+	ID     string  `json:"id"`
+	Days   []int   `json:"days"`  // 1=周一 … 7=周日
+	Start  string  `json:"start"` // "HH:MM"
+	End    string  `json:"end"`   // "HH:MM"，允许 "24:00"
+	Policy Policy  `json:"policy"`
+	Weeks  WeekSet `json:"weeks,omitempty"`
+	Label  string  `json:"label,omitempty"`
 	// v1 的课表有前后两个缓冲（课前提前进、课后留时间），单字段表达不了，所以分开。
 	BufferBefore int    `json:"bufferBefore,omitempty"` // 分钟
 	BufferAfter  int    `json:"bufferAfter,omitempty"`  // 分钟

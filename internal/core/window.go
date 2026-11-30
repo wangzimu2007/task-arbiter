@@ -123,10 +123,8 @@ func (b Block) ActiveAt(tt *Timetable, t time.Time) bool {
 	if !ok {
 		return false
 	}
-	if tt != nil {
-		if !WeekMatches(b.Weeks, WeekOf(tt.TermStart, t)) && strings.TrimSpace(b.Weeks) != "" {
-			return false
-		}
+	if tt != nil && !b.Weeks.Matches(WeekOf(tt.TermStart, t)) {
+		return false
 	}
 	day := int(t.Weekday()+6)%7 + 1 // 周一=1
 	mins := t.Hour()*60 + t.Minute()

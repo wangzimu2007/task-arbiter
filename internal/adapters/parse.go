@@ -1,0 +1,75 @@
+package adapters
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// ParseNvidiaSMI 解析：
+//
+//	nvidia-smi --query-gpu=memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits
+//
+// 输出形如 "24564, 1024, 7"（MiB, MiB, %）。多卡时取第一行。
+func ParseNvidiaSMI(out string) (totalGB, usedGB float64, utilPct int, err error) {
+	line := ""
+	for _, l := range strings.Split(out, "\n") {
+		if strings.TrimSpace(l) != "" {
+			line = strings.TrimSpace(l)
+			break
+		}
+	}
+	if line == "" {
+		return 0, 0, 0, fmt.Errorf("nvidia-smi 没有输出")
+	}
+	parts := strings.Split(line, ",")
+	if len(parts) < 3 {
+		return 0, 0, 0, fmt.Errorf("nvidia-smi 输出格式异常：%q", line)
+	}
+	totalMiB, err1 := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+	usedMiB, err2 := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+	util, err3 := strconv.Atoi(strings.TrimSpace(parts[2]))
+	if err1 != nil || err2 != nil || err3 != nil {
+		return 0, 0, 0, fmt.Errorf("nvidia-smi 数值解析失败：%q", line)
+	}
+	return totalMiB / 1024, usedMiB / 1024, util, nil
+}
+
+// ParseTasklistNames 解析 `tasklist /fo csv /nh` 的输出，返回小写进程名。
+// 每行形如 `"chrome.exe","1234","Console","1","100,000 K"`。
+func ParseTasklistNames(out string) []string {
+	var names []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || !strings.HasPrefix(line, `"`) {
+			continue
+		}
+		// 第一个引号对就是进程名
+		end := strings.Index(line[1:], `"`)
+		if end < 0 {
+			continue
+		}
+		name := strings.ToLower(line[1 : 1+end])
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// MatchForeground 在进程名里找出命中名单的（包含匹配、不区分大小写）。
+func MatchForeground(names []string, patterns []string) []string {
+	seen := map[string]bool{}
+	var hit []string
+	for _, n := range names {
+		ln := strings.ToLower(n)
+		for _, p := range patterns {
+			lp := strings.ToLower(strings.TrimSpace(p))
+			if lp != "" && strings.Contains(ln, lp) && !seen[n] {
+				seen[n] = true
+				hit = append(hit, n)
+			}
+		}
+	}
+	return hit
+}

@@ -1,0 +1,176 @@
+// Package api 实现 HTTP 层，逐字节兼容 v1 契约（见 docs/API-v1.md）。
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
+)
+
+// Server 持有依赖，便于测试注入。
+type Server struct {
+	Store  *store.DB
+	Probes core.Probes
+	Policy core.AdmitConfig
+	Now    func() time.Time
+}
+
+// New 创建 Server。
+func New(db *store.DB, probes core.Probes) *Server {
+	return &Server{Store: db, Probes: probes, Policy: core.DefaultAdmitConfig(), Now: time.Now}
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Handler 返回路由。
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/health", s.handleHealth)
+	mux.HandleFunc("/api/state", s.handleState)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+	})
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	readable := true
+	if _, err := s.Store.Load(); err != nil {
+		readable = false
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"pid":           os.Getpid(),
+		"stateReadable": readable,
+		"version":       core.Version,
+	})
+}
+
+// ledger 计算三态账本（与 v1 的 ledger() 字段对齐）。
+func (s *Server) ledger(st *core.State, p core.ProbeResult) map[string]any {
+	var reservedVram, reservedRam float64
+	for _, d := range st.Debts {
+		if d.State != core.DebtOpen && d.State != core.DebtRepaying {
+			continue
+		}
+		switch d.Resource.Kind {
+		case "vram":
+			reservedVram += d.Resource.AmountGB
+		case "ram":
+			reservedRam += d.Resource.AmountGB
+		}
+	}
+	round := func(v float64) float64 { return float64(int(v*100+0.5)) / 100 }
+
+	vram := map[string]any{
+		"totalGB": nil, "usedGB": nil, "reservedGB": round(reservedVram),
+		"freeNowGB": nil, "freeRealGB": nil, "utilPct": nil,
+		"ok": p.VramOK, "degraded": !p.VramOK,
+	}
+	if p.VramOK {
+		vram["totalGB"] = round(p.VramTotalGB)
+		vram["usedGB"] = round(p.VramUsedGB)
+		vram["freeNowGB"] = round(p.VramTotalGB - p.VramUsedGB)
+		vram["freeRealGB"] = round(p.VramTotalGB - p.VramUsedGB - reservedVram)
+		vram["utilPct"] = p.VramUtilPct
+	}
+
+	ram := map[string]any{
+		"totalGB": nil, "usedGB": nil, "reservedGB": round(reservedRam),
+		"freeNowGB": nil, "freeRealGB": nil, "loadPct": nil,
+		"ok": p.RamOK, "degraded": !p.RamOK,
+	}
+	if p.RamOK {
+		ram["totalGB"] = round(p.RamTotalGB)
+		ram["usedGB"] = round(p.RamTotalGB - p.RamFreeGB)
+		ram["freeNowGB"] = round(p.RamFreeGB)
+		ram["freeRealGB"] = round(p.RamFreeGB - reservedRam)
+		ram["loadPct"] = p.RamLoadPct
+	}
+
+	return map[string]any{
+		"vram": vram,
+		"ram":  ram,
+		"cpu":  map[string]any{"ok": p.CPUOK, "utilPct": p.CPUUtilPct},
+		"foreground": map[string]any{"ok": p.ForegroundOK, "detected": p.Foreground,
+			"busy": len(p.Foreground) > 0},
+		"openDebts": len(st.Debts),
+	}
+}
+
+func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	st, err := s.Store.Load()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"error": "state_corrupted", "detail": err.Error(),
+		})
+		return
+	}
+	now := s.now()
+	p := core.ProbeResult{}
+	if s.Probes != nil {
+		p = s.Probes.Snapshot()
+	}
+
+	usage := core.Usage(st.Leases)
+	cal, resv := core.BlocksToLegacy(st.Timetable)
+
+	mode := st.Timetable.ModeAt(now)
+	policyOut := map[string]any{
+		"vramHeadroomGB":      s.Policy.VramHeadroomGB,
+		"ramHeadroomGB":       s.Policy.RamHeadroomGB,
+		"gpuExclusiveLinePct": s.Policy.GPUExclusiveLinePct,
+		"gpuShareCeilingPct":  s.Policy.GPUShareCeilingPct,
+		"smallTaskMaxVramGB":  s.Policy.SmallTaskMaxVramGB,
+		"cpuGatePct":          s.Policy.CPUGatePct,
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"schemaVersion":  st.SchemaVersion,
+		"now":            core.TimeOf(now),
+		"mode":           string(mode),
+		"currentWeek":    core.WeekOf(st.Timetable.TermStart, now),
+		"termStart":      st.Timetable.TermStart,
+		"settings":       st.Settings,
+		"resources":      st.Resources,
+		"usage":          usage,
+		"ledger":         s.ledger(st, p),
+		"tasks":          st.Tasks,
+		"leases":         st.Leases,
+		"debts":          st.Debts,
+		"registry":       st.Registry,
+		"protected":      st.Protected,
+		"calendar":       cal,
+		"reserved":       st.Reserved,
+		"signinWindows":  st.SigninWindows,
+		"timetable":      st.Timetable,
+		"policy":         policyOut,
+		"reservedLegacy": resv,
+	})
+}

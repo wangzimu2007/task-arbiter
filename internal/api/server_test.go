@@ -1,0 +1,136 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
+)
+
+type fakeProbes struct{ r core.ProbeResult }
+
+func (f fakeProbes) Snapshot() core.ProbeResult { return f.r }
+
+func newTestServer(t *testing.T, st *core.State, p core.ProbeResult) *Server {
+	t.Helper()
+	db, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatalf("打开库失败：%v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if st != nil {
+		if err := db.Save(st); err != nil {
+			t.Fatalf("保存失败：%v", err)
+		}
+	}
+	s := New(db, fakeProbes{p})
+	s.Now = func() time.Time { return time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local) }
+	return s
+}
+
+func get(t *testing.T, s *Server, path string) (int, map[string]any) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	s.Handler().ServeHTTP(rec, req)
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	return rec.Code, body
+}
+
+func TestHealth(t *testing.T) {
+	s := newTestServer(t, nil, core.ProbeResult{})
+	code, body := get(t, s, "/api/health")
+	if code != 200 || body["ok"] != true {
+		t.Fatalf("health 不对：%d %v", code, body)
+	}
+	if body["stateReadable"] != true {
+		t.Fatalf("空库也应可读：%v", body)
+	}
+}
+
+func TestStateFields(t *testing.T) {
+	st := &core.State{
+		SchemaVersion: 1,
+		Resources:     map[string]core.Resource{"gpu": {Capacity: 1}, "cpu": {Capacity: 2}},
+		Settings:      core.Settings{TermStart: "2026-08-24"},
+		Timetable: core.Timetable{
+			TermStart:     "2026-08-24",
+			DefaultPolicy: core.PolicyFree,
+			Blocks: []core.Block{
+				{ID: "c1", Days: []int{1}, Start: "08:00", End: "12:00", Policy: core.PolicyFree},
+				{ID: "r1", Days: []int{1, 2, 3, 4, 5, 6, 7}, Start: "09:00", End: "24:00", Policy: core.PolicyBusy},
+			},
+		},
+		Registry:  []core.RegistryEntry{{Name: "Daily-All", Enabled: true}},
+		Protected: []core.Protected{{ID: "p1", Name: "ToDesk", Match: "todesk", Enabled: true}},
+		Tasks:     []core.Task{{ID: "task-1", Title: "t", Status: core.TaskDone}},
+		Leases: []core.Lease{{ID: "l1", TaskID: "task-1", Resources: map[string]int{"gpu": 1},
+			ExpiresAt: core.TimeOf(time.Date(2026, 11, 30, 12, 0, 0, 0, time.Local))}},
+		Debts: []core.Debt{{ID: "d1", Holder: "arbiter", State: core.DebtOpen,
+			Resource: core.DebtResource{Kind: "vram", AmountGB: 5}}},
+	}
+	p := core.ProbeResult{
+		VramTotalGB: 24, VramUsedGB: 4, VramUtilPct: 10, VramOK: true,
+		RamTotalGB: 64, RamFreeGB: 48, RamLoadPct: 20, RamOK: true,
+		CPUUtilPct: 15, CPUOK: true, Foreground: []string{"yuanshen.exe"}, ForegroundOK: true,
+	}
+	s := newTestServer(t, st, p)
+	code, body := get(t, s, "/api/state")
+	if code != 200 {
+		t.Fatalf("state 失败：%d %v", code, body)
+	}
+	// 10:00 周一：课表 08-12 命中 → available
+	if body["mode"] != "available" {
+		t.Fatalf("mode 应为 available，got %v", body["mode"])
+	}
+	if body["currentWeek"] != float64(15) {
+		t.Fatalf("第 15 周，got %v", body["currentWeek"])
+	}
+	led := body["ledger"].(map[string]any)
+	vram := led["vram"].(map[string]any)
+	// 24 - 4 - 5（借出未还）= 15
+	if vram["freeRealGB"] != 15.0 {
+		t.Fatalf("freeReal 应扣掉令牌：%v", vram["freeRealGB"])
+	}
+	fg := led["foreground"].(map[string]any)
+	if fg["busy"] != true {
+		t.Fatalf("前台应显示被占：%v", fg)
+	}
+	usage := body["usage"].(map[string]any)
+	if usage["gpu"] != float64(1) {
+		t.Fatalf("usage 不对：%v", usage)
+	}
+	if len(body["tasks"].([]any)) != 1 || len(body["debts"].([]any)) != 1 {
+		t.Fatalf("实体没带出来")
+	}
+	// v1 兼容字段
+	if _, ok := body["calendar"]; !ok {
+		t.Fatalf("缺 calendar 兼容字段")
+	}
+	if _, ok := body["reserved"]; !ok {
+		t.Fatalf("缺 reserved 兼容字段")
+	}
+}
+
+func TestStateNotFound(t *testing.T) {
+	s := newTestServer(t, nil, core.ProbeResult{})
+	code, body := get(t, s, "/api/nope")
+	if code != 404 || body["error"] != "not found" {
+		t.Fatalf("未知路径应 404：%d %v", code, body)
+	}
+}
+
+func TestMethodNotAllowed(t *testing.T) {
+	s := newTestServer(t, nil, core.ProbeResult{})
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/state", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /api/state 应 405，got %d", rec.Code)
+	}
+}

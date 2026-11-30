@@ -2,14 +2,14 @@ package core
 
 // LegacyCalendarEvent 是 v1 state.json 里 calendar[] 的一条（课表）。
 type LegacyCalendarEvent struct {
-	ID           string `json:"id"`
-	Title        string `json:"title"`
-	Days         []int  `json:"days"`
-	Start        string `json:"start"`
-	End          string `json:"end"`
-	Weeks        string `json:"weeks,omitempty"`
-	BufferBefore int    `json:"bufferBefore,omitempty"`
-	BufferAfter  int    `json:"bufferAfter,omitempty"`
+	ID           string  `json:"id"`
+	Title        string  `json:"title"`
+	Days         []int   `json:"days"`
+	Start        string  `json:"start"`
+	End          string  `json:"end"`
+	Weeks        WeekSet `json:"weeks,omitempty"`
+	BufferBefore int     `json:"bufferBefore,omitempty"`
+	BufferAfter  int     `json:"bufferAfter,omitempty"`
 }
 
 // TimetableFromLegacy 把 v1 的「课表 + 保留段」合成 v2 的时间块表。
