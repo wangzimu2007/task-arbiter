@@ -1,19 +1,24 @@
 //go:build windows
 
-// 桌面外壳：只做展示与交互，业务逻辑全在 internal/api。
+// 桌面外壳：托盘 + 主窗口，业务逻辑全在 internal/api。
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
+	"sync/atomic"
+	"time"
 
+	"github.com/getlantern/systray"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
@@ -23,6 +28,12 @@ import (
 
 //go:embed all:frontend/dist
 var assets embed.FS
+
+//go:embed build/tray-free.ico
+var iconFree []byte
+
+//go:embed build/tray-busy.ico
+var iconBusy []byte
 
 // App 暴露给前端的方法（wails bind）。
 type App struct {
@@ -43,14 +54,18 @@ func (a *App) GetState() (string, error) {
 // Version 给前端显示。
 func (a *App) Version() string { return core.Version }
 
+var (
+	appCtx    context.Context
+	quitting  atomic.Bool
+	trayReady atomic.Bool
+)
+
 func dbPath() string {
 	if v := os.Getenv("ARBITER_DB"); v != "" {
 		return v
 	}
-	exe, err := os.Executable()
-	if err == nil {
+	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
-		// 开发时在仓库根跑，打包后在 exe 同级
 		for _, cand := range []string{
 			filepath.Join(dir, "data", "arbiter.db"),
 			filepath.Join("data", "arbiter.db"),
@@ -63,6 +78,62 @@ func dbPath() string {
 	return filepath.Join("data", "arbiter.db")
 }
 
+// startTray 起托盘：图标颜色跟 mode 走，菜单能显示窗口/退出。
+func startTray(app *App) {
+	go systray.Run(func() {
+		systray.SetIcon(iconBusy)
+		systray.SetTitle("任务仲裁")
+		systray.SetTooltip("任务仲裁 · 读取中…")
+		show := systray.AddMenuItem("显示窗口", "把主窗口调出来")
+		systray.AddSeparator()
+		quit := systray.AddMenuItem("退出", "退出任务仲裁")
+		trayReady.Store(true)
+		logTray("tray ready，图标已注册")
+
+		go func() {
+			for {
+				select {
+				case <-show.ClickedCh:
+					if appCtx != nil {
+						runtime.WindowShow(appCtx)
+					}
+				case <-quit.ClickedCh:
+					quitting.Store(true)
+					systray.Quit()
+					return
+				}
+			}
+		}()
+
+		// 每 5 秒刷一次图标与提示
+		go func() {
+			for {
+				time.Sleep(5 * time.Second)
+				if appCtx == nil {
+					continue
+				}
+				st, err := app.srv.StateSnapshot()
+				if err != nil {
+					continue
+				}
+				mode, _ := st["mode"].(string)
+				if mode == "available" {
+					systray.SetIcon(iconFree)
+					systray.SetTooltip("任务仲裁 · 可用")
+				} else {
+					systray.SetIcon(iconBusy)
+					systray.SetTooltip("任务仲裁 · 保留（需批准）")
+				}
+			}
+		}()
+	}, func() {
+		// systray 退出后，若用户是从菜单退的，就真的退出应用
+		if quitting.Load() && appCtx != nil {
+			runtime.Quit(appCtx)
+		}
+	})
+}
+
 func main() {
 	db, err := store.Open(dbPath())
 	if err != nil {
@@ -73,6 +144,8 @@ func main() {
 	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
 	app := &App{srv: api.New(db, probes), db: db}
 
+	startTray(app)
+
 	err = wails.Run(&options.App{
 		Title:            "任务仲裁 · task-arbiter",
 		Width:            1180,
@@ -82,6 +155,17 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 250, G: 247, B: 240, A: 1},
 		Bind:             []any{app},
+		OnStartup: func(ctx context.Context) {
+			appCtx = ctx
+		},
+		// 关窗口 = 收到托盘，不退出（v1 是常驻服务）
+		OnBeforeClose: func(ctx context.Context) bool {
+			if quitting.Load() {
+				return false
+			}
+			runtime.WindowHide(ctx)
+			return true
+		},
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
@@ -90,4 +174,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("窗口启动失败：%v", err)
 	}
+	if trayReady.Load() {
+		systray.Quit()
+	}
+}
+
+// logTray 把托盘状态写进 logs/desktop.log，便于无人值守时取证。
+func logTray(msg string) {
+	_ = os.MkdirAll("logs", 0o755)
+	f, err := os.OpenFile(filepath.Join("logs", "desktop.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.WriteString(time.Now().Format("2006-01-02 15:04:05") + " " + msg + "\n")
 }
