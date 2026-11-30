@@ -167,7 +167,80 @@ docs/                   API v1 契约、部署、贡献指南
 
 | 功能 | 说明 | 优先级 |
 |---|---|---|
-| **学期日历（可选模块）** | **默认关闭**。开启后才出现"学期"概念：按学年日历提醒开学、引导导入课表、假期放开保留段。关闭时只看保留段 | P2（可选） |
+| **时间块编辑器** | 周一到周日全时段可编辑，每块标"保留/可用"；见第十三节 | **P0（v2 核心）** |
+| **课表导入** | 粘贴文本 / ICS / CSV / JSON；agent 可代为转换 | P1 |
 | **课表导入向导** | 从粘贴文本 / 截图 / Excel 解析课程，一键生成 calendar 事件 | P1 |
 | **延期任务面板** | 列出 deferred 记录，一键重跑或丢弃 | P2 |
 | **周报** | 每周统计：任务成功率、被拒次数、让路次数、平均等待 | P2 |
+## 十三、时间块模型（v2 核心，取代 calendar + reserved 两套）
+
+> 2026-11-30 用户拍板：周一到周日全时段可编辑，每块标"保留 / 可用"两档；未配置时段默认**可用**。
+
+### 13.1 数据模型
+
+```go
+type Policy string
+const (
+    PolicyBusy Policy = "busy" // 保留：留给用户用电脑，自动化需批准
+    PolicyFree Policy = "free" // 可用：自动化可自由使用
+)
+
+type Block struct {
+    ID     string
+    Days   []int   // 1=周一 … 7=周日
+    Start  string  // "14:00"
+    End    string  // "16:00"，支持 "24:00"
+    Policy Policy  // busy / free
+    Weeks  string  // "1-16" / "单周" / "双周" / 空=每周
+    Label  string  // "高等数学" / "个人时间"
+    Buffer int     // 前后缓冲（分钟），0 = 不加
+    Source string  // manual / semester / import / compat
+}
+
+type Timetable struct {
+    Blocks       []Block
+    DefaultPolicy Policy // 未覆盖时段，默认 free
+    TermStart    string  // 可选；只有用 weeks 时才需要
+}
+```
+
+### 13.2 判定
+
+```
+找到覆盖当前时刻的块 → 用它的 Policy
+找不到 → DefaultPolicy（默认 free）
+```
+
+**上课不等于可用**：导入课表时块默认 `free`，但用户可以逐块改成 `busy`。系统不假设"上课就一定没人用电脑"。
+
+### 13.3 兼容层（旧脚本零改动）
+
+| 旧 API | 映射 |
+|---|---|
+| `POST /api/calendar` | 建/改一个 `Policy=free, Source=semester` 的块 |
+| `POST /api/reserved` | 建/改一个 `Policy=busy, Source=manual` 的块 |
+| `GET /api/state` 的 `mode` | 由块判定得出，字段名不变 |
+
+新接口：`GET/POST /api/timetable`、`/api/timetable/import`、`/api/timetable/export`。
+
+### 13.4 编辑器
+
+| 功能 | 说明 |
+|---|---|
+| 周网格 | 7 列 × 时间轴；保留=橙、可用=绿、上课=蓝边 |
+| 画块 | 拖选时段 → 选策略 → 填标题 |
+| 单块编辑 | 改时间 / 策略 / 周次 / 标题，或删除 |
+| 刷子 | 拖过一片直接涂成同策略 |
+| 默认策略 | 顶部开关：未配置时段 = 可用 / 保留 |
+
+### 13.5 导入导出
+
+| 方向 | 支持 |
+|---|---|
+| 导入 | 粘贴文本（"周一 08:00-09:40 高数"）、ICS、CSV、JSON |
+| Agent 转换 | 任意格式由 agent 转成 JSON，再 `arbiter timetable import -f x.json` |
+| 导出 | JSON、ICS（可导进手机日历）、`arbiter timetable export` 写固定路径给 agent 读 |
+
+### 13.6 工期影响
+
+新增 3–4 天（模型 + 编辑器 + 导入解析），原"学期管理"模块并入本节。总工期 14–15 天。
