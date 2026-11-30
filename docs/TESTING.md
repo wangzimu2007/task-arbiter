@@ -1,0 +1,62 @@
+# 测试
+
+> 目标不是"跑出绿条"，而是**能证明 v2 与 v1 行为一致**。
+
+## 三层
+
+| 层 | 位置 | 跑法 | 作用 |
+|---|---|---|---|
+| 单元 | `internal/core/*_test.go` | `go test ./internal/core` | 时间块、租约、准入、优先级——纯函数，无 I/O |
+| 集成 | `internal/store/*_test.go` | `go test ./internal/store` | SQLite 往返、v1 导入、并发丢更新 |
+| 处理器 | `internal/api/*_test.go` | `go test ./internal/api` | 真实 HTTP handler（httptest）+ 临时库 |
+| 外壳 | `cmd/desktop/app_test.go` | `go test ./cmd/desktop` | Wails 绑定的薄封装（不启动窗口） |
+| 行为对拍 | `scripts/ab_compare.py` | `python scripts/ab_compare.py` | **v1 对 v2**，同一操作序列比状态码与字段 |
+
+## 常用命令
+
+```powershell
+go test -p 1 ./...                 # 全量（低并发，避免和夜间任务抢）
+go test -p 1 -count=1 ./...        # 不走缓存
+go test -v -p 1 ./... | Select-String '^--- PASS' | Measure-Object   # 数测试函数
+python scripts/ab_compare.py       # 行为对拍（v2 用 -probe fake，排除真实 GPU 干扰）
+```
+
+## 行为对拍（最重要）
+
+`ab_compare.py` 起两个实例：
+
+- **v1**：进程内导入 `D:\AI\task-arbiter\server.py`，临时 state + 随机端口，探针被 monkeypatch 成固定值
+- **v2**：临时 SQLite + `serve -probe fake`
+
+对同一操作序列比较 (状态码, 稳定字段)，当前 **46 步**。
+
+为什么必须这么测：**文档和源码会不一致**。今夜靠它抓到：
+
+1. `POST /api/calendar` 响应字段是 `label` 而不是 v1 的 `title`
+2. 保留时段其实拦**所有**非 manual/非签到任务（不只是前台）
+3. `release` 是同幂等的（没租约也 200）
+4. 未批准时申请返回的 `error` 是字符串 `not approved`，不是 `bad_code`
+5. 销账后没释放还原租约（v1 会释放）
+
+这些用单元测试和手点都发现不了。
+
+## 已知缺口
+
+| 缺口 | 影响 | 计划 |
+|---|---|---|
+| 没开 `-race` | Windows 上需要 cgo 工具链 | 有 CI 后跑 |
+| 没有 fuzz | 极端输入靠手工构造 | 可对 `Time`/`WeekSet` 解析加 fuzz |
+| `internal/adapters` 只测解析 | 探针本身依赖真实硬件 | 采样逻辑抽出来才能测 |
+| 桌面 UI 无自动化测试 | 用 agent-desktop 手工点过批准/释放/删除 | 至少保住绑定层测试 |
+| `ab_compare.py` 没进 CI | 需要 v1 的 Python 环境 | 手动跑 |
+
+## CI
+
+`.github/workflows/ci.yml` 已写好但**未入库**：推它需要 GitHub token 的 `workflow` scope，
+当前 token 没有，push 会被拒。等补权限后 `git add -f` 收编。
+
+在那之前，提交前手动跑：
+
+```powershell
+go vet ./...; go test -p 1 -count=1 ./...
+```
