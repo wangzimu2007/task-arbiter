@@ -62,6 +62,8 @@ go test -run '^$' -fuzz '^FuzzParseClock$' -fuzztime 8s ./internal/core
 - `FuzzWeekSet`：周次（数组 / 字符串 / null 三种 JSON 形状）
 - `FuzzBlockActiveAt`：块判定（含跨零点与 `24:00`）
 - `FuzzStateFromLegacy`（store）：v1 `state.json` 导入——坏 JSON、错类型的时间戳、乱结构都只允许"报错"，不允许 panic
+- `FuzzAdmit`（core）：准入判定——随机 kind/需求/探针状态；断言两条不变式
+  （放行必无原因、拒绝必有原因），以及「探针降级时需 gpu 的任务必须被拒」
 
 ## CI
 
