@@ -168,7 +168,8 @@
       $("pending").innerHTML = pending.length ? pending.map((t) => {
         const res = Object.entries(t.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
         return `<tr><td>${t.title}</td><td>${t.reason || ""}</td><td>${res}</td>
-          <td><button data-approve="${t.id}">批准</button></td></tr>`;
+          <td><button data-approve="${t.id}">批准</button>
+              <button data-delete="${t.id}" class="danger">删除</button></td></tr>`;
       }).join("") : '<tr><td colspan="3" class="empty">没有待批准任务</td></tr>';
 
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
@@ -182,7 +183,8 @@
     document.addEventListener("click", async (e) => {
       const a = e.target.closest("[data-approve]");
       const r = e.target.closest("[data-release]");
-      if (!a && !r) return;
+      const d = e.target.closest("[data-delete]");
+      if (!a && !r && !d) return;
       try {
         if (a) {
           const res = await window.go.main.App.ApproveTask(a.dataset.approve);
@@ -190,6 +192,10 @@
         } else if (r) {
           if (!confirm("确定释放这个租约？任务会被标记为已完成。")) return;
           const res = await window.go.main.App.ReleaseTask(r.dataset.release);
+          if (res && res.indexOf('"ok":true') < 0) alert(res);
+        } else if (d) {
+          if (!confirm("确定删除这个任务？它的租约也会一起清掉。")) return;
+          const res = await window.go.main.App.DeleteTask(d.dataset.delete);
           if (res && res.indexOf('"ok":true') < 0) alert(res);
         }
         tick();

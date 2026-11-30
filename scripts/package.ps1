@@ -1,4 +1,4 @@
-﻿<#
+<#
   package.ps1 —— 把桌面版打成可分发的 zip（可选 NSIS 安装包）
 
   产物：
@@ -92,17 +92,28 @@ Write-Host ("zip 产物：{0}（{1} MB）" -f $zip, $mb) -ForegroundColor Green
 
 # 3) 可选：NSIS 安装包
 if ($Nsis) {
-    Write-Host '尝试 NSIS 安装包…' -ForegroundColor Cyan
-    Push-Location 'cmd\desktop'
-    $out = & wails build -s -nsis 2>&1
-    $nsisCode = $LASTEXITCODE
-    Pop-Location
-    if ($nsisCode -eq 0) {
-        $inno = Get-ChildItem 'cmd\desktop\build\bin' -Filter '*.exe' | Where-Object { $_.Name -ne 'arbiter.exe' }
-        Write-Host ("NSIS 产物：" + ($inno.Name -join ', ')) -ForegroundColor Green
+    $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+    if (-not $makensis) {
+        Write-Host '跳过 NSIS：没找到 makensis（NSIS 未安装）。' -ForegroundColor Yellow
+        Write-Host '  说明：wails 在缺 makensis 时只打 warning 且退出码 0，很容易误以为成功。' -ForegroundColor DarkGray
+        Write-Host '  需要安装包时：装 NSIS 后重跑 .\scripts\package.ps1 -Nsis' -ForegroundColor DarkGray
     } else {
-        Write-Host 'NSIS 失败（不中断打包）。原因：' -ForegroundColor Yellow
-        $out | Select-Object -Last 6 | ForEach-Object { Write-Host "  $_" }
+        Write-Host '尝试 NSIS 安装包…' -ForegroundColor Cyan
+        Push-Location 'cmd\desktop'
+        $out = & wails build -s -nsis 2>&1
+        $nsisCode = $LASTEXITCODE
+        Pop-Location
+        if ($nsisCode -eq 0) {
+            $inno = Get-ChildItem 'cmd\desktop\build\bin' -Filter '*installer*.exe' -ErrorAction SilentlyContinue
+            if ($inno) {
+                Write-Host ("NSIS 产物：" + ($inno.Name -join ', ')) -ForegroundColor Green
+            } else {
+                Write-Host 'NSIS 退出码 0 但没有 installer 产物，请看上面的日志' -ForegroundColor Yellow
+            }
+        } else {
+            Write-Host 'NSIS 失败（不中断打包）。原因：' -ForegroundColor Yellow
+            $out | Select-Object -Last 6 | ForEach-Object { Write-Host "  $_" }
+        }
     }
 }
 
