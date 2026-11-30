@@ -36,10 +36,36 @@
 
 ## 下一步
 
-1. **游戏退出后**：重跑 `scripts/ab_compare.py`（处理器重构后还没复验）
+1. **游戏退出后**：重跑 `scripts/ab_compare.py`（已加 `-probe fake`，不受 GPU 占用影响）
 2. 04:10 后转轻量：只写代码/文档，不重编译
 3. 明早看 `logs/parallel-20261130.csv` + `scripts/parallel-report.ps1` 的汇总
 4. 需要安装包时装 NSIS（`makensis`），再跑 `.\scripts\package.ps1 -Nsis`
+
+## 桌面交互打磨（2026-11-30 23:10）
+
+**用户反馈**：原生 `confirm()` 弹窗和米色卡片风格不统一。
+
+按 workspace 规矩先派子代理调研（Primer / Material 3 / Apple HIG / WAI-ARIA APG 原文），
+再按结论重做：
+
+| 项 | 之前 | 现在 | 依据 |
+|---|---|---|---|
+| 弹窗 | WebView 原生 confirm（系统样式） | 应用内白卡片 + 米色遮罩 | 视觉统一 |
+| 标题 | 「释放这个租约？」 | 「释放「弹窗样式演示」的租约？」 | Primer：对象具体 |
+| 按钮文字 | 确定/取消 | 动作名「释放」「删除」 | NN/g：避免"你确定吗" |
+| 红色 | `#d64545` 白字 4.38:1 | `#c93b3b` 5.03:1 | 实测对比度 |
+| 键盘 | Tab 可逃出 | 焦点锁在弹窗内 | APG 硬要求 |
+| 关闭后 | 焦点丢失 | 回到触发按钮 | APG |
+| 错误提示 | `alert()` | 底部 toast | 不打断 |
+
+按钮顺序：取消左、危险右（M3：确认按钮靠 trailing edge）；默认焦点在取消。
+
+**真实点击验证**（副本库，不碰生产）：
+- 批准：pending → approved，待批准表清空
+- 释放：弹窗 → 确定 → `leases=0`
+- 删除：弹窗 → 确定 → `tasks 2→1`，待批准表清空
+
+截图：`docs/screenshot-modal-custom.png`（释放）、`docs/screenshot-modal-delete.png`（删除）
 
 ## 今夜第 7 轮：运维手册（2026-11-30 22:48）
 
