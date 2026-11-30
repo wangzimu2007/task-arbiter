@@ -142,7 +142,12 @@ ab_compare.py  → 46 项，差异 0
 | 时间 | 任务 | 申请 | 租约 | 结果 | 备注 |
 |---|---|---|---|---|---|
 | 03:50:02 | Purge-Guard | approved（预批准） | 5 秒后释放 | **ok** | 短任务，租约干净 |
-| 04:10:01 | Daily-All | approved（预批准） | lease-9e2fd53d，到期 06:00 | 运行中 | 凌晨 available 直接放行 |
+| 04:10:01 | Daily-All | approved（预批准） | lease-9e2fd53d，续租到 06:20 | 运行中 | 每 5 分钟续租一次 |
+| 04:30:02 | M7A-Relic | approved（预批准） | lease-d0bcee4b | **ok**（5 秒） | 与 Daily-All 并发持租 |
+
+**并发观察（04:30:04）**：Daily-All 正在续租的同一秒，M7A-Relic 申请并拿到租约、
+5 秒后释放——**长任务续租不会被短任务阻塞，短任务也不会被长任务的账本挡住**。
+`expiredLeases=0`，`fg=True`（有前台窗口）但没有拦住任何一条（available 不限）。
 
 **观察点**：凌晨 `mode=available`，任务走"预批准"直接拿租约，不进待批准队列——符合设计。
 `fg=True`（有前台窗口，游戏/工具在跑）但没有被拦，因为 available 不限制。
