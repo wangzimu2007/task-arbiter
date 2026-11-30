@@ -39,7 +39,20 @@
 1. 04:10 后转轻量：只写代码/文档，不重编译
 2. 明早看 `logs/parallel-20261130.csv` 的整夜对比
 3. 需要安装包时装 NSIS（`makensis`），再跑 `.\scripts\package.ps1 -Nsis`
-4. 桌面壳：`hhmm()` 对 24:00 的显示（现在显示 00:00）
+4. 桌面壳写操作的**真实点击**验证（现在只有代码级测试）
+
+## 今夜第 4 轮：桌面写操作可测试化 + 24:00 显示（2026-11-30 22:52）
+
+- `cmd/desktop/app_test.go`：给 App 的 `ApproveTask / DeleteTask / ReleaseTask / GetState`
+  补 4 个测试（临时库 + 假探针，不启动窗口）
+  - 批准成功 / 重复批准返回 `bad_state` 业务体（不是 500）
+  - 删除成功 / 重复删除返回 `task_not_found`
+  - 释放租约（手工造一条租约）→ 释放后租约清空
+  - GetState 返回合法 JSON 且含 mode/ledger/leases/pending/awayWindows
+- 前端 `span()`：跨到次日 00:00 的结束时间显示成 **24:00**（和 v1 语感一致）
+- 重打产物：`dist\arbiter-0.0.1-dev-56b5fbc-win64.zip`（6.5MB）
+
+测试总数 **72 个函数**（含 cmd/desktop 4 个）。
 
 ## 今夜第 3 轮：NSIS 排查 + 打包脚本修复（2026-11-30 22:46）
 
