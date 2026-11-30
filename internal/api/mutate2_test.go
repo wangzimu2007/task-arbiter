@@ -18,8 +18,12 @@ func TestCalendarCRUD(t *testing.T) {
 		t.Fatalf("新建课表失败：%d %v", code, body)
 	}
 	ev := body["event"].(map[string]any)
-	if ev["policy"] != "free" || ev["label"] != "高数" {
+	// v1 形状：title / type / allowAutomation，而不是内部的 label / policy
+	if ev["title"] != "高数" || ev["type"] != "away" {
 		t.Fatalf("课表块字段不对：%v", ev)
+	}
+	if ev["allowAutomation"] != true {
+		t.Fatalf("allowAutomation 应为 true：%v", ev["allowAutomation"])
 	}
 	id := ev["id"].(string)
 

@@ -141,6 +141,21 @@ def steps():
         ("重复试还(幂等)", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
         ("可还列表", "GET", "/api/debts/due", None),
         ("还原完成", "POST", "/api/debts/done", lambda ids: {"id": ids["debt"], "ok": True}),
+        # 固定 id 的课表：验证"同 id 更新"两边行为一致（v1 会保留传入的 id）
+        ("建固定id课表", "POST", "/api/calendar",
+         lambda ids: {"id": "cal-ab-1", "title": "AB课", "days": [2],
+                      "start": "09:00", "end": "10:00"}),
+        ("同id改时间", "POST", "/api/calendar",
+         lambda ids: {"id": "cal-ab-1", "title": "AB课改", "days": [2],
+                      "start": "11:00", "end": "12:00"}),
+        # 固定 id 的保留段：先建再停用
+        ("建固定id保留", "POST", "/api/reserved",
+         lambda ids: {"id": "resv-ab-1", "title": "AB保留", "days": [3],
+                      "start": "13:00", "end": "14:00"}),
+        ("停用该保留段", "POST", "/api/reserved",
+         lambda ids: {"id": "resv-ab-1", "title": "AB保留", "days": [3],
+                      "start": "13:00", "end": "14:00", "enabled": False}),
+        ("可还列表", "GET", "/api/debts/due", None),
         # 课表（不传 weeks，验证两边对"空 weeks"的处理是否一致）
         ("加课表(无weeks)", "POST", "/api/calendar",
          lambda ids: {"title": "课", "days": [datetime.date.today().isoweekday()],
@@ -202,6 +217,15 @@ def norm(path, body):
         return f'res={e.get("resources")} prio={e.get("priority")} enabled={e.get("enabled")}'
     if path == "/api/registry/delete":
         return "removed=" + str(body.get("removed"))
+    if path in ("/api/calendar", "/api/reserved"):
+        e = body.get("event") or {}
+        eid = e.get("id") or ""
+        # 随机生成的 id 两边必然不同 → 归一化；固定 id（*-ab-*）仍参与比较
+        idpart = eid if "-ab-" in eid else "<generated>"
+        return "id=%s title=%s start=%s enabled=%s" % (
+            idpart, e.get("title"), e.get("start"), e.get("enabled"))
+    if path == "/api/debts/due":
+        return "due=" + str(len(body.get("due") or []))
     if path == "/api/reserved":
         return "ok=" + str(body.get("ok"))
     if path == "/api/signin":

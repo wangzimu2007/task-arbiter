@@ -99,7 +99,14 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
-		return http.StatusOK, map[string]any{"ok": true, "event": blk}
+		// v1 的响应是 event 对象，字段名是 title（不是 label）；这里按 v1 形状回
+		ev := map[string]any{
+			"id": blk.ID, "title": blk.Label, "days": blk.Days,
+			"start": blk.Start, "end": blk.End,
+			"weeks": blk.Weeks, "bufferBefore": blk.BufferBefore, "bufferAfter": blk.BufferAfter,
+			"type": "away", "allowAutomation": true,
+		}
+		return http.StatusOK, map[string]any{"ok": true, "event": ev}
 	})
 }
 
