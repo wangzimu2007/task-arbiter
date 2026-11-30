@@ -1,0 +1,130 @@
+# 运维手册
+
+> 面向"每天要用它"的人。设计文档看 `ARCHITECTURE.md`，切换看 `SWITCHOVER-PLAN.md`。
+
+## 1. 日常检查（30 秒）
+
+```powershell
+# v1（生产）
+Invoke-RestMethod http://127.0.0.1:8787/api/health
+Invoke-RestMethod http://127.0.0.1:8787/api/state | Select-Object mode, currentWeek
+
+# v2（并行观察中）
+Invoke-RestMethod http://127.0.0.1:8788/api/state | Select-Object mode, currentWeek
+```
+
+三个关键值：
+
+| 字段 | 正常 | 异常含义 |
+|---|---|---|
+| `mode` | `available` / `reserved` | 与你的时间表不符 → 看 `currentReserved` / `currentAway` |
+| `ledger.vram.freeRealGB` | 接近 `total - used` | 明显偏小 → 有令牌（借出未还）没销账 |
+| `ledger.vram.ok` | `true` | `false` → GPU 探针挂了，准入会 fail-closed |
+
+## 2. 路径与端口
+
+| 项 | v1 | v2 |
+|---|---|---|
+| 服务端口 | 8787 | 8788（并行观察用；切换时改成 8787） |
+| 数据 | `D:\AI\task-arbiter\data\state.json` | `E:\task-arbiter-v2\data\arbiter.db` |
+| 日志 | `D:\AI\task-arbiter\logs\` | `E:\task-arbiter-v2\logs\` |
+| 启动 | `start-arbiter.ps1` | `bin\arbiter.exe serve` 或桌面 exe |
+
+**不要两个进程写同一个 .db**。并行时用不同的 `-db` 或环境变量 `ARBITER_DB`。
+
+## 3. 日志速查
+
+| 文件 | 看什么 |
+|---|---|
+| `logs\wrap-YYYYMMDD.log` | 任务申请/租约/让路/延期；`reserved_now`、`signin_window` 都在这里 |
+| `logs\health.log` | 看护脚本的探活记录 |
+| `logs\guard.log` | 保护名单拦截记录（不该有人被误杀） |
+| `logs\debt.log` | 令牌创建/归还 |
+| `logs\desktop.log` | 桌面壳托盘就绪等 |
+| `logs\parallel-YYYYMMDD.csv` | v1/v2 逐列对比（`parallel-report.ps1` 出小结） |
+
+## 4. 常见故障
+
+**服务连不上**
+
+```powershell
+# 看进程与端口
+Get-NetTCPConnection -LocalPort 8787 -State Listen
+Get-Process arbiter, python -ErrorAction SilentlyContinue
+# v1 重启
+D:\AI\task-arbiter\start-arbiter.ps1
+```
+
+**任务一直等租约**
+
+看 `wrap-*.log` 里的错误码：
+
+| 错误 | 含义 | 处理 |
+|---|---|---|
+| `reserved_now` | 进入保留时段 | 正常，等空闲时段或人工批准 |
+| `signin_window` | 签到窗口占用前台 | 等窗口结束（日志里有 `retryAfterSec`） |
+| `not approved` | 任务还是 pending | 页面上批准，或确认 `preapproved` |
+| `resource_busy` | 显存/内存/CPU 不够 | 看 `ledger.vram.freeRealGB`，等任务结束 |
+| `yield_requested` | 有人在请求让路 | 等持有者到安全点释放 |
+| `blocked_by_non_yieldable` | 占着的是游戏/签到/手动 | 只能等 |
+
+**GPU 探针 `ok=false`**
+
+`nvidia-smi` 不可用（驱动更新、GPU 被独占）。此时**准入 fail-closed**，不会瞎放行。
+修好驱动后无需重启服务，下次采样自动恢复。
+
+**数据库被锁**（`database is locked`）
+
+多半是两个进程写了同一个 `.db`。查 `Get-Process arbiter`，只保留一个，或用不同 `-db`。
+
+**令牌一直挂着（`reservedGB` 不降）**
+
+```powershell
+# 看还能不能还
+Invoke-RestMethod http://127.0.0.1:8787/api/debts
+# 还不了：看 hint。确认资源确实空闲后可人工清
+Invoke-RestMethod -Method Post http://127.0.0.1:8787/api/debts/delete -Body '{"id":"debt-xxx"}'
+```
+
+## 5. 健康检查与看护
+
+- `Arbiter-Health` 每 3 分钟：只查 `/api/health`（**不调 nvidia-smi**，GPU 忙时也能秒回）
+- `Arbiter-Deferred-Resume` 每 15 分钟：只在 `available` 时续跑延期任务
+- `Arbiter-AB-Daily` 每天 13:20：跑 A/B 对拍，写 `logs/ab-YYYYMMDD.log`
+
+## 6. 备份与恢复
+
+```powershell
+# v1：state.json 每次 save 都会写 .bak
+Copy-Item D:\AI\task-arbiter\data\state.json <备份路径>
+# 损坏时
+D:\AI\task-arbiter\restore-state.ps1 -List
+D:\AI\task-arbiter\restore-state.ps1            # 自动挑最新可用
+
+# v2：SQLite
+.\scripts\migrate.ps1 -Rollback                 # 用最近备份还原
+```
+
+## 7. 并行观察怎么做
+
+```powershell
+# 1) 用仓库脚本起（默认跑副本库 data/parallel.db）
+.\bin\arbiter.exe serve -addr 127.0.0.1:8788 -db data\parallel.db
+
+# 2) 采样（每 10 分钟一行，跑到次日 08:30）
+powershell -NoProfile -File scripts\sample-parallel.ps1
+
+# 3) 小结
+powershell -NoProfile -File scripts\parallel-report.ps1
+```
+
+判定标准：`mode / tasks / leases / debts / calendar / reserved / week` **全程一致**；
+`vramFree` 允许零点几 GB 抖动（两边采样时刻不同）。
+
+## 8. 升级与回滚（v2）
+
+```powershell
+# 升级：替换 exe；数据库结构变更会走 schemaVersion 迁移（当前 v1）
+# 回滚：换回旧 exe 即可；若库已升级，用 .bak 还原
+Copy-Item data\arbiter.db.bak-<时间戳> data\arbiter.db
+```
