@@ -94,7 +94,20 @@ wails build -s                                   # 桌面版（在 cmd/desktop �
 
 - `docs/ARCHITECTURE.md` —— 分层、数据流、时间块模型、v1 兼容四原则
 - `docs/SWITCHOVER-PLAN.md` —— 切换四阶段与回滚
+- `docs/OPERATIONS.md` —— 日常检查、故障码表、备份恢复
 - `docs/V2-PLAN.md` —— 完整移植计划
+
+## 已知限制
+
+| 限制 | 说明 | 影响 |
+|---|---|---|
+| 只有 Windows x64 | Wails + WebView2；核心包是跨平台的，外壳不是 | 其他平台暂不可用 |
+| 静态 HTML 前端 | 没有 npm 构建链（`wails build -s` 秒出），代价是没有热更新/组件化 | 改 UI 直接改 `frontend/dist/index.html` |
+| 托盘图标可能被折叠 | Windows 默认把新应用收进溢出区 | 看不到颜色，但菜单可用 |
+| 安装包未生成 | `wails build -nsis` 需要 `makensis`；缺失时只打 warning 且**退出码 0** | 目前只提供便携 zip |
+| 并行观察的口径 | v2 用的是导入时的 state 快照；v1 之后新建的任务不会同步进来 | `tasks/leases/debts` 数量在 v1 有活动后会**预期性不一致**，这时看 `mode / calendar / reserved / week` 才有效 |
+| 桌面版只读为主 | 写操作只有批准/释放/删除；改课表、改保留段仍需命令行或 API | 后续补 |
+| 无自动更新 | 换版本要手动替换 exe | 后续补 |
 
 ## 许可证
 
