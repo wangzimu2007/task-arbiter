@@ -159,15 +159,24 @@ func (s *Server) ledger(st *core.State, p core.ProbeResult) map[string]any {
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
 		return
 	}
+	body, err := s.StateSnapshot()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+// StateSnapshot 组装 /api/state 的响应（HTTP 与 Wails 外壳共用）。
+func (s *Server) StateSnapshot() (map[string]any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	st, err := s.Store.Load()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{
-			"error": "state_corrupted", "detail": err.Error(),
-		})
-		return
+		return nil, err
 	}
 	now := s.now()
 	p := core.ProbeResult{}
@@ -199,7 +208,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"foregroundProcesses": []string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"},
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"schemaVersion":   st.SchemaVersion,
 		"now":             core.TimeOf(now),
 		"mode":            string(mode),
@@ -227,5 +236,5 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"timetable":       map[string]any{"defaultPolicy": st.Timetable.DefaultPolicy, "termStart": st.Timetable.TermStart, "blocks": orEmpty(st.Timetable.Blocks)},
 		"policy":          policyOut,
 		"reservedLegacy":  resv,
-	})
+	}, nil
 }

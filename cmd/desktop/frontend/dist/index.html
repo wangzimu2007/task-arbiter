@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>任务仲裁</title>
+  <style>
+    :root {
+      --paper: #faf7f0;
+      --ink: #1f2933;
+      --muted: #6b7280;
+      --line: #e5e0d6;
+      --free: #2f9e44;
+      --busy: #d64545;
+      --card: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--paper); color: var(--ink);
+      font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-size: 14px;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 22px; border-bottom: 1px solid var(--line);
+    }
+    .brand { font-size: 16px; font-weight: 600; letter-spacing: .5px; }
+    .mode {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-weight: 600; color: #fff;
+    }
+    .mode.free { background: var(--free); }
+    .mode.busy { background: var(--busy); }
+    .mode .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; opacity: .9; }
+    main { padding: 18px 22px 28px; display: grid; gap: 16px; }
+    .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .card .label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    .card .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .card .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 10px; overflow: hidden; }
+    .bar > i { display: block; height: 100%; background: var(--free); }
+    section h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; letter-spacing: .4px; }
+    table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    tr:last-child td { border-bottom: none; }
+    .empty { color: var(--muted); padding: 14px 12px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #eef2f7; color: #334155; }
+    .pill.pending { background: #fff4e5; color: #b45309; }
+    footer { color: var(--muted); font-size: 12px; padding: 0 22px 20px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">任务仲裁 · task-arbiter</div>
+    <div id="mode" class="mode busy"><span class="dot"></span><span id="modeText">连接中…</span></div>
+  </header>
+
+  <main>
+    <div class="row">
+      <div class="card">
+        <div class="label">VRAM 真可用</div>
+        <div class="value" id="vramFree">—</div>
+        <div class="sub" id="vramSub">—</div>
+        <div class="bar"><i id="vramBar" style="width:0%"></i></div>
+      </div>
+      <div class="card">
+        <div class="label">内存可用</div>
+        <div class="value" id="ramFree">—</div>
+        <div class="sub" id="ramSub">—</div>
+      </div>
+      <div class="card">
+        <div class="label">CPU / 前台</div>
+        <div class="value" id="cpu">—</div>
+        <div class="sub" id="fg">—</div>
+      </div>
+      <div class="card">
+        <div class="label">当前时段</div>
+        <div class="value" id="week">—</div>
+        <div class="sub" id="span">—</div>
+      </div>
+    </div>
+
+    <section>
+      <h2>租约</h2>
+      <table>
+        <thead><tr><th>任务</th><th>资源</th><th>到期</th><th>状态</th></tr></thead>
+        <tbody id="leases"><tr><td colspan="4" class="empty">暂无租约</td></tr></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>待批准</h2>
+      <table>
+        <thead><tr><th>任务</th><th>原因</th><th>资源</th></tr></thead>
+        <tbody id="pending"><tr><td colspan="3" class="empty">没有待批准任务</td></tr></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>今日可用时段</h2>
+      <table>
+        <thead><tr><th>时段</th><th>标题</th></tr></thead>
+        <tbody id="away"><tr><td colspan="2" class="empty">今天没有课表</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer id="footer">数据来自本地 state（只读展示）</footer>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const fmtGB = (v) => (v === null || v === undefined) ? "—" : Number(v).toFixed(1) + " GB";
+    const hhmm = (iso) => (iso || "").slice(11, 16);
+
+    function setMode(mode) {
+      const el = $("mode");
+      el.className = "mode " + (mode === "available" ? "free" : "busy");
+      $("modeText").textContent = mode === "available" ? "可用" : "保留（需批准）";
+      document.documentElement.style.setProperty("--mode", mode === "available" ? "var(--free)" : "var(--busy)");
+    }
+
+    function render(st) {
+      setMode(st.mode);
+      const v = st.ledger?.vram || {}, r = st.ledger?.ram || {}, c = st.ledger?.cpu || {};
+      const fg = st.ledger?.foreground || {};
+
+      $("vramFree").textContent = fmtGB(v.freeRealGB);
+      $("vramSub").textContent = v.ok
+        ? `总 ${fmtGB(v.totalGB)} · 已用 ${fmtGB(v.usedGB)} · 借出未还 ${fmtGB(v.reservedGB)}`
+        : "探针不可用";
+      const pct = v.ok && v.totalGB ? Math.max(0, Math.min(100, (v.usedGB / v.totalGB) * 100)) : 0;
+      $("vramBar").style.width = pct.toFixed(0) + "%";
+      $("vramBar").style.background = v.freeRealGB !== null && v.freeRealGB < 4 ? "var(--busy)" : "var(--free)";
+
+      $("ramFree").textContent = fmtGB(r.freeRealGB);
+      $("ramSub").textContent = r.ok ? `总 ${fmtGB(r.totalGB)} · 占用 ${r.loadPct ?? "—"}%` : "探针不可用";
+
+      $("cpu").textContent = c.ok ? `${c.utilPct}%` : "—";
+      $("fg").textContent = fg.busy ? `前台被占：${(fg.detected || []).join("、")}` : "前台空闲";
+
+      $("week").textContent = st.currentWeek ? `第 ${st.currentWeek} 周` : "—";
+      const away = st.currentAway, resv = st.currentReserved;
+      $("span").textContent = away ? `上课：${away.title} ${hhmm(away.start)}-${hhmm(away.end)}`
+        : resv ? `保留：${resv.title} ${hhmm(resv.start)}-${hhmm(resv.end)}`
+        : "自由时段";
+
+      const leases = st.leases || [];
+      $("leases").innerHTML = leases.length ? leases.map((l) => {
+        const res = Object.entries(l.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
+        const exp = hhmm(l.expiresAt);
+        return `<tr><td>${l.title || l.taskId}</td><td>${res}</td><td>${exp}</td>
+          <td>${l.expired ? '<span class="pill pending">已过期</span>' : '<span class="pill">运行中</span>'}</td></tr>`;
+      }).join("") : '<tr><td colspan="4" class="empty">暂无租约</td></tr>';
+
+      const pending = st.pending || [];
+      $("pending").innerHTML = pending.length ? pending.map((t) => {
+        const res = Object.entries(t.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
+        return `<tr><td>${t.title}</td><td>${t.reason || ""}</td><td>${res}</td></tr>`;
+      }).join("") : '<tr><td colspan="3" class="empty">没有待批准任务</td></tr>';
+
+      const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
+      $("away").innerHTML = today.length ? today.map((w) => {
+        return `<tr><td>${hhmm(w.start)} - ${hhmm(w.end)}</td><td>${w.title || ""}</td></tr>`;
+      }).join("") : '<tr><td colspan="2" class="empty">今天没有课表</td></tr>';
+
+      $("footer").textContent = `更新于 ${(st.now || "").slice(11, 19)} · ${leases.length} 条租约 · ${pending.length} 条待批准`;
+    }
+
+    async function tick() {
+      try {
+        const raw = await window.go.main.App.GetState();
+        render(JSON.parse(raw));
+      } catch (e) {
+        $("modeText").textContent = "读取失败";
+        $("footer").textContent = String(e);
+      }
+    }
+    tick();
+    setInterval(tick, 5000);
+  </script>
+</body>
+</html>

@@ -39,3 +39,5 @@ deferred/
 *.db
 *.db-wal
 *.db-shm
+cmd/desktop/build/bin/
+cmd/desktop/frontend/wailsjs/

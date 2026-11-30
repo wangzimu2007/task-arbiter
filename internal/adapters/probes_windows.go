@@ -28,7 +28,9 @@ type filetime struct {
 }
 
 func (f filetime) units() int64 {
-	return (int64(f.High)<<32 | int64(f.Low)) * 100 // 转成纳秒
+	// FILETIME 是 100ns 单位，从 1601 起算，数值约 1.3e17；
+	// 乘 100 会溢出 int64（9.2e18），所以这里除以 10 降到微秒级，精度足够算占用率。
+	return (int64(f.High)<<32 | int64(f.Low)) / 10
 }
 
 // memoryStatusEx 与 MEMORYSTATUSEX 布局一致。
