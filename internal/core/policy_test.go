@@ -208,3 +208,31 @@ func TestBlockers(t *testing.T) {
 		t.Fatalf("无冲突应返回空")
 	}
 }
+
+func TestDefaultAdmitConfigMatchesV1(t *testing.T) {
+	// 这些数值是从 v1 的 POLICY 里抄下来的，钉住防止以后漂移。
+	cfg := DefaultAdmitConfig()
+	want := map[string]Need{
+		"game": {8, 12}, "game-bg": {10, 12}, "model": {22, 16},
+		"image": {20, 16}, "video": {22, 16}, "audio": {8, 8},
+		"network": {0, 4}, "content": {0, 4}, "file": {0, 2},
+		"verify": {0, 2}, "signin": {0, 4}, "default": {0, 4},
+	}
+	if len(cfg.NeedDefaults) != len(want) {
+		t.Fatalf("kind 数量不一致：v2=%d v1=%d", len(cfg.NeedDefaults), len(want))
+	}
+	for k, w := range want {
+		if got := cfg.NeedDefaults[k]; got != w {
+			t.Errorf("%s: v2=%+v v1=%+v", k, got, w)
+		}
+	}
+	if cfg.VramHeadroomGB != 2 || cfg.RamHeadroomGB != 2 {
+		t.Errorf("headroom 应为 2/2，got %v/%v", cfg.VramHeadroomGB, cfg.RamHeadroomGB)
+	}
+	if cfg.GPUExclusiveLinePct != 60 || cfg.GPUShareCeilingPct != 85 {
+		t.Errorf("算力线应为 60/85，got %d/%d", cfg.GPUExclusiveLinePct, cfg.GPUShareCeilingPct)
+	}
+	if cfg.SmallTaskMaxVramGB != 6 || cfg.CPUGatePct != 95 {
+		t.Errorf("小任务 6GB / CPU 95%%，got %v/%d", cfg.SmallTaskMaxVramGB, cfg.CPUGatePct)
+	}
+}
