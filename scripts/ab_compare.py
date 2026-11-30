@@ -141,6 +141,14 @@ def steps():
         ("重复试还(幂等)", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
         ("可还列表", "GET", "/api/debts/due", None),
         ("还原完成", "POST", "/api/debts/done", lambda ids: {"id": ids["debt"], "ok": True}),
+        # 登记表：同名再提交一次（v1 语义是覆盖并追加到末尾）
+        ("登记同名更新", "POST", "/api/registry",
+         lambda ids: {"name": "Daily-X", "title": "每日X改", "resources": ["cpu"],
+                      "durationMin": 15, "priority": "P1"}),
+        # 保护名单：match 大小写应原样保留（v1 不转小写）
+        ("保护名单大小写", "POST", "/api/protected",
+         lambda ids: {"id": "prot-ab-1", "name": "ToDesk2", "match": "ToDesk2"}),
+        ("删保护名单2", "POST", "/api/protected/delete", lambda ids: {"id": "prot-ab-1"}),
         # 固定 id 的课表：验证"同 id 更新"两边行为一致（v1 会保留传入的 id）
         ("建固定id课表", "POST", "/api/calendar",
          lambda ids: {"id": "cal-ab-1", "title": "AB课", "days": [2],
@@ -214,7 +222,13 @@ def norm(path, body):
         return "due=" + str(len(body.get("due") or []))
     if path == "/api/registry":
         e = body.get("entry") or {}
-        return f'res={e.get("resources")} prio={e.get("priority")} enabled={e.get("enabled")}'
+        return "title=%s res=%s prio=%s enabled=%s" % (
+            e.get("title"), e.get("resources"), e.get("priority"), e.get("enabled"))
+    if path == "/api/protected":
+        e = body.get("entry") or {}
+        return "id=%s match=%s enabled=%s" % (e.get("id"), e.get("match"), e.get("enabled"))
+    if path == "/api/protected/delete":
+        return "removed_ok=" + str(body.get("ok"))
     if path == "/api/registry/delete":
         return "removed=" + str(body.get("removed"))
     if path in ("/api/calendar", "/api/reserved"):
