@@ -36,10 +36,34 @@
 
 ## 下一步
 
-1. **Wails 外壳**（托盘 + 页面）——需要装 wails CLI + 前端工具链，属环境变更，**等用户确认**
-2. **每天定时跑 A/B**——要新增计划任务，**按规矩也得用户同意**
-3. 按 `docs/SWITCHOVER-PLAN.md` 走阶段 0/1（只读并行），攒样本
-4. `policy.needDefaultsGB` 已逐个复核并钉测试（65 个测试）
+1. Wails 托盘（用 getlantern/systray 或 wails 插件）——当前只有窗口
+2. 桌面壳加写操作（批准/删除任务），现在只读展示
+3. 按 `docs/SWITCHOVER-PLAN.md` 走阶段 0/1
+4. `hhmm()` 显示 24:00 的边界（现在显示 00:00）
+
+## 桌面外壳 + 定时对拍（2026-11-30 22:22）
+
+**Wails 桌面**（`cmd/desktop`，`wails build -s` 三秒出包，产物 15.4MB）：
+- 顶部 mode 胶囊：绿=可用 / 红=保留（需批准）
+- 四张卡：VRAM 真可用 / 内存可用 / CPU+前台 / 当前周与当前时段
+- 三张表：租约 / 待批准 / 今日可用时段
+- 数据来自 `App.GetState()` → `api.Server.StateSnapshot()`（与 HTTP 同源，零重复逻辑）
+- 实测截图：`docs/screenshot-desktop.png`（真实数据：第 15 周、两门课、红色保留态）
+
+**修掉的真 bug**：CPU 一直显示「—」。
+`Filetime.units()` 把 100ns 单位的 FILETIME 乘 100，1.3e17×100 溢出 int64 → 跨样本差值为负 →
+`ok` 永远 false。改成 `/10`（微秒级）后：`0% → 10% → 9%` 正常。
+
+**定时 A/B**：`Arbiter-AB-Daily`，每天 13:20 跑 `scripts/ab-run.vbs`（wscript 静默），
+日志 `logs/ab-YYYYMMDD.log`（UTF-8）。已手动触发验证：
+
+```
+共 37 项，差异 0 项
+[2026/11/30 22:21:31] exit=0
+```
+
+> 踩坑：VBS 里没设 `PYTHONIOENCODING` 时，重定向输出是 cp936，日志会乱码。
+> 现在 VBS 里显式设了 `utf-8`。
 
 ## 22:00 检查点补记（23:52）
 
