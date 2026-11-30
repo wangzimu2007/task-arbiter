@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -44,18 +45,43 @@ func (s *Server) decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return true
 }
 
+// errSkipSave 表示"这次不写库"（返回 4xx 且没有副作用时）。
+var errSkipSave = errors.New("skip save")
+
 func (s *Server) withState(w http.ResponseWriter, fn func(st *core.State) (int, map[string]any)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, err := s.Store.Load()
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
-		return
-	}
-	code, body := fn(st)
-	writeJSON(w, code, body)
+	s.mutate(w, false, fn)
 }
 
+// withStatePersist 用于返回 4xx 但仍然写了东西的场景（例如让路标记）。
+func (s *Server) withStatePersist(w http.ResponseWriter, fn func(st *core.State) (int, map[string]any)) {
+	s.mutate(w, true, fn)
+}
+
+func (s *Server) mutate(w http.ResponseWriter, alwaysSave bool, fn func(st *core.State) (int, map[string]any)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var code int
+	var body map[string]any
+	if alwaysSave {
+		if err := s.Store.UpdateAlways(func(st *core.State) { code, body = fn(st) }); err != nil {
+			writeJSON(w, http.StatusInternalServerError, errBody("internal_error", err.Error()))
+			return
+		}
+	} else {
+		err := s.Store.Update(func(st *core.State) error {
+			code, body = fn(st)
+			if code >= 400 {
+				return errSkipSave
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, errSkipSave) {
+			writeJSON(w, http.StatusInternalServerError, errBody("internal_error", err.Error()))
+			return
+		}
+	}
+	writeJSON(w, code, body)
+}
 func requiresForeground(t *core.Task) bool {
 	_, ok := t.Resources["foreground"]
 	return ok
@@ -234,7 +260,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.withStatePersist(w, func(st *core.State) (int, map[string]any) {
 		t := findTask(st, req.ID)
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")

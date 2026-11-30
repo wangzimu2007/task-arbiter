@@ -101,17 +101,16 @@ func startExpiryLoop(db *store.DB) {
 	defer t.Stop()
 	const grace = 60 * time.Minute
 	for range t.C {
-		st, err := db.Load()
+		// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
+		err := db.UpdateIf(func(st *core.State) bool {
+			kept, changed := core.MarkExpired(st.Leases, time.Now(), grace, adapters.PIDAlive)
+			if changed {
+				st.Leases = kept
+			}
+			return changed
+		})
 		if err != nil {
-			continue
-		}
-		kept, changed := core.MarkExpired(st.Leases, time.Now(), grace, adapters.PIDAlive)
-		if !changed {
-			continue
-		}
-		st.Leases = kept
-		if err := db.Save(st); err != nil {
-			log.Printf("过期清理保存失败：%v", err)
+			log.Printf("过期清理失败：%v", err)
 		}
 	}
 }

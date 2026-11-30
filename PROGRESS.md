@@ -36,10 +36,23 @@
 
 ## 下一步
 
-1. `internal/api` 补剩余写接口：`/api/calendar`、`/api/reserved`、`/api/signin`、`/api/settings`、`/api/protected`、`/api/debts/*`、`/api/yield`
-2. 定时器：过期清理（`core.MarkExpired`）、令牌到期自愈
-3. 与 v1 的写路径对拍：同一个操作序列分别打 8787/8788，比对最终 state
+1. 剩余写接口：`/api/signin*`、`/api/protected*`、`/api/debts/*`、`/api/free-slots`
+2. **写路径对拍**：同一操作序列分别打 8787/8788，比对最终 state（比只对读更有价值）
+3. 并发写保护复核（当前 `Server.mu` 串行化，但过期循环是独立 goroutine，load-modify-save 有竞态，后续要加版本号或行锁）
 4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## 写接口第二轮（2026-11-30 21:56）
+
+已实现并测试：
+- `POST /api/calendar`、`/api/calendar/delete`：课表块，**自动插在保留段之前**（保住"课表优先"）
+- `POST /api/reserved`、`/api/reserved/delete`：保留段，同步维护 `Reserved[]` 与时间块
+- `GET /api/yield?taskId=`：返回让路标记与请求者
+- `POST /api/settings`：termStart（严格 YYYY-MM-DD）、默认缓冲
+- `cmd/arbiter serve` 增加**过期清理定时器**（每 60s）：过期标记 → 宽限后持有进程存活则 overrun，死亡则释放
+
+校验细节（对齐 v1）：calendar **不允许 `24:00`**，reserved 允许；days 必须 1..7；缓冲 0..240。
+
+测试：**42 个函数全绿**；api 覆盖 78.9% → 见 `go test -cover`。
 
 ## 写接口完成情况（2026-11-30 21:47）
 

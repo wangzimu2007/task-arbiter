@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 
 	_ "modernc.org/sqlite"
 
@@ -98,6 +99,7 @@ CREATE TABLE IF NOT EXISTS events (
 type DB struct {
 	sql  *sql.DB
 	path string
+	mu   sync.Mutex // 串行化所有「读-改-写」，避免丢更新
 }
 
 // Open 打开（不存在则创建）数据库并跑迁移。
@@ -383,4 +385,44 @@ func (d *DB) each(q string, cb func(key string, raw []byte) error) error {
 		}
 	}
 	return rows.Err()
+}
+
+// Update 在互斥下执行「读-改-写」；fn 返回 error 时不保存。
+func (d *DB) Update(fn func(*core.State) error) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st, err := d.Load()
+	if err != nil {
+		return err
+	}
+	if err := fn(st); err != nil {
+		return err
+	}
+	return d.Save(st)
+}
+
+// UpdateIf 只在 changed 返回 true 时保存（过期清理用，避免每分钟空写）。
+func (d *DB) UpdateIf(changed func(*core.State) bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st, err := d.Load()
+	if err != nil {
+		return err
+	}
+	if !changed(st) {
+		return nil
+	}
+	return d.Save(st)
+}
+
+// UpdateAlways 无论结果都保存（用于"返回 409 但确实写了标记"的场景，如让路请求）。
+func (d *DB) UpdateAlways(fn func(*core.State)) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st, err := d.Load()
+	if err != nil {
+		return err
+	}
+	fn(st)
+	return d.Save(st)
 }
