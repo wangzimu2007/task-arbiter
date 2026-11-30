@@ -142,8 +142,9 @@ ab_compare.py  → 46 项，差异 0
 | 时间 | 任务 | 申请 | 租约 | 结果 | 备注 |
 |---|---|---|---|---|---|
 | 03:50:02 | Purge-Guard | approved（预批准） | 5 秒后释放 | **ok** | 短任务，租约干净 |
-| 04:10:01 | Daily-All | approved（预批准） | lease-9e2fd53d，续租到 06:20 | 运行中 | 每 5 分钟续租一次 |
+| 04:10:01 | Daily-All | approved（预批准） | lease-9e2fd53d | **ok**（69.5 分钟） | 05:19:34 结束，退出码 0 |
 | 04:30:02 | M7A-Relic | approved（预批准） | lease-d0bcee4b | **ok**（5 秒） | 与 Daily-All 并发持租 |
+| 05:30:02 | ZZZ-Stop | approved（预批准） | lease-ca6f2994 | **ok**（5 秒） | 短任务 |
 
 **并发观察（04:30:04）**：Daily-All 正在续租的同一秒，M7A-Relic 申请并拿到租约、
 5 秒后释放——**长任务续租不会被短任务阻塞，短任务也不会被长任务的账本挡住**。
