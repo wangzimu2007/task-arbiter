@@ -71,10 +71,23 @@ ab_compare.py               → 46 项，差异 0
 
 ## 下一步
 
-1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告
+1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告（**路径已空跑验证过**）
 2. 04:10–08:15 每轮用 `scripts\overnight-digest.ps1` 记六条夜间任务结果
 3. 空闲后：全量测试 + A/B（`dist\` 已用 2d3bc25 重打）
 4. NSIS 安装包：装 `makensis` 后 `.\scripts\package.ps1 -Nsis`
+
+### 明早出报告时的空跑验证（23:28）
+
+用 `-Date 20261201` 预演了一次早上要跑的路径（输出到临时文件后删除）：
+
+```
+六节齐全：并行观察 / 夜间任务结果 / 今夜提交 / 验证结果 / 未闭环项 / 建议
+digest 正确报告：日志不存在：wrap-20261201.log（因为现在还没到 04:10，符合预期）
+git log 抓到 35 条今夜提交
+验证段：便携包 2d3bc25 + 最近 A/B 46 步 result=OK
+```
+
+结论：**明早那条命令不会因为脚本本身的问题失败**，只剩数据要长出来。
 
 ## 今夜工具链（23:1x 完成）
 
