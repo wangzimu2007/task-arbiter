@@ -129,6 +129,18 @@ def steps():
         ("释放G", "POST", "/api/release", lambda ids: {"id": ids["G"]}),
         ("申请X(显存被令牌吃掉)", "POST", "/api/acquire", lambda ids: {"id": ids["X"]}),
         ("令牌销账", "POST", "/api/debts/done", lambda ids: {"id": ids["debt"], "ok": True}),
+        # 签到完成标记
+        ("标记签到完成", "POST", "/api/signin/done", lambda ids: {}),
+        ("完成后再申请F2", "POST", "/api/acquire", lambda ids: {"id": ids["F2"]}),
+        ("重置签到", "POST", "/api/signin/reset", lambda ids: {}),
+        ("重置后申请F2", "POST", "/api/acquire", lambda ids: {"id": ids["F2"]}),
+        # 令牌还原
+        ("建5GB令牌", "POST", "/api/debts",
+         lambda ids: {"resource": {"kind": "vram", "amountGB": 5}}),
+        ("试还", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
+        ("重复试还(幂等)", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
+        ("可还列表", "GET", "/api/debts/due", None),
+        ("还原完成", "POST", "/api/debts/done", lambda ids: {"id": ids["debt"], "ok": True}),
         ("总览", "GET", "/api/state", None),
         ("空闲槽位", "GET", "/api/free-slots", None),
     ]
@@ -160,6 +172,15 @@ def norm(path, body):
                 f'resv={float(led.get("reservedGB") or 0):.1f}')
     if path == "/api/free-slots":
         return f'mode={body.get("mode")} away={len(body.get("awayWindows") or [])}'
+    if path == "/api/signin/done":
+        e = body.get("entry") or {}
+        return f'ok={e.get("ok")}'
+    if path == "/api/signin/reset":
+        return "removed=" + str(body.get("removed"))
+    if path == "/api/debts/repay-start":
+        return f'reused={body.get("reused")} hasLease={bool(body.get("lease"))}'
+    if path == "/api/debts/due":
+        return "due=" + str(len(body.get("due") or []))
     if path == "/api/reserved":
         return "ok=" + str(body.get("ok"))
     if path == "/api/signin":

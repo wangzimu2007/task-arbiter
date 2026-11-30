@@ -126,3 +126,26 @@ func TestRequestRepayOnlyFlags(t *testing.T) {
 }
 
 var _ = core.DebtRepaying
+
+func TestDebtDoneReleasesRestoreLease(t *testing.T) {
+	// 回归：令牌还完后必须把 5 分钟还原租约一起释放，否则白占 gpu 槽
+	s := newTestServer(t, freeState(), goodProbe())
+	id := addDebt(t, s, 5)
+	if code, body := post(t, s, "/api/debts/repay-start", map[string]any{"id": id}); code != 200 {
+		t.Fatalf("试还失败：%d %v", code, body)
+	}
+	_, st := get(t, s, "/api/state")
+	if len(st["leases"].([]any)) != 1 {
+		t.Fatalf("试还后应有 1 条还原租约")
+	}
+	if code, body := post(t, s, "/api/debts/done", map[string]any{"id": id, "ok": true}); code != 200 {
+		t.Fatalf("销账失败：%d %v", code, body)
+	}
+	_, st = get(t, s, "/api/state")
+	if len(st["leases"].([]any)) != 0 {
+		t.Fatalf("销账后应释放还原租约，实际还剩 %d 条", len(st["leases"].([]any)))
+	}
+	if len(st["debts"].([]any)) != 0 {
+		t.Fatalf("令牌应删除")
+	}
+}

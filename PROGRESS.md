@@ -36,10 +36,27 @@
 
 ## 下一步
 
-1. A/B 加 signin/done 场景（含 result=signed 自动标记）
-2. `/api/debts/take`、`repay-start`、`request-repay`（还原租约链路）
-3. `/api/registry` 写入（登记表增删）
+1. A/B 加 signin/done 与 debts/repay 场景
+2. `/api/registry` 写入（登记表增删改）
+3. `/api/health` 的 stateReadable 语义复核（当前每次 Load 一遍，偏重）
 4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## 令牌还原链路（2026-11-30 22:50）
+
+新增接口：
+- `GET /api/debts/due`：现在能还的令牌（执行器轮询用）
+- `POST /api/debts/take`：arbiter 代持 → 任务接手（写 chain `taken`）
+- `POST /api/debts/repay-start`：试还；成功建 **5 分钟还原租约**（占 gpu 槽），令牌转 `repaying`；**幂等**（已还且租约有效则复用）
+- `POST /api/debts/request-repay`：只打标记，不建租约
+
+归还判定对齐 v1：
+- VRAM 下限 **0.5GB**、RAM 下限 **2GB**（内存打满是崩溃主因）
+- 可用量要扣掉**其它**令牌（自己这条不算）
+- 探针不可用 → fail-closed 拒绝
+- 装不下时返回 409 `not_repayable` 并自动打 `repayRequested`
+
+测试：58 个函数全绿；`due` 的正确语义也在测试里钉住了——
+两条令牌加起来装不下时，due 必须为空（不是"单条能装下就算能还"）。
 
 ## 签到完成标记（2026-11-30 22:40）
 

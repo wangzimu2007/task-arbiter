@@ -239,6 +239,16 @@ func (s *Server) handleDebtDone(w http.ResponseWriter, r *http.Request) {
 			}
 			st.Debts[i].Chain = append(st.Debts[i].Chain,
 				core.DebtEvent{At: core.TimeOf(time.Now()), Who: st.Debts[i].Holder, Action: action})
+			// 还完了要把还原租约一起释放，否则会白占 5 分钟 gpu 槽
+			if lr := st.Debts[i].RestoreLeaseID; lr != "" {
+				kept := st.Leases[:0]
+				for _, l := range st.Leases {
+					if l.ID != lr {
+						kept = append(kept, l)
+					}
+				}
+				st.Leases = kept
+			}
 			st.Debts = append(st.Debts[:i], st.Debts[i+1:]...)
 			return http.StatusOK, map[string]any{"ok": true, "deleted": req.ID}
 		}
