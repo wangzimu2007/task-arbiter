@@ -172,7 +172,9 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 
 ### `POST /api/approve`　`{"id":"task-xxx"}`
 
-把 pending 改成 approved。
+把 pending 改成 approved，同时记录 `approvedAt`。
+
+**保留时段语义**：`approvedAt` 在 60 分钟内的任务，即使在保留时段也允许 acquire（前台任务同样放行），并写一条 `warnings`。超过 60 分钟需要重新批准。
 
 ---
 
@@ -189,6 +191,15 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 - 失败：409，见错误码
 
 **判定顺序**：任务存在 → 状态 approved → 签到窗口（前台）→ 时段复检（`reserved_now`）→ 槽位 → 显存/内存/算力 → 让路请求。
+
+时段复检的放行条件（满足其一）：
+
+1. `manual=true`（用户手动发起）
+2. 签到类任务
+3. `approvedAt` 在 60 分钟内（用户刚批准过）
+4. `preapproved=true` **且**任务是后台任务（`resources` 不含 `foreground`）
+
+否则返回 409 `reserved_now`。
 
 ### `POST /api/release`
 
