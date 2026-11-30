@@ -61,6 +61,7 @@ go test -run '^$' -fuzz '^FuzzParseClock$' -fuzztime 8s ./internal/core
 - `FuzzParseClock`：时间串解析
 - `FuzzWeekSet`：周次（数组 / 字符串 / null 三种 JSON 形状）
 - `FuzzBlockActiveAt`：块判定（含跨零点与 `24:00`）
+- `FuzzStateFromLegacy`（store）：v1 `state.json` 导入——坏 JSON、错类型的时间戳、乱结构都只允许"报错"，不允许 panic
 
 ## CI
 
