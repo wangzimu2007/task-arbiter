@@ -36,10 +36,29 @@
 
 ## 下一步
 
-1. 把 A/B 对拍扩到 acquire/release 全链路 + 失败路径（令牌、让路、签到窗口）
-2. `/api/signin/done`、`/api/signin/reset`（需要 signinDone 表）
-3. `/api/debts/take`、`repay-start`、`request-repay`
+1. `/api/signin/done`、`/api/signin/reset`（需要 signinDone 表）
+2. `/api/debts/take`、`repay-start`、`request-repay`
+3. `/api/signin` 之外的 `awayWindows` 细节（跨零点课表在 awayWindows 里的呈现）
 4. Wails 外壳（托盘 + 页面）等 API 全绿后再做
+
+## A/B 扩到全链路（2026-11-30 22:28）
+
+25 步，含失败路径：重复申请、重复释放、保留时段拦截、签到窗口拦截、令牌吃掉显存、令牌销账。
+
+结果：**25 项全部一致，差异 0**。
+
+又抓到 3 处按文档写错的语义：
+
+| 项 | 我原来 | v1 实际 |
+|---|---|---|
+| 非 approved 申请 | `{"error":"bad_state"}` | `{"error":"not approved","status":"pending"}`（错误值是句子不是码） |
+| 重复 release | 404 lease_not_found | **200 ok 幂等** |
+| 保留时段 pending 原因 | 「保留时段：需要批准」 | 「保留时段（现在保留），需要批准」带窗口标题 |
+
+> 说明 v1 的错误码并不统一（有的用 code，有的用句子），客户端按字符串分支。
+> v2 必须照抄，不能"统一美化"——那会悄悄改变客户端行为。
+
+51 个 Go 测试函数全绿。
 
 ## A/B 对拍（2026-11-30 22:20）
 
