@@ -38,7 +38,7 @@
 
 1. 08:30 前跑 `scripts\build-overnight-report.ps1` 出终版报告（会写 `docs/OVERNIGHT-REPORT-<日期>.md`）
 2. 04:10–08:15 每轮用 `scripts\overnight-digest.ps1` 记六条夜间任务结果
-3. 空闲后：全量测试 + A/B + 重新打包（`dist\` 里当前是 6973ebf 的包）
+3. 空闲后：全量测试 + A/B（`dist\` 已用 **2d3bc25** 重打，含 calendar 响应形状修复）
 4. NSIS 安装包：装 `makensis` 后 `.\scripts\package.ps1 -Nsis`
 
 ## 今夜工具链（23:1x 完成）
