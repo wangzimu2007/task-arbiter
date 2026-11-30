@@ -38,8 +38,17 @@
 
 1. **Wails 外壳**（托盘 + 页面）——需要装 wails CLI + 前端工具链，属环境变更，**等用户确认**
 2. **每天定时跑 A/B**——要新增计划任务，**按规矩也得用户同意**
-3. 切换演练：v1 8787 与 v2 8788 同跑一天，对比每日结果
-4. `policy.needDefaultsGB` 与 v1 的数值逐个复核（目前照 POLICY 抄的，未逐项对拍）
+3. 按 `docs/SWITCHOVER-PLAN.md` 走阶段 0/1（只读并行），攒样本
+4. `policy.needDefaultsGB` 已逐个复核并钉测试（65 个测试）
+
+## 22:00 检查点补记（23:52）
+
+- `policy.needDefaultsGB` 与 v1 POLICY **逐项核对一致**（12 类），已加 `TestDefaultAdmitConfigMatchesV1` 钉住数值
+- 发现 v1 有两个**只定义、从未使用**的键：`restoreVramFloorMiB`(3000)、`restoreRamFloorGB`(6)
+  —— 全仓 grep 无引用，属于死配置，v2 不实现（已在切换方案里列为已知差异）
+- 新增 `docs/SWITCHOVER-PLAN.md`：准备 → 只读并行 → 写路径影子 → 切换 → 回滚，四阶段带记录表
+
+> 切换关键点：`wrap-task.ps1` 硬编码 8787，所以**切换时让 v2 监听 8787**，不改 13 条计划任务。
 
 ## 收尾状态（2026-11-30 23:45）
 
