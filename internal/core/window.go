@@ -105,12 +105,14 @@ func (b Block) blockRange() (start, end int, ok bool) {
 	if e <= s {
 		e += 24 * 60 // 跨零点
 	}
-	if b.Buffer > 0 {
-		s -= b.Buffer
-		e += b.Buffer
+	if b.BufferBefore > 0 {
+		s -= b.BufferBefore
 		if s < 0 {
 			s = 0
 		}
+	}
+	if b.BufferAfter > 0 {
+		e += b.BufferAfter
 	}
 	return s, e, true
 }

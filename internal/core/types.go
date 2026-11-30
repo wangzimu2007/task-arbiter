@@ -22,8 +22,10 @@ type Block struct {
 	Policy Policy `json:"policy"`
 	Weeks  string `json:"weeks,omitempty"` // "" / "1-16" / "单周" / "双周"
 	Label  string `json:"label,omitempty"`
-	Buffer int    `json:"buffer,omitempty"` // 前后缓冲（分钟）
-	Source string `json:"source,omitempty"` // manual / semester / import / compat
+	// v1 的课表有前后两个缓冲（课前提前进、课后留时间），单字段表达不了，所以分开。
+	BufferBefore int    `json:"bufferBefore,omitempty"` // 分钟
+	BufferAfter  int    `json:"bufferAfter,omitempty"`  // 分钟
+	Source       string `json:"source,omitempty"`       // manual / semester / import / compat
 }
 
 // Timetable 是一周的时间表。课表为空时只看 DefaultPolicy。

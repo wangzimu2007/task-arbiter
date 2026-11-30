@@ -1,0 +1,210 @@
+package core
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestTimetableFromLegacy(t *testing.T) {
+	cal := []LegacyCalendarEvent{
+		{ID: "c1", Title: "高数", Days: []int{1}, Start: "08:00", End: "09:40",
+			Weeks: "1-16", BufferBefore: 10, BufferAfter: 20},
+	}
+	resv := []Window{
+		{ID: "r1", Title: "保留", Days: []int{1, 2, 3, 4, 5, 6, 7}, Start: "09:00", End: "24:00", Enabled: true},
+		{ID: "r2", Title: "停用", Days: []int{1}, Start: "06:00", End: "07:00", Enabled: false},
+	}
+	tt := TimetableFromLegacy(cal, resv, "2026-08-24")
+
+	if len(tt.Blocks) != 2 {
+		t.Fatalf("停用的保留段不应导入，got %d blocks", len(tt.Blocks))
+	}
+	if tt.Blocks[0].Policy != PolicyFree || tt.Blocks[0].Source != "semester" {
+		t.Fatalf("课表块应在最前且为 free：%+v", tt.Blocks[0])
+	}
+	if tt.Blocks[0].BufferBefore != 10 || tt.Blocks[0].BufferAfter != 20 {
+		t.Fatalf("前后缓冲没保住：%+v", tt.Blocks[0])
+	}
+	if tt.Blocks[1].Policy != PolicyBusy || tt.Blocks[1].Source != "manual" {
+		t.Fatalf("保留段应为 busy：%+v", tt.Blocks[1])
+	}
+	if tt.DefaultPolicy != PolicyFree {
+		t.Fatalf("默认策略应为 free")
+	}
+
+	// 课表时段优先于保留段
+	at := d(2026, 11, 30, 9, 0) // 周一 09:00，两者都命中
+	if p, b := tt.PolicyAt(at); p != PolicyFree || b.ID != "c1" {
+		t.Fatalf("课表应优先，got %v %v", p, b)
+	}
+	// 课后缓冲内仍算课表
+	at2 := d(2026, 11, 30, 9, 50)
+	if p, b := tt.PolicyAt(at2); p != PolicyFree || b.ID != "c1" {
+		t.Fatalf("课后缓冲内仍应命中课表，got %v %v", p, b)
+	}
+	// 缓冲之外落回保留段
+	at3 := d(2026, 11, 30, 10, 30)
+	if p, b := tt.PolicyAt(at3); p != PolicyBusy || b.ID != "r1" {
+		t.Fatalf("应落回保留段，got %v %v", p, b)
+	}
+}
+
+func TestBlocksToLegacyRoundTrip(t *testing.T) {
+	tt := Timetable{
+		DefaultPolicy: PolicyFree,
+		Blocks: []Block{
+			{ID: "c1", Days: []int{2}, Start: "08:00", End: "10:00", Policy: PolicyFree,
+				Weeks: "1-8", Label: "英语", BufferAfter: 15},
+			{ID: "r1", Days: []int{1, 2, 3}, Start: "19:00", End: "24:00", Policy: PolicyBusy, Label: "晚上"},
+		},
+	}
+	cal, resv := BlocksToLegacy(tt)
+	if len(cal) != 1 || cal[0].ID != "c1" || cal[0].BufferAfter != 15 {
+		t.Fatalf("课表导出不对：%+v", cal)
+	}
+	if len(resv) != 1 || resv[0].ID != "r1" || !resv[0].Enabled {
+		t.Fatalf("保留段导出不对：%+v", resv)
+	}
+	back := TimetableFromLegacy(cal, resv, "")
+	if len(back.Blocks) != 2 {
+		t.Fatalf("往返后块数不对：%d", len(back.Blocks))
+	}
+	if p, _ := back.PolicyAt(d(2026, 12, 1, 8, 30)); p != PolicyFree {
+		t.Fatalf("往返后课表应仍为 free")
+	}
+}
+
+func TestAdmit(t *testing.T) {
+	cfg := DefaultAdmitConfig()
+	baseState := func() *State {
+		return &State{
+			Resources: map[string]Resource{
+				"gpu": {Capacity: 1}, "cpu": {Capacity: 2}, "foreground": {Capacity: 1},
+			},
+		}
+	}
+	goodProbe := ProbeResult{
+		VramTotalGB: 24, VramUsedGB: 4, VramUtilPct: 10, VramOK: true,
+		RamTotalGB: 64, RamFreeGB: 48, RamLoadPct: 20, RamOK: true,
+		CPUUtilPct: 10, CPUOK: true, Foreground: nil, ForegroundOK: true,
+	}
+	task := func(kind string, res map[string]int) *Task {
+		return &Task{ID: "t", Title: "x", Kind: kind, Resources: res}
+	}
+
+	cases := []struct {
+		name   string
+		st     *State
+		task   *Task
+		probe  ProbeResult
+		ok     bool
+		reason string // 期望 reason 包含
+	}{
+		{"正常放行", baseState(), task("file", map[string]int{"gpu": 1}), goodProbe, true, ""},
+		{"槽位已满", func() *State {
+			s := baseState()
+			s.Leases = []Lease{{ID: "l", Resources: map[string]int{"gpu": 1}}}
+			return s
+		}(), task("file", map[string]int{"gpu": 1}), goodProbe, false, "gpu 已满"},
+		{"前台被游戏占用", baseState(), task("game", map[string]int{"foreground": 1}),
+			func() ProbeResult { p := goodProbe; p.Foreground = []string{"yuanshen.exe"}; return p }(),
+			false, "前台被占用"},
+		{"前台空闲放行", baseState(), task("game", map[string]int{"foreground": 1}), goodProbe, true, ""},
+		{"显存不够", baseState(), task("image", map[string]int{"gpu": 1}),
+			func() ProbeResult { p := goodProbe; p.VramTotalGB = 12; p.VramUsedGB = 10; return p }(),
+			false, "显存不足"},
+		{"借出未还要扣掉", func() *State {
+			s := baseState()
+			s.Debts = []Debt{{ID: "d", Resource: DebtResource{Kind: "vram", AmountGB: 15}, State: DebtOpen}}
+			return s
+		}(), task("image", map[string]int{"gpu": 1}), goodProbe, false, "显存不足"},
+		{"GPU 算力满载", baseState(), task("file", map[string]int{"gpu": 1}),
+			func() ProbeResult { p := goodProbe; p.VramUtilPct = 90; return p }(),
+			false, "GPU 算力已占"},
+		{"算力中线只放小任务", baseState(), func() *Task {
+			tt := task("image", map[string]int{"gpu": 1})
+			v := 10.0
+			tt.VramGB = &v
+			return tt
+		}(),
+			func() ProbeResult { p := goodProbe; p.VramUtilPct = 70; return p }(),
+			false, "只放小任务"},
+		{"算力中线放小任务", baseState(), task("file", map[string]int{"gpu": 1}),
+			func() ProbeResult { p := goodProbe; p.VramUtilPct = 70; return p }(),
+			true, ""},
+		{"探针降级拒绝", baseState(), task("image", map[string]int{"gpu": 1}),
+			func() ProbeResult { p := goodProbe; p.VramOK = false; return p }(),
+			false, "探针不可用"},
+		{"内存不够", baseState(), task("file", map[string]int{"cpu": 1}),
+			func() ProbeResult { p := goodProbe; p.RamFreeGB = 2; return p }(),
+			false, "内存不足"},
+		{"CPU 满载拒绝", baseState(), task("file", map[string]int{"cpu": 1}),
+			func() ProbeResult { p := goodProbe; p.CPUUtilPct = 99; return p }(),
+			false, "CPU 占用"},
+	}
+	for _, c := range cases {
+		ok, why := Admit(c.st, c.task, c.probe, cfg)
+		if ok != c.ok {
+			t.Errorf("%s: ok=%v want %v (why=%q)", c.name, ok, c.ok, why)
+			continue
+		}
+		if c.ok && why != "" {
+			t.Errorf("%s: 放行时不应有原因，got %q", c.name, why)
+		}
+		if !c.ok && !strings.Contains(why, c.reason) {
+			t.Errorf("%s: 原因应含 %q，got %q", c.name, c.reason, why)
+		}
+	}
+}
+
+func TestPriorityAndYield(t *testing.T) {
+	if PriorityRank("P0") != 0 || PriorityRank("P3") != 3 || PriorityRank("") != 2 {
+		t.Fatalf("PriorityRank 不对")
+	}
+	game := &Task{Kind: "game"}
+	signin := &Task{Kind: "signin"}
+	manual := &Task{Manual: true}
+	imgP3 := &Task{Kind: "image", Priority: "P3"}
+	imgP1 := &Task{Kind: "image", Priority: "P1"}
+
+	if IsYieldable(game) || IsYieldable(signin) || IsYieldable(manual) {
+		t.Fatalf("game/signin/manual 不应让路")
+	}
+	if !IsYieldable(imgP3) {
+		t.Fatalf("普通任务应可让路")
+	}
+	if !CanPreempt(manual, imgP3) {
+		t.Fatalf("手动任务可抢可让路的")
+	}
+	if CanPreempt(manual, game) {
+		t.Fatalf("手动任务也抢不了游戏")
+	}
+	if !CanPreempt(imgP1, imgP3) {
+		t.Fatalf("P1 可插队 P3")
+	}
+	if CanPreempt(imgP3, imgP1) {
+		t.Fatalf("P3 不能插队 P1")
+	}
+	if CanPreempt(imgP3, imgP3) {
+		t.Fatalf("同优先级不抢")
+	}
+}
+
+func TestBlockers(t *testing.T) {
+	ls := []Lease{
+		{ID: "b", Resources: map[string]int{"cpu": 1}},
+		{ID: "a", Resources: map[string]int{"gpu": 1}},
+		{ID: "c", Resources: map[string]int{"network": 1}},
+	}
+	got := Blockers(ls, map[string]int{"gpu": 1})
+	if len(got) != 1 || got[0].ID != "a" {
+		t.Fatalf("应只命中 gpu 租约：%+v", got)
+	}
+	got = Blockers(ls, map[string]int{"gpu": 1, "cpu": 1})
+	if len(got) != 2 || got[0].ID != "a" || got[1].ID != "b" {
+		t.Fatalf("应按 id 排序返回两条：%+v", got)
+	}
+	if got := Blockers(ls, map[string]int{"foreground": 1}); len(got) != 0 {
+		t.Fatalf("无冲突应返回空")
+	}
+}
