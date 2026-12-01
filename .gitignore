@@ -48,3 +48,7 @@ data/addr.txt
 # 无感 GUI 回归产物（每次运行重写；截图按需提交 docs/screenshot-*）
 docs/harness-report.json
 docs/harness-fail-*.png
+
+# 部署运行产物（每次部署重写）
+scripts/deploy-result.json
+scripts/deploy-request.json
