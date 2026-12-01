@@ -259,7 +259,7 @@ __HANDLERS__
       return JSON.stringify(STATE.deskPrefs || {
         theme: 'paper', accent: '#c93b3b',
         backgroundMode: 'none', backgroundTexture: 'dots', backgroundImage: '',
-        backgroundOpacity: 35, backgroundBlur: 0, language: '',
+        backgroundOpacity: 35, backgroundBlur: 0, language: 'zh',   // T26：既有场景钉中文界面；语言切换场景自己会改
         updateCheckEnabled: false, updateSource: 'none', updateManifestURL: '',
         githubOwner: '', githubRepo: ''
       });

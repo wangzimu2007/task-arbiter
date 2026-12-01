@@ -116,9 +116,9 @@ has('模板 XLSX 按钮', /id="onbTplXlsx"/);
 has('调用 ImportTimetable(filename, base64)', /App\(\)\.ImportTimetable\(file\.name, await fileToBase64\(file\)\)/);
 has('调用 GetTimetableTemplate', /App\(\)\.GetTimetableTemplate\(format\)/);
 has('模板 base64 解码成文件', /atob\(String\(res\.contentBase64\)\)/);
-has('导入结果文案 导入N条跳过M条', /导入 " \+ esc\(res\.imported \|\| 0\) \+ " 条，跳过 " \+ esc\(res\.skipped \|\| 0\) \+ " 条/);
+has('导入结果文案 导入N条跳过M条', /t\("import\.done", \{ imported: esc\(res\.imported \|\| 0\), skipped: esc\(res\.skipped \|\| 0\) \}\)/);
 has('只展示前 5 条错误', /errors\.slice\(0, 5\)/);
-has('错误行号+原因', /"<li>第 " \+ esc\(e\.row\) \+ " 行：" \+ esc\(e\.msg\)/);
+has('错误行号+原因', /t\("import\.rowError", \{ row: esc\(e\.row\), msg: esc\(e\.msg\) \}\)/);
 
 // ---------- 4) 设置卡扩展 + 历史区留存 ----------
 has('设置卡 AI 下拉', /id="setAi"/);
@@ -131,11 +131,11 @@ has('重启提示容器', /id="setRestartHint"/);
 has('重启提示文案', /局域网 \/ 服务端口相关设置需要重启服务才生效/);
 // 历史区留存下拉：「一直留存」改「永久」，并加「自定义」+ 天数输入
 has('历史区留存下拉', /id="histRetentionSel"/);
-has('历史区留存选项 永久', /<option value="0">留存：永久<\/option>/);
-has('历史区留存选项 自定义', /<option value="custom">留存：自定义<\/option>/);
+has('历史区留存选项 永久', /<option[^>]*value="0"[^>]*>留存：永久<\/option>/);
+has('历史区留存选项 自定义', /<option[^>]*value="custom"[^>]*>留存：自定义<\/option>/);
 has('历史区自定义天数输入 0..3650', /id="histRetentionCustom" type="number" min="0" max="3650"/);
-has('设置卡留存选项 永久', /<option value="0">历史留存：永久<\/option>/);
-has('设置卡留存选项 自定义', /<option value="custom">历史留存：自定义<\/option>/);
+has('设置卡留存选项 永久', /<option[^>]*value="0"[^>]*>历史留存：永久<\/option>/);
+has('设置卡留存选项 自定义', /<option[^>]*value="custom"[^>]*>历史留存：自定义<\/option>/);
 has('历史区保存留存按钮', /id="histRetentionSave"/);
 lacks('不再出现「一直留存」旧文案', /一直留存/);
 has('历史留存文案改成永久', /"留存：永久"/);
@@ -158,7 +158,7 @@ has('数据源 baseUrl 转义', /esc\(info\.baseUrl/);
 has('地址来源转义', /esc\(from\)/);
 has('令牌转义', /const tokenHtml = lanToken \? esc\(lanToken\)/);
 has('局域网 URL 转义', /urls\.map\(\(u\) => esc\(u\)\)/);
-has('导入文件名转义', /"正在导入 " \+ esc\(file\.name\)/);
+has('导入文件名转义', /t\("import\.uploading", \{ name: esc\(file\.name\) \}\)/);
 has('导入错误原因转义', /esc\(e\.msg\)/);
 has('导入错误行号转义', /esc\(e\.row\)/);
 has('错误文本转义', /esc\(\(err && err\.message\) \|\| err\)/);
@@ -184,7 +184,7 @@ has('课表刷新暴露给向导', /window\.__calRefresh = refresh;/);
 has('历史刷新暴露给向导', /window\.__histRefresh = loadHistory;/);
 
 // ---------- 9) 服务地址（PORT-DISCOVERY）：设置卡控件 + 绑定 + 来源中文标签 ----------
-has('设置卡服务地址小节', /<div class="hist-sub">服务地址<\/div>/);
+has('设置卡服务地址小节', /<div[^>]*data-i18n="settings\.serviceAddress"[^>]*>服务地址<\/div>/);
 has('当前服务地址只读展示', /id="setSvcAddr"/);
 has('服务地址来源展示', /id="setSvcFrom"/);
 has('手动指定输入框', /id="setSvcInput"/);
@@ -192,8 +192,8 @@ has('保存/清除按钮', /id="setSvcSave"[\s\S]{0,400}id="setSvcClear"/);
 has('保存调 SaveServiceURL', /App\(\)\.SaveServiceURL\(/);
 has('清除调 ClearServiceURL', /App\(\)\.ClearServiceURL\(/);
 has('保存成功提示重启生效', /重启桌面端后生效/);
-has('来源标签覆盖服务公布', /published: "服务公布"/);
-has('来源标签覆盖手动指定', /config: "手动指定"/);
+has('来源标签覆盖服务公布', /published: t\("runtime\.addrPublished"\)/);
+has('来源标签覆盖手动指定', /config: t\("runtime\.addrConfig"\)/);
 has('来源中文名统一函数', /const sourceLabel = \(src\) =>/);
 lacks('服务地址未裸拼 innerHTML', /\$\{info\.baseUrl\}/);
 

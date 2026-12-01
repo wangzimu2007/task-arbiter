@@ -154,7 +154,7 @@ eq('aiMode 带空格', u.aiModeValue(' readwrite '), 'readwrite');
 eq('界面已无「课表」', src.indexOf('课表'), -1);
 eq('没有「课表」残留（正则兜底）', /课表/.test(src), false);
 eq('「日程表」出现 ≥10 处', count(/日程表/g) >= 10, true);
-has('日历卡标题改成日程表', /<summary>日程表（点击展开编辑）<\/summary>/);
+has('日历卡标题改成日程表', /<summary[^>]*data-i18n="cal\.cardTitle"[^>]*>日程表（点击展开编辑）<\/summary>/);
 has('今日可用时段空态文案', /今天没有日程/);
 has('编辑器错误文案', /日程表不允许结束时间 24:00（最晚 23:55）/);
 has('删除确认文案', /这一节日程会从日程表里移除/);
@@ -174,7 +174,7 @@ has('数据结构 weeks 未改', /weeks: d\.orig\.weeks/);
 has('数据结构 color 未改', /color: d\.orig\.color \|\| ""/);
 
 // ---------- 3) 徽标：显示时间 + 可点击展开保留段 ----------
-has('徽标是按钮（可点）', /<button id="mode" class="mode busy" type="button"/);
+has('徽标是按钮（可点）', /<button[^>]*data-i18n-title="toolbar\.modeTitle"[^>]*id="mode"[^>]*class="mode busy"[^>]*type="button"/);
 has('徽标有时间节点', /<span class="time" id="modeTime"><\/span>/);
 has('setMode 用纯函数算文案', /const b = badgeTextFor\(st\);/);
 has('徽标时间来自 state.currentReserved', /st\.currentReserved/);
@@ -211,7 +211,7 @@ has('缩放走 CSS 变量', /--ui-scale/);
 has('缩放应用在 body', /body \{ zoom: var\(--ui-scale, 1\); \}/);
 // 日程表组
 hasD('周期开始日输入', /id="setTerm" type="date"/);
-hasD('周起始日选择', /id="setWeekStart"[\s\S]{0,120}<option value="1">周一<\/option>[\s\S]{0,80}<option value="7">周日<\/option>/);
+hasD('周起始日选择', /id="setWeekStart"[\s\S]{0,160}<option[^>]*value="1"[^>]*>周一<\/option>[\s\S]{0,120}<option[^>]*value="7"[^>]*>周日<\/option>/);
 hasD('显示时段起止', /id="setHourFrom" type="number" min="0" max="23"[\s\S]{0,400}id="setHourTo" type="number" min="1" max="24"/);
 hasD('默认前缓冲', /id="setBefore" type="number" min="0" max="240"/);
 hasD('默认后缓冲', /id="setAfter" type="number" min="0" max="240"/);
@@ -222,7 +222,7 @@ hasD('复用外部占用检测开关 1', /id="setForeignScan" type="checkbox"/);
 hasD('复用外部占用检测开关 2', /id="setForeignUnknown" type="checkbox"/);
 hasD('外部占用检测文案', /启用外部占用检测/);
 // 访问与安全
-hasD('AI 代理访问档位（三个真值 + 默认只读）', /id="setAi"[\s\S]{0,200}<option value="readwrite">可读写<\/option>[\s\S]{0,120}<option value="readonly">只读（默认）<\/option>[\s\S]{0,120}<option value="off">禁止<\/option>/);
+hasD('AI 代理访问档位（三个真值 + 默认只读）', /id="setAi"[\s\S]{0,200}<option[^>]*value="readwrite"[^>]*>可读写<\/option>[\s\S]{0,160}<option[^>]*value="readonly"[^>]*>只读（默认）<\/option>[\s\S]{0,160}<option[^>]*value="off"[^>]*>禁止<\/option>/);
 has('下拉取值走 aiModeValue 归一（避免空白框）', /setAi"\)\.value = aiModeValue\(s\.aiAccessMode\)/);
 has('向导里的同一处也归一', /onbAi"\)\.value = aiModeValue\(s\.aiAccessMode\)/);
 hasD('严格模式开关', /id="setStrict" type="checkbox"/);
@@ -238,14 +238,14 @@ hasD('任务开始提示开关', /id="setToastStart" type="checkbox"/);
 hasD('任务结束提示开关', /id="setToastEnd" type="checkbox"/);
 // 数据与历史
 hasD('历史留存下拉', /id="setRetention"/);
-hasD('历史留存选项永久（文案未改）', /<option value="0">历史留存：永久<\/option>/);
-hasD('历史留存选项自定义（文案未改）', /<option value="custom">历史留存：自定义<\/option>/);
+hasD('历史留存选项永久（文案未改）', /<option[^>]*value="0"[^>]*>历史留存：永久<\/option>/);
+hasD('历史留存选项自定义（文案未改）', /<option[^>]*value="custom"[^>]*>历史留存：自定义<\/option>/);
 hasD('重新打开向导', /id="setReopenOnb"/);
 hasD('导入时间表', /id="setImportBtn"/);
 // 关于与更新
 hasD('版本号节点', /id="setVersion"/);
 hasD('运行信息节点', /id="setRuntime"/);
-hasD('数据源/服务地址小节（原有锚点保留）', /<div class="hist-sub">服务地址<\/div>/);
+hasD('数据源/服务地址小节（原有锚点保留）', /<div[^>]*data-i18n="settings\.serviceAddress"[^>]*>服务地址<\/div>/);
 hasD('服务地址只读展示', /id="setSvcAddr"/);
 hasD('数据目录', /id="setDataDir"/);
 hasD('日志目录', /id="setLogDir"/);
@@ -287,7 +287,7 @@ hasJ('Esc 关闭抽屉', /e\.key !== "Escape"[\s\S]{0,200}closeDrawer\(\)/);
 hasJ('Esc 用捕获阶段避免连带关掉日程表状态', /}, true\);/);
 hasJ('点遮罩关闭', /e\.target === \$?\("settingsMask"\)/);
 hasJ('轮换调 RotateLANToken', /App\(\)\.RotateLANToken\(\)/);
-hasJ('轮换后提示桌面端需重启', /桌面端需重启/);
+hasJ('轮换后提示桌面端需重启', /t\("token\.rotatedToast"\)/);
 hasJ('目录来自 GetPaths', /App\(\)\.GetPaths\(\)/);
 hasJ('版本来自 Version()', /App\(\)\.Version\(\)/);
 hasJ('界面偏好写 localStorage', /setUiPrefs\(patch \|\| \{\}\)/);
@@ -333,10 +333,10 @@ has('未命中降透明度样式', /\.blk\.dim \{ opacity: \.3;/);
 has('渲染时应用命中/淡化', /\(f\.active \? \(hitSet\.has\(c\.id\) \? " hit" : " dim"\) : ""\)/);
 // 5.4 拖选新建（与「拖动已有块改时间」不冲突）
 has('拖选新建用虚线预览块', /\.blk\.ghost \{ background: var\(--field\); border: 1px dashed var\(--accent\)/);
-has('ghost 只在空白列按下时创建', /if \(!blk\) \{[\s\S]{0,600}ghostDrag = \{/);
+has('ghost 只在空白列按下时创建', /if \(!blk\) \{[\s\S]{0,900}ghostDrag = \{/);
 has('已有块优先命中（先查 .blk）', /const blk = e\.target\.closest\("\.blk"\);[\s\S]{0,80}if \(!blk\)/);
 has('拖选落库走 SaveCalendar', /async function finishGhost\(\)[\s\S]{0,1400}App\.SaveCalendar/);
-has('拖选默认标题「新事件」', /title: "新事件"/);
+has('拖选默认标题「新事件」', /title: t\("cal\.newEvent"\)/);
 has('原地松手仍打开编辑器（原行为）', /if \(!moved\) \{[\s\S]{0,400}fillEditor\(\{/);
 // 5.5 导出 ICS
 has('导出按钮', /id="calIcs"/);
@@ -363,7 +363,7 @@ has('横向换天仍在', /nextDayMove\(drag, hit\.day\)/);
 has('重叠标黄仍在', /el\.className = "blk" \+ \(conf \? " conflict" : ""\)/);
 has('重叠徽标仍在', /与同一天其它日程时间重叠/);
 has('取色行仍在', /function renderColors\(\)/);
-has('自动清色仍在', /data-color="" title="自动/);
+has('自动清色仍在', /data-color="" title="' \+ escHtml\(t\("editor\.autoColorTitle"\)\)/);
 has('16 色板仍在', /BASE\.forEach\(\(c\) => \{/);
 has('拖拽保存仍在', /if \(d\.end - d\.start < SNAP/);
 // 指针丢失兜底（docs/DESKTOP.md §9.10）不能被这次改动打掉

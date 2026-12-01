@@ -120,13 +120,13 @@ has('弹层容器存在', /<div id="resvPop" class="pop" role="dialog"[^>]*hidde
 has('弹层可访问名', /aria-labelledby="resvPopTitle"/);
 has('弹层 CSS 是 absolute 定位', /\.pop \{\s*position: absolute;/);
 has('弹层有阴影卡片样式', /\.pop \{[^}]*border-radius: 12px;[^}]*box-shadow/);
-eq('标题节点', /<div class="pop-title" id="resvPopTitle">编辑保留段<\/div>/.test(src), true);
-has('名称字段是文本框', /<input id="rpTitle" type="text"/);
+eq('标题节点', /<div[^>]*data-i18n="resv\.popEditTitle"[^>]*id="resvPopTitle"[^>]*>编辑保留段<\/div>/.test(src), true);
+has('名称字段是文本框', /<input[^>]*data-i18n-placeholder="resv\.namePlaceholder"[^>]*id="rpTitle" type="text"/);
 has('开始是 input[type=time]', /<input id="rpStart" type="time" step="300"/);
 has('结束是 input[type=time]', /<input id="rpEnd" type="time" step="300"/);
-has('保存按钮 submit', /<button id="rpSave" type="submit" class="primary">保存<\/button>/);
-has('取消按钮', /<button id="rpCancel" type="button">取消<\/button>/);
-has('删除按钮只在已有条目显示（默认 hidden）', /<button id="rpDelete" type="button" class="danger" hidden>删除<\/button>/);
+has('保存按钮 submit', /<button[^>]*data-i18n="common\.save"[^>]*id="rpSave" type="submit" class="primary">保存<\/button>/);
+has('取消按钮', /<button[^>]*data-i18n="bulk\.cancel"[^>]*id="rpCancel" type="button">取消<\/button>/);
+has('删除按钮只在已有条目显示（默认 hidden）', /<button[^>]*data-i18n="common\.delete"[^>]*id="rpDelete" type="button" class="danger" hidden>删除<\/button>/);
 has('表单包住字段（Enter 提交）', /<form id="resvForm" class="pop-form" novalidate>/);
 has('按钮顺序 删除→取消→保存', /id="rpDelete"[\s\S]{0,200}id="rpCancel"[\s\S]{0,200}id="rpSave"/);
 has('字段顺序 名称→开始→结束', /id="rpTitle"[\s\S]{0,400}id="rpStart"[\s\S]{0,300}id="rpEnd"/);
@@ -135,7 +135,7 @@ has('错误提示节点', /<div class="pop-msg hint" id="rpMsg" role="status"><\
 // ---------- 3) 需求 1：点保留段块 → 块旁弹层，不再滚动到底部 ----------
 has('周视图渲染保留段块', /el\.className = "blk resv-blk"/);
 has('保留段块带 id 便于反查', /el\.dataset\.resvid = r\.id;/);
-has('保留段块标题走 escHtml', /<span class="t">\$\{esc\(r\.title \|\| "保留段"\)\}<\/span>/);
+has('保留段块标题走 escHtml', /<span class="t">\$\{esc\(r\.title \|\| t\("resv\.blockLabel"\)\)\}<\/span>/);
 has('保留段块时间走 escHtml', /esc\(String\(r\.start\)\)\}/);
 has('保留段默认全周（RESV_DAYS）', /\(Array\.isArray\(r\.days\) && r\.days\.length\) \? r\.days : RESV_DAYS/);
 has('只渲染启用中的保留段', /r\.enabled !== false && r\.start && r\.end/);
@@ -149,8 +149,8 @@ eq('openResvRow 不含 scrollIntoView', /scrollIntoView/.test(openRowBody), fals
 const savePopBody = find(/async function saveResvPop\(\) \{[\s\S]{0,1600}?\n    \}/);
 eq('saveResvPop 不含 scrollIntoView', /scrollIntoView/.test(savePopBody), false);
 eq('saveResvPop 不含 cardReserved', /cardReserved/.test(savePopBody), false);
-has('底部卡片改成管理列表标题', /<summary>保留段（管理列表）<\/summary>/);
-has('管理列表条目可点（role/tabindex）', /class="resv-row" data-resvrow="\$\{esc\(r\.id\)\}" role="button" tabindex="0"/);
+has('底部卡片改成管理列表标题', /<summary[^>]*data-i18n="resv\.cardTitle"[^>]*>保留段（管理列表）<\/summary>/);
+has('管理列表条目可点（role/tabindex）', /'<div class="resv-row" data-resvrow="' \+ esc\(r\.id\) \+ '" role="button" tabindex="0"/);
 has('管理列表条目名称走 escHtml', /<span class="resv-name">\$\{esc\(r\.title\)\}<\/span>/);
 has('管理列表时间走 escHtml', /<span class="resv-time">\$\{esc\(r\.start\)\}-\$\{esc\(r\.end\)\}<\/span>/);
 has('管理列表保留启用/停用', /data-togresv="\$\{esc\(r\.id\)\}"/);
@@ -161,20 +161,20 @@ lacks('旧的列表内删除按钮已移除（删除只在弹层）', /data-delr
 has('弹层位置由 placePopover 算', /const at = placePopover\(/);
 has('absolute 定位要加页面滚动量', /pop\.style\.left = \(at\.left \+ window\.scrollX\)/);
 has('定位记录 side 便于断言', /pop\.dataset\.side = at\.side;/);
-has('打开时标题区分编辑/新增', /rec \? "编辑保留段" : "新增保留段"/);
+has('打开时标题区分编辑/新增', /rec \? t\("resv\.popEditTitle"\) : t\("resv\.newBtn"\)/);
 has('新增默认 19:00–24:00', /rec \? rec\.start : "19:00"/);
 has('删除按钮仅编辑态显示', /\$\("rpDelete"\)\.hidden = !rec;/);
 has('打开时聚焦名称（不滚页面）', /\$\("rpTitle"\)\.focus\(\{ preventScroll: true \}\)/);
 has('关闭后焦点回锚点（不滚页面）', /a\.focus\(\{ preventScroll: true \}\)/);
 has('保存走 SaveReserved', /const res = await call\("SaveReserved", body\)/);
 has('保存后关闭弹层', /closeResvPop\(true\);[\s\S]{0,120}await refresh\(\)/);
-has('保存成功给提示', /showToast\(editingRec && editingRec\.id \? "已保存保留段" : "已新增保留段"\);/);
+has('保存成功给提示', /showToast\(editingRec && editingRec\.id \? t\("resv\.saved"\) : t\("resv\.added"\)\);/);
 has('校验不过不发请求', /if \(err\) \{ \$\("rpMsg"\)\.textContent = err; return; \}/);
 has('提交中有 busy 拦截', /if \(popBusy\) return;/);
 has('保存中禁用按钮', /\$\("rpSave"\)\.disabled = true;/);
 has('删除走 DeleteReserved', /const res = await call\("DeleteReserved", \{ id: rec\.id \}\)/);
-has('删除前二次确认（固定文案）', /askConfirm\("确定删除该保留段？"/);
-has('删除确认后才真正删', /const yes = await askConfirm\("确定删除该保留段？"[\s\S]{0,400}if \(!yes\) return;[\s\S]{0,200}DeleteReserved/);
+has('删除前二次确认（固定文案）', /askConfirm\(t\("resv\.deleteConfirmTitle"\)/);
+has('删除确认后才真正删', /const yes = await askConfirm\(t\("resv\.deleteConfirmTitle"\)[\s\S]{0,400}if \(!yes\) return;[\s\S]{0,200}DeleteReserved/);
 has('Esc 关闭弹层', /if \(popOpen\(\) && \$\("mask"\)\.hidden\) \{ e\.preventDefault\(\); closeResvPop\(true\); return; \}/);
 has('点外部关闭（pointerdown 捕获）', /document\.addEventListener\("pointerdown", \(e\) => \{[\s\S]{0,600}closeResvPop\(false\);[\s\S]{0,80}\}, true\);/);
 has('点弹层内部不关', /if \(e\.target\.closest\("#resvPop"\)\) return;/);
@@ -187,11 +187,11 @@ has('保留段块被选中高亮', /document\.querySelectorAll\("\.resv-blk\.sel
 has('保留段块不参与拖拽', /if \(e\.target\.closest\("\.resv-blk"\)\) return;/);
 has('管理列表键盘激活（Enter/空格）', /const resvRow = e\.target\.closest && e\.target\.closest\("\[data-resvrow\]"\);[\s\S]{0,120}e\.key === "Enter" \|\| e\.key === " "[\s\S]{0,80}openResvRow\(resvRow\)/);
 has('新增按钮打开新增弹层', /if \(e\.target\.id === "resvNewBtn"\) \{ openResvPop\(e\.target, null\); return; \}/);
-has('新增按钮存在', /<button id="resvNewBtn" type="button">新增保留段<\/button>/);
-has('空白处（空态）也能打开新增', /<button type="button" class="resv-empty" data-resvnew="1">暂无保留段 · 点这里新增<\/button>/);
+has('新增按钮存在', /<button[^>]*data-i18n="resv\.newBtn"[^>]*id="resvNewBtn" type="button">新增保留段<\/button>/);
+has('空白处（空态）也能打开新增', /data-resvnew="1">' \+ esc\(t\("resv\.emptyRow"\)\) \+ '<\/button>/);
 has('空态点击打开新增弹层', /const resvEmpty = e\.target\.closest\("\[data-resvnew\]"\);[\s\S]{0,80}openResvPop\(resvEmpty, null\)/);
 has('保留段块先画、日程块盖在上面（不挡日程）', /const resvList = \(st\.reserved[\s\S]{0,2000}const f = filterBlocks\(items, searchQuery\)/);
-has('未启用的保留段在列表里有标记', /r\.enabled === false \? '<span class="pill pending">已停用<\/span>' : ""/);
+has('未启用的保留段在列表里有标记', /r\.enabled === false \? '<span class="pill pending">' \+ esc\(t\("resv\.statusDisabled"\)\)/);
 
 // ---------- 5) 需求 2：三个小栏目可折叠 + 数量 + 滚动 ----------
 has('租约栏目可折叠', /<details class="fold" id="foldLeases" data-fold="leases" open>/);
@@ -205,9 +205,9 @@ has('展开后箭头旋转', /\.fold\[open\] \.fold-arrow \{ transform: rotate\(
 has('折叠内容区最大高度 320px', /\.fold-body \{ max-height: 320px;/);
 has('折叠内容区右侧纵向滚动条', /\.fold-body \{[^}]*overflow-y: auto;/);
 has('折叠时内容区不占高度', /\.fold > summary\.fold-head[\s\S]{0,200}list-style: none;/);
-has('标题数量随数据更新（租约）', /setFoldCount\("foldLeasesTitle", "租约", leases\.length\)/);
-has('标题数量随数据更新（待批准）', /setFoldCount\("foldPendingTitle", "待批准", pending\.length\)/);
-has('标题数量随数据更新（今日可用时段）', /setFoldCount\("foldAwayTitle", "今日可用时段", today\.length\)/);
+has('标题数量随数据更新（租约）', /setFoldCount\("foldLeasesTitle", t\("fold\.leases"\), leases\.length\)/);
+has('标题数量随数据更新（待批准）', /setFoldCount\("foldPendingTitle", t\("fold\.pending"\), pending\.length\)/);
+has('标题数量随数据更新（今日可用时段）', /setFoldCount\("foldAwayTitle", t\("fold\.away"\), today\.length\)/);
 has('数量格式化走纯函数 foldTitle', /el\.textContent = foldTitle\(label, n\)/);
 has('折叠状态存 localStorage', /const FOLD_KEY = "arbiter\.desk\.folds\.v1"/);
 has('折叠状态读取容错（try/catch）', /try \{[\s\S]{0,120}localStorage\.getItem\(FOLD_KEY\)[\s\S]{0,200}\} catch \(e\) \{ return \{\}; \}/);

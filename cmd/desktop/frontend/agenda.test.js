@@ -240,7 +240,7 @@ eq('作用域删除 无块 → null', u.scopeDeletePlan(null, 'week', 15), null)
 
 // ---------- 2) 源码结构：议程行内增删 ----------
 has('议程行有勾选框', /type="checkbox" class="ag-check" data-agcheck=/);
-has('勾选框带可访问名', /aria-label="选择 /);
+has('勾选框带可访问名', /aria-label="' \+ esc\(t\("cal\.agendaSelectAria"/);
 has('行内 + 按钮（新建单周日程）', /data-agadd="/);
 has('行内 × 按钮（删除这一条）', /data-agdel="/);
 has('行内 ⋯ 按钮（更多操作）', /data-agmore="/);
@@ -250,7 +250,7 @@ has('行内操作 hover 才显示', /\.ag-row:hover \.ag-acts/);
 has('"+ 单周日程" 语义：days=[该天] + weeks=[该周]', /function agAddFromRow\(key\)[\s\S]{0,900}weeks: wk > 0 \? \[wk\] : null/);
 has('新增预填该日期所在周次', /data-agweek=/);
 has('× 删除走二次确认', /async function agDeleteRow\(key\)[\s\S]{0,1400}askConfirm/);
-has('× 多周只移除该周（确认框写明）', /移除第 " \+ p\.week \+ " 周/);
+has('× 多周只移除该周（确认框写明）', /t\("editor\.removeWeekConfirmTitle", \{ title: title, week: p\.week \}\)/);
 has('× 删除调 DeleteCalendar 或 SaveCalendar', /async function agDeleteRow\(key\)[\s\S]{0,2200}DeleteCalendar[\s\S]{0,600}SaveCalendar/);
 has('⋯ 加一周/减一周走 SaveCalendar', /async function agShiftWeeks\(key, dir\)[\s\S]{0,1200}SaveCalendar/);
 
@@ -265,19 +265,19 @@ has('全选/清除入口', /id="agBulkAll"[\s\S]{0,600}id="agBulkClear"/);
 has('Ctrl+A 议程内全选', /e\.key === "a" \|\| e\.key === "A"\) && view === "agenda"/);
 has('Space 切换选中', /agRow && e\.key === " "/);
 has('Delete 删除选中（多选优先）', /if \(selKeys\.size\) \{ e\.preventDefault\(\); agBulkDelete\(\); \}/);
-has('浮动操作条容器', /<div class="ag-bulk" id="agBulk" role="toolbar" aria-label="批量操作" hidden>/);
-has('浮动条显示「已选 N 项」', /\$\("agBulkN"\)\.textContent = "已选 " \+ selKeys\.size \+ " 项"/);
+has('浮动操作条容器', /<div[^>]*data-i18n-aria-label="bulk\.aria"[^>]*id="agBulk"[^>]*role="toolbar"[^>]*hidden>/);
+has('浮动条显示「已选 N 项」', /\$\("agBulkN"\)\.textContent = t\("bulk\.selected", \{ n: selKeys\.size \}\)/);
 has('浮动条 批量删除按钮', /id="agBulkDel"/);
 has('浮动条 批量改周次按钮', /id="agBulkWeeks"/);
 has('浮动条 批量移动到某天按钮', /id="agBulkMove"/);
 has('浮动条 导出 ICS 按钮', /id="agBulkIcs"/);
 has('浮动条 取消按钮', /id="agBulkCancel"/);
-has('删除确认含「N 个时间块 / 影响 M 个周次」', /" 个时间块 \/ 影响 " \+ \(plan\.weeks \|\| 0\) \+ " 个周次"/);
+has('删除确认含「N 个时间块 / 影响 M 个周次」', /t\("bulk\.deleteHead", \{ blocks: plan\.blocks \|\| 0, weeks: plan\.weeks \|\| 0 \}\)/);
 has('批量删除按块归并（块数/周数/只减周/整块删）', /function bulkDeletePlan\(keys, calendar\)[\s\S]{0,1600}fullDeletes/);
 has('批量改周次覆盖各自 weeks', /function bulkWeekPlan\(keys, calendar, weeks\)[\s\S]{0,900}weeks: arr\.slice\(\)/);
 has('批量移动到某天只改 days', /function bulkMovePlan\(keys, calendar, targetDay\)[\s\S]{0,1200}days: \[day\]/);
 has('移动到某天时间不变（只带 days）', /Object\.assign\(calendarBody\(c\), \{ days: \[day\] \}\)/);
-has('多天块收敛为单日警告', /function bulkMoveConfirm\(plan\)[\s\S]{0,900}收敛为只留/);
+has('多天块收敛为单日警告', /function bulkMoveConfirm\(plan\)[\s\S]{0,900}t\("bulk\.moveMulti"/);
 has('移动到某天浮层 7 个星期按钮', /data-agmoveday="/);
 has('导出 ICS 只导选中项', /function agSelectedICS\(st\)[\s\S]{0,900}icsFor\(blocks/);
 has('导出选中 ICS 文件名叫 schedule-selected.ics', /a\.download = "schedule-selected\.ics"/);
@@ -285,9 +285,9 @@ has('导出选中前有选中判断', /function agExportICS\(\)[\s\S]{0,200}if \
 has('无感验证可读选中 ICS 文本', /window\.__agSelectedICS = \(\) => agSelectedICS\(state\)/);
 
 // ---------- 4) 课程系列编辑（作用域三选一 + 周次网格）----------
-has('作用域单选 仅本周', /name="ceScopeR" value="week" \/>仅本周/);
-has('作用域单选 本课程全部', /name="ceScopeR" value="all" checked \/>本课程全部/);
-has('作用域单选 自定义周次', /name="ceScopeR" value="custom" \/>自定义周次/);
+has('作用域单选 仅本周', /name="ceScopeR" value="week" \/><span data-i18n="editor\.scopeWeek">仅本周<\/span>/);
+has('作用域单选 本课程全部', /name="ceScopeR" value="all" checked \/><span data-i18n="editor\.scopeAll">本课程全部<\/span>/);
+has('作用域单选 自定义周次', /name="ceScopeR" value="custom" \/><span data-i18n="editor\.scopeCustom">自定义周次<\/span>/);
 has('保存前影响摘要节点', /id="ceImpact"/);
 has('影响摘要随作用域更新', /function updateScopeImpact\(\)/);
 has('仅本周 = 拆出单周块（scopeSavePlan split）', /mode: "split"/);
@@ -295,9 +295,9 @@ has('仅本周新建块不带 id', /delete single\.id;/);
 has('本课程全部 = 整块保存', /本课程全部：修改作用于整块/);
 has('自定义周次 = 网格覆盖 weeks', /base\.weeks = weeksList\(customWeeks\) \|\| \[\];/);
 has('周次网格 1–20 个 checkbox', /for \(let w = 1; w <= WEEK_GRID_MAX; w\+\+\)/);
-has('周次网格快捷 全选/清空/单周/双周/1–8/9–16', /\["all", "全选"\], \["clear", "清空"\], \["odd", "单周"\], \["even", "双周"\], \["1-8", "1–8"\], \["9-16", "9–16"\]/);
+has('周次网格快捷 全选/清空/单周/双周/1–8/9–16', /\["all", "bulk\.all"\], \["clear", "week\.clear"\], \["odd", "week\.odd"\], \["even", "week\.even"\], \["1-8", "week\.1-8"\], \["9-16", "week\.9-16"\]/);
 has('周次网格勾选状态同步', /function weekGridChecked\(host\)/);
-has('周次网格提示「将影响 N 周」', /将影响 " \+ n \+ " 周/);
+has('周次网格提示「将影响 N 周」', /t\("bulk\.weeksImpact", \{ n: n \}\)/);
 has('编辑面板里也有周次网格', /id="ceGrid" data-wkgrid="ce"/);
 has('删除按钮随作用域改名', /删除本周/);
 
@@ -339,7 +339,7 @@ has('周/日视图点块编辑仍原样（不回退）', /selectedId = d\.id; fi
 lacks('议程行没有裸插值 c.title', /\$\{c\.title\}/);
 lacks('议程行没有裸插值 it.week', /\$\{it\.week\}/);
 lacks('没有裸插值 blockId', /\$\{blockId\}/);
-has('议程行标题过 esc', /'<span class="tt">' \+ esc\(c\.title \|\| "新事件"\)/);
+has('议程行标题过 esc', /'<span class="tt">' \+ esc\(c\.title \|\| t\("cal\.newEvent"\)\)/);
 has('议程行日期头过 esc', /'<div class="ag-day">' \+ esc\(head\)/);
 has('批量删除文案走纯函数（不裸拼 title）', /function bulkDeleteConfirm\(plan\)/);
 eq('议程相关 esc( 使用 ≥8 处', count(/esc\(it\.key\)/g) >= 8, true);

@@ -9,6 +9,12 @@ const path = require('path');
 const file = path.join(__dirname, 'dist', 'index.html');
 const src = fs.readFileSync(file, 'utf8');
 
+// T26：被抽的区块里 validation 文案走 t()，所以先抽 i18n 区块一起跑（成品里的同一份实现）
+const i18nFrom = src.indexOf('// ---------- T26 i18n');
+const i18nTo = src.indexOf('const fmtGB =');
+if (i18nFrom < 0 || i18nTo <= i18nFrom) { console.error('I18N_EXTRACT_FAIL'); process.exit(1); }
+const i18nChunk = src.slice(i18nFrom, i18nTo);
+
 const from = src.indexOf('const DAYS');
 const to = src.indexOf('// ---------- 骨架');
 if (from < 0 || to < 0) { console.error('EXTRACT_FAIL'); process.exit(1); }
@@ -23,7 +29,7 @@ chunk = chunk.replace(/let state = null;/, '')
 // 沙箱需要 script 1 提供的全局转义函数（script 2 里 `const esc = escHtml` 在加载期就会求值）。
 // 这里给个透传占位：本测试不验证转义，只要让引用成立。
 const ctx = vm.createContext({ Math, String, Array, Object, Number, escHtml: (s) => String(s == null ? "" : s) });
-vm.runInContext(chunk + '\n;globalThis.__cal = { DAYS, H0, H1, PXH, SNAP, LAST, toMin, toHHMM, snapTo, clamp, BASE, HEX, baseFor, mixWhite, styleFor, swapDay, nextDayMove, weeksError, textToWeeks };', ctx);
+vm.runInContext(i18nChunk + '\n' + chunk + '\n;globalThis.__cal = { DAYS, H0, H1, PXH, SNAP, LAST, toMin, toHHMM, snapTo, clamp, BASE, HEX, baseFor, mixWhite, styleFor, swapDay, nextDayMove, weeksError, textToWeeks };', ctx);
 const c = ctx.__cal;
 if (!c) { console.error('NO_EXPORTS'); process.exit(1); }
 

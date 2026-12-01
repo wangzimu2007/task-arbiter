@@ -59,6 +59,34 @@ export function stateMeta(state) {
 
 // ---------- 构造 stub state ----------
 // 数据规模刻意撑满：24 租约 / 14 待批准 / 14 今日可用时段 → 三个小栏目内容区出现滚动条。
+// 议程列表行数：未来 14 天里每个「星期 × 周次」命中计 1 行（与 dist/index.html 的 agendaInstances 同规则）。
+// c4 限 [15,16] 周，所以行数会随今天星期几变化（例如窗口尾部的周二可能落在第 17 周）。
+export function expectedAgendaRows(state, excludeIds) {
+  const today = parseDayText(String((state && state.now) || '').slice(0, 10));
+  const termStart = String((((state || {}).settings) || {}).termStart || '');
+  if (!today) return 0;
+  const items = (state && state.calendar) || [];
+  let n = 0;
+  for (let i = 0; i < 14; i++) {
+    const d = addDays(today, i);
+    const wd = d.getDay() === 0 ? 7 : d.getDay();
+    const wk = weekNumberFor(fmtDay(d), termStart);
+    for (const c of items) {
+      if (excludeIds && excludeIds.indexOf(c.id) >= 0) continue;
+      const days = Array.isArray(c.days) && c.days.length ? c.days : [1];
+      if (days.indexOf(wd) < 0) continue;
+      const w = c.weeks;
+      if (Array.isArray(w)) { if (w.indexOf(wk) < 0) continue; }
+      else if (typeof w === 'string' && w) {
+        if (w === '单周' && wk % 2 !== 1) continue;
+        if (w === '双周' && wk % 2 !== 0) continue;
+      }
+      n++;
+    }
+  }
+  return n;
+}
+
 export function baseState() {
   const now = new Date();
   const today = fmtDay(now);
@@ -96,7 +124,8 @@ export function baseState() {
     pending,
     awayWindows,
     tasks: [],
-    // 未来 14 天议程行数固定：c1/c2/c3/c5 每周重复（各 2 行）+ c4 限 [15,16] 周（2 行）= 10 行
+    // 未来 14 天议程行数不是定值：c1/c2/c3/c5 每周重复（各 2 行）+ c4 限 [15,16] 周（落在窗口里的周二可能是 2 行也可能是 1 行，
+// 取决于今天星期几）→ 场景断言用 expectedAgendaRows(state) 现算，避免日期一过就红。
     calendar: [
       { id: 'c1', title: '高等代数', days: [2], start: '08:00', end: '09:40', weeks: null, bufferBefore: 0, bufferAfter: 0, color: '' },
       { id: 'c2', title: '线性代数', days: [4], start: '10:00', end: '11:40', weeks: null, bufferBefore: 0, bufferAfter: 0, color: '' },
@@ -300,7 +329,7 @@ export const scenarios = [
   {
     name: 'calendar',
     title: '日历三视图切换、导航（今天/上一周/下一周）、搜索过滤、快捷键 T/←/→',
-    run: async (page, { check, meta }) => {
+    run: async (page, { check, meta, state }) => {
       check('周视图默认 7 列', (await page.count('.cal-col')) === 7, await page.count('.cal-col'));
       check(
         '周视图显示、议程列表隐藏',
@@ -321,7 +350,8 @@ export const scenarios = [
         '议程视图：议程列表显示、周网格隐藏',
         await page.evaluate(() => !document.getElementById('calAgenda').hidden && document.getElementById('calScroll').hidden)
       );
-      check('议程未来 14 天 10 行', (await page.count('.ag-row')) === 10, await page.count('.ag-row'));
+      const wantAgendaRows = expectedAgendaRows(state);
+      check('议程未来 14 天 ' + wantAgendaRows + ' 行', (await page.count('.ag-row')) === wantAgendaRows, await page.count('.ag-row'));
 
       await page.click('#calViewWeek');
       check('切回周视图 7 列', (await page.count('.cal-col')) === 7);
@@ -515,10 +545,11 @@ export const scenarios = [
   {
     name: 't31-agenda',
     title: '议程 checkbox 选 2 → 浮动条「已选 2 项」→ 批量删除（参数正确）→ 取消选择；行内 + 预填；周次网格 1–8',
-    run: async (page, { check }) => {
+    run: async (page, { check, state }) => {
+      const wantAgendaRows = expectedAgendaRows(state);
       await page.click('#calViewAgenda');
-      await page.waitFor(() => document.querySelectorAll('.ag-row').length === 10, 6000);
-      check('议程视图 10 行（未来 14 天）', (await page.count('.ag-row')) === 10, await page.count('.ag-row'));
+      await page.waitFor(() => document.querySelectorAll('.ag-row').length > 0, 6000);
+      check('议程视图 ' + wantAgendaRows + ' 行（未来 14 天）', (await page.count('.ag-row')) === wantAgendaRows, await page.count('.ag-row'));
 
       // 选同一天的两个「每周重复」日程（c1/c5 都是周二、无周次限制）→ 影响 1 个周次、整块删除。
       // 注意：议程勾选框普通点击 = 重新开始选（会清空上一次），多选要 Ctrl 点选（与真实用户一致）。
@@ -559,7 +590,9 @@ export const scenarios = [
         '删除后退出选择模式且「已选 0 项」',
         await page.evaluate(() => document.getElementById('agBulk').hidden === true && document.getElementById('agBulkN').textContent === '已选 0 项')
       );
-      check('删除后议程剩 6 行', await page.waitFor(() => document.querySelectorAll('.ag-row').length === 6, 6000));
+      const wantAfterDelete = expectedAgendaRows(state, [picked.a, picked.b]);
+      await sleep(500);   // 等 refresh() 重新拉 state 并重画议程
+      check('删除后议程剩 ' + wantAfterDelete + ' 行', (await page.count('.ag-row')) === wantAfterDelete, await page.count('.ag-row'));
 
       // 行内「+」：打开新建并预填该行日期 / 单周。
       // 放在批量改周次之前：改成 1–8 周后这些块不再落在未来 14 天（第 15/16 周）的议程窗口里。
@@ -678,7 +711,8 @@ export const scenarios = [
     name: 'narrow',
     title: '窄屏 600×800：日历视图可用、议程 checkbox 走选择模式',
     viewport: { width: 600, height: 800, scale: 1 },
-    run: async (page, { check }) => {
+    run: async (page, { check, state }) => {
+      const wantAgendaRows = expectedAgendaRows(state);
       check('视口宽 600', (await page.evaluate(() => window.innerWidth)) === 600, await page.evaluate(() => window.innerWidth));
       check('窄屏周视图仍 7 列', (await page.count('.cal-col')) === 7, await page.count('.cal-col'));
       check(
@@ -712,8 +746,8 @@ export const scenarios = [
       );
 
       await page.click('#calViewAgenda');
-      await page.waitFor(() => document.querySelectorAll('.ag-row').length === 10, 6000);
-      check('窄屏议程 10 行', (await page.count('.ag-row')) === 10, await page.count('.ag-row'));
+      await page.waitFor(() => document.querySelectorAll('.ag-row').length > 0, 6000);
+      check('窄屏议程 ' + wantAgendaRows + ' 行', (await page.count('.ag-row')) === wantAgendaRows, await page.count('.ag-row'));
       check(
         '窄屏勾选框默认隐藏（走选择模式）',
         await page.evaluate(() => {
@@ -1195,6 +1229,225 @@ export const scenarios = [
       const warn = await page.text('#presetMsg');
       check('手动改单项提示需要保存', /保存/.test(warn), warn);
       check('「自定义」卡片不可点击应用（点它只提示）', await page.evaluate(() => document.querySelector('#presetGrid [data-preset="custom"]').tagName === 'DIV'));
+    },
+  },
+
+  // ---------- 13. T26 语言：默认跟随系统 / 切 English 全量生效 / 持久化 / 切回中文恢复 ----------
+  {
+    name: 't26-language',
+    title: 'T26 语言切换：默认中文 → English（文案 / html.lang / 无中文残留 / 持久化）→ 切回中文且不丢状态',
+    run: async (page, { check, shot }) => {
+      // 1) 默认（stub 偏好 zh）→ 中文界面
+      check('默认语言：html.lang = zh', (await page.evaluate(() => document.documentElement.lang)) === 'zh');
+      check('默认语言：document.title = 任务仲裁', (await page.evaluate(() => document.title)) === '任务仲裁');
+      check('默认语言：品牌标题中文', (await page.text('.brand')) === '任务仲裁 · task-arbiter');
+      check('默认语言：徽标中文（保留 / 可用）', /保留|可用/.test(await page.text('#modeText')), await page.text('#modeText'));
+      check('默认语言：设置抽屉标题中文', (await page.text('#setDrawerTitle')) === '设置');
+
+      // 2) 打开设置 → 常规组顶部语言下拉 → 切 English
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      const langOpts = await page.evaluate(() => {
+        const s = document.getElementById('setLanguage');
+        return s ? [...s.options].map((o) => ({ v: o.value, t: o.textContent })) : null;
+      });
+      check('语言下拉存在且三档 auto / zh / en', !!langOpts && JSON.stringify(langOpts.map((o) => o.v)) === JSON.stringify(['auto', 'zh', 'en']), langOpts);
+      check('语言下拉初始值 = 持久化的 zh（stub 偏好）', (await page.evaluate(() => document.getElementById('setLanguage').value)) === 'zh');
+      check('语言说明提到服务端错误详情保持原语言', /服务端错误详情保持原语言/.test(await page.text('#setLanguageCard .note')), await page.text('#setLanguageCard .note'));
+
+      // 「跟随系统」：按 navigator.language 解析（zh* → 中文，其它非空 → English，空 → 中文兜底）
+      await page.setValue('#setLanguage', 'auto');
+      const navLang = await page.evaluate(() => String(navigator.language || '').toLowerCase());
+      const wantAuto = !navLang ? 'zh' : navLang.indexOf('zh') === 0 ? 'zh' : 'en';
+      await page.waitFor(() => document.documentElement.lang === 'zh' || document.documentElement.lang === 'en', 4000);
+      check('auto：html.lang 按 navigator.language 解析（' + navLang + ' → ' + wantAuto + '）',
+        (await page.evaluate(() => document.documentElement.lang)) === wantAuto);
+      await page.setValue('#setLanguage', 'zh');   // 回中文，后面的断言不受系统语言影响
+      await page.waitFor(() => document.documentElement.lang === 'zh', 4000);
+      await page.setValue('#setLanguage', 'en');
+      await page.waitFor(() => document.documentElement.lang === 'en', 4000);
+      check('切 English：html.lang = en', (await page.evaluate(() => document.documentElement.lang)) === 'en');
+      check('切 English：document.title = Task Arbiter', (await page.evaluate(() => document.title)) === 'Task Arbiter');
+      check('切 English：品牌标题英文', (await page.text('.brand')) === 'Task Arbiter · task-arbiter');
+      check('切 English：徽标英文（Reserved / Available）', /Reserved|Available/.test(await page.text('#modeText')), await page.text('#modeText'));
+      const en = await page.evaluate(() => ({
+        drawerTitle: document.getElementById('setDrawerTitle').textContent,
+        nav: [...document.querySelectorAll('#setNav button')].map((b) => b.textContent.trim()),
+        navAria: [...document.querySelectorAll('#setNav button')].map((b) => b.getAttribute('aria-label') || ''),
+        general: document.querySelector('#setPaneGeneral h4').textContent,
+        theme: document.querySelector('#setAppearanceCard h5').textContent,
+        language: document.querySelector('#setLanguageCard h5').textContent,
+        save: document.getElementById('setSave').textContent,
+        close: document.getElementById('setDrawerCancel').textContent,
+      }));
+      check('切 English：设置抽屉标题 = Settings', en.drawerTitle === 'Settings', en.drawerTitle);
+      check(
+        '切 English：7 组导航全英文',
+        JSON.stringify(en.nav) === JSON.stringify(['General', 'Calendar', 'Resources & admission', 'Access & security', 'Notifications', 'Data & history', 'About & updates']),
+        en.nav
+      );
+      check('切 English：7 组 aria-label 全英文', en.navAria.length === 7 && en.navAria.every((x) => /^Settings section /.test(x)), en.navAria);
+      check('切 English：常规面板标题 = General', en.general === 'General', en.general);
+      check('切 English：主题卡标题 = Theme', en.theme === 'Theme', en.theme);
+      check('切 English：语言卡标题 = Language', en.language === 'Language', en.language);
+      check('切 English：底部按钮 Save / Close', en.save === 'Save' && en.close === 'Close', [en.save, en.close]);
+      await sleep(260); // 抽屉滑入动画
+      await shot('i18n-en-settings');   // → docs/screenshot-i18n-en-settings.png
+
+      // 3) 英文模式下关键界面无中文残留（只看 UI chrome；任务名/课程名这类数据内容不算）
+      const chromeZh = await page.evaluate(() => {
+        const sel = '.brand, header .tools button, .card .label, .fold-title, #calViewWeek, #calViewDay, #calViewAgenda,' +
+          ' #calToday, #calPrev, #calNext, #calNewBtn, #calSelectBtn, #calIcs, #foreignRefresh, #histRefresh, main h2, #footer,' +
+          ' #setNav button, .set-pane h4, .set-pane h5, .set-foot button';
+        const out = [];
+        document.querySelectorAll(sel).forEach((el) => {
+          const txt = (el.textContent || '').trim();
+          if (/[\u4e00-\u9fff]/.test(txt)) out.push(txt.slice(0, 40));
+        });
+        return out;
+      });
+      check('切 English：关键界面无中文残留', chromeZh.length === 0, chromeZh);
+
+      // 3.2) 英文覆盖：历史 / 外部占用 的表头与空态
+      const enSections = await page.evaluate(() => ({
+        h2s: [...document.querySelectorAll('main h2')].map((h) => h.textContent.trim()),
+        foreHeaders: [...document.querySelectorAll('#foreignSection thead th')].map((th) => th.textContent.trim()),
+        histHeaders: document.getElementById('histStats').closest('section')
+          ? [...document.getElementById('histStats').closest('section').querySelectorAll('thead th')].map((th) => th.textContent.trim()).slice(0, 6)
+          : [],
+        histRefresh: document.getElementById('histRefresh').textContent,
+        foreignRefresh: document.getElementById('foreignRefresh').textContent,
+      }));
+      check('切 English：主区两个小节标题英文', JSON.stringify(enSections.h2s) === JSON.stringify(['External process detection', 'History (measured durations)']), enSections.h2s);
+      check('切 English：外部占用表头英文', JSON.stringify(enSections.foreHeaders) === JSON.stringify(['Process', 'Category', 'Uptime', 'Memory', 'Foreground', 'Status', 'Actions']), enSections.foreHeaders);
+      check('切 English：历史表头英文', enSections.histHeaders.indexOf('Task') >= 0 && enSections.histHeaders.indexOf('Samples') >= 0 && enSections.histHeaders.indexOf('Median') >= 0, enSections.histHeaders);
+      check('切 English：刷新按钮英文', enSections.histRefresh === 'Refresh' && enSections.foreignRefresh === 'Refresh', [enSections.histRefresh, enSections.foreignRefresh]);
+
+      // 3.3) 英文覆盖：首次向导（设置 → 数据与历史 → 重新打开向导）
+      await page.click('#setNavData');
+      await page.click('#setReopenOnb');
+      await page.waitFor(() => document.getElementById('onbMask').hidden === false, 4000);
+      const onbEn = await page.evaluate(() => ({
+        title: document.getElementById('onbTitle').textContent,
+        lead: document.querySelector('.onb-lead').textContent,
+        steps: [...document.querySelectorAll('.onb-sec h2')].map((h) => h.textContent.trim()),
+        later: document.getElementById('onbLater').textContent,
+        save: document.getElementById('onbSave').textContent,
+      }));
+      check('切 English：向导标题 = Welcome to task-arbiter', onbEn.title === 'Welcome to task-arbiter', onbEn.title);
+      check('切 English：向导引导语英文', /^Runs fully locally/.test(onbEn.lead), onbEn.lead);
+      check('切 English：向导 5 个步骤标题英文', onbEn.steps.length === 5 && onbEn.steps.every((x) => /^[1-5] · /.test(x)), onbEn.steps);
+      check('切 English：向导按钮 Later / Save and start', onbEn.later === 'Later' && onbEn.save === 'Save and start', [onbEn.later, onbEn.save]);
+      await page.click('#onbLater');
+      await page.waitFor(() => document.getElementById('onbMask').hidden === true, 3000);
+
+      // 3.4) 英文覆盖：保留段管理列表 + 块旁弹层（T28）
+      await page.evaluate(() => { document.getElementById('cardReserved').open = true; });
+      await page.click('#resvNewBtn');
+      await page.waitFor(() => document.getElementById('resvPop').hidden === false, 3000);
+      const resvEn = await page.evaluate(() => ({
+        title: document.getElementById('resvPopTitle').textContent,
+        fields: [...document.querySelectorAll('#resvForm .pop-field > span')].map((x) => x.textContent.trim()),
+        namePlaceholder: document.getElementById('rpTitle').placeholder,
+        save: document.getElementById('rpSave').textContent,
+        cancel: document.getElementById('rpCancel').textContent,
+        deleteBtn: document.getElementById('rpDelete').textContent,
+      }));
+      check('切 English：保留段弹层标题 = New reserved block', resvEn.title === 'New reserved block', resvEn.title);
+      check('切 English：弹层字段英文（Name / Start / End）', JSON.stringify(resvEn.fields) === JSON.stringify(['Name', 'Start', 'End']), resvEn.fields);
+      check('切 English：名称占位符英文', /^e.g./.test(resvEn.namePlaceholder), resvEn.namePlaceholder);
+      check('切 English：弹层按钮 Save / Cancel / Delete', resvEn.save === 'Save' && resvEn.cancel === 'Cancel' && resvEn.deleteBtn === 'Delete', resvEn);
+      await page.press('Escape');
+      await page.waitFor(() => document.getElementById('resvPop').hidden === true, 3000);
+
+      // 4) 关闭抽屉截英文主界面（日历 / 徽标 / 三张表也都要是英文）
+      await page.press('Escape');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === true, 3000);
+      const mainEn = await page.evaluate(() => ({
+        weekLabel: document.getElementById('calWeekLabel').textContent,
+        fold: document.getElementById('foldLeasesTitle').textContent,
+        footer: document.getElementById('footer').textContent,
+        vram: document.querySelector('.card .label').textContent,
+      }));
+      check('切 English：日历「第 N 周」→ Week N', /^Week \d+$/.test(mainEn.weekLabel), mainEn.weekLabel);
+      check('切 English：小栏目标题英文（Leases (N)）', /^Leases \(\d+\)$/.test(mainEn.fold), mainEn.fold);
+      check('切 English：底部统计英文', /Updated .* leases .* pending/.test(mainEn.footer), mainEn.footer);
+      check('切 English：状态卡标题英文', mainEn.vram === 'VRAM free (real)', mainEn.vram);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await sleep(200);
+      await shot('i18n-en-main');       // → docs/screenshot-i18n-en-main.png
+
+      // 4.2) 英文 toast：设置 → 关于与更新 → 复制数据目录（剪贴板权限无关，成功/失败提示都要是英文）
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      await page.click('#setNavAbout');
+      await sleep(200);
+      await page.click('#setCopyDataDir');
+      await sleep(300);
+      const toastEn = await page.text('#toast');
+      check('切 English：toast 提示英文', !!toastEn && !/[\u4e00-\u9fff]/.test(toastEn) && /copied|Copy failed/i.test(toastEn), toastEn);
+      await page.press('Escape');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === true, 3000);
+
+      // 4.3) 英文确认框（askConfirm）：点「删除」待批准任务 → 取消，不真删
+      await page.evaluate(() => document.querySelector('#pending [data-delete]').click());
+      await page.waitFor(() => document.getElementById('mask').hidden === false, 3000);
+      const dlgEn = await page.evaluate(() => ({
+        title: document.getElementById('dlgTitle').textContent,
+        body: document.getElementById('dlgBody').textContent,
+        ok: document.getElementById('dlgOk').textContent,
+        cancel: document.getElementById('dlgCancel').textContent,
+      }));
+      check('切 English：确认框标题英文（Delete …）', /^Delete /.test(dlgEn.title), dlgEn.title);
+      check('切 English：确认框正文英文', /will be deleted/.test(dlgEn.body), dlgEn.body);
+      check('切 English：确认框按钮英文（Delete / Cancel）', dlgEn.ok === 'Delete' && dlgEn.cancel === 'Cancel', dlgEn);
+      await page.click('#dlgCancel');
+      await page.waitFor(() => document.getElementById('mask').hidden === true, 3000);
+
+      // 5) 持久化：SaveUIPrefs 收到 language=en（T18 的桌面端偏好通道）
+      const saves = await page.stubCalls('SaveUIPrefs');
+      const lastSave = saves.length ? JSON.parse(saves[saves.length - 1].args[0] || '{}') : null;
+      check('切 English 后持久化 language=en（SaveUIPrefs）', !!lastSave && lastSave.language === 'en', lastSave && lastSave.language);
+      const stubLang = await page.evaluate(() => {
+        const st = window.__stubState || {};
+        return st.deskPrefs ? st.deskPrefs.language : null;
+      });
+      check('stub 桌面端偏好里 language = en（下次启动会读到）', stubLang === 'en', stubLang);
+
+      // 5.1) 服务端设置草稿：改两个设置项但不保存，切语言时不能被服务端回填盖掉
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      await page.setValue('#setBefore', '25');
+      await page.setValue('#setTerm', '2026-09-07');
+      const draftBefore = await page.evaluate(() => ({
+        before: document.getElementById('setBefore').value,
+        term: document.getElementById('setTerm').value,
+      }));
+
+      // 6) 切回中文：文案恢复，且不丢页面状态（视图 / 缩放 / 主题 / 设置草稿）
+      await page.setValue('#setLanguage', 'zh');
+      await page.waitFor(() => document.documentElement.lang === 'zh', 4000);
+      check('切回中文：html.lang = zh', (await page.evaluate(() => document.documentElement.lang)) === 'zh');
+      check('切回中文：品牌标题恢复', (await page.text('.brand')) === '任务仲裁 · task-arbiter');
+      check('切回中文：设置抽屉标题恢复', (await page.text('#setDrawerTitle')) === '设置');
+      const keep = await page.evaluate(() => ({
+        weekOn: document.getElementById('calViewWeek').classList.contains('on'),
+        scale: document.getElementById('setScale') ? document.getElementById('setScale').value : '',
+        themeOn: document.querySelector('#themeGrid .theme-card.on') ? document.querySelector('#themeGrid .theme-card.on').dataset.theme : '',
+        activeNav: document.querySelector('#setNav button.on') ? document.querySelector('#setNav button.on').dataset.setgroup : '',
+      }));
+      const draftAfter = await page.evaluate(() => ({
+        before: document.getElementById('setBefore').value,
+        term: document.getElementById('setTerm').value,
+      }));
+      check(
+        '切语言不丢页面状态（周视图 / 缩放草稿 / 主题选中）',
+        keep.weekOn === true && keep.scale === '1' && keep.themeOn === 'paper',
+        keep
+      );
+      check('切语言不丢服务端设置草稿（前缓冲 / 周期开始日）', draftBefore.before === '25' && draftBefore.term === '2026-09-07' && JSON.stringify(draftAfter) === JSON.stringify(draftBefore), { draftBefore, draftAfter });
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
 ];
