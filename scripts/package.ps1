@@ -85,9 +85,23 @@ Write-Host ("zip 产物：{0}（{1} MB）" -f $zip, $mb) -ForegroundColor Green
 if ($Nsis) {
     $makensis = Get-Command makensis -ErrorAction SilentlyContinue
     if (-not $makensis) {
+        # install 之后系统 PATH 变了，但当前进程继承的是旧环境；
+        # 所以直接去 NSIS 默认安装目录找，找到就临时加进 PATH（不改系统设置）。
+        foreach ($cand in @('C:\Program Files (x86)\NSIS', 'C:\Program Files\NSIS')) {
+            $exe = Join-Path $cand 'makensis.exe'
+            if (Test-Path $exe) {
+                $env:Path = "$cand;$env:Path"
+                $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+                Write-Host "  （从默认安装目录找到 NSIS：$exe）" -ForegroundColor DarkGray
+                break
+            }
+        }
+    }
+    if (-not $makensis) {
         Write-Host '跳过 NSIS：没找到 makensis（NSIS 未安装）。' -ForegroundColor Yellow
         Write-Host '  wails 缺 makensis 时只打 warning 且退出码 0，容易误判成功。' -ForegroundColor DarkGray
-        Write-Host '  需要安装包时：装 NSIS 后重跑 .\scripts\package.ps1 -Nsis' -ForegroundColor DarkGray
+        Write-Host '  需要安装包时：winget install NSIS.NSIS 后重跑 .\scripts\package.ps1 -Nsis' -ForegroundColor DarkGray
+        Write-Host '  （脚本会自己找 C:\Program Files (x86)\NSIS，不要求 makensis 在 PATH 里）' -ForegroundColor DarkGray
     } else {
         Write-Host '尝试 NSIS 安装包…' -ForegroundColor Cyan
         Push-Location 'cmd\desktop'
