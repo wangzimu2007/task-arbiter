@@ -11,7 +11,7 @@
 切换后首夜完成：模块化批次 1/2/3、桌面端远程/服务模式、历史页+留存、首开向导、多格式导入、
 端口自动发现（不写死 8787）、局域网+令牌+访问分级、严格模式、Host/Origin 校验、令牌轮换、
 外部自动化识别（一键登记/忽略）、写死路径 19→0。
-**planctl（`D:\AI\overnight-dev`）：30 任务，done 17 / blocked 2 / todo 11**（T17/T28/T30 已完成并部署，下一步 T31 议程增删/多选/课程周次）。
+**planctl（`D:\AI\overnight-dev`）：31 任务，done 19 / blocked 2 / doing 1(T18) / todo 9**（T17/T28/T29/T30/T31 已完成；T18 主题/背景/更新推送进行中；部署由 `scripts\deploy.ps1` 空闲时自动执行，免 UAC）。
 
 ## 现在跑着什么
 
@@ -73,7 +73,7 @@ cd D:\AI\overnight-dev
 
 ## 待办（用户已确认，按序）
 
-1. **T17 UI 核心**（done，待用户看截图反馈）→ T28 保留段弹层+栏目折叠 → T29 无感 harness 固化
+1. **T17/T28/T29/T31 已完成**（UI 核心、弹层折叠、无感 harness、议程多选批量）→ T18 主题/背景/更新推送（进行中）
 2. **T18 主题/背景 + 更新推送**（7 套主题、自定义强调色、背景导入透明度/模糊、A GitHub+B manifest 双源检查）
 3. **T19 安全预设档位（中文名，前端派生，可微调）**：A 离线最严 / B 本机只读（推荐默认，严格模式关）/
    C 本机可写 / D 局域网只读共享 / D+ 局域网可写共享 / E 自定义；A/D/D+ 二次确认 + 「只读≠防外泄」风险表
@@ -135,3 +135,13 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 | `.handoff/20261201-1400-wrapup.md` | 14:00 收工交接 |
 | `.handoff/20261201-1312-branchB-verified.md` | 分支 B 周视图真机验证 |
 | `.handoff/20261201-1240-v2-cutover-ready.md` | 切换就绪卡 |
+
+## 夜间自动机制（2026-12-01 22:5x 起）
+
+- **goal 已创建**：无人值守自动续跑，失败两次即停；范围 T29→T18→T19→T26→T27→T20。
+- **免 UAC 部署**：计划任务 `ArbiterDeploy`（最高权限）+ `scripts\deploy.ps1`（普通权限触发）；
+  空闲闸：键鼠空闲 ≥45s 且 0 活跃租约才部署，超时不动；`-Force` 强制；`-SkipServiceRebuild` 只换前端。
+- **无感 GUI 测试**：`cmd/desktop/frontend/tools/`（T29 harness），`scripts\ui-headless-test.ps1`；
+  9 场景 135 断言；启动 Edge 已加 3 次重试（首跑偶发 CDP 超时已修，连续 3 次 9/9）。
+- **桌面端安装位**：`%LOCALAPPDATA%\Programs\arbiter`（用户可写，取代 Program Files）。
+- 回退：`git log` 选版本 → `wails build -s` → `scripts\deploy.ps1`；或恢复 `arbiter.exe.bak-*`。
