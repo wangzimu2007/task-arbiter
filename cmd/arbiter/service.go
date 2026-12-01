@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -52,7 +53,20 @@ func serviceInstall(args []string) {
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
 	workDir := fs.String("workdir", "", "服务的工作目录（绝对路径；空则取当前目录）")
 	doStart := fs.Bool("start", false, "安装后立刻启动（默认不启动，避免和占着端口的实例打架）")
+	force := fs.Bool("force", false, "端口被占用时仍然安装（默认拒绝，避免装完起不来）")
 	_ = fs.Parse(args)
+
+	// 预检端口：换台机器时 8788/8787 很可能被别人的程序占着，
+	// 与其装完在 SCM 里反复重启，不如现在就说清楚。
+	if ln, lerr := listenOn(*addr); lerr != nil {
+		owner := describePortOwner(*addr)
+		if !*force {
+			log.Fatalf("端口不可用：%s（%v）%s\n  换一个地址：arbiter service install -addr 127.0.0.1:<空闲端口> ...\n  确认要硬装：加 -force", *addr, lerr, owner)
+		}
+		log.Printf("警告：端口 %s 已被占用（%v）%s；按 -force 继续安装", *addr, lerr, owner)
+	} else {
+		_ = ln.Close()
+	}
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -263,4 +277,13 @@ func (h *arbiterService) Execute(_ []string, r <-chan svc.ChangeRequest, changes
 		}
 	}
 	return false, 0
+}
+
+// describePortOwner 给出可行动的提示：端口被占时告诉用户怎么查 PID。
+func describePortOwner(addr string) string {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("\n  提示：端口 %s 已被其他程序监听；查占用：netstat -ano | findstr :%s", port, port)
 }

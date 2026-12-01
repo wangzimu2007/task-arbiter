@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -124,18 +125,24 @@ func runServe(addr, dbPath string, probes core.Probes) (func(), error) {
 }
 
 func runServeWithDB(db *store.DB, addr string, probes core.Probes) (func(), error) {
+	// 先绑定再起服务：端口被占时必须立刻失败，否则会出现
+	// "服务状态 Running、实际没在服务"的假象（换台机器 8788 被别的东西占了就是这样）。
+	ln, err := listenOn(addr)
+	if err != nil {
+		return nil, fmt.Errorf("监听 %s 失败：%w", addr, err)
+	}
+
 	go startExpiryLoop(db)
 
 	srv := api.New(db, probes)
 	httpSrv := &http.Server{
-		Addr:              addr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
 		log.Printf("task-arbiter %s 监听 http://%s", core.Version, addr)
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Printf("监听失败：%v", err)
+		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Printf("服务异常退出：%v", err)
 		}
 	}()
 
@@ -201,4 +208,14 @@ func (fakeProbes) Snapshot() core.ProbeResult {
 		RamTotalGB: 64, RamFreeGB: 48, RamLoadPct: 20, RamOK: true,
 		CPUUtilPct: 10, CPUOK: true, ForegroundOK: true,
 	}
+}
+
+// listenOn 绑定地址；失败直接返回错误（调用方据此 fail-fast）。
+// 单独抽出来是为了能单测"端口被占时返回错误"。
+func listenOn(addr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	return ln, nil
 }
