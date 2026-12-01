@@ -229,3 +229,39 @@
 - [ ] P3 `scripts/ab_compare.py` 本轮未复跑（需 v1 8787 + v2 临时端口同时在跑）：T21 只在
   「让路/冲突」路径新增行为，A/B 46 步不触发让路，且正常任务的响应字段均 `omitempty`
   不变；合并门禁时建议由 lead 复跑一次确认 46/0。
+
+### 2026-12-02 04:1x（T24 规则引擎 + 任务队列 DAG 落地，遗留观察）
+
+> 2026-12-02 04:2x review 后更新：P1 ticker 已接线（`cmd/arbiter` 经 lead 批准加入 T24 写范围）；
+> P2 规则让路请求失效、`rule_notify` 通知映射、P3 cooldown/DAG ready/文档包名均已修。
+
+- [x] P1 规则引擎的 60s 全局 ticker **已接线**（review 后修复）：
+  `cmd/arbiter/main.go` 的 `startExpiryLoop(db, probes)` 每 60s 调 `advanceRulesTick`，
+  先 `db.HasEnabledRules()`（只查 rules 表）判断要不要采样探针；无 probe 实现时探针类规则
+  fail-closed、time/event 规则仍照常评估（event 由请求路径携带）。测试：
+  `cmd/arbiter/rules_tick_test.go`。
+- [x] P2 规则发起的让路请求 **不再永久有效**（review 后修复）：`preempt.YieldRequesterLive`
+  对 `rule:<id>` 查 `st.Rules`，规则删除/停用 → 请求按孤儿清掉（不标超时/needsManual）。
+  测试：`internal/preempt` 的 `TestRuleYieldRequestLifecycle`、`internal/api` 的
+  `TestRuleYieldRequestInvalidated`。
+- [x] P2 `rule_notify` **已接入通知中心**（review 后修复）：`dist/index.html` 的
+  `NOTIFY_AUDIT_KEYS` / `notifyAuditParams` + 中英文案；默认只进列表、不弹系统 toast/微信
+  （避免规则每轮触发打扰，要外部通道把 kind 加进 `NOTIFY_IMPORTANT_KINDS`）。
+  测试：`node cmd/desktop/frontend/notify.test.js`（163 断言）。
+- [x] P3 cooldown=0 口径统一（review 后修复）：所有触发类型都做「同一分钟最多一次」的
+  分钟级去抖（幂等；acquire 每分钟可能推进多次），不是「每次推进都触发」。
+- [x] P3 `GET /api/dag` 的 `ready` 收紧（review 后修复）：只在「依赖满足 + 状态 approved」
+  为 true；pending/running/done/preempted 都不算，`state` 增加对应的可读取值。
+- [x] P3 文档包名漂移（`internal/rules` → `internal/ruleengine`）已清理。
+- [ ] P2 桌面 UI 没有规则编辑页 / DAG 视图：本轮只落 API + 桌面绑定
+  （ListRules/SaveRule/DeleteRule/ToggleRule/RunRules/GetDAG/SetTaskDeps）；
+  前端页面与 i18n 未做（未知 kind 原样显示，不影响查询）。
+- [ ] P2 `Task.status=failed` 是新增终态：失败任务没有「重置重跑」端点
+  （可改依赖/重建，或人工 `POST /api/tasks/resume` 只清 needsManual；不会自动复活）。
+- [ ] P3 `verifyCmd`（cmd/arbiter）没打印 rules 数量；低风险，可顺手补。
+- [ ] P3 MCP（`cmd/arbiter-mcp`）未新增 rules/dag 工具；HTTP 契约已就绪。
+- [ ] P3 A/B 未复跑：无规则、无 DAG 字段的任务响应字节不变（T24 字段只在启用重试策略时
+  出现，release 的 `status` 也只在 retryOut != nil 时加）。建议合并门禁由 lead 复跑 46/0。
+- [ ] 备注：lead 已批准把 `cmd/arbiter/` 与 `docs/` 加入 T24 写范围（ticker 与文档同步需要）。
+
+- [ ] P3 T24 规则 ticker 仅在 cmd/arbiter 服务进程运行；桌面 pureLocal=true 本地库模式没有 60s 循环，纯时间/探针规则只会在 acquire/release//api/rules/run 时评估。当前生产是服务+桌面模式，不影响验收；若以后纯本地部署，需要补桌面侧 ticker。

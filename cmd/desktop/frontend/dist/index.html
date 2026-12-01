@@ -2541,6 +2541,8 @@ const I18N = {
     "notify.audit.exportCreated.title": "已导出全量数据",
     "notify.audit.priorityPinned.body": "任务 {id} 的优先级 → {tier}",
     "notify.audit.priorityPinned.title": "优先级已调整",
+    "notify.audit.ruleNotify.body": "规则「{rule}」：{message}",
+    "notify.audit.ruleNotify.title": "规则通知",
     "notify.audit.securityPreset.body": "已套用安全档位「{preset}」",
     "notify.audit.securityPreset.title": "安全档位变更",
     "notify.audit.settingsUpdated.body": "改了 {n} 项设置",
@@ -3505,6 +3507,8 @@ const I18N = {
     "notify.audit.exportCreated.title": "Full export created",
     "notify.audit.priorityPinned.body": "Task {id} priority → {tier}",
     "notify.audit.priorityPinned.title": "Priority changed",
+    "notify.audit.ruleNotify.body": "Rule \"{rule}\": {message}",
+    "notify.audit.ruleNotify.title": "Rule notification",
     "notify.audit.securityPreset.body": "Applied security preset \"{preset}\"",
     "notify.audit.securityPreset.title": "Security preset changed",
     "notify.audit.settingsUpdated.body": "{n} setting(s) changed",
@@ -8846,6 +8850,9 @@ function watchSystemLang() {
     task_approved: { level: "info", titleKey: "notify.audit.taskApproved.title", bodyKey: "notify.audit.taskApproved.body" },
     task_deleted: { level: "warn", titleKey: "notify.audit.taskDeleted.title", bodyKey: "notify.audit.taskDeleted.body" },
     task_priority_pinned: { level: "info", titleKey: "notify.audit.priorityPinned.title", bodyKey: "notify.audit.priorityPinned.body" },
+    // T24 规则引擎的 notify 动作（服务端 events.kind=rule_notify）。规则通知默认只进列表，
+    // 不弹系统 toast / 不发微信（避免规则每轮触发时打扰）；要外部通道把 kind 加进 NOTIFY_IMPORTANT_KINDS。
+    rule_notify: { level: "info", titleKey: "notify.audit.ruleNotify.title", bodyKey: "notify.audit.ruleNotify.body" },
     settings_updated: { level: "info", titleKey: "notify.audit.settingsUpdated.title", bodyKey: "notify.audit.settingsUpdated.body" },
   };
 
@@ -8945,6 +8952,9 @@ function watchSystemLang() {
         return { title: String(d.title || d.id || "—") };
       case "task_priority_pinned":
         return { id: String(d.id || "—"), tier: String(d.pinned || "auto") };
+      case "rule_notify":
+        // 规则引擎 notify 动作：detail 里带 ruleName/ruleId + message（服务端 internal/ruleengine）。
+        return { rule: String(d.ruleName || d.ruleId || "—"), message: String(d.message || "—") };
       case "settings_updated":
         return { n: Array.isArray(d.changes) ? d.changes.length : 0 };
       default:

@@ -11,13 +11,19 @@ cmd/desktop  ──► internal/api ──► internal/core ◄── internal/s
      └── Wails 前端    └── HTTP 路由    └── 纯逻辑（无系统调用、无 I/O）
                                         ▲
                                   internal/adapters（Windows 探针）
+                                        ▲
+                        internal/priority / preempt / ruleengine / taskqueue（纯函数）
 ```
 
 | 包 | 职责 | 不做什么 |
 |---|---|---|
-| `internal/core` | 类型、时间块判定、租约、准入、v1 兼容映射 | 不碰文件、不调命令、不认识 HTTP |
-| `internal/store` | SQLite 持久化、v1 `state.json` 导入、读改写加锁 | 不做业务判断 |
+| `internal/core` | 类型、时间块判定、租约、准入、规则/DAG 字段、v1 兼容映射 | 不碰文件、不调命令、不认识 HTTP |
+| `internal/store` | SQLite 持久化、v1 `state.json` 导入、读改写加锁、快照/恢复 | 不做业务判断 |
 | `internal/adapters` | GPU/内存/CPU/前台探针、PID 存活 | 不决定"能不能跑" |
+| `internal/priority` | 任务优先级打分/生效档位/排序（T20） | 不写库、不读时钟 |
+| `internal/preempt` | 让路/抢占阶段 1 状态机（T21） | 不杀进程、不写库 |
+| `internal/ruleengine` | 条件-动作规则引擎：触发/条件/冷却/五种动作（T24） | 不执行命令、不写库、不读时钟 |
+| `internal/taskqueue` | 任务队列 DAG：依赖就绪/防环/拓扑序/并发/重试/失败级联（T24） | 不写库、不读时钟 |
 | `internal/api` | HTTP 路由、参数校验、状态组装、业务动作 | 不重复 core 的判定 |
 | `cmd/desktop` | Wails 窗口、托盘 | 不写业务逻辑（只调 `api.Server`） |
 | `cmd/arbiter` | `serve` / `import` / `verify` | 同上 |
@@ -98,9 +104,34 @@ v2 用临时库，跑同一套 **37 步**操作，比对 (状态码, 稳定字�
 ## 存储
 
 - SQLite（`modernc.org/sqlite`，纯 Go 免 cgo），WAL 模式
-- 表：`meta / settings / resources / blocks / registry / protected / windows / tasks / leases / debts / signin_log / events`
+- 表：`meta / settings / resources / blocks / registry / protected / windows / tasks / leases / debts / signin_log / rules / events`
 - **关键列单列**（id/status/holder/expires_at…）便于以后查询，完整对象存 `data` JSON 保证往返无损
 - 所有读改写在 `store.DB.mu` 下串行（并发丢更新有回归测试，去掉锁会 20 次更新只剩 1 次）
+- 备份/恢复的表清单在 `internal/store/backup.go`：**新增表必须登记**，否则旧快照恢复不到它；
+  `rules` 是 T24 后加的表，登记为「可选表」——旧快照缺它也能恢复（清空规则，不报错）
+
+## 规则引擎与任务队列（T24）
+
+两者都是**纯函数 + 调用方落库**，与 T20/T21 同一套分层：
+
+```
+规则引擎 internal/ruleengine.Advance(st, probes, now, events) ──► 改 st.Rules/建任务/让路
+        ▲ 推进点（不读时钟、不采样探针）
+        ├─ 60s ticker（cmd/arbiter startExpiryLoop，探针/时间规则，无事件）
+        ├─ acquire 成功（event=acquire）
+        ├─ release / 让路（event=release|task_done|task_failed|task_retry|preempt）
+        └─ POST /api/rules/run（手动/脚本显式推进）
+```
+
+- **触发源**只有三类：探针（`core.ProbeResult` + 租约数）、时间（`at`/cron-lite/`everyMin`）、
+  事件（上面四种推进点传入的事件）；探针不可用 fail-closed。
+- **动作**只有五种：`queue_task`（走与人工建任务相同的批准规则）、`notify`（写 events 表）、
+  `pause_rules`/`resume_rules`、`yield`（复用 preempt 让路语义）。模型里没有「执行命令」。
+- 幂等：所有触发类型统一「同一分钟最多一次」+ `cooldownSeconds`（0 = 分钟级去抖，不是不冷却）；`queue_task` 对同源任务去重；
+  冷却/`lastFiredAt`/`fireCount` 随 `rules` 表落库，重启保留。
+- **DAG**：`Task.DependsOn` + acquire 三道闸门（重试冷却 → 依赖 → 全局并发上限）、
+  release 失败按 `maxAttempts` 重排/放弃并级联失败后继；`GET /api/dag` 给拓扑序/边/环检测。
+  未使用 DAG 字段的任务行为与加此功能前完全一致（v1 语义，A/B 契约不变）。
 
 ## 桌面壳
 

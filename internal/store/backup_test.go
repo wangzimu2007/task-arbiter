@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -221,5 +222,50 @@ func TestRestoreFromIncompleteSnapshotRollsBack(t *testing.T) {
 	// 恢复失败不能留下 ATTACH：再恢复一次合法快照仍要成功（含 DETACH 已执行）。
 	if err := db.RestoreFrom(snap); err == nil {
 		t.Fatalf("缺表快照第二次恢复也应当失败（说明 ATTACH 状态正常）")
+	}
+}
+
+// TestRestoreFromSnapshotWithoutRulesTable（T24）：T24 之前生成的快照没有 rules 表，
+// 恢复应当**成功**并清空主库的规则（而不是报「快照不完整」把用户挡在旧备份外面）。
+func TestRestoreFromSnapshotWithoutRulesTable(t *testing.T) {
+	st := sampleState("旧快照里的任务")
+	st.Rules = []core.Rule{{
+		ID: "rule-1", Name: "旧规则", Enabled: true,
+		Trigger: core.RuleTrigger{Kind: core.RuleTriggerEvent, Event: core.RuleEventAcquire},
+		Action:  core.RuleAction{Kind: core.RuleActionNotify, Message: "x"},
+	}}
+	db, _ := openTestDB(t, st)
+	// 确认规则确实在库里（Save 走的是规则表）。
+	before, err := db.Load()
+	if err != nil || len(before.Rules) != 1 {
+		t.Fatalf("规则未落库：%v %+v", err, before.Rules)
+	}
+
+	snap := filepath.Join(t.TempDir(), "old-snapshot.db")
+	if err := db.SnapshotTo(snap); err != nil {
+		t.Fatalf("生成快照失败：%v", err)
+	}
+	// 模拟旧版本快照：直接删掉 rules 表（用同一个 driver，不经过 store.Open 的建表）。
+	raw, err := sql.Open("sqlite", snap)
+	if err != nil {
+		t.Fatalf("打开快照失败：%v", err)
+	}
+	if _, err := raw.Exec(`DROP TABLE rules`); err != nil {
+		t.Fatalf("删表失败：%v", err)
+	}
+	_ = raw.Close()
+
+	if err := db.RestoreFrom(snap); err != nil {
+		t.Fatalf("旧快照恢复应成功：%v", err)
+	}
+	after, err := db.Load()
+	if err != nil {
+		t.Fatalf("恢复后读库失败：%v", err)
+	}
+	if len(after.Rules) != 0 {
+		t.Fatalf("旧快照没有规则，恢复后应清空：%+v", after.Rules)
+	}
+	if len(after.Tasks) != 1 || after.Tasks[0].Title != "旧快照里的任务" {
+		t.Fatalf("其它表应正常恢复：%+v", after.Tasks)
 	}
 }

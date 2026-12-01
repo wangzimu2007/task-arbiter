@@ -58,6 +58,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		QuietFrom       *string `json:"quietFrom"`
 		QuietTo         *string `json:"quietTo"`
 		QuietMuteAll    *bool   `json:"quietMuteAll"`
+		// T24 任务队列 DAG：同时运行任务数上限（0=不限，1..64），改完立即生效。
+		MaxConcurrentTasks *int `json:"maxConcurrentTasks"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -101,6 +103,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.BackupIntervalHours != nil && (*req.BackupIntervalHours < 0 || *req.BackupIntervalHours > core.MaxBackupIntervalHours) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "backupIntervalHours 必须在 0..720（0=关闭定时备份，默认 24）"))
+		return
+	}
+	// T24 全局并发上限：0 = 不限（默认），1..64 = 超过就拒绝 acquire。
+	if req.MaxConcurrentTasks != nil && (*req.MaxConcurrentTasks < 0 || *req.MaxConcurrentTasks > core.MaxConcurrentTasksLimit) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
+			"maxConcurrentTasks 必须在 0..64（0=不限）"))
 		return
 	}
 	// 外部占用检测的永久忽略名单：统一 trim + 小写 + 去重后再限长，避免同一个进程
@@ -207,6 +215,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.QuietMuteAll != nil {
 			st.Settings.QuietMuteAll = *req.QuietMuteAll
+		}
+		// T24：全局并发上限（0=不限），改完立即生效（acquire 每次现读设置）。
+		if req.MaxConcurrentTasks != nil {
+			st.Settings.MaxConcurrentTasks = *req.MaxConcurrentTasks
 		}
 		// 免打扰时段配对校验：只有本次真的改了才校验（避免历史脏数据让任何设置保存都失败）。
 		// 规则见 internal/notify.ValidateQuietRange：都空=不启用；只填一端=400。
