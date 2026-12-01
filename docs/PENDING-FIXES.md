@@ -57,3 +57,16 @@
   若空窗落在真任务上会无租约占用保留时段。
   观察（非待修）：8788 影子服务仍在（`TaskArbiterV2` Running，`shadow-writes.log` 12:16:34 后零增长），
   E: 剩 52.3 GB，服务日志无「监听失败」。
+
+### 2026-12-01 14:00（谷时收工，转非谷时）
+
+- [ ] P2 `dist\arbiter-0.0.1-dev-cd6af8a-win64.zip` — 便携包停在 `cd6af8a`（构建 13:05:50），
+  落后当前 HEAD 9 个提交，缺 16 色配色（`f7b2fcb` 13:15）、`escHtml` 修复（`7896a4e`）、
+  指针兜底回退（`0c02b35` 13:44）、重叠标黄 — 证据：包 mtime `13:05:50`，源码
+  `cmd\desktop\frontend\dist\index.html` mtime `13:43:34`；包内仅 `arbiter.exe`（16.1 MB，
+  前端内嵌）+ `README.txt`。下一步：谷时重打 + 解压冒烟（进程存活 / 窗口标题 / `data`+`logs` 自动建）。
+- [ ] P2 `cmd\desktop\frontend\dist\index.html` — 指针兜底只剩 `pointercancel`（`lostpointercapture`/
+  `blur` 因会误杀正常拖拽被删，见 `docs/DESKTOP.md` §9.8）；ALT+TAB、远端桌面抢鼠标、窗口失焦时
+  `drag` 可能粘住（块跟手、松手不落库）— 证据：13:45 只回归了正常拖拽，异常路径未测。
+  下一步：真机异常路径回归一次，必要时补「**仅 `drag` 非空才生效**的 `blur`」。
+- 另：原生取色器 `<input type=color>` 的真机验证（U1）属验证任务非缺陷，清单见 `PROGRESS.md` 14:00 段。

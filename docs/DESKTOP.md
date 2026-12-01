@@ -290,28 +290,39 @@ review #2 的第 2 条要求加 `pointercancel` / `lostpointercapture` / `blur` 
 | 再打开 → 点「自动」→ 保存 | 该块 `color=None`（清空成功） |
 | 网格渲染 | 16 色生效，蓝/粉/紫/绿各有左侧色条，见 `docs/screenshot-desktop-calendar-colors.png` |
 
-**未验证**：原生取色器（`<input type=color>`）只做了代码路径，没在真机点过——它的 `input` 事件不重画面板（避免取色器被替换掉），
-风险点是取色器弹窗被 WebView 挡住；18:00 顺手点一次即可。
+**未验证（14:00 收工后唯一剩下的主项）**：原生取色器（`<input type=color>`）只做了代码路径，没在真机点过——
+它的 `input` 事件不重画面板（避免取色器被替换掉），风险点是取色器弹窗被 WebView 挡住。
+验证步骤见 §9.3-A，清单登记在 `PROGRESS.md` 14:00 段 U1。
 
 > 这张图是**临时**把那 `details` 设成 `open` 拍的（拍完已改回默认折叠并重新构建，产物时间 13:04:26），
 > 所以它证明的是渲染与布局，不证明拖拽。拖拽那层留到 18:00 谷时窗口、前台空出来时补验，**别在没验之前当成品交付**。
 
-### 9.3 18:00 窗口的补验清单（照做，约 5 分钟）
+### 9.3 收工后的补验清单（2026-12-01 14:00 起：只剩 1 项主验 + 1 项异常路径）
+
+> **不要重验这些**（13:0x–13:5x 已真机通过，结果在 §9.4 / §9.6 / §9.9 / §9.5）：
+> 拖拽移动、拉下边、拉上边、横向换天、点块开编辑面板、重叠标黄、16 色板、自动清色。
+> 原清单里那 6 步（拖 1 小时 / 拉下边 / 改名 / 拖重叠）都已跑过，别再照单重做。
+
+**A. 原生取色器 `<input type=color>`（约 2 分钟，唯一没点过的主项）**
 
 ```powershell
 cd E:\task-arbiter-v2
-# 0) 先造一个 scratch 库（别拿 dev 库练；备份要连 -wal）
+# 先造 scratch 库（别拿 dev 库练；备份要连 -wal）
 New-Item -ItemType Directory -Force .tmp-ui | Out-Null
 Copy-Item data\arbiter.db .tmp-ui\scratch.db -Force
 Remove-Item .tmp-ui\scratch.db-wal,.tmp-ui\scratch.db-shm -ErrorAction SilentlyContinue
-# 1) 先在库里记下目标块的原起止（可用 python 读 blocks，或切换前后各跑一次 verify 比数量）
 .\bin\arbiter.exe verify -db .tmp-ui\scratch.db
-# 2) 起壳
 $env:ARBITER_DB='E:\task-arbiter-v2\.tmp-ui\scratch.db'
 Start-Process cmd\desktop\build\bin\arbiter.exe -WorkingDirectory E:\task-arbiter-v2
-# 3) 拖「数学分析（Ⅰ）周一 08:00-10:25」往下约 1 小时 → 松手
-#    期望：库内该 block start=09:00 end=11:25（时长不变）
-# 4) 拉该块下边再往下 30 分钟 → 期望 end 变 11:55
-# 5) 点该块 → 改课程名 → 保存 → 期望库内 label 变化、网格标题同步
-# 6) 把 A 块拖到 B 块身上 → 期望两块都变淡黄并出现「重叠」
 ```
+
+点任意课块 → 编辑面板展开「自定义」→ 点原生取色器 → 选一个**非 16 色板**的颜色 → 保存 → 查库是否等于所选值、面板预览是否同步。
+两个已知风险（写代码时就担心过）：取色器弹窗被 WebView 挡住；`input` 事件按设计不重画面板，选完色预览可能停在旧值。
+兜底方案：弹窗真被挡就只留「16 色板 + `#rrggbb` 文本输入」，去掉原生取色器。
+
+**B. 指针丢失的异常路径（约 1 分钟）**
+
+拖某块到一半按 `ALT+TAB` 切走再回来：块应停住、不跟手、不落库。
+若粘住 → 补「**仅 `drag` 非空时才生效**的 `blur`」。13:45 的教训：无条件挂 `blur`/`lostpointercapture` 会把正常拖拽一起杀掉（§9.8）。
+
+**C. 便携包重打**（不是验证，是待办）：`dist\` 里的 zip 停在 `cd6af8a`，缺 16 色与 `escHtml` 修复，见 `PROGRESS.md` 14:00 段 U2。
