@@ -461,6 +461,67 @@ func (d *DB) UpdateAlways(fn func(*core.State)) error {
 	return d.Save(st)
 }
 
+// Event 是 events 表的一行：审计事件（谁在什么时候做了什么）。
+//
+// events 表在本功能之前就存在（id/at/kind/data 四列），这里只加读写方法、
+// 不改表结构 —— 已部署的库直接可用，不需要迁移。
+type Event struct {
+	ID     int64  `json:"id"`
+	At     string `json:"at"`
+	Kind   string `json:"kind"`
+	Actor  string `json:"actor,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// InsertEvent 追加一条审计事件。
+//
+// actor 与 detail 一起塞进 data 列的 JSON（{"actor":...,"detail":...}）：
+// 表结构保持原样，未来换成结构化列时读侧也只改这个方法。
+// detail 由调用方决定内容（本仓库放 JSON 字符串，便于事后解析旧值→新值）。
+// at 用 "2006-01-02T15:04:05"（与 core.Time.Format 一致）。
+func (d *DB) InsertEvent(kind, actor, detail, at string) error {
+	payload, err := json.Marshal(map[string]string{"actor": actor, "detail": detail})
+	if err != nil {
+		return err
+	}
+	_, err = d.sql.Exec(`INSERT INTO events(at,kind,data) VALUES(?,?,?)`, at, kind, string(payload))
+	return err
+}
+
+// RecentEvents 读最近 limit 条审计事件（新的在前）；limit<=0 时按 50 处理。
+//
+// 只读方法：审计写过什么要能查，否则「记了事件」等于没记。不做分页 ——
+// 数据量小（安全设置变更才写一条），要更多条就传更大的 limit。
+func (d *DB) RecentEvents(limit int) ([]Event, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := d.sql.Query(
+		`SELECT id, COALESCE(at,''), COALESCE(kind,''), COALESCE(data,'') FROM events ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Event{}
+	for rows.Next() {
+		var e Event
+		var raw string
+		if err := rows.Scan(&e.ID, &e.At, &e.Kind, &raw); err != nil {
+			return nil, err
+		}
+		var payload struct {
+			Actor  string `json:"actor"`
+			Detail string `json:"detail"`
+		}
+		// data 不是合法 JSON 时只丢 actor/detail，不丢整行（历史数据可能手工塞过）
+		if json.Unmarshal([]byte(raw), &payload) == nil {
+			e.Actor, e.Detail = payload.Actor, payload.Detail
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // Healthy 做一次极轻量的可用性检查（不读全表），给 /api/health 用。
 func (d *DB) Healthy() error {
 	var one int

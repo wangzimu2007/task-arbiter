@@ -6,6 +6,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/api/admin"
 	"github.com/wangzimu2007/task-arbiter/internal/api/calendar"
 	"github.com/wangzimu2007/task-arbiter/internal/api/debts"
+	"github.com/wangzimu2007/task-arbiter/internal/api/security"
 	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 )
@@ -37,6 +38,8 @@ func (s *Server) Handler() http.Handler {
 	admin.Register(mux, &s.Server)
 	// 令牌（债务）域（debts / free-slots）：8 条路由。
 	debts.Register(mux, &s.Server)
+	// 安全域（安全档位预设）：2 条路由（GET 预设表 / POST 应用档位）。
+	security.Register(mux, &s.Server)
 
 	// ---------- 兜底 404（v1 行为：JSON 错误体）----------
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

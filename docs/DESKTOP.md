@@ -578,4 +578,90 @@ DNS rebinding 还能让攻击者域名解析到 127.0.0.1。Host 白名单是最
 默认只读下只能用桌面端或临时把值写进库来做。依赖债务 API 的辅助脚本
 （`_debt.ps1` / `arbiter-executor.ps1`）在默认只读下会被拦，需要时显式切 readwrite。
 
+## 15. 安全档位预设（T19，2026-12-01 夜）
+
+三个访问控制开关（`aiAccessMode` / `localAuthRequired` / `lanAccess`）对普通用户太抽象。
+T19 把它们打包成 **6 个档位卡片**：5 个可应用档位 + 「自定义」显示态。
+
+**单一事实源在 Go 侧**（`internal/api/security/presets.go`）：桌面设置抽屉与将来的
+MCP 插件都调同一组 HTTP 接口拿表、切档位，前端不复制「档位 → 三个开关」的映射，
+避免两边漂移。
+
+### 15.1 档位表
+
+| slug | 名称 | aiAccessMode | localAuthRequired | lanAccess | 二次确认 |
+|---|---|---|---|---|---|
+| `local-readonly` | 本机只读（推荐） | `readonly` | false | false | 否 |
+| `local-write` | 本机可写 | `readwrite` | false | false | 否 |
+| `offline` | 离线最严 | `off` | true | false | **是**（A 类） |
+| `lan-readonly` | 局域网只读共享 | `readonly` | true | true | **是**（D 类） |
+| `lan-write` | 局域网可写共享 | `readwrite` | true | true | **是**（D+ 类） |
+| `custom` | 自定义 | —（不应用，仅显示态） | | | — |
+
+- 语义：**只改**上面三个字段；`lanPort` / `servicePort` / 历史留存等其它设置原样保留。
+- 默认值不变：本功能不写任何初始化副作用，必须用户显式点档位并确认才会改设置。
+- `lanAccess` 变化 → 监听地址在启动时决定，响应回 `restartRequired=true`（黄色提示）；
+  另外两个开关改完立即生效。
+- 档位不匹配时 `current=custom`：前端显示「自定义（原为 X）」，X = 上次匹配到的档位。
+
+### 15.2 风险说明（界面上就写死这一段，别只写在文档里）
+
+- **只读 ≠ 防外泄**：只读只防改、不防看。AI 代理能读到的任务 / 日程表 / 设置会进入它的
+  上下文（云端模型时等于上传），能读就能被带走；**只有 `off` 才是防看**。
+- **严格模式 ≠ 加密**：本机请求也要令牌，挡的是忘关的脚本与浏览器里的跨站请求，
+  不是同机恶意程序；数据本身仍然明文落盘。
+- **局域网 = 同网段可达**：打开后同网段设备凭令牌就能访问；只读档可看全部数据，
+  可写档还能改；令牌泄露等于控制权泄露（`/api/lan-token/rotate` 可轮换，桌面端要重启）。
+
+### 15.3 接口
+
+`GET /api/security/presets`（本机可读，免 AI 访问模式限制）：
+
+```json
+{
+  "presets": [ { "name", "label", "description", "risk", "danger", "aiAccessMode",
+                 "localAuthRequired", "lanAccess", "requiresConfirm" }, ... 5 项 ],
+  "custom": { "name": "custom", "label": "自定义", "description": "..." },
+  "current": "local-readonly",
+  "currentLabel": "本机只读（推荐）",
+  "settings": { "aiAccessMode": "readonly", "localAuthRequired": false, "lanAccess": false, "lanPort": 0 }
+}
+```
+
+`POST /api/security/preset`，body `{"name":"offline","confirm":true}`：
+
+- **仅本机**：非回环 403 `unauthorized`（中间件先按令牌拦，handler 再按 `RemoteAddr` 兜底）。
+- **严格模式下本机也要令牌**（现有 `tokenMatches` 逻辑，未被本例外绕过）。
+- **不受 aiAccessMode 限制**：`readonly` / `off` 下本机脚本仍能切档位 —— 否则切到只读/全禁
+  就再也切不回来。`internal/apibase/access.go` 的中间件第 2.5 步例外
+  （`GET /api/security/presets` 与 `POST /api/security/preset` 两个端点）。
+- `name` 必须是 5 个可应用档位之一（`custom` 也 400 `invalid_param`）。
+- `offline` / `lan-readonly` / `lan-write` 必须 `confirm=true`，否则 400 `confirm_required`
+  （界面弹二次确认只是入口之一，脚本/ MCP 同样要被这道闸拦）。
+- 成功返回 `{"ok":true,"name":"...","settings":{...},"restartRequired":bool}`。
+- 档位把严格模式**从关切到开**时，服务端会先把令牌生成出来（与 `POST /api/settings`
+  同一逻辑，否则本机请求此后都要令牌却还没有令牌，等于把自己锁在门外）；桌面端的令牌
+  是启动时读的，**要重启桌面端才拿得到新副本**，脚本则要带 `X-Arbiter-Token`。
+- **审计事件**：写一条 `events` 表记录（`kind=security_preset_applied`，`actor=api`，
+  data 里含 `preset` / `from`（旧值）/ `to`（新值）/ `confirm` / `source=api`）。
+  表结构没改；`store.InsertEvent` / `store.RecentEvents` 是新增的读写方法。
+  审计写入失败只记日志（设置已经生效，不把用户卡在报错上）。
+
+### 15.4 对话里切档位（预告，T27）
+
+MCP 插件将来直接调这两个接口：先 `GET /api/security/presets` 让模型知道有哪些档位、
+当前在哪一档，用户在对话里说「切到局域网只读」时 `POST /api/security/preset`
+（高风险档位必须由用户在对话里明确确认，等价于界面的二次确认）。
+因为接口不依赖桌面端标记，MCP 走 127.0.0.1 的普通本机请求即可，不需要 `X-Arbiter-Client`。
+
+### 15.5 测试
+
+- Go：`internal/api/security_presets_test.go`（表完整性 / GET 匹配 / 逐档应用 /
+  confirm 缺失 / 非法 name / 非本机 / readonly 与 off 逃生口 / 严格模式令牌 /
+  restartRequired / 审计事件）；`internal/store` 的事件读写；`cmd/desktop` 的绑定转发。
+- 前端：`cmd/desktop/frontend/presets.test.js`（vm 纯函数：slug→中文名、设置→档位匹配、
+  风险文案、确认分级、自定义（原为 X）；源码断言：6 卡片 / 二次确认 / escHtml）。
+- 无感 GUI：`scripts\ui-headless-test.ps1 -Scenario t19-presets`
+  （6 卡片、高亮、风险表、确认分级、`ApplySecurityPreset` 参数、自定义态）。
+
 
