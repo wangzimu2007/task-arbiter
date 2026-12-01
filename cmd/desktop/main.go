@@ -31,10 +31,13 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-//go:embed build/tray-free.ico
-var iconFree []byte
+// 托盘图标与应用图标统一（2026-12-01 用户反馈：青绿圆点/红点看不出是哪个应用）。
+// 旧 tray-free.ico / tray-busy.ico 保留在 build/ 里不删（可能有人在用），只是不再 embed。
+//
+//go:embed build/tray-app.ico
+var iconIdle []byte
 
-//go:embed build/tray-busy.ico
+//go:embed build/tray-app-busy.ico
 var iconBusy []byte
 
 // arbiterAPI 是桌面外壳用到的最小 API 面。
@@ -52,9 +55,13 @@ type arbiterAPI interface {
 var _ arbiterAPI = (*api.Server)(nil)
 
 // App 暴露给前端的方法（wails bind）。
+//
+// db 在远程模式下为 nil（不打开本地库）；现有绑定方法都不碰它，
+// 所以远程/本地两种数据源共用同一份 UI 逻辑。
 type App struct {
 	srv arbiterAPI
 	db  *store.DB
+	src string // 数据源标记：远程模式为「远程」，本地库为空；只用于托盘 tooltip
 }
 
 // GetState 返回与 GET /api/state 完全相同的 JSON（前端直接复用）。
@@ -212,12 +219,20 @@ func logFallbackDataDir(dbFile string) {
 	logTray(msg)
 }
 
-// startTray 起托盘：图标颜色跟 mode 走，菜单能显示窗口/退出。
+// trayTooltip 拼托盘提示：保留原文案，远程模式追加数据源后缀（别太长，Windows 会截断）。
+func trayTooltip(base, src string) string {
+	if src == "" {
+		return base
+	}
+	return base + " · " + src
+}
+
+// startTray 起托盘：图标跟 mode 走（应用图标 / 应用图标 + 红点），菜单能显示窗口/退出。
 func startTray(app *App) {
 	go systray.Run(func() {
 		systray.SetIcon(iconBusy)
 		systray.SetTitle("任务仲裁")
-		systray.SetTooltip("任务仲裁 · 读取中…")
+		systray.SetTooltip(trayTooltip("任务仲裁 · 读取中…", app.src))
 		show := systray.AddMenuItem("显示窗口", "把主窗口调出来")
 		systray.AddSeparator()
 		quit := systray.AddMenuItem("退出", "退出任务仲裁")
@@ -252,11 +267,11 @@ func startTray(app *App) {
 				}
 				mode, _ := st["mode"].(string)
 				if mode == "available" {
-					systray.SetIcon(iconFree)
-					systray.SetTooltip("任务仲裁 · 可用")
+					systray.SetIcon(iconIdle)
+					systray.SetTooltip(trayTooltip("任务仲裁 · 可用", app.src))
 				} else {
 					systray.SetIcon(iconBusy)
-					systray.SetTooltip("任务仲裁 · 保留（需批准）")
+					systray.SetTooltip(trayTooltip("任务仲裁 · 保留（需批准）", app.src))
 				}
 			}
 		}()
@@ -268,24 +283,49 @@ func startTray(app *App) {
 	})
 }
 
-func main() {
+// newLocalApp 打开本地库、建本地数据源的 App（8787 探测失败时的回退路径）。
+// 调用方负责关闭返回的 *store.DB；dbSource=="user" 时打一次空库提示。
+func newLocalApp() (*App, *store.DB, string) {
 	dbFile, dbSource := dbPathSource()
 	db, err := store.Open(dbFile)
 	if err != nil {
 		log.Fatalf("打开库失败：%v", err)
 	}
-	defer db.Close()
-
 	if dbSource == "user" {
 		logFallbackDataDir(dbFile)
 	}
-
 	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
-	app := &App{srv: api.New(db, probes), db: db}
+	return &App{srv: api.New(db, probes), db: db}, db, dbFile
+}
+
+func main() {
+	// 正规修复（2026-12-01）：先探本机 8787 的生产调度器。
+	// 可达 → 全程走 HTTP（远程模式），**不打开本地库** —— 安装版就不会再读
+	// %LOCALAPPDATA% 那个 0 任务/0 课表的空库，界面与托盘颜色都是真的。
+	// 不可达 → 回退现有本地库逻辑（便携/离线场景）。
+	var (
+		app    *App
+		db     *store.DB
+		source string
+	)
+	if probeRemote(defaultRemoteBase) {
+		app = &App{srv: newRemoteAPI(defaultRemoteBase), src: "远程"}
+		source = "数据源=远程 " + defaultRemoteBase
+	} else {
+		var dbFile string
+		app, db, dbFile = newLocalApp()
+		source = "数据源=本地库 " + dbFile
+	}
+	// 远程模式 db 为 nil：不能无条件 defer db.Close()，否则启动即 panic。
+	if db != nil {
+		defer db.Close()
+	}
+	log.Print(source)
+	logTray(source)
 
 	startTray(app)
 
-	err = wails.Run(&options.App{
+	err := wails.Run(&options.App{
 		Title:            "任务仲裁 · task-arbiter",
 		Width:            1180,
 		Height:           760,
