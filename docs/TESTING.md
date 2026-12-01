@@ -7,10 +7,15 @@
 | 层 | 位置 | 跑法 | 作用 |
 |---|---|---|---|
 | 单元 | `internal/core/*_test.go` | `go test ./internal/core` | 时间块、租约、准入、优先级——纯函数，无 I/O |
+| 单元 | `internal/ics/*_test.go` | `go test ./internal/ics` | RFC 5545 转义/折行/UTC/跨天（T25） |
+| 单元 | `internal/schedule/*_test.go` | `go test ./internal/schedule` | 排期建议：置信度/空闲窗/只读（T25） |
 | 集成 | `internal/store/*_test.go` | `go test ./internal/store` | SQLite 往返、v1 导入、并发丢更新 |
 | 处理器 | `internal/api/*_test.go` | `go test ./internal/api` | 真实 HTTP handler（httptest）+ 临时库 |
 | 外壳 | `cmd/desktop/app_test.go` | `go test ./cmd/desktop` | Wails 绑定的薄封装（不启动窗口） |
 | 行为对拍 | `scripts/ab_compare.py` | `python scripts/ab_compare.py` | **v1 对 v2**，同一操作序列比状态码与字段 |
+| 前端纯函数 | `cmd/desktop/frontend/*.test.js` | `node cmd\desktop\frontend\<名>.test.js` | vm 抽成品源码里的纯函数；源码结构断言 |
+| PWA 端到端 | `cmd/desktop/frontend/pwa.test.js` | `node cmd\desktop\frontend\pwa.test.js` | 本地 HTTP 源 + headless Edge：SW 接管/离线壳/API 零缓存 |
+| 无感 GUI | `cmd/desktop/frontend/tools/run-scenarios.mjs` | `scripts\ui-headless-test.ps1` | headless Edge + stub Wails 桥，20 个场景 |
 
 ## 常用命令
 
@@ -91,3 +96,47 @@ go vet ./...; go test -p 1 -count=1 ./...
 
 这样测的是**成品源码本身**，不是抄一份副本；一旦有人改了吸附粒度、边界（23:55）或配色混白比例，测试会直接红。
 局限：只覆盖纯函数，**DOM 事件绑定与 pointer 交互仍要真机点**（见 `docs/DESKTOP.md` §9.4 的手法）。
+
+现有前端测试（全部 `node <文件名>`，无 npm 依赖）：
+
+`agenda / audit / backup / calmath / foreign / i18n / metrics / notify / onboarding / popover / presets / priority / schedule / theme / ui`，
+外加 T25 的 `pwa.test.js`（含 headless Edge 端到端）。一键全跑：
+
+```powershell
+$node = '<DSH 内置 node.exe>'
+Get-ChildItem cmd\desktop\frontend\*.test.js | ForEach-Object { & $node $_.FullName; if ($LASTEXITCODE -ne 0) { throw "$($_.Name) 失败" } }
+```
+
+## 移动 / PWA / ICS / 排期建议（T25）
+
+```powershell
+# Go：ICS 文本构建、排期建议纯逻辑、/api/ics 令牌门禁、两个新端点、桌面绑定
+go test -p 1 -count=1 ./internal/ics ./internal/schedule ./internal/apibase ./internal/api ./cmd/desktop
+
+# 前端：manifest/图标/SW 接线/响应式 + 真浏览器端到端（SW 激活与接管、断网壳、
+# /api 与带 token 的请求不进 Cache Storage、缓存体无敏感内容）
+node cmd\desktop\frontend\pwa.test.js
+# 期望：pwa.test.js: 62 passed, 0 failed → RESULT=OK
+
+# 前端：排期/订阅纯函数 + 面板接线 + i18n 成对
+node cmd\desktop\frontend\schedule.test.js
+# 期望：schedule.test.js: 45 passed, 0 failed → RESULT=OK
+
+# 无感 GUI：移动端布局 + ICS 订阅地址
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ui-headless-test.ps1 -Scenario t25-mobile
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ui-headless-test.ps1 -Scenario t25-ics
+```
+
+覆盖要点：
+
+- **ICS**：转义（含 `\;` 不被二次转义）、75 octets 折行 + UTF-8 边界、UTC 换算、跨天
+  DTEND、非法事件跳过、未知 STATUS 不输出、空日历合法；query token 放行/拒绝、严格模式、
+  query 令牌不能解锁其它路径、429 限流/窗口过期/成功清计数/计数表裁剪；端点 200/400/405/HEAD、
+  `include` 过滤、区间裁剪、LAN 无令牌 403 且响应不泄露日历内容、运行中/建议事件。
+- **排期建议**：样本不足（0 样本/坏值）、置信度阈值 0/1/2/3/4/5/99、预计耗时边界
+  （0/0.17/0.84/10/69.5/100/负数/NaN/Inf）、保留段/timetable 与仅 `Reserved`、停用保留段、
+  租约占用、free 课表可建议、`DefaultPolicy=busy` 无空闲窗、多任务不重叠、`maxWindows` 夹取、
+  工作时段太短、候选启停/队列/去重/正在跑排除、**只读不修改 state**、确定性、参数归一化。
+- **PWA**：静态断言 + 端到端（见上）；安全红线 `/api` 与 token URL 不进缓存。
+
+细节与已知限制：`docs/MOBILE-PWA-ICS.md`。

@@ -42,6 +42,10 @@ deferred/
 cmd/desktop/build/bin/
 cmd/desktop/frontend/wailsjs/
 dist/
+# 例外（T25）：桌面壳前端 dist 是**手写的成品源码**（单文件 index.html + PWA
+# manifest/sw/图标），不是构建产物，必须入库；上面的 dist/ 是给通用构建目录用的。
+!cmd/desktop/frontend/dist/
+!cmd/desktop/frontend/dist/**
 .tmp-pkg/
 data/addr.txt
 

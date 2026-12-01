@@ -117,6 +117,29 @@ func (a *App) GetLANInfo() (string, error) {
 	return a.result(out, code)
 }
 
+// GetScheduleSuggestions 取自动排期建议（GET /api/schedule/suggestions，T25）。
+//
+// days / hourFrom / hourTo 都是可选的字符串参数（空 = 服务端默认值）：
+//   - days：覆盖天数 1..60，缺省 7；
+//   - hourFrom / hourTo：每天工作时段 "HH:MM"，缺省 08:00–23:00。
+//
+// 端点只读：返回的是建议（时间窗 / 预计耗时 / 置信度 / 样本数），不会创建任务或
+// 改动课表；参数非法时服务端 400 JSON 原样透传（由前端显示）。
+func (a *App) GetScheduleSuggestions(days, hourFrom, hourTo string) (string, error) {
+	q := url.Values{}
+	for key, val := range map[string]string{"days": days, "hourFrom": hourFrom, "hourTo": hourTo} {
+		if v := strings.TrimSpace(val); v != "" {
+			q.Set(key, v)
+		}
+	}
+	path := "/api/schedule/suggestions"
+	if encoded := q.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	out, code := a.srv.HandleJSON("GET", path, nil)
+	return a.result(out, code)
+}
+
 // ---------- 设置抽屉：令牌轮换 + 目录展示（只增，不动既有方法与结构）----------
 
 // RotateLANToken 轮换局域网访问令牌（POST /api/lan-token/rotate，仅本机可调）。
