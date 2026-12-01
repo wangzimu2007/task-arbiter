@@ -10,6 +10,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/notify"
 )
 
 // 历史留存的可设范围：0=一直留存，其余为任意天数。
@@ -49,6 +50,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// （0=关闭定时，默认 24，1..720）。指针才能区分「没传」和「传了 0」。
 		BackupRetention     *int `json:"backupRetention"`
 		BackupIntervalHours *int `json:"backupIntervalHours"`
+		// T35 通知：应用内通知中心总开关 / 系统 toast / 微信推送 URL / 免打扰时段与静音级别。
+		// 全部用指针区分「没传（保持）」和「显式关闭/清空」；改完立即生效，不需要重启。
+		NotifyEnabled   *bool   `json:"notifyEnabled"`
+		NotifyToast     *bool   `json:"notifyToast"`
+		NotifyWechatURL *string `json:"notifyWechatURL"`
+		QuietFrom       *string `json:"quietFrom"`
+		QuietTo         *string `json:"quietTo"`
+		QuietMuteAll    *bool   `json:"quietMuteAll"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -103,6 +112,24 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "ignoredProcesses 最多 200 条"))
 			return
 		}
+	}
+	// T35 通知：微信推送 URL 只收 https（正文可能含任务标题与内部状态，不明文外发）。
+	// 空串 = 未配置，合法；长度上限 500。
+	var notifyWechatURL string
+	if req.NotifyWechatURL != nil {
+		notifyWechatURL = strings.TrimSpace(*req.NotifyWechatURL)
+		if err := notify.ValidateWechatURL(notifyWechatURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
+			return
+		}
+	}
+	// 免打扰时段先只做 trim；格式 + 配对校验放 WithState 里（需要旧值补另一端）。
+	quietFrom, quietTo := "", ""
+	if req.QuietFrom != nil {
+		quietFrom = strings.TrimSpace(*req.QuietFrom)
+	}
+	if req.QuietTo != nil {
+		quietTo = strings.TrimSpace(*req.QuietTo)
 	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		// 旧设置值拷贝：保存成功后用它算「哪些字段从→到」（settings_updated 审计事件）。
@@ -160,6 +187,35 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if req.BackupIntervalHours != nil {
 			v := *req.BackupIntervalHours
 			st.Settings.BackupIntervalHours = &v
+		}
+		// T35 通知设置：改完立即生效（桌面端每次发通知现读设置），不需要重启。
+		if req.NotifyEnabled != nil {
+			v := *req.NotifyEnabled
+			st.Settings.NotifyEnabled = &v
+		}
+		if req.NotifyToast != nil {
+			st.Settings.NotifyToast = *req.NotifyToast
+		}
+		if req.NotifyWechatURL != nil {
+			st.Settings.NotifyWechatURL = notifyWechatURL
+		}
+		if req.QuietFrom != nil {
+			st.Settings.QuietFrom = quietFrom
+		}
+		if req.QuietTo != nil {
+			st.Settings.QuietTo = quietTo
+		}
+		if req.QuietMuteAll != nil {
+			st.Settings.QuietMuteAll = *req.QuietMuteAll
+		}
+		// 免打扰时段配对校验：只有本次真的改了才校验（避免历史脏数据让任何设置保存都失败）。
+		// 规则见 internal/notify.ValidateQuietRange：都空=不启用；只填一端=400。
+		if req.QuietFrom != nil || req.QuietTo != nil {
+			from, to, err := notify.ValidateQuietRange(st.Settings.QuietFrom, st.Settings.QuietTo)
+			if err != nil {
+				return http.StatusBadRequest, errBody("invalid_param", err.Error())
+			}
+			st.Settings.QuietFrom, st.Settings.QuietTo = from, to
 		}
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())

@@ -366,6 +366,44 @@ type Settings struct {
 	// 1..720 合法。默认 24（每小时检查一次，距上次自动快照满 24 小时才真的拍）。
 	// 与 BackupRetention 同理用 *int 区分「没设置过」（nil = 默认 24）和「显式关闭」（0）。
 	BackupIntervalHours *int `json:"backupIntervalHours,omitempty"`
+
+	// ---- T35 通知提醒 ----
+	//
+	// NotifyEnabled 是应用内通知中心的总开关（默认开）。与 ForeignScanEnabled 同理
+	// 用 *bool 表达三态：nil = 没设置过（默认开）、显式 false = 用户关掉、true = 显式开。
+	// 关掉后前端不再生成新通知，也不调用桌面 toast / 微信推送。
+	NotifyEnabled *bool `json:"notifyEnabled,omitempty"`
+	// NotifyToast 是否发送 Windows 系统 toast（默认 false = 只在应用内记录）。
+	// 默认关闭：系统通知会打扰用户，必须由用户显式打开。
+	NotifyToast bool `json:"notifyToast,omitempty"`
+	// NotifyWechatURL 是微信推送地址（Server酱等兼容服务，https，≤500 字符）。
+	// 空 = 未配置（不推送）；推送失败只提示一次，不阻塞任何主流程。
+	NotifyWechatURL string `json:"notifyWechatURL,omitempty"`
+	// QuietFrom / QuietTo 是免打扰时段（"HH:MM"，24 小时制）：都空 = 不启用；
+	// 支持跨零点（如 23:00–07:00）。免打扰期间不弹系统 toast、不发微信，应用内照常记录。
+	QuietFrom string `json:"quietFrom,omitempty"`
+	QuietTo   string `json:"quietTo,omitempty"`
+	// QuietMuteAll 为 true 时，免打扰期间连应用内轻提示（showToast）一起静音；
+	// false（默认）时应用内仍会轻提示，只是不弹系统通知、不发微信。
+	QuietMuteAll bool `json:"quietMuteAll,omitempty"`
+}
+
+// 通知设置的默认值（T35）：校验与前端都从这里取事实来源。
+const (
+	// DefaultNotifyEnabled 是应用内通知中心的默认状态（开）。
+	DefaultNotifyEnabled = true
+	// DefaultNotifyToast 是系统 toast 的默认状态（关）。
+	DefaultNotifyToast = false
+	// DefaultQuietMuteAll 是「免打扰时连应用内轻提示一起静音」的默认状态（关）。
+	DefaultQuietMuteAll = false
+)
+
+// EffectiveNotifyEnabled 返回生效的「应用内通知中心」开关：nil（没设置过）→ 默认开。
+func (s Settings) EffectiveNotifyEnabled() bool {
+	if s.NotifyEnabled == nil {
+		return DefaultNotifyEnabled
+	}
+	return *s.NotifyEnabled
 }
 
 // 备份设置的范围与默认值（T32）。校验在 POST /api/settings；这里只提供事实来源。
