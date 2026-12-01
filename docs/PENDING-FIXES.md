@@ -1,4 +1,4 @@
-﻿# 待修清单（非谷时每小时收集）
+# 待修清单（非谷时每小时收集）
 
 > 规则：**非谷时只收集、不修**。每小时轻检查一次，把发现追加到下面；
 > 谷时开局先按这张单子批量修，修完标 ✅ 并写 commit / 验证方式。
@@ -25,6 +25,19 @@
 （暂无；12:00 前的检查从这里开始累积）
 
 ### 2026-12-01 09:1x（初始化）
-- [ ] P2 `logs/` 目录下已有 `service.log`、`auto-test.err` 等临时文件，未清理 — 谷时顺手清
-- [ ] P2 便携包早于当前源码（含 resources/buffer 修复）— 18:00 窗口重新打包
+- [x] P2 `logs/` 目录下临时文件未清理 — **13:06 已核实**：`auto-test.err` 已不存在；
+  现存 9 个文件（`service.log` / `ab-summary.log` / `durations.csv` / `shadow-writes.log` /
+  `desktop.log` / `parallel-*.log|csv` / `ab-20261130.log`，合计 < 20 KB）全是交付证据，
+  **不删**。以后真有垃圾文件再单列。
+- [x] P2 便携包早于当前源码（含 resources/buffer 修复）— **13:05 已重打**：
+  `dist\arbiter-0.0.1-dev-cd6af8a-win64.zip`（6.5MB，含周视图前端）；解压即用冒烟通过
+  （进程存活 / 窗口标题正确 / data+logs 自动建）。
 - [x] P1 `go build` 已在 12:00 验证通过（build=0 vet=0，无签名错位）
+
+### 2026-12-01 13:06（谷时整备，非新增 bug）
+- [x] 全量基线复跑：`go vet`=0、`go test -p 1 ./...` 6 包全绿、`ab_compare.py` 46 项 0 差异
+- [x] `scripts\rollback-to-v1.ps1` 干跑 exit 0（认到 `D:\AI\task-arbiter`）
+- [x] `scripts\cutover-to-v2.ps1` 干跑 exit 0（v1 pid=34564、mode=reserved、tasks=43、**leases=0**）
+- [ ] P2（环境，不是代码）`netbird-ui.exe` 的「会话即将过期」提权对话框长期占用前台，
+  导致桌面壳的真实鼠标点击无法送达（UIPI 拒绝激活）。**影响**：课表周视图的拖拽层未真机验证。
+  **处理**：请用户关掉该对话框后补验，或 18:00 谷时窗口再做（清单见 `docs/DESKTOP.md` §9.3）。

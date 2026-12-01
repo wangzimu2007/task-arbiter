@@ -8,11 +8,28 @@
 | 目标项 | 状态 | 证据 |
 |---|---|---|
 | P0-1 服务化 | ✅ | 服务 `TaskArbiterV2` RUNNING；强杀后 SCM 自动拉起（pid 61012→63844）；`logs/service.log` 两段 |
-| P0-2 切换演练 | 🟡 | 阶段 2 影子（6 条写请求全拦、库不变）✅；阶段 3 真实 wrapper（3 条任务租约闭环）✅；阶段 4 数据步（16 块/39 任务导入一致）✅；**真切换未做（需用户确认）** |
-| P0-3 安装包 | ✅ | `dist\arbiter-0.0.1-dev-ac537cf-win64.zip` 6.5MB；NSIS 缺 `makensis`（文档已说明） |
-| P1 桌面课表/保留段/设置 | ✅ | 5 个绑定 + 9 个测试全绿；前端三卡片已构建；**真机点击验证通过**（2026-12-01 12:53）：新增课表 → 列表末尾出现 → 删除 → 消失；证据 `docs/screenshot-desktop-branchB-add.png` / `-delete.png`，细节见 `docs/DESKTOP.md` |
+| P0-2 切换演练 | 🟡 | 阶段 2 影子（6 条写请求全拦、库不变）✅；阶段 3 真实 wrapper（3 条任务租约闭环）✅；阶段 4 数据步（16 块/39 任务导入一致）✅；**切换/回滚脚本干跑均 exit 0**（13:06，回滚认到 `D:\AI\task-arbiter`，切换认到 v1 pid=34564 / tasks=43 / leases=0）✅；**真切换未做（需用户确认）** |
+| P0-3 安装包 | ✅ | 便携包已按最新源码重打：`dist\arbiter-0.0.1-dev-cd6af8a-win64.zip` 6.5MB；解压即用冒烟通过（进程存活 / 窗口标题正确 / data+logs 自动建）；NSIS 缺 `makensis`（文档已说明） |
+| P1 桌面课表/保留段/设置 | ✅ | 5 个绑定 + 9 个测试全绿；**课表已改周视图网格（拖拽改时间 + 点块编辑 + 重叠标黄）见 §1.1**；增删交互真机点击验证通过（12:53）；拖拽层待补验 |
 | P1 duration-stats | ✅ | 2 轮独立 review 通过；12 条测试；A/B 46/46 |
 | P1 CI 入库 | ⬜ | 需 token 的 `workflow` scope，未推 |
+
+### 1.1 桌面课表周视图（2026-12-01 13:0x 改版）
+
+用户要求「做成表格、好看、能自由调整时间且能编辑」，落地为：
+
+| 能力 | 做法 | 验证 |
+|---|---|---|
+| 周视图 | 时间列 07:00–24:00 × 周一–周日，46px/小时，按起止绝对定位 | ✅ 截图 `docs/screenshot-desktop-calendar-grid.png` |
+| 拖拽改时间 | 上下拖改起止（保时长）、拉上/下边改单侧、左右拖换星期；5 分钟吸附，边界 07:00/23:55 | 🟡 代码完成，未真机验证 |
+| 编辑 | 点色块 → 编辑面板（名/起止/周次/前后缓冲/星期多选）；点空白格新增 | 🟡 同上 |
+| 重叠 | 同一天时间相撞 → 两块淡黄 + 角标「重叠」，不拦（后端契约不动） | 🟡 同上 |
+| 配色 | 按课程名哈希取 6 色稳定底色 | ✅ 截图 |
+
+**未真机验证的原因与去处**：`netbird-ui.exe` 的「会话即将过期」提权对话框持续占用前台，
+`SetForegroundWindow` / `AttachThreadInput` / `SwitchToThisWindow` 全被拒（UIPI），
+鼠标事件送不进 webview。补验清单在 `docs/DESKTOP.md` §9.3，18:00 谷时窗口做（约 5 分钟）。
+**在那之前不要把拖拽当成品交付。**
 
 ## 2. 关键证据（可直接复跑）
 
@@ -21,6 +38,8 @@ go vet ./...                 # 0
 go test -p 1 ./...           # 6 包全绿
 python scripts\ab_compare.py # 46 项，差异 0
 powershell -NoProfile -File scripts\check-bom.ps1   # OK
+scripts\rollback-to-v1.ps1   # 干跑 exit 0（13:06）
+scripts\cutover-to-v2.ps1    # 干跑 exit 0，识别 v1 pid=34564 / tasks=43 / leases=0（13:06）
 ```
 
 - 影子演练：`scripts\rehearse-shadow.ps1 -BaseUrl http://127.0.0.1:8790`
@@ -28,6 +47,8 @@ powershell -NoProfile -File scripts\check-bom.ps1   # OK
 - 崩溃恢复：`taskkill /F` 服务进程 → 约 60 秒由 SCM 拉起
 - 桌面点击验证：`Start-Process cmd\desktop\build\bin\arbiter.exe -WorkingDirectory E:\task-arbiter-v2`
   → 课表卡「添加」→ 列表出现 → 「删除」→ 消失 → `bin\arbiter.exe verify -db data\arbiter.db` 仍是 16 块
+- 便携包冒烟：解压 `dist\arbiter-0.0.1-dev-cd6af8a-win64.zip` 到临时目录直接跑 →
+  进程存活、窗口标题 `任务仲裁 · task-arbiter`、`data`/`logs` 自动创建（13:06）
 
 ## 3. 演练抓到的真问题（均已修 + 回归测试）
 

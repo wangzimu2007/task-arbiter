@@ -1051,3 +1051,18 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 补验清单写在 `docs/DESKTOP.md` §9.3，18:00 谷时窗口做（约 5 分钟）。
 
 **顺带记的坑**：`<details>` 的第一次点击只激活窗口、不切换，要再点一次（已写进 DESKTOP §8）。
+
+## 13:05–13:06 谷时整备：全量基线 + 重打便携包 + 切换/回滚干跑
+
+| 项 | 结果 |
+|---|---|
+| `go vet ./...` | 0 |
+| `go test -p 1 ./...` | 6 包全绿（cmd/arbiter、cmd/desktop、adapters、api、core、store） |
+| `python scripts\ab_compare.py` | 46 项，差异 0 |
+| 便携包重打 | `dist\arbiter-0.0.1-dev-cd6af8a-win64.zip`（6.5MB，含周视图前端）；解压即用冒烟通过 |
+| `rollback-to-v1.ps1` 干跑 | exit 0，认出 `D:\AI\task-arbiter` + `start-arbiter.ps1` |
+| `cutover-to-v2.ps1` 干跑 | exit 0，v1 pid=34564 / mode=reserved / tasks=43 / **leases=0**（切换前置满足） |
+| PENDING-FIXES | 两条 P2 已核销（logs 里没垃圾、便携包已重打） |
+
+**仍未解**：`netbird-ui.exe`「会话即将过期」提权对话框持续占前台 → 桌面壳真实鼠标点击送不进去，
+课表周视图的**拖拽/编辑/重叠标黄那一层还没真机验证**（DESKTOP §9.3 有补验清单）。
