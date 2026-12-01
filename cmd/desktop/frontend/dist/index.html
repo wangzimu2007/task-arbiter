@@ -423,9 +423,91 @@
     .ag-row .tt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ag-row .tag { font-size: 11px; color: var(--muted); }
     .ag-row.dim { opacity: .3; }
-    .ag-row.selected { box-shadow: inset 0 0 0 2px #1f2933; }
+    .ag-row.selected { background: #fdf3f3; box-shadow: inset 0 0 0 2px #c93b3b; }
     .ag-row:hover { background: #fdfcf8; }
     .ag-empty { padding: 20px 14px; color: var(--muted); }
+
+    /* ---------- 议程行内操作：勾选框 + hover 出现的 + / × / ⋯ ---------- */
+    .ag-row { position: relative; }
+    .ag-row .ag-check {
+      flex: none; width: 15px; height: 15px; margin: 0 2px 0 0; cursor: pointer;
+      accent-color: #c93b3b;
+    }
+    .ag-acts { display: flex; gap: 2px; flex: none; opacity: 0; transition: opacity .12s ease; }
+    .ag-row:hover .ag-acts, .ag-row:focus-within .ag-acts, .ag-row.menu-open .ag-acts { opacity: 1; }
+    .ag-acts button {
+      width: 22px; height: 22px; padding: 0; line-height: 1; border-radius: 6px;
+      font-size: 14px; border: 1px solid transparent; background: transparent;
+      color: var(--muted); cursor: pointer;
+    }
+    .ag-acts button:hover { background: #f3efe6; border-color: var(--line); color: var(--ink); }
+    .ag-acts button.ag-del:hover { color: var(--busy); border-color: #eec8c8; }
+    .ag-acts button.ag-more.on { background: #f3efe6; border-color: var(--line); color: var(--ink); }
+    .ag-menu {
+      position: absolute; right: 12px; top: calc(100% - 2px); z-index: 7;
+      min-width: 104px; display: grid; gap: 2px; padding: 4px;
+      background: var(--card); border: 1px solid var(--line); border-radius: 9px;
+      box-shadow: 0 10px 26px rgba(31, 41, 51, .18);
+    }
+    .ag-menu[hidden] { display: none; }
+    .ag-menu button {
+      text-align: left; font-size: 12px; padding: 5px 10px; border-radius: 7px;
+      border: 1px solid transparent; background: transparent; cursor: pointer;
+    }
+    .ag-menu button:hover { background: #f3efe6; }
+    /* 窄屏：勾选框默认隐藏，「选择」按钮进入选择模式后才显示 */
+    @media (max-width: 719px) {
+      .ag-row .ag-check { display: none; }
+      .cal-agenda.selecting .ag-row .ag-check { display: inline-block; }
+    }
+    /* 多选浮动操作条：底部居中浮动，选择模式或选中后出现 */
+    .ag-bulk {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 62;
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      max-width: calc(100vw - 28px); padding: 8px 12px;
+      background: #1f2933; color: #fbf8f2; border-radius: 12px;
+      box-shadow: 0 16px 40px rgba(31, 41, 51, .34);
+    }
+    .ag-bulk[hidden] { display: none; }
+    .ag-bulk .ag-bulk-n { font-size: 12px; font-variant-numeric: tabular-nums; padding: 0 4px; }
+    .ag-bulk button {
+      font-size: 12px; padding: 5px 10px; border-radius: 8px; cursor: pointer;
+      border: 1px solid rgba(251, 248, 242, .28); background: transparent; color: #fbf8f2;
+    }
+    .ag-bulk button:hover { background: rgba(251, 248, 242, .14); }
+    .ag-bulk button:disabled { opacity: .45; cursor: default; }
+    .ag-bulk button.ag-bulk-del { border-color: rgba(255, 140, 140, .6); color: #ffb8b8; }
+    .ag-bulk button.ag-bulk-cancel { border-color: transparent; }
+    /* 选择模式按钮（进入后高亮） */
+    #calSelectBtn.on { background: #1f2933; border-color: #1f2933; color: #fbf8f2; }
+    /* 周次网格（编辑面板「自定义周次」与批量改周次共用同一套纯函数） */
+    .week-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+    .week-grid label.wk {
+      display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+      font-size: 11px; padding: 3px 0; border: 1px solid var(--line); border-radius: 6px;
+      background: #fbf8f2; cursor: pointer; user-select: none;
+    }
+    .week-grid label.wk.on { background: #1f2933; border-color: #1f2933; color: #fbf8f2; }
+    .week-grid label.wk input { margin: 0; width: 11px; height: 11px; }
+    .wk-quick { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; }
+    .wk-quick button { font-size: 11px; padding: 3px 8px; border-radius: 7px; }
+    /* 作用域三选一（仅本周 / 本课程全部 / 自定义周次） */
+    .scope-opts { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 3px; }
+    .scope-opts label {
+      display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px;
+      color: var(--ink); background: #f8f5ee; border: 1px solid var(--line);
+      border-radius: 7px; padding: 3px 8px; cursor: pointer;
+    }
+    .scope-opts label.on { outline: 2px solid #1f2933; outline-offset: 1px; }
+    .scope-opts input { margin: 0; }
+    /* 居中浮层：批量改周次 / 批量移动到某天（fixed 定位，Esc / 取消关闭） */
+    .wk-pop {
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      z-index: 70; width: min(540px, 94vw); max-height: 84vh; overflow: auto;
+    }
+    .wk-pop[hidden] { display: none; }
+    .move-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0 10px; }
+    .move-days button { font-size: 12px; padding: 6px 0; }
 
     /* ---------- 设置抽屉：右侧滑入，左分组导航 + 右内容区 ---------- */
     .set-mask {
@@ -667,6 +749,7 @@
         <div class="cal-tools">
           <input id="calSearch" type="search" placeholder="搜索日程（/）" size="14" aria-label="按名称搜索日程" />
           <button id="calIcs" title="导出为 .ics 日历文件（可导入手机/系统日历）">导出 ICS</button>
+          <button id="calSelectBtn" type="button" title="多选：进入选择模式（Shift 连选 / Ctrl 点选 / Ctrl+A 全选 / Esc 退出）">选择</button>
           <button id="calNewBtn">新增日程</button>
         </div>
       </div>
@@ -684,6 +767,39 @@
         </div>
       </div>
       <div class="cal-agenda" id="calAgenda" hidden></div>
+      <!-- 多选浮动操作条：勾选后出现（已选 N 项 + 批量删除 / 改周次 / 移动到某天 / 导出 ICS / 取消） -->
+      <div class="ag-bulk" id="agBulk" role="toolbar" aria-label="批量操作" hidden>
+        <span class="ag-bulk-n" id="agBulkN">已选 0 项</span>
+        <button type="button" id="agBulkDel" class="ag-bulk-del" title="删除选中的条目（单周日程整块删、多周日程只移除该周）">批量删除</button>
+        <button type="button" id="agBulkWeeks" title="为所有选中块设置周次（覆盖各自的 weeks）">批量改周次</button>
+        <button type="button" id="agBulkMove" title="把选中的块移动到另一个星期（时间不变）">批量移动到某天</button>
+        <button type="button" id="agBulkIcs" title="只导出选中的日程">导出 ICS</button>
+        <button type="button" id="agBulkAll" title="全选当前议程列表">全选</button>
+        <button type="button" id="agBulkClear" title="清除选择">清除</button>
+        <button type="button" id="agBulkCancel" class="ag-bulk-cancel" title="退出选择模式（Esc）">取消</button>
+      </div>
+      <!-- 批量改周次：1–20 周网格 + 快捷（全选 / 清空 / 单周 / 双周 / 1–8 / 9–16） -->
+      <div class="pop wk-pop" id="weekGridPop" role="dialog" aria-modal="true" aria-labelledby="weekGridTitle" hidden>
+        <div class="pop-title" id="weekGridTitle">批量改周次</div>
+        <div class="hint" id="wkMsg" role="status"></div>
+        <div class="wk-quick" id="wkQuick" data-wkquickhost="bulk"></div>
+        <div class="week-grid" id="wkGrid" data-wkgrid="bulk"></div>
+        <div class="pop-actions" style="margin-top:10px">
+          <span class="grow"></span>
+          <button id="wkCancel" type="button">取消</button>
+          <button id="wkSave" type="button" class="primary">保存</button>
+        </div>
+      </div>
+      <!-- 批量移动到某天：时间不变，只改 day；多天块会先警告收敛为单日 -->
+      <div class="pop wk-pop" id="movePop" role="dialog" aria-modal="true" aria-labelledby="movePopTitle" hidden>
+        <div class="pop-title" id="movePopTitle">批量移动到某天</div>
+        <div class="hint" id="moveMsg" role="status"></div>
+        <div class="move-days" id="moveDays"></div>
+        <div class="pop-actions">
+          <span class="grow"></span>
+          <button id="moveCancel" type="button">取消</button>
+        </div>
+      </div>
       <div class="cal-editor" id="calEditor" hidden>
         <div class="r">
           <div>
@@ -715,6 +831,24 @@
           <div style="grid-column: span 2">
             <label>星期（可多选）</label>
             <div class="days" id="ceDays"></div>
+          </div>
+        </div>
+        <div class="r" id="ceScopeRow" hidden>
+          <div style="grid-column: span 4">
+            <label>修改范围（课程系列）</label>
+            <div class="scope-opts" id="ceScope" role="radiogroup" aria-label="修改范围">
+              <label><input type="radio" name="ceScopeR" value="week" />仅本周</label>
+              <label><input type="radio" name="ceScopeR" value="all" checked />本课程全部</label>
+              <label><input type="radio" name="ceScopeR" value="custom" />自定义周次</label>
+            </div>
+            <div class="hint" id="ceImpact" role="status" style="margin-top:4px"></div>
+          </div>
+        </div>
+        <div class="r" id="ceGridRow" hidden>
+          <div style="grid-column: span 4">
+            <label>周次网格（勾上 = 加周，取消 = 删周）</label>
+            <div class="wk-quick" id="ceGridQuick" data-wkquickhost="ce"></div>
+            <div class="week-grid" id="ceGrid" data-wkgrid="ce"></div>
           </div>
         </div>
         <div class="r">
@@ -1382,6 +1516,275 @@
       }
       return { top: Math.round(top), left, side, align };
     }
+    // ---------- 议程视图：行 key / 单周日程 / 批量计划 / 周次网格（agenda.test.js 抽取）----------
+    // 选中态按「块 + 周」认：同一个 Block 在不同周次是不同的议程行，选中互不牵连。
+    const AG_KEY_SEP = "@";
+    function agKey(blockId, week) {
+      return String(blockId == null ? "" : blockId) + AG_KEY_SEP + String(week == null ? "" : week);
+    }
+    function parseAgKey(key) {
+      const s = String(key == null ? "" : key);
+      const i = s.lastIndexOf(AG_KEY_SEP);
+      if (i <= 0) return { id: s, week: null };
+      const raw = s.slice(i + 1);
+      const w = Number(raw);
+      return { id: s.slice(0, i), week: (raw !== "" && isFinite(w)) ? w : null };
+    }
+    // 周次数组归一：数组 → 升序副本；null / "单周" 等非数组 → null（无法按周加减）
+    function weeksList(weeks) {
+      if (!Array.isArray(weeks)) return null;
+      return weeks.map(Number).filter((w) => isFinite(w)).sort((a, b) => a - b);
+    }
+    // 单周日程 = weeks 只有一个周次（删除这一行 = 整块删除）
+    function isSingleWeek(weeks) {
+      const arr = weeksList(weeks);
+      return !!arr && arr.length === 1;
+    }
+    // SaveCalendar / DeleteCalendar 的完整请求体（只带块自己的字段，不多带）
+    function calendarBody(c) {
+      c = c || {};
+      return {
+        id: c.id,
+        title: c.title || "",
+        days: (Array.isArray(c.days) && c.days.length ? c.days : [1]).slice(),
+        start: c.start || "",
+        end: c.end || "",
+        weeks: c.weeks == null ? null : c.weeks,
+        bufferBefore: c.bufferBefore,
+        bufferAfter: c.bufferAfter,
+        color: c.color || "",
+      };
+    }
+    // 星期几（1=周一 … 7=周日），不碰 DOM
+    function dayOfWeek(date) {
+      const d = parseDay(date);
+      if (!d) return null;
+      return d.getDay() === 0 ? 7 : d.getDay();
+    }
+    // "+"：在当天新建单周日程（days=[当天]，weeks=[该周]）
+    function singleWeekSeed(date, termStart) {
+      const wd = dayOfWeek(date);
+      const wk = weekNumberFor(date, termStart);
+      return { days: wd ? [wd] : [1], weeks: (wk && wk > 0) ? [wk] : null };
+    }
+    // 议程行实例：给定日期 → 命中的 (块, 周) 行；key 就是选中/批量操作的主键
+    function agendaInstances(items, dates, termStart) {
+      const out = [];
+      (dates || []).forEach((raw) => {
+        const d = parseDay(raw);
+        if (!d) return;
+        const wd = dayOfWeek(d);
+        const wk = weekNumberFor(d, termStart);
+        (items || []).forEach((c) => {
+          if (!c) return;
+          const dows = (Array.isArray(c.days) && c.days.length) ? c.days : [1];
+          if (dows.indexOf(wd) < 0) return;
+          const arr = weeksArrayFrom(c.weeks);
+          if (arr) {
+            if (wk === null || wk < 0 || arr.indexOf(wk) < 0) return;
+          } else {
+            const t = String(c.weeks == null ? "" : c.weeks).trim();
+            if (t === "单周" || t === "odd") { if (wk === null || wk % 2 !== 1) return; }
+            else if (t === "双周" || t === "even") { if (wk === null || wk % 2 !== 0) return; }
+          }
+          out.push({
+            key: agKey(c.id, wk), id: c.id, week: wk, day: wd,
+            date: d.getTime(),
+            dateKey: String(d.getFullYear()) + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()),
+            block: c,
+          });
+        });
+      });
+      // 同一天内按开始时间排序；不同天保持传入顺序
+      out.sort((a, b) => (a.date - b.date) || (minsOf(a.block.start) - minsOf(b.block.start)));
+      return out;
+    }
+    // 单行删除计划：单周日程 / 无有限周次 → 整块删；多周 → 从 weeks 里去掉这一周
+    function rowDeletePlan(block, week) {
+      if (!block || !block.id) return null;
+      const arr = weeksList(block.weeks);
+      const wk = Number(week);
+      if (!arr || arr.length <= 1 || !(wk > 0)) {
+        return { op: "delete", id: block.id, reason: arr && arr.length === 1 ? "single-week" : "no-week-list" };
+      }
+      const rest = arr.filter((w) => w !== wk);
+      if (!rest.length) return { op: "delete", id: block.id, reason: "last-week" };
+      return { op: "save", id: block.id, body: Object.assign(calendarBody(block), { weeks: rest }), reason: "trim-week", weeks: rest };
+    }
+    // 批量删除计划：按块归并（同一个块的多行一起算），一次 SaveCalendar 处理完
+    function bulkDeletePlan(keys, calendar) {
+      const byId = {};
+      (calendar || []).forEach((c) => { if (c && c.id) byId[c.id] = c; });
+      const weekSet = new Set();
+      const touched = {}, order = [];
+      let rows = 0;
+      (keys || []).forEach((k) => {
+        const p = parseAgKey(k);
+        const c = byId[p.id];
+        if (!c) return;
+        rows++;
+        if (p.week != null) weekSet.add(p.week);
+        if (!touched[p.id]) { touched[p.id] = { block: c, weeks: new Set() }; order.push(p.id); }
+        if (p.week != null) touched[p.id].weeks.add(p.week);
+      });
+      const deletes = [], updates = [];
+      let fullDeletes = 0, trims = 0;
+      order.forEach((id) => {
+        const t = touched[id];
+        const arr = weeksList(t.block.weeks);
+        if (!arr || arr.length <= 1) { deletes.push(id); fullDeletes++; return; }
+        const rest = arr.filter((w) => !t.weeks.has(w));
+        if (!rest.length) { deletes.push(id); fullDeletes++; return; }
+        updates.push({ id, body: Object.assign(calendarBody(t.block), { weeks: rest }) });
+        trims++;
+      });
+      return { rows, blocks: order.length, weeks: weekSet.size, fullDeletes, trims, deletes, updates };
+    }
+    // 批量删除确认文案：「N 个时间块 / 影响 M 个周次」+ 说明哪些块只减周、哪些整块删
+    function bulkDeleteConfirm(plan) {
+      plan = plan || {};
+      const head = (plan.blocks || 0) + " 个时间块 / 影响 " + (plan.weeks || 0) + " 个周次";
+      const tail = plan.trims
+        ? "其中 " + plan.trims + " 个块只移除这几周，" + plan.fullDeletes + " 个单周日程会整块删除"
+        : "选中的都是单周日程，会整块删除，无法撤销";
+      return head + "。" + tail + "。";
+    }
+    // 批量移动计划：时间不变，只把 days 收敛成目标星期（原本多天的块单独列出来警告）
+    function bulkMovePlan(keys, calendar, targetDay) {
+      const byId = {};
+      (calendar || []).forEach((c) => { if (c && c.id) byId[c.id] = c; });
+      const ids = [];
+      (keys || []).forEach((k) => {
+        const p = parseAgKey(k);
+        if (byId[p.id] && ids.indexOf(p.id) < 0) ids.push(p.id);
+      });
+      const day = Math.max(1, Math.min(7, Number(targetDay) || 1));
+      const updates = [], multiDay = [];
+      ids.forEach((id) => {
+        const c = byId[id];
+        const days = (Array.isArray(c.days) && c.days.length) ? c.days : [1];
+        if (days.length > 1) multiDay.push({ id, title: c.title, days: days.slice() });
+        updates.push({ id, body: Object.assign(calendarBody(c), { days: [day] }) });
+      });
+      return { updates, multiDay, day };
+    }
+    // 批量移动确认文案：多天块明确写出「收敛为单日」
+    function bulkMoveConfirm(plan) {
+      plan = plan || {};
+      const d = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][Math.max(0, Math.min(6, (plan.day || 1) - 1))];
+      const n = (plan.updates || []).length;
+      let s = "把 " + n + " 个时间块移动到" + d + "？时间不变，只改星期。";
+      if (plan.multiDay && plan.multiDay.length) {
+        s += "其中 " + plan.multiDay.map((x) => "「" + (x.title || "未命名") + "」").join("、") +
+          " 原本有多个星期，将被收敛为只留" + d + "。";
+      }
+      return s;
+    }
+    // 批量改周次：覆盖每个选中块的 weeks（勾上=加周、取消=删周，由网格决定）
+    function bulkWeekPlan(keys, calendar, weeks) {
+      const byId = {};
+      (calendar || []).forEach((c) => { if (c && c.id) byId[c.id] = c; });
+      const ids = [];
+      (keys || []).forEach((k) => {
+        const p = parseAgKey(k);
+        if (byId[p.id] && ids.indexOf(p.id) < 0) ids.push(p.id);
+      });
+      const arr = weeksList(weeks) || [];
+      return {
+        updates: ids.map((id) => ({ id, body: Object.assign(calendarBody(byId[id]), { weeks: arr.slice() }) })),
+        weeks: arr.length,
+        blocks: ids.length,
+      };
+    }
+    // 周次网格：1–20 周，快捷「全选 / 清空 / 单周 / 双周 / 1–8 / 9–16」
+    const WEEK_GRID_MAX = 20;
+    function weekGridShortcut(kind) {
+      const out = [];
+      if (kind === "all") { for (let w = 1; w <= WEEK_GRID_MAX; w++) out.push(w); }
+      else if (kind === "odd") { for (let w = 1; w <= WEEK_GRID_MAX; w += 2) out.push(w); }
+      else if (kind === "even") { for (let w = 2; w <= WEEK_GRID_MAX; w += 2) out.push(w); }
+      else if (kind === "1-8") { for (let w = 1; w <= 8; w++) out.push(w); }
+      else if (kind === "9-16") { for (let w = 9; w <= 16; w++) out.push(w); }
+      return out;
+    }
+    function weekGridToggle(list, week) {
+      const arr = weeksList(list) || [];
+      const w = Number(week);
+      const i = arr.indexOf(w);
+      if (i >= 0) arr.splice(i, 1);
+      else if (w >= 1 && w <= WEEK_GRID_MAX) arr.push(w);
+      return arr.sort((a, b) => a - b);
+    }
+    function weekGridSummary(weeks) {
+      const n = (weeksList(weeks) || []).length;
+      return n ? "将影响 " + n + " 周（勾上=加周，取消=删周）" : "还没有勾选任何周次";
+    }
+    // 作用域三选一的保存参数构造：
+    //   week   = 仅本周 → 原块去掉该周 + 新建单周块承载修改（原块只有这一周时等价整块保存）
+    //   all    = 本课程全部 → 整块保存（周次用输入框）
+    //   custom = 自定义周次 → weeks 由网格决定（勾上=加周、取消=删周）
+    function scopeSavePlan(block, edits, scope, scopeWeek, customWeeks) {
+      const base = Object.assign(calendarBody(block), edits || {});
+      const week = Number(scopeWeek);
+      const arr = weeksList(block && block.weeks);
+      const isNew = !block || !block.id;
+      if (isNew) {
+        if (scope === "custom" && Array.isArray(customWeeks)) base.weeks = weeksList(customWeeks) || [];
+        return { ops: [{ type: "save", body: base }], mode: "new", note: "新增日程", impact: "" };
+      }
+      if (scope === "week" && arr && arr.length > 1 && week > 0) {
+        const rest = arr.filter((w) => w !== week);
+        const single = Object.assign({}, base, { weeks: [week] });
+        delete single.id;                       // 新建块不带 id
+        return {
+          ops: [
+            { type: "save", body: Object.assign(calendarBody(block), { weeks: rest }) },
+            { type: "save", body: single },
+          ],
+          mode: "split",
+          note: "仅本周：把第 " + week + " 周拆成单独一个单周日程，原课程保留其余 " + rest.length + " 周",
+          impact: "影响 1 周（原课程剩 " + rest.length + " 周 + 新建 1 个单周日程）",
+        };
+      }
+      if (scope === "week") {
+        if (arr && arr.length === 1) base.weeks = arr.slice();
+        return {
+          ops: [{ type: "save", body: base }],
+          mode: "all",
+          note: "仅本周：该课程只有这一周，等价于整块保存",
+          impact: arr && arr.length === 1 ? "影响 1 周" : "",
+        };
+      }
+      if (scope === "custom" && Array.isArray(customWeeks)) {
+        base.weeks = weeksList(customWeeks) || [];
+        return { ops: [{ type: "save", body: base }], mode: "custom", note: "", impact: weekGridSummary(base.weeks) };
+      }
+      return {
+        ops: [{ type: "save", body: base }],
+        mode: "all",
+        note: "本课程全部：修改作用于整块",
+        impact: arr && arr.length ? "整块保存：影响 " + arr.length + " 周" : "整块保存：每周重复",
+      };
+    }
+    // 作用域删除：仅本周 = 该周移出 weeks（只剩它时整块删）；全部 / 自定义 = 整块删
+    function scopeDeletePlan(block, scope, scopeWeek) {
+      if (!block || !block.id) return null;
+      const arr = weeksList(block.weeks);
+      const week = Number(scopeWeek);
+      if (scope === "week" && arr && arr.length > 1 && week > 0) {
+        const rest = arr.filter((w) => w !== week);
+        return {
+          op: "save",
+          body: Object.assign(calendarBody(block), { weeks: rest }),
+          note: "仅删除第 " + week + " 周（保留其余 " + rest.length + " 周）",
+        };
+      }
+      return {
+        op: "delete",
+        id: block.id,
+        note: arr && arr.length ? "整块删除（" + arr.length + " 周）" : "整块删除（每周重复）",
+      };
+    }
     // ---------- UI 纯函数（结束）----------
 
     // ---------- 本机界面偏好（localStorage；设置抽屉 → 常规 / 日程表 / 通知）----------
@@ -1598,7 +2001,8 @@
     mask.addEventListener("click", (e) => { if (e.target === mask) closeDialog(false); });
     document.addEventListener("keydown", (e) => {
       if (mask.hidden) return;
-      if (e.key === "Escape") { e.preventDefault(); closeDialog(false); return; }
+      // 确认框的 Esc 只关自己，不再向下传播（避免一次 Esc 又关掉弹层/选择模式）
+      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeDialog(false); return; }
       if (e.key === "Tab") {
         // 焦点锁在弹窗内（APG 要求），两个按钮之间循环
         e.preventDefault();
@@ -1769,6 +2173,15 @@
     let searchQuery = "";            // 搜索框内容（命中高亮 / 其余淡化）
     let ghostDrag = null;            // 拖选新建的进行中状态
     let skelSig = "";                // 骨架签名：视图/时段/周起始日变了才重建
+    // 议程多选：selKeys 存 blockId@week（切周/切视图都保持）；selMode 让窄屏显示勾选框
+    let selMode = false;
+    let selKeys = new Set();
+    let selAnchor = null;            // Shift 连选的锚点行 key
+    let agMenuKey = null;            // 当前展开的 ⋯ 菜单行 key
+    // 编辑作用域：week（仅本周）/ all（本课程全部）/ custom（自定义周次）
+    let editScope = "all";
+    let editWeek = null;
+    let editCustomWeeks = [];
 
     // 保留段弹层状态：锚点元素（关闭后焦点还回去）、正在编辑的保留段（null = 新增）、
     // 提交中标记（拦重复 Enter / 双击）、结束时间的原始值（23:59 ↔ 24:00 还原用）
@@ -1884,7 +2297,24 @@
       if (one && $("calWeekLabel") && n !== null) $("calWeekLabel").title = dayLabel(anchorDate());
     }
 
-    // ---------- 议程视图：今天起 14 天，按时间排序 ----------
+    // ---------- 议程视图：今天起 14 天，按日期分组（行内 + / × / ⋯ + 勾选框 + 多选）----------
+    function agDates() {
+      const out = [];
+      for (let i = 0; i < 14; i++) out.push(addDays(anchorDate(), i));
+      return out;
+    }
+    function agBlockOf(key) {
+      const p = parseAgKey(key);
+      return ((state && state.calendar) || []).find((c) => c.id === p.id) || null;
+    }
+    function agRowEl(key) {
+      const rows = document.querySelectorAll("#calAgenda .ag-row");
+      for (let i = 0; i < rows.length; i++) if (rows[i].dataset.agkey === key) return rows[i];
+      return null;
+    }
+    function agVisibleKeys() {
+      return [...document.querySelectorAll("#calAgenda .ag-row")].map((r) => r.dataset.agkey);
+    }
     function renderAgenda(st) {
       const box = $("calAgenda");
       if (!box) return;
@@ -1893,37 +2323,312 @@
       const hitSet = new Set(f.hits);
       const termStart = (st.settings || {}).termStart || "";
       const rows = [];
-      for (let i = 0; i < 14; i++) {
-        const d = addDays(anchorDate(), i);
-        const wd = weekdayOf(d);
-        const wkNo = weekNumberFor(d, termStart);
-        const list = items.filter((c) => {
-          const dows = (c.days && c.days.length) ? c.days : [1];
-          if (dows.indexOf(wd) < 0) return false;
-          const arr = weeksArrayFrom(c.weeks);
-          if (arr) return wkNo !== null && arr.indexOf(wkNo) >= 0;
-          const t = String(c.weeks == null ? "" : c.weeks).trim();
-          if (t === "单周" || t === "odd") return wkNo !== null && wkNo % 2 === 1;
-          if (t === "双周" || t === "even") return wkNo !== null && wkNo % 2 === 0;
-          return true;
-        }).sort((a, b) => minsOf(a.start) - minsOf(b.start));
-        if (!list.length) continue;
-        const head = dayLabel(d) + (wkNo ? " · 第 " + wkNo + " 周" : "");
-        rows.push('<div class="ag-day">' + esc(head) + "</div>");
-        list.forEach((c) => {
-          const stl = styleFor(c);
-          const cls = "ag-row" + (f.active && !hitSet.has(c.id) ? " dim" : "") + (selectedId === c.id ? " selected" : "");
-          rows.push('<div class="' + cls + '" data-agid="' + esc(c.id) + '" title="点击编辑">' +
-            '<span class="tm">' + esc(String(c.start || "") + "–" + String(c.end || "")) + "</span>" +
-            '<span class="ag-bar" style="--bar:' + esc(stl.bar) + '"></span>' +
-            '<span class="tt">' + esc(c.title || "新事件") + "</span>" +
-            (c.weeks ? '<span class="tag">' + esc(weeksToText(c.weeks)) + " 周</span>" : "") +
-            "</div>");
-        });
-      }
+      let lastDate = null;
+      agendaInstances(items, agDates(), termStart).forEach((it) => {
+        const c = it.block;
+        if (it.date !== lastDate) {
+          lastDate = it.date;
+          const head = dayLabel(it.dateKey) + (it.week ? " · 第 " + it.week + " 周" : "");
+          rows.push('<div class="ag-day">' + esc(head) + "</div>");
+        }
+        const stl = styleFor(c);
+        const sel = selKeys.has(it.key);
+        const tagText = c.weeks ? (Array.isArray(c.weeks) ? weeksToText(c.weeks) + " 周" : weeksToText(c.weeks)) : "";
+        const cls = "ag-row" + (f.active && !hitSet.has(c.id) ? " dim" : "")
+          + (sel ? " selected" : "")
+          + (agMenuKey === it.key ? " menu-open" : "");
+        const acts =
+          '<span class="ag-acts">' +
+          '<button type="button" class="ag-add" data-agadd="' + esc(it.key) + '" title="在当天新建单周日程" aria-label="在当天新建单周日程">+</button>' +
+          '<button type="button" class="ag-del" data-agdel="' + esc(it.key) + '" title="删除这一条（单周日程整块删 / 多周只移除这一周）" aria-label="删除这一条">×</button>' +
+          '<button type="button" class="ag-more' + (agMenuKey === it.key ? " on" : "") + '" data-agmore="' + esc(it.key) + '" title="更多操作（编辑 / 加一周 / 减一周）" aria-label="更多操作">⋯</button>' +
+          "</span>";
+        const menu = agMenuKey === it.key
+          ? '<div class="ag-menu" role="menu" data-agmenubox="' + esc(it.key) + '">' +
+            '<button type="button" role="menuitem" data-agmenu="edit" data-agkey="' + esc(it.key) + '">编辑</button>' +
+            '<button type="button" role="menuitem" data-agmenu="addweek" data-agkey="' + esc(it.key) + '">加一周</button>' +
+            '<button type="button" role="menuitem" data-agmenu="subweek" data-agkey="' + esc(it.key) + '">减一周</button>' +
+            "</div>"
+          : "";
+        rows.push('<div class="' + cls + '" data-agid="' + esc(c.id) + '" data-agkey="' + esc(it.key) + '"' +
+          ' data-agweek="' + esc(it.week) + '" data-agday="' + esc(it.day) + '" data-agdate="' + esc(it.dateKey) + '"' +
+          ' tabindex="0" title="点击编辑；hover 出现 + / × / ⋯">' +
+          '<input type="checkbox" class="ag-check" data-agcheck="' + esc(it.key) + '"' + (sel ? " checked" : "") +
+          ' aria-label="选择 ' + esc(c.title || "新事件") + ' 第 ' + esc(it.week) + ' 周（' + esc(dayLabel(it.date)) + '）" />' +
+          '<span class="tm">' + esc(String(c.start || "") + "–" + String(c.end || "")) + "</span>" +
+          '<span class="ag-bar" style="--bar:' + esc(stl.bar) + '"></span>' +
+          '<span class="tt">' + esc(c.title || "新事件") + "</span>" +
+          (tagText ? '<span class="tag">' + esc(tagText) + "</span>" : "") +
+          acts + menu +
+          "</div>");
+      });
       box.innerHTML = rows.length
         ? rows.join("")
         : '<div class="ag-empty">未来 14 天没有日程。切到「周」视图在空白处拖选即可新建。</div>';
+      box.classList.toggle("selecting", selMode);
+      renderBulkBar();
+    }
+
+    // ---------- 议程多选：勾选框 / Shift 连选 / Ctrl 点选 / 全选清除 / 浮动操作条 ----------
+    function renderBulkBar() {
+      const bar = $("agBulk");
+      if (!bar) return;
+      const show = selMode || selKeys.size > 0;
+      bar.hidden = !show;
+      if ($("agBulkN")) $("agBulkN").textContent = "已选 " + selKeys.size + " 项";
+      ["agBulkDel", "agBulkWeeks", "agBulkMove", "agBulkIcs"].forEach((id) => {
+        const b = $(id);
+        if (b) b.disabled = selKeys.size === 0;
+      });
+      if ($("calSelectBtn")) {
+        $("calSelectBtn").classList.toggle("on", selMode);
+        $("calSelectBtn").textContent = selMode ? "退出选择" : "选择";
+      }
+      if ($("calAgenda")) $("calAgenda").classList.toggle("selecting", selMode);
+    }
+    // 选中态同步：只改类/复选框，不重画列表（保住焦点与 Shift 锚点）
+    function syncAgSelection() {
+      document.querySelectorAll("#calAgenda .ag-row").forEach((row) => {
+        const on = selKeys.has(row.dataset.agkey);
+        row.classList.toggle("selected", on);
+        const cb = row.querySelector(".ag-check");
+        if (cb) cb.checked = on;
+      });
+      renderBulkBar();
+    }
+    function setSelMode(on) {
+      selMode = !!on;
+      if (!selMode) { selKeys.clear(); selAnchor = null; }
+      renderBulkBar();
+      if (state && view === "agenda") renderAgenda(state);
+    }
+    function agSelectAll() {
+      const keys = agVisibleKeys();
+      if (!keys.length) return;
+      selMode = true;
+      selectedId = null;
+      keys.forEach((k) => selKeys.add(k));
+      if (keys.length) selAnchor = keys[keys.length - 1];
+      if (state && view === "agenda") renderAgenda(state); else renderBulkBar();
+    }
+    function agClearSel() {
+      selKeys.clear();
+      selAnchor = null;
+      if (state && view === "agenda") renderAgenda(state); else renderBulkBar();
+    }
+    // 勾选框：Shift 连选（锚点→当前整段）/ Ctrl(⌘) 点选切换 / 普通点选切换。
+    // force 是勾选框点击后的原生勾选态（浏览器在 click 派发前已经切换过 checked）：
+    // 不能 preventDefault ——  canceled activation 会在派发结束后把 checked 还原。
+    function toggleAgSel(key, e, force) {
+      if (!selMode) selMode = true;
+      selectedId = null;                 // 多选优先于「单块选中」
+      const keys = agVisibleKeys();
+      const ai = selAnchor ? keys.indexOf(selAnchor) : -1;
+      const bi = keys.indexOf(key);
+      const want = (typeof force === "boolean") ? force : !selKeys.has(key);
+      const additive = !!(e && (e.ctrlKey || e.metaKey));
+      if (e && e.shiftKey && ai >= 0 && bi >= 0) {
+        const lo = Math.min(ai, bi), hi = Math.max(ai, bi);
+        for (let i = lo; i <= hi; i++) {
+          if (want) selKeys.add(keys[i]); else selKeys.delete(keys[i]);
+        }
+      } else {
+        // 普通点选 = 重新从这一项开始选；Ctrl/⌘ 点选 = 在现有选中上增删
+        if (want && !additive) selKeys.clear();
+        if (want) selKeys.add(key); else selKeys.delete(key);
+        selAnchor = key;
+      }
+      agMenuKey = null;
+      syncAgSelection();
+    }
+    function agSelectedBlocks() {
+      const ids = [];
+      [...selKeys].forEach((k) => {
+        const p = parseAgKey(k);
+        if (p.id && ids.indexOf(p.id) < 0) ids.push(p.id);
+      });
+      const out = [];
+      ((state && state.calendar) || []).forEach((c) => { if (ids.indexOf(c.id) >= 0) out.push(c); });
+      return out;
+    }
+
+    // ---------- 议程行内操作：+ 新建单周 / × 删除 / ⋯ 菜单 ----------
+    function scrollEditorIntoView() {
+      const ed = $("calEditor");
+      if (ed && !ed.hidden && ed.scrollIntoView) {
+        try { ed.scrollIntoView({ block: "nearest" }); } catch (e) { /* 老内核没有 options */ }
+      }
+    }
+    // 「+」在当天新建单周日程：days=[该天]、weeks=[该周]，复用现有编辑器
+    function agAddFromRow(key) {
+      const row = agRowEl(key);
+      if (!row) return;
+      const wk = Number(row.dataset.agweek);
+      const day = Number(row.dataset.agday);
+      agMenuKey = null;
+      fillEditor({
+        title: "",
+        days: [day || 1],
+        start: "08:00",
+        end: "09:40",
+        weeks: wk > 0 ? [wk] : null,
+        bufferBefore: defBuf("before"),
+        bufferAfter: defBuf("after"),
+        scopeWeek: wk > 0 ? wk : null,
+      });
+      $("ceMsg").textContent = "新增日程 · 单周（第 " + (wk > 0 ? wk : "—") + " 周，" + DAYS[(day || 1) - 1] + "）";
+      scrollEditorIntoView();
+    }
+    // 「×」删除这一行：单周日程整块删；多周只把该周从 weeks 移除（确认框写明）
+    async function agDeleteRow(key) {
+      const p = parseAgKey(key);
+      const c = agBlockOf(key);
+      if (!c) return;
+      const plan = rowDeletePlan(c, p.week);
+      if (!plan) return;
+      agMenuKey = null;
+      const title = c.title || "新事件";
+      const singleLike = plan.reason === "single-week" || plan.reason === "last-week";
+      const yes = plan.op === "delete"
+        ? await askConfirm("删除「" + title + "」？",
+          singleLike
+            ? "这是单周日程（这一行就是它的全部周次），删除会整块移除，无法撤销。"
+            : "该日程没有限定周次（每周重复），无法只删一周，删除会整块移除，无法撤销。", "删除")
+        : await askConfirm("从「" + title + "」移除第 " + p.week + " 周？",
+          "该课程还有 " + (plan.weeks || []).length + " 个周次；移除后第 " + p.week + " 周不再出现，其它周不受影响，无法撤销。", "移除");
+      if (!yes) return;
+      try {
+        const res = plan.op === "delete"
+          ? await window.go.main.App.DeleteCalendar(JSON.stringify({ id: c.id }))
+          : await window.go.main.App.SaveCalendar(JSON.stringify(plan.body));
+        if (String(res).indexOf('"ok":true') < 0) { showToast("删除失败：" + res); return; }
+      } catch (err) { showToast("删除失败：" + err); return; }
+      selKeys.delete(key);
+      showToast(plan.op === "delete" ? "已删除" : "已移除第 " + p.week + " 周");
+      await refresh();
+    }
+    function agToggleMenu(key) {
+      agMenuKey = agMenuKey === key ? null : key;
+      if (state && view === "agenda") renderAgenda(state);
+    }
+    function agOpenEditor(key, scope) {
+      const c = agBlockOf(key);
+      if (!c) return;
+      const p = parseAgKey(key);
+      agMenuKey = null;
+      fillEditor({ ...c, scopeWeek: p.week, scopeDefault: scope || "week" });
+      scrollEditorIntoView();
+    }
+    // ⋯ 菜单「加一周 / 减一周」：给这个课程系列整体增减周次
+    async function agShiftWeeks(key, dir) {
+      const c = agBlockOf(key);
+      if (!c) return;
+      agMenuKey = null;
+      const arr = weeksList(c.weeks);
+      if (!arr) { showToast("该日程是每周重复（未限定周次），无法加/减一周"); return; }
+      let next;
+      if (dir > 0) {
+        next = arr.concat([Math.max.apply(null, arr) + 1]).sort((a, b) => a - b);
+      } else {
+        if (arr.length <= 1) { showToast("只剩第 " + arr[0] + " 周了，无法再减（可用 × 删除）"); return; }
+        next = arr.slice(0, -1);
+      }
+      try {
+        const res = await window.go.main.App.SaveCalendar(JSON.stringify(Object.assign(calendarBody(c), { weeks: next })));
+        if (String(res).indexOf('"ok":true') < 0) { showToast("保存失败：" + res); return; }
+      } catch (err) { showToast("保存失败：" + err); return; }
+      showToast(dir > 0 ? "已加一周（现在 " + next.length + " 周）" : "已减一周（现在 " + next.length + " 周）");
+      await refresh();
+    }
+
+    // ---------- 批量操作：删除 / 改周次 / 移动到某天 / 导出 ICS ----------
+    async function agApplyBodies(bodies) {
+      for (const b of bodies) {
+        try {
+          const res = await window.go.main.App.SaveCalendar(JSON.stringify(b));
+          if (String(res).indexOf('"ok":true') < 0) { showToast("保存失败：" + res); return false; }
+        } catch (err) { showToast("保存失败：" + err); return false; }
+      }
+      return true;
+    }
+    async function agBulkDelete() {
+      if (!selKeys.size) return;
+      const plan = bulkDeletePlan([...selKeys], (state && state.calendar) || []);
+      if (!plan.blocks) return;
+      const yes = await askConfirm("批量删除 " + plan.blocks + " 个时间块？", bulkDeleteConfirm(plan), "删除");
+      if (!yes) return;
+      try {
+        for (const id of plan.deletes) {
+          const res = await window.go.main.App.DeleteCalendar(JSON.stringify({ id }));
+          if (String(res).indexOf('"ok":true') < 0) { showToast("删除失败：" + res); return; }
+        }
+      } catch (err) { showToast("批量删除失败：" + err); return; }
+      if (!(await agApplyBodies(plan.updates.map((u) => u.body)))) return;
+      const n = plan.blocks;
+      selMode = false;
+      selKeys.clear();
+      selAnchor = null;
+      showToast("已删除 " + n + " 个时间块");
+      await refresh();
+    }
+    async function agBulkApplyWeeks() {
+      const weeks = weekGridChecked($("wkGrid"));
+      if (!weeks.length) { if ($("wkMsg")) $("wkMsg").textContent = "至少勾选一周，否则保存会把周的限定清空"; return; }
+      const plan = bulkWeekPlan([...selKeys], (state && state.calendar) || [], weeks);
+      if (!plan.updates.length) return;
+      if (!(await agApplyBodies(plan.updates.map((u) => u.body)))) return;
+      closeWeekPop();
+      selMode = false;
+      selKeys.clear();
+      selAnchor = null;
+      showToast("已更新 " + plan.blocks + " 个时间块（" + plan.weeks + " 周）");
+      await refresh();
+    }
+    async function agBulkMoveTo(day) {
+      const plan = bulkMovePlan([...selKeys], (state && state.calendar) || [], day);
+      if (!plan.updates.length) return;
+      const yes = await askConfirm("批量移动到某天？", bulkMoveConfirm(plan), "移动");
+      if (!yes) return;
+      if (!(await agApplyBodies(plan.updates.map((u) => u.body)))) return;
+      closeMovePop();
+      selMode = false;
+      selKeys.clear();
+      selAnchor = null;
+      showToast("已移动 " + plan.updates.length + " 个时间块（时间不变）");
+      await refresh();
+    }
+    function agSelectedICS(st) {
+      st = st || state || {};
+      const seen = new Set();
+      const blocks = [];
+      ((st.calendar) || []).forEach((c) => {
+        let hit = false;
+        selKeys.forEach((k) => { if (parseAgKey(k).id === c.id) hit = true; });
+        if (hit && !seen.has(c.id)) { seen.add(c.id); blocks.push(c); }
+      });
+      return icsFor(blocks, { termStart: (st.settings || {}).termStart || "", anchor: anchorDate() });
+    }
+    // 无感验证用：暴露「选中的 ICS 文本」纯数据，不触发下载
+    window.__agSelectedICS = () => agSelectedICS(state);
+    function agExportICS() {
+      if (!selKeys.size) return;
+      const blocks = agSelectedBlocks();
+      if (!blocks.length) return;
+      let text = "";
+      try {
+        text = agSelectedICS(state);
+      } catch (err) { showToast("生成 ICS 失败：" + ((err && err.message) || err)); return; }
+      try {
+        const url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "schedule-selected.ics";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast("已导出 schedule-selected.ics（只含选中的 " + blocks.length + " 个时间块）");
+      } catch (err) { showToast("导出失败：" + ((err && err.message) || err)); }
     }
 
     // ---------- 导航 / 视图 / 选中 / 删除 / 导出 ----------
@@ -1939,6 +2644,7 @@
     function setView(v) {
       if (v !== "week" && v !== "day" && v !== "agenda") return;
       view = v;
+      agMenuKey = null;                    // 切视图时收起 ⋯ 菜单（选中态 selKeys 保留）
       if (v === "day" && !viewDay) viewDay = weekdayOf(nowDate());
       if (state) renderCal(state);
     }
@@ -2029,16 +2735,23 @@
       await refresh();
     }
 
-    // ---------- 快捷键：←/→ 切周 · T 今天 · / 搜索 · Esc 收尾 · Delete 删除选中 ----------
+    // ---------- 快捷键：←/→ 切周 · T 今天 · / 搜索 · Esc 收尾 · Delete / Space / Ctrl+A 多选 ----------
     document.addEventListener("keydown", (e) => {
       const t = e.target;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
       if (e.key === "Escape") {
+        // 确认框开着时让它自己处理（script 1 已接管，避免一次 Esc 关两层）
+        if (!$("mask").hidden) return;
+        // 优先级：弹层（周次网格 / 移动到某天 / 保留段）> ⋯ 菜单 > 选择模式 > 单块选中
+        if (weekPopOpen()) { closeWeekPop(); return; }
+        if (movePopOpen()) { closeMovePop(); return; }
         // 保留段弹层优先关（确认框开着时让确认框自己处理，避免一次 Esc 关两层）
         if (popOpen() && $("mask").hidden) { e.preventDefault(); closeResvPop(true); return; }
+        if (agMenuKey) { agMenuKey = null; if (state && view === "agenda") renderAgenda(state); return; }
         if (ghostDrag) { cancelGhost(); return; }
         if (drag) { abortDrag(); return; }
         if (editing) { closeEditor(); return; }
+        if (selMode || selKeys.size) { setSelMode(false); return; }
         if (selectedId) { selectBlock(null); return; }
         return;
       }
@@ -2050,6 +2763,19 @@
         return;
       }
       if (typing) return;
+      // 议程行：Space 切换该行选中（行有 tabindex，可聚焦）
+      const agRow = e.target.closest && e.target.closest("[data-agid]");
+      if (agRow && e.key === " ") {
+        e.preventDefault();
+        toggleAgSel(agRow.dataset.agkey, e);
+        return;
+      }
+      // Ctrl+A（⌘A）：议程视图内全选
+      if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A") && view === "agenda") {
+        e.preventDefault();
+        agSelectAll();
+        return;
+      }
       if (e.key === "ArrowLeft") { e.preventDefault(); shiftWeek(-1); return; }
       if (e.key === "ArrowRight") { e.preventDefault(); shiftWeek(1); return; }
       if (e.key === "t" || e.key === "T") { e.preventDefault(); goToday(); return; }
@@ -2060,12 +2786,18 @@
         return;
       }
       if (e.key === "Delete" || e.key === "Backspace") {
-        if (selectedId) { e.preventDefault(); deleteSelected(); }
+        if (selectedId) { e.preventDefault(); deleteSelected(); return; }
+        if (selKeys.size) { e.preventDefault(); agBulkDelete(); }
       }
     });
 
     // ---------- 工具栏 / 视图 tabs / 议程行 / 保留段 的点击 ----------
     document.addEventListener("click", (e) => {
+      // ⋯ 菜单：点到菜单 / ⋯ 按钮以外的地方先收起（不吞掉这次点击，下面的分支照常处理）
+      if (agMenuKey && !e.target.closest(".ag-menu") && !e.target.closest("[data-agmore]")) {
+        agMenuKey = null;
+        if (state && view === "agenda") renderAgenda(state);
+      }
       // 保留段块：点它在块旁弹小编辑层（不再滚动到底部 #cardReserved）
       const rb = e.target.closest(".resv-blk");
       if (rb) { openResvBlock(rb); return; }
@@ -2080,10 +2812,46 @@
       if (tab) { setView(tab.dataset.calview); return; }
       const pick = e.target.closest(".daypick");
       if (pick) { view = "day"; viewDay = Number(pick.dataset.day); if (state) renderCal(state); return; }
+      // ---- 议程多选 / 批量操作：浮动操作条与两个浮层 ----
+      if (e.target.id === "calSelectBtn") { setSelMode(!selMode); return; }
+      if (e.target.id === "agBulkCancel") { setSelMode(false); return; }
+      if (e.target.id === "agBulkAll") { agSelectAll(); return; }
+      if (e.target.id === "agBulkClear") { agClearSel(); return; }
+      if (e.target.id === "agBulkDel") { agBulkDelete(); return; }
+      if (e.target.id === "agBulkWeeks") { openWeekPop(); return; }
+      if (e.target.id === "agBulkMove") { openMovePop(); return; }
+      if (e.target.id === "agBulkIcs") { agExportICS(); return; }
+      if (e.target.id === "wkCancel") { closeWeekPop(); return; }
+      if (e.target.id === "wkSave") { agBulkApplyWeeks(); return; }
+      if (e.target.id === "moveCancel") { closeMovePop(); return; }
+      const moveDay = e.target.closest("[data-agmoveday]");
+      if (moveDay) { agBulkMoveTo(Number(moveDay.dataset.agmoveday)); return; }
+      // ---- 议程行：勾选 / + / × / ⋯ 菜单 / 点行编辑（默认作用域=仅本周）----
       const ag = e.target.closest("[data-agid]");
       if (ag) {
+        const key = ag.dataset.agkey || "";
+        if (e.target.closest(".ag-check")) {
+          const cb = e.target.closest(".ag-check");
+          toggleAgSel(key, e, !!cb.checked);   // 原生已切换过 checked，以它为准（不回滚）
+          return;
+        }
+        if (e.target.closest("[data-agadd]")) { agAddFromRow(key); return; }
+        if (e.target.closest("[data-agdel]")) { agDeleteRow(key); return; }
+        if (e.target.closest("[data-agmore]")) { agToggleMenu(key); return; }
+        const mi = e.target.closest("[data-agmenu]");
+        if (mi) {
+          const act = mi.dataset.agmenu;
+          const k = mi.dataset.agkey || key;
+          if (act === "edit") agOpenEditor(k, "week");
+          else if (act === "addweek") agShiftWeeks(k, 1);
+          else if (act === "subweek") agShiftWeeks(k, -1);
+          return;
+        }
         const c = (state && state.calendar ? state.calendar : []).find((x) => x.id === ag.dataset.agid);
-        if (c) { selectedId = c.id; fillEditor({ ...c }); }
+        if (c) {
+          selectedId = c.id;
+          fillEditor({ ...c, scopeWeek: Number(ag.dataset.agweek) || null, scopeDefault: "week" });
+        }
         return;
       }
       if (e.target.id === "calToday") { goToday(); return; }
@@ -2182,9 +2950,11 @@
           if (!col) return;
           const el = document.createElement("div");
           const conf = conflict.has(c.id + "|" + d);
+          // 议程里多选的块在周/日视图也保持高亮（选中键是 blockId@week，视图切换不清）
+          const selByKeys = selKeys.size > 0 && [...selKeys].some((k) => parseAgKey(k).id === c.id);
           el.className = "blk" + (conf ? " conflict" : "")
             + (editing && editing.id === c.id ? " sel" : "")
-            + (selectedId === c.id ? " selected" : "")
+            + (selectedId === c.id ? " selected" : "") + (selByKeys ? " selected" : "")
             + (f.active ? (hitSet.has(c.id) ? " hit" : " dim") : "");
           el.dataset.id = c.id;
           el.dataset.day = d;
@@ -2205,6 +2975,129 @@
       });
     }
 
+    // ---------- 周次网格 + 居中浮层（批量改周次 / 批量移动到某天共用）----------
+    const WEEK_QUICK_LABELS = [["all", "全选"], ["clear", "清空"], ["odd", "单周"], ["even", "双周"], ["1-8", "1–8"], ["9-16", "9–16"]];
+    function gridFor(kind) { return kind === "ce" ? $("ceGrid") : $("wkGrid"); }
+    function weekGridChecked(host) {
+      if (!host) return [];
+      return [...host.querySelectorAll("input[data-wk]:checked")].map((n) => Number(n.dataset.wk)).sort((a, b) => a - b);
+    }
+    function setWeekGrid(host, weeks) {
+      if (!host) return;
+      const arr = weeksList(weeks) || [];
+      let h = "";
+      for (let w = 1; w <= WEEK_GRID_MAX; w++) {
+        const on = arr.indexOf(w) >= 0;
+        h += '<label class="wk' + (on ? " on" : "") + '"><input type="checkbox" data-wk="' + w + '"' + (on ? " checked" : "") + " />" + w + "</label>";
+      }
+      host.innerHTML = h;
+    }
+    function buildWeekQuick(host) {
+      if (!host) return;
+      host.innerHTML = WEEK_QUICK_LABELS.map((q) => '<button type="button" data-wkquick="' + q[0] + '">' + q[1] + "</button>").join("");
+    }
+    function applyWeekQuick(kind, name) {
+      const host = gridFor(kind);
+      if (!host) return;
+      const weeks = name === "clear" ? [] : weekGridShortcut(name);
+      setWeekGrid(host, weeks);
+      if (kind === "ce") {
+        editCustomWeeks = weeks;
+        updateScopeImpact();
+      } else if ($("wkMsg")) {
+        $("wkMsg").textContent = weekGridSummary(weeks) + "；将覆盖 " + agSelectedBlocks().length + " 个时间块的周次";
+      }
+    }
+    function weekPopOpen() { return !!($("weekGridPop") && !$("weekGridPop").hidden); }
+    function movePopOpen() { return !!($("movePop") && !$("movePop").hidden); }
+    function openWeekPop() {
+      const blocks = agSelectedBlocks();
+      if (!blocks.length) return;
+      const preset = weeksList(blocks[0].weeks) || [];
+      buildWeekQuick($("wkQuick"));
+      setWeekGrid($("wkGrid"), preset);
+      if ($("wkMsg")) $("wkMsg").textContent = weekGridSummary(preset) + "；将覆盖 " + blocks.length + " 个时间块的周次";
+      $("weekGridPop").hidden = false;
+      if ($("wkSave")) { try { $("wkSave").focus(); } catch (e) { /* ignore */ } }
+    }
+    function closeWeekPop() { if ($("weekGridPop")) $("weekGridPop").hidden = true; }
+    function openMovePop() {
+      if (!selKeys.size) return;
+      if ($("moveMsg")) $("moveMsg").textContent = "已选 " + selKeys.size + " 项；时间不变，只改星期。原本多天的块会被收敛为单日（保存前会再确认）。";
+      if ($("moveDays")) {
+        $("moveDays").innerHTML = DAYS.map((name, i) => '<button type="button" data-agmoveday="' + (i + 1) + '">' + name + "</button>").join("");
+      }
+      $("movePop").hidden = false;
+    }
+    function closeMovePop() { if ($("movePop")) $("movePop").hidden = true; }
+    // Esc 优先级：确认框（script 1）> 弹层 > 选择模式 > 设置抽屉。
+    // 设置抽屉的 Esc 在捕获阶段且会 stopPropagation，所以它先问这一层要不要自己处理。
+    function calEscLayer() {
+      if (weekPopOpen()) return "week";
+      if (movePopOpen()) return "move";
+      if (popOpen()) return "popover";
+      if ($("calEditor") && !$("calEditor").hidden) return "editor";
+      if (selMode || selKeys.size) return "select";
+      return "";
+    }
+    window.__calEscLayer = calEscLayer;
+
+    // ---------- 编辑面板：课程系列作用域（仅本周 / 本课程全部 / 自定义周次）----------
+    // 当前视图看的周次：周/日视图点块编辑时，作用域「仅本周」就是这一周
+    function currentWeekNo() {
+      const termStart = (state && state.settings) ? state.settings.termStart : "";
+      const n = weekNumberFor(anchorDate(), termStart);
+      return n && n > 0 ? n : null;
+    }
+    function renderScopeRow() {
+      const row = $("ceScopeRow");
+      if (!row) return;
+      row.hidden = isNew;
+      if (isNew) {
+        if ($("ceGridRow")) $("ceGridRow").hidden = true;
+        return;
+      }
+      const arr = weeksList(editing && editing.weeks);
+      const canWeek = !!arr && arr.length > 1 && !!editWeek;
+      const radios = $("ceScope") ? $("ceScope").querySelectorAll("input[name=ceScopeR]") : [];
+      radios.forEach((r) => {
+        if (r.value === "week") {
+          r.disabled = !canWeek;      // 每周重复 / 只有一周的块没有可拆的其它周
+          if (r.closest("label")) {
+            r.closest("label").title = canWeek
+              ? "只改第 " + editWeek + " 周（会拆成单周日程）"
+              : "该课程没有多周可拆（每周重复或只有一周）";
+          }
+        }
+        r.checked = r.value === editScope;
+        if (r.closest("label")) r.closest("label").classList.toggle("on", r.checked);
+      });
+      if ($("ceGridRow")) $("ceGridRow").hidden = editScope !== "custom";
+      if (editScope === "custom") {
+        buildWeekQuick($("ceGridQuick"));
+        setWeekGrid($("ceGrid"), editCustomWeeks);
+      }
+      if ($("ceDelete")) $("ceDelete").textContent = (editScope === "week" && editWeek) ? "删除本周" : "删除整块";
+      updateScopeImpact();
+    }
+    // 保存前的影响摘要（随作用域 / 周次网格实时更新）
+    function updateScopeImpact() {
+      if (!editing || isNew || !$("ceImpact")) return;
+      const arr = weeksList(editing.weeks) || [];
+      let text = "";
+      if (editScope === "week") {
+        if (arr.length > 1 && editWeek) {
+          text = "仅本周：第 " + editWeek + " 周会拆成一个单独的单周日程（原课程保留其余 " + (arr.length - 1) + " 周）";
+        } else {
+          text = "该课程只有 " + arr.length + " 个周次，仅本周 = 整块保存";
+        }
+      } else if (editScope === "custom") {
+        text = weekGridSummary(editCustomWeeks);
+      } else {
+        text = arr.length ? "本课程全部：影响 " + arr.length + " 周" : "本课程全部：每周重复";
+      }
+      $("ceImpact").textContent = text;
+    }
     // ---------- 编辑面板 ----------
     function fillEditor(c) {
       editing = c;
@@ -2226,6 +3119,11 @@
         return `<label><input type="checkbox" value="${d}" ${days.includes(d) ? "checked" : ""}>${name}</label>`;
       }).join("");
       renderColors();
+      // 课程系列作用域：议程行点进来默认「仅本周」，周/日视图点块默认「本课程全部」
+      editWeek = (c.scopeWeek != null && Number(c.scopeWeek) > 0) ? Number(c.scopeWeek) : currentWeekNo();
+      editScope = isNew ? "all" : (c.scopeDefault === "week" && editWeek ? "week" : "all");
+      editCustomWeeks = weeksList(c.weeks) || [];
+      renderScopeRow();
       $("ceMsg").textContent = isNew ? "新增日程" : "编辑中";
       $("ceDelete").hidden = isNew;
       $("calEditor").hidden = false;
@@ -2286,14 +3184,23 @@
     async function saveEditor() {
       const r = readEditor();
       if (r.err) { $("ceMsg").textContent = r.err; return; }
-      try {
-        const res = await window.go.main.App.SaveCalendar(JSON.stringify(r.body));
-        if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "保存失败：" + res; return; }
-      } catch (err) {
-        $("ceMsg").textContent = "保存失败：" + err;   // 5xx 会走异常，不是返回值
-        return;
+      // 作用域三选一：仅本周（拆单周块）/ 本课程全部 / 自定义周次（网格决定 weeks）
+      const edits = {
+        title: r.body.title, days: r.body.days, start: r.body.start, end: r.body.end,
+        bufferBefore: r.body.bufferBefore, bufferAfter: r.body.bufferAfter,
+        color: r.body.color, weeks: r.body.weeks,
+      };
+      const plan = scopeSavePlan(editing, edits, isNew ? "all" : editScope, editWeek, editCustomWeeks);
+      for (const op of plan.ops) {
+        try {
+          const res = await window.go.main.App.SaveCalendar(JSON.stringify(op.body));
+          if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "保存失败：" + res; return; }
+        } catch (err) {
+          $("ceMsg").textContent = "保存失败：" + err;   // 5xx 会走异常，不是返回值
+          return;
+        }
       }
-      showToast(editing && editing.id ? "已保存" : "已新增");
+      showToast(plan.mode === "split" ? "已保存（仅本周：拆成单周日程）" : (isNew ? "已新增" : "已保存"));
       const keep = editing;
       // 记住这次用的颜色：「固定色」策略下次新建直接沿用
       if (keep && HEX.test(String(keep.color || ""))) setUiPrefs({ lastColor: keep.color });
@@ -2303,16 +3210,23 @@
     }
     async function deleteEditing() {
       if (!editing || !editing.id) return;
-      const yes = await askConfirm(`删除「${editing.title}」？`, "这一节日程会从日程表里移除，无法撤销。", "删除");
+      const plan = scopeDeletePlan(editing, editScope, editWeek);
+      if (!plan) return;
+      const title = editing.title || "新事件";
+      const yes = plan.op === "save"
+        ? await askConfirm("移除「" + title + "」的第 " + editWeek + " 周？", plan.note + "。这一节日程会从日程表里移除这一周，无法撤销。", "移除")
+        : await askConfirm("删除「" + title + "」？", "这一节日程会从日程表里移除，无法撤销。" + (plan.note ? "（" + plan.note + "）" : ""), "删除");
       if (!yes) return;
       try {
-        const res = await window.go.main.App.DeleteCalendar(JSON.stringify({ id: editing.id }));
+        const res = plan.op === "save"
+          ? await window.go.main.App.SaveCalendar(JSON.stringify(plan.body))
+          : await window.go.main.App.DeleteCalendar(JSON.stringify({ id: editing.id }));
         if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "删除失败：" + res; return; }
       } catch (err) {
         $("ceMsg").textContent = "删除失败：" + err;
         return;
       }
-      showToast("已删除");
+      showToast(plan.op === "save" ? "已移除本周" : "已删除");
       closeEditor();
       await refresh();
     }
@@ -2331,6 +3245,41 @@
     $("ceSave").addEventListener("click", saveEditor);
     $("ceCancel").addEventListener("click", closeEditor);
     $("ceDelete").addEventListener("click", deleteEditing);
+    // 作用域单选：切换后立刻更新影响摘要 / 周次网格
+    if ($("ceScope")) {
+      $("ceScope").addEventListener("change", (e) => {
+        const r = e.target.closest("input[name=ceScopeR]");
+        if (!r || r.disabled) return;
+        editScope = r.value;
+        if (editScope === "custom" && !editCustomWeeks.length) editCustomWeeks = weeksList(editing && editing.weeks) || [];
+        renderScopeRow();
+      });
+    }
+    // 周次网格：勾上=加周、取消=删周（编辑面板同步 editCustomWeeks，批量浮层同步提示）
+    ["ceGrid", "wkGrid"].forEach((gid) => {
+      const host = $(gid);
+      if (!host) return;
+      host.addEventListener("change", (e) => {
+        const cb = e.target.closest("input[data-wk]");
+        if (!cb) return;
+        if (cb.closest(".wk")) cb.closest(".wk").classList.toggle("on", cb.checked);
+        if (gid === "ceGrid") {
+          editCustomWeeks = weekGridChecked(host);
+          updateScopeImpact();
+        } else if ($("wkMsg")) {
+          $("wkMsg").textContent = weekGridSummary(weekGridChecked(host)) + "；将覆盖 " + agSelectedBlocks().length + " 个时间块的周次";
+        }
+      });
+    });
+    // 周次网格快捷按钮（全选 / 清空 / 单周 / 双周 / 1–8 / 9–16）——两处网格共用
+    document.addEventListener("click", (e) => {
+      const q = e.target.closest("[data-wkquick]");
+      if (!q) return;
+      const host = q.closest("[data-wkquickhost]");
+      const kind = host ? host.dataset.wkquickhost : "ce";
+      e.preventDefault();
+      applyWeekQuick(kind, q.dataset.wkquick);
+    });
 
     // ---------- 拖拽 / 拉伸 ----------
     function colDayAt(x) {
@@ -3594,10 +4543,16 @@
         if (b) showGroup(b.dataset.setgroup);
       });
     }
-    // Esc 关闭：捕获阶段拦掉，避免同时把日程表的选中/编辑也一起 Esc 掉
+    // Esc 关闭：捕获阶段拦掉，避免同时把日程表的选中/编辑也一起 Esc 掉。
+    // 优先级（需求）：确认框 > 日历弹层 > 选择模式 > 抽屉 —— 前三种占着时抽屉让路。
+    function calendarEscOwns() {
+      return typeof window.__calEscLayer === "function" && window.__calEscLayer() !== "";
+    }
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
       if ($("settingsMask").hidden) return;
+      if (!$("mask").hidden) return;                       // 确认框优先（script 1 自己处理）
+      if (e.key !== "Escape") return;
+      if (calendarEscOwns()) return;                       // 日历弹层/选择模式优先，不抢它们的 Esc
       e.preventDefault();
       e.stopPropagation();
       closeDrawer();
