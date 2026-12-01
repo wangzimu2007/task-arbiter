@@ -112,6 +112,54 @@ func (a *App) GetLANInfo() (string, error) {
 	return a.result(out, code)
 }
 
+// ---------- 设置抽屉：令牌轮换 + 目录展示（只增，不动既有方法与结构）----------
+
+// RotateLANToken 轮换局域网访问令牌（POST /api/lan-token/rotate，仅本机可调）。
+//
+// 返回 {"ok":true,"token":"..."}；旧令牌立即失效。桌面壳自己持有的令牌副本是启动时
+// 从 %PROGRAMDATA% 读的，所以要等**桌面端重启**才会换成新值——前端据此提示用户。
+func (a *App) RotateLANToken() (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/lan-token/rotate", nil)
+	return a.result(out, code)
+}
+
+// desktopLogDir 返回日志目录（与 logTray 的选择顺序一致：CWD 的 logs\ 可写就用它，
+// 否则 %LOCALAPPDATA%\arbiter\logs）。logTray 保持原样不动，这里只给设置抽屉只读展示。
+func desktopLogDir() string {
+	dir := "logs"
+	if !dirWritable(dir) {
+		dir = filepath.Join(userDataDir(), "..", "logs")
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
+}
+
+// GetPaths 给设置抽屉「关于与更新 → 目录」只读展示数据目录/日志目录。
+//
+// 服务模式（连 8787）的库在服务进程那边，数据目录是 %PROGRAMDATA%\arbiter；
+// 本地库模式直接用当前打开的库文件所在目录。只读展示，避免用户误删。
+func (a *App) GetPaths() (string, error) {
+	dataDir := ""
+	dbFile := a.dbPath
+	if a.db != nil {
+		dataDir = filepath.Dir(a.dbPath)
+	} else {
+		dbFile = ""
+		if pd := strings.TrimSpace(os.Getenv("PROGRAMDATA")); pd != "" {
+			dataDir = filepath.Join(pd, "arbiter")
+		}
+	}
+	logDir := desktopLogDir()
+	return jsonString(map[string]any{
+		"dataDir": dataDir,
+		"logDir":  logDir,
+		"logFile": filepath.Join(logDir, "desktop.log"),
+		"dbPath":  dbFile,
+	}), nil
+}
+
 // runtimeInfo 是 GetRuntimeInfo 的响应体，用结构体而不是 map，字段名/类型固定。
 type runtimeInfo struct {
 	Version          string `json:"version"`

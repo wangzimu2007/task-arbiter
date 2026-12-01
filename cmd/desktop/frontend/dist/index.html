@@ -13,7 +13,11 @@
       --free: #2f9e44;
       --busy: #d64545;
       --card: #ffffff;
+      /* 界面缩放：只由这一个 CSS 变量控制（设置 → 常规 → 界面缩放） */
+      --ui-scale: 1;
     }
+    /* 缩放靠 body 的 zoom：WebView2 是 Chromium，zoom 会连布局一起缩，不用改任何尺寸变量 */
+    body { zoom: var(--ui-scale, 1); }
     * { box-sizing: border-box; }
     body {
       margin: 0; background: var(--paper); color: var(--ink);
@@ -23,6 +27,8 @@
     header {
       display: flex; align-items: center; justify-content: space-between;
       padding: 16px 22px; border-bottom: 1px solid var(--line);
+      /* 页面很长（状态卡 → 外部占用 → 历史 → 日程表），状态徽标与齿轮常驻顶部 */
+      position: sticky; top: 0; z-index: 20; background: var(--paper);
     }
     .brand { font-size: 16px; font-weight: 600; letter-spacing: .5px; }
     .mode {
@@ -91,7 +97,7 @@
     }
     .toast.show { opacity: 1; }
 
-    /* ---------- 课表：周视图网格 ---------- */
+    /* ---------- 日程表：周/日视图网格 ---------- */
     .cal-toolbar {
       display: flex; align-items: center; justify-content: space-between;
       gap: 12px; margin: 10px 0 8px;
@@ -145,7 +151,7 @@
     .blk .rh.top { top: 0; }
     .blk .rh.bot { bottom: 0; }
 
-    /* ---------- 课表：编辑面板 ---------- */
+    /* ---------- 日程表：编辑面板 ---------- */
     .cal-editor {
       border: 1px solid var(--line); border-radius: 12px; background: #fff;
       padding: 12px 14px; margin-top: 10px; display: grid; gap: 10px;
@@ -250,6 +256,7 @@
     .onb-msg:empty { margin: 0; }
     .onb-msg.err { color: var(--busy); }
     .onb-msg.ok { color: var(--free); }
+    .onb-msg.warn { color: #b45309; }
     .onb-msg ul { margin: 4px 0 0; padding-left: 20px; }
     .onb-warn {
       font-size: 12px; line-height: 1.6; color: #b45309;
@@ -268,12 +275,174 @@
     .onb-tips li { margin: 3px 0; }
     .cards .row2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
     .cards .row2 .switch { background: #fbf8f2; border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; }
+
+    /* ---------- 顶部：徽标（可点，直接看/改保留段）+ 齿轮 ---------- */
+    header .tools { display: inline-flex; align-items: center; gap: 10px; }
+    .mode {
+      font-family: inherit; font-size: 13px; border: none; cursor: pointer;
+      transition: filter .16s ease, box-shadow .16s ease;
+    }
+    .mode:hover { filter: brightness(1.06); }
+    .mode:focus-visible { outline: 2px solid #c93b3b; outline-offset: 3px; }
+    .mode .time { font-weight: 500; opacity: .92; font-variant-numeric: tabular-nums; }
+    .gear {
+      width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+      cursor: pointer; transition: background .16s ease, transform .16s ease;
+    }
+    .gear:hover { background: #f3efe6; }
+    .gear:active { transform: scale(.96); }
+    .gear:focus-visible { outline: 2px solid #c93b3b; outline-offset: 2px; }
+    /* 徽标点完闪一下被展开的卡片，明确「是把你带到这里」 */
+    .flash { animation: flash 1.1s ease; }
+    @keyframes flash {
+      0%, 100% { box-shadow: none; }
+      28% { box-shadow: 0 0 0 3px rgba(201, 59, 59, .26); }
+    }
+
+    /* ---------- 日程表：视图 tabs / 导航条 / 搜索 / 导出 ---------- */
+    .cal-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 6px; }
+    .cal-tabs { display: inline-flex; gap: 2px; padding: 2px; background: #f3efe6; border-radius: 10px; }
+    .cal-tabs button {
+      border: 1px solid transparent; background: transparent; border-radius: 8px;
+      padding: 4px 13px; font-size: 12px; color: var(--muted); cursor: pointer;
+      transition: background .16s ease, color .16s ease;
+    }
+    .cal-tabs button:hover { color: var(--ink); }
+    .cal-tabs button.on { background: var(--card); border-color: var(--line); color: var(--ink); font-weight: 600; }
+    .cal-nav { display: inline-flex; align-items: center; gap: 6px; }
+    .cal-nav #calWeekLabel { min-width: 78px; text-align: center; font-variant-numeric: tabular-nums; }
+    .cal-tools { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+    .cal-tools input[type=search] {
+      font: inherit; font-size: 12px; padding: 5px 9px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; color: var(--ink); width: 156px;
+    }
+    .cal-hint { margin: 0 0 8px; }
+    /* 搜索命中高亮、其余降透明度 */
+    .blk.hit { outline: 2px solid #c93b3b; outline-offset: -1px; }
+    .blk.dim { opacity: .3; }
+    /* 选中（Delete 删除的前提）——与编辑态 .sel 分开，两者可同时存在 */
+    .blk.selected { box-shadow: inset 0 0 0 2px #1f2933, 0 2px 8px rgba(31, 41, 51, .14); }
+    .blk.selected::after {
+      content: "选中"; position: absolute; right: 3px; bottom: 2px; font-size: 9px;
+      color: #fff; background: #1f2933; border-radius: 4px; padding: 0 3px;
+    }
+    /* 拖选新建时的虚线预览块 */
+    .blk.ghost { background: #fff; border: 1px dashed #c93b3b; box-shadow: none; z-index: 3; }
+    .blk.ghost .t { color: #c93b3b; }
+    /* 日视图列更宽，块的文字不会挤成一条 */
+    .cal-cols.one-day .blk { left: 8px; right: 8px; }
+    /* 日视图列头：7 个可点的星期胶囊（周视图里是静态列名） */
+    .cal-head .days.chips { display: flex; gap: 4px; padding: 4px 6px; }
+    .cal-head .days.chips .daypick {
+      flex: 1; font: inherit; font-size: 12px; padding: 4px 0; border-radius: 7px;
+      border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer;
+      transition: background .16s ease, color .16s ease;
+    }
+    .cal-head .days.chips .daypick:hover { background: #f3efe6; color: var(--ink); }
+    .cal-head .days.chips .daypick.on { background: #fff; border-color: var(--line); color: var(--ink); font-weight: 600; }
+
+    /* ---------- 日程表：议程（列表）视图 ---------- */
+    .cal-agenda { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+    .ag-day {
+      padding: 9px 14px 5px; font-size: 12px; font-weight: 600; color: var(--muted);
+      background: #fbf8f2; border-top: 1px solid var(--line); letter-spacing: .3px;
+    }
+    .ag-day:first-child { border-top: none; }
+    .ag-row {
+      display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+      border-top: 1px solid #f5f1e8; font-size: 13px;
+    }
+    .ag-row .tm { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; min-width: 92px; }
+    .ag-bar { width: 3px; height: 18px; border-radius: 2px; background: var(--bar, var(--line)); flex: none; }
+    .ag-row .tt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ag-row .tag { font-size: 11px; color: var(--muted); }
+    .ag-row.dim { opacity: .3; }
+    .ag-row.selected { box-shadow: inset 0 0 0 2px #1f2933; }
+    .ag-row:hover { background: #fdfcf8; }
+    .ag-empty { padding: 20px 14px; color: var(--muted); }
+
+    /* ---------- 设置抽屉：右侧滑入，左分组导航 + 右内容区 ---------- */
+    .set-mask {
+      position: fixed; inset: 0; z-index: 66; background: rgba(31, 41, 51, .32);
+      display: flex; justify-content: flex-end;
+    }
+    .set-mask[hidden] { display: none; }
+    .set-drawer {
+      width: min(960px, 94vw); height: 100%; background: var(--paper);
+      border-left: 1px solid var(--line); box-shadow: -20px 0 56px rgba(31, 41, 51, .18);
+      display: flex; flex-direction: column; animation: setIn .18s ease;
+    }
+    @keyframes setIn {
+      from { transform: translateX(22px); opacity: .5; }
+      to { transform: none; opacity: 1; }
+    }
+    .set-head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 15px 20px 12px; border-bottom: 1px solid var(--line);
+    }
+    .set-head h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .4px; }
+    .set-head .hint { flex: 1; }
+    .set-close { width: 30px; height: 30px; padding: 0; border-radius: 8px; font-size: 13px; line-height: 1; }
+    .set-body { flex: 1; display: grid; grid-template-columns: 172px minmax(0, 1fr); min-height: 0; }
+    .set-nav {
+      padding: 14px 10px; display: grid; align-content: start; gap: 3px;
+      border-right: 1px solid var(--line); overflow: auto;
+    }
+    .set-nav button {
+      position: relative; text-align: left; border: 1px solid transparent; background: transparent;
+      border-radius: 9px; padding: 8px 12px; font-size: 13px; color: var(--ink);
+      cursor: pointer; transition: background .16s ease;
+    }
+    .set-nav button:hover { background: #f3efe6; }
+    .set-nav button.on { background: var(--card); border-color: var(--line); font-weight: 600; }
+    .set-nav button.on::before {
+      content: ""; position: absolute; left: 4px; top: 9px; bottom: 9px;
+      width: 3px; border-radius: 2px; background: #c93b3b;
+    }
+    .set-panes { overflow: auto; padding: 16px 22px 26px; }
+    .set-pane { display: none; }
+    .set-pane.on { display: grid; gap: 12px; align-content: start; }
+    .set-pane > h4 { margin: 0; font-size: 14px; font-weight: 600; }
+    .set-pane .note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.65; }
+    .set-card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 13px 15px; display: grid; gap: 9px; align-content: start;
+    }
+    .set-card > h5 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .3px; }
+    .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .set-field { display: grid; gap: 4px; align-content: start; }
+    .set-field > label { font-size: 12px; color: var(--muted); }
+    .set-field input[type=text], .set-field input[type=date], .set-field input[type=number], .set-field select {
+      font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; color: var(--ink); max-width: 100%;
+    }
+    .set-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .set-ro { color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .set-foot {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 20px; border-top: 1px solid var(--line); background: #fbf8f2;
+    }
+    .set-foot .hint { flex: 1; }
+    .set-foot .onb-msg { margin: 0; max-width: 46%; }
+    .set-foot button { padding: 6px 16px; font-size: 13px; border-radius: 9px; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">任务仲裁 · task-arbiter</div>
-    <div id="mode" class="mode busy"><span class="dot"></span><span id="modeText">连接中…</span></div>
+    <div class="tools">
+      <!-- 徽标可点：保留时显示「保留（需批准） · 起–止」，上课窗口显示「可用 · 标题 起–止」 -->
+      <button id="mode" class="mode busy" type="button" title="当前时段 · 点击查看/编辑保留段">
+        <span class="dot"></span><span id="modeText">连接中…</span><span class="time" id="modeTime"></span>
+      </button>
+      <button id="settingsOpen" class="gear" type="button" title="设置（打开抽屉）" aria-label="打开设置抽屉">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3.2"></circle>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
   </header>
 
   <main>
@@ -321,7 +490,7 @@
       <h2>今日可用时段</h2>
       <table>
         <thead><tr><th>时段</th><th>标题</th></tr></thead>
-        <tbody id="away"><tr><td colspan="2" class="empty">今天没有课表</td></tr></tbody>
+        <tbody id="away"><tr><td colspan="2" class="empty">今天没有日程</td></tr></tbody>
       </table>
     </section>
 
@@ -389,14 +558,29 @@
   </div>
 
   <div class="cards" id="manageCards">
-    <details id="cardCalendar">
-      <summary>课表（点击展开编辑）</summary>
+    <details id="cardCalendar" open>
+      <summary>日程表（点击展开编辑）</summary>
       <div class="cal-toolbar">
-        <span class="hint">拖拽色块移动 · 拉上/下边改时长 · 点色块编辑 · 点空白格新增</span>
-        <button id="calNewBtn">新增课程</button>
+        <div class="cal-tabs" role="tablist" aria-label="日程表视图">
+          <button id="calViewWeek" class="on" data-calview="week" role="tab" aria-selected="true" aria-label="周视图">周</button>
+          <button id="calViewDay" data-calview="day" role="tab" aria-selected="false" aria-label="日视图">日</button>
+          <button id="calViewAgenda" data-calview="agenda" role="tab" aria-selected="false" aria-label="议程视图">议程</button>
+        </div>
+        <div class="cal-nav">
+          <button id="calToday" title="回到今天（快捷键 T）">今天</button>
+          <button id="calPrev" title="上一周（快捷键 ←）">‹ 上一周</button>
+          <button id="calNext" title="下一周（快捷键 →）">下一周 ›</button>
+          <span class="hint" id="calWeekLabel">第 — 周</span>
+        </div>
+        <div class="cal-tools">
+          <input id="calSearch" type="search" placeholder="搜索日程（/）" size="14" aria-label="按名称搜索日程" />
+          <button id="calIcs" title="导出为 .ics 日历文件（可导入手机/系统日历）">导出 ICS</button>
+          <button id="calNewBtn">新增日程</button>
+        </div>
       </div>
-      <div class="cal-scroll">
-        <div class="cal-grid">
+      <div class="hint cal-hint">拖拽色块移动 · 拉上/下边改时长 · 点色块选中并编辑 · 在空白处拖选新建 · 选中后 Delete 删除</div>
+      <div class="cal-scroll" id="calScroll">
+        <div class="cal-grid" id="calGrid">
           <div class="cal-head">
             <div class="th">时间</div>
             <div class="days" id="calHeadDays"></div>
@@ -407,6 +591,7 @@
           </div>
         </div>
       </div>
+      <div class="cal-agenda" id="calAgenda" hidden></div>
       <div class="cal-editor" id="calEditor" hidden>
         <div class="r">
           <div>
@@ -457,6 +642,8 @@
 
     <details id="cardReserved">
       <summary>保留段（点击展开编辑）</summary>
+      <!-- 徽标点进来但当前没有保留段时，靠这条提示说清「该在这里加」 -->
+      <div class="hint" id="resvHint" hidden>当前没有保留段。在下面填名称与起止时间后点「添加」即可（例如 19:00–24:00）。</div>
       <div id="resvList" class="muted">加载中…</div>
       <div class="row">
         <input id="resvTitle" placeholder="名称" />
@@ -466,63 +653,269 @@
       </div>
     </details>
 
-    <details id="cardSettings">
-      <summary>设置（点击展开编辑）</summary>
-      <div class="row">
-        <input id="setTerm" placeholder="学期开始 2026-08-24" size="14" />
-        <input id="setBefore" placeholder="前缓冲 10" size="8" />
-        <input id="setAfter" placeholder="后缓冲 30" size="8" />
-        <select id="setRetention" title="实测耗时历史的留存上限（更早的记录会自动删除）">
-          <option value="0">历史留存：永久</option>
-          <option value="30">历史留存：30 天</option>
-          <option value="90">历史留存：90 天</option>
-          <option value="180">历史留存：180 天</option>
-          <option value="365">历史留存：365 天</option>
-          <option value="custom">历史留存：自定义</option>
-        </select>
-        <input id="setRetentionCustom" type="number" min="0" max="3650" step="1" placeholder="自定义 0–3650" size="8" hidden />
-        <button id="setSave">保存</button>
+  </div>
+
+  <!-- 设置抽屉：右上角齿轮打开；左侧分组导航 + 右侧内容区；Esc 关闭 -->
+  <div id="settingsMask" class="set-mask" hidden>
+    <aside id="settingsDrawer" class="set-drawer" role="dialog" aria-modal="true" aria-labelledby="setDrawerTitle">
+      <div class="set-head">
+        <h3 id="setDrawerTitle">设置</h3>
+        <span class="hint" id="setDrawerHint">改完点「保存」提交；带 * 的项下一批接入</span>
+        <button id="setDrawerClose" class="set-close" type="button" title="关闭（Esc）">✕</button>
       </div>
-      <div class="row2">
-        <label class="switch" title="AI 代理（MCP / HTTP 客户端）能对本机 API 做什么；本机调度脚本始终可用">
-          AI 代理访问
-          <select id="setAi">
-            <option value="">可读写（默认）</option>
-            <option value="readonly">只读</option>
-            <option value="off">禁止</option>
-          </select>
-        </label>
-        <label class="switch"><input id="setLan" type="checkbox" />局域网访问</label>
-        <label class="switch" title="外部占用检测只提示疑似自动化进程，不会结束任何进程"><input id="setForeignScan" type="checkbox" />启用外部占用检测</label>
-        <label class="switch" title="也列出内存 ≥ 512MB 或正在前台、但没命中已知签名的进程"><input id="setForeignUnknown" type="checkbox" />同时显示高占用未知进程</label>
-        <input id="setLanPort" type="number" min="0" max="65535" step="1" placeholder="端口 0=跟随服务端口" size="14" title="0 = 跟随服务端口；改端口需要重启服务才生效" />
-        <code class="token" id="setToken" style="min-width:160px">—</code>
-        <button id="setCopyToken">复制令牌</button>
-        <button id="setImportBtn">导入时间表</button>
-        <button id="setReopenOnb">重新打开向导</button>
+      <div class="set-body">
+        <nav class="set-nav" id="setNav" aria-label="设置分组">
+          <button id="setNavGeneral" class="on" type="button" data-setgroup="general" aria-label="设置分组 常规">常规</button>
+          <button id="setNavCalendar" type="button" data-setgroup="calendar" aria-label="设置分组 日程表">日程表</button>
+          <button id="setNavResource" type="button" data-setgroup="resource" aria-label="设置分组 资源与准入">资源与准入</button>
+          <button id="setNavAccess" type="button" data-setgroup="access" aria-label="设置分组 访问与安全">访问与安全</button>
+          <button id="setNavNotify" type="button" data-setgroup="notify" aria-label="设置分组 通知">通知</button>
+          <button id="setNavData" type="button" data-setgroup="data" aria-label="设置分组 数据与历史">数据与历史</button>
+          <button id="setNavAbout" type="button" data-setgroup="about" aria-label="设置分组 关于与更新">关于与更新</button>
+        </nav>
+        <div class="set-panes">
+          <!-- 1 常规 -->
+          <section class="set-pane on" id="setPaneGeneral" data-pane="general">
+            <h4>常规</h4>
+            <div class="set-card">
+              <h5>外观</h5>
+              <div class="set-row">
+                <span class="set-ro">主题：浅色（米白纸底）</span>
+                <span class="hint">* 主题设置在下一批接</span>
+              </div>
+              <div class="set-field" style="max-width:200px">
+                <label for="setScale">界面缩放</label>
+                <select id="setScale" title="只改 CSS 变量 --ui-scale，不动任何布局尺寸">
+                  <option value="0.9">90%</option>
+                  <option value="1">100%</option>
+                  <option value="1.1">110%</option>
+                  <option value="1.25">125%</option>
+                </select>
+              </div>
+            </div>
+            <div class="set-card">
+              <h5>关闭窗口</h5>
+              <p class="note">点窗口 ✕ 只是收进托盘，调度不受影响；托盘菜单里选「退出」才彻底退出。</p>
+            </div>
+          </section>
+
+          <!-- 2 日程表 -->
+          <section class="set-pane" id="setPaneCalendar" data-pane="calendar">
+            <h4>日程表</h4>
+            <div class="set-card">
+              <h5>周期</h5>
+              <div class="set-grid">
+                <div class="set-field">
+                  <label for="setTerm">周期开始日（学期 / 项目 / 工作周期都可以）</label>
+                  <input id="setTerm" type="date" />
+                </div>
+                <div class="set-field">
+                  <label for="setWeekStart">周起始日</label>
+                  <select id="setWeekStart">
+                    <option value="1">周一</option>
+                    <option value="7">周日</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="set-card">
+              <h5>显示与默认值</h5>
+              <div class="set-grid">
+                <div class="set-field">
+                  <label for="setHourFrom">显示时段：起始小时（0–23）</label>
+                  <input id="setHourFrom" type="number" min="0" max="23" step="1" />
+                </div>
+                <div class="set-field">
+                  <label for="setHourTo">显示时段：结束小时（1–24）</label>
+                  <input id="setHourTo" type="number" min="1" max="24" step="1" />
+                </div>
+                <div class="set-field">
+                  <label for="setBefore">默认前缓冲（分钟 0–240）</label>
+                  <input id="setBefore" type="number" min="0" max="240" step="5" />
+                </div>
+                <div class="set-field">
+                  <label for="setAfter">默认后缓冲（分钟 0–240）</label>
+                  <input id="setAfter" type="number" min="0" max="240" step="5" />
+                </div>
+                <div class="set-field">
+                  <label for="setColorMode">默认配色策略</label>
+                  <select id="setColorMode">
+                    <option value="auto">自动（按名称配色）</option>
+                    <option value="fixed">固定色（沿用上次）</option>
+                  </select>
+                </div>
+              </div>
+              <p class="note">周起始日 / 显示时段 / 配色策略是界面偏好，只存本机；周期开始日与缓冲提交服务端。</p>
+            </div>
+          </section>
+
+          <!-- 3 资源与准入 -->
+          <section class="set-pane" id="setPaneResource" data-pane="resource">
+            <h4>资源与准入</h4>
+            <div class="set-card">
+              <h5>资源阈值</h5>
+              <p class="note">* 资源阈值（VRAM / 内存 / 前台进程）目前沿用默认值，可调面板下一批接。</p>
+            </div>
+            <div class="set-card">
+              <h5>外部占用检测</h5>
+              <label class="switch" title="外部占用检测只提示疑似自动化进程，不会结束任何进程"><input id="setForeignScan" type="checkbox" />启用外部占用检测</label>
+              <label class="switch" title="也列出内存 ≥ 512MB 或正在前台、但没命中已知签名的进程"><input id="setForeignUnknown" type="checkbox" />同时显示高占用未知进程</label>
+              <p class="note">只提示、不会结束任何进程；勾选后立即保存。</p>
+            </div>
+          </section>
+
+          <!-- 4 访问与安全 -->
+          <section class="set-pane" id="setPaneAccess" data-pane="access">
+            <h4>访问与安全</h4>
+            <div class="set-card">
+              <h5>AI 代理访问</h5>
+              <div class="set-row">
+                <label class="switch" title="AI 代理（MCP / HTTP 客户端）能对本机 API 做什么；本机调度脚本始终可用">
+                  AI 代理访问
+                  <select id="setAi">
+                    <option value="readwrite">可读写</option>
+                    <option value="readonly">只读（默认）</option>
+                    <option value="off">禁止</option>
+                  </select>
+                </label>
+              </div>
+              <p class="note">AI 代理读到的数据会进入它的上下文：模型在云端时等于上传，用本地部署的模型则不出机。</p>
+            </div>
+            <div class="set-card">
+              <h5>严格模式</h5>
+              <label class="switch" title="开启后连本机请求也要带访问令牌（/api/health 豁免）"><input id="setStrict" type="checkbox" />本机请求也要令牌（严格模式）</label>
+              <p class="note">桌面端会自动读取令牌副本；改完立即生效，不需要重启服务。</p>
+            </div>
+            <div class="set-card">
+              <h5>局域网访问</h5>
+              <div class="set-row">
+                <label class="switch"><input id="setLan" type="checkbox" />局域网访问</label>
+                <div class="set-field" style="width:190px">
+                  <label for="setLanPort">端口（0 = 跟随服务端口）</label>
+                  <input id="setLanPort" type="number" min="0" max="65535" step="1" placeholder="0 = 跟随服务端口" title="0 = 跟随服务端口；改端口需要重启服务才生效" />
+                </div>
+              </div>
+              <div class="token-row">
+                <span class="set-ro">访问令牌</span>
+                <code class="token" id="setToken">—</code>
+                <button id="setCopyToken" type="button">复制</button>
+                <button id="setRotateToken" type="button" title="生成新令牌，旧令牌立即失效">轮换令牌</button>
+              </div>
+              <div class="onb-urls" id="setUrls"></div>
+              <div class="onb-msg" id="setTokenMsg"></div>
+              <div class="onb-warn" id="setRestartHint" hidden>局域网 / 服务端口相关设置需要重启服务才生效。</div>
+              <p class="note">防火墙放行：<code>scripts\lan-firewall.ps1 -Action add -Port &lt;端口&gt;</code>（需管理员）。</p>
+            </div>
+          </section>
+
+          <!-- 5 通知 -->
+          <section class="set-pane" id="setPaneNotify" data-pane="notify">
+            <h4>通知</h4>
+            <div class="set-card">
+              <h5>更新检查</h5>
+              <label class="switch"><input id="setUpdateCheck" type="checkbox" disabled />启动时检查更新</label>
+              <p class="note">* 更新检查下一批接，当前为占位（不联网）。</p>
+            </div>
+            <div class="set-card">
+              <h5>任务提示</h5>
+              <label class="switch"><input id="setToastStart" type="checkbox" />任务开始提示</label>
+              <label class="switch"><input id="setToastEnd" type="checkbox" />任务结束提示</label>
+              <p class="note">只在本机弹一条轻提示，不影响调度；偏好存在本机（localStorage）。</p>
+            </div>
+          </section>
+
+          <!-- 6 数据与历史 -->
+          <section class="set-pane" id="setPaneData" data-pane="data">
+            <h4>数据与历史</h4>
+            <div class="set-card">
+              <h5>历史留存</h5>
+              <div class="set-row">
+                <select id="setRetention" title="实测耗时历史的留存上限（更早的记录会自动删除）">
+                  <option value="0">历史留存：永久</option>
+                  <option value="30">历史留存：30 天</option>
+                  <option value="90">历史留存：90 天</option>
+                  <option value="180">历史留存：180 天</option>
+                  <option value="365">历史留存：365 天</option>
+                  <option value="custom">历史留存：自定义</option>
+                </select>
+                <input id="setRetentionCustom" type="number" min="0" max="3650" step="1" placeholder="自定义 0–3650" size="8" hidden />
+              </div>
+              <p class="note">到期自动清理更早的实测记录（任务清单不受影响）。</p>
+            </div>
+            <div class="set-card">
+              <h5>时间表</h5>
+              <div class="set-row">
+                <button id="setImportBtn" type="button">导入时间表</button>
+                <button id="setReopenOnb" type="button">重新打开向导</button>
+              </div>
+              <div class="onb-msg" id="setImportMsg"></div>
+              <p class="note">支持 CSV / TSV / JSON / ICS / XLSX；导入后日程表立即刷新。</p>
+            </div>
+          </section>
+
+          <!-- 7 关于与更新 -->
+          <section class="set-pane" id="setPaneAbout" data-pane="about">
+            <h4>关于与更新</h4>
+            <div class="set-card">
+              <h5>版本</h5>
+              <div class="set-row">
+                <code class="token" id="setVersion" style="min-width:120px">—</code>
+                <span class="hint">任务仲裁 · task-arbiter（纯本地运行，不联网、不注册账号）</span>
+              </div>
+            </div>
+            <div class="set-card">
+              <h5>数据源 / 服务地址</h5>
+              <div class="onb-urls" id="setRuntime">正在读取运行信息…</div>
+              <div class="hist-sub">服务地址</div>
+              <div class="set-row">
+                <span class="hint">当前连接：</span>
+                <code class="token" id="setSvcAddr" style="min-width:200px">—</code>
+                <span class="hint" id="setSvcFrom">来源：—</span>
+              </div>
+              <div class="set-row">
+                <input id="setSvcInput" placeholder="手动指定服务地址，如 http://127.0.0.1:9000（留空 = 自动发现）" size="46" title="写进 %LOCALAPPDATA%\arbiter\desktop.json；保存后重启桌面端生效" />
+                <button id="setSvcSave" type="button">保存</button>
+                <button id="setSvcClear" type="button">清除覆盖</button>
+              </div>
+              <div class="set-row">
+                <span class="hint">服务端口（0 = 自动）：</span>
+                <input id="setSvcPort" type="number" min="0" max="65535" step="1" placeholder="0 = 自动，如 8787" size="10" title="0 = 自动从候选端口挑；>0 = 首选该端口（被占时自动回退候选）。保存后需要重启服务生效" />
+                <button id="setSvcPortSave" type="button">保存端口</button>
+              </div>
+              <div class="onb-msg" id="setSvcMsg"></div>
+              <div class="onb-msg" id="setSvcPortMsg"></div>
+            </div>
+            <div class="set-card">
+              <h5>目录</h5>
+              <div class="set-row">
+                <span class="hint" style="min-width:64px">数据目录</span>
+                <code class="token" id="setDataDir">—</code>
+                <button id="setCopyDataDir" type="button">复制</button>
+              </div>
+              <div class="set-row">
+                <span class="hint" style="min-width:64px">日志目录</span>
+                <code class="token" id="setLogDir">—</code>
+                <button id="setCopyLogDir" type="button">复制</button>
+              </div>
+              <p class="note">只读展示，避免误删；要换位置用环境变量 ARBITER_DB。</p>
+            </div>
+            <div class="set-card">
+              <h5>更新</h5>
+              <div class="set-row">
+                <button id="setCheckUpdate" type="button" disabled>检查更新</button>
+                <span class="hint">* 更新检查下一批接（当前为占位按钮）</span>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
-      <div class="hist-sub">服务地址</div>
-      <div class="row2">
-        <span class="hint">当前连接：</span>
-        <code class="token" id="setSvcAddr" style="min-width:200px">—</code>
-        <span class="hint" id="setSvcFrom">来源：—</span>
+      <div class="set-foot">
+        <span class="hint" id="setFootHint">保存会提交周期 / 缓冲 / 留存 / 访问控制等设置</span>
+        <span class="onb-msg" id="setMsg"></span>
+        <button id="setDrawerCancel" type="button">关闭</button>
+        <button id="setSave" class="primary" type="button">保存</button>
       </div>
-      <div class="row2">
-        <input id="setSvcInput" placeholder="手动指定服务地址，如 http://127.0.0.1:9000（留空 = 自动发现）" size="46" title="写进 %LOCALAPPDATA%\arbiter\desktop.json；保存后重启桌面端生效" />
-        <button id="setSvcSave">保存</button>
-        <button id="setSvcClear">清除覆盖</button>
-      </div>
-      <div class="row2">
-        <span class="hint">服务端口（0 = 自动）：</span>
-        <input id="setSvcPort" type="number" min="0" max="65535" step="1" placeholder="0 = 自动，如 8787" size="10" title="0 = 自动从候选端口挑；>0 = 首选该端口（被占时自动回退候选）。保存后需要重启服务生效" />
-        <button id="setSvcPortSave">保存端口</button>
-      </div>
-      <div class="onb-msg" id="setSvcMsg"></div>
-      <div class="onb-msg" id="setSvcPortMsg"></div>
-      <div class="onb-msg" id="setImportMsg"></div>
-      <div class="onb-urls" id="setUrls"></div>
-      <div class="onb-warn" id="setRestartHint" hidden>局域网 / 服务端口相关设置需要重启服务才生效。</div>
-    </details>
+    </aside>
   </div>
 
   <div id="toast" class="toast"></div>
@@ -564,8 +957,8 @@
           <div>
             <label class="f" for="onbAi">AI 代理访问</label>
             <select id="onbAi" title="AI 代理（MCP / HTTP 客户端）能对本机 API 做什么">
-              <option value="">可读写（默认）</option>
-              <option value="readonly">只读</option>
+              <option value="readwrite">可读写</option>
+              <option value="readonly">只读（默认）</option>
               <option value="off">禁止</option>
             </select>
           </div>
@@ -632,6 +1025,226 @@
       return `${st}-${!sameDay && et === "00:00" ? "24:00" : et}`;
     };
 
+    // ---------- UI 纯函数（ui.test.js 抽取：徽标 / 周次 / ICS / 搜索）----------
+    // 这一段不碰 DOM、不读 localStorage：徽标文案、周次、.ics 与搜索过滤都从这里出，
+    // 保证「界面上看到的」和「测试断言的」是同一份实现（不是测试里另抄一份）。
+    const WEEKDAY_CN = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    const BYDAY_ICS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];   // JS getDay() 下标 → iCalendar BYDAY
+    const ICS_LINE_MAX = 74;                                        // RFC 5545 是 75 octet，留 1 字节余量
+
+    // 日期归一：接受 Date / "YYYY-MM-DD" / 完整 ISO 串 → 当天 0 点；非法返回 null
+    function parseDay(v) {
+      if (v instanceof Date) return isNaN(v.getTime()) ? null : new Date(v.getFullYear(), v.getMonth(), v.getDate());
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v == null ? "" : v).trim());
+      if (!m) return null;
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      return isNaN(d.getTime()) ? null : d;
+    }
+    const dayIdx = (d) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    function addDays(d, n) {
+      const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      x.setDate(x.getDate() + n);
+      return x;
+    }
+    // 当周周一（周一 = 一周起点，与服务端 WeekOf 的对齐方式一致）
+    function mondayOf(d) { return addDays(d, -((d.getDay() + 6) % 7)); }
+    // 第 N 周：周期开始日所在那周 = 第 1 周（规则同服务端 core.WeekOf）；
+    // 周期开始日缺失/格式不对 → null（界面显示「未设置周期开始日」），早于第 1 周 → 0。
+    function weekNumberFor(date, termStart) {
+      const d = parseDay(date), t = parseDay(termStart);
+      if (!d || !t) return null;
+      const diff = dayIdx(mondayOf(d)) - dayIdx(mondayOf(t));
+      if (diff < 0) return 0;
+      return Math.floor(diff / 7) + 1;
+    }
+    // 「12月1日 周二」——议程分组头与日视图列头共用
+    function dayLabel(d) {
+      const x = parseDay(d);
+      if (!x) return "";
+      return (x.getMonth() + 1) + "月" + x.getDate() + "日 " + WEEKDAY_CN[x.getDay()];
+    }
+    // 两个 ISO 时间 → "19:00–24:00"（跨天 00:00 记作 24:00，与 span() 同一规则）
+    function rangeText(startISO, endISO) {
+      const a = hhmm(startISO), b = hhmm(endISO);
+      if (!a || !b) return "";
+      const sameDay = String(startISO || "").slice(0, 10) === String(endISO || "").slice(0, 10);
+      return a + "–" + (!sameDay && b === "00:00" ? "24:00" : b);
+    }
+    // 徽标文案：{ main, time, title }。time 为空串 = 只显示原文案。
+    //   保留时 → 保留（需批准） · 起–止；上课窗口 → 可用 · 标题 起–止
+    function badgeTextFor(st) {
+      st = st || {};
+      const free = st.mode === "available";
+      const main = free ? "可用" : "保留（需批准）";
+      const away = st.currentAway, resv = st.currentReserved;
+      if (free && away && away.start && away.end) {
+        const t = rangeText(away.start, away.end);
+        const title = String(away.title || "").trim();
+        return {
+          main,
+          time: t ? " · " + (title ? title + " " : "") + t : "",
+          title: t ? "上课窗口 " + (title ? title + " " : "") + t + " · 点击查看/编辑保留段" : "当前时段 · 点击查看/编辑保留段",
+        };
+      }
+      if (!free && resv && resv.start && resv.end) {
+        const t = rangeText(resv.start, resv.end);
+        return {
+          main,
+          time: t ? " · " + t : "",
+          title: t ? "保留段 " + t + " · 点击查看/编辑" : "当前时段 · 点击查看/编辑保留段",
+        };
+      }
+      return { main, time: "", title: "当前时段 · 点击查看/编辑保留段" };
+    }
+
+    // iCalendar 文本转义（反斜杠 / 分号 / 逗号 / 换行）
+    function icsEsc(s) {
+      return String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+    }
+    // 75 octet 折行：按字符折到 74，续行以一个空格开头（RFC 5545 3.1）
+    function icsFold(line) {
+      const s = String(line == null ? "" : line);
+      if (s.length <= ICS_LINE_MAX) return s;
+      let out = s.slice(0, ICS_LINE_MAX);
+      for (let i = ICS_LINE_MAX; i < s.length; i += ICS_LINE_MAX) out += "\r\n " + s.slice(i, i + ICS_LINE_MAX);
+      return out;
+    }
+    // "08:00" → 分钟；非法按 0
+    const minsOf = (t) => { const p = String(t == null ? "" : t).split(":"); return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0); };
+    const pad2 = (n) => String(n).padStart(2, "0");
+    // 日期 + "08:00" → "20261207T080000"（本地浮动时间，不带 Z；24:00 落到次日 0 点）
+    function icsStamp(day, hhmmText) {
+      const d = parseDay(day);
+      if (!d) return "";
+      const total = minsOf(hhmmText);
+      const dd = addDays(d, Math.floor(total / 1440));
+      const m = total % 1440;
+      return String(dd.getFullYear()) + pad2(dd.getMonth() + 1) + pad2(dd.getDate()) +
+        "T" + pad2(Math.floor(m / 60)) + pad2(m % 60) + "00";
+    }
+    // weeks 规则 → 周次数组；"单周"/"双周" 这类无法展开成连续数组的返回 null
+    function weeksArrayFrom(weeks) {
+      if (Array.isArray(weeks)) return weeks.slice();
+      const t = String(weeks == null ? "" : weeks).trim();
+      if (!t) return null;
+      const out = [];
+      t.split(",").forEach((part) => {
+        const seg = String(part).trim().split("-").map(Number);
+        if (!seg.length || !isFinite(seg[0])) return;
+        const a = seg[0], b = (seg.length > 1 && isFinite(seg[1])) ? seg[1] : a;
+        for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.push(i);
+      });
+      return out.length ? out : null;
+    }
+    // 导出用的周次信息：count>0 → RRULE 加 COUNT；rdates 非空 → 用 RDATE 逐次列出（单/双周）；
+    // 两者都没 → 无限重复（每周）。
+    const ICS_PARITY_MAX_WEEK = 20;
+    function weeksICS(weeks, firstDay) {
+      const arr = weeksArrayFrom(weeks);
+      if (arr) return { count: arr.length, rdates: [] };
+      const t = String(weeks == null ? "" : weeks).trim();
+      const parity = (t === "单周" || t === "odd") ? 1 : (t === "双周" || t === "even") ? 0 : -1;
+      if (parity < 0) return { count: 0, rdates: [] };
+      const rdates = [];
+      for (let w = 1; w <= ICS_PARITY_MAX_WEEK; w++) if (w % 2 === parity) rdates.push(addDays(firstDay, (w - 1) * 7));
+      return { count: 0, rdates };
+    }
+    // 生成标准 iCalendar 文本（CRLF 行尾）。opts: { termStart, anchor, stamp }
+    //   第 1 周 = anchor 那周的周一（有 termStart 用 termStart，否则用 anchor / 今天）。
+    function icsFor(items, opts) {
+      opts = opts || {};
+      const base = parseDay(opts.termStart) || parseDay(opts.anchor) || new Date();
+      const anchor = mondayOf(base);
+      const lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//task-arbiter//日程表//CN",
+        "CALSCALE:GREGORIAN",
+        "X-WR-CALNAME:日程表",
+      ];
+      (items || []).forEach((c, i) => {
+        if (!c) return;
+        const days = (Array.isArray(c.days) && c.days.length ? c.days : [1]).slice().sort((a, b) => a - b);
+        const startMin = minsOf(c.start), endMin = minsOf(c.end);
+        if (!(endMin > startMin)) return;          // 退化区间不导出（与界面保存规则一致）
+        const d0 = addDays(anchor, days[0] - 1);
+        const byday = days.map((d) => BYDAY_ICS[d % 7]).join(",");
+        const wk = weeksICS(c.weeks, d0);
+        lines.push("BEGIN:VEVENT");
+        lines.push("UID:" + icsEsc(String(c.id || ("block-" + i)) + "@task-arbiter"));
+        lines.push("SUMMARY:" + icsEsc(c.title || "新事件"));
+        lines.push("DTSTART:" + icsStamp(d0, c.start));
+        lines.push("DTEND:" + icsStamp(d0, c.end));
+        if (wk.rdates.length) {
+          lines.push("RDATE:" + wk.rdates.map((x) => icsStamp(x, c.start)).join(","));
+        } else {
+          const rrule = ["FREQ=WEEKLY", "BYDAY=" + byday];
+          if (wk.count > 0) rrule.push("COUNT=" + wk.count);
+          lines.push("RRULE:" + rrule.join(";"));
+        }
+        if (Number(c.bufferBefore) > 0 || Number(c.bufferAfter) > 0) {
+          lines.push("X-ARBITER-BUFFER:before=" + (Number(c.bufferBefore) || 0) + ";after=" + (Number(c.bufferAfter) || 0));
+        }
+        lines.push("END:VEVENT");
+      });
+      lines.push("END:VCALENDAR");
+      return lines.map(icsFold).join("\r\n") + "\r\n";
+    }
+
+    // 名称搜索：大小写不敏感、去首尾空格；空查询 → 恒命中
+    function searchHit(title, q) {
+      const s = String(q == null ? "" : q).trim().toLowerCase();
+      if (!s) return true;
+      return String(title == null ? "" : title).toLowerCase().indexOf(s) >= 0;
+    }
+    // AI 访问档位归一：后端空串 = 默认（安全加固后是 readonly），未知值也回落到默认。
+    // 下拉只放 readwrite / readonly / off 三个真值，避免「取值对不上 option → 空白框」。
+    function aiModeValue(v) {
+      const m = String(v == null ? "" : v).trim();
+      return (m === "readwrite" || m === "off") ? m : "readonly";
+    }
+    // 搜索过滤结果：active=false 表示没在搜（调用方据此清掉高亮/淡出样式）
+    function filterBlocks(items, q) {
+      const query = String(q == null ? "" : q).trim();
+      const hits = [], misses = [];
+      (items || []).forEach((c) => {
+        if (!c) return;
+        (searchHit(c.title, query) ? hits : misses).push(c.id);
+      });
+      return { query, active: query !== "", hits, misses };
+    }
+    // ---------- UI 纯函数（结束）----------
+
+    // ---------- 本机界面偏好（localStorage；设置抽屉 → 常规 / 日程表 / 通知）----------
+    // 只存本机、不提交服务端：缩放 / 周起始日 / 显示时段 / 配色策略 / 任务提示开关。
+    const UI_PREF_KEY = "arbiter.desk.ui.v1";
+    const UI_PREF_DEFAULTS = {
+      scale: 1, weekStart: 1, hourFrom: 7, hourTo: 24,
+      colorMode: "auto", notifyStart: true, notifyEnd: true, lastColor: "",
+    };
+    let uiPrefCache = null;
+    function uiPrefs() {
+      if (uiPrefCache) return uiPrefCache;
+      let raw = null;
+      try { raw = JSON.parse(localStorage.getItem(UI_PREF_KEY) || "null"); } catch (e) { raw = null; }
+      uiPrefCache = Object.assign({}, UI_PREF_DEFAULTS, raw && typeof raw === "object" ? raw : {});
+      return uiPrefCache;
+    }
+    const uiPrefListeners = [];
+    function onUiPrefs(fn) { if (typeof fn === "function") uiPrefListeners.push(fn); }
+    function applyUiScale(u) {
+      const v = Number((u && u.scale) || 1);
+      document.documentElement.style.setProperty("--ui-scale", String(v > 0 ? v : 1));
+    }
+    function setUiPrefs(patch) {
+      uiPrefCache = Object.assign({}, uiPrefs(), patch || {});
+      try { localStorage.setItem(UI_PREF_KEY, JSON.stringify(uiPrefCache)); } catch (e) { /* 存不进也不挡用 */ }
+      applyUiScale(uiPrefCache);
+      uiPrefListeners.forEach((fn) => { try { fn(uiPrefCache); } catch (e) { /* 单个订阅出错不影响其它 */ } });
+      return uiPrefCache;
+    }
+    applyUiScale(uiPrefs());
+
     // ---------- 设置项共享换算（向导 / 设置卡 / 历史区共用；纯函数，onboarding.test.js 抽出来测）----------
     // 留存天数：0 = 永久；30/90/180/365 是下拉便利档位；其它值走「自定义」。
     const RETENTION_PRESETS = [0, 30, 90, 180, 365];
@@ -675,11 +1288,47 @@
     }
     // ---------- 设置项共享换算（结束）----------
 
-    function setMode(mode) {
+    // 徽标：颜色随 mode 切换（free/busy），文案由 badgeTextFor 决定（保留段/上课窗口带时间）
+    function setMode(st) {
+      const mode = (st && st.mode) || "";
       const el = $("mode");
       el.className = "mode " + (mode === "available" ? "free" : "busy");
-      $("modeText").textContent = mode === "available" ? "可用" : "保留（需批准）";
+      const b = badgeTextFor(st);
+      $("modeText").textContent = b.main;
+      $("modeTime").textContent = b.time;
+      el.title = b.title;
       document.documentElement.style.setProperty("--mode", mode === "available" ? "var(--free)" : "var(--busy)");
+    }
+
+    // 徽标可点：展开「保留段」卡并滚到可见处；当前没有保留段时给一条提示（而不是静默跳转）
+    let badgeFlashTimer = null;
+    $("mode").addEventListener("click", () => {
+      const card = $("cardReserved");
+      if (card) {
+        card.open = true;
+        card.scrollIntoView({ block: "center", behavior: "smooth" });
+        card.classList.remove("flash");
+        void card.offsetWidth;              // 重排一次，让动画能重复触发
+        card.classList.add("flash");
+        clearTimeout(badgeFlashTimer);
+        badgeFlashTimer = setTimeout(() => card.classList.remove("flash"), 1200);
+      }
+      const list = (lastState && Array.isArray(lastState.reserved)) ? lastState.reserved : [];
+      if (!list.length) showToast("当前没有保留段，可在展开的卡片里添加");
+    });
+
+    // 任务开始/结束提示（仅本机轻提示；开关在 设置 → 通知，默认开）
+    let prevLeases = null;
+    function notifyLeaseChanges(st) {
+      const u = uiPrefs();
+      const now = new Map();
+      (st.leases || []).forEach((l) => now.set(l.taskId || l.id, l.title || l.taskId || "任务"));
+      if (prevLeases) {
+        // 第一次渲染只建基线，不补报历史任务，避免一开机刷一串提示
+        if (u.notifyStart) now.forEach((title, id) => { if (!prevLeases.has(id)) showToast("任务开始：" + title); });
+        if (u.notifyEnd) prevLeases.forEach((title, id) => { if (!now.has(id)) showToast("任务结束：" + title); });
+      }
+      prevLeases = now;
     }
 
     let lastState = null;
@@ -691,7 +1340,7 @@
 
     function render(st) {
       lastState = st;
-      setMode(st.mode);
+      setMode(st);
       const v = st.ledger?.vram || {}, r = st.ledger?.ram || {}, c = st.ledger?.cpu || {};
       const fg = st.ledger?.foreground || {};
 
@@ -737,9 +1386,10 @@
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
       $("away").innerHTML = today.length ? today.map((w) => {
         return `<tr><td>${escHtml(span(w.start, w.end))}</td><td>${escHtml(w.title || "")}</td></tr>`;
-      }).join("") : '<tr><td colspan="2" class="empty">今天没有课表</td></tr>';
+      }).join("") : '<tr><td colspan="2" class="empty">今天没有日程</td></tr>';
 
       $("footer").textContent = `更新于 ${(st.now || "").slice(11, 19)} · ${leases.length} 条租约 · ${pending.length} 条待批准`;
+      notifyLeaseChanges(st);
     }
 
     // 应用内确认框：替代原生 confirm（原生弹窗和这套米色风格不搭）
@@ -826,14 +1476,15 @@
   </script>
 
   <script>
-  // ---------- 课表周视图 + 保留段 + 设置 ----------
+  // ---------- 日程表（周/日/议程）+ 保留段 + 设置 ----------
   (function () {
     const $ = (id) => document.getElementById(id);
     const DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-    const H0 = 7, H1 = 24;          // 纵轴 07:00–24:00
+    // 纵轴时段（默认 07:00–24:00）：走 let 是为了「设置 → 日程表 → 显示时段范围」能实时改
+    let H0 = 7, H1 = 24;
     const PXH = 46;                  // 每小时像素
     const SNAP = 5;                  // 5 分钟吸附
-    const LAST = H1 * 60 - 5;        // calendar 不允许 24:00，最后一格 23:55
+    let LAST = H1 * 60 - 5;          // calendar 不允许 24:00，最后一格 23:55
     // 16 种底色：自动配色按课程名哈希取；用户也能在编辑面板里自己挑/自己填。
     const BASE = [
       "#2f9e44", "#1971c2", "#e8590c", "#7048e8",
@@ -878,11 +1529,6 @@
       const base = (c && HEX.test(String(c.color || ""))) ? c.color : baseFor(c && c.title);
       return { bg: mixWhite(base, 0.86), bd: mixWhite(base, 0.64), bar: base };
     }
-
-    let state = null;
-    let editing = null;              // 当前编辑的块（copy）
-    let isNew = false;
-    let drag = null;
 
     const pad = (n) => String(n).padStart(2, "0");
     const toMin = (s) => { const [h, m] = String(s || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
@@ -931,9 +1577,64 @@
       return t;   // 交给后端解析（单周/双周等）
     }
 
+    // ---------- 视图状态 + 本机偏好 ----------
+    let state = null;
+    let editing = null;              // 当前编辑的块（copy）
+    let isNew = false;
+    let drag = null;
+    let view = "week";               // week（周）/ day（日）/ agenda（议程）
+    let weekOffset = 0;              // 相对今天的周偏移（导航条 / ←→ 快捷键）
+    let viewDay = null;              // 日视图看哪一天（1=周一 … 7=周日），null = 跟今天
+    let selectedId = null;           // 选中的块（Delete 删除的前提）
+    let searchQuery = "";            // 搜索框内容（命中高亮 / 其余淡化）
+    let ghostDrag = null;            // 拖选新建的进行中状态
+    let skelSig = "";                // 骨架签名：视图/时段/周起始日变了才重建
+
+    const ui = () => (typeof uiPrefs === "function" ? uiPrefs()
+      : { weekStart: 1, hourFrom: 7, hourTo: 24, colorMode: "auto", lastColor: "" });
+
+    // 周视图列顺序：周一开头（默认）或周日开头（设置 → 日程表 → 周起始日）
+    function dayOrder() {
+      return Number(ui().weekStart) === 7 ? [7, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7];
+    }
+    // 时段范围来自界面偏好（设置 → 日程表 → 显示时段范围），只影响画布可见范围
+    function applyHours() {
+      const u = ui();
+      const a = Math.max(0, Math.min(23, Number(u.hourFrom) || 0));
+      const b = Math.max(a + 1, Math.min(24, Number(u.hourTo) || 24));
+      if (a === H0 && b === H1) return;
+      abortDrag(); cancelGhost();
+      H0 = a; H1 = b;
+      LAST = H1 * 60 - 5;
+      skelSig = "";
+    }
+    // 「今天」以服务端 now 为准（服务端时间才是调度用的时间），拿不到才用本机时间
+    function nowDate() { return parseDay(state && state.now) || parseDay(new Date()) || new Date(); }
+    function anchorDate() { return addDays(nowDate(), weekOffset * 7); }
+    function weekdayOf(d) { return d.getDay() === 0 ? 7 : d.getDay(); }
+    function shownWeekday() { return viewDay || weekdayOf(nowDate()); }
+
     // ---------- 骨架 ----------
+    function skelSignature() {
+      return [view, H0, H1, ui().weekStart, view === "day" ? shownWeekday() : 0].join("|");
+    }
     function buildSkeleton() {
-      $("calHeadDays").innerHTML = DAYS.map((d) => `<div>${d}</div>`).join("");
+      const one = view === "day";
+      const order = one ? [shownWeekday()] : dayOrder();
+      $("calCols").className = "cal-cols" + (one ? " one-day" : "");
+      // 表头：周视图是 7 个静态列名；日视图是 7 个可点的星期胶囊（选哪一天看哪天）
+      if (one) {
+        const monday = mondayOf(anchorDate());
+        $("calHeadDays").className = "days chips";
+        $("calHeadDays").innerHTML = [1, 2, 3, 4, 5, 6, 7].map((d) => {
+          const dt = addDays(monday, d - 1);
+          const on = d === shownWeekday() ? " on" : "";
+          return `<button type="button" class="daypick${on}" data-day="${d}" title="${esc(dayLabel(dt))}">${DAYS[d - 1]}</button>`;
+        }).join("");
+      } else {
+        $("calHeadDays").className = "days";
+        $("calHeadDays").innerHTML = order.map((d) => `<div>${DAYS[d - 1]}</div>`).join("");
+      }
       const total = (H1 - H0) * PXH;
       let times = "";
       for (let h = H0; h <= H1; h++) times += `<span class="${h === H0 ? "first" : ""}" style="top:${(h - H0) * PXH + (h === H0 ? 2 : 0)}px">${pad(h)}:00</span>`;
@@ -941,26 +1642,256 @@
       $("calTimes").innerHTML = times;
 
       let cols = "";
-      for (let d = 1; d <= 7; d++) {
+      order.forEach((d) => {
         let hl = "";
         for (let h = H0; h <= H1; h++) hl += `<div class="hl" style="top:${(h - H0) * PXH}px"></div>`;
         cols += `<div class="cal-col" data-day="${d}" style="height:${total}px">${hl}</div>`;
-      }
+      });
       $("calCols").innerHTML = cols;
+      skelSig = skelSignature();
     }
+    function ensureSkeleton() {
+      if (skelSig !== skelSignature() || !$("calCols").children.length) buildSkeleton();
+    }
+
+    // ---------- 顶部 chrome：视图 tabs / 导航条 / 周次 ----------
+    function renderChrome(st) {
+      const termStart = st && st.settings ? st.settings.termStart : "";
+      const n = weekNumberFor(anchorDate(), termStart);
+      const label = $("calWeekLabel");
+      if (label) label.textContent = n === null ? "未设置周期开始日" : "第 " + Math.max(1, n) + " 周";
+      document.querySelectorAll("[data-calview]").forEach((b) => {
+        const on = b.dataset.calview === view;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      const one = view === "day";
+      if ($("calPrev")) $("calPrev").textContent = one ? "‹ 上一周" : "‹ 上一周";
+      if ($("calToday")) $("calToday").title = "回到今天（快捷键 T）";
+      // 日视图：列头那行胶囊显示的是「哪一周的周几」，导航条仍按周走
+      if (one && $("calWeekLabel") && n !== null) $("calWeekLabel").title = dayLabel(anchorDate());
+    }
+
+    // ---------- 议程视图：今天起 14 天，按时间排序 ----------
+    function renderAgenda(st) {
+      const box = $("calAgenda");
+      if (!box) return;
+      const items = st.calendar || [];
+      const f = filterBlocks(items, searchQuery);
+      const hitSet = new Set(f.hits);
+      const termStart = (st.settings || {}).termStart || "";
+      const rows = [];
+      for (let i = 0; i < 14; i++) {
+        const d = addDays(anchorDate(), i);
+        const wd = weekdayOf(d);
+        const wkNo = weekNumberFor(d, termStart);
+        const list = items.filter((c) => {
+          const dows = (c.days && c.days.length) ? c.days : [1];
+          if (dows.indexOf(wd) < 0) return false;
+          const arr = weeksArrayFrom(c.weeks);
+          if (arr) return wkNo !== null && arr.indexOf(wkNo) >= 0;
+          const t = String(c.weeks == null ? "" : c.weeks).trim();
+          if (t === "单周" || t === "odd") return wkNo !== null && wkNo % 2 === 1;
+          if (t === "双周" || t === "even") return wkNo !== null && wkNo % 2 === 0;
+          return true;
+        }).sort((a, b) => minsOf(a.start) - minsOf(b.start));
+        if (!list.length) continue;
+        const head = dayLabel(d) + (wkNo ? " · 第 " + wkNo + " 周" : "");
+        rows.push('<div class="ag-day">' + esc(head) + "</div>");
+        list.forEach((c) => {
+          const stl = styleFor(c);
+          const cls = "ag-row" + (f.active && !hitSet.has(c.id) ? " dim" : "") + (selectedId === c.id ? " selected" : "");
+          rows.push('<div class="' + cls + '" data-agid="' + esc(c.id) + '" title="点击编辑">' +
+            '<span class="tm">' + esc(String(c.start || "") + "–" + String(c.end || "")) + "</span>" +
+            '<span class="ag-bar" style="--bar:' + esc(stl.bar) + '"></span>' +
+            '<span class="tt">' + esc(c.title || "新事件") + "</span>" +
+            (c.weeks ? '<span class="tag">' + esc(weeksToText(c.weeks)) + " 周</span>" : "") +
+            "</div>");
+        });
+      }
+      box.innerHTML = rows.length
+        ? rows.join("")
+        : '<div class="ag-empty">未来 14 天没有日程。切到「周」视图在空白处拖选即可新建。</div>';
+    }
+
+    // ---------- 导航 / 视图 / 选中 / 删除 / 导出 ----------
+    function shiftWeek(n) {
+      weekOffset += n;
+      if (state) renderCal(state);
+    }
+    function goToday() {
+      weekOffset = 0;
+      viewDay = null;
+      if (state) renderCal(state);
+    }
+    function setView(v) {
+      if (v !== "week" && v !== "day" && v !== "agenda") return;
+      view = v;
+      if (v === "day" && !viewDay) viewDay = weekdayOf(nowDate());
+      if (state) renderCal(state);
+    }
+    function selectBlock(id) {
+      selectedId = id;
+      if (state) renderCal(state);
+    }
+    async function deleteSelected() {
+      const c = (state && state.calendar ? state.calendar : []).find((x) => x.id === selectedId);
+      if (!c) { selectedId = null; return; }
+      const yes = await askConfirm(`删除「${c.title || "新事件"}」？`, "这一节日程会从日程表里移除，无法撤销。", "删除");
+      if (!yes) return;
+      try {
+        const res = await window.go.main.App.DeleteCalendar(JSON.stringify({ id: c.id }));
+        if (String(res).indexOf('"ok":true') < 0) { showToast("删除失败：" + res); return; }
+      } catch (err) { showToast("删除失败：" + err); return; }
+      if (editing && editing.id === c.id) closeEditor();
+      selectedId = null;
+      showToast("已删除");
+      await refresh();
+    }
+    // 导出 .ics：前端生成 Blob 直接下载，不经过任何服务端/网络
+    function exportICS() {
+      const items = (state && state.calendar) || [];
+      if (!items.length) { showToast("日程表是空的，先加一条再导出"); return; }
+      let text = "";
+      try {
+        text = icsFor(items, { termStart: (state.settings || {}).termStart || "", anchor: anchorDate() });
+      } catch (err) { showToast("生成 ICS 失败：" + ((err && err.message) || err)); return; }
+      try {
+        const url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "schedule.ics";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast("已导出 schedule.ics（" + items.length + " 条）");
+      } catch (err) {
+        showToast("导出失败：" + ((err && err.message) || err));
+      }
+    }
+
+    // ---------- 拖选新建：空白处按下拖出一段，松手落库 ----------
+    function updateGhost() {
+      const g = ghostDrag;
+      if (!g || !g.el) return;
+      const s = g.s != null ? g.s : g.start;
+      const en = g.en != null ? g.en : g.start + 60;
+      g.el.style.top = ((s - H0 * 60) / 60 * PXH) + "px";
+      g.el.style.height = Math.max(18, (en - s) / 60 * PXH) + "px";
+      const sub = g.el.querySelector(".s");
+      if (sub) sub.textContent = toHHMM(s) + "-" + toHHMM(en);
+    }
+    function cancelGhost() {
+      if (!ghostDrag) return;
+      if (ghostDrag.el) ghostDrag.el.remove();
+      ghostDrag = null;
+    }
+    async function finishGhost() {
+      const g = ghostDrag;
+      if (!g) return;
+      cancelGhost();
+      const moved = g.moved === true;
+      const start = g.s != null ? g.s : g.start;
+      const end = g.en != null ? g.en : Math.min(LAST, start + 60);
+      if (!moved) {
+        // 只点了一下空白：保持原来的行为（打开编辑面板，预填这一小时）
+        fillEditor({
+          title: "", days: [g.day], start: toHHMM(start), end: toHHMM(Math.min(LAST, start + 60)),
+          weeks: null, bufferBefore: defBuf("before"), bufferAfter: defBuf("after"),
+        });
+        return;
+      }
+      const u = ui();
+      const fixed = u.colorMode === "fixed" && HEX.test(String(u.lastColor || ""));
+      const body = {
+        title: "新事件", days: [g.day], start: toHHMM(start), end: toHHMM(end), weeks: null,
+        bufferBefore: defBuf("before"), bufferAfter: defBuf("after"),
+        color: fixed ? u.lastColor : "",
+      };
+      try {
+        const res = await window.go.main.App.SaveCalendar(JSON.stringify(body));
+        if (String(res).indexOf('"ok":true') < 0) { showToast("新建失败：" + res); return; }
+        showToast("已新建：" + body.start + "-" + body.end);
+      } catch (err) { showToast("新建失败：" + err); return; }
+      await refresh();
+    }
+
+    // ---------- 快捷键：←/→ 切周 · T 今天 · / 搜索 · Esc 收尾 · Delete 删除选中 ----------
+    document.addEventListener("keydown", (e) => {
+      const t = e.target;
+      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      if (e.key === "Escape") {
+        if (ghostDrag) { cancelGhost(); return; }
+        if (drag) { abortDrag(); return; }
+        if (editing) { closeEditor(); return; }
+        if (selectedId) { selectBlock(null); return; }
+        return;
+      }
+      if (typing) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); shiftWeek(-1); return; }
+      if (e.key === "ArrowRight") { e.preventDefault(); shiftWeek(1); return; }
+      if (e.key === "t" || e.key === "T") { e.preventDefault(); goToday(); return; }
+      if (e.key === "/") {
+        e.preventDefault();
+        const el = $("calSearch");
+        if (el) { el.focus(); if (el.select) el.select(); }
+        return;
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        if (selectedId) { e.preventDefault(); deleteSelected(); }
+      }
+    });
+
+    // ---------- 工具栏 / 视图 tabs / 议程行 的点击 ----------
+    document.addEventListener("click", (e) => {
+      const tab = e.target.closest("[data-calview]");
+      if (tab) { setView(tab.dataset.calview); return; }
+      const pick = e.target.closest(".daypick");
+      if (pick) { view = "day"; viewDay = Number(pick.dataset.day); if (state) renderCal(state); return; }
+      const ag = e.target.closest("[data-agid]");
+      if (ag) {
+        const c = (state && state.calendar ? state.calendar : []).find((x) => x.id === ag.dataset.agid);
+        if (c) { selectedId = c.id; fillEditor({ ...c }); }
+        return;
+      }
+      if (e.target.id === "calToday") { goToday(); return; }
+      if (e.target.id === "calPrev") { shiftWeek(-1); return; }
+      if (e.target.id === "calNext") { shiftWeek(1); return; }
+      if (e.target.id === "calIcs") { exportICS(); return; }
+    });
+    if ($("calSearch")) {
+      $("calSearch").addEventListener("input", (e) => {
+        searchQuery = e.target.value;
+        if (state) renderCal(state);
+      });
+    }
+    // 界面偏好变了（设置抽屉里改周起始日/时段范围/缩放）→ 重排骨架
+    onUiPrefs(() => {
+      applyHours();
+      skelSig = "";
+      if (state) renderCal(state);
+    });
 
     // ---------- 渲染 ----------
     function renderCal(st) {
       state = st;
+      ensureSkeleton();
+      renderChrome(st);
+      const agenda = view === "agenda";
+      if ($("calScroll")) $("calScroll").hidden = agenda;
+      if ($("calAgenda")) $("calAgenda").hidden = !agenda;
+      if (agenda) { renderAgenda(st); return; }
+
       const cols = $("calCols");
-      if (!cols.children.length) buildSkeleton();
       cols.querySelectorAll(".blk").forEach((n) => n.remove());
 
       const items = (st.calendar || []).slice();
+      const order = view === "day" ? [shownWeekday()] : dayOrder();
       const byDay = {};
       items.forEach((c) => {
         const days = (c.days && c.days.length) ? c.days : [1];
-        days.forEach((d) => { (byDay[d] = byDay[d] || []).push(c); });
+        days.forEach((d) => { if (order.indexOf(d) >= 0) (byDay[d] = byDay[d] || []).push(c); });
       });
 
       // 同一天内时间重叠 → 双方都标黄。用全对比较（相邻比较会漏掉"长块跨短块"）。
@@ -979,6 +1910,8 @@
         }
       });
 
+      const f = filterBlocks(items, searchQuery);
+      const hitSet = new Set(f.hits);
       items.forEach((c) => {
         const days = (c.days && c.days.length) ? c.days : [1];
         const start = toMin(c.start), end = toMin(c.end);
@@ -986,11 +1919,15 @@
         const top = (clamp(start, H0 * 60, LAST) - H0 * 60) / 60 * PXH;
         const h = Math.max(18, (end - start) / 60 * PXH);
         days.forEach((d) => {
+          if (order.indexOf(d) < 0) return;
           const col = cols.querySelector(`.cal-col[data-day="${d}"]`);
           if (!col) return;
           const el = document.createElement("div");
           const conf = conflict.has(c.id + "|" + d);
-          el.className = "blk" + (conf ? " conflict" : "") + (editing && editing.id === c.id ? " sel" : "");
+          el.className = "blk" + (conf ? " conflict" : "")
+            + (editing && editing.id === c.id ? " sel" : "")
+            + (selectedId === c.id ? " selected" : "")
+            + (f.active ? (hitSet.has(c.id) ? " hit" : " dim") : "");
           el.dataset.id = c.id;
           el.dataset.day = d;
           el.style.top = top + "px";
@@ -1003,7 +1940,7 @@
             `<span class="rh top"></span>` +
             `<span class="t">${esc(c.title)}</span>` +
             `<span class="s">${esc(c.start)}-${esc(c.end)}</span>` +
-            (conf ? `<span class="warn" title="与同一天其它课程时间重叠">重叠</span>` : "") +
+            (conf ? `<span class="warn" title="与同一天其它日程时间重叠">重叠</span>` : "") +
             `<span class="rh bot"></span>`;
           col.appendChild(el);
         });
@@ -1014,7 +1951,11 @@
     function fillEditor(c) {
       editing = c;
       isNew = !c.id;
-      if (!editing.color) editing.color = "";
+      if (!editing.color) {
+        // 配色策略「固定色」= 新块沿用上次用过的颜色；「自动」= 交给按名称哈希
+        const u = ui();
+        editing.color = (u.colorMode === "fixed" && HEX.test(String(u.lastColor || ""))) ? u.lastColor : "";
+      }
       $("ceTitle").value = c.title || "";
       $("ceStart").value = c.start || "08:00";
       $("ceEnd").value = c.end || "09:40";
@@ -1027,7 +1968,7 @@
         return `<label><input type="checkbox" value="${d}" ${days.includes(d) ? "checked" : ""}>${name}</label>`;
       }).join("");
       renderColors();
-      $("ceMsg").textContent = isNew ? "新增课程" : "编辑中";
+      $("ceMsg").textContent = isNew ? "新增日程" : "编辑中";
       $("ceDelete").hidden = isNew;
       $("calEditor").hidden = false;
       if (state) renderCal(state);
@@ -1049,7 +1990,7 @@
       if (!title) return { err: "课程名必填" };
       if (!days.length) return { err: "至少选一个星期" };
       if (!(toMin(end) > toMin(start))) return { err: "结束时间必须晚于开始时间" };
-      if (end === "24:00") return { err: "课表不允许结束时间 24:00（最晚 23:55）" };
+      if (end === "24:00") return { err: "日程表不允许结束时间 24:00（最晚 23:55）" };
       if (before < 0 || before > 240 || after < 0 || after > 240) return { err: "缓冲必须在 0–240 分钟" };
       if (color && !HEX.test(color)) return { err: "颜色必须是 #rrggbb" };
       const we = weeksError($("ceWeeks").value);
@@ -1096,13 +2037,15 @@
       }
       showToast(editing && editing.id ? "已保存" : "已新增");
       const keep = editing;
+      // 记住这次用的颜色：「固定色」策略下次新建直接沿用
+      if (keep && HEX.test(String(keep.color || ""))) setUiPrefs({ lastColor: keep.color });
       closeEditor();
       await refresh();
       return keep;
     }
     async function deleteEditing() {
       if (!editing || !editing.id) return;
-      const yes = await askConfirm(`删除「${editing.title}」？`, "这一节课程会从课表里移除，无法撤销。", "删除");
+      const yes = await askConfirm(`删除「${editing.title}」？`, "这一节日程会从日程表里移除，无法撤销。", "删除");
       if (!yes) return;
       try {
         const res = await window.go.main.App.DeleteCalendar(JSON.stringify({ id: editing.id }));
@@ -1145,16 +2088,20 @@
       if (e.button !== 0) return;   // 只认左键：右键/中键不进拖拽
       const blk = e.target.closest(".blk");
       if (!blk) {
-        // 点空白 → 以该起点新增
+        // 空白处按下：先起一个虚线预览块。拖动 = 拖选新建；原地松手 = 打开编辑面板（原行为）
         const col = e.target.closest(".cal-col");
         if (!col) return;
         const r = col.getBoundingClientRect();
-        const start = clamp(snapTo(H0 * 60 + (e.clientY - r.top) / PXH * 60), H0 * 60, LAST - 60);
-        fillEditor({
-          title: "", days: [Number(col.dataset.day)],
-          start: toHHMM(start), end: toHHMM(start + 60),
-          weeks: null, bufferBefore: defBuf("before"), bufferAfter: defBuf("after")
-        });
+        const start = clamp(snapTo(H0 * 60 + (e.clientY - r.top) / PXH * 60), H0 * 60, LAST - SNAP);
+        const el = document.createElement("div");
+        el.className = "blk ghost";
+        el.innerHTML = '<span class="t">新事件</span><span class="s"></span>';
+        el.style.top = ((start - H0 * 60) / 60 * PXH) + "px";
+        el.style.height = Math.max(18, PXH) + "px";
+        col.appendChild(el);
+        ghostDrag = { day: Number(col.dataset.day), y0: e.clientY, start, s: start, en: Math.min(LAST, start + 60), moved: false, el };
+        updateGhost();
+        e.preventDefault();
         return;
       }
       const id = blk.dataset.id;
@@ -1175,6 +2122,20 @@
     });
 
     window.addEventListener("pointermove", (e) => {
+      if (ghostDrag) {
+        // 拖选新建：锁定在按下那一列，只改纵向区间；向上拖时自动交换起止
+        const g = ghostDrag;
+        if (e.buttons === 0) { finishGhost(); return; }
+        const dy = e.clientY - g.y0;
+        if (Math.abs(dy) > 3) g.moved = true;
+        const dMin = snapTo(dy / PXH * 60);
+        let a = g.start, b = g.start + dMin;
+        if (b < a) { const t = a; a = b; b = t; }
+        g.s = clamp(a, H0 * 60, LAST - SNAP);
+        g.en = clamp(b, g.s + SNAP, LAST);
+        updateGhost();
+        return;
+      }
       if (!drag) return;
       // 鼠标键已经松开却还在收 pointermove（pointerup 被系统层面吞掉）→ 一定是丢了指针，
       // 立刻收尾；否则会出现「不按键也跟着鼠标走」的粘连（真机复现见 docs/DESKTOP.md §9.10）。
@@ -1209,13 +2170,15 @@
     });
 
     window.addEventListener("pointerup", async () => {
+      if (ghostDrag) { await finishGhost(); return; }
       if (!drag) return;
       const d = drag;
       drag = null;
       d.el.classList.remove("dragging");
       if (!d.moved) {
         const cur = (state?.calendar || []).find((c) => c.id === d.id);
-        if (cur) fillEditor({ ...cur });
+        // 点一下 = 选中（Delete 删除的前提）+ 打开编辑器（原行为，不改成两次点击）
+        if (cur) { selectedId = d.id; fillEditor({ ...cur }); }
         return;
       }
       if (d.start === d.orig.start && d.end === d.orig.end && String(d.days) === String(d.orig.days)) return;
@@ -1244,12 +2207,15 @@
 
     // 指针被系统取消 / 窗口失焦时清掉拖拽状态，避免"不按键也在拖"的粘连
     function abortDrag() {
+      cancelGhost();                 // 拖选新建只落库在 pointerup，取消 = 直接丢掉预览块
       if (!drag) return;
       drag.el.classList.remove("dragging");
       drag = null;
       if (state) renderCal(state);
     }
     window.addEventListener("pointercancel", abortDrag);
+    // 拖选新建也补一条失焦清场：它不落库，丢掉预览块就够（不影响已保存的数据）
+    window.addEventListener("blur", () => { if (ghostDrag) cancelGhost(); });
 
     // ALT+TAB / 远端桌面抢鼠标时 pointercancel 不一定来，松手也回不到 window，
     // drag 会永久粘住（真机复现见 docs/DESKTOP.md §9.10）。所以补一条 blur 兜底。
@@ -1284,6 +2250,7 @@
     async function refresh() {
       const raw = await window.go.main.App.GetState();
       const s = JSON.parse(raw);
+      applyHours();                 // 偏好里的时段范围变了要先把 H0/H1/LAST 追上
       renderCal(s);
       if ($("resvList")) {
         $("resvList").innerHTML = (s.reserved || []).map((r) =>
@@ -1292,6 +2259,7 @@
           `<button data-delresv="${esc(r.id)}" class="danger">删除</button></div>`
         ).join("") || '<span class="muted">暂无保留段</span>';
       }
+      if ($("resvHint")) $("resvHint").hidden = ((s.reserved || []).length > 0);
       if ($("setTerm") && s.settings) {
         // 正在输入时不要覆盖用户手打的内容
         if (document.activeElement !== $("setTerm")) $("setTerm").value = s.settings.termStart || "";
@@ -1307,7 +2275,7 @@
       }
     }
 
-    // 向导 / 课表导入保存后要立刻重画课表：暴露出去，别让它们各自维护一套刷新逻辑
+    // 向导 / 日程表导入保存后要立刻重画：暴露出去，别让它们各自维护一套刷新逻辑
     window.__calRefresh = refresh;
 
     const num = (v) => (v && !isNaN(+v)) ? +v : undefined;
@@ -1334,17 +2302,27 @@
       body.lanAccess = !!($("setLan") && $("setLan").checked);
       body.lanPort = port;
       body.servicePort = svcPort;
+      // 访问与安全 / 外部占用检测：抽屉里是同一批复选框，保存时整份带上当前值。
+      // （foreignScanEnabled 服务端是三态指针字段：显式传 false 才是「用户关掉」。）
+      body.localAuthRequired = !!($("setStrict") && $("setStrict").checked);
+      body.foreignScanEnabled = !!($("setForeignScan") && $("setForeignScan").checked);
+      body.foreignScanUnknown = !!($("setForeignUnknown") && $("setForeignUnknown").checked);
       let restartRequired = false;
       try {
         const res = await saveSettingsRequest(body);
         restartRequired = res.restartRequired === true;
       } catch (err) {
         showToast("保存失败：" + ((err && err.message) || err));
+        if ($("setMsg")) { $("setMsg").className = "onb-msg err"; $("setMsg").textContent = "保存失败：" + ((err && err.message) || err); }
         return;
       }
       // 监听地址是启动时定的：改了局域网/服务端口必须重启服务才生效，明确提示别让人以为开关坏了
       if ($("setRestartHint")) $("setRestartHint").hidden = !restartRequired;
       showToast(restartRequired ? "已保存 · 需要重启服务生效" : "已保存");
+      if ($("setMsg")) {
+        $("setMsg").className = "onb-msg " + (restartRequired ? "warn" : "ok");
+        $("setMsg").textContent = restartRequired ? "已保存 · 局域网 / 端口改动需要重启服务生效" : "已保存";
+      }
       await refresh();
       // 保存会按新留存立即裁一次历史，裁完立刻刷新历史卡片
       if (window.__histRefresh) window.__histRefresh();
@@ -1376,6 +2354,7 @@
     setInterval(() => {
       if (!$("calEditor").hidden) return;   // 正在编辑不刷
       if (drag) return;                     // 正在拖拽不刷（重建节点会把拖拽打断）
+      if (ghostDrag) return;                // 拖选新建中也不刷（同上）
       refresh();
     }, 15000);
   })();
@@ -1467,7 +2446,7 @@
   </script>
 
   <script>
-  // ---------- 首次使用向导 / 设置卡扩展 / 课表导入 ----------
+  // ---------- 首次使用向导 / 设置抽屉扩展 / 日程表导入 ----------
   //
   // 数据安全约定：所有来自后端或本机环境的动态值（数据源、库路径、baseUrl、
   // 局域网 URL、令牌、文件名、逐行导入错误、错误文本）插进 innerHTML 前
@@ -1551,6 +2530,8 @@
       renderRuntime(info);
       renderServiceAddr(info);
     }
+    // 设置抽屉「关于与更新」也用这两个加载函数（同一份渲染逻辑，别维护第二套）
+    window.__loadRuntimeInfo = loadRuntimeInfo;
 
     // ---------- 局域网信息：向导与设置卡共用（令牌 / 局域网 URL） ----------
     async function loadLanInfo() {
@@ -1573,12 +2554,19 @@
       if ($("onbUrls")) $("onbUrls").innerHTML = urlsHtml;
       if ($("setUrls")) $("setUrls").innerHTML = urls.length ? "局域网地址：" + urls.map((u) => esc(u)).join(" · ") : "";
     }
+    // 设置抽屉「访问与安全」也复用这份令牌/URL 渲染（改完设置或轮换令牌后重拉）
+    window.__loadLanInfo = loadLanInfo;
 
     // ---------- 设置 → 设置卡 / 历史区（每 15s 由 script 2 的 refresh 调用） ----------
     function applySettings(settings) {
       const s = settings || {};
-      if ($("setAi")) $("setAi").value = s.aiAccessMode || "";
+      // 档位归一：后端空串 = 默认 readonly，绝不能把 "" 直接塞进 value（会变成空白框）
+      if ($("setAi")) $("setAi").value = aiModeValue(s.aiAccessMode);
       if ($("setLan")) $("setLan").checked = s.lanAccess === true;
+      // 严格模式 / 外部占用检测：抽屉保存后由这里统一回填（正在操作的那个控件不覆盖）
+      if ($("setStrict") && document.activeElement !== $("setStrict")) $("setStrict").checked = s.localAuthRequired === true;
+      if ($("setForeignScan") && document.activeElement !== $("setForeignScan")) $("setForeignScan").checked = s.foreignScanEnabled !== false;
+      if ($("setForeignUnknown") && document.activeElement !== $("setForeignUnknown")) $("setForeignUnknown").checked = s.foreignScanUnknown === true;
       if ($("setLanPort") && document.activeElement !== $("setLanPort")) {
         $("setLanPort").value = s.lanPort ? String(s.lanPort) : "";
       }
@@ -1608,7 +2596,7 @@
     function applyOnboarding(settings) {
       const s = settings || {};
       if ($("onbTerm")) $("onbTerm").value = s.termStart || "";
-      if ($("onbAi")) $("onbAi").value = s.aiAccessMode || "";
+      if ($("onbAi")) $("onbAi").value = aiModeValue(s.aiAccessMode);
       if ($("onbLan")) $("onbLan").checked = s.lanAccess === true;
       if ($("onbLanPort")) $("onbLanPort").value = s.lanPort ? String(s.lanPort) : "";
       const n = clampRetention(s.historyRetentionDays);
@@ -1636,14 +2624,14 @@
     }
     function closeOnboarding() { $("onbMask").hidden = true; }
 
-    // 保存成功后统一刷新：设置卡/历史/课表/状态卡片都回到最新
+    // 保存成功后统一刷新：设置抽屉/历史/日程表/状态卡片都回到最新
     async function refreshAfterSettings() {
       try {
         const s = JSON.parse(await App().GetState() || "{}");
         applySettings(s.settings || {});
       } catch (err) { /* 拉不到状态不影响「已经保存成功」这个事实 */ }
       loadLanInfo();                       // 局域网 URL / 令牌可能随设置变化
-      window.__calRefresh?.();             // 课表：新建课程的默认缓冲跟设置走
+      window.__calRefresh?.();             // 日程表：新建日程的默认缓冲跟设置走
       window.__histRefresh?.();            // 历史：留存提示 + 裁剪结果
       if (typeof window.tick === "function") window.tick();
     }
@@ -1715,7 +2703,7 @@
       } else fallback();
     }
 
-    // ---------- 课表导入：文件 → base64 → ImportTimetable → 结果展示 ----------
+    // ---------- 日程表导入：文件 → base64 → ImportTimetable → 结果展示 ----------
     function fileToBase64(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -1750,7 +2738,7 @@
           }
         }
         fillBox(box, "ok", html);
-        await refreshAfterSettings();          // 导入完立刻重画课表网格
+        await refreshAfterSettings();          // 导入完立刻重画日程表网格
       } catch (err) {
         fillBox(box, "err", "导入失败：" + esc((err && err.message) || err));
       }
@@ -2043,6 +3031,219 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") refreshForeign();
     });
+  })();
+  </script>
+
+  <script>
+  // ---------- 设置抽屉：右上角齿轮打开，左侧分组导航 + 右侧内容区 ----------
+  //
+  // 分工约定：
+  //   · 服务端字段（周期 / 缓冲 / 留存 / AI 访问 / 严格模式 / 局域网 / 外部占用检测）
+  //     由底部「保存」统一提交，提交函数是 script 2 的 saveSettingsCard（id=setSave）。
+  //   · 纯界面偏好（缩放 / 周起始日 / 时段范围 / 配色策略 / 任务提示开关）只存 localStorage，
+  //     改完立即生效，不经过服务端。
+  //   · 动态文本一律走 escHtml()（本段 `const esc = escHtml`），纯文本节点用 textContent。
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const esc = escHtml;   // 复用 script 1 的全局转义，别维护两份
+    const App = () => window.go.main.App;
+    const GROUPS = ["general", "calendar", "resource", "access", "notify", "data", "about"];
+    let uiLocal = null;    // 最近一次打开时读到的界面偏好（避免每处都重新解析 localStorage）
+    const pref = () => (uiLocal || (uiLocal = uiPrefs()));
+
+    // ---------- 打开 / 关闭 ----------
+    function openDrawer() {
+      const mask = $("settingsMask");
+      if (!mask) return;
+      mask.hidden = false;
+      syncPrefsToUI();
+      fillStatic();
+      loadServerSide();
+      const first = document.querySelector("#setNav button");
+      if (first) first.focus();
+    }
+    function closeDrawer() {
+      const mask = $("settingsMask");
+      if (!mask) return;
+      mask.hidden = true;
+      if ($("settingsOpen")) $("settingsOpen").focus();   // 焦点回到齿轮
+    }
+    function fillBox(id, cls, text) {
+      const el = $(id);
+      if (!el) return;
+      el.className = "onb-msg" + (cls ? " " + cls : "");
+      el.textContent = text || "";
+    }
+
+    // ---------- 分组导航 ----------
+    function showGroup(name) {
+      if (GROUPS.indexOf(name) < 0) name = "general";
+      document.querySelectorAll("#setNav button").forEach((b) => b.classList.toggle("on", b.dataset.setgroup === name));
+      document.querySelectorAll(".set-pane").forEach((p) => p.classList.toggle("on", p.dataset.pane === name));
+      const pane = $("setPane" + name.charAt(0).toUpperCase() + name.slice(1));
+      if (pane && pane.scrollIntoView) pane.scrollIntoView({ block: "nearest" });
+    }
+
+    // ---------- 版本 / 目录（只读） ----------
+    async function fillStatic() {
+      try {
+        const v = await App().Version();
+        if ($("setVersion")) $("setVersion").textContent = String(v || "—");
+      } catch (err) { if ($("setVersion")) $("setVersion").textContent = "—"; }
+      try {
+        const p = JSON.parse(await App().GetPaths() || "{}");
+        if ($("setDataDir")) $("setDataDir").textContent = String(p.dataDir || "（未知）");
+        if ($("setLogDir")) $("setLogDir").textContent = String(p.logDir || "（未知）");
+      } catch (err) {
+        if ($("setDataDir")) $("setDataDir").textContent = "读取失败";
+        if ($("setLogDir")) $("setLogDir").textContent = "读取失败";
+      }
+    }
+
+    // ---------- 服务端设置回填（打开抽屉时拉一次最新值） ----------
+    async function loadServerSide() {
+      try {
+        const s = JSON.parse(await App().GetState() || "{}");
+        const st = s.settings || {};
+        if ($("setTerm") && document.activeElement !== $("setTerm")) $("setTerm").value = st.termStart || "";
+        if ($("setBefore") && document.activeElement !== $("setBefore")) $("setBefore").value = st.defaultBufferBefore ?? "";
+        if ($("setAfter") && document.activeElement !== $("setAfter")) $("setAfter").value = st.defaultBufferAfter ?? "";
+        if (window.__applySettingsCard) window.__applySettingsCard(st);
+        // 运行信息 / 局域网信息：借用向导脚本已经写好的两个加载函数（同一份渲染逻辑）
+        if (window.__loadRuntimeInfo) window.__loadRuntimeInfo();
+        if (window.__loadLanInfo) window.__loadLanInfo();
+        renderRuntimeLine();
+      } catch (err) {
+        fillBox("setMsg", "err", "读取设置失败：" + ((err && err.message) || err));
+      }
+    }
+
+    // 运行信息一句话版（数据源 + 地址/库文件 + 版本），写进 #setRuntime
+    async function renderRuntimeLine() {
+      if (!$("setRuntime")) return;
+      let info = {};
+      try { info = JSON.parse(await App().GetRuntimeInfo() || "{}"); } catch (err) {
+        $("setRuntime").innerHTML = "运行信息读取失败：" + esc((err && err.message) || err);
+        return;
+      }
+      const local = info.dataSource === "local";
+      const parts = [local ? "数据源：本地库" : "数据源：本机服务"];
+      // dbPath / baseUrl 都是本机外部值，拼进 innerHTML 前必须过 escHtml
+      if (local) parts.push("库文件 " + esc(info.dbPath || "（未知）"));
+      else parts.push(esc(info.baseUrl || "（未知地址）"));
+      if (info.version) parts.push("版本 v" + esc(info.version));
+      $("setRuntime").innerHTML = parts.join(" · ");
+    }
+
+    // ---------- 界面偏好 → 控件 ----------
+    function syncPrefsToUI() {
+      const u = pref();
+      if ($("setScale")) $("setScale").value = String(u.scale || 1);
+      if ($("setWeekStart")) $("setWeekStart").value = String(Number(u.weekStart) === 7 ? 7 : 1);
+      if ($("setHourFrom")) $("setHourFrom").value = String(u.hourFrom);
+      if ($("setHourTo")) $("setHourTo").value = String(u.hourTo);
+      if ($("setColorMode")) $("setColorMode").value = u.colorMode === "fixed" ? "fixed" : "auto";
+      if ($("setToastStart")) $("setToastStart").checked = u.notifyStart !== false;
+      if ($("setToastEnd")) $("setToastEnd").checked = u.notifyEnd !== false;
+    }
+    // 改一个偏好立即生效（写 localStorage 并广播给日程表）
+    function savePref(patch) {
+      uiLocal = setUiPrefs(patch || {});
+      return uiLocal;
+    }
+
+    // ---------- 剪贴板：Wails → navigator.clipboard → execCommand 三级兜底 ----------
+    function copyText(text, okMsg) {
+      const val = String(text || "");
+      if (!val || val === "—" || val === "（未知）") { showToast("还没有可复制的内容"); return; }
+      try {
+        if (window.runtime && window.runtime.ClipboardSetText) {
+          window.runtime.ClipboardSetText(val);
+          showToast(okMsg || "已复制");
+          return;
+        }
+      } catch (e) { /* 落到下一级兜底 */ }
+      const fallback = () => {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = val;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          showToast(okMsg || "已复制");
+        } catch (e) { showToast("复制失败，请手动选中后复制"); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(() => showToast(okMsg || "已复制"), fallback);
+      } else fallback();
+    }
+
+    // ---------- 令牌轮换（POST /api/lan-token/rotate） ----------
+    async function rotateToken() {
+      const yes = await askConfirm("轮换局域网访问令牌？", "旧令牌会立即失效，已经配好令牌的其它设备需要重新填；桌面端也要重启才会用上新令牌。", "轮换");
+      if (!yes) return;
+      fillBox("setTokenMsg", "", "正在轮换…");
+      try {
+        const res = JSON.parse(await App().RotateLANToken() || "{}");
+        if (res.ok !== true) { fillBox("setTokenMsg", "err", "轮换失败：" + esc(res.detail || res.error || "")); return; }
+        if ($("setToken")) $("setToken").textContent = String(res.token || "");
+        fillBox("setTokenMsg", "ok", "已轮换 · 旧令牌立即失效；桌面端需重启");
+        showToast("令牌已轮换 · 桌面端需重启");
+        if (window.__loadLanInfo) window.__loadLanInfo();
+      } catch (err) {
+        fillBox("setTokenMsg", "err", "轮换失败：" + esc((err && err.message) || err));
+      }
+    }
+
+    // ---------- 事件绑定 ----------
+    if ($("settingsOpen")) $("settingsOpen").addEventListener("click", openDrawer);
+    if ($("setDrawerClose")) $("setDrawerClose").addEventListener("click", closeDrawer);
+    if ($("setDrawerCancel")) $("setDrawerCancel").addEventListener("click", closeDrawer);
+    if ($("settingsMask")) {
+      $("settingsMask").addEventListener("click", (e) => {
+        if (e.target === $("settingsMask")) closeDrawer();   // 点遮罩空白处关闭
+      });
+    }
+    if ($("setNav")) {
+      $("setNav").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-setgroup]");
+        if (b) showGroup(b.dataset.setgroup);
+      });
+    }
+    // Esc 关闭：捕获阶段拦掉，避免同时把日程表的选中/编辑也一起 Esc 掉
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if ($("settingsMask").hidden) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeDrawer();
+    }, true);
+
+    // 界面偏好控件：改完立刻生效（不等服务端保存）
+    if ($("setScale")) $("setScale").addEventListener("change", () => savePref({ scale: Number($("setScale").value) || 1 }));
+    if ($("setWeekStart")) $("setWeekStart").addEventListener("change", () => savePref({ weekStart: Number($("setWeekStart").value) === 7 ? 7 : 1 }));
+    if ($("setColorMode")) $("setColorMode").addEventListener("change", () => savePref({ colorMode: $("setColorMode").value === "fixed" ? "fixed" : "auto" }));
+    if ($("setHourFrom")) $("setHourFrom").addEventListener("change", () => {
+      const a = Math.max(0, Math.min(23, Number($("setHourFrom").value) || 0));
+      const b = Math.max(a + 1, Math.min(24, Number($("setHourTo").value) || 24));
+      savePref({ hourFrom: a, hourTo: b });
+      syncPrefsToUI();
+    });
+    if ($("setHourTo")) $("setHourTo").addEventListener("change", () => {
+      const a = Math.max(0, Math.min(23, Number($("setHourFrom").value) || 0));
+      const b = Math.max(a + 1, Math.min(24, Number($("setHourTo").value) || 24));
+      savePref({ hourFrom: a, hourTo: b });
+      syncPrefsToUI();
+    });
+    if ($("setToastStart")) $("setToastStart").addEventListener("change", () => savePref({ notifyStart: !!$("setToastStart").checked }));
+    if ($("setToastEnd")) $("setToastEnd").addEventListener("change", () => savePref({ notifyEnd: !!$("setToastEnd").checked }));
+    // 复制按钮（目录 / 令牌）
+    if ($("setCopyDataDir")) $("setCopyDataDir").addEventListener("click", () => copyText($("setDataDir").textContent, "数据目录已复制"));
+    if ($("setCopyLogDir")) $("setCopyLogDir").addEventListener("click", () => copyText($("setLogDir").textContent, "日志目录已复制"));
+    if ($("setRotateToken")) $("setRotateToken").addEventListener("click", rotateToken);
   })();
   </script>
 </body>
