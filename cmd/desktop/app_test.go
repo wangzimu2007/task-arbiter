@@ -242,3 +242,85 @@ func TestAppSaveSettingsValidation(t *testing.T) {
 		t.Fatalf("合法值应成功：%v %s", err, res)
 	}
 }
+
+// ---------- 最小接口：App 只依赖 arbiterAPI（T5 模块化批次 1）----------
+
+// fakeAPI 只实现 App 真正用到的 5 个方法。
+// 接口一旦被悄悄扩大（比如 App 又去调 *api.Server 的其它方法），这里先编译失败，
+// 提醒别把具体实现重新绑回桌面层。
+type fakeAPI struct {
+	state map[string]any
+	calls []string
+}
+
+func (f *fakeAPI) StateSnapshot() (map[string]any, error) {
+	f.calls = append(f.calls, "StateSnapshot")
+	return f.state, nil
+}
+
+func (f *fakeAPI) ApproveTask(id string) (map[string]any, int) {
+	f.calls = append(f.calls, "ApproveTask:"+id)
+	return map[string]any{"ok": true}, 200
+}
+
+func (f *fakeAPI) DeleteTask(id string) (map[string]any, int) {
+	f.calls = append(f.calls, "DeleteTask:"+id)
+	return map[string]any{"ok": true}, 200
+}
+
+func (f *fakeAPI) ReleaseTask(id string) (map[string]any, int) {
+	f.calls = append(f.calls, "ReleaseTask:"+id)
+	return map[string]any{"ok": true}, 200
+}
+
+func (f *fakeAPI) HandleJSON(method, path string, body []byte) (map[string]any, int) {
+	f.calls = append(f.calls, method+" "+path)
+	return map[string]any{"ok": true}, 200
+}
+
+var _ arbiterAPI = (*fakeAPI)(nil)
+
+// TestAppDependsOnlyOnMinimalInterface 不碰真库/真服务：只给 App 一个实现最小接口的替身，
+// 验证每个绑定方法都只经由接口的 5 个方法完成，且参数原样落到对应实现上。
+func TestAppDependsOnlyOnMinimalInterface(t *testing.T) {
+	f := &fakeAPI{state: map[string]any{"mode": "available"}}
+	a := &App{srv: f} // db 不参与这些调用
+
+	raw, err := a.GetState()
+	if err != nil {
+		t.Fatalf("GetState 失败：%v", err)
+	}
+	if !strings.Contains(raw, `"mode":"available"`) {
+		t.Fatalf("GetState 应透传 StateSnapshot：%s", raw)
+	}
+	// 有序调用：断言的是接口调用序列，不能用 map（遍历顺序随机）
+	for _, s := range []struct {
+		name string
+		call func(string) (string, error)
+	}{
+		{"ApproveTask", a.ApproveTask},
+		{"DeleteTask", a.DeleteTask},
+		{"ReleaseTask", a.ReleaseTask},
+	} {
+		if _, err := s.call("t-1"); err != nil {
+			t.Fatalf("%s 失败：%v", s.name, err)
+		}
+	}
+	for _, call := range []func(string) (string, error){
+		a.SaveCalendar, a.DeleteCalendar, a.SaveReserved, a.DeleteReserved, a.SaveSettings,
+	} {
+		if _, err := call(`{}`); err != nil {
+			t.Fatalf("绑定方法失败：%v", err)
+		}
+	}
+
+	want := []string{
+		"StateSnapshot",
+		"ApproveTask:t-1", "DeleteTask:t-1", "ReleaseTask:t-1",
+		"POST /api/calendar", "POST /api/calendar/delete",
+		"POST /api/reserved", "POST /api/reserved/delete", "POST /api/settings",
+	}
+	if got := strings.Join(f.calls, ","); got != strings.Join(want, ",") {
+		t.Fatalf("接口调用序列不符：\n得到 %s\n期望 %s", got, strings.Join(want, ","))
+	}
+}
