@@ -1,0 +1,130 @@
+﻿<#
+  deploy-elevated.ps1 —— 由计划任务 ArbiterDeploy（最高权限）执行；普通权限用 scripts\deploy.ps1 触发。
+  白名单动作（不接受任意命令）：
+    rebuildService = 停服务 → go build -o bin\arbiter.exe → 启服务 → 等健康
+    replaceDesktop = 替换已安装桌面端（自动探测用户目录/Program Files；先备份；原进程在跑则先关再拉起）
+    repackage      = 跑 scripts\package.ps1 -Nsis 重打包
+  输入：scripts\deploy-request.json {rebuildService:bool, replaceDesktop:bool, repackage:bool}
+  输出：scripts\deploy-result.json {ok, startedAt, finishedAt, steps:[...]}
+  日志：logs\deploy-elevated.log
+  退出码：0 全部成功 / 1 有步骤失败
+#>
+$ErrorActionPreference = 'Continue'
+$repo = Split-Path -Parent $PSScriptRoot
+$logDir = Join-Path $repo 'logs'
+New-Item -ItemType Directory -Force $logDir | Out-Null
+$logFile = Join-Path $logDir 'deploy-elevated.log'
+$steps = New-Object System.Collections.ArrayList
+function Log([string]$msg) {
+  $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
+  Add-Content -Path $logFile -Value $line -Encoding UTF8
+  Write-Host $line
+}
+function AddStep([string]$name, [bool]$ok, [string]$detail) { [void]$steps.Add(@{ name=$name; ok=$ok; detail=$detail }) }
+
+$startedAt = (Get-Date).ToString('o')
+Log '=== deploy-elevated start ==='
+
+# 1) 读请求（缺省：只做桌面端替换）
+$reqPath = Join-Path $repo 'scripts\deploy-request.json'
+$req = @{ rebuildService = $false; replaceDesktop = $true; repackage = $false }
+if (Test-Path $reqPath) {
+  try {
+    $raw = Get-Content $reqPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($null -ne $raw.rebuildService) { $req.rebuildService = [bool]$raw.rebuildService }
+    if ($null -ne $raw.replaceDesktop) { $req.replaceDesktop = [bool]$raw.replaceDesktop }
+    if ($null -ne $raw.repackage) { $req.repackage = [bool]$raw.repackage }
+  } catch { Log ("警告：请求 JSON 解析失败，用缺省：{0}" -f $_.Exception.Message) }
+}
+Log ("请求：rebuildService={0} replaceDesktop={1} repackage={2}" -f $req.rebuildService, $req.replaceDesktop, $req.repackage)
+
+$goEnvReady = $false
+function Ensure-Go {
+  if ($script:goEnvReady) { return }
+  $cands = @()
+  if ($env:GO_HOME) { $cands += (Join-Path $env:GO_HOME 'bin') }
+  # 常见安装位置兜底（可用 PATH/GO_HOME 覆盖；HARDCODE-OK：仅候选，不强制）
+  foreach ($d in @('E:\Go\go\bin','E:\Go\bin','C:\Go\bin',"$env:ProgramFiles\Go\bin", "${env:ProgramFiles(x86)}\Go\bin")) { if (Test-Path (Join-Path $d 'go.exe')) { $cands += $d } } # HARDCODE-OK
+  $go = Get-Command go -ErrorAction SilentlyContinue
+  if ($go) { $cands += (Split-Path -Parent $go.Source) }
+  if ($cands.Count -gt 0) {
+    $env:PATH = (($cands | Select-Object -Unique) -join ';') + ';' + $env:PATH
+    # GOCACHE/GOMODCACHE 交给 go 自身持久化配置（go env），不要在这里覆盖，避免用到缺模块的缓存
+  }
+  $script:goEnvReady = $true
+}
+
+# 2) 服务重建 + 重启
+if ($req.rebuildService) {
+  try {
+    Ensure-Go
+    $svc = 'TaskArbiterV2'
+    Log '停止服务…'
+    & sc.exe stop $svc | Out-Null
+    for ($i=0; $i -lt 120; $i++) { if ((Get-Service $svc -ErrorAction SilentlyContinue).Status -eq 'Stopped') { break }; Start-Sleep -Milliseconds 250 }
+    Log ("服务状态：{0}" -f (Get-Service $svc -ErrorAction SilentlyContinue).Status)
+    Log '构建 bin\arbiter.exe…'
+    Push-Location $repo
+    $o = & go build -o (Join-Path $repo 'bin\arbiter.exe') ./cmd/arbiter 2>&1
+    $code = $LASTEXITCODE
+    Pop-Location
+    Log ("构建退出码={0} 输出={1}" -f $code, (($o | Select-Object -First 5) -join ' '))
+    if ($code -ne 0) { AddStep 'build' $false 'go build 失败' }
+    else {
+      Log '启动服务…'
+      & sc.exe start $svc | Out-Null
+      for ($i=0; $i -lt 120; $i++) { if ((Get-Service $svc -ErrorAction SilentlyContinue).Status -eq 'Running') { break }; Start-Sleep -Milliseconds 250 }
+      $healthy = $false
+      for ($k=0; $k -lt 120; $k++) {
+        Start-Sleep -Milliseconds 500
+        try { $h = Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 2; $healthy = $true; Log ("健康 pid={0}" -f $h.pid); break } catch { }
+      }
+      AddStep 'service' $healthy ($(if ($healthy) { 'rebuilt+restarted' } else { 'health 超时' }))
+    }
+  } catch { AddStep 'service' $false $_.Exception.Message; Log ("服务步骤异常：{0}" -f $_.Exception.Message) }
+}
+
+# 3) 替换桌面端
+if ($req.replaceDesktop) {
+  try {
+    $src = Join-Path $repo 'cmd\desktop\build\bin\arbiter.exe'
+    $targets = @(
+      (Join-Path $env:LOCALAPPDATA 'Programs\wangzimu2007\arbiter\arbiter.exe'),
+      (Join-Path $env:LOCALAPPDATA 'Programs\arbiter\arbiter.exe'),
+      (Join-Path $env:ProgramFiles 'wangzimu2007\arbiter\arbiter.exe')
+    )
+    $target = $targets | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not (Test-Path $src)) { AddStep 'desktop' $false "缺构建产物 $src" }
+    elseif (-not $target) { AddStep 'desktop' $false '未找到已安装桌面端' }
+    else {
+      Log ("目标桌面端：{0}" -f $target)
+      $running = Get-CimInstance Win32_Process -Filter "Name='arbiter.exe'" | Where-Object { $_.ExecutablePath -eq $target }
+      $wasRunning = [bool]$running
+      if ($running) { $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 800 }
+      $bak = "$target.bak-$(Get-Date -Format yyyyMMdd-HHmmss)"
+      Copy-Item $target $bak -Force
+      Copy-Item $src $target -Force
+      Log ("桌面端已替换：{0} B；备份 {1}" -f (Get-Item $target).Length, $bak)
+      if ($wasRunning) { Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) | Out-Null; Log '已重新拉起桌面端' }
+      AddStep 'desktop' $true "replaced=$target"
+    }
+  } catch { AddStep 'desktop' $false $_.Exception.Message; Log ("桌面端步骤异常：{0}" -f $_.Exception.Message) }
+}
+
+# 4) 重打包
+if ($req.repackage) {
+  try {
+    $pkg = Join-Path $repo 'scripts\package.ps1'
+    $o = & powershell -NoProfile -ExecutionPolicy Bypass -File $pkg -Nsis 2>&1
+    $code = $LASTEXITCODE
+    Log ("打包退出码={0}" -f $code)
+    ($o | Select-Object -Last 6) | ForEach-Object { Log ("  " + $_) }
+    AddStep 'package' ($code -eq 0) "exit=$code"
+  } catch { AddStep 'package' $false $_.Exception.Message }
+}
+
+$ok = ($steps | Where-Object { -not $_.ok }).Count -eq 0
+$result = @{ ok = $ok; startedAt = $startedAt; finishedAt = (Get-Date).ToString('o'); steps = $steps }
+[IO.File]::WriteAllText((Join-Path $repo 'scripts\deploy-result.json'), ($result | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
+Log ("=== deploy-elevated done ok={0} ===" -f $ok)
+exit $(if ($ok) { 0 } else { 1 })

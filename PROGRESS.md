@@ -1,4 +1,4 @@
-# 进度
+﻿# 进度
 
 > 阶段总结见 `docs/V2-STATUS-20261201.md`（能力清单 / 证据 / 还差什么 / 下一步时间表）。
 
@@ -1437,3 +1437,13 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 验证：mode=reserved、tasks=53、timetable.blocks=15、defaultPolicy=free；blocks 默认不带 `priority` 键（0 省略）
 - 打包：`dist\arbiter-0.0.1-dev-8f32c75-win64.zip` + NSIS 安装包（重建）
 - 备注：T30 只加了后端裁决与字段，UI 尚无 priority 编辑入口（后续 T31 一起做）
+
+## 22:35 免 UAC 部署机制（一次性设置）
+
+- 新增 `scripts/setup-deploy-task.ps1`（一次性、需管理员）：创建计划任务 `ArbiterDeploy`（当前用户、最高权限、无触发器）+ 把桌面端静默迁移到 `%LOCALAPPDATA%\Programs\arbiter`（user scope）+ 清理旧 Program Files 安装与旧快捷方式。
+- 新增 `scripts/deploy-elevated.ps1`（由任务执行、固定白名单动作）：`rebuildService`（停服务→go build→启服务→等健康）/ `replaceDesktop`（自动探测安装位、备份、原进程在跑则关后拉起）/ `repackage`（package.ps1 -Nsis）；读 `scripts/deploy-request.json` 写 `scripts/deploy-result.json`，日志 `logs/deploy-elevated.log`。
+- 新增 `scripts/deploy.ps1`（普通权限）：写请求 → `schtasks /run ArbiterDeploy` → 等结果。
+- 实测（非提权）：服务重建+重启（pid 68668）+ 桌面端替换成功，**全程无 UAC**。
+- 以后部署命令：`powershell -File scripts\deploy.ps1 [-SkipServiceRebuild] [-Repackage]`
+- 关掉机制：`schtasks /delete /tn ArbiterDeploy /f`（需管理员）
+
