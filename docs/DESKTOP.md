@@ -463,3 +463,17 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 
 > 服务模式下 App 的写操作（批准/删除/释放）会**真实写 8787 生产数据**，这是有意的；
 > 切回本地模式只要让 8787 不可达（服务停掉）再启动桌面端。
+
+## 12. 安装包行为（2026-12-01 20:11 起）
+
+| 项 | 行为 |
+|---|---|
+| 权限 | **按用户安装**：`RequestExecutionLevel user`，**不弹 UAC**（`asInvoker`）；卸载项写 `HKCU` |
+| 默认位置 | `%LOCALAPPDATA%\Programs\arbiter` |
+| 目录可选 | 目录页可自由改路径；顶部有说明文案 |
+| 权限提示 | `.onVerifyInstDir` 会真实试写目标目录：不可写（如 Program Files）时弹提示，叫用户换目录，**不会装到一半才失败** |
+| 数据落点 | 装到可写目录 → `data\` 在程序旁边；装到只读目录 → 自动退到 `%LOCALAPPDATA%\arbiter\data`（见 §10） |
+| 已验证 | 静默装自定义目录（D:\TempTest\...）与默认目录均成功、HKCU 卸载项正确、卸载后零残留 |
+
+> NSIS 侧注意：`project.nsi` 含中文，必须是 **UTF-8 with BOM**（NSIS 3 以 ACP 读无 BOM 文件会报 `Bad text encoding`）；
+> `wails build` 直接跑找不到 makensis，要走 `scripts\package.ps1 -Nsis`（它会把 NSIS 目录临时加进 PATH）。
