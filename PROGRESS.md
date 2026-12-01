@@ -1103,3 +1103,19 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 
 **按流程补记**：公共文件（`internal/core/types.go`、`compat.go`、`internal/api/mutate2.go`）按 DEV-WORKFLOW §二
 属「lead 串行改」，本轮由 lead 直接做；批次 1（desktop 依赖接口）按 PLAN-MODULARIZATION 排今晚 18:00，批次 2（api 拆子包）要独占 `internal/**`，二者与本轮不冲突。
+
+## 13:2x–13:4x 分支 B 独立 review → 修复 → 复验
+
+派 fresh subagent `reviewer-b` 只读审查（自己跑 build/vet/test/A/B，不看我的自述）。结论：
+**FAIL 1 条 + NIT 10 条**；闸门命令全绿（46/0）。
+
+| 项 | 处理 |
+|---|---|
+| **FAIL**：横向换天用 `drag.orig.days` 过滤，跨两列拖会把始发天复活（单天课变两天，真落库） | 改成当前 `drag.days`，抽成纯函数 `swapDay`；**真机复验**：周一→（经周二）→周三 得 `days=[3]` |
+| NIT 2/3/4 | 加 `pointercancel/lostpointercapture/blur` 兜底 + 只认左键；拖拽中跳过 15s 轮询重建；保存统一 try/catch（5xx 也弹 toast） |
+| NIT 5/6 | 设置卡不再发空 `termStart`（否则 400）、输入时不覆盖；新建课缓冲默认值改读 settings |
+| NIT 7/8/9/10 | 重叠改全对比较 + 按 `id\|day` 标黄；保留段 id 转义；周次输入加 `weeksError`（1–52/区间递进/单双周）；存量块早于 07:00 时拉上边不再写坏 |
+| NIT 11 | 新增 `cmd/desktop/calendar_binding_test.go` 2 条（同 id 覆盖只 1 条、非法色 400）；`calmath.test.js` 36 → **51 条** |
+
+修复后闸门：`vet`=0、6 包测试全绿、`ab_compare` **46/46 0 差异**、`wails build` 1.5s、JS 51/51。
+**下一步**：把修复清单发回 `reviewer-b` 做 review #2（DEV-WORKFLOW §四要求复验一次才合并）。

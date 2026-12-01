@@ -540,6 +540,14 @@
       const m = (v) => Math.round(v + (255 - v) * k);
       return "#" + ((1 << 24) + (m(r) << 16) + (m(g) << 8) + m(b)).toString(16).slice(1);
     }
+    // 换天：把 from 从 days 里去掉、加上 to（去重 + 排序）。纯函数，便于单测。
+    // 注意必须基于"当前 days"而不是初始 days —— 跨多列拖动时会被连续调用多次。
+    function swapDay(days, from, to) {
+      const out = (days || []).filter((x) => x !== from);
+      if (!out.includes(to)) out.push(to);
+      return out.sort((a, b) => a - b);
+    }
+
     // 块的实际配色：自定义色优先，否则按课程名自动取；统一成「淡底 + 左侧色条」，保证文字可读
     function styleFor(c) {
       const base = (c && HEX.test(String(c.color || ""))) ? c.color : baseFor(c && c.title);
@@ -564,6 +572,20 @@
       if (Array.isArray(w)) return w.join(",");
       return String(w);
     }
+    // 周次输入校验：空 / 单周 / 双周 / "1-16" / "1,3,5"（数字 1..52，区间必须递增）
+    function weeksError(t) {
+      t = String(t || "").trim();
+      if (!t || t === "单周" || t === "双周") return "";
+      if (!/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(t)) return "周次格式：1-16 / 1,3,5 / 单周 / 双周 / 留空";
+      for (const part of t.split(",")) {
+        const seg = part.split("-").map(Number);
+        const a = seg[0], b = seg[1];
+        if (a < 1 || a > 52) return "周次必须在 1–52";
+        if (b !== undefined && (b < 1 || b > 52 || b < a)) return "区间要从左到右（如 1-16）";
+      }
+      return "";
+    }
+
     function textToWeeks(t) {
       t = String(t || "").trim();
       if (!t) return null;
@@ -614,14 +636,18 @@
         days.forEach((d) => { (byDay[d] = byDay[d] || []).push(c); });
       });
 
-      // 同一天内时间重叠 → 双方都标黄
+      // 同一天内时间重叠 → 双方都标黄。用全对比较（相邻比较会漏掉"长块跨短块"）。
+      // key 用 id|day：多天块只有真冲突的那一天变黄，不牵连其它天。
       const conflict = new Set();
       Object.keys(byDay).forEach((d) => {
-        const list = byDay[d].slice().sort((a, b) => toMin(a.start) - toMin(b.start));
-        for (let i = 1; i < list.length; i++) {
-          if (toMin(list[i].start) < toMin(list[i - 1].end)) {
-            conflict.add(list[i].id);
-            conflict.add(list[i - 1].id);
+        const list = byDay[d];
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            const a = list[i], b = list[j];
+            if (toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end)) {
+              conflict.add(a.id + "|" + d);
+              conflict.add(b.id + "|" + d);
+            }
           }
         }
       });
@@ -636,7 +662,8 @@
           const col = cols.querySelector(`.cal-col[data-day="${d}"]`);
           if (!col) return;
           const el = document.createElement("div");
-          el.className = "blk" + (conflict.has(c.id) ? " conflict" : "") + (editing && editing.id === c.id ? " sel" : "");
+          const conf = conflict.has(c.id + "|" + d);
+          el.className = "blk" + (conf ? " conflict" : "") + (editing && editing.id === c.id ? " sel" : "");
           el.dataset.id = c.id;
           el.dataset.day = d;
           el.style.top = top + "px";
@@ -649,7 +676,7 @@
             `<span class="rh top"></span>` +
             `<span class="t">${esc(c.title)}</span>` +
             `<span class="s">${esc(c.start)}-${esc(c.end)}</span>` +
-            (conflict.has(c.id) ? `<span class="warn" title="与同一天其它课程时间重叠">重叠</span>` : "") +
+            (conf ? `<span class="warn" title="与同一天其它课程时间重叠">重叠</span>` : "") +
             `<span class="rh bot"></span>`;
           col.appendChild(el);
         });
@@ -698,6 +725,8 @@
       if (end === "24:00") return { err: "课表不允许结束时间 24:00（最晚 23:55）" };
       if (before < 0 || before > 240 || after < 0 || after > 240) return { err: "缓冲必须在 0–240 分钟" };
       if (color && !HEX.test(color)) return { err: "颜色必须是 #rrggbb" };
+      const we = weeksError($("ceWeeks").value);
+      if (we) return { err: we };
       const body = { title, days, start, end, weeks: textToWeeks($("ceWeeks").value), bufferBefore: before, bufferAfter: after, color };
       if (editing && editing.id) body.id = editing.id;
       return { body };
@@ -731,8 +760,13 @@
     async function saveEditor() {
       const r = readEditor();
       if (r.err) { $("ceMsg").textContent = r.err; return; }
-      const res = await window.go.main.App.SaveCalendar(JSON.stringify(r.body));
-      if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "保存失败：" + res; return; }
+      try {
+        const res = await window.go.main.App.SaveCalendar(JSON.stringify(r.body));
+        if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "保存失败：" + res; return; }
+      } catch (err) {
+        $("ceMsg").textContent = "保存失败：" + err;   // 5xx 会走异常，不是返回值
+        return;
+      }
       showToast(editing && editing.id ? "已保存" : "已新增");
       const keep = editing;
       closeEditor();
@@ -743,15 +777,28 @@
       if (!editing || !editing.id) return;
       const yes = await askConfirm(`删除「${editing.title}」？`, "这一节课程会从课表里移除，无法撤销。", "删除");
       if (!yes) return;
-      const res = await window.go.main.App.DeleteCalendar(JSON.stringify({ id: editing.id }));
-      if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "删除失败：" + res; return; }
+      try {
+        const res = await window.go.main.App.DeleteCalendar(JSON.stringify({ id: editing.id }));
+        if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "删除失败：" + res; return; }
+      } catch (err) {
+        $("ceMsg").textContent = "删除失败：" + err;
+        return;
+      }
       showToast("已删除");
       closeEditor();
       await refresh();
     }
 
+    // 新建课程时缓冲默认值跟设置走（否则设置卡改的默认缓冲对新课不生效）
+    const defBuf = (which) => {
+      const s = (state && state.settings) || {};
+      const v = which === "before" ? s.defaultBufferBefore : s.defaultBufferAfter;
+      return (typeof v === "number" && v >= 0) ? v : (which === "before" ? 10 : 30);
+    };
+
     $("calNewBtn").addEventListener("click", () => fillEditor({
-      title: "", days: [1], start: "08:00", end: "09:40", weeks: null, bufferBefore: 10, bufferAfter: 30
+      title: "", days: [1], start: "08:00", end: "09:40", weeks: null,
+      bufferBefore: defBuf("before"), bufferAfter: defBuf("after")
     }));
     $("ceSave").addEventListener("click", saveEditor);
     $("ceCancel").addEventListener("click", closeEditor);
@@ -768,6 +815,7 @@
     }
 
     $("calCols").addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;   // 只认左键：右键/中键不进拖拽
       const blk = e.target.closest(".blk");
       if (!blk) {
         // 点空白 → 以该起点新增
@@ -778,7 +826,7 @@
         fillEditor({
           title: "", days: [Number(col.dataset.day)],
           start: toHHMM(start), end: toHHMM(start + 60),
-          weeks: null, bufferBefore: 10, bufferAfter: 30
+          weeks: null, bufferBefore: defBuf("before"), bufferAfter: defBuf("after")
         });
         return;
       }
@@ -810,16 +858,17 @@
         en = s + dur;
         const hit = colDayAt(e.clientX);
         if (hit && hit.day !== drag.day) {
-          // 只改"这一列"对应的那一天，其它天保留
-          const next = drag.orig.days.filter((d) => d !== drag.day);
-          if (!next.includes(hit.day)) next.push(hit.day);
-          drag.days = next.sort((a, b) => a - b);
+          // 只换"被拖的那一天"；连续跨列时基于当前 drag.days 迭代（v2 reviewer 抓到的 FAIL）
+          drag.days = swapDay(drag.days, drag.day, hit.day);
           drag.day = hit.day;
         }
       } else if (drag.mode === "bot") {
         en = clamp(drag.orig.end + dMin, drag.orig.start + SNAP, LAST);
       } else {
-        s = clamp(drag.orig.start + dMin, H0 * 60, drag.orig.end - SNAP);
+        // 拉上边：只改 start。存量块若本身结束于 07:00 之前，夹取区间会交叉 → 直接不动
+        const hi = drag.orig.end - SNAP;
+        if (hi <= H0 * 60) return;
+        s = clamp(drag.orig.start + dMin, H0 * 60, hi);
       }
       if (Math.abs(dy) > 3 || Math.abs(e.clientX - drag.x0) > 3) drag.moved = true;
       drag.start = s; drag.end = en;
@@ -839,23 +888,49 @@
         return;
       }
       if (d.start === d.orig.start && d.end === d.orig.end && String(d.days) === String(d.orig.days)) return;
+      if (d.end - d.start < SNAP) {           // 退化区间（<5 分钟）不落库，直接回原样
+        showToast("时间太短，已还原");
+        if (state) renderCal(state);
+        return;
+      }
       const body = {
         id: d.id, title: d.orig.title,
         days: d.days, start: toHHMM(d.start), end: toHHMM(d.end),
         weeks: d.orig.weeks, bufferBefore: d.orig.bufferBefore, bufferAfter: d.orig.bufferAfter,
         color: d.orig.color || ""
       };
-      const res = await window.go.main.App.SaveCalendar(JSON.stringify(body));
-      if (String(res).indexOf('"ok":true') < 0) showToast("保存失败：" + res);
-      else showToast("已调整：" + body.start + "-" + body.end);
+      try {
+        const res = await window.go.main.App.SaveCalendar(JSON.stringify(body));
+        if (String(res).indexOf('"ok":true') < 0) showToast("保存失败：" + res);
+        else showToast("已调整：" + body.start + "-" + body.end);
+      } catch (err) {
+        // 服务端 5xx 会被 Wails 包成 error 抛出来，不走返回值
+        showToast("保存失败：" + err);
+      }
       await refresh();
     });
 
+    // 指针被系统取消 / 窗口失焦时清掉拖拽状态，避免"不按键也在拖"的粘连
+    function abortDrag() {
+      if (!drag) return;
+      drag.el.classList.remove("dragging");
+      drag = null;
+      if (state) renderCal(state);
+    }
+    window.addEventListener("pointercancel", abortDrag);
+    window.addEventListener("lostpointercapture", abortDrag);
+    window.addEventListener("blur", abortDrag);
+
     // ---------- 保留段 / 设置 ----------
     const call = async (fn, body) => {
-      const r = await window.go.main.App[fn](body ? JSON.stringify(body) : "{}");
-      if (String(r).indexOf('"ok":true') < 0) showToast(r);
-      return r;
+      try {
+        const r = await window.go.main.App[fn](body ? JSON.stringify(body) : "{}");
+        if (String(r).indexOf('"ok":true') < 0) showToast(r);
+        return r;
+      } catch (err) {
+        showToast(fn + " 失败：" + err);
+        return null;
+      }
     };
 
     async function refresh() {
@@ -865,12 +940,13 @@
       if ($("resvList")) {
         $("resvList").innerHTML = (s.reserved || []).map((r) =>
           `<div class="row"><span>${esc(r.title)} ${esc(r.start)}-${esc(r.end)} ${r.enabled === false ? "(已停用)" : ""}</span>` +
-          `<button data-togresv="${r.id}">${r.enabled === false ? "启用" : "停用"}</button>` +
-          `<button data-delresv="${r.id}" class="danger">删除</button></div>`
+          `<button data-togresv="${esc(r.id)}">${r.enabled === false ? "启用" : "停用"}</button>` +
+          `<button data-delresv="${esc(r.id)}" class="danger">删除</button></div>`
         ).join("") || '<span class="muted">暂无保留段</span>';
       }
       if ($("setTerm") && s.settings) {
-        $("setTerm").value = s.settings.termStart || "";
+        // 正在输入时不要覆盖用户手打的内容
+        if (document.activeElement !== $("setTerm")) $("setTerm").value = s.settings.termStart || "";
         if ($("setBefore").value === "") $("setBefore").value = s.settings.defaultBufferBefore ?? "";
         if ($("setAfter").value === "") $("setAfter").value = s.settings.defaultBufferAfter ?? "";
       }
@@ -883,10 +959,14 @@
         await call("SaveReserved", { title: $("resvTitle").value, days: [1, 2, 3, 4, 5, 6, 7], start: $("resvStart").value, end: $("resvEnd").value });
         await refresh();
       } else if (t.id === "setSave") {
-        const body = { termStart: $("setTerm").value };
+        // 只提交真正填了的字段：termStart 空着就**不要**发（服务端会 400）
+        const body = {};
+        const term = $("setTerm").value.trim();
+        if (term) body.termStart = term;
         const b = num($("setBefore").value), a = num($("setAfter").value);
         if (b !== undefined) body.defaultBufferBefore = b;
         if (a !== undefined) body.defaultBufferAfter = a;
+        if (!Object.keys(body).length) { showToast("没有要保存的设置"); return; }
         await call("SaveSettings", body);
         await refresh();
       } else if (t.dataset.delresv) {
@@ -905,7 +985,11 @@
 
     buildSkeleton();
     setTimeout(refresh, 300);
-    setInterval(() => { if (!$("calEditor").hidden) return; refresh(); }, 15000);
+    setInterval(() => {
+      if (!$("calEditor").hidden) return;   // 正在编辑不刷
+      if (drag) return;                     // 正在拖拽不刷（重建节点会把拖拽打断）
+      refresh();
+    }, 15000);
   })();
   </script>
 </body>

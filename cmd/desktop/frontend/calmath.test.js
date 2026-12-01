@@ -18,7 +18,7 @@ chunk = chunk.replace(/let state = null;/, '')
              .replace(/let drag = null;/, '');
 
 const ctx = vm.createContext({ Math, String, Array, Object, Number });
-vm.runInContext(chunk + '\n;globalThis.__cal = { DAYS, H0, H1, PXH, SNAP, LAST, toMin, toHHMM, snapTo, clamp, BASE, HEX, baseFor, mixWhite, styleFor };', ctx);
+vm.runInContext(chunk + '\n;globalThis.__cal = { DAYS, H0, H1, PXH, SNAP, LAST, toMin, toHHMM, snapTo, clamp, BASE, HEX, baseFor, mixWhite, styleFor, swapDay, weeksError, textToWeeks };', ctx);
 const c = ctx.__cal;
 if (!c) { console.error('NO_EXPORTS'); process.exit(1); }
 
@@ -82,7 +82,24 @@ eq('resize top +30m', resizeTop(23), '08:30');
 eq('resize top +huge (max end-5)', resizeTop(99999), '10:20');
 eq('resize top -huge (07:00)', resizeTop(-99999), '07:00');
 
-// 8) 配色：16 色稳定可选 + 自定义色优先 + 淡底由基础色混白得到
+// 9) 横向换天（reviewer 抓到的 FAIL：跨两列不能把始发天复活）
+eq('swapDay single hop', c.swapDay([1], 1, 3), [3]);
+eq('swapDay across two cols', c.swapDay(c.swapDay([1], 1, 2), 2, 3), [3]);
+eq('swapDay multi-day hop1', c.swapDay([1, 3, 5], 1, 2), [2, 3, 5]);
+eq('swapDay multi-day hop2', c.swapDay(c.swapDay([1, 3, 5], 1, 2), 2, 4), [3, 4, 5]);
+eq('swapDay dedupes', c.swapDay([2, 2], 2, 3), [3]);
+eq('swapDay keeps target when already present', c.swapDay([1, 3], 1, 3), [3]);
+
+// 10) 周次输入校验（后端不校验 weeks，必须前端挡）
+eq('weeks ok empty', c.weeksError(''), '');
+eq('weeks ok 单周', c.weeksError('单周'), '');
+eq('weeks ok 双周', c.weeksError('双周'), '');
+eq('weeks ok range', c.weeksError('1-16'), '');
+eq('weeks ok list', c.weeksError('1,3,5'), '');
+eq('weeks reject reversed', c.weeksError('16-1') !== '', true);
+eq('weeks reject zero', c.weeksError('0') !== '', true);
+eq('weeks reject suffix', c.weeksError('1-16周') !== '', true);
+eq('weeks reject huge', c.weeksError('99') !== '', true);
 eq('BASE has 16 colors', c.BASE.length, 16);
 eq('BASE all valid hex', c.BASE.every((x) => c.HEX.test(x)), true);
 eq('BASE unique', new Set(c.BASE.map((x) => x.toLowerCase())).size, 16);

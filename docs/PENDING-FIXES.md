@@ -34,10 +34,16 @@
   （进程存活 / 窗口标题正确 / data+logs 自动建）。
 - [x] P1 `go build` 已在 12:00 验证通过（build=0 vet=0，无签名错位）
 
-### 2026-12-01 13:06（谷时整备，非新增 bug）
+### 2026-12-01 13:06（谷时整备）
 - [x] 全量基线复跑：`go vet`=0、`go test -p 1 ./...` 6 包全绿、`ab_compare.py` 46 项 0 差异
 - [x] `scripts\rollback-to-v1.ps1` 干跑 exit 0（认到 `D:\AI\task-arbiter`）
 - [x] `scripts\cutover-to-v2.ps1` 干跑 exit 0（v1 pid=34564、mode=reserved、tasks=43、**leases=0**）
-- [ ] P2（环境，不是代码）`netbird-ui.exe` 的「会话即将过期」提权对话框长期占用前台，
-  导致桌面壳的真实鼠标点击无法送达（UIPI 拒绝激活）。**影响**：课表周视图的拖拽层未真机验证。
-  **处理**：请用户关掉该对话框后补验，或 18:00 谷时窗口再做（清单见 `docs/DESKTOP.md` §9.3）。
+- [x] P2（环境）`netbird-ui.exe`「会话即将过期」提权对话框占前台导致鼠标送不进 webview
+  —— **13:1x 已自行消失**，真机手势验证全部补完（move / resize / 横向换天 / 编辑面板 / 配色）。
+
+### 2026-12-01 13:35（分支 B review 遗留，本轮不修）
+- [ ] P2 `cmd/desktop/frontend/dist/index.html` 旧 `render()`（约 406–424 行，提交 8e86838 引入，非分支 B）
+  里任务标题/资源名直接插值进 `innerHTML`，未走 `esc()` —— 潜在 XSS/排版破坏。
+  **影响面**：任务标题来自本地 HTTP 客户端，v1 时代就是这样；分支 B 新增的 `esc()` 没覆盖到它。
+  **修法**：给该函数里所有插值套 `esc()`（与课表/保留段一致）。
+  **证据**：reviewer-b 2026-12-01 13:2x 只读审查第 8 条。
