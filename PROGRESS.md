@@ -1479,3 +1479,9 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 新增 T33 审计日志（`3aff122`）：`GET /api/audit`（分页/类型/操作者/时间过滤）、补审 task_approved/task_deleted/settings_updated、历史页「审计」tab（类型本地化/详情/分页/i18n）；389 测试、harness 16 场景
 - planctl 拆分：T23 → T32/T33（已完成）+ T34 仪表盘趋势 / T35 通知提醒（待做）；T23 标记 blocked（已拆分）
 - 部署：等待空闲闸（01:1x 用户仍在使用电脑，不强行部署）
+
+## 01:3x T34 仪表盘趋势（拆分自 T23）+ 部署值守
+
+- T34（`d71eb70`）：`internal/metrics` 60s 采样写 `logs/metrics.csv`（7 天保留原子裁剪）、`GET /api/metrics/history` 分桶聚合（24h/7d/30d，自动 bucket）、前端 SVGSVG 三线趋势卡（CPU/内存/显存，24h/7d 切换、hover、无 GPU 提示、主题 token、中英）；412 测试、harness 17 场景
+- 部署：启动 8 小时空闲值守（键鼠 45s 空闲 + 0 租约才部署），覆盖 T32/T33/T34 服务与桌面变更
+- planctl：done 27 / blocked 3 / todo 5（T21/T22 抢占、T24 规则引擎、T25 PWA/ICS/自动排期、T35 通知）
