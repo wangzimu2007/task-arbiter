@@ -82,16 +82,32 @@ def start_v1(tmp, port):
 def start_v2(tmp, port):
     state_file = tmp / "v2-state.json"
     state_file.write_text(json.dumps(initial_state(), ensure_ascii=False), encoding="utf-8")
+    # 隔离落点：v2 的公布文件优先写 %PROGRAMDATA%\arbiter，跑对拍不该污染机器级目录
+    # （收紧 ACL 后普通用户还删不掉）。LOCALAPPDATA 也指到临时目录。
+    local_appdata = tmp / "localappdata"
+    local_appdata.mkdir(exist_ok=True)
+    child_env = dict(os.environ)
+    child_env["PROGRAMDATA"] = ""
+    child_env["LOCALAPPDATA"] = str(local_appdata)
     proc = subprocess.Popen(
         [str(V2_EXE), "serve", "-addr", f"127.0.0.1:{port}", "-db", str(tmp / "v2.db"),
          "-import", str(state_file), "-probe", "fake"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env)
     for _ in range(60):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1)
             break
         except Exception:
             time.sleep(0.2)
+    # 默认 AI 访问模式已改成 readonly（安全默认，2026-12-01）：本对拍比的是 v1 业务契约，
+    # 不是访问控制差异，所以先用桌面端标记把 v2 置成 readwrite（v1 没有这个开关，不受影响）。
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/settings",
+        data=json.dumps({"aiAccessMode": "readwrite"}).encode(),
+        method="POST",
+        headers={"Content-Type": "application/json", "X-Arbiter-Client": "desktop"},
+    )
+    urllib.request.urlopen(req, timeout=5).read()
     return proc
 
 

@@ -7,17 +7,24 @@ package apibase
 // 启动时无法预知；只靠「挨个端口探测」既慢，又可能命中别人的程序。服务主动公布
 // + 桌面端用 GET /api/health 复核，才是可靠方向（探测只做兜底）。
 //
-// 文件位置：%LOCALAPPDATA%\arbiter\service-addr.json
-// LOCALAPPDATA 为空（非 Windows 或极端环境）时退回 <数据目录>\service-addr.json；
-// 数据目录与 cmd/arbiter 的 dataDir() 同一约定（ARBITER_DATA_DIR，默认 data）。
+// 文件位置（按优先级尝试，第一个能写的生效）：
+//  1. %PROGRAMDATA%\arbiter\service-addr.json —— 机器级共享位置，服务以 LocalSystem
+//     运行时唯一能被交互用户读到的地方（LOCALAPPDATA 会是系统 profile）；ACL 动态
+//     派生：目录/文件都是 SYSTEM(F) + Administrators(F) + Users(R)。
+//  2. %LOCALAPPDATA%\arbiter\service-addr.json —— 非服务进程（普通用户跑的 serve）
+//     或 ProgramData 写不进去时的回落。
+//  3. <数据目录>\service-addr.json —— LOCALAPPDATA 也缺失（非 Windows/极端环境）时兜底。
+//     数据目录与 cmd/arbiter 的 dataDir() 同一约定（ARBITER_DATA_DIR，默认 data）。
 //
 // 注意：文件只是「线索」，不是权威。服务被强杀时文件会残留（陈旧），所以桌面端
-// 采用前必须再探一次 /api/health；服务优雅停止时会主动删除。
+// 采用前必须再探一次 /api/health；服务优雅停止时会主动删除（所有候选位置里 pid
+// 匹配的那份）。
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -27,7 +34,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// ServiceAddrFileName 是公布文件名；服务端与桌面端都通过 ServiceAddrPath() 取，
+// ServiceAddrFileName 是公布文件名；服务端与桌面端都通过本包的路径函数取，
 // 不各自拼路径（拼两份迟早有一边改漏）。
 const ServiceAddrFileName = "service-addr.json"
 
@@ -51,12 +58,65 @@ func AppDataDir() string {
 	return filepath.Join(base, "arbiter")
 }
 
-// ServiceAddrPath 返回公布文件的绝对/相对路径。
-func ServiceAddrPath() string {
+// ProgramDataDir 返回机器级配置目录 %PROGRAMDATA%\arbiter；PROGRAMDATA 为空时返回 ""。
+//
+// 服务以 LocalSystem 运行时 %LOCALAPPDATA% 指向系统 profile（C:\Windows\system32\
+// config\systemprofile\AppData\Local），登录用户根本读不到；ProgramData 是两边都能
+// 读到的共享位置，所以公布文件与令牌副本都优先放这里。
+func ProgramDataDir() string {
+	base := strings.TrimSpace(os.Getenv("PROGRAMDATA"))
+	if base == "" {
+		return ""
+	}
+	return filepath.Join(base, "arbiter")
+}
+
+// AppDataServiceAddrPath 返回 %LOCALAPPDATA%\arbiter\service-addr.json；LOCALAPPDATA
+// 为空时返回空串（调用方跳过这一档）。
+func AppDataServiceAddrPath() string {
 	if dir := AppDataDir(); dir != "" {
 		return filepath.Join(dir, ServiceAddrFileName)
 	}
-	return filepath.Join(publishFallbackDataDir(), ServiceAddrFileName)
+	return ""
+}
+
+// ProgramDataServiceAddrPath 返回 %PROGRAMDATA%\arbiter\service-addr.json；
+// PROGRAMDATA 为空时返回空串。
+func ProgramDataServiceAddrPath() string {
+	if dir := ProgramDataDir(); dir != "" {
+		return filepath.Join(dir, ServiceAddrFileName)
+	}
+	return ""
+}
+
+// ProgramDataLANTokenPath 返回 %PROGRAMDATA%\arbiter\lan-token.txt（令牌副本）；
+// PROGRAMDATA 为空时返回空串。
+func ProgramDataLANTokenPath() string {
+	if dir := ProgramDataDir(); dir != "" {
+		return filepath.Join(dir, lanTokenFileName)
+	}
+	return ""
+}
+
+// ServiceAddrPaths 返回公布文件的候选路径（按优先级排序，最后一项恒为数据目录兜底）。
+func ServiceAddrPaths() []string {
+	out := make([]string, 0, 3)
+	if p := ProgramDataServiceAddrPath(); p != "" {
+		out = append(out, p)
+	}
+	if p := AppDataServiceAddrPath(); p != "" {
+		out = append(out, p)
+	}
+	out = append(out, filepath.Join(publishFallbackDataDir(), ServiceAddrFileName))
+	return out
+}
+
+// ServiceAddrPath 返回当前首选的公布文件路径（只是路径，不代表文件存在）。
+//
+// 取候选列表的第一项：PROGRAMDATA 有就 ProgramData，否则 LOCALAPPDATA，最后数据目录。
+// 真正写盘用 PublishServiceAddr —— 它会按候选依次尝试，写不进去才回落。
+func ServiceAddrPath() string {
+	return ServiceAddrPaths()[0]
 }
 
 // publishFallbackDataDir 是 LOCALAPPDATA 缺失时的兜底数据目录，与 cmd/arbiter 的
@@ -68,15 +128,17 @@ func publishFallbackDataDir() string {
 	return "data"
 }
 
-// PublishServiceAddr 把服务实际监听的地址原子写入公布文件。
+// PublishServiceAddr 把服务实际监听的地址原子写入公布文件，返回实际落盘路径。
 //
 // base 允许 "http://127.0.0.1:8787" 或 "127.0.0.1:8787"（自动补 http://，与
 // addr.txt / 环境变量的宽松语义一致）；pid 传当前服务进程的 os.Getpid()。
-// 目录不存在会先建；写临时文件再 rename，读的一方永远看不到半截 JSON。
-func PublishServiceAddr(base string, pid int) error {
+// 按 ServiceAddrPaths() 顺序尝试：ProgramData 优先（LocalSystem 服务场景必需），
+// 写不进去再退 LOCALAPPDATA，最后退数据目录；目录不存在会先建。
+// 写临时文件再 rename，读的一方永远看不到半截 JSON。
+func PublishServiceAddr(base string, pid int) (string, error) {
 	u, err := parsePublishedBase(base)
 	if err != nil {
-		return err
+		return "", err
 	}
 	rec := ServiceAddr{
 		Base:      u.Scheme + "://" + u.Host,
@@ -87,9 +149,32 @@ func PublishServiceAddr(base string, pid int) error {
 	}
 	data, err := json.Marshal(rec)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return WriteFileAtomic(ServiceAddrPath(), append(data, '\n'))
+	data = append(data, '\n')
+
+	var lastErr error
+	for _, path := range ServiceAddrPaths() {
+		if err := WriteFileAtomic(path, data); err != nil {
+			lastErr = err
+			continue
+		}
+		// ProgramData 是机器级共享位置：目录与文件都收紧成动态 3 条 ACE，
+		// 避免机器上任意账号改写公布地址（把桌面端引到别的端口）。
+		// 收紧失败不影响"已公布"这个事实（文件已经写好了），只留一行日志。
+		if path == ProgramDataServiceAddrPath() {
+			if err := hardenSharedDir(filepath.Dir(path)); err != nil {
+				log.Printf("警告：收紧 ProgramData 公布目录 ACL 失败（不影响公布）：%s：%v", filepath.Dir(path), err)
+			} else if err := hardenSharedFile(path); err != nil {
+				log.Printf("警告：收紧 ProgramData 公布文件 ACL 失败（不影响公布）：%s：%v", path, err)
+			}
+		}
+		return path, nil
+	}
+	if lastErr == nil {
+		lastErr = errors.New("没有可写的公布文件位置")
+	}
+	return "", lastErr
 }
 
 // parsePublishedBase 校验并规整服务基址：只接受 http(s)，必须有 host。
@@ -114,10 +199,12 @@ func parsePublishedBase(base string) (*url.URL, error) {
 	return u, nil
 }
 
-// LoadServiceAddr 读取公布文件；文件不存在时返回的错误满足 os.IsNotExist。
-func LoadServiceAddr() (ServiceAddr, error) {
+// LoadServiceAddrFrom 读取指定路径的公布文件；文件不存在时返回的错误满足 os.IsNotExist。
+func LoadServiceAddrFrom(path string) (ServiceAddr, error) {
 	var rec ServiceAddr
-	path := ServiceAddrPath()
+	if strings.TrimSpace(path) == "" {
+		return rec, os.ErrNotExist
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return rec, err
@@ -128,26 +215,52 @@ func LoadServiceAddr() (ServiceAddr, error) {
 	return rec, nil
 }
 
+// LoadServiceAddr 按候选顺序读取公布文件，返回第一份存在的记录。
+//
+// 全部不存在时返回满足 os.IsNotExist 的错误（保持既有契约）。
+func LoadServiceAddr() (ServiceAddr, error) {
+	var lastErr error
+	for _, path := range ServiceAddrPaths() {
+		rec, err := LoadServiceAddrFrom(path)
+		if err == nil {
+			return rec, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = os.ErrNotExist
+	}
+	return ServiceAddr{}, lastErr
+}
+
 // UnpublishServiceAddrPID 删除公布文件，但只在它是 pid 自己写的那一份时删。
 //
 // 为什么按 pid 判断：同一台机器可能同时跑一个服务实例和一个临时 serve 实例，
 // 临时实例退出时把服务刚发布的记录删掉，桌面端就失去了「服务公布」这条最佳线索。
+// 所有候选位置都检查一遍（服务可能写的是 ProgramData 或 LOCALAPPDATA 那份）。
 // 文件不存在 / 解析失败时不动它（可能是别人写的或手改的，宁可不删）。
 func UnpublishServiceAddrPID(pid int) error {
-	rec, err := LoadServiceAddr()
-	if err != nil {
-		return nil
+	for _, path := range ServiceAddrPaths() {
+		rec, err := LoadServiceAddrFrom(path)
+		if err != nil {
+			continue
+		}
+		if rec.PID != pid {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	if rec.PID != pid {
-		return nil
-	}
-	return UnpublishServiceAddr()
+	return nil
 }
 
-// UnpublishServiceAddr 无条件删除公布文件；文件已不存在不算错误。
+// UnpublishServiceAddr 无条件删除所有候选位置的公布文件；文件已不存在不算错误。
 func UnpublishServiceAddr() error {
-	if err := os.Remove(ServiceAddrPath()); err != nil && !os.IsNotExist(err) {
-		return err
+	for _, path := range ServiceAddrPaths() {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
 	return nil
 }
@@ -182,4 +295,25 @@ func WriteFileAtomic(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// LoadSharedLANToken 读取服务发到 %PROGRAMDATA%\arbiter\lan-token.txt 的令牌副本。
+//
+// 用途：严格模式（settings.localAuthRequired）下本机请求也要令牌，桌面端/脚本
+// 从没权限读服务数据目录，只能读这份机器级副本。文件不存在/内容不合法返回空串
+// （默认模式根本不需要令牌，不算错误）。
+func LoadSharedLANToken() string {
+	path := ProgramDataLANTokenPath()
+	if path == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	tok := strings.TrimSpace(string(raw))
+	if !isLANToken(tok) {
+		return ""
+	}
+	return tok
 }

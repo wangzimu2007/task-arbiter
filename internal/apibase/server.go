@@ -34,6 +34,12 @@ type Server struct {
 	// （DB.Path() 的父目录）。单测里指到 t.TempDir()，别把令牌写进仓库。
 	DataDir string
 
+	// ListenAddr 是服务实际监听地址（host:port），启动成功后由 cmd/arbiter 的
+	// runServeWithDB 注入（ln.Addr().String()）。只用于访问控制里的 Host 校验：
+	// localhost 这类主机名必须与服务端口一致才算同源。空 = 未知（嵌入式/单测）时
+	// 不校验端口。
+	ListenAddr string
+
 	mu sync.Mutex // 串行化写操作（SQLite 单连接，简单可靠）
 
 	// 局域网令牌：首次需要时生成/读取一次后缓存；tokenMu 只保护这段初始化。

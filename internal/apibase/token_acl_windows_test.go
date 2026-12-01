@@ -64,6 +64,7 @@ func readBackDACL(t *testing.T, path string) (sids []string, protected bool) {
 //
 // 期望值全部来自"运行身份 + Windows 内置 SID"，函数里没有任何写死的用户名：
 // 这正是本任务要保证的性质（换机器/换用户后测试照常通过）。
+// 4 条 ACE：SYSTEM / Administrators / Users / 当前进程用户（与前面重复则去重）。
 func wantHardenSIDs(t *testing.T) map[string]bool {
 	t.Helper()
 
@@ -79,36 +80,62 @@ func wantHardenSIDs(t *testing.T) map[string]bool {
 	if err != nil {
 		t.Fatalf("生成 Administrators SID 失败：%v", err)
 	}
+	usersSID, err := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
+	if err != nil {
+		t.Fatalf("生成 Users SID 失败：%v", err)
+	}
 	return map[string]bool{
 		userSID.String():   true,
 		systemSID.String(): true,
 		adminSID.String():  true,
+		usersSID.String():  true,
 	}
 }
 
-// assertHardenedACL 断言 ACL 形如「无继承 + 只有 SYSTEM/Administrators/当前用户 三条 ACE」。
-func assertHardenedACL(t *testing.T, path string) {
+// wantSharedSIDs 返回机器级共享副本（ProgramData 下）的期望 SID 集合：
+// SYSTEM / Administrators / Users 三条（不含当前进程用户）。
+func wantSharedSIDs(t *testing.T) map[string]bool {
+	t.Helper()
+	want := wantHardenSIDs(t)
+	delete(want, mustCurrentUserSID(t))
+	return want
+}
+
+// mustCurrentUserSID 返回当前进程用户 SID 字符串。
+func mustCurrentUserSID(t *testing.T) string {
+	t.Helper()
+	userSID, err := currentProcessUserSID()
+	if err != nil {
+		t.Fatalf("取当前进程用户 SID 失败：%v", err)
+	}
+	return userSID.String()
+}
+
+// assertHardenedACL 断言 ACL 形如「无继承 + 恰好 want 里那几条 ACE」。
+//
+// 当前进程以 LocalSystem 运行时，"当前用户"和 SYSTEM 是同一个 SID 会被去重，
+// 所以按 want 集合的实际大小断言（不写死 3 或 4）。
+func assertHardenedACL(t *testing.T, path string, want map[string]bool) {
 	t.Helper()
 
 	got, protected := readBackDACL(t, path)
 	if !protected {
 		t.Fatalf("DACL 应带 SE_DACL_PROTECTED（切断继承），实际没有：%v", got)
 	}
-
-	want := wantHardenSIDs(t)
-	// 正常交互用户下期望就是 3 条；若进程本身以 LocalSystem 运行，"当前用户"与
-	// SYSTEM 是同一个 SID，SetEntriesInAcl 会合并成一条，此时按去重后的条数断言。
-	if len(want) == 3 && len(got) != 3 {
-		t.Fatalf("ACE 数量应为 3 条（SYSTEM/Administrators/当前用户），实际 %d 条：%v", len(got), got)
-	}
 	if len(got) != len(want) {
-		t.Fatalf("ACE 数量不符：期望 SID 集合 %v，实际 %v", want, got)
+		t.Fatalf("ACE 数量不符：期望 %d 条（%v），实际 %d 条（%v）", len(want), want, len(got), got)
 	}
 	for _, sid := range got {
 		if !want[sid] {
 			t.Fatalf("出现了不该有的 ACE：%s（期望集合 %v，实际 %v）", sid, want, got)
 		}
 	}
+}
+
+// wantSecretACL 是数据目录令牌文件的期望集合（4 条，LocalSystem 下去重成 3）。
+func wantSecretACL(t *testing.T) map[string]bool {
+	t.Helper()
+	return wantHardenSIDs(t)
 }
 
 // TestHardenSecretFile：普通文件经 hardenSecretFile 后应无继承、恰好三条 ACE。
@@ -121,7 +148,7 @@ func TestHardenSecretFile(t *testing.T) {
 	if err := hardenSecretFile(path); err != nil {
 		t.Fatalf("收紧 ACL 失败：%v", err)
 	}
-	assertHardenedACL(t, path)
+	assertHardenedACL(t, path, wantSecretACL(t))
 
 	// 文件内容不该被 ACL 操作改动。
 	raw, err := os.ReadFile(path)
@@ -154,7 +181,7 @@ func TestLANTokenCreationHardensACL(t *testing.T) {
 	}
 
 	path := filepath.Join(s.DataDir, lanTokenFileName)
-	assertHardenedACL(t, path)
+	assertHardenedACL(t, path, wantSecretACL(t))
 
 	// 令牌功能不变：文件内容仍是同一份令牌，可读。
 	raw, err := os.ReadFile(path)
@@ -182,5 +209,79 @@ func TestLANTokenLoadHardensACL(t *testing.T) {
 	if got := s.LANToken(); got != oldToken {
 		t.Fatalf("应沿用已落盘令牌而不是重新生成：%q != %q", got, oldToken)
 	}
-	assertHardenedACL(t, path)
+	assertHardenedACL(t, path, wantSecretACL(t))
+}
+
+// TestHardenSharedFileAndDir：ProgramData 机器级共享副本的 ACL 规则 =
+// 无继承 + 3 条 ACE（SYSTEM F / Administrators F / Users R 或 RX）。
+func TestHardenSharedFileAndDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "arbiter")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("建目录失败：%v", err)
+	}
+	file := filepath.Join(dir, lanTokenFileName)
+	if err := os.WriteFile(file, []byte("deadbeef\n"), 0o600); err != nil {
+		t.Fatalf("建测试文件失败：%v", err)
+	}
+
+	if err := hardenSharedFile(file); err != nil {
+		t.Fatalf("收紧共享文件 ACL 失败：%v", err)
+	}
+	assertHardenedACL(t, file, wantSharedSIDs(t))
+
+	t.Cleanup(func() { relaxTestDirACL(t, dir) }) // 否则 t.TempDir 删不掉收紧后的文件
+	if err := hardenSharedDir(dir); err != nil {
+		t.Fatalf("收紧共享目录 ACL 失败：%v", err)
+	}
+	assertHardenedACL(t, dir, wantSharedSIDs(t))
+
+	// 收紧后当前用户仍应能读（Users R + 目录 RX；证明没把交互用户锁在外面）
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("收紧后应仍能读共享副本：%v", err)
+	}
+	if strings.TrimSpace(string(raw)) != "deadbeef" {
+		t.Fatalf("文件内容被改动：%q", string(raw))
+	}
+}
+
+// TestPublishProgramDataACL：公布文件落到 ProgramData 时，目录与文件都应自动收紧。
+func TestPublishProgramDataACL(t *testing.T) {
+	useProgramData(t)
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	path, err := PublishServiceAddr("http://127.0.0.1:8787", 1)
+	if err != nil {
+		t.Fatalf("公布失败：%v", err)
+	}
+	if path != ProgramDataServiceAddrPath() {
+		t.Fatalf("应写到 ProgramData：%q", path)
+	}
+	assertHardenedACL(t, path, wantSharedSIDs(t))
+	assertHardenedACL(t, filepath.Dir(path), wantSharedSIDs(t))
+}
+
+// TestLANTokenSharedCopyACL：LANToken 写到 ProgramData 的令牌副本同样 3 条 ACE。
+func TestLANTokenSharedCopyACL(t *testing.T) {
+	useProgramData(t)
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newAccessServer(t, core.Settings{})
+	tok := s.LANToken()
+	if !isLANToken(tok) {
+		t.Fatalf("令牌不合法：%q", tok)
+	}
+
+	shared := ProgramDataLANTokenPath()
+	if shared == "" {
+		t.Skip("PROGRAMDATA 未设置，跳过共享副本 ACL 用例")
+	}
+	raw, err := os.ReadFile(shared)
+	if err != nil {
+		t.Fatalf("共享令牌副本应存在 %s：%v", shared, err)
+	}
+	if got := strings.TrimSpace(string(raw)); got != tok {
+		t.Fatalf("共享副本内容应等于令牌：%q != %q", got, tok)
+	}
+	assertHardenedACL(t, shared, wantSharedSIDs(t))
+	assertHardenedACL(t, filepath.Dir(shared), wantSharedSIDs(t))
 }

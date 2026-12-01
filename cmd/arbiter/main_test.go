@@ -15,6 +15,18 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
+// withBindProbe 临时替换 bindProbe 的可用性探测实现。
+//
+// 为什么需要：真 bind 0.0.0.0 / [::] 在 Windows 上会弹防火墙授权窗（服务只绑回环时
+// 根本用不到通配地址）。测试里凡是候选可能被改写成通配地址的用例都必须注入假 prober，
+// 只对回环地址真探测。生产代码永远用默认实现（真实 listen）。
+func withBindProbe(t *testing.T, probe func(addr string) bool) {
+	t.Helper()
+	old := bindProbe
+	bindProbe = probe
+	t.Cleanup(func() { bindProbe = old })
+}
+
 // 端口被占时必须立刻报错——否则服务会显示 Running 但根本没在服务。
 func TestListenOnFailsWhenPortBusy(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -111,17 +123,27 @@ func TestLANCandidatesFor(t *testing.T) {
 	}
 }
 
-// auto + lanAccess=true：真的选 0.0.0.0（用 :0 候选，不占生产 8787）。
+// auto + lanAccess=true：选 0.0.0.0（用 :0 候选，不占生产 8787）。
 // addr.txt 却写 127.0.0.1:<port>：本机脚本靠它找服务，0.0.0.0 不是可拨地址。
+//
+// 注意：这里注入假 prober，**不真 bind 0.0.0.0**——Windows 会弹防火墙授权窗。
 func TestResolveListenAddrLANBindsWildcard(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("ARBITER_DATA_DIR", dir)
+	var probed []string
+	withBindProbe(t, func(addr string) bool {
+		probed = append(probed, addr)
+		return addr == "0.0.0.0:0"
+	})
 	got, err := resolveListenAddr("auto", core.Settings{LANAccess: true}, []string{"127.0.0.1:0"}, true)
 	if err != nil {
 		t.Fatalf("局域网模式应能选中候选：%v", err)
 	}
 	if got != "0.0.0.0:0" {
 		t.Fatalf("auto+lanAccess 应绑 0.0.0.0，实际 %q", got)
+	}
+	if len(probed) != 1 || probed[0] != "0.0.0.0:0" {
+		t.Fatalf("应探测通配候选（注入的假 prober，不真 bind），实际探测 %v", probed)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "addr.txt"))
 	if err != nil {
@@ -303,12 +325,22 @@ func TestResolveListenAddrPrefersServicePort(t *testing.T) {
 	})
 
 	t.Run("LAN 开启时首选端口绑所有网卡", func(t *testing.T) {
+		// 注入假 prober：不真 bind 通配地址（Windows 防火墙弹窗的根因）。
+		want := fmt.Sprintf("0.0.0.0:%d", prefPort)
+		var probed []string
+		withBindProbe(t, func(addr string) bool {
+			probed = append(probed, addr)
+			return addr == want
+		})
 		got, err := resolveListenAddr("auto", core.Settings{LANAccess: true, ServicePort: prefPort}, []string{"0.0.0.0:0"}, false)
 		if err != nil {
 			t.Fatalf("LAN 首选端口应可用：%v", err)
 		}
-		if want := fmt.Sprintf("0.0.0.0:%d", prefPort); got != want {
+		if got != want {
 			t.Fatalf("LAN 开启时应绑 %s，实际 %q", want, got)
+		}
+		if len(probed) != 1 || probed[0] != want {
+			t.Fatalf("首选端口应经 bindProbe 探测（注入实现），实际探测 %v", probed)
 		}
 	})
 

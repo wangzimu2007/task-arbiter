@@ -19,11 +19,13 @@ package main
 // service-addr.json / 用户 desktop.json，测试结果就依赖环境了。
 
 import (
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,7 +39,18 @@ func clearDiscoverEnv(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	// 默认清空 PROGRAMDATA：让 publish API 落到 LOCALAPPDATA 临时目录（不碰真实
+	// C:\ProgramData\arbiter）。需要验 ProgramData 那一级的用例自己调 withProgramData。
+	t.Setenv("PROGRAMDATA", "")
 	t.Setenv("ARBITER_DATA_DIR", t.TempDir())
+}
+
+// withProgramData 给当前用例指一个临时 %PROGRAMDATA%（测 ProgramData 公布那一级用）。
+func withProgramData(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("PROGRAMDATA", root)
+	return root
 }
 
 // withDiscoverDeps 替换 addr.txt 查找目录、候选端口与拼接函数，测试结束自动还原。
@@ -81,11 +94,35 @@ func writeAddrFile(t *testing.T, content string) string {
 	return dir
 }
 
-// publishAddrFile 在测试用的 %LOCALAPPDATA% 里造一份服务公布文件（模拟服务主动公布）。
+// publishAddrFile 用生产 API 造一份服务公布文件（模拟服务主动公布）。
+//
+// 落点跟随生产优先级（%PROGRAMDATA% 优先，写不进去才 LOCALAPPDATA）；用例里
+// clearDiscoverEnv 默认清空 PROGRAMDATA，所以这里落在 LOCALAPPDATA 临时目录。
 func publishAddrFile(t *testing.T, base string, pid int) {
 	t.Helper()
-	if err := apibase.PublishServiceAddr(base, pid); err != nil {
+	if _, err := apibase.PublishServiceAddr(base, pid); err != nil {
 		t.Fatalf("写服务公布文件失败：%v", err)
+	}
+}
+
+// writeProgramDataAddrFile 直接往 %PROGRAMDATA%\arbiter\service-addr.json 造一份公布文件。
+//
+// 为什么不用 PublishServiceAddr：普通用户身份发布 API 会主动跳过 ProgramData
+// （写进去后收紧 ACL 自己删不掉），而这里要验的正是"服务以 LocalSystem 跑时写的
+// ProgramData 那一份能被桌面端发现"。
+func writeProgramDataAddrFile(t *testing.T, base string, pid int) {
+	t.Helper()
+	path := apibase.ProgramDataServiceAddrPath()
+	if path == "" {
+		t.Skip("PROGRAMDATA 未设置，跳过 ProgramData 公布用例")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("建 ProgramData 目录失败：%v", err)
+	}
+	rec := map[string]any{"base": normalizeBase(base), "addr": strings.TrimPrefix(normalizeBase(base), "http://"), "pid": pid}
+	raw, _ := json.Marshal(rec)
+	if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
+		t.Fatalf("写 ProgramData 公布文件失败：%v", err)
 	}
 }
 
@@ -491,5 +528,63 @@ func TestValidateServiceURL(t *testing.T) {
 		if got, err := validateServiceURL(in); err == nil {
 			t.Fatalf("%q 应被拒绝，实际通过成 %q", in, got)
 		}
+	}
+}
+
+// writeAppDataAddrFile 直接往 %LOCALAPPDATA%\arbiter\service-addr.json 造一份公布文件。
+func writeAppDataAddrFile(t *testing.T, base string, pid int) {
+	t.Helper()
+	path := apibase.AppDataServiceAddrPath()
+	if path == "" {
+		t.Skip("LOCALAPPDATA 未设置，跳过 LOCALAPPDATA 公布用例")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("建 LOCALAPPDATA 目录失败：%v", err)
+	}
+	rec := map[string]any{"base": normalizeBase(base), "addr": strings.TrimPrefix(normalizeBase(base), "http://"), "pid": pid}
+	raw, _ := json.Marshal(rec)
+	if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
+		t.Fatalf("写 LOCALAPPDATA 公布文件失败：%v", err)
+	}
+}
+
+// TestDiscoverPublishedProgramData 公布文件在 %PROGRAMDATA%\arbiter（服务以 LocalSystem
+// 跑时写的位置）：桌面端必须能找到 —— 这正是修掉的核心 bug（之前只看 LOCALAPPDATA，
+// 而 LocalSystem 的 %LOCALAPPDATA% 是系统 profile，交互用户读不到）。
+func TestDiscoverPublishedProgramData(t *testing.T) {
+	clearDiscoverEnv(t)
+	withProgramData(t)
+	alive := newHealthServer(t, true)
+	writeProgramDataAddrFile(t, alive.URL, 12345)
+	withDiscoverDeps(t, []string{}, []int{1}, func(int) string { return newHealthServer(t, true).URL })
+
+	base, src := discoverServiceBase()
+	if base != alive.URL || src != addrSourcePublished {
+		t.Fatalf("应命中 ProgramData 公布：base=%q（期望 %q）src=%q", base, alive.URL, src)
+	}
+}
+
+// TestDiscoverPublishedTriesBoth 两份公布文件都试：
+// LOCALAPPDATA 那份陈旧（死端口）时用 ProgramData 那份；LOCALAPPDATA 活着时优先它。
+func TestDiscoverPublishedTriesBoth(t *testing.T) {
+	clearDiscoverEnv(t)
+	withProgramData(t)
+	withDiscoverDeps(t, []string{}, []int{1}, func(int) string { return newHealthServer(t, true).URL })
+
+	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	deadURL := dead.URL
+	dead.Close()
+	writeAppDataAddrFile(t, deadURL, 900) // 陈旧：指向死端口
+	alivePD := newHealthServer(t, true)
+	writeProgramDataAddrFile(t, alivePD.URL, 901)
+
+	if base, src := discoverServiceBase(); base != alivePD.URL || src != addrSourcePublished {
+		t.Fatalf("LOCALAPPDATA 陈旧时应回落 ProgramData：base=%q（期望 %q）src=%q", base, alivePD.URL, src)
+	}
+
+	aliveLocal := newHealthServer(t, true)
+	writeAppDataAddrFile(t, aliveLocal.URL, 902)
+	if base, src := discoverServiceBase(); base != aliveLocal.URL || src != addrSourcePublished {
+		t.Fatalf("LOCALAPPDATA 活着时应优先它：base=%q（期望 %q）src=%q", base, aliveLocal.URL, src)
 	}
 }

@@ -30,9 +30,12 @@ func DoJSON(h http.Handler, method, path string, body []byte) (map[string]any, i
 	// 进程内调用就是"本机桌面端"，必须这么标：
 	//   - httptest.NewRequest 默认 RemoteAddr 是 192.0.2.1:1234（TEST-NET，看起来像外网），
 	//     不改成回环会被访问控制中间件当局域网请求要令牌；
+	//   - 默认 Host 是 example.com，会被 Host 白名单（防 DNS rebinding）421 拦掉，
+	//     改成回环字面量与真实 HTTP 调用（127.0.0.1）等价；
 	//   - 桌面端还要豁免 AI 访问模式（readonly/off 不该锁掉用户自己的界面）。
-	// 真实 HTTP 调用走 127.0.0.1 时天然满足这两条，这里只是补齐进程内路径的等价语义。
+	// 真实 HTTP 调用走 127.0.0.1 时天然满足这三条，这里只是补齐进程内路径的等价语义。
 	req.RemoteAddr = "127.0.0.1:0"
+	req.Host = "127.0.0.1"
 	req.Header.Set(HeaderClient, ClientDesktop)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -52,6 +55,10 @@ func DoJSON(h http.Handler, method, path string, body []byte) (map[string]any, i
 // 装不下这种响应；但桌面壳又必须走同一条路由，否则模板会变成第二份实现、迟早漂移。
 func DoRaw(h http.Handler, method, path string) (code int, header http.Header, body []byte) {
 	req := httptest.NewRequest(method, path, nil)
+	// 与 DoJSON 同理：进程内调用等价于本机桌面端（Host 白名单 / 访问模式都按本机算）。
+	req.RemoteAddr = "127.0.0.1:0"
+	req.Host = "127.0.0.1"
+	req.Header.Set(HeaderClient, ClientDesktop)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec.Code, rec.Header(), rec.Body.Bytes()

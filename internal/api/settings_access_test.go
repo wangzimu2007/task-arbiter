@@ -57,8 +57,9 @@ func settingsMap(t *testing.T, body map[string]any) map[string]any {
 
 // TestSettingsDefaultsKeepWireUnchanged：默认设置下 /api/state 的 settings 不多出字段。
 //
-// 这是硬约束"/api/* 现有响应字段不变"：四个新字段都带 omitempty，
-// LANAccess=false / AIAccessMode="" / LANPort=0 / ServicePort=0 时序列化结果与加功能前一致。
+// 这是硬约束"/api/* 现有响应字段不变"：新字段都带 omitempty，
+// LANAccess=false / AIAccessMode="" / LANPort=0 / ServicePort=0 / LocalAuthRequired=false
+// 时序列化结果与加功能前一致。
 func TestSettingsDefaultsKeepWireUnchanged(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 	code, body := get(t, s, "/api/state")
@@ -66,10 +67,85 @@ func TestSettingsDefaultsKeepWireUnchanged(t *testing.T) {
 		t.Fatalf("/api/state 应 200：%d", code)
 	}
 	settings := settingsMap(t, body)
-	for _, k := range []string{"aiAccessMode", "lanAccess", "lanPort", "servicePort"} {
+	for _, k := range []string{"aiAccessMode", "lanAccess", "lanPort", "servicePort", "localAuthRequired"} {
 		if _, exists := settings[k]; exists {
 			t.Fatalf("默认设置不该出现字段 %q：%v", k, settings)
 		}
+	}
+}
+
+// TestSettingsLocalAuthRequiredRoundTrip：严格模式字段能存能读，且不需要重启。
+func TestSettingsLocalAuthRequiredRoundTrip(t *testing.T) {
+	s := newTestServer(t, nil, core.ProbeResult{})
+
+	// 打开严格模式：restartRequired 必须是 false（访问控制是每请求读设置，立即生效）
+	code, resp := post(t, s, "/api/settings", map[string]any{"localAuthRequired": true})
+	if code != http.StatusOK {
+		t.Fatalf("保存 localAuthRequired 应 200：%d %v", code, resp)
+	}
+	if resp["restartRequired"] != false {
+		t.Fatalf("严格模式改完立即生效，不该要求重启：%v", resp)
+	}
+	if saved := settingsMap(t, resp); saved["localAuthRequired"] != true {
+		t.Fatalf("localAuthRequired 没保存：%v", saved)
+	}
+
+	// 严格模式生效后本机也要令牌：桌面端标记 + 令牌一起带上
+	auth := map[string]string{
+		apibase.HeaderClient:   apibase.ClientDesktop,
+		apibase.HeaderLANToken: s.LANToken(),
+	}
+
+	// 严格模式下不带令牌会被 403（本机也不行）
+	if code, body := get(t, s, "/api/state"); code != http.StatusForbidden || body["error"] != "unauthorized" {
+		t.Fatalf("严格模式下本机无令牌应 403 unauthorized：%d %v", code, body)
+	}
+
+	// 落库检查：/api/state 能读回 true
+	_, body := getWithHeaders(t, s, "/api/state", auth)
+	if saved := settingsMap(t, body); saved["localAuthRequired"] != true {
+		t.Fatalf("/api/state 应读出 localAuthRequired=true：%v", saved)
+	}
+
+	// 关掉：字段带 omitempty，false 时序列化省略
+	code, resp = postAs(t, s, "/api/settings", map[string]any{"localAuthRequired": false}, auth)
+	if code != http.StatusOK || resp["restartRequired"] != false {
+		t.Fatalf("关闭严格模式应 200 且不要求重启：%d %v", code, resp)
+	}
+	_, body = get(t, s, "/api/state")
+	if _, exists := settingsMap(t, body)["localAuthRequired"]; exists {
+		t.Fatalf("false 应省略 localAuthRequired：%v", settingsMap(t, body))
+	}
+}
+
+// TestDefaultModeIsReadOnly：空 aiAccessMode 现在是 readonly ——
+// 读请求与调度脚本白名单放行，其余写操作 403 read_only。
+func TestDefaultModeIsReadOnly(t *testing.T) {
+	s := newTestServer(t, nil, core.ProbeResult{})
+
+	// 读：放行
+	if code, _ := get(t, s, "/api/state"); code != http.StatusOK {
+		t.Fatalf("默认只读下 GET /api/state 应放行：%d", code)
+	}
+	// 调度脚本白名单：放行（建任务；resources 必填，空 map 会被 400，那是业务校验不是权限）
+	if code, body := postAgent(t, s, "/api/tasks", map[string]any{
+		"title": "t", "durationMin": 5, "resources": map[string]int{"cpu": 1},
+	}); code != http.StatusOK {
+		t.Fatalf("默认只读下 POST /api/tasks 应放行：%d %v", code, body)
+	}
+	// 非白名单写：拦
+	for _, path := range []string{"/api/approve", "/api/settings", "/api/calendar", "/api/registry"} {
+		code, body := postAgent(t, s, path, map[string]any{})
+		if code != http.StatusForbidden || body["error"] != "read_only" {
+			t.Fatalf("默认只读下 POST %s 应 403 read_only：%d %v", path, code, body)
+		}
+	}
+	// 显式 readwrite：全部放行
+	if code, resp := post(t, s, "/api/settings", map[string]any{"aiAccessMode": "readwrite"}); code != http.StatusOK {
+		t.Fatalf("切 readwrite 失败：%d %v", code, resp)
+	}
+	if code, body := postAgent(t, s, "/api/approve", map[string]any{"id": "nope"}); code == http.StatusForbidden {
+		t.Fatalf("显式 readwrite 下不该再被 read_only 拦：%d %v", code, body)
 	}
 }
 
@@ -111,7 +187,7 @@ func TestSettingsAccessFieldsRoundTrip(t *testing.T) {
 		t.Fatalf("只改 AI 访问模式不该要求重启：%d %v", code, resp)
 	}
 
-	// 4) 回到默认：空串 = readwrite，lanAccess=false / lanPort=0
+	// 4) 回到默认：空串 = readonly，lanAccess=false / lanPort=0
 	code, resp = postAsDesktop(t, s, "/api/settings", map[string]any{
 		"aiAccessMode": "",
 		"lanAccess":    false,
@@ -180,8 +256,8 @@ func TestSettingsAccessModeTakesEffectImmediately(t *testing.T) {
 	if code, _ := get(t, s, "/api/state"); code != http.StatusOK {
 		t.Fatalf("readonly 下 GET /api/state 应放行：%d", code)
 	}
-	// 非桌面：写被拒 read_only
-	code, resp := post(t, s, "/api/approve", map[string]any{"id": "task-x"})
+	// 非桌面：写被拒 read_only（默认 AIAccessMode="" 现在按 readonly 处理）
+	code, resp := postAgent(t, s, "/api/approve", map[string]any{"id": "task-x"})
 	if code != http.StatusForbidden || resp["error"] != "read_only" {
 		t.Fatalf("readonly 下 POST /api/approve 应 403 read_only：%d %v", code, resp)
 	}
@@ -222,6 +298,7 @@ func TestLANInfoRouteRegistered(t *testing.T) {
 	// 非本机（带合法令牌也不行）：本机专属信息
 	req := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
 	req.RemoteAddr = "192.168.1.50:5000"
+	req.Host = "127.0.0.1:8787" // Host 白名单过了才轮到 handler 判"非本机"
 	req.Header.Set(apibase.HeaderLANToken, token)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)

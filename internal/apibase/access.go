@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,21 +19,29 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// 访问控制：局域网令牌 + AI 访问模式。
+// 访问控制：Host/Origin 校验 + 局域网令牌 + AI 访问模式 + 严格模式。
 //
-// 两层闸门是分开的，别混在一起：
-//  1. 令牌：只有**非本机**请求才要（服务默认只绑 127.0.0.1，开了局域网才可能有人连进来）。
-//     令牌落在 <数据目录>/lan-token.txt，等同密码，不进日志、不写进任何响应以外的文件。
+// 四层闸门是分开的，别混在一起：
+//  0. Host / Origin：挡浏览器与 DNS rebinding（恶意页面把域名解析到 127.0.0.1）。
+//     - Host 必须是回环字面量；lanAccess=true 时额外允许本机私有 IPv4；
+//     - 带 Origin 的请求必须与 http://<Host> 完全同源。
+//     /api/health 也走这一层（一致性），但**不要求令牌**。
+//  1. 令牌：只有**非本机**请求才要；开了严格模式（settings.localAuthRequired）后
+//     本机请求也要。令牌落在 <数据目录>/lan-token.txt，并同步一份到
+//     %PROGRAMDATA%\arbiter\lan-token.txt（服务以 LocalSystem 跑时交互用户才读得到）。
+//     等同密码，不进日志、不写进任何响应以外的文件。
 //  2. AI 访问模式：限制**本机 AI 代理/脚本**能写什么（桌面端带 X-Arbiter-Client: desktop
-//     豁免）。三种模式：readwrite（默认，不限制）/ readonly / off。
+//     豁免）。三种模式：readwrite / readonly（默认）/ off。
+//  3. 业务路由。
 //
 // 默认设置（LANAccess=false、AIAccessMode=""）下：本机请求全部放行、无需令牌，
-// 对外行为与加这层中间件之前完全一致。
+// 但默认是 readonly —— 调度脚本用的那几条接口照旧，其余写操作要显式切 readwrite
+// 或用桌面端（见 readonlyPostPaths）。
 
 const (
-	// AccessModeReadWrite 是默认模式：不限制本机代理/脚本。
+	// AccessModeReadWrite 不限制本机代理/脚本。
 	AccessModeReadWrite = "readwrite"
-	// AccessModeReadOnly 只放行读请求与租约接口（租约本身不算数据写）。
+	// AccessModeReadOnly 只放行读请求与调度脚本必需的写接口（租约/建删任务）。
 	AccessModeReadOnly = "readonly"
 	// AccessModeOff 除 /api/health 外全部拒绝（桌面端仍可用）。
 	AccessModeOff = "off"
@@ -44,23 +53,31 @@ const (
 	// ClientDesktop 是 HeaderClient 表示"桌面端"的取值。
 	ClientDesktop = "desktop"
 
+	// healthPath 是永远豁免令牌的探活接口（桌面端发现端口/脚本判活要用）。
+	healthPath = "/api/health"
+
 	// lanTokenFileName 是令牌文件名（相对数据目录）。
 	lanTokenFileName = "lan-token.txt"
 	// lanTokenBytes 是令牌随机字节数：32 字节 → 64 个 hex 字符。
 	lanTokenBytes = 32
 )
 
-// leasePaths 是"租约本身不算数据写"的三个接口：readonly 模式下也放行。
+// readonlyPostPaths 是 readonly 模式下仍放行的 POST 接口。
 //
-// 为什么放行：AI 代理要能申请/续期/释放自己占的资源，否则 readonly 模式会把
-// 一个纯调度流程卡死；而这三条只改 leases，不碰任务/课表/设置等业务数据。
-var leasePaths = map[string]bool{
-	"/api/acquire": true,
-	"/api/release": true,
-	"/api/renew":   true,
+// 为什么放行：调度脚本（wrap-task.ps1）只靠这几条 + GET /api/state
+// 干活（建任务 → 拿租约 → 续租 → 让路 → 释放 → 删任务），锁死它们等于把日常调度停掉。
+// 审批、改设置、课表、登记表、保护名单、令牌（债务）等写操作仍然 403 read_only ——
+// 那些要么由人决定，要么得显式切 readwrite 或用桌面端。
+var readonlyPostPaths = map[string]bool{
+	"/api/tasks":        true, // 调度脚本建任务
+	"/api/tasks/delete": true, // 调度脚本删任务
+	"/api/yield":        true, // 让路（GET 也可；POST 变体一并放行）
+	"/api/acquire":      true, // 租约三条：租约本身不算业务数据写
+	"/api/release":      true,
+	"/api/renew":        true,
 }
 
-// ValidAccessMode 校验 AI 访问模式取值（空串 = 默认 readwrite）。
+// ValidAccessMode 校验 AI 访问模式取值（空串 = 默认 readonly）。
 func ValidAccessMode(mode string) bool {
 	switch strings.TrimSpace(mode) {
 	case "", AccessModeReadWrite, AccessModeReadOnly, AccessModeOff:
@@ -69,18 +86,21 @@ func ValidAccessMode(mode string) bool {
 	return false
 }
 
-// AccessModeOrDefault 把空值/未知值归一化成 readwrite。
+// AccessModeOrDefault 把空值/未知值归一化成 **readonly**。
 //
-// 未知值不在这里报错：校验在 POST /api/settings 做，运行时只负责别把服务卡死；
-// 万一手工改了库，按默认无限制处理比让整个 API 403 更可诊断。
+// 为什么默认值从 readwrite 改成 readonly（2026-12-01 安全加固）：服务只绑本机时
+// 任何本机进程（含浏览器里被诱导的脚本、被投毒的依赖）都能直接改任务/课表/设置。
+// 默认只读 + 调度脚本白名单让日常自动化照常，同时把"非调度写操作"变成显式选择。
+//
+// 未知值不在这里报错：校验在 POST /api/settings 做，运行时只负责别把服务卡死。
 func AccessModeOrDefault(mode string) string {
 	switch strings.TrimSpace(mode) {
-	case AccessModeReadOnly:
-		return AccessModeReadOnly
+	case AccessModeReadWrite:
+		return AccessModeReadWrite
 	case AccessModeOff:
 		return AccessModeOff
 	default:
-		return AccessModeReadWrite
+		return AccessModeReadOnly
 	}
 }
 
@@ -123,9 +143,16 @@ func (s *Server) LANTokenPath() string {
 //
 // 首次调用时读 <数据目录>/lan-token.txt；没有或内容不合法就生成一份并持久化（0600）。
 // 生成后缓存在内存里：同一进程内不会因为文件被删而换令牌。
+// 读到/生成后各做两件事：收紧数据目录那份的 ACL（4 条 ACE），再同步一份到
+// %PROGRAMDATA%\arbiter\lan-token.txt（3 条 ACE，交互用户可读）。
 func (s *Server) LANToken() string {
 	s.tokenMu.Lock()
 	defer s.tokenMu.Unlock()
+	return s.lanTokenLocked()
+}
+
+// lanTokenLocked 是 LANToken 的实现（调用方已持 tokenMu）。
+func (s *Server) lanTokenLocked() string {
 	if s.lanToken != "" {
 		return s.lanToken
 	}
@@ -139,6 +166,7 @@ func (s *Server) LANToken() string {
 			if err := hardenSecretFile(path); err != nil {
 				log.Printf("警告：收紧局域网令牌文件 ACL 失败（不影响令牌功能）：%s：%v", path, err)
 			}
+			s.syncSharedLANToken(tok)
 			return tok
 		}
 		log.Printf("警告：局域网令牌文件内容不合法，重新生成：%s", path)
@@ -155,7 +183,42 @@ func (s *Server) LANToken() string {
 		log.Printf("警告：收紧局域网令牌文件 ACL 失败（不影响令牌功能）：%s：%v", path, err)
 	}
 	s.lanToken = tok
+	s.syncSharedLANToken(tok)
 	return tok
+}
+
+// syncSharedLANToken 把令牌副本写到 %PROGRAMDATA%\arbiter\lan-token.txt。
+//
+// 为什么需要这份副本：服务以 LocalSystem 运行时 %LOCALAPPDATA% 是系统 profile，
+// 交互用户（桌面端、脚本）根本读不到数据目录里的令牌；ProgramData 是机器级共享
+// 位置，权限按 SYSTEM(F) / Administrators(F) / Users(R) 动态派生，只读不写。
+// 写不进去只记日志：令牌功能本身不依赖这份副本。
+func (s *Server) syncSharedLANToken(tok string) {
+	path := ProgramDataLANTokenPath()
+	if path == "" {
+		return
+	}
+	if err := writeSharedTokenFile(path, tok); err != nil {
+		log.Printf("警告：写 ProgramData 令牌副本失败（不影响令牌功能）：%s：%v", path, err)
+	}
+}
+
+// writeSharedTokenFile 写一份机器级共享的令牌副本（文件 3 条 ACE、目录 3 条 ACE）。
+//
+// 顺序很重要：先建目录→写文件→最后收紧目录/文件 ACL。反过来的话，目录一旦收紧成
+// 只读，非管理员进程就没法在里面建临时文件，原子写直接失败。
+func writeSharedTokenFile(path, tok string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := WriteFileAtomic(path, []byte(tok+"\n")); err != nil {
+		return err
+	}
+	if err := hardenSharedDir(dir); err != nil {
+		return err
+	}
+	return hardenSharedFile(path)
 }
 
 // isLANToken 判断字符串是不是 64 个 hex 字符。
@@ -181,29 +244,116 @@ func newLANToken() string {
 	return hex.EncodeToString(buf)
 }
 
+// RotateLANToken 生成新令牌、覆盖落盘副本、并立即切换内存中的令牌。
+//
+// 顺序：先写文件（失败就不切换，旧令牌继续有效）→ 收紧 ACL → 同步 ProgramData →
+// 最后才改内存。这样不会出现"内存里是新令牌、文件里还是旧令牌"的错位。
+// 旧令牌在函数返回后立刻失效（tokenMatches 每次都取当前内存值）。
+func (s *Server) RotateLANToken() (string, error) {
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
+
+	tok := newLANToken()
+	path := s.LANTokenPath()
+	if err := os.MkdirAll(s.dataDir(), 0o755); err != nil {
+		return "", fmt.Errorf("建数据目录失败：%w", err)
+	}
+	if err := WriteFileAtomic(path, []byte(tok+"\n")); err != nil {
+		return "", fmt.Errorf("写令牌文件失败：%w", err)
+	}
+	// 收紧失败不拦轮换：令牌已经落盘可用，只是 ACL 还是旧状态，日志里留一行。
+	if err := hardenSecretFile(path); err != nil {
+		log.Printf("警告：收紧新令牌文件 ACL 失败（不影响令牌功能）：%s：%v", path, err)
+	}
+	s.lanToken = tok
+	s.syncSharedLANToken(tok)
+	return tok, nil
+}
+
+// ServeLANTokenRotate 处理 POST /api/lan-token/rotate：仅本机可调（非本机一律 403）。
+//
+// 为什么只给本机：这个接口等于"重置局域网密码"，暴露给局域网等于把控制权交出去。
+// 返回体只包含新令牌（调用方拿着它去更新客户端）；令牌不会进日志。
+func (s *Server) ServeLANTokenRotate(w http.ResponseWriter, r *http.Request) {
+	if !IsLoopback(r.RemoteAddr) {
+		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+		return
+	}
+	if r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	tok, err := s.RotateLANToken()
+	if err != nil {
+		log.Printf("警告：轮换局域网令牌失败：%v", err)
+		WriteJSON(w, http.StatusInternalServerError, ErrBody("internal_error", err.Error()))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "token": tok})
+}
+
+// settingsSnapshot 每个请求读一次当前设置（改 AI 访问模式/严格模式立即生效，不用重启）。
+//
+// 读失败时返回 ok=false：调用方按"默认无限制"处理 —— 业务 handler 自己会返回 500，
+// 别让"库坏了"伪装成"你没权限"。
+func (s *Server) settingsSnapshot() (core.Settings, bool) {
+	if s.Store == nil {
+		return core.Settings{}, false
+	}
+	settings, err := s.Store.Settings()
+	if err != nil {
+		log.Printf("警告：读取访问控制设置失败，按默认放行：%v", err)
+		return core.Settings{}, false
+	}
+	return settings, true
+}
+
 // AccessMiddleware 是所有 API 请求的统一闸门。
 //
-// 顺序很重要：
-//  1. 非本机请求必须带 X-Arbiter-Token（常量时间比较），否则 403 unauthorized ——
-//     不管 AI 访问模式是什么，局域网入口先过令牌。
+// 顺序很重要（安全层叠，前一层失败不进入下一层）：
+//  0. Host 校验 → 421 bad_host；Origin 校验 → 403 bad_origin（/api/health 也走）。
+//  1. 令牌：非本机请求必须带 X-Arbiter-Token（常量时间比较）；严格模式下本机也要。
+//     /api/health 永远豁免令牌。不通过 → 403 unauthorized。
 //  2. 桌面端（X-Arbiter-Client: desktop）直接放行：readonly/off 是限制本机
 //     AI 代理/脚本的，不能把用户自己的桌面壳一起锁掉。
 //  3. 其余请求按当前 AI 访问模式判定，403 时错误码分别是 read_only / access_off。
-//
-// 默认设置下这里等价于直通（本机 + readwrite），保证"不改默认行为"。
 func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !IsLoopback(r.RemoteAddr) && !s.tokenMatches(r.Header.Get(HeaderLANToken)) {
-			WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+		// 每请求读一次设置：lanAccess（Host 白名单）、localAuthRequired（严格模式）、
+		// aiAccessMode（读写限制）都靠它，改完立即生效。
+		settings, settingsOK := s.settingsSnapshot()
+
+		// 0) Host / Origin：挡浏览器与 DNS rebinding。health 也要过（一致性）。
+		if !s.hostAllowed(r, settings) {
+			WriteJSON(w, http.StatusMisdirectedRequest, map[string]any{"error": "bad_host"})
+			return
+		}
+		if !originAllowed(r) {
+			WriteJSON(w, http.StatusForbidden, map[string]any{"error": "bad_origin"})
 			return
 		}
 
+		// 1) 令牌闸门：非本机必带；严格模式本机也带；health 豁免。
+		if r.URL.Path != healthPath {
+			needToken := !IsLoopback(r.RemoteAddr) || settings.LocalAuthRequired
+			if needToken && !s.tokenMatches(r.Header.Get(HeaderLANToken)) {
+				WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+				return
+			}
+		}
+
+		// 2) 桌面端豁免访问模式。
 		if strings.EqualFold(r.Header.Get(HeaderClient), ClientDesktop) {
 			next.ServeHTTP(w, r)
 			return
 		}
 
-		switch s.currentAccessMode() {
+		// 3) AI 访问模式（读设置失败时按 readwrite 放行，避免库坏了伪装成没权限）。
+		mode := AccessModeReadWrite
+		if settingsOK {
+			mode = AccessModeOrDefault(settings.AIAccessMode)
+		}
+		switch mode {
 		case AccessModeOff:
 			if !allowedWhenOff(r) {
 				WriteJSON(w, http.StatusForbidden, map[string]any{"error": "access_off"})
@@ -219,6 +369,127 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// hostAllowed 校验 Host 头（防 DNS rebinding / 浏览器跨站直连本机服务）。
+//
+// 规则（白名单，不在名单里就是 421）：
+//   - 127.0.0.1、[::1]：总是放行；
+//   - localhost：仅当端口等于服务端口（服务端口未知时不校验端口）；
+//   - 仅当 lanAccess=true：本机任一非回环私有 IPv4（局域网客户端按 IP 访问）；
+//   - 其余一律拒绝（含 0.0.0.0、公网 IP、任意域名）。
+//
+// 为什么需要：浏览器里打开的恶意页面可以 fetch 到 127.0.0.1；CORS 挡不住
+// no-cors 简单请求，DNS rebinding 还能让攻击者的域名解析到 127.0.0.1。
+// Host 白名单是最省事、副作用最小的一层。
+func (s *Server) hostAllowed(r *http.Request, settings core.Settings) bool {
+	host := strings.TrimSpace(r.Host)
+	if host == "" {
+		return false
+	}
+	name, port := splitHostPortLoose(host)
+	switch strings.ToLower(name) {
+	case "127.0.0.1":
+		return true
+	case "::1":
+		return true
+	case "localhost":
+		want := s.servicePort(settings)
+		if want == 0 || port == "" {
+			return true
+		}
+		return port == strconv.Itoa(want)
+	}
+	if settings.LANAccess && isLocalPrivateIPv4(name) {
+		return true
+	}
+	return false
+}
+
+// splitHostPortLoose 拆 Host 头的 "主机:端口"：没有端口时也返回主机名。
+//
+// net.SplitHostPort 对 "localhost" / "[::1]" 这类没端口的写法会报错，而 Host 头
+// 允许省略端口（默认端口场景），所以这里做一层宽松处理。
+func splitHostPortLoose(host string) (name, port string) {
+	if h, p, err := net.SplitHostPort(host); err == nil {
+		return h, p
+	}
+	return strings.Trim(host, "[]"), ""
+}
+
+// servicePort 返回服务实际监听端口（用于 localhost 的端口一致性校验）。
+//
+// 优先用启动时记录的真实监听地址（-addr auto 挑出来的端口），其次看设置里的
+// 首选端口；两者都没有（嵌入式/单测）时返回 0 = 不校验端口。
+func (s *Server) servicePort(settings core.Settings) int {
+	if addr := strings.TrimSpace(s.ListenAddr); addr != "" {
+		if _, portStr, err := net.SplitHostPort(addr); err == nil {
+			if p, err := strconv.Atoi(portStr); err == nil && p > 0 {
+				return p
+			}
+		}
+	}
+	return settings.ServicePort
+}
+
+// localPrivateIPv4Addrs 返回本机非回环私有 IPv4 集合；写成 var 便于单测注入。
+//
+// 只认私网地址（10/8、172.16/12、192.168/16）：Tailscale 的 100.64/10 与公网地址
+// 不算"局域网地址"，和 primaryPrivateIPv4 / /api/lan-info 的口径保持一致。
+var localPrivateIPv4Addrs = func() map[string]bool {
+	out := map[string]bool{}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return out
+	}
+	for _, addr := range addrs {
+		ipnet, ok := addr.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip4 := ipnet.IP.To4()
+		if ip4 == nil || ip4.IsLoopback() || !ip4.IsPrivate() {
+			continue
+		}
+		out[ip4.String()] = true
+	}
+	return out
+}
+
+// isLocalPrivateIPv4 判断 host 是不是本机的一个非回环私有 IPv4。
+func isLocalPrivateIPv4(host string) bool {
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if ip == nil {
+		return false
+	}
+	ip4 := ip.To4()
+	if ip4 == nil || ip4.IsLoopback() {
+		return false
+	}
+	return localPrivateIPv4Addrs()[ip4.String()]
+}
+
+// originAllowed 校验 Origin 头：带了就必须与 http://<Host> 完全同源，否则 403。
+//
+// 放行不带 Origin 的请求：命令行/脚本/桌面端本来就没有 Origin，同源导航（浏览器
+// 直接打开页面）也可能不带；带了 Origin 就一定是跨源 fetch，必须严格同源。
+func originAllowed(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		return true
+	}
+	if strings.EqualFold(origin, "null") {
+		return false // file:// / sandbox iframe 的 Origin 是 "null"
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return false
+	}
+	// 服务只跑 http（没有 TLS 监听）；Origin 的 scheme 也必须是 http。
+	if !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	return strings.EqualFold(u.Host, r.Host)
+}
+
 // tokenMatches 常量时间比较令牌（避免按比较耗时猜令牌前缀）。
 func (s *Server) tokenMatches(got string) bool {
 	got = strings.TrimSpace(got)
@@ -226,21 +497,6 @@ func (s *Server) tokenMatches(got string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(got), []byte(s.LANToken())) == 1
-}
-
-// currentAccessMode 每个请求都读一次当前设置：改 AI 访问模式立即生效，不用重启。
-func (s *Server) currentAccessMode() string {
-	if s.Store == nil {
-		return AccessModeReadWrite
-	}
-	settings, err := s.Store.Settings()
-	if err != nil {
-		// 读设置失败不拦请求：业务 handler 自己会返回 500，
-		// 别让"库坏了"伪装成"你没权限"。
-		log.Printf("警告：读取 AI 访问模式失败，按默认 readwrite 放行：%v", err)
-		return AccessModeReadWrite
-	}
-	return AccessModeOrDefault(settings.AIAccessMode)
 }
 
 // isReadRequest 把 GET/HEAD/OPTIONS 当读处理（HEAD 就是不带 body 的 GET）。
@@ -252,17 +508,17 @@ func isReadRequest(r *http.Request) bool {
 	return false
 }
 
-// allowedWhenReadOnly 判定 readonly 模式下是否放行。
+// allowedWhenReadOnly 判定 readonly 模式下是否放行：读请求 + 调度脚本白名单。
 func allowedWhenReadOnly(r *http.Request) bool {
 	if isReadRequest(r) {
 		return true
 	}
-	return r.Method == http.MethodPost && leasePaths[r.URL.Path]
+	return r.Method == http.MethodPost && readonlyPostPaths[r.URL.Path]
 }
 
 // allowedWhenOff 判定 off 模式下是否放行：只留 /api/health（探活/桌面端发现端口要用）。
 func allowedWhenOff(r *http.Request) bool {
-	return r.URL.Path == "/api/health" && isReadRequest(r)
+	return r.URL.Path == healthPath && isReadRequest(r)
 }
 
 // lanInfoResponse 是 GET /api/lan-info 的响应体。

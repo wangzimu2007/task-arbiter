@@ -295,9 +295,15 @@ type Settings struct {
 	HistoryRetentionDays int `json:"historyRetentionDays,omitempty"`
 
 	// AIAccessMode 限制本机 AI 代理/脚本的写权限：
-	// ""/"readwrite"（默认，不限制）、"readonly"（只读 + 租约接口）、"off"（只留 /api/health）。
+	// ""/"readonly"（默认，只读 + 调度脚本白名单）、"readwrite"（不限制）、"off"（只留 /api/health）。
 	// 只对非桌面端请求生效（桌面端带 X-Arbiter-Client: desktop 豁免），改完立即生效、无需重启。
 	AIAccessMode string `json:"aiAccessMode,omitempty"`
+
+	// LocalAuthRequired 是「严格模式」：连本机请求也必须带 X-Arbiter-Token
+	// （/api/health 仍豁免 —— 桌面端发现端口/脚本判活要用）。
+	// 默认 false；用于"本机也不信任"的场景（例如浏览器里跑着不可信脚本）。
+	// 只影响访问控制，改完立即生效，不需要重启服务。
+	LocalAuthRequired bool `json:"localAuthRequired,omitempty"`
 
 	// LANAccess 是否允许局域网访问（绑 0.0.0.0，所有非本机请求必须带令牌）。
 	// 默认 false = 只绑 127.0.0.1，行为与加局域网功能前完全一致。
