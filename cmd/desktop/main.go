@@ -207,7 +207,7 @@ func dbPath() string {
 // 会以为「数据没了」。这里不自动连生产库（服务在跑时两个进程同时写 SQLite 会锁库/写坏），
 // 只把「库在哪、想看生产库该怎么设」打出来。
 //
-// 同时写 log.Printf（带 -windowsconsole 调试构建或从控制台启动时可读）和 desktop.log
+// 只写 desktop.log（不写 stderr：`wails build` 生成绑定会执行 main()，stderr 会被 PowerShell 当成错误）
 // （GUI 双击启动时 stderr 没有落点，用户只能查 %LOCALAPPDATA%\arbiter\logs\desktop.log）。
 func logFallbackDataDir(dbFile string) {
 	msg := fmt.Sprintf(
@@ -215,7 +215,7 @@ func logFallbackDataDir(dbFile string) {
 			"若想看 8787 生产库的数据：先设 ARBITER_DB=E:\\task-arbiter-v2\\data\\arbiter.db 再启动；"+
 			"注意同一时刻别让服务和桌面壳同时写同一个库。",
 		filepath.Dir(dbFile))
-	log.Print(msg)
+	// 同样只写文件：GUI 双击启动时 stderr 无落点，且不应污染 `wails build` 的 stderr。
 	logTray(msg)
 }
 
@@ -320,7 +320,7 @@ func main() {
 	if db != nil {
 		defer db.Close()
 	}
-	log.Print(source)
+	// 只写文件日志：stderr 会在 `wails build` 生成绑定时被 PowerShell 当错误（package.ps1 会中止）。
 	logTray(source)
 
 	startTray(app)

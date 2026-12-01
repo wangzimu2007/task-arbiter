@@ -1363,3 +1363,24 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
 1. `scripts/ab_compare.py` 原先把 `V2_EXE` 硬编码成 `bin\arbiter.exe`，而它 12:32 后一直没重建 → **今晚早前所有 "AB 46/0" 实际验的都是旧二进制**。已在 d2ead44 支持 `ARBITER_V2_EXE` 覆盖，后续每步都用新构建的 exe 复核。
 2. 第⑤步合并时 git 报 "Merge with strategy ort failed" 被我误判成内容冲突：真因是**另一个会话正在工作区改 `docs/PENDING-FIXES.md`（未提交）**，脏工作区阻止合并。处理：先 `git diff` 存补丁 → 还原该文件 → 合并 → `git apply --3way` 回放，另一会话内容零丢失。
    **教训**：合并前先看 `git status`；脚本里 `git branch -D` 不能无条件执行（这次分支被误删，靠 `git fsck --unreachable` 找回 `9dfaedb`）。
+
+## 19:49 桌面端两处修复：远程模式 + 托盘图标统一
+
+**问题 1：安装版读自己的空库**（`%LOCALAPPDATA%\arbiter\data`，0 blocks/0 tasks）→ 界面/托盘颜色全假。
+**修法（正规）**：桌面端启动先 `probeRemote("http://127.0.0.1:8787")`（`GET /api/health`，800ms 超时）；
+- 可达 → `App{srv: newRemoteAPI(...)}`，**全程走 HTTP、完全不打开本地库**（`db=nil`），日志记「数据源=远程 <base>」；
+- 不可达 → 回退现有本地库逻辑，日志记「数据源=本地库 <path>」。
+HTTP 实现新增 `cmd/desktop/remote.go`（实现自 T5 抽出的 `arbiterAPI` 五方法：StateSnapshot/ApproveTask/DeleteTask/ReleaseTask/HandleJSON），
+`remote_test.go` 7 条测试（12 子测试）覆盖解析/POST body/非 2xx 不产生 error/探测失败。
+
+**问题 2：托盘图标认不出是哪个应用**（旧的是纯青绿/纯红圆点）。
+**修法**：从应用图标 `build/windows/icon.ico` 生成 `build/tray-app.ico`（32×32 应用图标）与
+`build/tray-app-busy.ico`（应用图标 + 右下红点），`//go:embed` 改为这两个；tooltip 保留原文案并追加「· 远程」。
+旧 `tray-free.ico`/`tray-busy.ico` 保留文件但不再 embed。
+
+**真机验证（19:51）**：安装版 pid 53800；`desktop.log` 记「数据源=远程 http://127.0.0.1:8787」；
+本地空库 mtime 未变（17:51:05，未写）；10 秒 200 次采样「可见控制台 = 0」。
+
+**过程中修掉一个真坑**：远程模式最初用 `log.Print` 写 stderr，而 `wails build` 生成绑定时会执行 `main()`，
+stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中止、打包失败**。已改为只写 `desktop.log`。
+教训：GUI 程序的启动日志不要写 stderr，否则任何 `wails build` 调用链都会被它打断。
