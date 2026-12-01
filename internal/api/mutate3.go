@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/api/calendar"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
@@ -105,15 +106,15 @@ func (s *Server) handleProtectedDefaults(w http.ResponseWriter, r *http.Request)
 // ---------- 签到窗口 ----------
 
 func (s *Server) handleSignin(w http.ResponseWriter, r *http.Request) {
-	var req blockReq
+	var req calendar.BlockReq
 	if !s.Decode(w, r, &req) {
 		return
 	}
-	if strings.TrimSpace(req.Title) == "" || !validDays(req.Days) {
+	if strings.TrimSpace(req.Title) == "" || !calendar.ValidDays(req.Days) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "title 必填，days 必须是 1..7"))
 		return
 	}
-	if !checkClock(req.Start, true) || !checkClock(req.End, true) {
+	if !calendar.CheckClock(req.Start, true) || !calendar.CheckClock(req.End, true) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "时间必须是 HH:MM"))
 		return
 	}
