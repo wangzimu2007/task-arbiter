@@ -50,6 +50,8 @@ func (s *Server) now() time.Time {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", s.handleHealth)
+	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
+	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
 	mux.HandleFunc("/api/state", s.handleState)
 	mux.HandleFunc("/api/tasks", s.handleTasks)
 	mux.HandleFunc("/api/tasks/delete", s.handleTaskDelete)

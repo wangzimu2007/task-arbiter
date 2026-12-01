@@ -55,9 +55,24 @@ function Get-P75([double[]]$v) {
     return [double]$s[$idx]
 }
 
-$samples = @{}   # name -> list[double] minutes
+$samples = @{}   # name -> list[double] minutes（日志回退路径用）
+$apiMap  = @{}   # name -> API 聚合结果（优先）
 
-# ---- 1) v1 wrap 日志 ----
+# 首选：问 v2 的 /api/duration-stats（算法只在服务端一处，脚本不用再解析日志）
+$apiUsed = $false
+try {
+    $ds = Invoke-RestMethod "$Base/api/duration-stats" -TimeoutSec 5
+    if ($ds.ok -and @($ds.items).Count -gt 0) {
+        foreach ($it in @($ds.items)) { $apiMap[$it.name] = $it }
+        $apiUsed = $true
+        Write-Host ("数据源：$Base/api/duration-stats（$(@($ds.items).Count) 个任务，$($ds.rows) 行样本）") -ForegroundColor DarkGray
+    }
+} catch {
+    Write-Host "（/api/duration-stats 不可用，回退解析日志：$($_.Exception.Message)）" -ForegroundColor DarkGray
+}
+
+# ---- 1) v1 wrap 日志（仅当 API 不可用时）----
+if (-not $apiUsed) {
 $cut = (Get-Date).AddDays(-$Days)
 $logs = Get-ChildItem $WrapDir -Filter 'wrap-*.log' -EA SilentlyContinue | Where-Object { $_.LastWriteTime -ge $cut }
 # 按「开始执行 → 执行结束」成对解析；含 DryRun 的块整块丢弃，
@@ -86,7 +101,6 @@ foreach ($f in $logs) {
     }
 }
 
-# ---- 2) v2 durations.csv（有就用）----
 $csv = Join-Path $root 'logs\durations.csv'
 if (Test-Path $csv) {
     foreach ($r in (Import-Csv $csv -Encoding UTF8)) {
@@ -98,9 +112,10 @@ if (Test-Path $csv) {
         $samples[$name].Add($min)
     }
 }
+}
 
-if ($samples.Count -eq 0) {
-    Write-Host "没有找到任何耗时样本（wrap 日志 $WrapDir 最近 $Days 天 / v2 CSV）" -ForegroundColor Yellow
+if ($samples.Count -eq 0 -and $apiMap.Count -eq 0) {
+    Write-Host "没有找到任何耗时样本（/api/duration-stats、wrap 日志、v2 CSV 都没有）" -ForegroundColor Yellow
     exit 0
 }
 
@@ -116,23 +131,33 @@ foreach ($e in $state.registry) { $registry[$e.name] = $e }
 
 # ---- 4) 出建议 ----
 $rows = @()
-foreach ($name in ($samples.Keys | Sort-Object)) {
-    $vals = [double[]]$samples[$name].ToArray()
-    $med = Get-Median $vals
-    $p75 = Get-P75 $vals
-    $maxMin = ($vals | Measure-Object -Maximum).Maximum
-    $suggest = [int][math]::Max(1, [math]::Ceiling($maxMin * 1.2))
+$names = if ($apiMap.Count -gt 0) { $apiMap.Keys } else { $samples.Keys }
+foreach ($name in ($names | Sort-Object)) {
+    $fromApi = $apiMap.ContainsKey($name)
+    if ($fromApi) {
+        $it = $apiMap[$name]
+        $count = [int]$it.samples
+        $med = [double]$it.medianMin
+        $maxMin = [double]$it.maxMin
+        $suggest = [int]$it.suggestedMin
+    } else {
+        $vals = [double[]]$samples[$name].ToArray()
+        $count = $vals.Count
+        $med = Get-Median $vals
+        $maxMin = ($vals | Measure-Object -Maximum).Maximum
+        $suggest = [int][math]::Max(1, [math]::Ceiling($maxMin * 1.2))
+    }
     $cur = $null; $exists = $false
     if ($registry.ContainsKey($name)) { $cur = $registry[$name].durationMin; $exists = $true }
     $rows += [pscustomobject]@{
         任务       = $name
-        样本       = $vals.Count
+        样本       = $count
         中位数分钟 = [math]::Round($med, 2)
         最大分钟   = [math]::Round($maxMin, 2)
         当前估计   = $(if ($exists) { $cur } else { '（不在登记表）' })
         建议值     = $suggest
         倍数       = $(if ($exists -and $cur -gt 0) { [math]::Round($cur / [math]::Max($suggest, 0.01), 1) } else { '' })
-        可写回     = $(if ($vals.Count -ge $MinSamples) { '是' } else { "样本不足(<$MinSamples)" })
+        可写回     = $(if ($count -ge $MinSamples) { '是' } else { "样本不足(<$MinSamples)" })
     }
 }
 
