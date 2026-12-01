@@ -967,3 +967,20 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 
 ### 12:00 窗口结论
 **P0-2 的阶段 2/3 已真实验证通过**；阶段 4（回滚）和正式切换留到 18:00 之后，切换前会先问用户。
+## 12:2x–13:0x 窗口：阶段 4 数据步 + 分支 C + 打包
+
+| 项 | 结果 |
+|---|---|
+| 阶段 4 数据步（导入演练） | ✅ 16 块 / 39 任务 / 16 登记 / 3 保护，与 v1 实时一致 |
+| 分支 C `GET /api/duration-stats` | ✅ 5 个测试通过；实机 rows=13 items=5；A/B 仍 46 项 0 差异 |
+| 校准脚本接入 API | ✅ 优先用端点数据，日志解析降为回退；样本门槛（<3 不写回）仍生效 |
+| P0-3 便携包 | ✅ `dist\arbiter-0.0.1-dev-ac537cf-win64.zip`（6.5MB）；NSIS 仍缺 makensis |
+| 独立 review（分支 C） | 🕐 已派 fresh subagent（reviewer-c），按 docs/REVIEW-BRIEF.md 独立跑 build/vet/test/A-B |
+
+### 顺带修的两个问题
+- `package.ps1` 的 `Join-Path $PSScriptRoot` 被展开成空（之前批量替换时的引号问题）→ 打包脚本此前是坏的
+- 校准脚本 API 分支与日志分支会重复累加样本（6 而不是 3），已修成互斥
+
+### 阶段 4 剩余
+真正的"停 v1 / 卸服务 / 拉回 Python"三步**不能演练**（会动生产），已有脚本 + 干跑验证；
+切换时按 docs/CUTOVER-20261201.md 执行，先问用户。

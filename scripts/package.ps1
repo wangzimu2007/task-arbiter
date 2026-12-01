@@ -16,7 +16,7 @@ Push-Location $root
 function Fail($m) { Write-Host "FAIL $m" -ForegroundColor Red; Pop-Location; exit 1 }
 
 # 版本号：core.Version + git 短 sha
-$version = (& (Join-Path  '..\bin\arbiter.exe') version 2>$null) -replace '^task-arbiter\s+', ''
+$version = (& (Join-Path $PSScriptRoot '..\bin\arbiter.exe') version 2>$null) -replace '^task-arbiter\s+', ''
 if (-not $version) { $version = '0.0.1-dev' }
 $sha = (& git rev-parse --short HEAD) 2>$null
 if (-not $sha) { $sha = 'nogit' }
