@@ -865,6 +865,10 @@
 
     window.addEventListener("pointermove", (e) => {
       if (!drag) return;
+      // 鼠标键已经松开却还在收 pointermove（pointerup 被系统层面吞掉）→ 一定是丢了指针，
+      // 立刻收尾；否则会出现「不按键也跟着鼠标走」的粘连（真机复现见 docs/DESKTOP.md §9.10）。
+      // 正常拖拽期间 buttons 始终是 1，这里不会误伤。
+      if (e.buttons === 0) { abortDrag(); return; }
       const dy = e.clientY - drag.y0;
       const dMin = snapTo(dy / PXH * 60);
       const dur = drag.orig.end - drag.orig.start;
@@ -935,6 +939,24 @@
       if (state) renderCal(state);
     }
     window.addEventListener("pointercancel", abortDrag);
+
+    // ALT+TAB / 远端桌面抢鼠标时 pointercancel 不一定来，松手也回不到 window，
+    // drag 会永久粘住（真机复现见 docs/DESKTOP.md §9.10）。所以补一条 blur 兜底。
+    // 两个约束（§9.8 的教训）：
+    //   1) 只在拖拽进行中才生效（if !drag return），不能无条件清；
+    //   2) 延迟确认"焦点真的没回来"——本壳自身每 5 秒拉一次 nvidia-smi/tasklist
+    //      进程探测，会让窗口短暂失焦约 0.5 秒；立即 abort 会把这些正常拖拽误杀。
+    let blurAbortTimer = null;
+    window.addEventListener("blur", () => {
+      if (!drag) return;
+      clearTimeout(blurAbortTimer);
+      blurAbortTimer = setTimeout(() => {
+        blurAbortTimer = null;
+        if (!drag) return;
+        if (document.hasFocus()) return;   // 只是被打断一下，焦点已经回来 → 继续拖
+        abortDrag();
+      }, 700);
+    });
 
     // ---------- 保留段 / 设置 ----------
     const call = async (fn, body) => {
