@@ -3,6 +3,7 @@ package core
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTimetableFromLegacy(t *testing.T) {
@@ -187,6 +188,88 @@ func TestPriorityAndYield(t *testing.T) {
 	}
 	if CanPreempt(imgP3, imgP3) {
 		t.Fatalf("同优先级不抢")
+	}
+}
+
+// TestPreemptRulesT21 覆盖 T21 让路规则的边界：P-1 永不让、需人工不再让、
+// 档位/机器分/先到先得的比较顺序，以及签到/游戏/手动的既有边界。
+func TestPreemptRulesT21(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)
+	earlier := TimeOf(now.Add(-time.Hour))
+	later := TimeOf(now.Add(-time.Minute))
+
+	if PriorityRank("P-1") != -1 {
+		t.Fatalf("P-1 应排在 P0 之前（rank=-1），got %d", PriorityRank("P-1"))
+	}
+	if PriorityRank("P0") != 0 || PriorityRank("P3") != 3 || PriorityRank("") != 2 {
+		t.Fatalf("P0..P3/空 的 rank 不能漂移")
+	}
+
+	// P-1 是人工钦定的最高档：连手动任务都抢不动它。
+	p1Holder := &Task{ID: "h", Kind: "image", Priority: "P-1", CreatedAt: earlier}
+	if IsYieldable(p1Holder) {
+		t.Fatalf("P-1 永远不让路")
+	}
+	if CanPreemptWith(&Task{ID: "r", Manual: true}, p1Holder, "P-1", "P-1", 0, 0) {
+		t.Fatalf("P-1 持有者不会被任何请求方（含手动）让路")
+	}
+
+	// 已标需人工处理的任务不再让路：再发请求只会空转。
+	manualNeeded := &Task{ID: "m", Kind: "image", NeedsManual: true}
+	if IsYieldable(manualNeeded) {
+		t.Fatalf("需人工处理的任务不应再被要求让路")
+	}
+
+	// 档位不同：更高档可要求更低档让路。
+	requester := &Task{ID: "r", Kind: "image", CreatedAt: later}
+	holder := &Task{ID: "h", Kind: "image", CreatedAt: earlier}
+	if !CanPreemptWith(requester, holder, "P0", "P1", 0, 0) {
+		t.Fatalf("P0 应可要求 P1 让路")
+	}
+	if CanPreemptWith(holder, requester, "P1", "P0", 0, 0) {
+		t.Fatalf("P1 不能要求 P0 让路")
+	}
+
+	// 同档比机器分。
+	if !CanPreemptWith(requester, holder, "P1", "P1", 55, 45) {
+		t.Fatalf("同档分高者可要求分低者让路")
+	}
+	if CanPreemptWith(requester, holder, "P1", "P1", 45, 55) {
+		t.Fatalf("同档分低者不能要求分高者让路")
+	}
+
+	// 同档同分：先到先得 —— requester 更早创建才要求，否则让持有者继续跑。
+	if CanPreemptWith(requester, holder, "P1", "P1", 50, 50) {
+		t.Fatalf("同档同分时创建更晚的不能要求让路")
+	}
+	if !CanPreemptWith(holder, requester, "P1", "P1", 50, 50) {
+		t.Fatalf("同档同分时创建更早的应能要求让路")
+	}
+
+	// 既有不可让路边界不能被这次改动破坏。
+	if !IsYieldable(&Task{Kind: "file"}) {
+		t.Fatalf("普通任务应可让路")
+	}
+	for _, h := range []*Task{
+		{Kind: "signin"}, {Kind: "game"}, {Manual: true},
+	} {
+		if IsYieldable(h) {
+			t.Fatalf("签到/游戏/手动不应让路：%+v", h)
+		}
+	}
+	if !CanPreemptWith(&Task{ID: "r", Manual: true}, &Task{ID: "h", Kind: "file"}, "P2", "P3", 0, 0) {
+		t.Fatalf("手动任务可要求普通任务让路（v1 语义）")
+	}
+	if CanPreemptWith(&Task{ID: "r", Manual: true}, &Task{ID: "h", Kind: "game"}, "P2", "P3", 0, 0) {
+		t.Fatalf("手动任务也抢不了游戏")
+	}
+
+	// 旧入口 CanPreempt 与现规则一致（只差机器分/生效档位）。
+	if !CanPreempt(&Task{ID: "r", Priority: "P1"}, &Task{ID: "h", Priority: "P3"}) {
+		t.Fatalf("旧入口 P1 应可插队 P3")
+	}
+	if CanPreempt(&Task{ID: "r", Priority: "P3"}, &Task{ID: "h", Priority: "P1"}) {
+		t.Fatalf("旧入口 P3 不能插队 P1")
 	}
 }
 

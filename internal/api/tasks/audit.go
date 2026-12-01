@@ -16,6 +16,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 )
 
 // 审计事件 kind（写进 events.kind）。新增 kind 时同步更新 docs/AUDIT-LOG.md
@@ -47,6 +48,17 @@ func RecordEvent(base *apibase.Server, kind, actor string, detail map[string]any
 	}
 	if err := base.Store.InsertEvent(kind, actor, string(raw), base.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：任务审计事件 %s 写入失败（业务已生效）：%v", kind, err)
+	}
+}
+
+// recordPreemptEvents 把 internal/preempt 状态机产生的审计事件落库（T21）。
+//
+// 状态机是纯函数（不写库），事件由这里统一写：kind 由 preempt 包定义（见
+// internal/preempt/preempt.go），detail 已经是可直接序列化的 map。
+// 旁路语义与 RecordEvent 一致：写失败只记日志，不影响已经生效的业务状态。
+func (s *Server) recordPreemptEvents(events []preempt.Event, actor string) {
+	for _, ev := range events {
+		RecordEvent(s.Server, ev.Kind, actor, ev.Detail)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 )
 
@@ -157,9 +158,34 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.WithStatePersist(w, func(st *core.State) (int, map[string]any) {
+		now := s.CurTime()
+		// T21：先把抢占状态机推进一步 —— 让路宽限期已过 → 持有者转「需人工处理」；
+		// preempted 冷却到期 → 自动重排队。定时器每分钟也推一次，这里顺手推是为了
+		// 让本次 acquire 看到最新状态（测试里也不必等定时器）。事件属于旁路记录。
+		sweepEvents, _ := preempt.Sweep(st, now)
+		s.recordPreemptEvents(sweepEvents, "arbiter")
+
 		t := FindTask(st, req.ID)
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
+		}
+		// 让路中断（preempted）不是「待批准」：error 仍用 v1 的 "not approved"
+		// （客户端把它当确定性拒绝，不会 fail-open 乱跑），只**追加**状态与恢复时间，
+		// 让调用方/界面能解释「为什么现在不能跑、多久后会自动回来、要不要人工恢复」。
+		if t.Status == core.TaskPreempted {
+			detail := "任务处于让路中断（preempted），冷却到期后会自动重新排队"
+			if t.NeedsManual {
+				detail = "任务让路中断后需人工恢复：POST /api/tasks/resume"
+			}
+			return http.StatusConflict, map[string]any{
+				"error":          "not approved",
+				"status":         string(core.TaskPreempted),
+				"detail":         detail,
+				"retryAfterSec":  preempt.RequeueRemaining(t, now),
+				"manualRequired": t.NeedsManual,
+				"preemptedAt":    t.PreemptedAt,
+				"preemptReason":  t.PreemptReason,
+			}
 		}
 		if t.Status != core.TaskApproved {
 			// v1 的原文案就是这个（不带 code 风格），客户端按字符串判断
@@ -167,7 +193,6 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				"error": "not approved", "status": string(t.Status),
 			}
 		}
-		now := s.CurTime()
 		mode := st.Timetable.ModeAt(now)
 		signin := isSigninTask(t)
 
@@ -194,44 +219,97 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					"已进入保留时段，需要批准（前台任务必须刚刚批准过）")
 			}
 		}
-		// 3) 槽位 + 让路
+		// 3) 槽位 + 让路（T21：用 T20 的生效档位 + 机器分判定谁能要求谁让路，
+		//    不再只看显式 priority 字段；P-1 / 签到 / 游戏 / 手动 / 需人工 永不让）。
 		capacity := map[string]int{}
 		for k, v := range st.Resources {
 			capacity[k] = v.Capacity
 		}
 		if ok, why := core.Allocate(st.Leases, t.Resources, capacity); !ok {
 			blockers := core.Blockers(st.Leases, t.Resources)
+			prioCtx := apibase.PriorityContext(st, now)
+			cfg := preempt.DefaultConfig()
+			holders := make([]map[string]any, 0, len(blockers))
 			preemptable := len(blockers) > 0
+			blockedByManual := false
 			for _, b := range blockers {
 				holder := FindTask(st, b.TaskID)
 				if holder == nil {
-					holder = &core.Task{ID: b.TaskID, Title: b.Title}
+					// 孤儿租约（任务记录已不在）：沿用 T20 之前的 P2 口径，避免改变历史行为。
+					holder = &core.Task{ID: b.TaskID, Title: b.Title, Priority: "P2"}
 				}
-				if !core.CanPreempt(t, holder) {
+				l := preempt.FindLease(st, b.ID, "")
+				needsManual := holder.NeedsManual ||
+					(l != nil && l.YieldRequested != nil && l.YieldRequested.TimedOut)
+				yieldable := priority.CanPreempt(*t, *holder, prioCtx)
+				enriched := priority.Enrich(*holder, prioCtx)
+				holders = append(holders, map[string]any{
+					"taskId":       holder.ID,
+					"title":        holder.Title,
+					"yieldable":    yieldable && !needsManual,
+					"needsManual":  needsManual,
+					"priorityTier": enriched.PriorityTier,
+				})
+				if needsManual || !yieldable {
 					preemptable = false
+				}
+				if needsManual {
+					blockedByManual = true
 				}
 			}
 			if preemptable {
+				// 让路请求带宽限期（RequestYield 幂等：已有请求不刷新截止时间，防无限宽限）。
+				var requestEvents []preempt.Event
 				for i := range st.Leases {
-					for _, b := range blockers {
-						if st.Leases[i].ID == b.ID {
-							yd := core.YieldRequest{By: t.ID, ByTitle: t.Title, At: core.TimeOf(now)}
-							st.Leases[i].YieldRequested = &yd
-						}
+					if !isBlockingLease(blockers, st.Leases[i].ID) {
+						continue
+					}
+					if preempt.RequestYield(&st.Leases[i], *t, now, cfg) {
+						l := st.Leases[i]
+						requestEvents = append(requestEvents, preempt.Event{
+							Kind: preempt.KindYieldRequested,
+							Detail: map[string]any{
+								"taskId": l.TaskID, "title": l.Title,
+								"by": t.ID, "byTitle": t.Title,
+								"graceSec": int(cfg.YieldGrace / time.Second),
+								"deadline": l.YieldRequested.Deadline.Format(),
+							},
+						})
 					}
 				}
 				if err := s.Store.Save(st); err != nil {
 					return http.StatusInternalServerError, errBody("internal_error", err.Error())
 				}
+				s.recordPreemptEvents(requestEvents, ActorOfRequest(r))
+				retry := int(cfg.YieldGrace / time.Second)
+				for i := range st.Leases {
+					if !isBlockingLease(blockers, st.Leases[i].ID) {
+						continue
+					}
+					if r := preempt.YieldRemaining(&st.Leases[i], now); r > 0 && r < retry {
+						retry = r
+					}
+				}
+				if retry < 5 {
+					retry = 5
+				}
 				return http.StatusConflict, map[string]any{
-					"error":    "yield_requested",
-					"detail":   "已在请求让路，等对方到安全点后重试",
-					"blockers": blockers,
+					"error":         "yield_requested",
+					"detail":        "已在请求让路（宽限期内到安全点释放后重试）",
+					"retryAfterSec": retry,
+					"graceSec":      int(cfg.YieldGrace / time.Second),
+					"holders":       holders,
+					"blockers":      blockers,
 				}
 			}
 			if len(blockers) > 0 {
-				return http.StatusConflict, errBody("blocked_by_non_yieldable",
-					"占用的任务不可让路（签到/游戏/手动）："+why)
+				detail := "占用的任务不可让路（签到/游戏/手动/P-1）：" + why
+				if blockedByManual {
+					detail = "持有者让路超时/需人工处理（阶段 1 不杀进程）：" + why
+				}
+				body := errBody("blocked_by_non_yieldable", detail)
+				body["holders"] = holders
+				return http.StatusConflict, body
 			}
 			return http.StatusConflict, errBody("resource_busy", why)
 		}
@@ -268,6 +346,26 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		return http.StatusOK, map[string]any{"ok": true, "lease": lease, "task": t}
 	})
 }
+
+// isBlockingLease 判断租约 id 是否在冲突列表里（让路请求只发给真正挡路的租约）。
+func isBlockingLease(blockers []core.Lease, leaseID string) bool {
+	for _, b := range blockers {
+		if b.ID == leaseID {
+			return true
+		}
+	}
+	return false
+}
+
+// isYieldResult 判断 release 的 result 是否是「到安全点主动让路」。
+//
+// v1 的 wrap-task.ps1 收到让路请求后按 result="yielded" 释放（退出码 4），
+// 是阶段 1 唯一的内置让路信号；"preempted" 是给集成方更直白的等价别名。
+func isYieldResult(result string) bool {
+	r := strings.ToLower(strings.TrimSpace(result))
+	return r == "yielded" || r == "preempted"
+}
+
 func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID      string `json:"id"`
@@ -278,6 +376,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
+		now := s.CurTime()
 		idx := -1
 		for i := range st.Leases {
 			if (req.ID != "" && st.Leases[i].TaskID == req.ID) || (req.LeaseID != "" && st.Leases[i].ID == req.LeaseID) {
@@ -289,20 +388,52 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			// v1 的 release 是幂等的：没有匹配的租约也返回 ok
 			return http.StatusOK, map[string]any{"ok": true, "released": nil}
 		}
-		taskID := st.Leases[idx].TaskID
+		lease := st.Leases[idx]
+		taskID := lease.TaskID
 		// 实测耗时：租约从拿到到释放的真实时长，用于校准登记表里的 durationMin
-		started := st.Leases[idx].StartedAt.Std()
-		ended := s.CurTime()
+		started := lease.StartedAt.Std()
+		title := lease.Title
+
+		// T21：让路 → 进入 preempted（暂停/中断快照），而不是 done。
+		// 不记录实测耗时：被中断的一轮不是完整运行，拿去校准 durationMin 会失真。
+		// 若租约上是一次已失效的请求（请求方被删/完成），降级为普通完成，避免多排一轮。
+		if isYieldResult(req.Result) && !preempt.YieldRequestIsStale(st, &lease) {
+			t := FindTask(st, taskID)
+			if t != nil {
+				snap, events := preempt.EnterPreempted(st, t, &lease, now, preempt.DefaultConfig())
+				st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
+				if err := s.Store.Save(st); err != nil {
+					return http.StatusInternalServerError, errBody("internal_error", err.Error())
+				}
+				s.recordPreemptEvents(events, ActorOfRequest(r))
+				body := map[string]any{
+					"ok": true, "released": taskID, "result": req.Result,
+					"preempted": true, "task": t,
+				}
+				if snap != nil {
+					body["interrupt"] = snap
+					body["requeueAt"] = snap.RequeueAt
+				}
+				return http.StatusOK, body
+			}
+			// 任务记录已不在：退回「只释放租约」，不造快照。
+			st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
+			return http.StatusOK, map[string]any{"ok": true, "released": taskID}
+		}
+
+		ended := now
 		actualMin := ended.Sub(started).Minutes()
 		if actualMin < 0 {
 			actualMin = 0
 		}
-		title := st.Leases[idx].Title
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
 		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result)
 		if t := FindTask(st, taskID); t != nil {
 			t.Status = core.TaskDone
 			t.LeaseID = ""
+			// 正常完成/失败释放后，旧的人工标记不应继续污染状态。
+			t.NeedsManual = false
+			t.ManualReason = ""
 			if req.Result != "" {
 				t.Reason = req.Result
 			}
@@ -380,6 +511,8 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+		// 不在这里硬清别人租约上的 yieldRequested：保留请求标记，让 release/sweep
+		// 通过 YieldRequestIsStale 判定“请求方已删”，避免把主动 yielded 误降级。
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
@@ -389,13 +522,27 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ---------- 让路查询 ----------
+// ---------- 让路查询 / 主动让路 / preempted 恢复（T21） ----------
 
+// handleYield 同时服务两种让路调用：
+//
+//	GET  /api/yield?taskId=…   持有者轮询「有没有人在请我让路」（v1 语义，响应只增字段）
+//	POST /api/yield {"taskId":…} 持有者上报「我已到安全点」→ 释放租约、进入 preempted
+//
+// POST 变体是为“能暂停的客户端”准备的：不需要等进程结束，到安全点即可让路；
+// v1 的 wrap-task.ps1 走的是 release result=yielded 那条路，两者最终进同一个状态机。
 func (s *Server) handleYield(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
-		return
+	switch r.Method {
+	case http.MethodGet:
+		s.handleYieldStatus(w, r)
+	case http.MethodPost:
+		s.handleYieldAck(w, r)
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET / POST"))
 	}
+}
+
+func (s *Server) handleYieldStatus(w http.ResponseWriter, r *http.Request) {
 	taskID := r.URL.Query().Get("taskId")
 	s.Lock()
 	defer s.Unlock()
@@ -405,13 +552,107 @@ func (s *Server) handleYield(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := core.HolderLease(st.Leases, taskID)
-	if l == nil {
+	if l == nil || l.YieldRequested == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"yield": false})
 		return
 	}
-	if l.YieldRequested == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"yield": false})
+	body := map[string]any{
+		"yield":         true,
+		"request":       l.YieldRequested,
+		"timedOut":      l.YieldRequested.TimedOut,
+		"retryAfterSec": preempt.YieldRemaining(l, s.CurTime()),
+	}
+	if l.YieldRequested.Deadline != nil {
+		body["deadline"] = l.YieldRequested.Deadline
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+// handleYieldAck 处理持有者的「已到安全点」上报：释放租约并进入 preempted。
+//
+// 只有存在待处理让路请求时才允许（没有请求时让路没有意义，也避免调用方误把
+// 正常释放变成 preempted）。租约不存在 → 404 lease_not_found。
+func (s *Server) handleYieldAck(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		TaskID string `json:"taskId"`
+		ID     string `json:"id"`
+	}
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"yield": true, "request": l.YieldRequested})
+	taskID := strings.TrimSpace(req.TaskID)
+	if taskID == "" {
+		taskID = strings.TrimSpace(req.ID)
+	}
+	if taskID == "" {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "taskId 必填"))
+		return
+	}
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
+		now := s.CurTime()
+		l := core.HolderLease(st.Leases, taskID)
+		if l == nil {
+			return http.StatusNotFound, errBody("lease_not_found", "任务没有租约（可能已结束）")
+		}
+		if l.YieldRequested == nil {
+			return http.StatusConflict, errBody("no_yield_request", "没有待处理的让路请求，无需主动让路")
+		}
+		t := FindTask(st, taskID)
+		if t == nil {
+			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
+		}
+		snap, events := preempt.EnterPreempted(st, t, l, now, preempt.DefaultConfig())
+		for i := range st.Leases {
+			if st.Leases[i].ID == l.ID {
+				st.Leases = append(st.Leases[:i], st.Leases[i+1:]...)
+				break
+			}
+		}
+		if err := s.Store.Save(st); err != nil {
+			return http.StatusInternalServerError, errBody("internal_error", err.Error())
+		}
+		s.recordPreemptEvents(events, ActorOfRequest(r))
+		body := map[string]any{"ok": true, "preempted": true, "task": t}
+		if snap != nil {
+			body["interrupt"] = snap
+			body["requeueAt"] = snap.RequeueAt
+		}
+		return http.StatusOK, body
+	})
+}
+
+// handleTaskResume 人工恢复一个 preempted 任务：立即回到 approved（可再次 acquire），
+// 并清掉连续让路计数与「需人工处理」标记。
+//
+// 语义：POST /api/tasks/resume {"id":"task-xxx"}；只有 preempted 能恢复（其它状态 400）。
+func (s *Server) handleTaskResume(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if !s.Decode(w, r, &req) {
+		return
+	}
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
+		now := s.CurTime()
+		if req.ID == "" {
+			return http.StatusBadRequest, errBody("invalid_param", "id 不能为空")
+		}
+		t := FindTask(st, req.ID)
+		if t == nil {
+			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
+		}
+		if t.Status != core.TaskPreempted && !t.NeedsManual {
+			return http.StatusBadRequest, errBody("invalid_param",
+				"只有 preempted 或 needsManual 任务可以恢复，当前状态 "+string(t.Status))
+		}
+		resumed, events, ok := preempt.Resume(st, req.ID, now)
+		if !ok || resumed == nil {
+			return http.StatusConflict, errBody("bad_state", "恢复失败：任务状态已变化")
+		}
+		if err := s.Store.Save(st); err != nil {
+			return http.StatusInternalServerError, errBody("internal_error", err.Error())
+		}
+		s.recordPreemptEvents(events, ActorOfRequest(r))
+		return http.StatusOK, map[string]any{"ok": true, "task": resumed, "interrupt": resumed.Interrupt}
+	})
 }

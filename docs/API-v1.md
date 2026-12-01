@@ -29,8 +29,9 @@
 | 409 | `not approved` | 任务还在 pending | **不跑**，等批准 |
 | 409 | `reserved_now` | 已进入保留时段 | **不跑** |
 | 409 | `signin_window` | 签到窗口占用前台（带 `retryAfterSec`） | 等到窗口结束再试 |
-| 409 | `yield_requested` | 已请求对方让路（带 `retryAfterSec`、`holders`） | 重试 |
-| 409 | `blocked_by_non_yieldable` | 占用方不可让路（带 `holders`） | **不跑** |
+| 409 | `yield_requested` | 已请求对方让路（带 `retryAfterSec`、`graceSec`、`holders`；T21 带宽限期） | 重试 |
+| 409 | `blocked_by_non_yieldable` | 占用方不可让路（带 `holders`；含签到/游戏/手动/P-1/让路超时转人工） | **不跑** |
+| 409 | `no_yield_request` | 主动让路（`POST /api/yield`）时没有待处理请求（T21） | 忽略 |
 | 409 | `resource_busy` | 槽位/显存/内存/算力不足（带 `detail`） | 重试或等待 |
 | 409 | `lease_expired` | 续租时租约已过期 | 重新 acquire |
 | 409 | `not_repayable` | 归还令牌时资源不够 | 稍后再试 |
@@ -50,10 +51,20 @@
 
 ```
 pending ──approve──▶ approved ──acquire──▶ running ──release──▶ done
-                        │                     │
+                        ▲                     │
                         │                     └──TTL 到期──▶ expired ──release──▶ done
-                        └──24h 未动──▶ 被清理
+                        │
+                        │  preempted ──冷却到期(auto) / 人工 resume──▶ approved（重新排队）
+                        │      ▲
+                        └──────┴── 让路：release result=yielded 或 POST /api/yield（T21）
+
+preempted ──累计让路超限 / 让路宽限超时──▶ needsManual=true（停在 preempted，等人工）
 ```
+
+T21 说明：`preempted` = 「让路中断」。**阶段 1 不杀进程**，只有持有者到安全点主动释放
+才进入；任务释放租约、留中断快照，按冷却（默认 120s，指数退避，上限 15min）自动重排队，
+累计让路 3 次转人工。超时（宽限期 180s 未让路）的持有者被标 `needsManual=true`，
+同样等人工处理。
 
 ### 租约（lease）
 
@@ -61,6 +72,9 @@ pending ──approve──▶ approved ──acquire──▶ running ──rel
 active ──超过 expiresAt──▶ expired（仍占槽）──超过宽限 60min 且进程已死──▶ 释放
                               │
                               └──持有进程仍存活──▶ overrun=true，继续占槽，最长 180min
+
+yield 请求（宽限期 180s）──▶ 持有者到安全点释放 ──▶ 任务进 preempted
+                         └─宽限期过仍未让路 ──▶ yieldRequested.timedOut=true + 任务 needsManual（不杀进程）
 ```
 
 ### 恢复令牌（debt）
@@ -94,6 +108,8 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
   "calendar": [...],
   "reserved": [...],
   "tasks": [... ],
+  "tasksByPriority": ["task-xxx", "task-yyy"],
+  "preempted": [...],
   "leases": [...],
   "expiredLeases": [...],
   "pending": [...],
@@ -126,6 +142,17 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 - `freeRealGB = 总量 − 已用 − 借出未还`（已扣除恢复令牌）
 - **不包含** headroom；准入时由服务端加 `headroomGB`（2GB）
 - `degraded=true` 时所有数值为 `null`，**客户端必须当作不可用（fail-closed）**
+
+**T21 抢占阶段 1 的新增读字段**（只增不改，老客户端忽略即可）：
+
+- `preempted`：让路中断（`status=preempted`）的任务数组，每项与 `tasks` 里的对象一致，
+  额外带 `preemptedAt` / `preemptReason` / `preemptedBy` / `preemptCount` /
+  `needsManual` / `manualReason` / `interrupt` 中断快照；
+- `interrupt` 快照至少含 `taskId` / `leaseId` / `statusBefore` / `resources` /
+  `yieldRequested` / `at` / `requeueAt`，恢复后追加 `recoveredAt` 与
+  `requeueReason`（`auto` / `manual`）；
+- `policy` 块追加 `yieldGraceSec`（默认 180）、`preemptRequeueSec`（基础冷却 120）、
+  `maxPreempts`（连续让路上限 3）。
 
 ### `GET /api/free-slots`
 
@@ -201,6 +228,45 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 
 否则返回 409 `reserved_now`。
 
+#### 让路判定（T21 接入 T20 优先级）
+
+槽位/资源不够时，服务端比较 **requester 与 holder 的生效档位**
+（`internal/priority.Effective`：人工钉住优先，否则由机器分映射）+ 机器分，
+规则实现在 `internal/priority.CanPreempt` / `core.CanPreemptWith`：
+
+1. **P-1 持有者永远不让**（人工钦定的最高档，只能人显式钉住；手动请求也不让）；
+2. 签到类 / 前台游戏 / 手动任务不让（既有边界）；
+3. 请求方是手动任务 → 可要求任何可让路任务让（v1 语义）；
+4. 否则档位更高者胜；同档比机器分；再同则**先到先得**（请求方创建更早才要求）；
+5. 已经 `needsManual=true`、或让路宽限期已过（`yieldRequested.timedOut`）的持有者
+   不再发让路请求 → 直接 `blocked_by_non_yieldable`（阶段 1 不杀进程，等人工处理）。
+
+命中让路时租约上写 `yieldRequested`（带宽限期截止时间），acquire 返回：
+
+```json
+{"error":"yield_requested","detail":"已在请求让路（宽限期内到安全点释放后重试）",
+ "retryAfterSec":60,"graceSec":180,
+ "holders":[{"taskId":"task-h","title":"低优先持有者","yieldable":true,
+             "needsManual":false,"priorityTier":"P3"}],
+ "blockers":[...]}
+```
+
+- `retryAfterSec` = 剩余宽限期（**重试不会刷新截止时间**，防无限宽限）；
+- 宽限期已过仍未让路 → `blocked_by_non_yieldable`（detail 说明「让路超时/需人工处理」，
+  持有者任务被标 `needsManual=true`，写 `task_yield_timeout` 审计事件）。
+
+请求方拿的若是处于 `preempted` 冷却期的任务，返回（`error` 保持 v1 的 `not approved`，
+客户端按字符串判断，不会 fail-open）：
+
+```json
+{"error":"not approved","status":"preempted",
+ "detail":"任务处于让路中断（preempted），冷却到期后会自动重新排队",
+ "retryAfterSec":120,"manualRequired":false,
+ "preemptedAt":"...","preemptReason":"..."}
+```
+
+`manualRequired=true` 时需人工 `POST /api/tasks/resume`（自动重排队已停止）。
+
 ### `POST /api/release`
 
 ```json
@@ -209,6 +275,19 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 
 - `result=signed` 且任务是签到类 → 自动标记该签到窗口已完成
 - 幂等：重复调用不报错
+
+**T21 让路语义**：`result=yielded`（或等价的 `preempted`）表示「收到让路请求、已到安全点
+让出资源」——这是 v1 `wrap-task.ps1` 收到让路后的标准动作（退出码 4）。此时：
+
+- **不**把任务标成 `done`，而是标成 `preempted`（暂停/中断快照）：释放租约、记录
+  `interrupt` 快照（见 §2），按冷却自动重排队，或人工 `POST /api/tasks/resume`；
+- 不记录实测耗时（被中断的一轮不是完整运行，拿去校准 `durationMin` 会失真）；
+- 响应在原有 `{"ok":true,"released":...,"result":...}` 之外追加
+  `preempted:true`、`task`、`interrupt`、`requeueAt`（只增不改）。
+
+阶段 1 **不杀进程**：服务器只会「请求让路」，是否让、什么时候让由持有者决定；
+宽限期（默认 180s）过了仍未让路，持有者被标 `needsManual=true`（不杀、不抢占），
+等人工处理（阶段 2 T22 才做进程树上报与强制终止）。
 
 ### `POST /api/renew`
 
@@ -223,10 +302,44 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 ### `GET /api/yield?taskId=task-xxx`
 
 ```json
-{"yield": true, "request": {"by":"task-yyy","byTitle":"工作台出图","at":"..."}}
+{"yield": true, "request": {"by":"task-yyy","byTitle":"工作台出图","at":"..."},
+ "deadline": "2026-12-01T10:01:30", "retryAfterSec": 60, "timedOut": false}
 ```
 
 有安全点的任务应主动 release；单张出图这类没有安全点的，等它跑完即可。
+
+T21 追加：`deadline`（宽限期截止，可能缺省）/ `retryAfterSec`（剩余秒数）/ `timedOut`
+（宽限期已过）。客户端应赶在 `deadline` 前到安全点释放（`result=yielded`）。
+
+### `POST /api/yield`　`{"taskId":"task-xxx"}`
+
+持有者**主动上报「已到安全点」**：释放租约并进入 `preempted`（与 `release result=yielded`
+同一状态机）。只增端点，v1 客户端不会调用。
+
+- 成功：`{"ok":true,"preempted":true,"task":{...},"interrupt":{...},"requeueAt":"..."}`
+- 没有租约 → 404 `lease_not_found`；没有待处理让路请求 → 409 `no_yield_request`
+
+### 让路清理（T21）
+
+每次 acquire 顺手 sweep、服务/桌面定时器 sweep 时，会先检查让路请求的请求方：
+请求方已删除、已完成或不再是 `approved` 时，**静默清掉**租约上的
+`yieldRequested`（不写 `task_yield_timeout`，不把持有者标 `needsManual`）。
+因此 acquire 收到 409 后放弃的客户端不会误伤持有者。
+
+### `POST /api/tasks/resume`　`{"id":"task-xxx"}`
+
+人工恢复（T21）：
+
+- `preempted` 任务：立即回到 `approved`（可再次 acquire），清掉 `needsManual`
+  与让路计数；快照里记 `recoveredAt` + `requeueReason="manual"`；
+- 非 `preempted` 但 `needsManual=true` 的任务（例如运行中被遗留请求标错）：
+  只清 `needsManual`/`manualReason`，**不改任务状态**，事件 detail 带
+  `mode="clear_manual"`。
+
+- 成功：`{"ok":true,"task":{...},"interrupt":{...}}`
+- `id` 为空 → 400 `invalid_param`
+- 任务不存在 → 404 `task_not_found`；既非 `preempted` 也非 `needsManual` → 400 `invalid_param`
+- 属于桌面/人工操作：**不在只读档的调度脚本白名单里**（桌面端自动豁免）。
 
 ---
 

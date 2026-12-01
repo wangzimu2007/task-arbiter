@@ -32,7 +32,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/state", s.handleState)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------
-	// 任务域（tasks/approve/acquire/release/renew/yield）：7 条路由。
+	// 任务域（tasks/approve/acquire/release/renew/yield/resume）：8 条路由。
 	tasks.Register(mux, &s.Server)
 	// 课表域（calendar + reserved）：4 条路由。
 	calendar.Register(mux, &s.Server)

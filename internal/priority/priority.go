@@ -275,6 +275,24 @@ func SortTasks(tasks []core.Task, scores map[string]int) []core.Task {
 	return out
 }
 
+// CanPreempt 判定 requester 能否要求 holder 让路（T21 抢占阶段 1 的让路判定）。
+//
+// 与 SortTasks 用同一份「优先级事实」：先按 Context 现场算双方机器分，再用 Effective
+// 取**生效档位**（人工钉住优先、否则分数映射），最后交给 core.CanPreemptWith 做唯一
+// 的机械比较。这样 HTTP 层不需要知道「谁更高」的细节，也不会出现两套判定。
+//
+// 关键边界（在 core 里落地，这里只负责把档位/分数算对）：
+//   - P-1 永不让路：它只能人工钉住，core.IsYieldable 会挡住；
+//   - 签到 / 游戏 / 手动任务不让路；
+//   - 同档看机器分，再同则先到先得。
+func CanPreempt(requester, holder core.Task, ctx Context) bool {
+	requesterScore, _ := Score(requester, ctx)
+	holderScore, _ := Score(holder, ctx)
+	requesterTier, _ := Effective(requester, requesterScore)
+	holderTier, _ := Effective(holder, holderScore)
+	return core.CanPreemptWith(&requester, &holder, requesterTier, holderTier, requesterScore, holderScore)
+}
+
 // waitedMinutes 返回任务已等待的整分钟数；Now 为零值或 CreatedAt 为零值时返回 ok=false。
 func waitedMinutes(task core.Task, now time.Time) (int, bool) {
 	if now.IsZero() || task.CreatedAt.IsZero() {

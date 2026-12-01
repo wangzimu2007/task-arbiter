@@ -8,6 +8,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -85,9 +86,17 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		scores[st.Tasks[i].ID] = st.Tasks[i].PriorityScore
 	}
 	sortedByPriority := priority.SortTasks(st.Tasks, scores)
-	tasksByPriority := make([]string, len(sortedByPriority))
+
+	// T21：让路中断的任务单独列一份，界面/脚本不必自己从 tasks 里筛状态。
+	// 快照在任务的 interrupt 字段里（读时原样带出），这里只做筛选、不改状态。
+	preemptedTasks := []core.Task{}
+	tasksByPriority := make([]string, 0, len(sortedByPriority))
 	for i := range sortedByPriority {
-		tasksByPriority[i] = sortedByPriority[i].ID
+		if sortedByPriority[i].Status == core.TaskPreempted {
+			preemptedTasks = append(preemptedTasks, sortedByPriority[i])
+			continue // 已让路中断的任务不应再出现在「该跑什么」列表
+		}
+		tasksByPriority = append(tasksByPriority, sortedByPriority[i].ID)
 	}
 
 	needDefaults := map[string]any{}
@@ -108,6 +117,10 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"restoreFloorRamGB":   apibase.RestoreFloorRamGB,
 		"restoreLeaseMin":     apibase.RestoreLeaseMin,
 		"foregroundProcesses": []string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"},
+		// T21 抢占阶段 1：让路宽限期 / 自动重排队基础冷却 / 连续让路上限（事实源在 internal/preempt）。
+		"yieldGraceSec":     preempt.DefaultYieldGraceSeconds,
+		"preemptRequeueSec": preempt.DefaultRequeueDelaySeconds,
+		"maxPreempts":       preempt.MaxPreemptsBeforeManual,
 	}
 
 	return map[string]any{
@@ -122,6 +135,8 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"ledger":          s.Ledger(st, p),
 		"tasks":           apibase.OrEmpty(st.Tasks),
 		"tasksByPriority": tasksByPriority,
+		// T21：让路中断（preempted）的任务列表 + 中断快照；恢复方式见 interrupt.recoveredAt。
+		"preempted":       preemptedTasks,
 		"leases":          apibase.OrEmpty(st.Leases),
 		"debts":           apibase.OrEmpty(st.Debts),
 		"registry":        apibase.OrEmpty(st.Registry),

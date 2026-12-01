@@ -375,3 +375,79 @@ func containsReason(reasons []string, want string) bool {
 	}
 	return false
 }
+
+// TestCanPreemptUsesEffectiveTier 是 T21 的让路判定：用**生效档位 + 机器分**
+// （T20 的结果）比较，而不是裸 task.priority 字段。
+func TestCanPreemptUsesEffectiveTier(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.Local)
+	ctx := Context{Now: now}
+	// 同一资源、30 分钟、刚创建（aging=0）的任务；用显式 priority 控制档位。
+	task := func(id, tier string) core.Task {
+		return core.Task{
+			ID: id, Title: id, Kind: "image", Priority: tier,
+			Resources: map[string]int{"gpu": 1}, DurationMin: 30,
+			CreatedAt: core.TimeOf(now.Add(-time.Minute)),
+		}
+	}
+
+	// 高优先级可要求低优先级让路。
+	if !CanPreempt(task("r", "P0"), task("h", "P2"), ctx) {
+		t.Fatalf("P0 应可要求 P2 让路")
+	}
+	if CanPreempt(task("r", "P2"), task("h", "P0"), ctx) {
+		t.Fatalf("P2 不能要求 P0 让路")
+	}
+
+	// P-1 只能人工钉住，因此它作为持有者时永远不让（连手动请求方也不行）。
+	p1Holder := task("h", "P-1")
+	if CanPreempt(task("r", "P0"), p1Holder, ctx) {
+		t.Fatalf("P-1 持有者永远不让路")
+	}
+	manualReq := task("r", "P2")
+	manualReq.Manual = true
+	if CanPreempt(manualReq, p1Holder, ctx) {
+		t.Fatalf("手动任务也抢不动 P-1 持有者")
+	}
+
+	// 签到 / 游戏 / 手动持有者仍不可让路（既有边界）。
+	signinHolder := task("h", "P3")
+	signinHolder.Kind = "signin"
+	if CanPreempt(task("r", "P0"), signinHolder, ctx) {
+		t.Fatalf("签到类不可被要求让路")
+	}
+	gameHolder := task("h", "P3")
+	gameHolder.Kind = "game"
+	if CanPreempt(task("r", "P0"), gameHolder, ctx) {
+		t.Fatalf("游戏类不可被要求让路")
+	}
+	manualHolder := task("h", "P3")
+	manualHolder.Manual = true
+	if CanPreempt(task("r", "P0"), manualHolder, ctx) {
+		t.Fatalf("手动任务不可被要求让路")
+	}
+
+	// 都走自动档时：预批准 +5 分的请求方（同档 P3）分更高，可要求 0 分的持有者让路。
+	requesterWithPre := task("r", "")
+	requesterWithPre.Preapproved = true
+	holderPlain := task("h", "")
+	if !CanPreempt(requesterWithPre, holderPlain, ctx) {
+		t.Fatalf("同档时机器分更高的请求方应可要求让路")
+	}
+	if CanPreempt(holderPlain, requesterWithPre, ctx) {
+		t.Fatalf("同档时机器分更低的不能要求让路")
+	}
+
+	// 同档同分：创建更晚的不能要求创建更早的让路（先到先得）。
+	later := task("r", "")
+	later.CreatedAt = core.TimeOf(now.Add(-time.Second))
+	if CanPreempt(later, holderPlain, ctx) {
+		t.Fatalf("同档同分时创建更晚的不能要求让路")
+	}
+
+	// 已标需人工处理的任务不再被要求让路。
+	needsManual := task("h", "P3")
+	needsManual.NeedsManual = true
+	if CanPreempt(task("r", "P0"), needsManual, ctx) {
+		t.Fatalf("需人工处理的任务不应再被要求让路")
+	}
+}

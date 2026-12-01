@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -21,6 +22,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
+	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -280,24 +282,52 @@ func pruneHistoryAtStartup(db *store.DB, srv *api.Server) {
 	}
 }
 
-// startExpiryLoop 每分钟清理一次过期租约：
-// 过期先标记，宽限后持有进程还活着就保留（overrun），否则释放。
+// startExpiryLoop 每分钟清理一次过期租约，并推进抢占状态机（T21）：
+// 过期先标记，宽限后持有进程还活着就保留（overrun），否则释放；
+// 让路宽限期已过 → 持有者标记需人工处理（阶段 1 不杀进程）；
+// preempted 冷却到期 → 自动重排队。
 func startExpiryLoop(db *store.DB) {
 	t := time.NewTicker(60 * time.Second)
 	defer t.Stop()
 	const grace = 60 * time.Minute
 	for range t.C {
+		now := time.Now()
+		var events []preempt.Event
 		// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
 		err := db.UpdateIf(func(st *core.State) bool {
-			kept, changed := core.MarkExpired(st.Leases, time.Now(), grace, adapters.PIDAlive)
+			kept, changed := core.MarkExpired(st.Leases, now, grace, adapters.PIDAlive)
 			if changed {
 				st.Leases = kept
 			}
-			return changed
+			sweepEvents, sweepChanged := preempt.Sweep(st, now)
+			if sweepChanged {
+				events = sweepEvents
+			}
+			return changed || sweepChanged
 		})
 		if err != nil {
 			log.Printf("过期清理失败：%v", err)
+			continue
 		}
+		// 审计事件在保存成功之后写（旁路：写失败只记日志，不影响状态机）。
+		for _, ev := range events {
+			writeArbiterEvent(db, ev, now)
+		}
+	}
+}
+
+// writeArbiterEvent 把状态机事件写进 events 表（actor 固定 "arbiter"：不是人点出来的）。
+//
+// events 表结构不变（id/at/kind/data），detail 以 JSON 存进 data —— 与
+// internal/api/tasks 的审计事件同一套读法（GET /api/audit 能查到）。
+func writeArbiterEvent(db *store.DB, ev preempt.Event, now time.Time) {
+	raw, err := json.Marshal(ev.Detail)
+	if err != nil {
+		log.Printf("警告：抢占事件 %s 序列化失败：%v", ev.Kind, err)
+		return
+	}
+	if err := db.InsertEvent(ev.Kind, "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
+		log.Printf("警告：抢占事件 %s 写入失败（状态已生效）：%v", ev.Kind, err)
 	}
 }
 
