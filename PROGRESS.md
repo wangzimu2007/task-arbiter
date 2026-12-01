@@ -992,3 +992,12 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 - `cmd/desktop` 共 9 个测试全绿；A/B 仍 46 项 0 差异
 
 **剩余**：前端三张卡片（课表/保留段/设置）+ 真机点击截图 + docs/DESKTOP.md —— 放到 18:00 窗口（需要 wails build + GUI 点击）。
+### Review 闭环（分支 C）
+
+- 第 1 轮：PASS-WITH-NITS（8 条），全修 → `ea97740`
+- 第 2 轮：PASS-WITH-NITS（3 条 + 1 阻塞），全修 → `97a6dc4`
+  - 阻塞项是我引入的 `srv.Policy = srv.Policy`（go vet 自赋值）→ 已删
+  - 新增 2 条回归测试，并做**变异验证**：M1（持久读错误改回 continue）→ 测试超时失败 ✓；M2b（fs.ErrNotExist 恒真）→ 500 断言失败 ✓
+- 结论：分支 C **可以合并**。vet/build/test/A-B 全绿（6 包、46/46）。
+
+**未合并**：分支 B 前端部分（三张卡片 + 截图 + DESKTOP.md）—— 18:00 窗口做。
