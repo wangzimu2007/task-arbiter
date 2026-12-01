@@ -1,6 +1,9 @@
 //go:build windows
 
-// 远程数据源：桌面壳连本机已在跑的 8787 服务，而不是自己再开一个空库。
+// 服务模式数据源：桌面壳连本机已在跑的 8787 服务，而不是自己再开一个空库。
+//
+// 命名说明：文件名与 remoteAPI 里的 "remote" 指「跨进程」（相对进程内直连 SQLite），
+// 不是外网远控——地址恒为 127.0.0.1。
 //
 // 背景（2026-12-01 实测）：NSIS 安装版把 exe 装到 Program Files，exe 同目录与 CWD
 // 都不可写，dbPathSource() 只能回退到 %LOCALAPPDATA%\arbiter\data\arbiter.db ——
@@ -25,7 +28,7 @@ type remoteAPI struct {
 	hc   *http.Client
 }
 
-// newRemoteAPI 建一个远程数据源；超时 8 秒，避免服务端卡住时把 UI 一起拖死。
+// newRemoteAPI 建一个服务模式数据源；超时 8 秒，避免服务端卡住时把 UI 一起拖死。
 func newRemoteAPI(base string) *remoteAPI {
 	return &remoteAPI{
 		base: strings.TrimRight(base, "/"),
@@ -78,7 +81,7 @@ func (r *remoteAPI) StateSnapshot() (map[string]any, error) {
 		return nil, err
 	}
 	if code >= 500 {
-		return nil, fmt.Errorf("远程 /api/state 返回 %d: %v", code, out["error"])
+		return nil, fmt.Errorf("本机服务 /api/state 返回 %d: %v", code, out["error"])
 	}
 	return out, nil
 }
@@ -128,7 +131,7 @@ func (r *remoteAPI) HandleJSON(method, path string, body []byte) (map[string]any
 	return out, code
 }
 
-// 编译期确认远程实现满足桌面层的最小接口。
+// 编译期确认服务模式实现满足桌面层的最小接口。
 var _ arbiterAPI = (*remoteAPI)(nil)
 
 // probeRemote 判断本机 8787 服务是否可达：GET /api/health，超时 800ms，ok==true 才算。

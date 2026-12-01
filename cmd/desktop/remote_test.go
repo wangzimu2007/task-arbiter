@@ -2,7 +2,7 @@
 
 package main
 
-// 远程数据源的单元测试：全部用 httptest，不连真的 8787。
+// 服务模式数据源的单元测试：全部用 httptest，不连真的 8787。
 // 覆盖点：state 解析、approve 的 body/路径、HandleJSON 的 GET/POST 与 body 透传、
 // 非 2xx 不产生 error（业务码交给上层）、probeRemote 的三种判定。
 
@@ -208,12 +208,12 @@ func TestProbeRemote(t *testing.T) {
 	}
 }
 
-// TestTrayTooltip 远程模式加数据源后缀，本地模式保持原文案。
+// TestTrayTooltip 服务模式加数据源后缀，本地模式保持原文案。
 func TestTrayTooltip(t *testing.T) {
 	if got := trayTooltip("任务仲裁 · 可用", ""); got != "任务仲裁 · 可用" {
 		t.Fatalf("本地模式不该加后缀：%q", got)
 	}
-	if got := trayTooltip("任务仲裁 · 可用", "远程"); got != "任务仲裁 · 可用 · 远程" {
-		t.Fatalf("远程模式应加后缀：%q", got)
+	if got := trayTooltip("任务仲裁 · 可用", "本机服务"); got != "任务仲裁 · 可用 · 本机服务" {
+		t.Fatalf("服务模式应加后缀：%q", got)
 	}
 }

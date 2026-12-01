@@ -56,12 +56,12 @@ var _ arbiterAPI = (*api.Server)(nil)
 
 // App 暴露给前端的方法（wails bind）。
 //
-// db 在远程模式下为 nil（不打开本地库）；现有绑定方法都不碰它，
-// 所以远程/本地两种数据源共用同一份 UI 逻辑。
+// db 在服务模式下为 nil（不打开本地库）；现有绑定方法都不碰它，
+// 所以服务/本地两种数据源共用同一份 UI 逻辑。
 type App struct {
 	srv arbiterAPI
 	db  *store.DB
-	src string // 数据源标记：远程模式为「远程」，本地库为空；只用于托盘 tooltip
+	src string // 数据源标记：服务模式为「本机服务」，本地库为空；只用于托盘 tooltip
 }
 
 // GetState 返回与 GET /api/state 完全相同的 JSON（前端直接复用）。
@@ -219,7 +219,7 @@ func logFallbackDataDir(dbFile string) {
 	logTray(msg)
 }
 
-// trayTooltip 拼托盘提示：保留原文案，远程模式追加数据源后缀（别太长，Windows 会截断）。
+// trayTooltip 拼托盘提示：保留原文案，服务模式追加数据源后缀（别太长，Windows 会截断）。
 func trayTooltip(base, src string) string {
 	if src == "" {
 		return base
@@ -300,7 +300,7 @@ func newLocalApp() (*App, *store.DB, string) {
 
 func main() {
 	// 正规修复（2026-12-01）：先探本机 8787 的生产调度器。
-	// 可达 → 全程走 HTTP（远程模式），**不打开本地库** —— 安装版就不会再读
+	// 可达 → 全程走 HTTP（服务模式），**不打开本地库** —— 安装版就不会再读
 	// %LOCALAPPDATA% 那个 0 任务/0 课表的空库，界面与托盘颜色都是真的。
 	// 不可达 → 回退现有本地库逻辑（便携/离线场景）。
 	var (
@@ -309,14 +309,14 @@ func main() {
 		source string
 	)
 	if probeRemote(defaultRemoteBase) {
-		app = &App{srv: newRemoteAPI(defaultRemoteBase), src: "远程"}
-		source = "数据源=远程 " + defaultRemoteBase
+		app = &App{srv: newRemoteAPI(defaultRemoteBase), src: "本机服务"}
+		source = "数据源=本机服务 " + defaultRemoteBase
 	} else {
 		var dbFile string
 		app, db, dbFile = newLocalApp()
 		source = "数据源=本地库 " + dbFile
 	}
-	// 远程模式 db 为 nil：不能无条件 defer db.Close()，否则启动即 panic。
+	// 服务模式 db 为 nil：不能无条件 defer db.Close()，否则启动即 panic。
 	if db != nil {
 		defer db.Close()
 	}

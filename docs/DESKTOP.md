@@ -449,17 +449,17 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 > Wails 的 `-nsis` 在找不到 makensis 时**只打 warning、退出码仍是 0**，别拿退出码当成功判据——
 > `package.ps1` 会检查产物是否存在，以它打印的「NSIS 产物」为准。
 
-## 11. 数据源：远程模式（2026-12-01 19:49）
+## 11. 数据源：服务模式（连本机 8787，2026-12-01 19:49）
 
 桌面端启动顺序：
 
 1. `probeRemote("http://127.0.0.1:8787")` → `GET /api/health`（800ms 超时，`ok==true` 才算可达）
 2. **可达**：全程走 HTTP（`cmd/desktop/remote.go` 实现 `arbiterAPI`），**不打开本地库**。
-   界面/托盘/账本/租约 = 生产调度器的真实状态。日志：`数据源=远程 http://127.0.0.1:8787`
+   界面/托盘/账本/租约 = 生产调度器的真实状态。日志：`数据源=本机服务 http://127.0.0.1:8787`
 3. **不可达**：回退本地库（`%LOCALAPPDATA%\arbiter\data` 或便携目录），日志：`数据源=本地库 <path>`
 
 托盘图标与应用图标统一：`build/tray-app.ico`（应用图标）/ `build/tray-app-busy.ico`（应用图标+右下红点，
-表示保留段需批准）；tooltip 追加「· 远程」。旧 `tray-free.ico`/`tray-busy.ico` 已不再 embed。
+表示保留段需批准）；tooltip 追加「· 本机服务」。旧 `tray-free.ico`/`tray-busy.ico` 已不再 embed。
 
-> 远程模式下 App 的写操作（批准/删除/释放）会**真实写 8787 生产数据**，这是有意的；
+> 服务模式下 App 的写操作（批准/删除/释放）会**真实写 8787 生产数据**，这是有意的；
 > 切回本地模式只要让 8787 不可达（服务停掉）再启动桌面端。
