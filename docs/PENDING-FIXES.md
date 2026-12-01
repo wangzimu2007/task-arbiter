@@ -96,25 +96,69 @@
 
 来源：T3/T4/T6/T11 与首夜复核；均为「记下不当天修」或超出该任务可改文件范围。核销时保留本条并改 `[x]`。
 
-- [ ] P1 `internal/adapters/probes_windows.go:122`（nvidia-smi）、`:180`（tasklist）— 桌面壳 `tick()`
+- [x] P1 `internal/adapters/probes_windows.go:122`（nvidia-smi）、`:180`（tasklist）— 桌面壳 `tick()`
   每 5 秒拉这两个控制台子进程，父进程是 GUI、子进程不隐藏 → **每次都弹窗并抢前台 477–582ms**
   （25 秒内 5 个 episode，t≈2.8/8.1/13.1/18.1/23.0s）— 证据：`docs/DESKTOP.md` §9.10 实测表；
   影响所有 GUI 自动化（拖拽/打字每隔几秒被打断），T4 的「700ms 延迟」就是为绕它。
   修法：`exec.CommandContext` 加 `SysProcAttr: &syscall.SysProcAttr{HideWindow: true}`
   （或 `CREATE_NO_WINDOW`）；改后需回归拖拽与 `StateSnapshot` 进程探测。**T4 不可改 internal/**。
+  **19:0x 已修（FIX1，19:04 复跑）**：抽 `runHidden(ctx, name, args...)` helper 给两处共用，
+  `SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}`（SW_HIDE + 子进程根本不分配控制台），
+  避免漏改。`go vet`/`go test ./internal/adapters` 仍绿。
+  **真机 A/B 证据**（同一脚本：起重建后的壳 22s，每 50ms 采样 `GetForegroundWindow` + 窗口类）：
+  - 改前（临时去掉隐藏重建的对照 exe）：**17 次前台切换 / 48 个 `ConsoleWindowClass` 采样**，严格 5 秒周期
+    （tasklist t≈0.46、5.18；nvidia-smi t≈10.29、15.29、20.33；tasklist 紧随其后 10.41、15.42、20.39；
+    每次约 0.5s，与前次 477–582ms 一致）；
+  - 改后（`cmd/desktop/build/bin/arbiter.exe`，`ARBITER_DB`=生产库的临时副本）：22s / 348 采样内**只有启动时
+    2 次切换**（DeepSeek Harness → 壳窗口），`ConsoleWindowClass` 采样 **0 次**；conhost+cmd 进程数无周期波动。
+  前端 700ms `blur` 延迟保留（真实失焦仍需要），已同步 `docs/DESKTOP.md` §9.10 的「遗留」段。
 - [ ] P2 `scripts\rehearse-wrap.ps1` — 干跑 exit 1 的原因是 **8788 演练实例没起**（当前 8788 无监听）；
   T6 复核改前基线同样 exit 1 → 非回归 — 证据：T6 ledger「已知 NIT」；本夜 `Get-NetTCPConnection -LocalPort 8788` 计数 0。
   下一步：起 8788 演练实例后跑一次，把「需 8788」写进脚本头注释/`docs/DEV-WORKFLOW.md`。
-- [ ] P2 `scripts\check-bom.ps1:17` — `Get-ChildItem -Filter '*.ps1'` 只扫 `.ps1`，**不覆盖**今晚新增的
+- [x] P2 `scripts\check-bom.ps1:17` — `Get-ChildItem -Filter '*.ps1'` 只扫 `.ps1`，**不覆盖**今晚新增的
   `scripts\ArbiterTools.psm1/.psd1`（两者实际带 BOM，本次 check-bom 输出 OK 并不代表查过它们）
   — 证据：脚本第 17 行 + 本夜字节复核（两文件首字节均为 `EF BB BF`）。
   建议扩成 `*.ps1,*.psm1,*.psd1`（保持输出兼容），并补一条自测。
-- [ ] P2 `cmd\desktop\build\bin\arbiter.exe` — 可执行文件**自身无版本资源**
+  **19:0x 已修（FIX1）**：扫描改为
+  `$files = Get-ChildItem $root -Recurse -File | Where-Object { $patterns -contains ('*' + $_.Extension) }`
+  （`$patterns = @('*.ps1','*.psm1','*.psd1')`），BOM 与 PS5.1 语法校验对三类一视同仁；
+  输出文案与退出码语义不变（OK/FAIL 行、`0`/`1`）。
+  **自测**：临时造两个无 BOM 的 `_selftest_no_bom.psm1/.psd1` → 输出两条 `FAIL` + `共 2 个脚本有问题`、exit 1；
+  删掉后 `OK 所有 .ps1/.psm1/.psd1 都带 BOM 且语法正确`、exit 0（`ArbiterTools.psm1`/`.psd1` 现在真的被扫到，
+  且 `.psd1` 能被 `ParseFile` 正常解析）。顺带：改这个文件时 edit 工具又把 BOM 写丢了，
+  已用 `[IO.File]::WriteAllBytes` 补回并复核首三字节 `EF BB BF`（正好印证脚本存在的意义）。
+- [x] P2 `cmd\desktop\build\bin\arbiter.exe` — 可执行文件**自身无版本资源**
   （`(Get-Item).VersionInfo.FileVersion` 为空），`FileVersion=0.0.1` 只存在于安装包；
   用户实装后看 exe 属性「详细信息」看不到版本 — 证据：本夜复核输出 + NSIS 安装包
   `FileDescription=arbiter Installer / FileVersion=0.0.1`。修法：Wails 构建加 versioninfo
   （`build/windows` 资源模板 / `wails.json`），或至少在分发说明里注明。
-- [ ] P2 安装版默认是**自己的空库** — 安装版数据落 `%LOCALAPPDATA%\arbiter\data\arbiter.db`，
+  **19:0x 已修（FIX1，不是文档限制）**：先读 Wails v2.17.1 源码确认链路——
+  `wails build` 默认 `Package=true` → `compileResources` 读 `build/windows/info.json` + `wails.json` 的 `info`
+  做模板替换 → 写 `arbiter-res.syso` → 编译时链接。再用 P/Invoke 直接读 exe 资源，确认
+  `VarFileInfo\Translation`、`StringFileInfo` **本来就在**（Shell 属性页能看到 版权/公司/文件说明）。
+  真正缺口是**模板不完整**：原 `info.json` 只有 `fixed.file_version`，缺 `fixed.product_version` 和
+  `FileVersion` / `ProductVersion` 两个字符串键 → `.VersionInfo.FileVersion` 等读不到。
+  已补这两处（语言键沿用原 `0000`；实测 `0000` 与 `0409` 结果无差别，未额外改语言）。
+  **验证**：`wails build` / `wails build -s` 后
+  `(Get-Item cmd\desktop\build\bin\arbiter.exe).VersionInfo` →
+  `FileVersion=0.0.1`、`ProductVersion=0.0.1`、`ProductName=arbiter`、`FileDescription=arbiter`、
+  `CompanyName=wangzimu2007`、`LegalCopyright=MIT`；`FileVersionRaw=0.0.1.0` / `ProductVersionRaw=0.0.1.0`；
+  连建 3 次结果一致；Shell 属性页 `版权=MIT / 公司=wangzimu2007 / 文件说明=arbiter` 此前就有，
+  这次 `FileVersion` 也补上了。诚实备注：修复前 .NET 的 `FileVersionInfo` 连其它字符串也一并读空
+  （Win32 `VerQueryValue` 与 Shell 却能读到部分），补键后全部恢复；.NET 这一具体行为的内部机制没有深究，
+  只把「实测缺哪几个键/补哪几个键」钉住（A/B 各 3 次构建验证）。
+- [x] P2 安装版默认是**自己的空库** — 安装版数据落 `%LOCALAPPDATA%\arbiter\data\arbiter.db`，
   看不到 8787 生产库（44→46 任务、16 块课表），用户打开会误以为「数据没了」— 证据：
   `PROGRESS.md` 17:5x 段、T11 实装验收。当前规避：`set ARBITER_DB=E:\task-arbiter-v2\data\arbiter.db`
   （只读查看场景）；产品侧可加「连接现有库」设置或启动提示。
+  **19:0x 已修（FIX1，按「启动提示」方案；默认行为不变、不自动连生产库）**：
+  `cmd/desktop/main.go` 把 `dbPath()` 拆成 `dbPathSource() (path, source)`（`source` = env/exe/cwd/user），
+  `dbPath()` 保持单值签名包装（`cmd/desktop/dbpath_test.go` 既有 4 条测试不用改、仍绿）；
+  `main()` 里 `source == "user"` 时调 `logFallbackDataDir()` → `log.Printf` 一行（GUI 双击时同时写
+  `desktop.log`，走已有 `logTray`）：说明数据目录在哪、想看 8787 生产库该设什么、同一时刻别让服务和桌面壳
+  同时写同一库。
+  **验证**（临时环境：exe 同目录与 CWD 的 `data` 都放成文件使其不可建目录 + `LOCALAPPDATA` 指临时目录，
+  `Start-Process -RedirectStandardError` 起壳）捕获到：
+  `数据目录回退到 …\local\arbiter\data（exe 同目录与 CWD 均不可写，这是安装版自己的空库）。`
+  `若想看 8787 生产库的数据：先设 ARBITER_DB=E:\task-arbiter-v2\data\arbiter.db 再启动；`
+  `注意同一时刻别让服务和桌面壳同时写同一个库。`（时间戳 2026/12/01 19:03:09；见 `docs/DESKTOP.md` §10 注 3）
