@@ -879,3 +879,24 @@ vram 账本：total 23.89 / used 12.42 / freeReal 11.47 / util 26  ← 完全一
 - **CI 文件**：`.github/workflows/ci.yml` 需要 token 有 `workflow` scope，否则推送被拒（`refusing to allow a PAT to create or update workflow`）
 - **go.mod 的 go 版本**是 `1.27.4`（本机 go1.27.4），CI 里用 `1.27.x`
 - **gofmt**：写文件时容易留 CRLF/空格，提交前跑 `gofmt -w .`
+## 12-01 白天：切换准备（非谷时完成，代码待 12:00 编译）
+
+| 交付 | 文件 |
+|---|---|
+| 影子写中间件 | `internal/api/shadow.go` + `shadow_test.go`（写只记录、读放行） |
+| 切换计划 | `docs/CUTOVER-20261201.md`（三阶段时间线 + 判据 + 回滚） |
+| 阶段 2 脚本 | `scripts/rehearse-shadow.ps1`（发 6 类写请求，验收日志增长且库不变） |
+| 阶段 3 脚本 | `scripts/rehearse-wrap.ps1`（v1 原版 wrap-task → 8788，-DryRun 验租约闭环） |
+| 服务安装/卸载 | `scripts/install-service.ps1`（自动 UAC） |
+| 正式切换 | `scripts/cutover-to-v2.ps1`（干跑已验：识别 v1 pid=7424、tasks=26、leases=0） |
+| 回滚 | `scripts/rollback-to-v1.ps1`（< 60 秒，不动 v1 数据） |
+| 端口解析 | `scripts/resolve-endpoint.ps1` + 4 个脚本改造；`serve/service` 默认 `-addr auto` |
+
+干跑输出（当前条件满足切换前置）：
+
+```
+当前占用：pid=7424 python
+v1 现状：mode=available tasks=26 leases=0
+```
+
+**待办**：12:00 窗口统一 build + 全量测试 + 阶段 2/3 演练。
