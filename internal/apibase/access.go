@@ -75,7 +75,38 @@ const (
 	lanTokenFileName = "lan-token.txt"
 	// lanTokenBytes 是令牌随机字节数：32 字节 → 64 个 hex 字符。
 	lanTokenBytes = 32
+
+	// ICSPath 是只读日历订阅端点（GET /api/ics）。
+	//
+	// 为什么单独标出来：日历客户端（Google 日历 / Apple 日历 / Thunderbird）不能加
+	// 自定义请求头，令牌只能放查询参数 ?token=。所以这一个路径允许用 query 令牌，
+	// 其余路径仍然只认 X-Arbiter-Token 请求头（不放宽任何既有行为）。
+	ICSPath = "/api/ics"
+
+	// icsFailureWindow / icsMaxFailures 是 ICS 令牌失败的限流口径：
+	// 同一来源 IP 在窗口内连续错 10 次后，后续请求直接 429（Retry-After: 60）。
+	// 限流既防暴力枚举 64 位 hex 令牌，也避免失败请求把日志/CPU 打满。
+	icsFailureWindow = time.Minute
+	icsMaxFailures   = 10
+	// icsFailureMapMax 是失败计数表的软上限：地图占满时先清过期项，仍超就整表清空
+	// （丢掉限流状态不扩大攻击面，但能防止大量伪造来源把内存撑爆）。
+	icsFailureMapMax = 1024
 )
+
+// icsVerdict 是 ICS 令牌校验的三种结果。
+type icsVerdict int
+
+const (
+	icsAllowed icsVerdict = iota
+	icsForbidden
+	icsRateLimited
+)
+
+// icsFailureState 是某个来源主机的失败计数（窗口内）。
+type icsFailureState struct {
+	count   int
+	resetAt time.Time
+}
 
 // 403 结构化提示：给 AI 代理 / MCP 插件一个「可执行的下一步」，而不只是一个错误码。
 //
@@ -380,6 +411,8 @@ func (s *Server) settingsSnapshot() (core.Settings, bool) {
 //  0. Host 校验 → 421 bad_host；Origin 校验 → 403 bad_origin（/api/health 也走）。
 //  1. 令牌：非本机请求必须带 X-Arbiter-Token（常量时间比较）；严格模式下本机也要。
 //     /api/health 永远豁免令牌。不通过 → 403 unauthorized。
+//     1.5 只读日历订阅 /api/ics：允许用 ?token= 代替请求头（日历客户端没法带头），
+//     失败按来源限流（429）；通过后**跳过** AI 访问模式（只读 + 令牌门禁）。
 //  2. 桌面端（X-Arbiter-Client: desktop）直接放行：readonly/off 是限制本机
 //     AI 代理/脚本的，不能把用户自己的桌面壳一起锁掉。
 //     2.5 安全档位端点（SecurityPresetPath 写 / SecurityPresetsPath 读）不受访问模式
@@ -403,6 +436,27 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
+		// 1.5) 只读日历订阅 /api/ics：日历客户端不能带自定义请求头，令牌允许放
+		//      ?token=。校验失败统一 403 unauthorized（不区分"没带"和"带错"，防
+		//      枚举），同一来源连续失败超过阈值转 429。
+		//      通过后不再走 AI 访问模式：readonly/off 限制的是本机 AI 代理写业务
+		//      数据，而订阅是用户主动配置的只读出口（令牌仍是硬门禁）；off 档下
+		//      把手机日历一起断掉没有安全收益，反而让"关 AI 访问"变成不可预期。
+		if r.URL.Path == ICSPath {
+			needToken := !IsLoopback(r.RemoteAddr) || settings.LocalAuthRequired
+			switch s.checkICSToken(r, needToken) {
+			case icsAllowed:
+				next.ServeHTTP(w, r)
+			case icsRateLimited:
+				// 明确告诉客户端多久后重试；不要在这里回令牌相关内容。
+				w.Header().Set("Retry-After", "60")
+				WriteJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too_many_requests"})
+			default:
+				WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+			}
+			return
+		}
+
 		// 1) 令牌闸门：非本机必带；严格模式本机也带；health 豁免。
 		if r.URL.Path != healthPath {
 			needToken := !IsLoopback(r.RemoteAddr) || settings.LocalAuthRequired
@@ -411,7 +465,6 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 				return
 			}
 		}
-
 		// 2) 桌面端豁免访问模式。
 		if strings.EqualFold(r.Header.Get(HeaderClient), ClientDesktop) {
 			next.ServeHTTP(w, r)
@@ -577,6 +630,95 @@ func (s *Server) tokenMatches(got string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(got), []byte(s.LANToken())) == 1
+}
+
+// checkICSToken 判定 /api/ics 的令牌是否放行。
+//
+// 令牌来源优先级：X-Arbiter-Token 请求头 → ?token= 查询参数（日历客户端只能用后者）。
+// 只要提供了任何一个非空令牌，就必须匹配（本机带错令牌也拒绝，避免"配错了却以为
+// 生效"）；一个都没提供时，只有"本机 + 非严格模式"才放行，其余按失败计数。
+func (s *Server) checkICSToken(r *http.Request, needToken bool) icsVerdict {
+	provided := false
+	for _, tok := range []string{
+		strings.TrimSpace(r.Header.Get(HeaderLANToken)),
+		strings.TrimSpace(r.URL.Query().Get("token")),
+	} {
+		if tok == "" {
+			continue
+		}
+		provided = true
+		if s.tokenMatches(tok) {
+			// 成功一次就清掉该来源的失败计数：正常订阅（每小时一次）不该被历史失败拖累。
+			s.clearICSFailures(icsRequestHost(r))
+			return icsAllowed
+		}
+	}
+	if !provided && !needToken {
+		return icsAllowed
+	}
+	return s.recordICSFailure(icsRequestHost(r))
+}
+
+// recordICSFailure 记一次失败；窗口内超过 icsMaxFailures 次返回限流。
+func (s *Server) recordICSFailure(host string) icsVerdict {
+	now := s.CurTime()
+	s.icsMu.Lock()
+	defer s.icsMu.Unlock()
+	if s.icsFails == nil {
+		s.icsFails = map[string]icsFailureState{}
+	}
+	st, ok := s.icsFails[host]
+	if !ok || !now.Before(st.resetAt) {
+		// 新窗口（或第一次失败）：计数从 0 开始，窗口从 now 起算。
+		st = icsFailureState{resetAt: now.Add(icsFailureWindow)}
+	}
+	st.count++
+	s.icsFails[host] = st
+	s.pruneICSFailuresLocked(now, host)
+	if st.count > icsMaxFailures {
+		return icsRateLimited
+	}
+	return icsForbidden
+}
+
+// clearICSFailures 清掉某来源的失败计数（校验成功时调用）。
+func (s *Server) clearICSFailures(host string) {
+	s.icsMu.Lock()
+	defer s.icsMu.Unlock()
+	if s.icsFails != nil {
+		delete(s.icsFails, host)
+	}
+}
+
+// pruneICSFailuresLocked 在地图变大时清过期项；仍超上限就整表清空（丢弃限流状态
+// 不扩大攻击面，但能防止大量伪造来源把内存撑爆）。
+func (s *Server) pruneICSFailuresLocked(now time.Time, keep string) {
+	if len(s.icsFails) <= icsFailureMapMax {
+		return
+	}
+	for host, st := range s.icsFails {
+		if host == keep {
+			continue
+		}
+		if !now.Before(st.resetAt) {
+			delete(s.icsFails, host)
+		}
+	}
+	if len(s.icsFails) > icsFailureMapMax {
+		s.icsFails = map[string]icsFailureState{}
+	}
+}
+
+// icsRequestHost 取来源主机（去掉端口），作为限流键；解析不了就用原串。
+func icsRequestHost(r *http.Request) string {
+	addr := strings.TrimSpace(r.RemoteAddr)
+	if addr == "" {
+		return "unknown"
+	}
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return strings.Trim(host, "[]")
+	}
+	return strings.Trim(addr, "[]")
 }
 
 // isReadRequest 把 GET/HEAD/OPTIONS 当读处理（HEAD 就是不带 body 的 GET）。

@@ -550,7 +550,48 @@ GET 始终可读。
 
 ---
 
-## 12. 兼容性承诺
+## 12. 只读日历订阅与排期建议（T25）
+
+> 两个**新增**端点，v1 没有；只增不改，不改变任何既有路径/字段/字节。
+> 安全边界、事件映射与验证细节见 `docs/MOBILE-PWA-ICS.md` §2/§3。
+
+### `GET /api/ics`（只读日历订阅，RFC 5545）
+
+- 鉴权：`X-Arbiter-Token` 请求头 **或** `?token=<局域网令牌>` 查询参数
+  （日历客户端不能自定义请求头）。非本机必带；严格模式本机也带；本机默认放行。
+  失败统一 `403 {"error":"unauthorized"}`（不区分没带/带错、不带枚举提示）；
+  同来源 1 分钟失败 >10 次 → `429 {"error":"too_many_requests"}` + `Retry-After: 60`。
+  该端点不受 AI 访问模式限制（只读 + 令牌门禁）。
+- 参数：`from` / `to`（RFC3339 或 `YYYY-MM-DD`，默认现在 → +14 天）、`days`（1..366）、
+  `include=calendar,reserved,tasks`（默认全要）。非法参数 400 `invalid_param`；
+  区间跨度 >366 天 400。
+- 响应：`Content-Type: text/calendar; charset=utf-8`，
+  `Content-Disposition: attachment; filename="task-arbiter.ics"`，
+  `Cache-Control: no-store`、`X-Robots-Tag: noindex`；`HEAD` 只回头。
+- 内容：日程表 free 块（`课表`）、保留段 busy 块（`保留段`）、运行中租约（`运行中`）、
+  排期建议（`STATUS:TENTATIVE`，只读建议）。时间一律 UTC；跨天块 DTEND 落在次日；
+  标题按 RFC 5545 转义、75 octets 折行（不切 UTF-8 字符）；同一输入输出稳定。
+- 只读：handler 不写库、不改任务；订阅端反复拉取幂等。
+
+### `GET /api/schedule/suggestions`（基于实测耗时的排期建议，只读）
+
+- 参数：`days`（1..60，默认 7）、`hourFrom`/`hourTo`（`HH:MM`，默认 08:00–23:00，
+  允许 `24:00`）、`maxWindows`（1..5，默认 2）。
+- 响应：`{ok,generatedAt,horizonStart,horizonEnd,dayStart,dayEnd,source,total,
+  insufficient,unscheduled,items[]}`；`items[]` 每条：
+  `{taskId,title,kind(registry|queue),samples,estimateMin,medianMin,maxMin,
+  confidence(high|medium|low|insufficient),insufficient,reasonCode?,windows[]}`。
+- 语义：`estimateMin = max(1, ceil(历史最长 × 1.2))`（与 `/api/duration-stats` 一致）；
+  置信度只看样本数（>=5 high / 3–4 medium / 1–2 low / 0 insufficient）；
+  无样本时 `insufficient=true` + `reasonCode=no_samples`，**不给时间窗**；
+  有样本但没空闲窗时 `reasonCode=no_free_window`。窗口互不重叠，是建议不是排期承诺。
+- 来源：`logs/durations.csv`（`ARBITER_LOG_DIR` 可改）；CSV 不存在 = 正常（按样本不足）；
+  CSV 读取的**权限/IO 错误** → 500 `io_error`（不能把读不到历史伪装成样本不足）。
+- 只读：不创建任务、不改课表/租约、不写库。
+
+---
+
+## 13. 兼容性承诺
 
 - v1 路径与字段**只增不改**
 - 新增字段客户端应忽略

@@ -3,6 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- T25 移动与外部生态：PWA 可安装（由浏览器/LAN 访问时）+ 移动端适配。
+       manifest 与 sw.js 都在 dist 根目录；SW 只缓存应用壳，绝不缓存 /api（见 sw.js 注释）。 -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#1f2933" />
+  <meta name="description" content="本机任务调度与日程表看板：查看租约、保留段、排期建议与耗时历史。" />
+  <link rel="icon" href="./icons/favicon-64.png" type="image/png" sizes="64x64" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title data-i18n="app.docTitle">任务仲裁</title>
   <style>
     :root {
@@ -1144,6 +1154,126 @@
     .set-quiet-fields { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
     .set-quiet-fields input[type="time"] { width: 96px; }
 
+    /* ---------- T25 离线提示 / 安装入口 / 排期建议 / ICS 订阅 ---------- */
+    .offline-banner {
+      display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+      padding: 7px 16px; font-size: 12.5px; line-height: 1.5;
+      background: var(--warn-bg); color: var(--warn-ink); border-bottom: 1px solid var(--warn-line);
+    }
+    .offline-banner b { font-size: 12.5px; }
+    .install-btn {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+      border-color: var(--accent); color: var(--accent); background: transparent;
+    }
+    .install-btn:hover { background: var(--accent-soft); }
+    /* 排期建议（只读建议，不自动排期）：行内信息密度高，窄屏自然换行 */
+    .sched-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 2px 8px; }
+    .sched-head .hint { flex: 1; min-width: 180px; }
+    .sched-meta { font-size: 12px; color: var(--muted); padding: 0 2px 8px; }
+    .sched-meta:empty { display: none; }
+    .sched-list { display: grid; gap: 8px; }
+    .sched-item {
+      border: 1px solid var(--line-soft); border-radius: 10px; background: var(--soft);
+      padding: 9px 11px; display: grid; gap: 5px;
+    }
+    .sched-item.sched-insufficient { border-style: dashed; }
+    .sched-row1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sched-title { font-size: 13px; font-weight: 600; }
+    .sched-badge {
+      border-radius: 999px; padding: 0 8px; font-size: 11px; line-height: 1.7;
+      background: var(--pill-bg); color: var(--pill-ink);
+    }
+    .sched-badge.high { background: var(--prio-p1-bg); color: var(--prio-p1-ink); }
+    .sched-badge.medium { background: var(--prio-p0-bg); color: var(--prio-p0-ink); }
+    .sched-badge.low { background: var(--prio-p2-bg); color: var(--prio-p2-ink); }
+    .sched-badge.insufficient { background: var(--warn-bg); color: var(--warn-ink); }
+    .sched-kv { font-size: 12px; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; }
+    .sched-kv b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .sched-wins { display: flex; gap: 6px; flex-wrap: wrap; }
+    .sched-win {
+      font-size: 12px; padding: 2px 9px; border-radius: 7px; white-space: nowrap;
+      background: var(--field); border: 1px solid var(--line); color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    .sched-win.suggest { border-color: var(--accent); color: var(--accent); }
+    .sched-empty { color: var(--muted); font-size: 12.5px; padding: 14px 4px; text-align: center; }
+    .sched-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    /* ICS 订阅卡片：地址只读（含令牌，等同密码），不做外链自动打开 */
+    #icsUrl { width: 100%; max-width: 640px; font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+    #icsState:empty { display: none; }
+    .set-tools-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+    /* ---------- T25 响应式：小窗口/手机（不改变桌面端任何尺寸）----------
+       目标：手机上不出现整页横向滚动；表格/日历各自在自己的容器里横向滚动；
+       设置抽屉全宽、导航横向滚动；触控目标不小于 ~34px。 */
+
+    /* 防止 grid 子项按 min-content 撑破窄屏：日历网格 min-width 820 会把 main 的
+       单列轨道撑到 822，导致 390 宽视口整页横滚。minmax(0,1fr) + min-width:0 是
+       标准修法（GTK/WebView2 与 Chromium 行为一致）。.cards 是第二个会撑破的网格
+       （管理区把日程表细节包在里面）。 */
+    main { grid-template-columns: minmax(0, 1fr); }
+    main > * { min-width: 0; }
+    .cards { grid-template-columns: minmax(0, 1fr); }
+    .cards > * { min-width: 0; }
+
+    @media (max-width: 900px) {
+      header { padding: 12px 16px; flex-wrap: wrap; gap: 8px; }
+      main { padding: 14px 16px 24px; }
+      .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 719px) {
+      body { font-size: 13.5px; }
+      header { padding: 10px 12px; }
+      .brand { font-size: 14px; }
+      header .tools { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+      main { padding: 12px 12px 22px; gap: 12px; }
+      .cards { padding: 0 12px 22px; }
+      .row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .card { padding: 11px 12px; }
+      .card .value { font-size: 18px; }
+      section h2 { font-size: 12px; }
+      .fold > summary.fold-head { padding: 9px 12px; font-size: 12.5px; }
+      .fold-body { padding: 0 8px 8px; }
+      /* 表格在自己的滚动容器里横滚，不把整页撑宽 */
+      .fold-body { overflow-x: auto; }
+      .fold-body table { min-width: 560px; }
+      .trend-card { padding: 11px 12px 10px; }
+      /* 日历：保持 820px 网格，但在 .cal-scroll 内部滚动（避免整页横滚） */
+      .cal-scroll { max-height: 460px; }
+      .cal-toolbar { gap: 8px; flex-wrap: wrap; }
+      .cal-nav { flex-wrap: wrap; }
+      .cal-tools { margin-left: 0; width: 100%; flex-wrap: wrap; }
+      /* 设置抽屉全宽 + 分组导航横滚 */
+      .set-drawer { width: 100vw; border-left: 0; }
+      .set-head { padding: 12px 14px; }
+      .set-nav { display: flex; overflow-x: auto; padding: 6px 10px; gap: 6px; }
+      .set-nav button { white-space: nowrap; }
+      .set-panes { padding: 12px 14px 20px; }
+      .set-grid { grid-template-columns: 1fr; }
+      .set-field input, .set-field select { max-width: 100%; }
+      .set-notify-row input[type="url"] { width: 100%; max-width: 100%; }
+      .set-quiet-fields { gap: 8px; }
+      .wk-pop { width: 94vw; }
+      .week-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .ag-bulk { bottom: 12px; padding: 7px 10px; }
+      /* 触控目标：按钮别太矮（键盘用户不受影响） */
+      button { min-height: 34px; padding: 6px 11px; }
+      .ag-acts button, .notify-close, .set-close, .bell, .gear { min-height: 32px; }
+      input, select, textarea { font-size: 16px; } /* iOS 聚焦不缩放 */
+      .sched-win { white-space: normal; }
+      #icsUrl { max-width: 100%; }
+    }
+    @media (max-width: 479px) {
+      .row { grid-template-columns: 1fr; }
+      .brand { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .sched-head .hint { min-width: 0; }
+      .trend-controls { gap: 6px; }
+      .notify-panel { width: 100vw; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+
     /* 带 display 的组件（.set-field / .bg-current 等）被 JS 用 hidden 收起时必须真的隐藏 */
     [hidden] { display: none !important; }
   </style>
@@ -1164,6 +1294,8 @@
         </svg>
         <span class="bell-badge" id="notifyBadge" hidden>0</span>
       </button>
+      <!-- T25 安装入口：只在浏览器给出 beforeinstallprompt 时显示（Wails 窗口/已安装时隐藏） -->
+      <button data-i18n="pwa.install" data-i18n-title="pwa.installTitle" id="pwaInstall" class="install-btn" type="button" title="安装到手机/桌面" hidden>安装</button>
       <button data-i18n-title="toolbar.settingsTitle" data-i18n-aria-label="toolbar.settingsAria" id="settingsOpen" class="gear" type="button" title="设置（打开抽屉）" aria-label="打开设置抽屉">
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3.2"></circle>
@@ -1172,6 +1304,12 @@
       </button>
     </div>
   </header>
+
+  <!-- T25 离线提示：service worker 只缓存应用壳，离线时数据接口不可用；界面仍可打开 -->
+  <div id="offlineBanner" class="offline-banner" role="status" hidden>
+    <b data-i18n="pwa.offlineTitle">离线模式</b>
+    <span data-i18n="pwa.offlineHint">网络不可用：界面来自缓存，数据可能不是最新。</span>
+  </div>
 
   <!-- T35 通知中心面板：点顶栏铃铛打开；列表来自本机 localStorage(arbiter.notify.v1) + 5 秒轮询 -->
   <div id="notifyMask" class="notify-mask" hidden></div>
@@ -1247,6 +1385,31 @@
       <div class="trend-chart" id="trendChart"></div>
       <div class="trend-state" id="trendState" hidden></div>
     </div>
+
+    <!-- T25 自动排期建议：基于 logs/durations.csv 的实测耗时；只给建议、不自动排期。
+         每条带样本数/置信度/预计耗时/建议时间窗；没样本时明确「样本不足」。 -->
+    <details class="fold" id="foldSuggest" data-fold="suggest" open>
+      <summary class="fold-head">
+        <span class="fold-arrow">▸</span>
+        <span class="fold-title" id="foldSuggestTitle" data-i18n="sched.title" data-foldlabel="排期建议">排期建议（0）</span>
+        <span class="sched-actions" style="margin-left:auto">
+          <select id="schedDays" data-i18n-aria-label="sched.daysAria" aria-label="排期建议覆盖天数" title="建议覆盖的天数">
+            <option value="3" data-i18n="sched.days3">3 天</option>
+            <option value="7" selected data-i18n="sched.days7">7 天</option>
+            <option value="14" data-i18n="sched.days14">14 天</option>
+          </select>
+          <button id="schedRefresh" type="button" data-i18n="sched.refresh" data-i18n-title="sched.refreshTitle" title="重新计算建议（只读，不会改动任何数据）">刷新</button>
+        </span>
+      </summary>
+      <div class="fold-body" id="foldSuggestBody">
+        <div class="sched-head">
+          <span class="hint" data-i18n="sched.hint">预计耗时来自实测历史（最长 × 1.2）；这里只给建议，不会自动排期。</span>
+        </div>
+        <div class="sched-meta" id="schedMeta"></div>
+        <div class="sched-list" id="schedList"></div>
+        <div class="sched-empty" id="schedEmpty" data-i18n="sched.empty" hidden>还没有可建议的任务（先在任务登记表里添加并启用任务）。</div>
+      </div>
+    </details>
 
     <!-- 小栏目：标题行可折叠（箭头 + 数量）；展开后内容区固定最大高度、内部滚动，页面不被列表撑长 -->
     <details class="fold" id="foldLeases" data-fold="leases" open>
@@ -1774,6 +1937,21 @@
               <div data-i18n="settings.restartHint" class="onb-warn" id="setRestartHint" hidden>局域网 / 服务端口相关设置需要重启服务才生效。</div>
               <p class="note"><span data-i18n="settings.firewallPrefix">防火墙放行：</span><code data-i18n="settings.firewallCode">scripts\lan-firewall.ps1 -Action add -Port &lt;端口&gt;</code><span data-i18n="settings.firewallSuffix">（需管理员）。</span></p>
             </div>
+            <!-- T25 日历订阅（只读）：地址含令牌，等同密码；只在服务模式 + 局域网访问时对外可用。 -->
+            <div class="set-card" id="setCardIcs">
+              <h5 data-i18n="ics.title">日历订阅（ICS）</h5>
+              <p data-i18n="ics.hint" class="note">只读订阅：日程表 / 保留段 / 运行中任务 / 排期建议（TENTATIVE）。把下面的地址添加到手机或系统日历的「订阅日历」即可，拉取频率建议 1 小时。</p>
+              <div class="set-field">
+                <label for="icsUrl" data-i18n="ics.urlLabel">订阅地址（含访问令牌，等同于密码，别外传）</label>
+                <input id="icsUrl" type="text" readonly size="52" aria-label="ICS 订阅地址" />
+              </div>
+              <div class="sched-actions">
+                <button id="icsCopy" type="button" data-i18n="ics.copy">复制订阅地址</button>
+                <span class="onb-msg" id="icsMsg"></span>
+              </div>
+              <p class="note" id="icsState"></p>
+              <p data-i18n="ics.rangeHint" class="note">支持时间区间参数：?from=YYYY-MM-DD&amp;to=YYYY-MM-DD（默认 14 天，最多 366 天），?include=calendar,reserved,tasks 可只订阅其中几类。</p>
+            </div>
             <div class="set-card" id="setCardRisk">
               <h5 data-i18n="settings.riskTitle" >风险说明（先看再切）</h5>
               <table class="risk-table">
@@ -1946,6 +2124,17 @@
               <div class="onb-msg" id="setSvcMsg"></div>
               <div class="onb-msg" id="setSvcPortMsg"></div>
             </div>
+            <!-- T25 安装与离线：manifest + service worker 让浏览器可以把界面装到手机/桌面；
+                 离线时 SW 只回退应用壳，数据接口不缓存（见 dist/sw.js）。 -->
+            <div class="set-card" id="setCardInstall">
+              <h5 data-i18n="pwa.installTitle">安装与离线</h5>
+              <p data-i18n="pwa.installHint" class="note">用浏览器（Chrome/Edge，或手机的 Safari/Chrome）打开本服务后，可以把界面安装到桌面/主屏幕。安装后离线也能打开界面，但数据仍需服务在线。</p>
+              <div class="set-tools-row">
+                <button id="pwaInstallBtn2" type="button" data-i18n="pwa.install" hidden>安装到手机/桌面</button>
+                <span class="onb-msg" id="pwaInstallMsg"></span>
+              </div>
+              <p data-i18n="pwa.offlineHint" class="note">离线时界面来自本地缓存，不会缓存任何 API 响应、令牌或任务数据。</p>
+            </div>
             <div class="set-card">
               <h5 data-i18n="settings.dirs" >目录</h5>
               <div class="set-row">
@@ -2114,6 +2303,55 @@
 const I18N_LANG_IDS = ["auto", "zh", "en"];
 const I18N = {
   zh: {
+    // ---------- T25 移动与外部生态（PWA / 日历订阅 / 排期建议）----------
+    "pwa.install": "安装",
+    "pwa.installTitle": "把界面安装到手机/桌面（离线也能打开）",
+    "pwa.installed": "已安装：界面可以离线打开（数据仍需要服务在线）。",
+    "pwa.installHint": "用浏览器（Chrome/Edge，或手机的 Safari/Chrome）打开本服务后，可以把界面安装到桌面/主屏幕。安装后离线也能打开界面，但数据仍需服务在线。",
+    "pwa.installUnavailable": "当前环境不提供安装入口（桌面壳里通常已经安装；用浏览器打开时才会出现）。",
+    "pwa.offlineTitle": "离线模式",
+    "pwa.offlineHint": "网络不可用：界面来自缓存，数据可能不是最新。",
+    "pwa.offlineReady": "离线缓存已就绪。",
+    "pwa.swFailed": "离线缓存初始化失败（不影响在线使用）。",
+    "sched.title": "排期建议",
+    "sched.titleCount": "排期建议（{n}）",
+    "sched.hint": "预计耗时来自实测历史（最长 × 1.2）；这里只给建议，不会自动排期。",
+    "sched.refresh": "刷新",
+    "sched.refreshTitle": "重新计算建议（只读，不会改动任何数据）",
+    "sched.daysAria": "排期建议覆盖天数",
+    "sched.days3": "3 天",
+    "sched.days7": "7 天",
+    "sched.days14": "14 天",
+    "sched.loading": "正在计算排期建议…",
+    "sched.empty": "还没有可建议的任务（先在任务登记表里添加并启用任务）。",
+    "sched.error": "排期建议加载失败：{detail}",
+    "sched.noBridge": "无法连接数据源",
+    "sched.insufficient": "样本不足",
+    "sched.noFreeWindow": "近期没有足够长的空闲窗",
+    "sched.high": "高置信度",
+    "sched.medium": "中置信度",
+    "sched.low": "低置信度",
+    "sched.insufficientLabel": "样本不足",
+    "sched.samples": "{n} 个样本",
+    "sched.estimate": "预计 {n} 分钟",
+    "sched.median": "中位 {n} 分钟",
+    "sched.max": "最长 {n} 分钟",
+    "sched.window": "建议时间窗",
+    "sched.summary": "共 {total} 项 · {insufficient} 项样本不足 · {unscheduled} 项无空闲窗 · 覆盖 {days} 天",
+    "sched.sourceRegistry": "登记表",
+    "sched.sourceQueue": "任务队列",
+    "sched.updated": "更新于 {time}",
+    "ics.title": "日历订阅（ICS）",
+    "ics.hint": "只读订阅：日程表 / 保留段 / 运行中任务 / 排期建议（TENTATIVE）。把下面的地址添加到手机或系统日历的「订阅日历」即可，拉取频率建议 1 小时。",
+    "ics.urlLabel": "订阅地址（含访问令牌，等同于密码，别外传）",
+    "ics.copy": "复制订阅地址",
+    "ics.copied": "已复制订阅地址（请勿外传：地址里含访问令牌）。",
+    "ics.copyFailed": "复制失败，请手动选中地址复制。",
+    "ics.rangeHint": "支持时间区间参数：?from=YYYY-MM-DD&to=YYYY-MM-DD（默认 14 天，最多 366 天），?include=calendar,reserved,tasks 可只订阅其中几类。",
+    "ics.notEnabled": "局域网访问未开启：这个地址目前只能在本机使用；要在手机上订阅，先在「访问与安全」里打开「局域网访问」并重启服务。",
+    "ics.localMode": "当前是本地库模式（没有连接 HTTP 服务），ICS 订阅不可用；用服务模式启动后可用。",
+    "ics.tokenMissing": "还没有可用的访问令牌：先打开「访问与安全」并启用局域网访问。",
+    "ics.bridgeError": "读取局域网信息失败：{detail}",
     "app.brand": "任务仲裁 · task-arbiter",
     "app.docTitle": "任务仲裁",
     "app.footer": "数据来自本地 state（只读展示）",
@@ -3081,6 +3319,55 @@ const I18N = {
     "weekday.wed": "周三",
   },
   en: {
+    // ---------- T25 mobile & external ecosystem (PWA / calendar subscription / scheduling) ----------
+    "pwa.install": "Install",
+    "pwa.installTitle": "Install the UI to your phone/desktop (works offline)",
+    "pwa.installed": "Installed: the UI opens offline (data still needs the service online).",
+    "pwa.installHint": "Open this service in a browser (Chrome/Edge, or Safari/Chrome on a phone) and install the UI to your desktop/home screen. The shell opens offline after installing, but data still requires the service.",
+    "pwa.installUnavailable": "No install prompt in this environment (the desktop shell is usually already installed; it appears when opened in a browser).",
+    "pwa.offlineTitle": "Offline",
+    "pwa.offlineHint": "Network unavailable: showing the cached shell, data may be stale.",
+    "pwa.offlineReady": "Offline cache is ready.",
+    "pwa.swFailed": "Offline cache setup failed (online usage is unaffected).",
+    "sched.title": "Suggested schedule",
+    "sched.titleCount": "Suggested schedule ({n})",
+    "sched.hint": "Estimates come from measured history (longest × 1.2); these are only suggestions, nothing is auto-scheduled.",
+    "sched.refresh": "Refresh",
+    "sched.refreshTitle": "Recompute suggestions (read-only, changes nothing)",
+    "sched.daysAria": "Suggestion horizon in days",
+    "sched.days3": "3 days",
+    "sched.days7": "7 days",
+    "sched.days14": "14 days",
+    "sched.loading": "Computing suggestions…",
+    "sched.empty": "No tasks to suggest yet (add and enable tasks in the registry first).",
+    "sched.error": "Failed to load suggestions: {detail}",
+    "sched.noBridge": "Data source unavailable",
+    "sched.insufficient": "Not enough samples",
+    "sched.noFreeWindow": "No free window long enough recently",
+    "sched.high": "High confidence",
+    "sched.medium": "Medium confidence",
+    "sched.low": "Low confidence",
+    "sched.insufficientLabel": "Not enough samples",
+    "sched.samples": "{n} samples",
+    "sched.estimate": "~{n} min",
+    "sched.median": "median {n} min",
+    "sched.max": "longest {n} min",
+    "sched.window": "Suggested windows",
+    "sched.summary": "{total} items · {insufficient} need more samples · {unscheduled} without a free window · {days} days",
+    "sched.sourceRegistry": "Registry",
+    "sched.sourceQueue": "Task queue",
+    "sched.updated": "Updated {time}",
+    "ics.title": "Calendar subscription (ICS)",
+    "ics.hint": "Read-only feed: timetable / reserved blocks / running tasks / suggested schedule (TENTATIVE). Add the URL below as a subscribed calendar on your phone or system calendar; about one refresh per hour is recommended.",
+    "ics.urlLabel": "Subscription URL (contains the access token — treat it like a password)",
+    "ics.copy": "Copy subscription URL",
+    "ics.copied": "Subscription URL copied (keep it private: it contains the access token).",
+    "ics.copyFailed": "Copy failed, select the URL manually.",
+    "ics.rangeHint": "Time range parameters: ?from=YYYY-MM-DD&to=YYYY-MM-DD (14 days by default, 366 max); ?include=calendar,reserved,tasks subscribes to only some categories.",
+    "ics.notEnabled": "LAN access is off: this URL currently works on this machine only. To subscribe from a phone, enable LAN access under Access & Security and restart the service.",
+    "ics.localMode": "Local database mode (no HTTP service connected); the ICS subscription is unavailable. Start in service mode to use it.",
+    "ics.tokenMissing": "No access token yet: open Access & Security and enable LAN access first.",
+    "ics.bridgeError": "Failed to read LAN info: {detail}",
     "app.brand": "Task Arbiter · task-arbiter",
     "app.docTitle": "Task Arbiter",
     "app.footer": "Data comes from local state (read-only)",
@@ -10218,7 +10505,332 @@ function watchSystemLang() {
       deskPrefsReady.then(() => { applyLangPref(deskPrefs.language); });
     }
   })();
+  </script>
 
+  <script>
+  // ---------- T25：移动与外部生态（PWA / ICS 只读订阅 / 自动排期建议）----------
+  // 安全边界（与 AGENTS §1、docs/MOBILE-PWA-ICS.md 一致）：
+  //   · service worker 只注册在 http(s) 源上，且 sw.js 明确不碰 /api（绝不缓存令牌/业务数据）；
+  //   · ICS 订阅地址含访问令牌，只在设置抽屉里展示，不写 localStorage、不写进任何持久缓存；
+  //   · 排期建议是只读 GET（/api/schedule/suggestions），不会创建任务或改动日程表。
+  (function () {
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const App = () => (window.go && window.go.main && window.go.main.App) || null;
+
+    // 统一的小提示行：textContent 渲染（不拼 HTML），类名沿用 .onb-msg 的 ok/warn/err。
+    function setMsg(id, text, kind) {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = text || "";
+      el.className = "onb-msg" + (kind ? " " + kind : "");
+    }
+
+    // ---------- T25 移动/排期纯函数（开始）----------
+    // 这段不碰 DOM、不读 localStorage、不联网，schedule.test.js 会抽出同一份源码跑断言。
+    const SCHED_CONFIDENCE_KEYS = {
+      high: "sched.high",
+      medium: "sched.medium",
+      low: "sched.low",
+      insufficient: "sched.insufficientLabel",
+    };
+    // 置信度 → i18n key；未知值按「样本不足」显示（宁可保守，不能吹成高置信度）。
+    function schedConfidenceKey(conf) {
+      return SCHED_CONFIDENCE_KEYS[String(conf || "").toLowerCase()] || "sched.insufficientLabel";
+    }
+    // 从 ISO 时间串里取日期与 HH:MM（只做字符串切片，不做时区换算，展示用）。
+    function schedISOFields(iso) {
+      const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(String(iso == null ? "" : iso));
+      return m ? { date: m[1], hhmm: m[2] } : null;
+    }
+    // 建议时间窗文案：同一天 "12月7日 周一 09:00–10:12"，跨天补上结束日期。
+    // fmtDate / fmtTime 由调用方注入（运行时用 i18n 的 formatDate / formatTime，测试传桩）。
+    function schedWindowText(win, fmtDate, fmtTime) {
+      const start = schedISOFields(win && win.start);
+      const end = schedISOFields(win && win.end);
+      if (!start || !end) return "";
+      if (end.date !== start.date) {
+        return fmtDate(start.date) + " " + fmtTime(start.hhmm) + " – " + fmtDate(end.date) + " " + fmtTime(end.hhmm);
+      }
+      return fmtDate(start.date) + " " + fmtTime(start.hhmm) + "–" + fmtTime(end.hhmm);
+    }
+    // 拼 ICS 订阅地址：base 去掉末尾斜杠，token 做 URL 编码；缺任一项返回空串。
+    function icsSubscriptionURL(base, token) {
+      const b = String(base == null ? "" : base).trim();
+      const t = String(token == null ? "" : token).trim();
+      if (!b || !t) return "";
+      return b.replace(/\/+$/, "") + "/api/ics?token=" + encodeURIComponent(t);
+    }
+    // ---------- T25 移动/排期纯函数（结束）----------
+
+    // ---------- 1) 离线提示 ----------
+    function syncOfflineBanner() {
+      const banner = $("offlineBanner");
+      if (!banner) return;
+      banner.hidden = navigator.onLine !== false;
+    }
+    window.addEventListener("online", syncOfflineBanner);
+    window.addEventListener("offline", syncOfflineBanner);
+    syncOfflineBanner();
+
+    // ---------- 2) service worker：只注册静态壳（http(s) 下才注册）----------
+    // file:// 与 Wails 的 wails:// 等非 http 上下文不注册；失败静默降级（在线功能不受影响）。
+    let swReady = false;
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker
+        .register("./sw.js")
+        .then(() => { swReady = true; })
+        .catch(() => { swReady = false; });
+    }
+
+    // ---------- 3) 安装入口（beforeinstallprompt 才显示）----------
+    let deferredInstallPrompt = null;
+    function installButtons() {
+      return [$("pwaInstall"), $("pwaInstallBtn2")].filter(Boolean);
+    }
+    function setInstallVisible(show) {
+      installButtons().forEach((b) => { b.hidden = !show; });
+    }
+    window.addEventListener("beforeinstallprompt", (e) => {
+      // 拦下浏览器的自动横幅，改由顶部「安装」按钮触发（用户主动点才弹）
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      deferredInstallPrompt = e;
+      setInstallVisible(true);
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      setInstallVisible(false);
+      setMsg("pwaInstallMsg", t("pwa.installed"), "ok");
+    });
+    async function promptInstall() {
+      if (!deferredInstallPrompt) {
+        setMsg("pwaInstallMsg", t("pwa.installUnavailable"), "warn");
+        return;
+      }
+      try {
+        await deferredInstallPrompt.prompt();
+        if (deferredInstallPrompt.userChoice) await deferredInstallPrompt.userChoice;
+      } catch (err) { /* 用户取消/环境不支持：不打断 */ }
+      deferredInstallPrompt = null;
+      setInstallVisible(false);
+    }
+    installButtons().forEach((b) => b.addEventListener("click", promptInstall));
+
+    // ---------- 4) 自动排期建议（只读）----------
+    let schedSeq = 0;
+
+    // 工作时段：优先用设置抽屉里的「显示时段」偏好（与日历画布一致），
+    // 读不到（抽屉还没回填）就用默认 08:00–23:00；返回 "HH:MM" 字符串给服务端。
+    function schedHours() {
+      const fromEl = $("setHourFrom");
+      const toEl = $("setHourTo");
+      let from = fromEl && fromEl.value !== "" ? Number(fromEl.value) : 8;
+      let to = toEl && toEl.value !== "" ? Number(toEl.value) : 23;
+      if (!isFinite(from)) from = 8;
+      if (!isFinite(to)) to = 23;
+      from = Math.max(0, Math.min(23, from));
+      to = Math.max(1, Math.min(24, to));
+      if (to <= from) { from = 8; to = 23; }
+      const pad = (n) => (n < 10 ? "0" + n : String(n));
+      return { from: pad(from) + ":00", to: to === 24 ? "24:00" : pad(to) + ":00" };
+    }
+
+    function schedItemHTML(item) {
+      const conf = String((item && item.confidence) || "insufficient");
+      const badgeClass = ["high", "medium", "low", "insufficient"].indexOf(conf) >= 0 ? conf : "insufficient";
+      const source = (item && item.kind === "queue") ? t("sched.sourceQueue") : t("sched.sourceRegistry");
+      const rows = [];
+      if (item && item.insufficient) {
+        rows.push(escHtml(t("sched.insufficient")));
+      } else if (item) {
+        rows.push(escHtml(t("sched.estimate", { n: item.estimateMin })));
+        rows.push(escHtml(t("sched.median", { n: item.medianMin })));
+        rows.push(escHtml(t("sched.max", { n: item.maxMin })));
+        rows.push(escHtml(t("sched.samples", { n: item.samples })));
+      }
+      const windows = Array.isArray(item && item.windows) ? item.windows : [];
+      const fmtDate = (d) => formatDate(d, LANG);
+      const fmtTime = (tm) => formatTime(tm, LANG);
+      const wins = windows
+        .map((w) => '<span class="sched-win suggest">' + escHtml(schedWindowText(w, fmtDate, fmtTime)) + "</span>")
+        .join("");
+      const noWindow = !item || item.insufficient ? "" : (windows.length ? "" : escHtml(t("sched.noFreeWindow")));
+      return (
+        '<div class="sched-item' + (item && item.insufficient ? " sched-insufficient" : "") + '">' +
+        '<div class="sched-row1">' +
+        '<span class="sched-title">' + escHtml((item && (item.title || item.taskId)) || "") + "</span>" +
+        '<span class="sched-badge ' + badgeClass + '">' + escHtml(t(schedConfidenceKey(conf))) + "</span>" +
+        '<span class="hint">' + escHtml(source) + "</span>" +
+        "</div>" +
+        '<div class="sched-kv">' + rows.map((r) => "<span>" + r + "</span>").join("") + "</div>" +
+        (wins ? '<div class="sched-wins"><span class="hint">' + escHtml(t("sched.window")) + "</span>" + wins + "</div>" : "") +
+        (noWindow ? '<div class="sched-kv"><span class="hint">' + noWindow + "</span></div>" : "") +
+        "</div>"
+      );
+    }
+
+    function renderSchedule(data) {
+      const list = $("schedList");
+      const empty = $("schedEmpty");
+      const meta = $("schedMeta");
+      const title = $("foldSuggestTitle");
+      const items = Array.isArray(data && data.items) ? data.items : [];
+      if (title) title.textContent = t("sched.titleCount", { n: items.length });
+      if (list) list.innerHTML = items.map(schedItemHTML).join("");
+      if (empty) empty.hidden = items.length > 0;
+      if (meta) {
+        const days = Number((data && (data.days || 0)) || 0);
+        const parts = [];
+        if (data) {
+          parts.push(t("sched.summary", {
+            total: items.length,
+            insufficient: Number(data.insufficient || 0),
+            unscheduled: Number(data.unscheduled || 0),
+            days: days || horizonDaysFrom(data),
+          }));
+        }
+        meta.textContent = parts.join(" · ");
+      }
+    }
+
+    // 服务端响应没有 days 字段时，从 horizon 反推一个可读的天数（整段向下取整，至少 1）。
+    function horizonDaysFrom(data) {
+      try {
+        const start = Date.parse(data.horizonStart);
+        const end = Date.parse(data.horizonEnd);
+        if (!isFinite(start) || !isFinite(end) || end <= start) return "—";
+        return Math.max(1, Math.round((end - start) / 86400000));
+      } catch (err) {
+        return "—";
+      }
+    }
+
+    async function loadSchedule() {
+      const list = $("schedList");
+      if (!list) return;
+      const seq = ++schedSeq;
+      const meta = $("schedMeta");
+      if (meta) meta.textContent = t("sched.loading");
+      const app = App();
+      if (!app || typeof app.GetScheduleSuggestions !== "function") {
+        renderSchedule({ items: [] });
+        if (meta) meta.textContent = t("sched.noBridge");
+        return;
+      }
+      const days = $("schedDays") ? $("schedDays").value : "7";
+      const hours = schedHours();
+      try {
+        const raw = await app.GetScheduleSuggestions(String(days), hours.from, hours.to);
+        if (seq !== schedSeq) return; // 只认最后一次请求，避免切天数时旧响应覆盖
+        const data = JSON.parse(raw || "{}");
+        if (data && data.error) throw new Error(data.detail || data.error);
+        renderSchedule(data || {});
+      } catch (err) {
+        if (seq !== schedSeq) return;
+        renderSchedule({ items: [] });
+        if (meta) meta.textContent = t("sched.error", { detail: (err && err.message) || err });
+      }
+    }
+
+    if ($("schedDays")) {
+      $("schedDays").addEventListener("change", loadSchedule);
+      // 点在 select 上不要触发展开/收起 details
+      $("schedDays").addEventListener("click", (e) => e.stopPropagation());
+    }
+    if ($("schedRefresh")) {
+      $("schedRefresh").addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        loadSchedule();
+      });
+    }
+    if ($("foldSuggest")) {
+      $("foldSuggest").addEventListener("toggle", () => {
+        if ($("foldSuggest").open) loadSchedule();
+      });
+    }
+    setTimeout(loadSchedule, 900);
+
+    // ---------- 5) ICS 只读订阅地址（含令牌；不持久化）----------
+    async function loadICSInfo() {
+      const input = $("icsUrl");
+      if (!input) return;
+      const app = App();
+      if (!app) {
+        input.value = "";
+        setMsg("icsState", t("ics.tokenMissing"), "warn");
+        return;
+      }
+      try {
+        const rawLan = app.GetLANInfo ? await app.GetLANInfo() : "{}";
+        const lan = JSON.parse(rawLan || "{}");
+        const rawRt = app.GetRuntimeInfo ? await app.GetRuntimeInfo() : "{}";
+        const rt = JSON.parse(rawRt || "{}");
+        if (rt.dataSource === "local") {
+          input.value = "";
+          setMsg("icsState", t("ics.localMode"), "warn");
+          return;
+        }
+        const lanBase = Array.isArray(lan.urls) && lan.urls.length ? String(lan.urls[0]) : "";
+        const loopbackBase = rt.baseUrl ? String(rt.baseUrl) : "";
+        const base = lanBase || loopbackBase;
+        const url = icsSubscriptionURL(base, lan.token);
+        input.value = url;
+        if (!url) {
+          setMsg("icsState", t("ics.tokenMissing"), "warn");
+        } else if (!lanBase) {
+          setMsg("icsState", t("ics.notEnabled"), "warn");
+        } else {
+          setMsg("icsState", "", "");
+        }
+      } catch (err) {
+        input.value = "";
+        setMsg("icsState", t("ics.bridgeError", { detail: (err && err.message) || err }), "err");
+      }
+    }
+
+    if ($("icsCopy")) {
+      $("icsCopy").addEventListener("click", async () => {
+        const input = $("icsUrl");
+        const text = input ? input.value : "";
+        if (!text) {
+          setMsg("icsMsg", t("ics.tokenMissing"), "warn");
+          return;
+        }
+        try {
+          if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+            throw new Error("clipboard unavailable");
+          }
+          await navigator.clipboard.writeText(text);
+          setMsg("icsMsg", t("ics.copied"), "ok");
+        } catch (err) {
+          if (input && typeof input.select === "function") {
+            input.focus();
+            input.select();
+          }
+          setMsg("icsMsg", t("ics.copyFailed"), "warn");
+        }
+      });
+    }
+
+    // 打开设置抽屉时刷新（订阅地址依赖局域网信息；建议面板可能刚被改过任务）。
+    if ($("settingsOpen")) {
+      $("settingsOpen").addEventListener("click", () => {
+        loadICSInfo();
+        loadSchedule();
+      });
+    }
+
+    // ---------- 6) 语言切换后重画动态区块 ----------
+    if (typeof onLangChange === "function") {
+      onLangChange(() => {
+        loadSchedule();
+        loadICSInfo();
+      });
+    }
+    // 启动后补一次订阅地址（设置抽屉可能一直没打开，但用户可能直接来复制）
+    setTimeout(loadICSInfo, 1200);
+  })();
   </script>
 </body>
 </html>

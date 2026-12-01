@@ -285,6 +285,51 @@ __HANDLERS__
       });
     },
     GetDurationStats: function () { return JSON.stringify({ items: [] }); },
+    // T25：自动排期建议（只读）。默认给两条：一条有样本/有建议窗，一条样本不足，
+    // 让所有既有场景都能渲染出两种状态；t25 场景用 handlers 覆盖成自定义响应。
+    GetScheduleSuggestions: function (days, hourFrom, hourTo) {
+      var d = Number(days) || 7;
+      var end = new Date(2026, 11, 2 + d);
+      return JSON.stringify({
+        ok: true,
+        generatedAt: '2026-12-02T10:00:00+08:00',
+        horizonStart: '2026-12-02T10:00:00+08:00',
+        horizonEnd: end.toISOString(),
+        dayStart: hourFrom || '08:00',
+        dayEnd: hourTo || '23:00',
+        source: 'logs/durations.csv',
+        total: 2,
+        insufficient: 1,
+        unscheduled: 0,
+        items: [
+          {
+            taskId: 'Daily-All',
+            title: 'Daily-All',
+            kind: 'registry',
+            samples: 8,
+            estimateMin: 84,
+            medianMin: 69.5,
+            maxMin: 69.5,
+            confidence: 'high',
+            insufficient: false,
+            windows: [{ start: '2026-12-02T12:00:00+08:00', end: '2026-12-02T13:24:00+08:00' }],
+          },
+          {
+            taskId: 'New-Task',
+            title: 'New-Task',
+            kind: 'registry',
+            samples: 0,
+            estimateMin: 0,
+            medianMin: 0,
+            maxMin: 0,
+            confidence: 'insufficient',
+            insufficient: true,
+            reasonCode: 'no_samples',
+            windows: [],
+          },
+        ],
+      });
+    },
     // T34：资源趋势。默认从 STATE.metricsPoints 现取（空 = 空态）；t34-metrics 场景用
     // handlers 覆盖成「有数据 / 切换 / 空数据」三种响应。
     GetMetricsHistory: function (range, bucket) {
