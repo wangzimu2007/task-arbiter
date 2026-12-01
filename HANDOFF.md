@@ -3,19 +3,21 @@
 > **项目入口**。新会话/新模型接手先读本文，再按需读：
 > `PROGRESS.md`（按时间的事实日志）、`docs/V2-COMPLETE-REPORT.md`（验收报告）、
 > `docs/PENDING-FIXES.md`（待修清单）、`docs/DEV-WORKFLOW.md`（开发流程）、
-> `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-01 18:37。
+> `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-01 19:48。
 
 ## 一句话状态
 
 **v2 已于 2026-12-01 15:18 正式切换**，8787 跑 Go v2（`0.0.1-dev`）；课表周视图 / 原生取色器 /
 指针 ALT+TAB 异常修复均真机验证过；NSIS 安装包已产出并被用户实装验收；
-切换后首夜（18:00–）完成模块化批次 1/3、便携包重打。**回滚安全网随时可用（<60s）**。
+切换后首夜（18:00–）完成模块化批次 1/3、便携包重打；
+**19:31 批次 2 也已完成并部署（与 SPEC「不做批次2」存在口径偏差，待用户确认）**。
+**planctl 当前 done 9 / blocked 2，无 ready 任务**（T8 等中午，T10 条件未满足）。
 
 ## 现在跑着什么
 
 | 组件 | 状态 |
 |---|---|
-| 8787 生产 | `TaskArbiterV2` 服务 Running/Automatic，监听 pid 61728；`GET /api/health` → `version=0.0.1-dev` |
+| 8787 生产 | `TaskArbiterV2` 服务 Running/Automatic，监听 pid 22188；`GET /api/health` → `version=0.0.1-dev` |
 | v1 Python | 已停（2026-12-01 15:18）；`state.json` 全程只读 |
 | 桌面壳源码 | `cmd\desktop\`，产物 `cmd\desktop\build\bin\arbiter.exe`（可重建） |
 | 服务二进制 | `bin\arbiter.exe`（被服务占用，**不能重建**，要换得先停服务） |
@@ -91,6 +93,17 @@ cd E:\task-arbiter-v2
 
 ## 交接卡索引
 
-最新：`.handoff/20261201-1837-overnight-summary.md`（今晚汇总）。
-历史：`20261201-1805-overnight-t3-inprogress.md`（T3 进行中精确恢复点）、`20261201-1658-nsis-ready.md`、
+最新：`.handoff/20261201-1948-overnight-no-ready-task.md`（19:48 无任务收口 + 批次2 口径偏差）。
+前一张：`.handoff/20261201-1837-overnight-summary.md`（今晚汇总）。
+历史：`20261201-1805-overnight-t3-inprogress.md`、`20261201-1658-nsis-ready.md`、
 `20261201-1400-wrapup.md`、`20261201-1312-branchB-verified.md`、`20261201-1240-v2-cutover-ready.md`。
+
+## 19:48 tick（无 ready 任务）
+
+- `planctl status`：done 9 / blocked 2 / doing 0；`planctl next` exit 2。
+- T8 等 12:00–14:00；T10 条件未满足，保持 blocked。
+- 生产只读核对：health pid=22188 version=0.0.1-dev；state mode=reserved tasks=47 leases=0。
+- 本 tick 未改项目代码、未重启服务、未 cutover/rollback。
+- **偏差待确认**：SPEC 写「不做模块化批次2」，PROGRESS/STATUS 记录用户后续要求并已在 19:31
+  完成部署（HEAD `b7fad8f`）。不要自行回滚或改计划，先问用户口径。
+- 工作区未跟踪：`.overnight/`、两个 tray 图标；本 tick 未提交它们。
