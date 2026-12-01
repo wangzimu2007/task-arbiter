@@ -101,6 +101,15 @@ if ($req.replaceDesktop) {
       $running = Get-CimInstance Win32_Process -Filter "Name='arbiter.exe'" | Where-Object { $_.ExecutablePath -eq $target }
       $wasRunning = [bool]$running
       if ($running) { $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 800 }
+      # 源文件稳定性检查：连续 2 次间隔 1s 大小与时间戳一致才复制，避免构建中途拿到半成品
+      $stable = $false
+      for ($i = 0; $i -lt 8; $i++) {
+        $a = Get-Item $src
+        Start-Sleep -Seconds 1
+        $b = Get-Item $src
+        if ($a.Length -eq $b.Length -and $a.LastWriteTimeUtc -eq $b.LastWriteTimeUtc) { $stable = $true; break }
+      }
+      if (-not $stable) { Log '警告：构建产物 8 秒内仍在变化，仍尝试复制' }
       $bak = "$target.bak-$(Get-Date -Format yyyyMMdd-HHmmss)"
       Copy-Item $target $bak -Force
       Copy-Item $src $target -Force
