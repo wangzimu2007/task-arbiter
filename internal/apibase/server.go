@@ -29,6 +29,9 @@ type Server struct {
 	Now    func() time.Time
 	// DurationLog 是实测耗时的追加日志（CSV）。空则写 logs/durations.csv。
 	DurationLog string
+	// MetricsLog 是资源趋势 CSV 的路径（T34）。空则 <数据目录>/logs/metrics.csv，
+	// 数据目录跟随 DataDir / 数据库位置（见 MetricsLogPath）。
+	MetricsLog string
 
 	// DataDir 是局域网令牌等运行时文件的落点目录；空则跟随数据库所在目录
 	// （DB.Path() 的父目录）。单测里指到 t.TempDir()，别把令牌写进仓库。

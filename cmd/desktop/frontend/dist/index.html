@@ -75,6 +75,12 @@
       --prio-p3-bg: #f2f4f6;   --prio-p3-ink: #6b7280;
       --prio-pin-bg: #fff3d6;  --prio-pin-ink: #8a5a00;
 
+      /* T34 资源趋势：CPU / 内存 / 显存三条线。浅色主题用深色系（纸色底上可读），
+         深色主题在 html[data-theme="dark"] 里换成亮色变体。图表/图例都引用这三个 token。 */
+      --metric-cpu: #c2410c;
+      --metric-ram: #2f9e44;
+      --metric-vram: #1971c2;
+
       /* 背景层（需求二）：body::before 画图/纹理，body::after 叠半透明纸色保证可读性 */
       --bg-image: none;
       --bg-opacity: .35;     /* 0–100% 由 JS 换算成 0–1 */
@@ -152,6 +158,8 @@
       --prio-p2-bg: #2a333f;   --prio-p2-ink: #c3ccd8;
       --prio-p3-bg: #232a33;   --prio-p3-ink: #9aa4b2;
       --prio-pin-bg: #3a2f1a;  --prio-pin-ink: #f0cf8a;
+      /* T34 资源趋势：深色底上换成亮色变体，三条线对比度都不掉 */
+      --metric-cpu: #ffa94d; --metric-ram: #69db7c; --metric-vram: #74c0fc;
     }
 
     /* 莫兰迪：低饱和灰米底 + 陶土粉强调 */
@@ -437,6 +445,33 @@
     .card .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
     .bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 10px; overflow: hidden; }
     .bar > i { display: block; height: 100%; background: var(--free); }
+    /* ---------- T34 资源趋势卡（历史采样 + 内联 SVG 折线图）----------
+       颜色走 --metric-cpu / --metric-ram / --metric-vram（深色主题换成亮色变体）；
+       当前值仍在上面 4 张状态卡里，这里只画历史。 */
+    .trend-card { padding: 14px 16px 12px; }
+    .trend-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .trend-title { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .4px; }
+    .trend-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .trend-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--field); }
+    .trend-tab { border: 0; background: transparent; color: var(--muted); padding: 3px 10px; border-radius: 0; font-size: 12px; cursor: pointer; }
+    .trend-tab:hover { background: var(--hover); }
+    .trend-tab.active { background: var(--strong); color: var(--strong-ink); }
+    .trend-meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .trend-legend { display: flex; gap: 14px; margin: 9px 0 2px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .trend-key { display: inline-flex; align-items: center; gap: 5px; }
+    .trend-key i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+    .trend-nogpu { color: var(--warn-ink); }
+    .trend-chart { position: relative; margin-top: 2px; }
+    .trend-chart svg { display: block; width: 100%; height: auto; }
+    .trend-state { color: var(--muted); font-size: 12px; padding: 20px 0; text-align: center; }
+    .trend-state button { margin-left: 8px; }
+    .trend-tip {
+      position: absolute; top: 6px; pointer-events: none; z-index: 2;
+      background: var(--soft); border: 1px solid var(--line); color: var(--ink);
+      border-radius: 6px; padding: 4px 7px; font-size: 11px; line-height: 1.55;
+      white-space: nowrap; box-shadow: 0 2px 8px var(--shadow-soft); transform: translateX(-50%);
+    }
+    .trend-tip b { font-weight: 600; }
     section h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; letter-spacing: .4px; }
     table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
     th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
@@ -1098,6 +1133,30 @@
         <div class="value" id="week">—</div>
         <div class="sub" id="span">—</div>
       </div>
+    </div>
+
+    <!-- T34 资源趋势（历史采样）：放在状态卡之后、折叠列表之前。
+         当前值仍看上面 4 张卡，这张只画历史曲线（24h / 7d 可切），数据来自
+         GET /api/metrics/history（每 60s 采样、服务端按桶聚合）。 -->
+    <div class="card trend-card" id="trendCard">
+      <div class="trend-head">
+        <div class="trend-title" data-i18n="metrics.title">资源趋势</div>
+        <div class="trend-controls">
+          <div class="trend-tabs" id="trendTabs" role="group" data-i18n-aria-label="metrics.rangeAria" aria-label="趋势时间范围">
+            <button type="button" class="trend-tab active" id="trendRange24h" data-range="24h" data-i18n="metrics.range24h">24 小时</button>
+            <button type="button" class="trend-tab" id="trendRange7d" data-range="7d" data-i18n="metrics.range7d">7 天</button>
+          </div>
+          <span class="trend-meta" id="trendMeta"></span>
+        </div>
+      </div>
+      <div class="trend-legend" id="trendLegend">
+        <span class="trend-key"><i style="background:var(--metric-cpu)"></i><span data-i18n="metrics.cpu">CPU 占用</span></span>
+        <span class="trend-key"><i style="background:var(--metric-ram)"></i><span data-i18n="metrics.ram">内存</span></span>
+        <span class="trend-key" id="trendKeyVram"><i style="background:var(--metric-vram)"></i><span data-i18n="metrics.vram">显存</span></span>
+        <span class="trend-nogpu" id="trendNoGpu" hidden data-i18n="metrics.noGpu">无 GPU 数据</span>
+      </div>
+      <div class="trend-chart" id="trendChart"></div>
+      <div class="trend-state" id="trendState" hidden></div>
     </div>
 
     <!-- 小栏目：标题行可折叠（箭头 + 数量）；展开后内容区固定最大高度、内部滚动，页面不被列表撑长 -->
@@ -2306,6 +2365,26 @@ const I18N = {
     "lan.offPlaceholder": "（未开启局域网；开启并重启服务后这里显示访问地址）",
     "lease.releaseConfirmBody": "任务会标记为已完成，租约记录不再保留。",
     "lease.releaseConfirmTitle": "释放「{name}」的租约？",
+    "metrics.aria": "资源趋势图：CPU / 内存 / 显存占用百分比",
+    "metrics.bucket.15m": "15 分钟",
+    "metrics.bucket.1h": "1 小时",
+    "metrics.bucket.1m": "1 分钟",
+    "metrics.bucket.5m": "5 分钟",
+    "metrics.cpu": "CPU 占用",
+    "metrics.empty": "还没有采样数据（服务启动后每 60 秒记录一次）",
+    "metrics.error": "趋势数据加载失败：{detail}",
+    "metrics.loading": "正在加载资源趋势…",
+    "metrics.meta": "每桶 {bucket} · 共 {samples} 个样本",
+    "metrics.noBridge": "无法连接数据源",
+    "metrics.noGpu": "无 GPU 数据",
+    "metrics.ram": "内存",
+    "metrics.range24h": "24 小时",
+    "metrics.range7d": "7 天",
+    "metrics.rangeAria": "趋势时间范围",
+    "metrics.retry": "重试",
+    "metrics.tip": "时间 {time}",
+    "metrics.title": "资源趋势",
+    "metrics.vram": "显存",
     "misc.loading": "加载中…",
     "misc.no": "否",
     "misc.none": "—",
@@ -3177,6 +3256,26 @@ const I18N = {
     "lan.offPlaceholder": "(LAN is off; addresses appear here after enabling and restarting the service)",
     "lease.releaseConfirmBody": "The task will be marked complete; the lease record will not be kept.",
     "lease.releaseConfirmTitle": "Release the lease for \"{name}\"?",
+    "metrics.aria": "Resource trend: CPU / memory / VRAM usage percentages",
+    "metrics.bucket.15m": "15 min",
+    "metrics.bucket.1h": "1 hour",
+    "metrics.bucket.1m": "1 min",
+    "metrics.bucket.5m": "5 min",
+    "metrics.cpu": "CPU",
+    "metrics.empty": "No samples yet (recorded every 60 seconds while the service runs)",
+    "metrics.error": "Failed to load trend data: {detail}",
+    "metrics.loading": "Loading resource trend…",
+    "metrics.meta": "Bucket {bucket} · {samples} samples",
+    "metrics.noBridge": "Data source unavailable",
+    "metrics.noGpu": "No GPU data",
+    "metrics.ram": "Memory",
+    "metrics.range24h": "24 hours",
+    "metrics.range7d": "7 days",
+    "metrics.rangeAria": "Trend time range",
+    "metrics.retry": "Retry",
+    "metrics.tip": "Time {time}",
+    "metrics.title": "Resource trend",
+    "metrics.vram": "VRAM",
     "misc.loading": "Loading…",
     "misc.no": "No",
     "misc.none": "—",
@@ -5179,6 +5278,405 @@ function watchSystemLang() {
     }
     tick();
     setInterval(tick, 5000);
+  </script>
+
+  <script>
+  // ---------- T34 资源趋势（CPU / 内存 / 显存历史采样 + 趋势图）----------
+  // 数据来自 GET /api/metrics/history（服务端每 60s 采样、按桶聚合，见 docs/METRICS.md）。
+  // 图表用内联 SVG 手画（无第三方库）：折线 + 面积渐变 + 网格 + y 轴 0/50/100%
+  // + x 轴首尾时间 + hover 竖线与提示；颜色走 --metric-cpu / --metric-ram /
+  // --metric-vram（深色主题在 CSS 里换成亮色变体）。
+  //
+  // 结构分两层：
+  //   1) 「metrics 纯函数」区块 —— 桶选择 / 点序列 / 格式化 / SVG path，不碰 DOM，
+  //      metrics.test.js 抽取同一段源码在 vm 里跑（测得就是界面用的那份实现）；
+  //   2) DOM 接线 —— 拉数据、画图、切 24h/7d、空/加载/错误三态、语言切换重画。
+  (function () {
+    // ---------- metrics 纯函数（开始）----------
+    const METRICS_RANGES = ["24h", "7d", "30d"];
+    const METRICS_BUCKETS = ["1m", "5m", "15m", "1h"];
+    const METRICS_GEOM = { w: 1000, h: 220, padL: 46, padR: 14, padT: 12, padB: 26 };
+
+    // 时间范围的毫秒数（未知 range 兜底 24h）。
+    function metricsRangeMs(range) {
+      if (range === "7d") return 7 * 24 * 3600 * 1000;
+      if (range === "30d") return 30 * 24 * 3600 * 1000;
+      return 24 * 3600 * 1000;
+    }
+    // range → 自动桶，必须与服务端默认一致：24h→5m、7d→15m、30d→1h。
+    function metricsBucketForRange(range) {
+      if (range === "7d") return "15m";
+      if (range === "30d") return "1h";
+      return "5m";
+    }
+    // 归一查询参数（界面只给 24h/7d，未知值防御性回退 24h）。
+    function metricsHistoryQuery(range) {
+      const r = METRICS_RANGES.indexOf(range) >= 0 ? range : "24h";
+      return { range: r, bucket: metricsBucketForRange(r) };
+    }
+    // 桶 → i18n key（文案在 zh/en 字典里：1 分钟 / 5 分钟 / 15 分钟 / 1 小时）。
+    function metricsBucketKey(bucket) {
+      return "metrics.bucket." + (METRICS_BUCKETS.indexOf(bucket) >= 0 ? bucket : "5m");
+    }
+    // 分桶点 → 折线序列 [{t 毫秒, v 数值|null}]，按时间升序；坏时间/坏值跳过。
+    function metricsPointsToSeries(points, key) {
+      const out = [];
+      (points || []).forEach((p) => {
+        if (!p) return;
+        const t = Date.parse(p.t);
+        if (!isFinite(t)) return;
+        const v = p[key];
+        out.push({ t: t, v: (typeof v === "number" && isFinite(v)) ? v : null });
+      });
+      out.sort((a, b) => a.t - b.t);
+      return out;
+    }
+    // 序列里是否有任何一个有效值（全是 null 的线不画）。
+    function metricsHasValue(series) {
+      return (series || []).some((p) => p && p.v != null && isFinite(p.v));
+    }
+    // 是否有 GPU 数据（显存 % 或 GPU 利用率任一非空）；全空时卡片显示「无 GPU 数据」。
+    function metricsHasGpu(points) {
+      return (points || []).some((p) => p && (
+        (typeof p.vramPct === "number" && isFinite(p.vramPct)) ||
+        (typeof p.gpuUtil === "number" && isFinite(p.gpuUtil))
+      ));
+    }
+    // 样本总数（各桶 samples 求和，显示在右上角「每桶间隔 · 样本数」里）。
+    function metricsTotalSamples(points) {
+      return (points || []).reduce((n, p) => n + (p && isFinite(p.samples) ? Number(p.samples) : 0), 0);
+    }
+    // 百分比：null/NaN → "—"，其余四舍五入到整数再加 %。
+    function metricsPctText(v) {
+      if (v == null || !isFinite(v)) return "—";
+      return Math.round(Number(v)) + "%";
+    }
+    // 时钟：中文 24 小时制「21:05」；英文 12 小时制「9:05 PM」。
+    function metricsClock(ms, lang) {
+      const d = new Date(ms);
+      if (!d || !isFinite(d.getTime())) return "";
+      const hh = d.getHours(), mm = String(d.getMinutes()).padStart(2, "0");
+      if (lang === "en") {
+        const h12 = hh % 12 === 0 ? 12 : hh % 12;
+        return h12 + ":" + mm + (hh < 12 ? " AM" : " PM");
+      }
+      return String(hh).padStart(2, "0") + ":" + mm;
+    }
+    // 日期：中文「12月2日」，英文「Dec 2」（7d / 30d 的 x 轴用）。
+    function metricsDay(ms, lang) {
+      const d = new Date(ms);
+      if (!d || !isFinite(d.getTime())) return "";
+      if (lang === "en") {
+        const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        return M[d.getMonth()] + " " + d.getDate();
+      }
+      return (d.getMonth() + 1) + "月" + d.getDate() + "日";
+    }
+    // x 轴首尾标签：24h 用时钟，7d / 30d 用日期。
+    function metricsAxisLabel(ms, range, lang) {
+      if (!isFinite(ms)) return "";
+      return range === "24h" ? metricsClock(ms, lang) : metricsDay(ms, lang);
+    }
+    // 日期 + 时钟：24h 图的左端用（只看时钟的话，跨天的首尾标签会一模一样都是「10:00」）。
+    function metricsDateTime(ms, lang) {
+      const d = new Date(ms);
+      if (!d || !isFinite(d.getTime())) return "";
+      return metricsDay(ms, lang) + " " + metricsClock(ms, lang);
+    }
+    // 坐标计算：1 位小数，path 文本短、可重复（同一输入出同一 d，便于测试）。
+    function metricsRound1(v) { return Math.round(v * 10) / 10; }
+    // 时间 → SVG x；区间外不夹取（调用方只喂窗口内的点）。
+    function metricsX(t, o) {
+      const x0 = o.padL, x1 = o.w - o.padR;
+      return x0 + ((t - o.from) / (o.to - o.from)) * (x1 - x0);
+    }
+    // 百分比 → SVG y（0% 在底、100% 在顶；超界夹取，别画出图外）。
+    function metricsY(v, o) {
+      const y0 = o.padT, y1 = o.h - o.padB;
+      return y1 - Math.max(0, Math.min(100, v)) / 100 * (y1 - y0);
+    }
+    // 折线 path：空值处断线（重新 M）；有效点不足 2 个返回 ""（不画假线）。
+    function metricsLinePath(series, opts) {
+      const o = Object.assign({}, opts || {});
+      if (!(o.to > o.from) || !series || !series.length) return "";
+      let d = "", open = false, n = 0;
+      series.forEach((p) => {
+        if (!p || p.v == null || !isFinite(p.v) || !isFinite(p.t)) { open = false; return; }
+        d += (open ? "L" : "M") + metricsRound1(metricsX(p.t, o)) + " " + metricsRound1(metricsY(p.v, o));
+        open = true; n++;
+      });
+      return n >= 2 ? d : "";
+    }
+    // 面积 path：折线下方填充到 100% 基线；只填连续段（每段一个 M…Z，至少 2 个点）。
+    function metricsAreaPath(series, opts) {
+      const o = Object.assign({}, opts || {});
+      if (!(o.to > o.from) || !series || !series.length) return "";
+      const baseY = metricsRound1(o.h - o.padB);
+      let d = "", run = [];
+      const flush = () => {
+        if (run.length < 2) { run = []; return; }
+        let seg = "M" + run[0].x + " " + baseY;
+        run.forEach((p) => { seg += "L" + p.x + " " + p.y; });
+        seg += "L" + run[run.length - 1].x + " " + baseY + "Z";
+        d += seg;
+        run = [];
+      };
+      series.forEach((p) => {
+        if (!p || p.v == null || !isFinite(p.v) || !isFinite(p.t)) { flush(); return; }
+        run.push({ x: metricsRound1(metricsX(p.t, o)), y: metricsRound1(metricsY(p.v, o)) });
+      });
+      flush();
+      return d;
+    }
+    // hover 命中：离鼠标 x 最近的有效点下标（跳过空值点）；没有可用点 → -1。
+    function metricsNearestIndex(series, x, opts) {
+      const o = Object.assign({}, opts || {});
+      if (!(o.to > o.from) || !series) return -1;
+      let best = -1, bestD = Infinity;
+      series.forEach((p, i) => {
+        if (!p || p.v == null || !isFinite(p.v) || !isFinite(p.t)) return;
+        const dx = Math.abs(metricsX(p.t, o) - x);
+        if (dx < bestD) { bestD = dx; best = i; }
+      });
+      return best;
+    }
+    // 绘图几何：响应里的 from/to 优先，缺失时退回首尾点的时间。
+    function metricsChartGeom(payload, points) {
+      const g = Object.assign({}, METRICS_GEOM);
+      let from = Date.parse(payload && payload.from);
+      let to = Date.parse(payload && payload.to);
+      const times = (points || []).map((p) => Date.parse(p && p.t)).filter((t) => isFinite(t));
+      if (!isFinite(from)) from = times.length ? Math.min.apply(null, times) : NaN;
+      if (!isFinite(to)) to = times.length ? Math.max.apply(null, times) : NaN;
+      g.from = from;
+      g.to = to;
+      return g;
+    }
+    // ---------- metrics 纯函数（结束）----------
+
+    const $ = (id) => document.getElementById(id);
+    const App = () => (window.go && window.go.main && window.go.main.App) || null;
+    let range = "24h";       // 右上切换：24h / 7d
+    let payload = null;      // 最近一次 /api/metrics/history 响应
+    let loading = false;     // 加载态
+    let errorText = "";      // 错误态详情（空 = 无错）
+    let loadSeq = 0;         // 并发保护：切范围很快时只认最后一次响应
+
+    // 曲线配置：三色 token + 取值字段 + 渐变 id。
+    const TREND_SERIES = [
+      { key: "cpu", token: "--metric-cpu", grad: "cpu" },
+      { key: "ramPct", token: "--metric-ram", grad: "ramPct" },
+      { key: "vramPct", token: "--metric-vram", grad: "vramPct" },
+    ];
+
+    // 画整张 SVG（viewBox 固定 1000×220，宽度跟卡片走；文字在 viewBox 里缩放）。
+    function metricsSVG(points) {
+      const g = metricsChartGeom(payload, points);
+      if (!isFinite(g.from) || !isFinite(g.to) || g.to <= g.from) return "";
+      const W = g.w, H = g.h;
+      const x0 = g.padL, x1 = W - g.padR, y1 = H - g.padB;
+      const hasGpu = metricsHasGpu(points);
+      let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' +
+        escHtml(t("metrics.aria")) + '" style="overflow:visible">';
+      // 面积渐变（stop-color 用 CSS 变量：切主题即时生效，不必重画）
+      s += "<defs>";
+      TREND_SERIES.forEach((cfg) => {
+        s += '<linearGradient id="trend-grad-' + cfg.grad + '" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0" style="stop-color:var(' + cfg.token + ');stop-opacity:.28"/>' +
+          '<stop offset="1" style="stop-color:var(' + cfg.token + ');stop-opacity:0"/></linearGradient>';
+      });
+      s += "</defs>";
+      // y 轴：0 / 50 / 100% 三条网格线 + 左侧刻度
+      [0, 50, 100].forEach((v) => {
+        const y = metricsRound1(metricsY(v, g));
+        s += '<line x1="' + x0 + '" y1="' + y + '" x2="' + x1 + '" y2="' + y +
+          '" stroke-width="1" style="stroke:var(--line)"/>';
+        s += '<text x="' + (x0 - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" style="fill:var(--muted)">' +
+          v + "%</text>";
+      });
+      // x 轴：首尾时间（24h 左端带日期，避免跨天时两端都是同一个时钟）
+      s += '<text x="' + x0 + '" y="' + (H - 7) + '" text-anchor="start" font-size="11" style="fill:var(--muted)">' +
+        escHtml(range === "24h" ? metricsDateTime(g.from, LANG) : metricsAxisLabel(g.from, range, LANG)) + "</text>";
+      s += '<text x="' + x1 + '" y="' + (H - 7) + '" text-anchor="end" font-size="11" style="fill:var(--muted)">' +
+        escHtml(metricsAxisLabel(g.to, range, LANG)) + "</text>";
+      // 三条线：面积渐变 + 折线（显存数据全空时不画）
+      TREND_SERIES.forEach((cfg) => {
+        if (cfg.key === "vramPct" && !hasGpu) return;
+        const series = metricsPointsToSeries(points, cfg.key);
+        if (!metricsHasValue(series)) return;
+        const area = metricsAreaPath(series, g);
+        if (area) s += '<path d="' + area + '" style="fill:url(#trend-grad-' + cfg.grad + ');stroke:none"/>';
+        const line = metricsLinePath(series, g);
+        if (line) {
+          s += '<path d="' + line + '" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" style="stroke:var(' +
+            cfg.token + ')"/>';
+        }
+      });
+      // hover 竖线（默认隐藏，mousemove 时更新 x）
+      s += '<line id="trendGuide" x1="0" y1="' + g.padT + '" x2="0" y2="' + y1 + '" stroke-width="1" ' +
+        'style="stroke:var(--muted);stroke-dasharray:3 3;opacity:0"/>';
+      s += "</svg>";
+      s += '<div class="trend-tip" id="trendTip" hidden></div>';
+      return s;
+    }
+
+    // 三态 + 图：loading / error / empty 时把图和图例收起，只留一行状态说明。
+    function render() {
+      const chart = $("trendChart"), state = $("trendState"), meta = $("trendMeta");
+      if (!chart || !state) return;
+      const points = (payload && payload.points) || [];
+      const hasData = points.length > 0;
+      // 右上 tab 高亮 + 无障碍状态
+      const tabs = document.querySelectorAll("#trendTabs .trend-tab");
+      for (let i = 0; i < tabs.length; i++) {
+        const on = tabs[i].getAttribute("data-range") === range;
+        tabs[i].classList.toggle("active", on);
+        tabs[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      if (meta) {
+        meta.textContent = hasData
+          ? t("metrics.meta", {
+            bucket: t(metricsBucketKey((payload && payload.bucket) || metricsBucketForRange(range))),
+            samples: metricsTotalSamples(points),
+          })
+          : "";
+      }
+      // 无 GPU 数据：隐藏显存图例、显示「无 GPU 数据」，而不是画一条空线
+      const hasGpu = hasData && metricsHasGpu(points);
+      const keyVram = $("trendKeyVram"), noGpu = $("trendNoGpu");
+      if (keyVram) keyVram.hidden = hasData && !hasGpu;
+      if (noGpu) noGpu.hidden = !(hasData && !hasGpu);
+      if (loading) {
+        chart.hidden = true;
+        state.hidden = false;
+        state.textContent = t("metrics.loading");
+        return;
+      }
+      if (errorText) {
+        chart.hidden = true;
+        state.hidden = false;
+        state.innerHTML = escHtml(t("metrics.error", { detail: errorText })) +
+          ' <button type="button" id="trendRetry">' + escHtml(t("metrics.retry")) + "</button>";
+        return;
+      }
+      if (!hasData) {
+        chart.hidden = true;
+        state.hidden = false;
+        state.textContent = t("metrics.empty");
+        return;
+      }
+      state.hidden = true;
+      state.textContent = "";
+      chart.hidden = false;
+      chart.innerHTML = metricsSVG(points);
+    }
+
+    // hover：在最近点画竖线 + 自绘 tooltip（不依赖 title，深色主题也清楚）。
+    function hideTrendTip() {
+      const tip = $("trendTip"), guide = $("trendGuide");
+      if (tip) tip.hidden = true;
+      if (guide) guide.style.opacity = "0";
+    }
+    function hoverTrend(ev) {
+      const chart = $("trendChart"), tip = $("trendTip"), guide = $("trendGuide");
+      const svg = chart && chart.querySelector("svg");
+      if (!svg || !tip || !guide || !(ev && typeof ev.clientX === "number")) return;
+      const pts = (payload && payload.points) || [];
+      if (!pts.length) return;
+      const g = metricsChartGeom(payload, pts);
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !(g.to > g.from)) return;
+      const vbX = (ev.clientX - rect.left) / rect.width * g.w;
+      let best = null, bestT = 0, bestD = Infinity;
+      pts.forEach((p) => {
+        const tm = Date.parse(p && p.t);
+        if (!isFinite(tm)) return;
+        const dx = Math.abs(metricsX(tm, g) - vbX);
+        if (dx < bestD) { bestD = dx; best = p; bestT = tm; }
+      });
+      if (!best) { hideTrendTip(); return; }
+      const gx = metricsX(bestT, g);
+      guide.setAttribute("x1", gx);
+      guide.setAttribute("x2", gx);
+      guide.style.opacity = "1";
+      const rows = [
+        escHtml(t("metrics.tip", { time: metricsClock(bestT, LANG) })),
+        '<b style="color:var(--metric-cpu)">' + escHtml(t("metrics.cpu")) + "</b> " + metricsPctText(best.cpu),
+        '<b style="color:var(--metric-ram)">' + escHtml(t("metrics.ram")) + "</b> " + metricsPctText(best.ramPct),
+      ];
+      if (metricsHasGpu(pts)) {
+        rows.push('<b style="color:var(--metric-vram)">' + escHtml(t("metrics.vram")) + "</b> " + metricsPctText(best.vramPct));
+      }
+      tip.innerHTML = rows.join("<br>");
+      tip.hidden = false;
+      const tipX = (gx / g.w) * rect.width;
+      tip.style.left = Math.max(70, Math.min(rect.width - 70, tipX)) + "px";
+    }
+
+    // 拉数据：切范围 / 每 60s / 重试按钮都走这里；seq 保证只认最后一次响应。
+    async function loadTrend() {
+      const my = ++loadSeq;
+      // 已有数据时「后台刷新」不收起图表：否则每 60s 会闪一下加载态（切范围时也顺滑）。
+      const hadData = !!(payload && payload.points && payload.points.length);
+      loading = !hadData;
+      errorText = "";
+      render();
+      try {
+        const app = App();
+        if (!app || typeof app.GetMetricsHistory !== "function") {
+          throw new Error(t("metrics.noBridge"));
+        }
+        const q = metricsHistoryQuery(range);
+        const raw = await app.GetMetricsHistory(q.range, q.bucket);
+        const data = JSON.parse(raw || "{}");
+        if (my !== loadSeq) return;
+        if (!data || data.error) throw new Error(errText(data));
+        payload = data;
+      } catch (err) {
+        if (my !== loadSeq) return;
+        payload = null;
+        errorText = String((err && err.message) || err || "");
+      } finally {
+        if (my === loadSeq) {
+          loading = false;
+          render();
+        }
+      }
+    }
+
+    function initTrend() {
+      const chart = $("trendChart"), tabs = $("trendTabs");
+      if (!chart || !tabs) return;
+      tabs.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest(".trend-tab") : null;
+        if (!btn) return;
+        const next = btn.getAttribute("data-range") || "24h";
+        if (next === range) return;
+        range = next;
+        loadTrend();
+      });
+      document.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("#trendRetry") : null;
+        if (btn) loadTrend();
+      });
+      chart.addEventListener("mousemove", hoverTrend);
+      chart.addEventListener("mouseleave", hideTrendTip);
+      // 语言切换后重画动态部分（图例/右上 meta/状态文案/坐标轴时间），静态文案由 applyLang 刷
+      onLangChange(() => render());
+      loadTrend();
+      // 采样是 60s 一行；这里每分钟刷新一次，页面隐藏时跳过（省一次 IPC）
+      setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) return;
+        loadTrend();
+      }, 60000);
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initTrend);
+    } else {
+      initTrend();
+    }
+  })();
   </script>
 
   <script>

@@ -1826,6 +1826,143 @@ export const scenarios = [
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
+
+  // ---------- 18. T34 资源趋势 ----------
+  {
+    name: 't34-metrics',
+    title: '资源趋势：三色 SVG 折线（24h）/ 切 7d 传参 range=7d&bucket=15m / 无 GPU 提示 / 空数据三态',
+    handlers: {
+      // 按 range 现造点：24h/5m 12 点、7d/15m 12 点；STATE 上的开关控制「无 GPU / 空数据」。
+      GetMetricsHistory: function (range, bucket) {
+        var now = new Date('2026-12-02T10:00:00+08:00').getTime();
+        var empty = STATE.__metricsEmpty === true;
+        var noGpu = STATE.__metricsNoGpu === true;
+        var isWeek = range === '7d';
+        var points = [];
+        if (!empty) {
+          var span = isWeek ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+          var n = 12;
+          for (var i = n - 1; i >= 0; i--) {
+            var t = now - (i * span) / n;
+            points.push({
+              t: new Date(t).toISOString(),
+              cpu: 10 + i * 3,
+              cpuMax: 12 + i * 3,
+              ramPct: 40 + (i % 5) * 4,
+              ramMax: 44 + (i % 5) * 4,
+              ramUsedMB: 6000 + i * 100,
+              vramPct: noGpu ? null : 25 + (i % 4) * 5,
+              vramMax: noGpu ? null : 28 + (i % 4) * 5,
+              vramUsedMB: noGpu ? null : 4000 + i * 100,
+              gpuUtil: noGpu ? null : 5 + (i % 6) * 10,
+              gpuMax: noGpu ? null : 8 + (i % 6) * 10,
+              samples: isWeek ? 15 : 5,
+            });
+          }
+        }
+        return JSON.stringify({
+          ok: true,
+          range: range || '24h',
+          bucket: bucket || '5m',
+          from: new Date(now - (isWeek ? 7 * 86400000 : 86400000)).toISOString(),
+          to: new Date(now).toISOString(),
+          points: points,
+        });
+      },
+    },
+    run: async (page, { check, shot }) => {
+      // 1) 默认 24h：卡片渲染出 SVG（3 条折线 + 3 块面积 + hover 竖线）
+      await page.waitFor(() => {
+        const svg = document.querySelector('#trendChart svg');
+        if (!svg) return false;
+        const paths = svg.querySelectorAll('path');
+        return paths.length >= 3 && !!paths[0].getAttribute('d');
+      }, 6000);
+      const shape = await page.evaluate(() => {
+        const svg = document.querySelector('#trendChart svg');
+        const paths = Array.from(svg.querySelectorAll('path'));
+        return {
+          lines: paths.filter((p) => p.getAttribute('fill') === 'none').map((p) => (p.getAttribute('d') || '').length),
+          areas: paths.filter((p) => (p.getAttribute('style') || '').indexOf('url(') >= 0).length,
+          guide: !!document.getElementById('trendGuide'),
+          meta: document.getElementById('trendMeta').textContent,
+          active: document.querySelector('#trendTabs .trend-tab.active').getAttribute('data-range'),
+          vramLegendHidden: document.getElementById('trendKeyVram').hidden,
+          aria: svg.getAttribute('aria-label'),
+        };
+      });
+      check('24h 默认：3 条折线 d 非空 + 3 块面积渐变', shape.lines.length === 3 && shape.lines.every((n) => n > 20) && shape.areas === 3, shape);
+      check('y 轴 0/50/100% 刻度', await page.evaluate(() => {
+        const txt = document.querySelector('#trendChart svg').textContent;
+        return txt.indexOf('0%') >= 0 && txt.indexOf('50%') >= 0 && txt.indexOf('100%') >= 0;
+      }));
+      check('右上显示每桶间隔与样本数（5 分钟 / 60 个样本）', /5 分钟/.test(shape.meta) && /60/.test(shape.meta), shape.meta);
+      check('默认 tab=24h、显存图例可见、hover 竖线存在', shape.active === '24h' && shape.vramLegendHidden === false && shape.guide === true, shape);
+      check('SVG 有本地化 aria-label', /资源趋势图/.test(shape.aria || ''), shape.aria);
+
+      // hover：图中央派发 mousemove → 竖线出现 + tooltip 有百分比数值；mouseleave 收起
+      await page.evaluate(() => {
+        const svg = document.querySelector('#trendChart svg');
+        const r = svg.getBoundingClientRect();
+        svg.dispatchEvent(new MouseEvent('mousemove', {
+          bubbles: true,
+          clientX: r.left + r.width / 2,
+          clientY: r.top + r.height / 2,
+        }));
+      });
+      const tip = await page.evaluate(() => {
+        const el = document.getElementById('trendTip');
+        return {
+          hidden: el.hidden,
+          text: el.textContent,
+          guide: document.getElementById('trendGuide').style.opacity,
+        };
+      });
+      check('hover 显示竖线 + tooltip 数值', tip.hidden === false && /%/.test(tip.text) && tip.guide === '1', tip);
+      await page.evaluate(() => {
+        document.getElementById('trendChart').dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+      });
+      check('mouseleave 收起 tooltip', await page.evaluate(() =>
+        document.getElementById('trendTip').hidden === true));
+      await shot('metrics-24h');
+
+      // 2) 切 7 天：调用 GetMetricsHistory('7d','15m')，meta/tab 跟着变
+      await page.clearStubCalls();
+      await page.click('#trendRange7d');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetMetricsHistory'), 6000);
+      const calls = await page.stubCalls('GetMetricsHistory');
+      check('切 7 天传参 range=7d / bucket=15m',
+        calls.length > 0 && calls[0].args[0] === '7d' && calls[0].args[1] === '15m', calls[0] && calls[0].args);
+      await page.waitFor(() => /15 分钟/.test(document.getElementById('trendMeta').textContent), 4000);
+      check('7 天 meta 显示每桶 15 分钟', /15 分钟/.test(await page.text('#trendMeta')), await page.text('#trendMeta'));
+      check('7 天 tab 高亮 / 24h 取消', await page.evaluate(() =>
+        document.getElementById('trendRange7d').classList.contains('active') &&
+        document.getElementById('trendRange24h').classList.contains('active') === false));
+
+      // 3) 无 GPU 数据：vram/gpu 全空 → 显存图例隐藏 + 「无 GPU 数据」
+      await page.evaluate(() => { window.__stubState.__metricsNoGpu = true; });
+      await page.clearStubCalls();
+      await page.click('#trendRange24h');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetMetricsHistory'), 6000);
+      await page.waitFor(() => document.getElementById('trendNoGpu').hidden === false, 4000);
+      check('无 GPU：显存图例隐藏 + 显示「无 GPU 数据」', await page.evaluate(() =>
+        document.getElementById('trendKeyVram').hidden === true &&
+        document.getElementById('trendNoGpu').hidden === false &&
+        /无 GPU 数据/.test(document.getElementById('trendNoGpu').textContent)));
+
+      // 4) 空数据：图表隐藏、状态区显示空态文案
+      await page.evaluate(() => { window.__stubState.__metricsEmpty = true; });
+      await page.evaluate(() => { document.getElementById('trendRange7d').click(); });
+      await page.waitFor(() => /还没有采样数据/.test(document.getElementById('trendState').textContent), 6000);
+      check('空数据：图表隐藏 + 「还没有采样数据」', await page.evaluate(() =>
+        document.getElementById('trendChart').hidden === true &&
+        document.getElementById('trendState').hidden === false &&
+        /还没有采样数据/.test(document.getElementById('trendState').textContent)));
+      await shot('metrics-empty');
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
 ];
 // 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
 async function contrastOf(page, selector) {
