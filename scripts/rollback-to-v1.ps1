@@ -22,11 +22,13 @@
 #>
 param(
     [switch]$Confirm,
-    [string]$V1Dir = 'D:\AI\task-arbiter',
+    [string]$V1Dir = '',   # 空=自动探测
     [int]$Port = 8787
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'arbiter-paths.ps1')
+if (-not $V1Dir) { $V1Dir = Get-V1Dir }
 $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'bin\arbiter.exe'
 

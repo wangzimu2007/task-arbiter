@@ -23,7 +23,8 @@ param(
 
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'resolve-endpoint.ps1')
-if (-not $WrapLog) { $WrapLog = "D:\AI\task-arbiter\logs\wrap-$Date.log" }
+. (Join-Path $PSScriptRoot 'arbiter-paths.ps1')
+if (-not $WrapLog) { $WrapLog = Join-Path (Get-V1WrapDir) "wrap-$Date.log" }
 
 $lines = @()
 $lines += "## 夜间任务结果（$Date，窗口 $Since–$Until）"

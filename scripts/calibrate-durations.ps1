@@ -29,10 +29,12 @@ param(
     [switch]$Apply,
     [string[]]$Only = @(),
     [string]$Base = '',   # 空=自动探测（ARBITER_URL / data\addr.txt / 8787）
-    [string]$WrapDir = 'D:\AI\task-arbiter\logs'
+    [string]$WrapDir = ''   # 空=自动探测 v1 目录
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'arbiter-paths.ps1')
+if (-not $WrapDir) { $WrapDir = Get-V1WrapDir }
 . (Join-Path $PSScriptRoot 'resolve-endpoint.ps1')
 if (-not $Base) { $Base = Resolve-ArbiterUrl -Prefer v1 }
 $root = Split-Path -Parent $PSScriptRoot

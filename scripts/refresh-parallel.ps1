@@ -16,13 +16,15 @@
 #>
 param(
     [switch]$DryRun,
-    [string]$SrcState = 'D:\AI\task-arbiter\data\state.json',
+    [string]$SrcState = '',   # 空=自动探测
     [string]$DB = 'data\parallel.db',
     # 空=自动探测 v2 端口
     [string]$Addr = ''
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'arbiter-paths.ps1')
+if (-not $SrcState) { $SrcState = Get-V1StatePath }
 . (Join-Path $PSScriptRoot 'resolve-endpoint.ps1')
 if (-not $Addr) {
     try { $Addr = (Resolve-ArbiterUrl -Prefer v2 -ExcludePorts @(8787)) -replace '^http://', '' }

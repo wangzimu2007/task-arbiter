@@ -16,11 +16,13 @@
 #>
 param(
     [string]$BaseUrl = 'http://127.0.0.1:8788',
-    [string]$WrapTask = 'D:\AI\task-arbiter\wrap-task.ps1',
+    [string]$WrapTask = '',   # 空=自动探测
     [string[]]$Tasks = @('M7A-Relic', 'ZZZ-Stop', 'MuMu-Close')
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'arbiter-paths.ps1')
+if (-not $WrapTask) { $WrapTask = Get-V1WrapTask }
 
 if (-not (Test-Path $WrapTask)) { Write-Host "找不到 $WrapTask" -ForegroundColor Red; exit 1 }
 

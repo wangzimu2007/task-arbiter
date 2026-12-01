@@ -136,7 +136,7 @@ func serviceInstall(args []string) {
 	fmt.Printf("已安装服务 %s（未启动）\n", serviceName)
 	fmt.Printf("  可执行文件：%s\n  工作目录：%s\n  监听：%s\n  数据库：%s\n",
 		exe, wd, *addr, *dbPath)
-	fmt.Printf("  日志：%s\n", filepath.Join(wd, "logs", "service.log"))
+	fmt.Printf("  日志：%s\n", filepath.Join(wd, logDir(), "service.log"))
 
 	if !*doStart {
 		fmt.Printf("  下一步：sc start %s（或加 -start 重装）\n", serviceName)
@@ -247,7 +247,7 @@ func serviceRun(args []string) {
 
 // initServiceLog 把全局 log 输出重定向到 logs/service.log（追加写）。
 func initServiceLog() error {
-	dir := filepath.Join("logs")
+	dir := logDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

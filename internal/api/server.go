@@ -248,7 +248,11 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 func (s *Server) recordDuration(title, taskID string, started, ended time.Time, actualMin float64, result string) {
 	path := s.DurationLog
 	if path == "" {
-		path = filepath.Join("logs", "durations.csv")
+		base := os.Getenv("ARBITER_LOG_DIR")
+		if base == "" {
+			base = "logs"
+		}
+		path = filepath.Join(base, "durations.csv")
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return

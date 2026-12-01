@@ -43,8 +43,23 @@ func main() {
 	}
 }
 
+// dataDir / logDir 允许用环境变量覆盖，方便把仓库放到别的盘或做多实例隔离。
+func dataDir() string {
+	if v := os.Getenv("ARBITER_DATA_DIR"); v != "" {
+		return v
+	}
+	return "data"
+}
+
+func logDir() string {
+	if v := os.Getenv("ARBITER_LOG_DIR"); v != "" {
+		return v
+	}
+	return "logs"
+}
+
 func defaultDB() string {
-	return filepath.Join("data", "arbiter.db")
+	return filepath.Join(dataDir(), "arbiter.db")
 }
 
 func importCmd(args []string) {
@@ -152,7 +167,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	srv := api.New(db, probes)
 	var handler http.Handler = srv.Handler()
 	if shadow {
-		handler = api.ShadowHandler(handler, filepath.Join("logs", "shadow-writes.log"))
+		handler = api.ShadowHandler(handler, filepath.Join(logDir(), "shadow-writes.log"))
 		log.Printf("影子模式：写请求只记录到 logs/shadow-writes.log，不生效")
 	}
 	httpSrv := &http.Server{
@@ -242,7 +257,7 @@ func listenOn(addr string) (net.Listener, error) {
 
 // addrFile 记录实际监听的地址，供 wrap-task / 桌面壳 / 其他脚本查询。
 func addrFile() string {
-	return filepath.Join("data", "addr.txt")
+	return filepath.Join(dataDir(), "addr.txt")
 }
 
 // pickFreeAddr 从候选端口里挑第一个能绑定的；都失败就退到系统分配的临时端口。

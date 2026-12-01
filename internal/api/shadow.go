@@ -23,7 +23,11 @@ import (
 // 注意：放行读请求意味着影子实例仍会读真实（副本）库，这符合演练目的。
 func ShadowHandler(next http.Handler, logPath string) http.Handler {
 	if logPath == "" {
-		logPath = filepath.Join("logs", "shadow-writes.log")
+		base := os.Getenv("ARBITER_LOG_DIR")
+		if base == "" {
+			base = "logs"
+		}
+		logPath = filepath.Join(base, "shadow-writes.log")
 	}
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		log.Printf("shadow: 建日志目录失败：%v", err)

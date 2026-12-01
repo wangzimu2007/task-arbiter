@@ -15,7 +15,7 @@
   退出码：0 成功；1 失败（含验收不一致）
 #>
 param(
-    [string]$From = 'D:\AI\task-arbiter\data\state.json',
+    [string]$From = '',   # 空=自动探测 v1 的 state.json
     [string]$DB = 'data\arbiter.db',
     [string]$Arbiter = 'bin\arbiter.exe',
     [switch]$Apply,
@@ -23,6 +23,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'arbiter-paths.ps1')
+if (-not $From) { $From = Get-V1StatePath }
 $root = Split-Path -Parent $PSScriptRoot
 $dbPath = if ([IO.Path]::IsPathRooted($DB)) { $DB } else { Join-Path $root $DB }
 $exe = if ([IO.Path]::IsPathRooted($Arbiter)) { $Arbiter } else { Join-Path $root $Arbiter }
