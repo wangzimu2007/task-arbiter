@@ -86,6 +86,10 @@ footer      更新于 HH:MM:SS · N 条租约 · M 条待批准
 6. 关窗≠退出（收托盘），别以为点 × 就关掉了。
 7. **设置里的默认缓冲填 0 等同未设置**：`core.Settings` 字段带 `omitempty`，0 存进去读回来是 `undefined`，
    新建课的默认缓冲会回落 10/30（服务端 `defaultBuffer(v<=0)` 同样回落）。想"真的不要缓冲"要在编辑面板里显式填 0。
+8. **原生取色器**（编辑面板「底色 → 自定义」，`<input type=color>`）是 WebView2/Chromium 的**窗口内取色器**，
+   不是系统取色器：独立顶层窗、**一失焦就关**；而且只有 **R/G/B 三个数字框，没有十六进制输入**。
+   自动化/脚本操作必须一次连续完成「点开 → 填 RGB → 保存」，中间不要切窗口、不要停下来查屏，
+   否则弹窗失焦关闭、颜色值不生效（T3 实测，2026-12-01 18:0x）。
 
 ## 6. 点击验证记录（2026-12-01）
 
@@ -244,6 +248,10 @@ review #2 的第 2 条要求加 `pointercancel` / `lostpointercapture` / `blur` 
 - 最终实现：**只留 `pointercancel`**（它才是真正的取消信号）；`lostpointercapture`/`blur` 删除。
 
 > 教训：给拖拽加"兜底"必须真机回归一次——单元测试和 `node --check` 都发现不了这类"监听器互相打架"。
+>
+> **2026-12-01 18:3x 补记**：当时"每次 pwsh 命令都抢一下焦点"的主因其实是**壳自己每 5 秒**
+> 拉 `nvidia-smi`/`tasklist` 探测进程时弹控制台窗抢前台（实测每次 ~0.5s，见 §9.10），
+> 不是 pwsh；这也是后来补 `blur` 必须"延迟 + 确认焦点没回来"的原因。
 
 ### 9.9 拉上边 / 重叠标黄 的真机验证（补完）
 
@@ -253,6 +261,72 @@ review #2 的第 2 条要求加 `pointercancel` / `lostpointercapture` / `blur` 
 | 重叠标黄 | 把该块往上拖 100px 撞进 `数学分析 08:00-10:25` | 落库成 `09:15-10:50`（时长 95 分钟不变）；**两块都变淡黄 + 角标「重叠」** |
 
 截图：`docs/screenshot-desktop-calendar-overlap.png`。
+
+### 9.10 指针丢失兜底：ALT+TAB 粘连的真机复现与修复（2026-12-01 18:1x–18:3x）
+
+背景：§9.8 删掉 `lostpointercapture` / `blur` 后只剩 `pointercancel`，风险变成反向——窗口失焦时
+如果 `pointercancel` 不来，`drag` 会永久粘住。这次专门验证这条异常路径（原 §9.3-B）。
+
+**复现方法**（worktree 独立副本；生产库只读快照，绝不写 `E:\task-arbiter-v2\data\arbiter.db`）：
+
+1. bundled Python 对生产库做只读快照：`file:...?mode=ro` + `VACUUM INTO <temp>\scratch.db`
+   （避免直接拷 `.db` 漏 `-wal` 的不一致问题）。
+2. `ARBITER_DB=<scratch>` 起壳（`cmd\desktop\build\bin\arbiter.exe`，cwd=仓库根）。
+3. **真鼠标** `SetCursorPos` + `mouse_event`、**真键盘** `keybd_event` 发 ALT+TAB；块的位置从 UIA
+   （`AutomationElement` 文本 rect）读，不靠截图目测；是否落库直接查 `blocks` 表的 JSON。
+4. 目标块：`高等代数 周一 10:40-12:15`（标题 rect y=934；150% DPI 下 46 CSS px = 69 物理 px/小时）。
+
+**修复前：确实粘住**（同一段动作，全程真机，逐值记录）：
+
+| 步骤 | 观测 |
+|---|---|
+| 按住块中心下拖 60 物理 px | 标题 rect y `934 → 992`（+58 ≈ +50 分钟），拖拽正常 |
+| ALT+TAB 切走 | 前台窗口 `arbiter` → `DeepSeek Harness`（`AWAY_CHANGED=True`） |
+| ALT+TAB 切回 | 前台回到 `arbiter`（`BACK_IS_APP=True`）；**块仍停在 y=992，没收尾** |
+| 不按键移动鼠标 +70 物理 px | **块跟着走：y `992 → 1066`（+74）** |
+| 松手 | 块停在 1066；**库仍是 `10:40-12:15`，没落库** |
+
+结论：窗口失焦时 Chromium 只发 `blur`（和已删的 `lostpointercapture`），**不发 `pointercancel`**；
+`pointerup` 也回不到 window → `drag` 一直非空，块跟着鼠标走、松手不落库。§9.3-B 的担心成立。
+
+**根因（顺带查明 §9.8 的真凶）**：本壳 **每 5 秒**（`tick()` → `GetState` → `StateSnapshot` 进程探测）
+自己拉 `nvidia-smi` / `tasklist` 控制台子进程；父进程是 GUI，子进程不会隐藏，**每次抢前台约
+0.5–0.6 秒**。实测 25 秒内 5 个 episode（t≈`2.8s / 8.1s / 13.1s / 18.1s / 23.0s`，每个
+477–582ms，前台分别是 `tasklist` / `nvidia-smi`）。所以 §9.8 里"`blur` 每次 pwsh 命令都抢一下焦点"
+更准确的说法是**壳自己每 5 秒抢一次**——这正是"无条件挂 blur"必然杀掉正常拖拽的原因。
+
+**修复**（`cmd/desktop/frontend/dist/index.html`，两处，都只在拖拽进行中才生效）：
+
+1. `blur` 兜底：`if (!drag) return` → **700ms 后**再检查，只有 `!document.hasFocus()` 才 `abortDrag()`。
+   不能立即 abort：上面那 ~0.5s 的自抢焦点会让正常拖拽被误杀（§9.8 的教训）；
+   700ms > 实测最长 582ms，焦点回来了就继续拖。
+2. `pointermove` 兜底：`drag` 非空时若 `e.buttons === 0`（按钮已松却还在收移动事件 =
+   `pointerup` 被系统吞了）→ 立刻 `abortDrag()`；正常拖拽期间 buttons 恒为 1，不会误伤。
+3. `pointercancel` 保留不变。
+
+**修复后真机回归**（每次都是新 scratch 库 + 真鼠标/键盘）：
+
+| 场景 | 结果 |
+|---|---|
+| 正常拖拽 60 物理 px 后松手 | 标题 y `934 → 992`；库 `10:40-12:15` → **`11:30-13:05`** ✅ |
+| ALT+TAB 切走再切回（按住不放） | 回来块归位 y=934（delta **0**）；不按键移动 delta **0**；库不变 ✅ |
+| 切走时先把鼠标松开，再切回来移动 | 同上：归位、不跟手、不落库 ✅ |
+| 慢拖 6.5 秒、跨过一次真实抢前台 | 期间实测 `nvidia-smi` 抢前台 **572ms**；拖拽没断，落库 `11:30-13:05` ✅ |
+
+第四行专门验证 700ms 延迟不会重演 §9.8：自抢焦点最长 582ms < 700ms，拖拽存活。
+（过程截图只在临时目录，未入库；证据是上面的 UIA rect 与库值。）
+
+**测试文件同步**（`cmd/desktop/frontend/calmath.test.js`）：
+
+- 原来硬编码读 `E:/task-arbiter-v2/.../index.html`，在 worktree 里跑等于测主树 → 改成
+  `path.join(__dirname, 'dist', 'index.html')`。
+- 新增 5 条源码断言钉住兜底写法（blur 存在 / 仅 `drag` 非空 / 延迟 + `document.hasFocus()` /
+  pointermove 无键收尾）；断言总数 60 → **68 条**。
+
+**遗留（未在本任务修，超出可改文件范围）**：壳每 5 秒拉 `nvidia-smi`/`tasklist` 时弹控制台窗并抢走
+前台约 0.5 秒。这既是 §9.8 的根因，也是真实使用中"打字/拖拽每隔几秒被打断"的原因。
+修法：给 `internal/adapters/probes_windows.go:122`（nvidia-smi）和 `:180`（tasklist）的
+`exec.CommandContext` 加 `SysProcAttr: &syscall.SysProcAttr{HideWindow: true}`（或 `CREATE_NO_WINDOW`）。
 
 ### 9.4 真机手势验证记录（2026-12-01 13:12，150% DPI）
 
@@ -324,6 +398,10 @@ Start-Process cmd\desktop\build\bin\arbiter.exe -WorkingDirectory E:\task-arbite
 
 拖某块到一半按 `ALT+TAB` 切走再回来：块应停住、不跟手、不落库。
 若粘住 → 补「**仅 `drag` 非空时才生效**的 `blur`」。13:45 的教训：无条件挂 `blur`/`lostpointercapture` 会把正常拖拽一起杀掉（§9.8）。
+
+> **已完成（2026-12-01 18:1x–18:3x）**：真机实测**确实会粘住**（切回来后块跟着鼠标走、松手不落库），
+> 已按"仅 `drag` 非空 + 延迟确认焦点没回来"的方式补了 `blur` 兜底，并真机回归正常拖拽。
+> 完整数据、根因（壳自己每 5 秒拉 `nvidia-smi`/`tasklist` 抢前台）和遗留问题见 **§9.10**。
 
 **C. 便携包重打**（不是验证，是待办）：`dist\` 里的 zip 停在 `cd6af8a`，缺 16 色与 `escHtml` 修复，见 `PROGRESS.md` 14:00 段 U2。
 

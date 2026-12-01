@@ -2,8 +2,11 @@
 // 目的：验证指针位移 -> 分钟数 -> 5 分钟吸附 -> 边界夹取 这段换算（成品源码，不是副本）。
 const fs = require('fs');
 const vm = require('vm');
+const path = require('path');
 
-const file = 'E:/task-arbiter-v2/cmd/desktop/frontend/dist/index.html';
+// 按脚本自身位置找 index.html：worktree 分支里必须测本树的源码，
+// 否则改完 index.html 跑测试仍然在读主工作树，等于没测（2026-12-01 T4 发现）。
+const file = path.join(__dirname, 'dist', 'index.html');
 const src = fs.readFileSync(file, 'utf8');
 
 const from = src.indexOf('const DAYS');
@@ -127,13 +130,24 @@ eq('styleFor custom lightened bg', c.styleFor({ title: 'x', color: '#000000' }).
 eq('styleFor auto ignores bad color', c.styleFor({ title: '高等代数', color: 'red' }).bar, c.baseFor('高等代数'));
 eq('styleFor auto bar in BASE', c.BASE.includes(c.styleFor({ title: '体育（Ⅰ）' }).bar), true);
 
-console.log(`PASS=${pass} FAIL=${fail}`);
-
 // 12) 调用点守卫（reviewer #2 的 NIT：纯函数测试抓不到"调用点被改回初始 days"）
 // 这是源码文本断言，故意做得笨：谁能把换天调用改成用初始 days，这里就红。
 eq('call site passes live drag', /nextDayMove\(\s*drag\s*,/.test(src), true);
 eq('no stale orig.days.filter left', /orig\.days\.filter/.test(src), false);
 eq('no stale orig.days in day swap', /nextDayMove\(\s*\{[^}]*orig\.days/.test(src), false);
 
+// 13) 指针丢失兜底（docs/DESKTOP.md §9.10）：
+// §9.8 的教训是「无条件挂 blur 会把正常拖拽杀掉」，所以这里必须钉住三条：
+//   a) blur 只有在 drag 非空时才处理；
+//   b) blur 不能立即 abort —— 本壳每 5 秒自己拉 nvidia-smi/tasklist 会短暂抢焦点约 0.5s，
+//      必须延迟并确认 document.hasFocus() 仍为 false 才收尾；
+//   c) pointerup 被吞时（按钮已松还收到 pointermove）也要及时收尾。
+eq('blur listener exists', /addEventListener\("blur"/.test(src), true);
+eq('blur fallback guarded by live drag', /addEventListener\("blur",[\s\S]{0,400}if \(!drag\) return;/.test(src), true);
+eq('blur fallback rechecks focus', /document\.hasFocus\(\)/.test(src), true);
+eq('blur fallback delayed (not immediate)', /setTimeout\([\s\S]{0,400}abortDrag\(\)/.test(src), true);
+eq('pointermove aborts when button released', /e\.buttons\s*===\s*0/.test(src), true);
+
+console.log(`PASS=${pass} FAIL=${fail}`);
 console.log(fail === 0 ? 'RESULT=OK' : 'RESULT=FAILED');
 process.exit(fail === 0 ? 0 : 1);
