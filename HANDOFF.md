@@ -11,15 +11,15 @@
 切换后首夜完成：模块化批次 1/2/3、桌面端远程/服务模式、历史页+留存、首开向导、多格式导入、
 端口自动发现（不写死 8787）、局域网+令牌+访问分级、严格模式、Host/Origin 校验、令牌轮换、
 外部自动化识别（一键登记/忽略）、写死路径 19→0。
-**planctl（`D:\AI\overnight-dev`）：29 任务，done 15 / blocked 2 / todo 12**（T17 UI 核心已完成，下一步 T28/T29）。
+**planctl（`D:\AI\overnight-dev`）：30 任务，done 17 / blocked 2 / todo 11**（T17/T28/T30 已完成并部署，下一步 T31 议程增删/多选/课程周次）。
 
 ## 现在跑着什么
 
 | 组件 | 状态 |
 |---|---|
 | 8787 生产 | `TaskArbiterV2` Running/Automatic，`E:\task-arbiter-v2\bin\arbiter.exe service run -addr auto`，**pid 29312**，监听 `127.0.0.1:8787` |
-| 服务二进制 | 24,213,504 B @ 21:44（**被服务占用，换要停服务**） |
-| 桌面端（安装） | `C:\Program Files\wangzimu2007\arbiter\arbiter.exe` 19,385,856 B @21:42:31；启动日志 `数据源=本机服务（来源=published）` |
+| 服务二进制 | 最新构建 @22:31（pid 52996，**被服务占用，换要停服务**） |
+| 桌面端（安装） | 19,480,064 B @22:31:06（含 T17/T28 新 UI；备份 …bak-20261201-223116），启动日志 `来源=published` |
 | 机器级共享 | `C:\ProgramData\arbiter\service-addr.json` + `lan-token.txt`（ACL：SYSTEM/Administrators 全权 + Users 只读，断继承） |
 | 安全状态 | `lanAccess=false`、`localAuthRequired=false`、`aiAccessMode=readwrite`（**生产显式设**，因默认已改 readonly） |
 | 防火墙 | arbiter 相关入站规则 **0 条**；测试代码不再 bind 通配地址（`bindProbe` 注入），`go test` 不再弹窗 |

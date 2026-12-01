@@ -1428,3 +1428,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 严格模式 `localAuthRequired` 默认关；开启后本机也需令牌（桌面端/脚本从 ProgramData 副本读）。
 - Host/Origin 校验对所有请求生效：伪 Host → 421 `bad_host`；异源 Origin → 403 `bad_origin`；`/api/health` 同样校验但不需令牌。
 - 测试不再真 bind 通配地址 → **跑 go test 不会再弹防火墙**。
+
+## 22:31 三批次合并部署（T17 UI + T28 弹层/折叠 + T30 重叠裁决）
+
+- 合并：`51cdb56`(T17) → `e92b375`(T28) → `8f32c75`(T30)；254 个 Go 测试全绿、A/B 46/0、hardcodes 0
+- 服务：`bin\arbiter.exe` 重建，pid 52996，监听 127.0.0.1:8787
+- 桌面端：19,480,064 B @22:31:06 替换安装（备份 …bak-20261201-223116），启动 pid 59460，来源 published
+- 验证：mode=reserved、tasks=53、timetable.blocks=15、defaultPolicy=free；blocks 默认不带 `priority` 键（0 省略）
+- 打包：`dist\arbiter-0.0.1-dev-8f32c75-win64.zip` + NSIS 安装包（重建）
+- 备注：T30 只加了后端裁决与字段，UI 尚无 priority 编辑入口（后续 T31 一起做）
