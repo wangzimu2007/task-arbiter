@@ -6,5 +6,12 @@
   "frontend:build": "",
   "frontend:dev:watcher": "",
   "frontend:dev:serverUrl": "auto",
-  "author": { "name": "wangzimu2007" }
+  "author": { "name": "wangzimu2007" },
+  "info": {
+    "companyName": "wangzimu2007",
+    "productName": "arbiter",
+    "productVersion": "0.0.1",
+    "copyright": "MIT",
+    "comments": "task-arbiter v2 desktop shell"
+  }
 }

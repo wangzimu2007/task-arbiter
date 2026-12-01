@@ -1210,3 +1210,27 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
 | 注意 | 未签名 → 首次运行弹 SmartScreen「未知发布者」；`FileVersion=1.0.0` 是 Wails 模板默认，与 `--version` 的 `0.0.1-dev` 不同源 |
 
 文档已更新：验收报告 P0-3 改为「两种产物 + 路径 + 未签名」；`docs/DESKTOP.md` 新增 §10「两种分发方式」（谁适合用哪个 + 重出包命令 + `-nsis` 退出码 0 不等于成功的坑）。
+
+## 17:5x 安装包验收抓到 P0：装到 Program Files 的应用 exit 1（已修）
+
+**现象**：用户装完 `arbiter-amd64-installer.exe`（装到 `C:\Program Files\arbiter\arbiter`）后，
+从快捷方式启动**立即退出、退出码 1**，不生成 `data\`/`logs\`。
+
+**根因**：`cmd/desktop/main.go` 的 `dbPath()` 只尝试 exe 同目录 `data\` 与 CWD `data\`，
+两者都在 Program Files 下（普通用户只读）→ `store.Open` 失败 → `log.Fatalf`。
+
+**修法**：
+1. 新增 `dirWritable()`（MkdirAll + CreateTemp 实测），`dbPath()` 前两档不可写时退到
+   `%LOCALAPPDATA%\arbiter\data\arbiter.db`；`logs` 同样退到 `%LOCALAPPDATA%\arbiter\logs`。
+2. 版本号：`cmd/desktop/wails.json` 加 `info.productVersion = 0.0.1`，
+   安装包 `FileVersion` 从 Wails 默认 `1.0.0` 改为 `0.0.1`。
+
+**验证**：icacls 造只读目录模拟 Program Files → 进程存活、窗口标题 `任务仲裁 · task-arbiter`、
+库生成在 `%LOCALAPPDATA%\arbiter\data\arbiter.db`、只读目录内不再出现 `data\`；
+新增 4 条回归测试 `cmd/desktop/dbpath_test.go`（env 优先 / 返回可写目录且仍在 data\ 下 / userDataDir 位置 / 只读判定）。
+`go vet`=0、`go test ./cmd/desktop` 全绿、`wails build` 1.5s。
+
+**产物**：安装包重打为 `arbiter-amd64-installer.exe`（8,628,151 B，FileVersion=0.0.1），
+便携 zip `dist\arbiter-0.0.1-dev-5586278-win64.zip`。
+
+**给用户的动作**：先用「设置→应用」卸载 17:34 那版（它是坏的），再装新的。

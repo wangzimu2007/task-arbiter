@@ -119,22 +119,53 @@ var (
 	trayReady atomic.Bool
 )
 
+// dirWritable 判断目录能否写文件（不存在就先尝试创建）。
+// 装在 Program Files 下时，exe 目录对普通用户是只读的，不能只看 os.Stat。
+func dirWritable(dir string) bool {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	f, err := os.CreateTemp(dir, ".w-*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	_ = f.Close()
+	_ = os.Remove(name)
+	return true
+}
+
+// userDataDir 每用户可写目录：%LOCALAPPDATA%\arbiter\data（装到 Program Files 时兜底用）。
+func userDataDir() string {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		if h, err := os.UserHomeDir(); err == nil {
+			base = filepath.Join(h, "AppData", "Local")
+		} else {
+			base = "."
+		}
+	}
+	return filepath.Join(base, "arbiter", "data")
+}
+
+// dbPath 选库位置：ARBITER_DB > exe 同目录 data\（便携）> CWD data\ > %LOCALAPPDATA%\arbiter\data。
+// 最后那档是给 NSIS 安装版用的——装到 Program Files 时前两档都不可写，
+// 之前没有这档，装完双击直接 store.Open 失败、进程 exit 1（2026-12-01 实测）。
 func dbPath() string {
 	if v := os.Getenv("ARBITER_DB"); v != "" {
 		return v
 	}
+	var cands []string
 	if exe, err := os.Executable(); err == nil {
-		dir := filepath.Dir(exe)
-		for _, cand := range []string{
-			filepath.Join(dir, "data", "arbiter.db"),
-			filepath.Join("data", "arbiter.db"),
-		} {
-			if _, err := os.Stat(filepath.Dir(cand)); err == nil {
-				return cand
-			}
+		cands = append(cands, filepath.Join(filepath.Dir(exe), "data", "arbiter.db"))
+	}
+	cands = append(cands, filepath.Join("data", "arbiter.db"))
+	for _, c := range cands {
+		if dirWritable(filepath.Dir(c)) {
+			return c
 		}
 	}
-	return filepath.Join("data", "arbiter.db")
+	return filepath.Join(userDataDir(), "arbiter.db")
 }
 
 // startTray 起托盘：图标颜色跟 mode 走，菜单能显示窗口/退出。
@@ -240,8 +271,15 @@ func main() {
 
 // logTray 把托盘状态写进 logs/desktop.log，便于无人值守时取证。
 func logTray(msg string) {
-	_ = os.MkdirAll("logs", 0o755)
-	f, err := os.OpenFile(filepath.Join("logs", "desktop.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	// 日志目录同样要可写性兜底（装到 Program Files 时 CWD 只读）
+	dir := "logs"
+	if !dirWritable(dir) {
+		dir = filepath.Join(userDataDir(), "..", "logs") // %LOCALAPPDATA%\arbiter\logs
+		if !dirWritable(dir) {
+			return
+		}
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "desktop.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
 	}

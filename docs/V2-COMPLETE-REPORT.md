@@ -69,6 +69,16 @@ scripts\cutover-to-v2.ps1    # 干跑 exit 0，识别 v1 pid=34564 / tasks=43 / 
 3. `/api/state` 的 buffer 为 0 被 `omitempty` 省略（v1 总是带键）
 4. `package.ps1` 的 `Join-Path $PSScriptRoot` 被展开成空 → 打包脚本一直是坏的
 5. duration-stats：NaN/Inf 导致 200 空响应、持久读错误会死循环（review 指出，已修 + 变异验证）
+6. **NSIS 安装包装出来的应用打不开**（2026-12-01 17:4x 安装包验收时发现）：
+   装到 `C:\Program Files\arbiter\arbiter` 后双击 **exit 1**，不建 `data\`、不建 `logs\`。
+   根因：`cmd/desktop/main.go` 的 `dbPath()` 只往 exe 目录/CWD 的 `data\` 写，而 Program Files
+   对普通用户只读 → `store.Open` 失败 → `log.Fatalf`。
+   修法：加 `dirWritable()` 可写性探测，前两档不可写就退到 `%LOCALAPPDATA%\arbiter\data`
+   （日志同理退到 `%LOCALAPPDATA%\arbiter\logs`）；同时把安装包版本从 Wails 默认 `1.0.0`
+   改成 `0.0.1`（`cmd/desktop/wails.json` 的 `info.productVersion`）。
+   验证：用 icacls 造只读目录模拟 Program Files → 进程存活、窗口标题正常、库落在
+   `%LOCALAPPDATA%\arbiter\data\arbiter.db`、只读目录内不再产生 `data\`；
+   新增 4 条回归测试 `cmd/desktop/dbpath_test.go`。
 
 ## 4. 未闭环
 
