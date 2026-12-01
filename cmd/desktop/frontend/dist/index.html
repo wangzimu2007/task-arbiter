@@ -158,7 +158,37 @@
       </div>
     </div>
   </div>
-  <div id="toast" class="toast"></div>
+  <div class="cards" id="manageCards">
+  <details id="cardCalendar"><summary>课表（点击展开编辑）</summary>
+    <div id="calList" class="muted">加载中…</div>
+    <div class="row">
+      <input id="calTitle" placeholder="课程名" />
+      <input id="calDays" placeholder="星期(1-7)" value="2" size="8" />
+      <input id="calStart" placeholder="开始 08:00" value="08:00" size="8" />
+      <input id="calEnd" placeholder="结束 09:00" value="09:00" size="8" />
+      <input id="calWeeks" placeholder="周次(可空)" size="10" />
+      <button id="calAdd">添加</button>
+    </div>
+  </details>
+  <details id="cardReserved"><summary>保留段（点击展开编辑）</summary>
+    <div id="resvList" class="muted">加载中…</div>
+    <div class="row">
+      <input id="resvTitle" placeholder="名称" />
+      <input id="resvStart" placeholder="开始 19:00" value="19:00" size="8" />
+      <input id="resvEnd" placeholder="结束 24:00" value="24:00" size="8" />
+      <button id="resvAdd">添加</button>
+    </div>
+  </details>
+  <details id="cardSettings"><summary>设置（点击展开编辑）</summary>
+    <div class="row">
+      <input id="setTerm" placeholder="学期开始 2026-08-24" size="14" />
+      <input id="setBefore" placeholder="前缓冲 10" size="8" />
+      <input id="setAfter" placeholder="后缓冲 30" size="8" />
+      <button id="setSave">保存</button>
+    </div>
+  </details>
+</div>
+<div id="toast" class="toast"></div>
 
   <script>
     const $ = (id) => document.getElementById(id);
@@ -318,5 +348,28 @@
     tick();
     setInterval(tick, 5000);
   </script>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const call=async(fn,body)=>{ const r=await window.go.main.App[fn](body||'{}'); if(r.indexOf('"ok":true')<0) showToast(r); return r; };
+  const refresh=async()=>{
+    const raw=await window.go.main.App.GetState(); const s=JSON.parse(raw);
+    if($('calList')) $('calList').innerHTML=(s.calendar||[]).map(c=>`<div class="row"><span>${c.title} 周${(c.days||[]).join('')} ${c.start}-${c.end} 缓冲${c.bufferBefore}/${c.bufferAfter}</span><button data-delcal="${c.id}">删除</button></div>`).join('')||'<span class="muted">暂无课表</span>';
+    if($('resvList')) $('resvList').innerHTML=(s.reserved||[]).map(r=>`<div class="row"><span>${r.title} ${r.start}-${r.end} ${r.enabled===false?'(已停用)':''}</span><button data-delresv="${r.id}">删除</button><button data-togresv="${r.id}">${r.enabled===false?'启用':'停用'}</button></div>`).join('')||'<span class="muted">暂无保留段</span>';
+    if($('setTerm')&&s.settings){ $('setTerm').value=s.settings.termStart||''; }
+  };
+  const num=v=>v&&!isNaN(+v)?+v:undefined;
+  document.addEventListener('click',async e=>{
+    const t=e.target;
+    if(t.id==='calAdd'){ await call('SaveCalendar',JSON.stringify({title:$('calTitle').value,days:[+$('calDays').value||1],start:$('calStart').value,end:$('calEnd').value,weeks:$('calWeeks').value||null})); refresh(); }
+    else if(t.id==='resvAdd'){ await call('SaveReserved',JSON.stringify({title:$('resvTitle').value,days:[1,2,3,4,5,6,7],start:$('resvStart').value,end:$('resvEnd').value})); refresh(); }
+    else if(t.id==='setSave'){ await call('SaveSettings',JSON.stringify({termStart:$('setTerm').value,defaultBufferBefore:num($('setBefore').value),defaultBufferAfter:num($('setAfter').value)})); refresh(); }
+    else if(t.dataset.delcal){ await call('DeleteCalendar',JSON.stringify({id:t.dataset.delcal})); refresh(); }
+    else if(t.dataset.delresv){ await call('DeleteReserved',JSON.stringify({id:t.dataset.delresv})); refresh(); }
+    else if(t.dataset.togresv){ const raw=await window.go.main.App.GetState(); const s=JSON.parse(raw); const r=(s.reserved||[]).find(x=>x.id===t.dataset.togresv); if(r){ await call('SaveReserved',JSON.stringify({id:r.id,title:r.title,days:r.days,start:r.start,end:r.end,enabled:r.enabled===false})); refresh(); } }
+  });
+  setTimeout(refresh,500);
+})();
+</script>
 </body>
 </html>
