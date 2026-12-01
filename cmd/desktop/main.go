@@ -70,7 +70,7 @@ type App struct {
 	// 运行信息（GetRuntimeInfo 用）。服务模式：baseURL/addrSource 有值、dbPath 空；
 	// 本地库模式：dbPath 有值、baseURL/addrSource 空。
 	baseURL    string // 服务模式的服务基址，如 http://127.0.0.1:8787
-	addrSource string // 服务地址来源：env / addr.txt / probe（本地模式为空）
+	addrSource string // 服务地址来源：env / config / addr.txt / published / probe（本地模式为空）
 	dbPath     string // 本地库路径（服务模式为空）
 }
 
@@ -117,10 +117,39 @@ type runtimeInfo struct {
 	Version          string `json:"version"`
 	DataSource       string `json:"dataSource"`       // "service" | "local"
 	BaseURL          string `json:"baseUrl"`          // local 模式为空串
-	AddrSource       string `json:"addrSource"`       // "env"|"addr.txt"|"probe"|""（local 模式为空）
+	AddrSource       string `json:"addrSource"`       // "env"|"config"|"addr.txt"|"published"|"probe"|""（local 模式为空）
 	PureLocal        bool   `json:"pureLocal"`        // true = 本地库模式（没连任何服务）
 	DBPath           string `json:"dbPath"`           // service 模式为空；local 模式是本地库路径
 	ServiceReachable bool   `json:"serviceReachable"` // 是否连上了本机服务
+}
+
+// SaveServiceURL 手动指定本机服务地址（写 %LOCALAPPDATA%\arbiter\desktop.json）。
+//
+// 只影响**下次启动**：本次运行已经按旧地址建好了数据源，热切换要重建 App，
+// 所以成功后前端提示「重启桌面端后生效」。url 为空时请用 ClearServiceURL。
+func (a *App) SaveServiceURL(url string) (string, error) {
+	base, err := validateServiceURL(url)
+	if err != nil {
+		return "", err
+	}
+	if err := SaveDesktopServiceURL(base); err != nil {
+		return "", fmt.Errorf("写入 %s 失败：%w", desktopConfigPath(), err)
+	}
+	return jsonString(map[string]any{"ok": true, "serviceUrl": base}), nil
+}
+
+// ClearServiceURL 清除手动指定的服务地址，回到自动发现（env → addr.txt → 公布 → 探测）。
+func (a *App) ClearServiceURL() (string, error) {
+	if err := SaveDesktopServiceURL(""); err != nil {
+		return "", fmt.Errorf("删除 %s 失败：%w", desktopConfigPath(), err)
+	}
+	return jsonString(map[string]any{"ok": true}), nil
+}
+
+// jsonString 把 map 编成 JSON 字符串（绑定方法统一返回 string）。
+func jsonString(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }
 
 // GetState 返回与 GET /api/state 完全相同的 JSON（前端直接复用）。
@@ -402,8 +431,9 @@ func newLocalApp() (*App, *store.DB, string) {
 }
 
 func main() {
-	// 先发现本机服务（顺序：ARBITER_REMOTE_BASE > ARBITER_URL > ARBITER_ADDR
-	// > data\addr.txt > 候选端口探测，见 discover.go）。
+	// 先发现本机服务（顺序：ARBITER_REMOTE_BASE > ARBITER_URL > ARBITER_ADDR >
+	// desktop.json 手动指定 > data\addr.txt > 服务公布的 service-addr.json >
+	// 并行端口探测 8780..8850，见 discover.go）。
 	// 可达 → 全程走 HTTP（服务模式），**不打开本地库** —— 安装版就不会再读
 	// %LOCALAPPDATA% 那个 0 任务/0 课表的空库，界面与托盘颜色都是真的。
 	// 不可达/没发现 → 回退现有本地库逻辑（便携/离线场景），行为不退化。

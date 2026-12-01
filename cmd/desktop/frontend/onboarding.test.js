@@ -31,7 +31,7 @@ const chunk = src.slice(from, to);
 
 const ctx = vm.createContext({ Math, String, Number, Array, Object, JSON });
 vm.runInContext(
-  chunk + '\n;globalThis.__share = { RETENTION_PRESETS, clampRetention, retentionPresetOf, retentionDaysFrom, lanPortFrom };',
+  chunk + '\n;globalThis.__share = { RETENTION_PRESETS, clampRetention, retentionPresetOf, retentionDaysFrom, lanPortFrom, servicePortFrom };',
   ctx
 );
 const s = ctx.__share;
@@ -72,6 +72,12 @@ eq('端口 65535 合法', s.lanPortFrom({ value: '65535' }), 65535);
 eq('端口 65536 → null', s.lanPortFrom({ value: '65536' }), null);
 eq('端口 -1 → null', s.lanPortFrom({ value: '-1' }), null);
 eq('端口 非数字 → null', s.lanPortFrom({ value: 'abc' }), null);
+
+// 1.4 服务端口（PORT-DISCOVERY 追加需求）：与局域网端口同一套 0..65535 规则，空 = 0（自动）
+eq('服务端口 空 → 0（自动）', s.servicePortFrom({ value: '' }), 0);
+eq('服务端口 9000', s.servicePortFrom({ value: '9000' }), 9000);
+eq('服务端口 65536 → null', s.servicePortFrom({ value: '65536' }), null);
+eq('服务端口 -1 → null', s.servicePortFrom({ value: '-1' }), null);
 
 // ---------- 2) 向导结构与一次性标记 ----------
 has('向导容器 id=onbMask', /id="onbMask"/);
@@ -121,7 +127,7 @@ has('设置卡 令牌显示', /id="setToken"/);
 has('设置卡 复制令牌', /id="setCopyToken"/);
 has('设置卡 重新打开向导', /id="setReopenOnb"/);
 has('重启提示容器', /id="setRestartHint"/);
-has('重启提示文案', /局域网相关设置需要重启服务才生效/);
+has('重启提示文案', /局域网 \/ 服务端口相关设置需要重启服务才生效/);
 // 历史区留存下拉：「一直留存」改「永久」，并加「自定义」+ 天数输入
 has('历史区留存下拉', /id="histRetentionSel"/);
 has('历史区留存选项 永久', /<option value="0">留存：永久<\/option>/);
@@ -175,6 +181,29 @@ has('历史刷新仍在', /id="histRefresh"/);
 has('租约/待批准渲染仍在', /id="leases"[\s\S]{0,2000}id="pending"/);
 has('课表刷新暴露给向导', /window\.__calRefresh = refresh;/);
 has('历史刷新暴露给向导', /window\.__histRefresh = loadHistory;/);
+
+// ---------- 9) 服务地址（PORT-DISCOVERY）：设置卡控件 + 绑定 + 来源中文标签 ----------
+has('设置卡服务地址小节', /<div class="hist-sub">服务地址<\/div>/);
+has('当前服务地址只读展示', /id="setSvcAddr"/);
+has('服务地址来源展示', /id="setSvcFrom"/);
+has('手动指定输入框', /id="setSvcInput"/);
+has('保存/清除按钮', /id="setSvcSave"[\s\S]{0,400}id="setSvcClear"/);
+has('保存调 SaveServiceURL', /App\(\)\.SaveServiceURL\(/);
+has('清除调 ClearServiceURL', /App\(\)\.ClearServiceURL\(/);
+has('保存成功提示重启生效', /重启桌面端后生效/);
+has('来源标签覆盖服务公布', /published: "服务公布"/);
+has('来源标签覆盖手动指定', /config: "手动指定"/);
+has('来源中文名统一函数', /const sourceLabel = \(src\) =>/);
+lacks('服务地址未裸拼 innerHTML', /\$\{info\.baseUrl\}/);
+
+// ---------- 10) 可调服务端口（PORT-DISCOVERY 追加需求）：输入 + 复用 SaveSettings ----------
+has('服务端口输入 0..65535', /id="setSvcPort" type="number" min="0" max="65535"/);
+has('服务端口保存按钮', /id="setSvcPortSave"/);
+has('端口保存与设置卡共用提交函数', /async function saveSettingsCard\(\)/);
+has('设置提交带 servicePort', /body\.servicePort = svcPort;/);
+has('服务端口非法提示', /服务端口必须在 0–65535（0 = 自动）/);
+has('设置卡回填 servicePort', /setSvcPort"\)\.value = s\.servicePort/);
+has('端口保存后提示重启服务', /已保存 · 需要重启服务生效/);
 
 console.log(`PASS=${pass} FAIL=${fail}`);
 console.log(fail === 0 ? 'RESULT=OK' : 'RESULT=FAILED');

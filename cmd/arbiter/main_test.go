@@ -1,13 +1,18 @@
 package main
 
 import (
+	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // 端口被占时必须立刻报错——否则服务会显示 Running 但根本没在服务。
@@ -153,4 +158,167 @@ func TestListenAddrHelpers(t *testing.T) {
 	if got := addrForFile("127.0.0.1:8787"); got != "127.0.0.1:8787" {
 		t.Fatalf("本机地址应原样保留，实际 %q", got)
 	}
+}
+
+// 候选端口加宽：服务 8787..8850（8789 跳过，沿用旧约定），serve 从 8788 起且绝不含 8787。
+func TestCandidatePortsWidened(t *testing.T) {
+	svc := serviceCandidates()
+
+	// 8787 优先、8788 次之、然后 8790..8850 连续；共 2+61=63 个
+	if len(svc) != 63 {
+		t.Fatalf("服务候选应有 63 个（2 + 8790..8850），实际 %d", len(svc))
+	}
+	if svc[0] != "127.0.0.1:8787" || svc[1] != "127.0.0.1:8788" || svc[2] != "127.0.0.1:8790" {
+		t.Fatalf("候选优先级被改动：前三个是 %v", svc[:3])
+	}
+	if last := svc[len(svc)-1]; last != "127.0.0.1:8850" {
+		t.Fatalf("候选最后一位应是 8850，实际 %q", last)
+	}
+	seen := map[string]bool{}
+	for i, addr := range svc {
+		if seen[addr] {
+			t.Fatalf("候选重复：%q", addr)
+		}
+		seen[addr] = true
+		if i > 0 {
+			_, prev, _ := net.SplitHostPort(svc[i-1])
+			_, cur, _ := net.SplitHostPort(addr)
+			if prev == "8788" && cur == "8790" {
+				continue // 8789 故意跳过
+			}
+			if !(cur > prev && len(cur) >= len(prev)) {
+				t.Fatalf("候选应升序（8789 除外）：%q 在 %q 之后", addr, svc[i-1])
+			}
+		}
+	}
+	if seen["127.0.0.1:8789"] {
+		t.Fatal("8789 应沿用旧约定跳过")
+	}
+	for _, want := range []string{"127.0.0.1:8800", "127.0.0.1:8850"} {
+		if !seen[want] {
+			t.Fatalf("加宽后的候选应包含 %s", want)
+		}
+	}
+
+	serve := serveCandidates()
+	if len(serve) != len(svc)-1 {
+		t.Fatalf("serve 候选应比服务少一个 8787，实际 %d vs %d", len(serve), len(svc))
+	}
+	if serve[0] != "127.0.0.1:8788" {
+		t.Fatalf("serve 应从 8788 起（不能占生产 8787），实际 %q", serve[0])
+	}
+	for _, addr := range serve {
+		if addr == "127.0.0.1:8787" {
+			t.Fatal("serve 候选绝不能包含生产端口 8787")
+		}
+	}
+	if serve[len(serve)-1] != "127.0.0.1:8850" {
+		t.Fatalf("serve 候选最后一位也应是 8850，实际 %q", serve[len(serve)-1])
+	}
+}
+
+// 监听成功后公布 service-addr.json；优雅停止时删除（只删自己 pid 那份）。
+func TestRunServePublishesAddr(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("ARBITER_DATA_DIR", t.TempDir())
+
+	db, err := store.Open(filepath.Join(t.TempDir(), "arbiter.db"))
+	if err != nil {
+		t.Fatalf("开库失败：%v", err)
+	}
+	defer db.Close()
+
+	stop, err := runServeWithDB(db, "127.0.0.1:0", fakeProbes{}, false)
+	if err != nil {
+		t.Fatalf("启动服务失败：%v", err)
+	}
+
+	rec, err := apibase.LoadServiceAddr()
+	if err != nil {
+		t.Fatalf("监听成功后应写公布文件：%v", err)
+	}
+	if rec.PID != os.Getpid() {
+		t.Fatalf("公布文件 pid 应是本进程 %d，实际 %d", os.Getpid(), rec.PID)
+	}
+	if !strings.HasPrefix(rec.Base, "http://127.0.0.1:") {
+		t.Fatalf("公布地址应是本机 http 基址，实际 %q", rec.Base)
+	}
+	// 公布的地址必须真能应答 /api/health（这才是桌面端认它的依据）
+	resp, err := http.Get(rec.Base + "/api/health")
+	if err != nil {
+		t.Fatalf("公布地址不可达：%v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("/api/health 应 200，实际 %d", resp.StatusCode)
+	}
+
+	stop()
+	if _, err := apibase.LoadServiceAddr(); !os.IsNotExist(err) {
+		t.Fatalf("优雅停止应删除公布文件，实际 err=%v", err)
+	}
+}
+
+// 首选服务端口（settings.servicePort）：可用时就用它；被占时记日志并回退候选序列。
+// 纯函数 + 临时监听，不起 HTTP 服务。
+func TestResolveListenAddrPrefersServicePort(t *testing.T) {
+	t.Setenv("ARBITER_DATA_DIR", t.TempDir())
+
+	// 拿一个空闲端口号作为首选：绑一下再释放，同进程内紧接着再用，被抢的概率极低。
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("取空闲端口失败：%v", err)
+	}
+	pref := ln.Addr().String()
+	_ = ln.Close()
+	_, portStr, _ := net.SplitHostPort(pref)
+	prefPort, _ := strconv.Atoi(portStr)
+
+	t.Run("首选端口可用时直接采用", func(t *testing.T) {
+		got, err := resolveListenAddr("auto", core.Settings{ServicePort: prefPort}, []string{"127.0.0.1:0"}, false)
+		if err != nil {
+			t.Fatalf("应能选中首选端口：%v", err)
+		}
+		if got != pref {
+			t.Fatalf("应绑首选端口 %s，实际 %q", pref, got)
+		}
+	})
+
+	t.Run("首选端口被占时回退候选", func(t *testing.T) {
+		busy, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("占位监听失败：%v", err)
+		}
+		defer busy.Close()
+		_, busyStr, _ := net.SplitHostPort(busy.Addr().String())
+		busyPort, _ := strconv.Atoi(busyStr)
+
+		got, err := resolveListenAddr("auto", core.Settings{ServicePort: busyPort}, []string{"127.0.0.1:0"}, false)
+		if err != nil {
+			t.Fatalf("首选被占应回退候选而不是报错：%v", err)
+		}
+		if got == busy.Addr().String() {
+			t.Fatalf("首选端口被占用，不该选中 %q", got)
+		}
+	})
+
+	t.Run("LAN 开启时首选端口绑所有网卡", func(t *testing.T) {
+		got, err := resolveListenAddr("auto", core.Settings{LANAccess: true, ServicePort: prefPort}, []string{"0.0.0.0:0"}, false)
+		if err != nil {
+			t.Fatalf("LAN 首选端口应可用：%v", err)
+		}
+		if want := fmt.Sprintf("0.0.0.0:%d", prefPort); got != want {
+			t.Fatalf("LAN 开启时应绑 %s，实际 %q", want, got)
+		}
+	})
+
+	t.Run("servicePort=0 不干扰原自动选择", func(t *testing.T) {
+		if pref := preferredServiceAddr(core.Settings{}); pref != "" {
+			t.Fatalf("servicePort=0 不该有首选地址，实际 %q", pref)
+		}
+		got, err := resolveListenAddr("auto", core.Settings{ServicePort: 0}, []string{"127.0.0.1:0"}, false)
+		if err != nil || got != "127.0.0.1:0" {
+			t.Fatalf("servicePort=0 应走原候选逻辑：got %q err %v", got, err)
+		}
+	})
 }

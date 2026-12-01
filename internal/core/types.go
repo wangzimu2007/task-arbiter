@@ -307,6 +307,12 @@ type Settings struct {
 	// LANPort 局域网监听端口；0 = 沿用服务端口（8787 起的候选顺序）。
 	// 仅 LANAccess=true 时有意义，改动同样需要重启服务才生效。
 	LANPort int `json:"lanPort,omitempty"`
+
+	// ServicePort 是用户指定的首选监听端口：0 = 自动（从候选序列里挑空闲的）；
+	// >0 = 先试这个端口，被占再回退候选（不静默失败、也不直接起不来）。
+	// LANAccess=true 时绑 0.0.0.0:<ServicePort>，否则绑 127.0.0.1:<ServicePort>。
+	// 绑定类设置：改动需要重启服务才生效（POST /api/settings 会回 restartRequired）。
+	ServicePort int `json:"servicePort,omitempty"`
 }
 
 // SigninLogEntry 记录"某个签到窗口在某天已完成"，之后当天不再拦别人。
