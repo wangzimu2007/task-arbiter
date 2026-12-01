@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func writeDurations(t *testing.T, content string) {
@@ -204,5 +205,49 @@ func TestDurationStatsHonorsServerDurationLog(t *testing.T) {
 	}
 	if body["source"] != path {
 		t.Fatalf("source 应回显实际路径，实际 %v", body["source"])
+	}
+}
+
+// 持久读错误（CSV 路径是个目录）：必须快速返回并计 skipped，不能死循环。
+func TestDurationStatsPersistentReadErrorDoesNotHang(t *testing.T) {
+	dir := t.TempDir()
+	asDir := filepath.Join(dir, "durations.csv")
+	if err := os.Mkdir(asDir, 0o755); err != nil {
+		t.Fatalf("建目录失败：%v", err)
+	}
+	s := newTestServer(t, freeState(), goodProbe())
+	s.DurationLog = asDir
+
+	done := make(chan map[string]any, 1)
+	go func() {
+		code, body := get(t, s, "/api/duration-stats")
+		if code != 200 {
+			t.Errorf("目录型 CSV 应 200（读错误按跳过处理），实际 %d", code)
+		}
+		done <- body
+	}()
+
+	select {
+	case body := <-done:
+		if got := body["skipped"]; got == float64(0) {
+			t.Fatalf("应至少计 1 条 skipped，实际 %v", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("目录型 CSV 让 handler 卡住（持久读错误没有 break）")
+	}
+}
+
+// open 失败且不是"文件不存在"时，不能假装成功，要 500 io_error。
+func TestDurationStatsReturns500OnIOError(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	// NUL 字符在 Windows/Linux 上都非法，os.Open 返回 EINVAL（不是 fs.ErrNotExist）
+	s.DurationLog = "\x00坏路径/durations.csv"
+
+	code, body := get(t, s, "/api/duration-stats")
+	if code != 500 {
+		t.Fatalf("IO 错误应 500，实际 %d %v", code, body)
+	}
+	if body["error"] != "io_error" {
+		t.Fatalf("error 字段应为 io_error，实际 %v", body["error"])
 	}
 }

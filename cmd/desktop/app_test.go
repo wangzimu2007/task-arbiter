@@ -159,8 +159,7 @@ func stateOf(t *testing.T, a *App) map[string]any {
 }
 
 func TestAppSaveCalendarAppliesDefaultBuffers(t *testing.T) {
-	a, srv := newTestApp(t)
-	srv.Policy = srv.Policy // 保持默认
+	a, _ := newTestApp(t)
 	// 设置默认缓冲，验证桌面路径也走同一套默认值
 	if res, err := a.SaveSettings(`{"defaultBufferBefore":10,"defaultBufferAfter":30}`); err != nil {
 		t.Fatalf("SaveSettings 失败：%v", err)

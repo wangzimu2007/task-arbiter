@@ -1,4 +1,4 @@
-# 分支 C 设计：`GET /api/duration-stats`
+﻿# 分支 C 设计：`GET /api/duration-stats`
 
 > 目标：把 `logs/durations.csv` 里的实测耗时聚合成 JSON，让校准脚本不用自己解析 CSV。
 > 契约：**只增不改**——新端点，v1 没有，也不影响任何现有响应。
@@ -46,8 +46,12 @@ at,title,taskId,startedAt,endedAt,actualMin,result
 | 情况 | 行为 |
 |---|---|
 | CSV 不存在 | 200，`items: []`，`source` 照常返回（前端显示"没有数据"） |
-| 某行解析失败 | 跳过该行，不 500；行数差在 `skipped` 里体现 |
-| `actualMin` 为负或非数字 | 跳过 |
+| `os.Open` 失败且**不是**"文件不存在" | **500 `{"error":"io_error"}`**（权限/IO 错误不能假装成功） |
+| 某行解析失败（`*csv.ParseError`） | 跳过该行，`skipped++`，继续读 |
+| **持久**读错误（CSV 是目录、网络盘掉线） | `skipped++` 后 **break**，200 返回；否则会死循环烧 CPU |
+| `actualMin` 为负 / 非数字 / `NaN` / `Inf` | 跳过并计 `skipped`（NaN/Inf 会让 JSON 编码失败，变成 200 + 空体） |
+| 空标题 | 计 `skipped`；表头 `title` 不计 |
+| 非 GET/HEAD | **405 `method_not_allowed`** |
 | 同名任务大小写不同 | 按原样分组（与登记表一致，不做归一化） |
 
 可选参数：`?name=Daily-All` 只返回该任务（方便脚本单查）。
@@ -77,5 +81,18 @@ at,title,taskId,startedAt,endedAt,actualMin,result
 
 ## 7. 和校准脚本的衔接
 
-`calibrate-durations.ps1` 第二阶段改造：优先调 `/api/duration-stats`，拿不到再退回自己解析 CSV。
-这样脚本逻辑只剩"取建议 → POST 登记表"，计算全在服务端一处。
+`calibrate-durations.ps1` 已改造完成，参数与语义：
+
+| 参数 | 作用 |
+|---|---|
+| `-Base` | **登记表**所在 arbiter（默认自动探测，通常 v1 的 8787） |
+| `-StatsBase` | **`/api/duration-stats`** 所在实例（默认自动探测 v2、**排除 8787**） |
+
+为什么拆两个地址：v1 没有这个端点（实测 404）。所以脚本会：
+
+1. 先问 `$StatsBase/api/duration-stats`；命中时表头写「样本=全部历史」，`-Days` 不生效（API 不分窗口）
+2. 端点不可用（404 / 老版本二进制）→ 回退解析 wrap 日志 + `logs/durations.csv`，表头写「近 N 天」
+3. 两条路径**互斥**（`if (-not $apiUsed)` 包住整段日志解析），避免样本重复累加
+
+算法只有服务端一处（`ceil(max × 1.2)`，最小 1）；脚本回退路径里保留同样公式，属纯兜底。
+`-Apply` 写回仍受 `MinSamples`（默认 3）限制。
