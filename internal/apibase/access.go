@@ -134,6 +134,11 @@ func (s *Server) LANToken() string {
 	if b, err := os.ReadFile(path); err == nil {
 		if tok := strings.TrimSpace(string(b)); isLANToken(tok) {
 			s.lanToken = tok
+			// 读到已有令牌也顺手收紧一次 ACL：升级前的老文件可能还是按用户名手工设的，
+			// 换机器/换账号后要么失效要么多授权；这里每次加载都按当前运行身份重新派生。
+			if err := hardenSecretFile(path); err != nil {
+				log.Printf("警告：收紧局域网令牌文件 ACL 失败（不影响令牌功能）：%s：%v", path, err)
+			}
 			return tok
 		}
 		log.Printf("警告：局域网令牌文件内容不合法，重新生成：%s", path)
@@ -145,6 +150,9 @@ func (s *Server) LANToken() string {
 	} else if err := os.WriteFile(path, []byte(tok+"\n"), 0o600); err != nil {
 		// 写不进去不拦服务：本次运行内令牌仍然可用，只是重启后会换。
 		log.Printf("警告：写局域网令牌 %s 失败（令牌仅本次运行有效）：%v", path, err)
+	} else if err := hardenSecretFile(path); err != nil {
+		// ACL 收紧失败同样不拦服务：令牌已经可用，日志里留一行（不打印令牌内容）。
+		log.Printf("警告：收紧局域网令牌文件 ACL 失败（不影响令牌功能）：%s：%v", path, err)
 	}
 	s.lanToken = tok
 	return tok
