@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/api/calendar"
+	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
@@ -33,15 +34,11 @@ func (s *Server) Handler() http.Handler {
 	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
 	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
 	mux.HandleFunc("/api/state", s.handleState)
-	mux.HandleFunc("/api/tasks", s.handleTasks)
-	mux.HandleFunc("/api/tasks/delete", s.handleTaskDelete)
-	mux.HandleFunc("/api/approve", s.handleApprove)
-	mux.HandleFunc("/api/acquire", s.handleAcquire)
-	mux.HandleFunc("/api/release", s.handleRelease)
-	mux.HandleFunc("/api/renew", s.handleRenew)
+	// 任务（tasks/approve/acquire/release/renew/yield）领域已迁到独立子包，
+	// 7 条路由在该包里原样注册。
+	tasks.Register(mux, &s.Server)
 	// 课表（calendar + reserved）领域已迁到独立子包，4 条路由在该包里原样注册。
 	calendar.Register(mux, &s.Server)
-	mux.HandleFunc("/api/yield", s.handleYield)
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/registry", s.handleRegistry)
 	mux.HandleFunc("/api/registry/delete", s.handleRegistryDelete)
@@ -150,7 +147,7 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"reserved":        apibase.OrEmpty(st.Reserved),
 		"signinWindows":   apibase.OrEmpty(st.SigninWindows),
 		"signinDone":      signinDoneToday(st, now),
-		"currentSignin":   currentSignin(st, now),
+		"currentSignin":   apibase.CurrentSignin(st, now),
 		"currentAway":     apibase.CurrentBlockInfo(st, now, core.PolicyFree),
 		"currentReserved": apibase.CurrentBlockInfo(st, now, core.PolicyBusy),
 		"awayWindows":     awayWindows(st, now),

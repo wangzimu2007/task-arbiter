@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
@@ -11,31 +12,11 @@ import (
 // 避免两套逻辑漂移。
 
 // ApproveTask 批准一个 pending 任务。
+//
+// 实现已随任务域迁到 internal/api/tasks/approve.go（HTTP 处理器与桌面壳共用同一份），
+// 这里保留原来的 typed 方法名与返回值，桌面壳无需改动。
 func (s *Server) ApproveTask(id string) (map[string]any, int) {
-	var body map[string]any
-	code := http.StatusOK
-	err := s.Store.Update(func(st *core.State) error {
-		t := findTask(st, id)
-		if t == nil {
-			code, body = http.StatusNotFound, errBody("task_not_found", "任务不存在")
-			return errSkipSave
-		}
-		if t.Status != core.TaskPending {
-			code, body = http.StatusConflict, errBody("bad_state", "只有 pending 能批准，当前 "+string(t.Status))
-			return errSkipSave
-		}
-		now := s.CurTime()
-		t.Status = core.TaskApproved
-		at := core.TimeOf(now)
-		t.ApprovedAt = &at
-		t.Reason = "人工批准"
-		body = map[string]any{"ok": true, "task": t}
-		return nil
-	})
-	if err != nil && !errors.Is(err, errSkipSave) {
-		return errBody("internal_error", err.Error()), http.StatusInternalServerError
-	}
-	return body, code
+	return tasks.ApproveTask(&s.Server, id)
 }
 
 // DeleteTask 删除任务，并清掉它的租约（v1 语义：不留孤儿）。
@@ -88,7 +69,7 @@ func (s *Server) ReleaseTask(id string) (map[string]any, int) {
 			return errSkipSave
 		}
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
-		if t := findTask(st, id); t != nil {
+		if t := tasks.FindTask(st, id); t != nil {
 			t.Status = core.TaskDone
 			t.LeaseID = ""
 		}
