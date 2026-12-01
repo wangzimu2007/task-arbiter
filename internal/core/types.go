@@ -75,9 +75,6 @@ type WeekSet struct {
 // WeekSpec 用规则字符串构造。
 func WeekSpec(s string) WeekSet { return WeekSet{Spec: s} }
 
-// WeekList 用具体周次构造。
-func WeekList(xs ...int) WeekSet { return WeekSet{List: xs} }
-
 // UnmarshalJSON 先看是不是数组，再看是不是字符串。
 func (w *WeekSet) UnmarshalJSON(b []byte) error {
 	s := strings.TrimSpace(string(b))

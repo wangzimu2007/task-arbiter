@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
@@ -32,8 +33,8 @@ func (s *Server) DeleteTask(id string) (map[string]any, int) {
 			}
 		}
 		if idx < 0 {
-			code, body = http.StatusNotFound, errBody("task_not_found", "任务不存在")
-			return errSkipSave
+			code, body = http.StatusNotFound, apibase.ErrBody("task_not_found", "任务不存在")
+			return apibase.ErrSkipSave
 		}
 		st.Tasks = append(st.Tasks[:idx], st.Tasks[idx+1:]...)
 		kept := st.Leases[:0]
@@ -46,8 +47,8 @@ func (s *Server) DeleteTask(id string) (map[string]any, int) {
 		body = map[string]any{"ok": true, "deleted": id}
 		return nil
 	})
-	if err != nil && !errors.Is(err, errSkipSave) {
-		return errBody("internal_error", err.Error()), http.StatusInternalServerError
+	if err != nil && !errors.Is(err, apibase.ErrSkipSave) {
+		return apibase.ErrBody("internal_error", err.Error()), http.StatusInternalServerError
 	}
 	return body, code
 }
@@ -66,7 +67,7 @@ func (s *Server) ReleaseTask(id string) (map[string]any, int) {
 		}
 		if idx < 0 {
 			code, body = http.StatusOK, map[string]any{"ok": true, "released": nil}
-			return errSkipSave
+			return apibase.ErrSkipSave
 		}
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
 		if t := tasks.FindTask(st, id); t != nil {
@@ -76,8 +77,8 @@ func (s *Server) ReleaseTask(id string) (map[string]any, int) {
 		body = map[string]any{"ok": true, "released": id}
 		return nil
 	})
-	if err != nil && !errors.Is(err, errSkipSave) {
-		return errBody("internal_error", err.Error()), http.StatusInternalServerError
+	if err != nil && !errors.Is(err, apibase.ErrSkipSave) {
+		return apibase.ErrBody("internal_error", err.Error()), http.StatusInternalServerError
 	}
 	return body, code
 }

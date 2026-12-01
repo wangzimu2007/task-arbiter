@@ -1,4 +1,4 @@
-﻿# 待修清单（非谷时每小时收集）
+# 待修清单（非谷时每小时收集）
 
 > 规则：**非谷时只收集、不修**。每小时轻检查一次，把发现追加到下面；
 > 谷时开局先按这张单子批量修，修完标 ✅ 并写 commit / 验证方式。
@@ -178,3 +178,16 @@
   按 `ceil(max × 1.2)` 应给 **13 分钟**。当前不影响（wrap 每 300 秒续租，TTL 35 分钟兜得住），
   且校准写回要求 ≥3 个样本，现有 1 个。证据：`wrap-20261201.log` `18:50:08 [Signin-Evening] 执行结束 退出码=0 耗时=605.7秒`。
   处理：等积累到 3 次再跑 `scripts\calibrate-durations.ps1 -Apply`。
+
+### 2026-12-01 19:3x 模块化批次 2 收尾
+
+- [x] P2 `scripts/ab_compare.py` 原先**硬编码 `bin\arbiter.exe`**，build 过期时 AB 只验证旧二进制
+  （重构白做也看不出来）— 证据：做批次 2 终验时 `E:\task-arbiter-v2\bin\arbiter.exe` 最后构建时间是
+  **2026-12-01 12:32:32**，而当天 **19:09–19:24 已有 4 次 `internal/**` 重构提交**（第①–④步）；若沿用默认路径，
+  「46 项 0 差异」证明的只是那个旧二进制，新代码等于没验。
+  **已修 `d2ead44`**：`scripts/ab_compare.py:23-25`
+  `V2_EXE = pathlib.Path(os.environ.get("ARBITER_V2_EXE") or r"E:\task-arbiter-v2\bin\arbiter.exe")`
+  —— 默认行为不变（仍指 `bin\arbiter.exe`），可显式指向刚构建的 exe。
+  **验证**：2026-12-01 19:3x 起 5 次 AB（批次 2 第①–④步复核 + 第⑤步终验）全部用
+  `ARBITER_V2_EXE` 指向**本次新构建**的临时 exe，均 **46 项 0 差异**、exit 0；
+  生产 `bin\arbiter.exe` 按红线未重建（12:32 那个还在跑 8787）。

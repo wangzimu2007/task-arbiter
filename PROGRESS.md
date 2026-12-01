@@ -1307,3 +1307,42 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
 - 今晚剩余：T8（中午窗口，按计划不提前）/ T9 终验 / T10（被 T9 挡的条件任务）。
 - 明天：模块化**批次 2**（`internal/api` 按领域拆子包，风险与判据见 `docs/PLAN-MODULARIZATION.md`）、CI 入库（需 token `workflow` scope）、PENDING-FIXES 第 1 条（壳抢前台，改 `internal/adapters`）。
 - 用户侧：安装包已实装可用；安装版默认是**自己的空库**（`%LOCALAPPDATA%\arbiter`），要看 8787 生产数据需 `set ARBITER_DB=E:\task-arbiter-v2\data\arbiter.db`。
+
+## 模块化批次 2 完成（19:1x–19:3x）
+
+> 承接上一节（夜间 T1–T11）之后执行：五步各自独立 worktree + 合并门禁。
+> 全程**未重建生产 exe、未碰生产库**（红线）。①–④ 的数字是 19:3x 在各自合并提交上用 detached worktree
+> **重跑复核**得到的（当时门禁由 lead 执行、未落盘）；⑤ 是当场实测，不是估算。
+
+| 步 | 内容 | 提交（worker → merge） | 门禁（复核重跑） |
+|---|---|---|---|
+| ① | 抽共享基座 `internal/apibase` | `c144eb7` → merge `ac3c1cc` | gofmt 干净 / build 0 / vet 0 / **7 包**（6 ok + 1 无测试）/ AB **46 项 0 差异** |
+| ② | 课表域迁 `api/calendar` | `14960ac` → merge `24579e6` | 同上，**8 包**（6 ok + 2 无测试）/ AB 46/0 |
+| ③ | 任务域迁 `api/tasks` | `deab735` → merge `1adca66` | 同上，**9 包**（6 ok + 3 无测试）/ AB 46/0 |
+| ④ | 管理/债务域迁 `api/{admin,debts}` | `306f4d8` → merge `00b748d` | 同上，**11 包**（6 ok + 5 无测试）/ AB 46/0 |
+| ⑤ | 路由集中 `routes.go` + 死代码清理 + 文档回写 | `overnight/mod2-a5`（**未提交**，worker 不 commit，待 lead 合并） | gofmt 干净 / build 0 / vet 0 / **11 包全绿** / AB 46/0 |
+
+**最终结构**：`internal/api` 非测试 **8 文件 / 583 行**（`routes.go` 唯一路由表；`server.go` 只剩 health/state/StateSnapshot）；
+领域包 **4 个**（`calendar`/`tasks`/`admin`/`debts`，共 29 条路由，各自 `Register(mux, base)`）；
+基座 `internal/apibase` **9 文件 / 503 行**（PLAN 判据「超 800 行就重新设计」**未触发**）。
+
+**第⑤步细节**
+- **路由**：`server.go` 的 `Handler()` 整段搬到新 `internal/api/routes.go`，签名 `func (s *Server) Handler() http.Handler` 不变
+  （`cmd/arbiter` 与 `cmd/desktop` 共用）；按「基础 / 领域 / 兜底 404」分块加注释；server.go 只留 health/state/StateSnapshot。
+- **死代码**：删 `internal/api/mutate.go` —— 包内别名 `errBody` 7 处、`writeJSON` 10 处、`errSkipSave` 4 处全部改为直调
+  `apibase.ErrBody` / `apibase.WriteJSON` / `apibase.ErrSkipSave`（同一 error 值，`errors.Is` 语义不变）；删零引用 `core.WeekList`
+  （全仓仅定义 + 注释，无调用）。`windows.go` 的 `pendingTasks`/`expiredLeases` 仍被 `StateSnapshot` 引用，**保留**。
+  存疑保留：`core.TaskExpired`（全仓零引用，但对应 v1 status 取值，属契约取值，不删）。
+- **门禁（当场实测）**：`gofmt -l internal cmd` 干净；`go build ./...`=0；`go vet ./...`=0；
+  `go test -p 1 -count=1 ./...` **11 包全绿**（6 ok + 5 无测试）；AB **46 项 0 差异**
+  （`ARBITER_V2_EXE` 指向本次新构建的 `%TEMP%\mod2a5\arbiter.exe`，**不是** 12:32 那个 `bin\arbiter.exe`）。
+
+**运行层事实**：重构不改变正在跑的 8787 服务——它仍是 12:32:32 构建的 `bin\arbiter.exe`
+（`/api/health` pid 61728、`version=0.0.1-dev`）。要让新代码生效须**重建二进制 + 重启 `TaskArbiterV2`**；本次按红线未做。
+
+**剩余风险**
+1. 服务重启前新代码不在生产路径上（下次发布/重启才生效）；
+2. ①–④ 门禁数字是本次复核重跑，不是当时原始输出；
+3. `internal/api` 测试文件仍是 16 个（`mutate*_test.go` 属历史命名，不代表逻辑还在 api）；
+4. 第⑤步提交未落（worker 不 commit，等 lead 合并）。
+
