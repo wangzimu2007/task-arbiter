@@ -1384,3 +1384,23 @@ HTTP 实现新增 `cmd/desktop/remote.go`（实现自 T5 抽出的 `arbiterAPI` 
 **过程中修掉一个真坑**：远程模式最初用 `log.Print` 写 stderr，而 `wails build` 生成绑定时会执行 `main()`，
 stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中止、打包失败**。已改为只写 `desktop.log`。
 教训：GUI 程序的启动日志不要写 stderr，否则任何 `wails build` 调用链都会被它打断。
+
+## 20:50 部署：历史页 / 首开向导 / 多格式导入 / 局域网（大版本）
+
+**合并的五个任务**（全部经 Lead 审计 + 复跑门禁）：
+| 任务 | commit | 内容 |
+|---|---|---|
+| history-page | `23c07a2` → `ff95790` | `GET /api/history`、`PruneDurations`、桌面历史区、留存设置（+17 测试） |
+| onboarding-core | `20d1ebc` | 留存范围 0..3650、端口自动发现（env→addr.txt→探测）、`GetRuntimeInfo` |
+| timetable-import | `2e86b02` → `37c42d7` | CSV/TSV/JSON/ICS/XLSX 解析 + 模板 + `POST /api/timetable/import` + 桌面绑定（引入 excelize） |
+| lan-access | `895236f` → `a23dece` | LAN 令牌 + `0.0.0.0` 绑定 + AI 访问分级（readwrite/readonly/off）+ `/api/lan-info` + 防火墙脚本 |
+| onboarding-ui | `86b8fe8` | 首开向导 + 设置卡 + 历史区文案（永久/自定义）（onboarding.test.js 115 断言） |
+| 集成修复 | `6f1ffa8` | timetable 模板测试的 httptest 请求要标本机 RemoteAddr（LAN 中间件会拦非本机无令牌请求） |
+
+**部署（20:50，一次提权）**：停服务 → 重建 `bin\arbiter.exe`（24,089,088 B）→ 卸载并按 `-addr auto` 重装服务 → Running（pid 68016）→ 替换安装版桌面 exe（19,281,408 B，备份 `…bak-20261201205005`）。
+
+**验证**：`/api/history` total=62、`/api/duration-stats` 10 类、`/api/lan-info` 令牌 64hex、CSV 模板 200、桌面端日志「数据源=本机服务（来源=probe）」、首开向导真机截图（纯本地声明/数据源/周期开始日/留存永久/AI 访问档位/局域网区块）。
+
+**门禁**：190 个测试函数全绿、`ab_compare` 46/0、`onboarding.test.js` 115/115、`calmath.test.js` 68/68、check-bom OK、`wails build` 成功。
+
+**已知限制**：局域网开关改完要重启服务才生效；WebView2 的 localStorage 与所有构建共用（真机冒烟会把首开标记写进去，可用设置卡「重新打开向导」重置）。

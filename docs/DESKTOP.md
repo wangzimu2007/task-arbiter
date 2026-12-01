@@ -477,3 +477,18 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 
 > NSIS 侧注意：`project.nsi` 含中文，必须是 **UTF-8 with BOM**（NSIS 3 以 ACP 读无 BOM 文件会报 `Bad text encoding`）；
 > `wails build` 直接跑找不到 makensis，要走 `scripts\package.ps1 -Nsis`（它会把 NSIS 目录临时加进 PATH）。
+
+## 13. 首开向导 / 历史页 / 局域网 / 时间表导入（2026-12-01 21:0x）
+
+| 能力 | 说明 |
+|---|---|
+| 首开向导 | 首次运行弹一屏卡片：纯本地声明、数据源与端口（自动探测，不写死 8787）、周期开始日、历史留存（**永久**/档位/自定义 0–3650）、AI 代理访问（可读写/只读/禁止）、局域网（开关+端口+令牌+防火墙提示）、时间表导入（CSV/TSV/JSON/ICS/XLSX + 模板下载）、关窗=托盘说明。标记存 `localStorage["arbiter.onboarded.v2"]`，设置卡可「重新打开向导」 |
+| 历史页 | 「历史（实测耗时）」：留存行 + 统计表（样本/中位数/最大/建议/最近）+ 最近记录表（时间/任务/起止/实际分钟/结果），数据来自 `/api/duration-stats` 与 `/api/history` |
+| 历史留存 | `settings.historyRetentionDays`（0=永久，0..3650）；保存时与启动时各裁一次 `logs/durations.csv`（保留表头、原子替换） |
+| 时间表导入 | `POST /api/timetable/import`（base64 文件）追加块；`GET /api/timetable/template?format=csv|xlsx` 下载模板；支持 5 种格式，坏行跳过并报行号 |
+| 局域网访问 | `settings.lanAccess/lanPort` + 令牌 `data\lan-token.txt`；服务 `-addr auto` 时按设置绑 `0.0.0.0`；非本机请求必须带 `X-Arbiter-Token`；防火墙脚本 `scripts\lan-firewall.ps1 -Action add -Port <端口>`（管理员） |
+| AI 访问分级 | `settings.aiAccessMode`：`readwrite`/`readonly`（只放行读 + acquire/release/renew）/`off`（仅 health）；带 `X-Arbiter-Client: desktop` 的桌面端豁免 |
+| 端口发现 | 桌面端顺序：`ARBITER_REMOTE_BASE` > `ARBITER_URL` > `ARBITER_ADDR` > `data\addr.txt` > 探测 8787/8788/8790–8799 > 本地库回退 |
+
+运行层：服务本次已重装为 `-addr auto`（当前解析 127.0.0.1:8787），**局域网开关改动后需重启服务生效**。
+桌面端列表：安装版 exe 已替换为 19281408 B（20:49:46 构建），备份 `arbiter.exe.bak-20261201205005`。
