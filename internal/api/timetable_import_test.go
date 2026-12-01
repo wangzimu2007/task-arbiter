@@ -15,7 +15,11 @@ import (
 func rawGet(t *testing.T, s *Server, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	// 访问中间件要求「非本机请求带令牌」；httptest 默认 RemoteAddr=192.0.2.1（非本机），
+	// 这里显式标成本机，和其它 internal/api 测试保持一致（2026-12-01 合并 LAN 访问后修）。
+	req.RemoteAddr = "127.0.0.1:12345"
+	s.Handler().ServeHTTP(rec, req)
 	return rec
 }
 
