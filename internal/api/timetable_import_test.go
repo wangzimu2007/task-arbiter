@@ -174,8 +174,8 @@ func TestTimetableTemplate(t *testing.T) {
 
 // TestTimetableImportBeforeBusyBlock 导入块要插在保留段之前。
 //
-// 原因：core.PolicyAt 是「先定义者优先」，课表块排在 busy 之后会失效
-// （v1 的课表优先语义靠这个顺序复现，手工建块同理）。
+// 顺序只影响显示与 /api/state 的兼容数组（裁决已改为显式规则，见 PolicyAt），
+// 但保持"课表在前"能让界面顺序与旧版一致，所以这里钉住它。
 func TestTimetableImportBeforeBusyBlock(t *testing.T) {
 	st := freeState()
 	st.Timetable.Blocks = []core.Block{{

@@ -144,26 +144,76 @@ func (b Block) ActiveAt(tt *Timetable, t time.Time) bool {
 	return false
 }
 
+// spanDetail 返回块的实际覆盖时长与开始分钟（都含前后缓冲，跨零点时 end 会 > 1440）。
+// 裁决里的"窄块"与"晚开始"都用这份归一化结果，保证跨零点块与普通块可比。
+func (b Block) spanDetail() (spanMin, startMin int, ok bool) {
+	s, e, valid := b.blockRange()
+	if !valid {
+		return 0, 0, false
+	}
+	return e - s, s, true
+}
+
+// blockWins 判断候选块 a 是否应压过当前最优块 b（两者都已确认在 t 时刻命中）。
+//
+// 规则顺序（显式、与块在数组里的先后无关）：
+//  1. Priority 高者胜（越大越优先，0 = 未设置）；
+//  2. Priority 相同 → 覆盖时长更窄者胜（更具体的块压过大范围块）；
+//  3. 仍相同 → busy 胜（保守：保留 > 可用）；
+//  4. 仍相同 → 开始时间更晚者胜（确定性，避免"谁先定义谁生效"）；
+//  5. 全都相同（等价块）→ 保留先遍历到的那个：策略一致，只有返回的指针不同。
+func blockWins(a *Block, aSpan, aStart int, b *Block, bSpan, bStart int) bool {
+	if a.Priority != b.Priority {
+		return a.Priority > b.Priority
+	}
+	if aSpan != bSpan {
+		return aSpan < bSpan
+	}
+	ap, bp := policyOrFree(a.Policy), policyOrFree(b.Policy)
+	if ap != bp {
+		return ap == PolicyBusy
+	}
+	if aStart != bStart {
+		return aStart > bStart
+	}
+	return false
+}
+
+// policyOrFree 把空策略按 v1 语义归一成 free（未知取值原样返回，便于规则 3 比较）。
+func policyOrFree(p Policy) Policy {
+	if p == "" {
+		return PolicyFree
+	}
+	return p
+}
+
 // PolicyAt 返回 t 时刻的策略与命中的块（未命中返回 DefaultPolicy, nil）。
-// 重叠时**先定义者优先**：加载时把课表（free/away）排在保留段（busy）之前，即可复现 v1 的"课表优先"。
+//
+// 收集所有命中块后按显式规则裁决（见 blockWins）：priority → 窄块 → busy → 晚开始。
+// 不再依赖块在数组里的顺序：同一份配置换个录入顺序，结果保持不变。
 func (tt *Timetable) PolicyAt(t time.Time) (Policy, *Block) {
 	if tt == nil {
 		return PolicyFree, nil
 	}
+	best := -1
+	bestSpan, bestStart := 0, 0
 	for i := range tt.Blocks {
-		if tt.Blocks[i].ActiveAt(tt, t) {
-			p := tt.Blocks[i].Policy
-			if p == "" {
-				p = PolicyFree
-			}
-			return p, &tt.Blocks[i]
+		b := &tt.Blocks[i]
+		if !b.ActiveAt(tt, t) {
+			continue
+		}
+		span, start, ok := b.spanDetail()
+		if !ok {
+			continue // 时间非法：ActiveAt 已挡住，这里只是兜底
+		}
+		if best < 0 || blockWins(b, span, start, &tt.Blocks[best], bestSpan, bestStart) {
+			best, bestSpan, bestStart = i, span, start
 		}
 	}
-	def := tt.DefaultPolicy
-	if def == "" {
-		def = PolicyFree
+	if best < 0 {
+		return policyOrFree(tt.DefaultPolicy), nil
 	}
-	return def, nil
+	return policyOrFree(tt.Blocks[best].Policy), &tt.Blocks[best]
 }
 
 // Modes 是时间判定的三态（与 v1 的 mode 对齐）。

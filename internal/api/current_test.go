@@ -22,13 +22,13 @@ func TestCurrentAwayAndReserved(t *testing.T) {
 	s := newTestServer(t, st, goodProbe())
 	_, body := get(t, s, "/api/state")
 
-	// 10:00 周一：课表 08-12 命中 → currentAway 是课表；保留段 09-24 也命中但被课表挡住
+	// 10:00 周一：课表 08-12（240 分钟）比保留段 09-24（900 分钟）窄 → 课表胜
 	away := body["currentAway"].(map[string]any)
 	if away["title"] != "高数" {
 		t.Fatalf("currentAway 应是课表：%v", away)
 	}
 	if body["mode"] != "available" {
-		t.Fatalf("课表优先，mode 应 available：%v", body["mode"])
+		t.Fatalf("课表块更窄，mode 应 available：%v", body["mode"])
 	}
 
 	// 13:00 时课表结束，保留段生效

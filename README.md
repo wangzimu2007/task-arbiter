@@ -46,6 +46,7 @@ Windows 任务计划程序只管"到点启动"，不管"能不能现在启动"�
 ## 文档
 
 - [API v1 契约](docs/API-v1.md) —— 客户端行为、错误码、状态机
+- [时间块重叠裁决规则](docs/TIMETABLE-POLICY.md) —— priority / 窄块 / busy / 晚开始的显式规则
 - [v2 规划](docs/V2-PLAN.md) —— 架构、技术选型、里程碑
 
 ## 开发状态

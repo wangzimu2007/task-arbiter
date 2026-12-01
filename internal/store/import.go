@@ -26,9 +26,10 @@ type legacyFile struct {
 // StateFromLegacy 把 v1 state.json 的字节转成 v2 的 core.State。
 //
 // 转换规则（与 V2-PLAN 第十三节一致）：
-//   - calendar[]  → 时间块，policy=free，source=semester（排在前面，保证"课表优先"）
+//   - calendar[]  → 时间块，policy=free，source=semester（排在前面：只为界面/兼容顺序）
 //   - reserved[]  → 时间块，policy=busy，source=manual（停用的不导入）
 //   - 未覆盖时段默认 free
+//   - 重叠裁决不看数组顺序，由 priority → 窄块 → busy → 晚开始 决定
 func StateFromLegacy(raw []byte) (*core.State, error) {
 	var lf legacyFile
 	if err := json.Unmarshal(raw, &lf); err != nil {
