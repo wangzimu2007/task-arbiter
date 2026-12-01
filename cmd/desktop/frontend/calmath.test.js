@@ -1,0 +1,100 @@
+// 临时：把 dist/index.html 里课表周视图的常量与纯函数「原样抽出来」跑断言。
+// 目的：验证指针位移 -> 分钟数 -> 5 分钟吸附 -> 边界夹取 这段换算（成品源码，不是副本）。
+const fs = require('fs');
+const vm = require('vm');
+
+const file = 'E:/task-arbiter-v2/cmd/desktop/frontend/dist/index.html';
+const src = fs.readFileSync(file, 'utf8');
+
+const from = src.indexOf('const DAYS');
+const to = src.indexOf('// ---------- 骨架');
+if (from < 0 || to < 0) { console.error('EXTRACT_FAIL'); process.exit(1); }
+let chunk = src.slice(from, to);
+
+// 去掉依赖 DOM 的变量声明（保留纯算术部分）
+chunk = chunk.replace(/let state = null;/, '')
+             .replace(/let editing = null;/, '')
+             .replace(/let isNew = false;/, '')
+             .replace(/let drag = null;/, '');
+
+const ctx = vm.createContext({ Math, String, Array, Object, Number });
+vm.runInContext(chunk + '\n;globalThis.__cal = { DAYS, H0, H1, PXH, SNAP, LAST, toMin, toHHMM, snapTo, clamp, BASE, HEX, baseFor, mixWhite, styleFor };', ctx);
+const c = ctx.__cal;
+if (!c) { console.error('NO_EXPORTS'); process.exit(1); }
+
+let pass = 0, fail = 0;
+function eq(name, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) { pass++; } else { fail++; console.log(`FAIL ${name}: got=${JSON.stringify(got)} want=${JSON.stringify(want)}`); }
+}
+
+// 1) 常量
+eq('H0', c.H0, 7);
+eq('H1', c.H1, 24);
+eq('PXH', c.PXH, 46);
+eq('SNAP', c.SNAP, 5);
+eq('LAST(23:55)', c.LAST, 1435);
+
+// 2) 时间 <-> 分钟
+eq('toMin 08:00', c.toMin('08:00'), 480);
+eq('toMin 10:25', c.toMin('10:25'), 625);
+eq('toHHMM 585', c.toHHMM(585), '09:45');
+eq('toHHMM 1435', c.toHHMM(1435), '23:55');
+
+// 3) 吸附到 5 分钟
+eq('snapTo 477', c.snapTo(477), 475);
+eq('snapTo 478', c.snapTo(478), 480);
+eq('snapTo 0', c.snapTo(0), 0);
+
+// 4) 夹取
+eq('clamp below', c.clamp(400, 420, 1000), 420);
+eq('clamp above', c.clamp(1200, 420, 1000), 1000);
+
+// 5) 往下拖一小时：46px = 60min，时长保持（08:00-10:25, 145min）
+const orig = { start: c.toMin('08:00'), end: c.toMin('10:25') };
+const dur = orig.end - orig.start;
+eq('duration', dur, 145);
+function moveDrag(dyPx) {
+  const dMin = c.snapTo(dyPx / c.PXH * 60);
+  const s = c.clamp(orig.start + dMin, c.H0 * 60, c.LAST - dur);
+  return { start: c.toHHMM(s), end: c.toHHMM(s + dur) };
+}
+eq('drag +46px (1h)', moveDrag(46), { start: '09:00', end: '11:25' });
+eq('drag +23px (30m)', moveDrag(23), { start: '08:30', end: '10:55' });
+eq('drag -100px (clamp top 07:00)', moveDrag(-1000), { start: '07:00', end: '09:25' });
+eq('drag +9999px (clamp 23:55 end)', moveDrag(99999), { start: '21:30', end: '23:55' });
+
+// 6) 拉下边：只改 end，最小 +5 分钟，最大 23:55
+function resizeBot(dyPx) {
+  const dMin = c.snapTo(dyPx / c.PXH * 60);
+  return c.toHHMM(c.clamp(orig.end + dMin, orig.start + c.SNAP, c.LAST));
+}
+eq('resize bot +30m', resizeBot(23), '10:55');
+eq('resize bot -huge (min +5m)', resizeBot(-99999), '08:05');
+eq('resize bot +huge (23:55)', resizeBot(99999), '23:55');
+
+// 7) 拉上边：只改 start，最大 end-5
+function resizeTop(dyPx) {
+  const dMin = c.snapTo(dyPx / c.PXH * 60);
+  return c.toHHMM(c.clamp(orig.start + dMin, c.H0 * 60, orig.end - c.SNAP));
+}
+eq('resize top +30m', resizeTop(23), '08:30');
+eq('resize top +huge (max end-5)', resizeTop(99999), '10:20');
+eq('resize top -huge (07:00)', resizeTop(-99999), '07:00');
+
+// 8) 配色：16 色稳定可选 + 自定义色优先 + 淡底由基础色混白得到
+eq('BASE has 16 colors', c.BASE.length, 16);
+eq('BASE all valid hex', c.BASE.every((x) => c.HEX.test(x)), true);
+eq('BASE unique', new Set(c.BASE.map((x) => x.toLowerCase())).size, 16);
+eq('baseFor stable', c.baseFor('高等代数'), c.baseFor('高等代数'));
+eq('baseFor from BASE', c.BASE.includes(c.baseFor('数学分析（Ⅰ）')), true);
+eq('mixWhite all white', c.mixWhite('#000000', 1), '#ffffff');
+eq('mixWhite keep', c.mixWhite('#000000', 0), '#000000');
+eq('styleFor custom bar', c.styleFor({ title: 'x', color: '#123456' }).bar, '#123456');
+eq('styleFor custom lightened bg', c.styleFor({ title: 'x', color: '#000000' }).bg, '#dbdbdb');
+eq('styleFor auto ignores bad color', c.styleFor({ title: '高等代数', color: 'red' }).bar, c.baseFor('高等代数'));
+eq('styleFor auto bar in BASE', c.BASE.includes(c.styleFor({ title: '体育（Ⅰ）' }).bar), true);
+
+console.log(`PASS=${pass} FAIL=${fail}`);
+console.log(fail === 0 ? 'RESULT=OK' : 'RESULT=FAILED');
+process.exit(fail === 0 ? 0 : 1);

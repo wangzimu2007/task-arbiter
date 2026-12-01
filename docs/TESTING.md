@@ -75,3 +75,19 @@ go test -run '^$' -fuzz '^FuzzParseClock$' -fuzztime 8s ./internal/core
 ```powershell
 go vet ./...; go test -p 1 -count=1 ./...
 ```
+
+## 前端算逻辑测试（无 npm、无浏览器）
+
+桌面壳的拖拽/配色是纯算术 + DOM 事件。算术部分抽出来单独测，不用起 GUI：
+
+```powershell
+& 'C:\Users\wangzimu\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe' cmd\desktop\frontend\calmath.test.js
+# 期望：PASS=36 FAIL=0 → RESULT=OK
+```
+
+做法：脚本**直接读 `cmd/desktop/frontend/dist/index.html`**，把 `<script>` 里
+「`const DAYS` … `// ---------- 骨架`」这段源码切出来，丢进 `vm` 沙箱求值，再断言
+`toMin/toHHMM/snapTo/clamp/styleFor/mixWhite` 以及拖动/拉边的换算结果。
+
+这样测的是**成品源码本身**，不是抄一份副本；一旦有人改了吸附粒度、边界（23:55）或配色混白比例，测试会直接红。
+局限：只覆盖纯函数，**DOM 事件绑定与 pointer 交互仍要真机点**（见 `docs/DESKTOP.md` §9.4 的手法）。

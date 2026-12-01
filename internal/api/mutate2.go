@@ -34,6 +34,26 @@ func checkClock(s string, allow24 bool) bool {
 
 // ---------- 日历（课表块） ----------
 
+// normHexColor 校验桌面课表的自定义配色：允许空（自动配色），否则必须是 #rrggbb。
+// 只做防注入的最小校验：前端想用哪个颜色都行，但绝不让它变成任意 CSS 值。
+func normHexColor(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", true
+	}
+	if len(s) != 7 || s[0] != '#' {
+		return "", false
+	}
+	body := strings.ToLower(s[1:])
+	for i := 0; i < len(body); i++ {
+		c := body[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return "", false
+		}
+	}
+	return "#" + body, true
+}
+
 type blockReq struct {
 	ID    string       `json:"id"`
 	Title string       `json:"title"`
@@ -46,6 +66,9 @@ type blockReq struct {
 	BufferAfter  *int           `json:"bufferAfter"`
 	Enabled      *bool          `json:"enabled"`
 	Extra        map[string]any `json:"-"`
+	// Color：桌面课表的自定义底色，"#rrggbb" 或空（空=按课程名自动配色）。
+	// 只影响显示，不参与调度；v1 没有这个字段，属于"只增不改"。
+	Color string `json:"color"`
 }
 
 func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +90,11 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	color, ok := normHexColor(req.Color)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "color 必须是 #rrggbb 或留空"))
+		return
+	}
 
 	s.withState(w, func(st *core.State) (int, map[string]any) {
 		id := req.ID
@@ -87,7 +115,7 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 			ID: id, Days: req.Days, Start: req.Start, End: req.End,
 			Policy: core.PolicyFree, Weeks: req.Weeks,
 			Label: req.Title, BufferBefore: before, BufferAfter: after,
-			Source: "manual",
+			Source: "manual", Color: color,
 		}
 		replaced := false
 		for i := range st.Timetable.Blocks {
@@ -118,6 +146,9 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 			"start": blk.Start, "end": blk.End,
 			"weeks": blk.Weeks, "bufferBefore": blk.BufferBefore, "bufferAfter": blk.BufferAfter,
 			"type": "away", "allowAutomation": true,
+		}
+		if blk.Color != "" {
+			ev["color"] = blk.Color
 		}
 		return http.StatusOK, map[string]any{"ok": true, "event": ev}
 	})

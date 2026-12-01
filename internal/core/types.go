@@ -141,6 +141,9 @@ type Block struct {
 	BufferBefore int    `json:"bufferBefore,omitempty"` // 分钟
 	BufferAfter  int    `json:"bufferAfter,omitempty"`  // 分钟
 	Source       string `json:"source,omitempty"`       // manual / semester / import / compat
+	// Color 是桌面课表的自定义底色（"#rrggbb"）。空 = 按课程名自动配色。
+	// 只影响桌面显示，不参与调度判定；v1 没有这个字段，读 state 时忽略即可。
+	Color string `json:"color,omitempty"`
 }
 
 // Timetable 是一周的时间表。课表为空时只看 DefaultPolicy。

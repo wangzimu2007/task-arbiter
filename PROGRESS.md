@@ -1084,3 +1084,22 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 > 流程自查：本轮的 `go test`、`wails build`、A/B 对拍、serve 补验**没有单独再取租约**
 > （13:04 已释放上一张）。13:00–13:10 属谷时且机器空闲（leases=0），影响很小，
 > 但按 §2 规矩这属于漏项；下次谷时开工先 acquire 再动手。
+
+## 13:12–13:5x 谷时：课表手势真机验证 + 16 色/自定义配色
+
+| 项 | 结果 |
+|---|---|
+| 真机拖拽（move） | ✅ 周一 `08:00-10:25` → `08:40-11:05`，时长 145 分钟不变、其它块/天数不动、块数 16 不变 |
+| 真机拉下边（resize） | ✅ `08:40-11:05` → `08:40-11:40`（只改 end），toast「已调整」 |
+| 真机点块开面板 | ✅ 课程名/周次预填正确，保存/删除按钮都在 |
+| 手势算断言 | ✅ `cmd/desktop/frontend/calmath.test.js`：**36 条**（原 27 + 配色 9）全过，直接抽成品源码跑 |
+| 16 色 + 自定义 | ✅ `core.Block.Color`（可选）+ `/api/calendar` 入参/回包 + `normHexColor` 校验；前端 自动/16 色板/任意取色 |
+| 颜色真机验证 | ✅ 点色板 `#1971c2` → 保存 → 库内该块 `color='#1971c2'`（同名周四块不受影响）；点「自动」→ 保存 → `color=None` |
+| 兼容 | ✅ A/B **46 项 0 差异**（color 是只增字段，对拍只比 id/title/start/enabled） |
+| 新增测试 | ✅ `internal/api/calendar_color_test.go` 3 条：归一/清空/非法 400/跨重载持久 |
+
+**未验证**：原生取色器（`<input type=color>`）弹窗在 WebView 里是否好使；拉上边、横向换天、重叠标黄的视觉确认。
+这四项都写在 `docs/DESKTOP.md` §9.3/§9.5，18:00 点几下即可闭环。
+
+**按流程补记**：公共文件（`internal/core/types.go`、`compat.go`、`internal/api/mutate2.go`）按 DEV-WORKFLOW §二
+属「lead 串行改」，本轮由 lead 直接做；批次 1（desktop 依赖接口）按 PLAN-MODULARIZATION 排今晚 18:00，批次 2（api 拆子包）要独占 `internal/**`，二者与本轮不冲突。

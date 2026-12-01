@@ -126,8 +126,9 @@
     .cal-col .hl { position: absolute; left: 0; right: 0; border-top: 1px solid #f3efe6; pointer-events: none; }
     .blk {
       position: absolute; left: 3px; right: 3px; overflow: hidden;
-      border-radius: 8px; padding: 3px 6px; cursor: grab;
+      border-radius: 8px; padding: 3px 6px 3px 9px; cursor: grab;
       background: var(--bg, #e9f4ec); border: 1px solid var(--bd, #cbe2d4);
+      box-shadow: inset 3px 0 0 var(--bar, #cbe2d4);
       color: var(--ink); font-size: 11px; line-height: 1.35; user-select: none;
     }
     .blk:hover { filter: brightness(.985); }
@@ -166,6 +167,22 @@
     .cal-editor .actions { display: flex; align-items: center; gap: 8px; }
     .cal-editor .actions .hint { flex: 1; }
     .cal-editor .actions button { padding: 6px 14px; font-size: 13px; }
+    /* 编辑面板里的取色行 */
+    .colors { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 3px; }
+    .colors .sw {
+      width: 22px; height: 22px; border-radius: 7px; cursor: pointer; padding: 0;
+      border: 1px solid rgba(31,41,51,.16); background: #fff;
+    }
+    .colors .sw.on { outline: 2px solid #1f2933; outline-offset: 1px; }
+    .colors .auto {
+      width: auto; padding: 3px 9px; height: 22px; font-size: 11px; border-radius: 7px;
+      border: 1px dashed var(--line); background: #fbf8f2; color: var(--muted); cursor: pointer;
+    }
+    .colors .auto.on { outline: 2px solid #1f2933; outline-offset: 1px; color: var(--ink); }
+    .colors input[type=color] {
+      width: 26px; height: 22px; padding: 0; border: 1px solid var(--line);
+      border-radius: 7px; background: #fff; cursor: pointer;
+    }
     .cards { display: grid; gap: 10px; padding: 0 22px 28px; }
     details summary {
       cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 600;
@@ -293,6 +310,12 @@
           <div style="grid-column: span 2">
             <label>星期（可多选）</label>
             <div class="days" id="ceDays"></div>
+          </div>
+        </div>
+        <div class="r">
+          <div style="grid-column: span 4">
+            <label>底色（「自动」= 按课程名配色）</label>
+            <div class="colors" id="ceColors"></div>
           </div>
         </div>
         <div class="actions">
@@ -496,20 +519,31 @@
     const PXH = 46;                  // 每小时像素
     const SNAP = 5;                  // 5 分钟吸附
     const LAST = H1 * 60 - 5;        // calendar 不允许 24:00，最后一格 23:55
-    // 同一门课固定同一种柔和底色（按标题哈希，好看且稳定）
-    const PALETTE = [
-      { bg: "#e9f4ec", bd: "#cbe2d4" },
-      { bg: "#eef1fb", bd: "#d4dbf3" },
-      { bg: "#fdf4e5", bd: "#f0dfc2" },
-      { bg: "#e8f5f7", bd: "#cbe6ea" },
-      { bg: "#f6eefb", bd: "#e3d4f0" },
-      { bg: "#fdeef0", bd: "#f2d5d9" }
+    // 16 种底色：自动配色按课程名哈希取；用户也能在编辑面板里自己挑/自己填。
+    const BASE = [
+      "#2f9e44", "#1971c2", "#e8590c", "#7048e8",
+      "#c2255c", "#0b7285", "#a61e4d", "#5f3dc4",
+      "#2b8a3e", "#d9480f", "#0c8599", "#862e9c",
+      "#b35c00", "#1864ab", "#087f5b", "#a61b1b"
     ];
-    function hueFor(title) {
+    const HEX = /^#[0-9a-fA-F]{6}$/;
+    function baseFor(title) {
       let h = 0;
       const s = String(title || "");
       for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 997;
-      return PALETTE[h % PALETTE.length];
+      return BASE[h % BASE.length];
+    }
+    // k=0 原色，k=1 全白
+    function mixWhite(hex, k) {
+      const n = parseInt(hex.slice(1), 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      const m = (v) => Math.round(v + (255 - v) * k);
+      return "#" + ((1 << 24) + (m(r) << 16) + (m(g) << 8) + m(b)).toString(16).slice(1);
+    }
+    // 块的实际配色：自定义色优先，否则按课程名自动取；统一成「淡底 + 左侧色条」，保证文字可读
+    function styleFor(c) {
+      const base = (c && HEX.test(String(c.color || ""))) ? c.color : baseFor(c && c.title);
+      return { bg: mixWhite(base, 0.86), bd: mixWhite(base, 0.64), bar: base };
     }
 
     let state = null;
@@ -607,9 +641,10 @@
           el.dataset.day = d;
           el.style.top = top + "px";
           el.style.height = h + "px";
-          const hue = hueFor(c.title);
-          el.style.setProperty("--bg", hue.bg);
-          el.style.setProperty("--bd", hue.bd);
+          const stl = styleFor(c);
+          el.style.setProperty("--bg", stl.bg);
+          el.style.setProperty("--bd", stl.bd);
+          el.style.setProperty("--bar", stl.bar);
           el.innerHTML =
             `<span class="rh top"></span>` +
             `<span class="t">${esc(c.title)}</span>` +
@@ -625,6 +660,7 @@
     function fillEditor(c) {
       editing = c;
       isNew = !c.id;
+      if (!editing.color) editing.color = "";
       $("ceTitle").value = c.title || "";
       $("ceStart").value = c.start || "08:00";
       $("ceEnd").value = c.end || "09:40";
@@ -636,6 +672,7 @@
         const d = i + 1;
         return `<label><input type="checkbox" value="${d}" ${days.includes(d) ? "checked" : ""}>${name}</label>`;
       }).join("");
+      renderColors();
       $("ceMsg").textContent = isNew ? "新增课程" : "编辑中";
       $("ceDelete").hidden = isNew;
       $("calEditor").hidden = false;
@@ -654,15 +691,43 @@
       const end = $("ceEnd").value || "09:40";
       const before = $("ceBefore").value === "" ? 10 : Number($("ceBefore").value);
       const after = $("ceAfter").value === "" ? 30 : Number($("ceAfter").value);
+      const color = String((editing && editing.color) || "").trim();
       if (!title) return { err: "课程名必填" };
       if (!days.length) return { err: "至少选一个星期" };
       if (!(toMin(end) > toMin(start))) return { err: "结束时间必须晚于开始时间" };
       if (end === "24:00") return { err: "课表不允许结束时间 24:00（最晚 23:55）" };
       if (before < 0 || before > 240 || after < 0 || after > 240) return { err: "缓冲必须在 0–240 分钟" };
-      const body = { title, days, start, end, weeks: textToWeeks($("ceWeeks").value), bufferBefore: before, bufferAfter: after };
+      if (color && !HEX.test(color)) return { err: "颜色必须是 #rrggbb" };
+      const body = { title, days, start, end, weeks: textToWeeks($("ceWeeks").value), bufferBefore: before, bufferAfter: after, color };
       if (editing && editing.id) body.id = editing.id;
       return { body };
     }
+
+    // 取色行：自动 + 16 色板 + 任意取色
+    function renderColors() {
+      const cur = String((editing && editing.color) || "").toLowerCase();
+      const host = $("ceColors");
+      if (!host) return;
+      let h = `<button class="auto${cur ? "" : " on"}" data-color="" title="自动（按课程名配色）">自动</button>`;
+      BASE.forEach((c) => {
+        h += `<button class="sw${cur === c ? " on" : ""}" data-color="${c}" style="background:${c}" title="${c}"></button>`;
+      });
+      const fallback = baseFor(editing && editing.title);
+      h += `<input type="color" id="ceColorPick" value="${HEX.test(cur) ? cur : fallback}" title="任意颜色">`;
+      host.innerHTML = h;
+    }
+    $("ceColors").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-color]");
+      if (!b) return;
+      if (editing) editing.color = b.dataset.color || "";
+      renderColors();
+    });
+    $("ceColors").addEventListener("input", (e) => {
+      if (e.target.id !== "ceColorPick") return;
+      // 不要重画：重画会把取色器本身换掉，体验断掉；只更新选中态
+      if (editing) editing.color = e.target.value;
+      $("ceColors").querySelectorAll(".sw,.auto").forEach((n) => n.classList.remove("on"));
+    });
     async function saveEditor() {
       const r = readEditor();
       if (r.err) { $("ceMsg").textContent = r.err; return; }
@@ -726,7 +791,7 @@
         id, mode, day: Number(blk.dataset.day), el: blk,
         y0: e.clientY, x0: e.clientX,
         orig: { start, end, days: (cur.days || [1]).slice(), title: cur.title, weeks: cur.weeks,
-                bufferBefore: cur.bufferBefore, bufferAfter: cur.bufferAfter },
+                bufferBefore: cur.bufferBefore, bufferAfter: cur.bufferAfter, color: cur.color },
         moved: false, start, end, days: (cur.days || [1]).slice()
       };
       blk.classList.add("dragging");
@@ -777,7 +842,8 @@
       const body = {
         id: d.id, title: d.orig.title,
         days: d.days, start: toHHMM(d.start), end: toHHMM(d.end),
-        weeks: d.orig.weeks, bufferBefore: d.orig.bufferBefore, bufferAfter: d.orig.bufferAfter
+        weeks: d.orig.weeks, bufferBefore: d.orig.bufferBefore, bufferAfter: d.orig.bufferAfter,
+        color: d.orig.color || ""
       };
       const res = await window.go.main.App.SaveCalendar(JSON.stringify(body));
       if (String(res).indexOf('"ok":true') < 0) showToast("保存失败：" + res);

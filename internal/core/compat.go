@@ -11,6 +11,8 @@ type LegacyCalendarEvent struct {
 	// v1 的 state.json 里这两个键**总是存在**（0 也写），不要 omitempty
 	BufferBefore int `json:"bufferBefore"`
 	BufferAfter  int `json:"bufferAfter"`
+	// Color 是 v2 增加的桌面配色（可选）。v1 不认这个键，回写 v1 形状时留空即可。
+	Color string `json:"color,omitempty"`
 }
 
 // TimetableFromLegacy 把 v1 的「课表 + 保留段」合成 v2 的时间块表。
@@ -33,6 +35,7 @@ func TimetableFromLegacy(cal []LegacyCalendarEvent, resv []Window, termStart str
 			BufferBefore: ev.BufferBefore,
 			BufferAfter:  ev.BufferAfter,
 			Source:       "semester",
+			Color:        ev.Color,
 		})
 	}
 	for _, w := range resv {
@@ -66,6 +69,7 @@ func BlocksToLegacy(tt Timetable) (cal []LegacyCalendarEvent, resv []Window) {
 				ID: b.ID, Title: b.Label, Days: b.Days,
 				Start: b.Start, End: b.End, Weeks: b.Weeks,
 				BufferBefore: b.BufferBefore, BufferAfter: b.BufferAfter,
+				Color: b.Color,
 			})
 		}
 	}
