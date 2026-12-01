@@ -4,7 +4,8 @@
   依赖：已运行过 scripts\setup-deploy-task.ps1（一次性 UAC，创建 ArbiterDeploy 任务）
   退出码：0 成功 / 1 失败 / 2 任务不存在或超时
 #>
-param([switch]$SkipServiceRebuild, [switch]$SkipDesktop, [switch]$Repackage)
+param([switch]$SkipServiceRebuild, [switch]$SkipDesktop, [switch]$Repackage,
+      [switch]$Force, [int]$WaitIdleMinutes = 15, [int]$IdleSeconds = 45)
 $repo = Split-Path -Parent $PSScriptRoot
 $reqPath = Join-Path $repo 'scripts\deploy-request.json'
 $resPath = Join-Path $repo 'scripts\deploy-result.json'
@@ -16,6 +17,38 @@ if ($LASTEXITCODE -ne 0) { Write-Host "未找到计划任务 $taskName，请先�
 $req = @{ rebuildService = (-not $SkipServiceRebuild); replaceDesktop = (-not $SkipDesktop); repackage = [bool]$Repackage }
 [IO.File]::WriteAllText($reqPath, ($req | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 if (Test-Path $resPath) { Remove-Item $resPath -Force }
+
+# --- 空闲闸：用户在用电脑或 arbiter 有活跃租约时，等空闲再部署；超时则不动（不打断用户） ---
+Add-Type -Name DeployIdle -Namespace ArbDeploy -MemberDefinition @"
+[StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+[DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+[DllImport("kernel32.dll")] public static extern uint GetTickCount();
+"@
+function Get-IdleSeconds {
+  $li = New-Object ArbDeploy.DeployIdle+LASTINPUTINFO
+  $li.cbSize = [uint32][System.Runtime.InteropServices.Marshal]::SizeOf($li)
+  [ArbDeploy.DeployIdle]::GetLastInputInfo([ref]$li) | Out-Null
+  return ([ArbDeploy.DeployIdle]::GetTickCount() - $li.dwTime) / 1000.0
+}
+function Get-ActiveLeases {
+  try { $st = Invoke-RestMethod 'http://127.0.0.1:8787/api/state' -TimeoutSec 3; return @($st.leases).Count } catch { return 0 }
+}
+$deadline = (Get-Date).AddMinutes($WaitIdleMinutes)
+if (-not $Force) {
+  while ($true) {
+    $idle = Get-IdleSeconds
+    $leases = Get-ActiveLeases
+    if ($idle -ge $IdleSeconds -and $leases -eq 0) { break }
+    if ((Get-Date) -ge $deadline) {
+      Write-Host ("系统正在使用（键鼠空闲 {0:N1}s / 活跃租约 {1}），{2} 分钟内未等到空闲，本次不部署。" -f $idle, $leases, $WaitIdleMinutes) -ForegroundColor Yellow
+      Write-Host '需要强制部署请加 -Force。' -ForegroundColor Yellow
+      exit 3
+    }
+    Start-Sleep -Seconds 15
+  }
+  Write-Host ("系统空闲（键鼠 {0:N1}s / 租约 0），开始部署…" -f $idle)
+}
+
 Write-Host "触发 $taskName …"
 & schtasks /run /tn $taskName | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host "触发失败" -ForegroundColor Red; exit 1 }
