@@ -696,59 +696,73 @@ export async function launch({
   timeoutMs = DEFAULT_TIMEOUT_MS,
   userDataDir = '',
   extraArgs = [],
+  attempts = 3,
 } = {}) {
   const edgePath = findEdge();
-  const port = await freePort();
-  const tempDir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'arbiter-headless-'));
-  const child = spawn(
-    edgePath,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--hide-scrollbars',
-      '--mute-audio',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-default-apps',
-      '--disable-extensions',
-      '--disable-sync',
-      '--disable-background-networking',
-      '--disable-component-update',
-      '--remote-allow-origins=*',
-      '--remote-debugging-port=' + port,
-      '--user-data-dir=' + tempDir,
-      '--window-size=' + Math.round(width) + ',' + Math.round(height),
-      ...extraArgs,
-      'about:blank',
-    ],
-    { stdio: 'ignore', windowsHide: true }
-  );
-  child.on('error', (err) => {
-    // 挂到 pagination 上的错误在 connect 时也会暴露；这里只兜底避免 unhandled
-    console.error('[headless] Edge 启动失败：' + (err && err.message));
-  });
+  let lastDetail = '';
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const port = await freePort();
+    const tempDir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'arbiter-headless-'));
+    const stderrChunks = [];
+    const child = spawn(
+      edgePath,
+      [
+        '--headless=new',
+        '--disable-gpu',
+        '--hide-scrollbars',
+        '--mute-audio',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-default-apps',
+        '--disable-extensions',
+        '--disable-sync',
+        '--disable-background-networking',
+        '--disable-component-update',
+        '--remote-allow-origins=*',
+        '--remote-debugging-port=' + port,
+        '--user-data-dir=' + tempDir,
+        '--window-size=' + Math.round(width) + ',' + Math.round(height),
+        ...extraArgs,
+        'about:blank',
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true }
+    );
+    child.on('error', (err) => {
+      console.error('[headless] Edge 启动失败：' + (err && err.message));
+    });
+    if (child.stderr) {
+      child.stderr.on('data', (d) => {
+        stderrChunks.push(String(d));
+        if (stderrChunks.length > 200) stderrChunks.shift();
+      });
+    }
 
-  const page = new HeadlessPage({ edgePath, port, tempDir, child, width, height, scale });
-  sessions.add(page);
-  try {
-    await waitCdpReady(port, timeoutMs);
-    await page.connect(timeoutMs);
-    await page.setViewport(width, height, scale);
-    if (url) await page.goto(url);
-    return page;
-  } catch (err) {
-    const cleanup = await page._dispose();
-    const detail = [
-      '启动 headless Edge 失败：' + (err && err.message),
-      '  edge: ' + edgePath,
-      '  端口: ' + port + '（已释放=' + cleanup.portReleased + '）',
-      '  临时目录已删: ' + cleanup.tempDirRemoved,
-    ].join('\n');
-    throw new Error(detail);
+    const page = new HeadlessPage({ edgePath, port, tempDir, child, width, height, scale });
+    sessions.add(page);
+    try {
+      await waitCdpReady(port, timeoutMs);
+      await page.connect(timeoutMs);
+      await page.setViewport(width, height, scale);
+      if (url) await page.goto(url);
+      return page;
+    } catch (err) {
+      const cleanup = await page._dispose();
+      const tail = stderrChunks.join('').split(/\r?\n/).filter(Boolean).slice(-8).join(' | ');
+      lastDetail = [
+        '第 ' + attempt + '/' + attempts + ' 次启动失败：' + (err && err.message),
+        '  edge: ' + edgePath,
+        '  端口: ' + port + '（已释放=' + cleanup.portReleased + '）',
+        '  临时目录已删: ' + cleanup.tempDirRemoved,
+        '  Edge stderr: ' + (tail || '(空)'),
+      ].join('\n');
+      console.error('[headless] ' + lastDetail);
+      if (attempt < attempts) await new Promise((r) => setTimeout(r, 800 * attempt));
+    }
   }
+  throw new Error('启动 headless Edge 失败（已重试 ' + attempts + ' 次）\n' + lastDetail);
 }
 
-// 注入 stub 桥（window.go.main.App）。页面已经打开过时会 reload 一次，确保桩在页面脚本之前生效。
+
 export async function installStubBridge(page, { state = {}, handlers = {}, reload = true } = {}) {
   const source = buildStubSource(state, handlers);
   if (page._stubScriptId) await page._removeInitScript(page._stubScriptId);
