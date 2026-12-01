@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
@@ -104,7 +105,7 @@ func TestEarlyReleaseKeepsTaskDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tk := findTask(st, id)
+	tk := tasks.FindTask(st, id)
 	if tk == nil || tk.Status != core.TaskDone {
 		t.Fatalf("任务应标记 done：%+v", tk)
 	}

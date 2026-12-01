@@ -9,35 +9,8 @@ import (
 )
 
 // 本文件原先还放着课表（calendar）与保留段（reserved）的处理器、请求体与校验，
-// 已整体迁到 internal/api/calendar 子包（见该包 Register）。剩下的是不属于课表域、
-// 仍留在领域根包的两条：让路查询与设置。
-
-// ---------- 让路查询 ----------
-
-func (s *Server) handleYield(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
-		return
-	}
-	taskID := r.URL.Query().Get("taskId")
-	s.Lock()
-	defer s.Unlock()
-	st, err := s.Store.Load()
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
-		return
-	}
-	l := core.HolderLease(st.Leases, taskID)
-	if l == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"yield": false})
-		return
-	}
-	if l.YieldRequested == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"yield": false})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"yield": true, "request": l.YieldRequested})
-}
+// 已整体迁到 internal/api/calendar 子包（见该包 Register）；让路查询（/api/yield）
+// 属任务域，已随任务域迁到 internal/api/tasks。剩下的是设置（settings）。
 
 // ---------- 设置 ----------
 
