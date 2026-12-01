@@ -147,13 +147,13 @@ has('restartRequired 时给提示', /需要重启服务才生效/);
 has('打开抽屉时加载档位表', /window\.__loadSecurityPresets/);
 has('设置回填时同步选择器', /window\.__syncSecurityPresetUI/);
 // 动态文本必须过 escHtml：风险表 / 卡片名称 / 说明 / 提示文案都不许裸插
-has('风险表文案过 esc', /esc\(r\.key\)/);
-has('风险表说明过 esc', /esc\(r\.text\)/);
-has('卡片名称过 esc', /esc\(p\.label \|\| p\.name\)/);
-has('卡片说明过 esc', /esc\(p\.description \|\| ""\)/);
-has('卡片 title 过 esc', /esc\(p\.risk \|\| ""\)/);
+has('风险表文案过 esc', /esc\(t\(r\.keyId \|\| r\.key\)\)/);
+has('风险表说明过 esc', /esc\(t\(r\.textId \|\| r\.text\)\)/);
+has('卡片名称过 esc', /esc\(securityPresetText\(p, "label"\)\)/);
+has('卡片说明过 esc', /esc\(securityPresetText\(p, "description"\)\)/);
+has('卡片 title 过 esc', /esc\(securityPresetText\(p, "risk"\)\)/);
 has('当前档位文案过 esc', /esc\(label\)/);
-has('切换失败详情过 esc', /esc\(res\.detail \|\| res\.error \|\| "未知错误"\)/);
+has('切换失败详情过 esc', /t\("err\.switchPreset", \{ detail: esc\(res\.detail \|\| res\.error \|\| t\("common\.unknownError"\)\) \}\)/);
 // 「自定义」不可点击应用（只是显示态）
 has('自定义卡片点击只提示', /name === "custom"/);
 // 不碰危险 API：预设交互不直接写 innerHTML 未转义值（模板里的静态标签除外）

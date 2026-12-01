@@ -183,7 +183,7 @@ eq('背景卡片也在「常规」组内', iBgCard > iThemeGrid && iBgCard < iCa
 const iAbout = src.indexOf('id="setPaneAbout"');
 const iUpdateCard = src.indexOf('id="setUpdateCard"');
 eq('更新设置在「关于与更新」组内', iUpdateCard > iAbout && iUpdateCard < src.indexOf('id="setDrawerCancel"'), true);
-has('更新源选择（未配置/GitHub/自定义）', /id="setUpdateSource"[\s\S]{0,400}<option value="none">未配置<\/option>[\s\S]{0,200}<option value="github">GitHub Release<\/option>[\s\S]{0,200}<option value="custom">自定义 manifest URL<\/option>/);
+has('更新源选择（未配置/GitHub/自定义）', /id="setUpdateSource"[\s\S]{0,400}<option[^>]*value="none"[^>]*>未配置<\/option>[\s\S]{0,240}<option[^>]*value="github"[^>]*>GitHub Release<\/option>[\s\S]{0,240}<option[^>]*value="custom"[^>]*>自定义 manifest URL<\/option>/);
 has('GitHub owner/repo 输入', /id="setGhOwner"[\s\S]{0,400}id="setGhRepo"/);
 has('自定义 manifest URL 输入', /id="setManifestURL"/);
 has('启动时检查更新开关（默认关）', /id="setUpdateCheckEnabled" type="checkbox"/);
@@ -196,12 +196,12 @@ eq('设置抽屉仍有 7 组导航', count(/data-setgroup="/g), 7);
 eq('设置抽屉仍有 7 个面板', count(/class="set-pane[^"]*" id="setPane/g), 7);
 
 // ---------- 7) 动态文本转义 & 安全（所有新 UI 走 escHtml / textContent） ----------
-has('主题色块预览过 esc', /esc\(t\.vars\.card\)/);
-has('主题名过 esc', /esc\(t\.label\)/);
-has('纹理预览过 esc', /esc\(t\.css\)/);
+has('主题色块预览过 esc', /esc\(p\.vars\.card\)/);
+has('主题名过 esc', /esc\(t\("theme\." \+ p\.id\)\)/);
+has('纹理预览过 esc', /esc\(p\.css\)/);
 has('更新版本号过 esc', /esc\(res\.latestVersion\)/);
 has('更新说明过 esc（详情 HTML）', /esc\(url\)/);
-has('横幅文案用 textContent（纯文本节点）', /text\.textContent = "发现新版本 v"/);
+has('横幅文案用 textContent（纯文本节点）', /text\.textContent = t\("update\.bannerNewVer"/);
 has('横幅链接只接受 http(s)', /\/\^https\?:\\\/\\\/\/i\.test\(url\)/);
 lacks('没有把偏好 JSON 直接 innerHTML', /innerHTML\s*=\s*[^;]*deskPrefs/);
 // 更新检查绝不自动下载/安装：没有自动跳转、没有 window.open、没有下载调用

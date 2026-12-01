@@ -32,14 +32,15 @@ const hasNotChunk = (name, re) => eq(name, re.test(chunk), false);
 
 // 1) 区块存在，且在「历史（实测耗时）」之前（用 h2 定位，样式表里的同名注释不算）
 hasIn('section id 存在', 'id="foreignSection"');
-eq('section 在历史之前', src.indexOf('id="foreignSection"') < src.indexOf('<h2>历史（实测耗时）</h2>'), true);
+eq('section 在历史之前', src.indexOf('id="foreignSection"') < src.indexOf('data-i18n="history.title"'), true);
 hasIn('表格 tbody id', 'id="foreignRows"');
 hasIn('状态标语节点 id', 'id="foreignStatus"');
 hasIn('刷新按钮 id', 'id="foreignRefresh"');
 
 // 2) 表格列：进程 / 类别 / 已运行 / 内存 / 前台 / 状态 / 操作
-['进程', '类别', '已运行', '内存', '前台', '状态', '操作'].forEach((col) => {
-  hasIn('表头列:' + col, '<th>' + col + '</th>');
+const COL_KEYS = [['进程', 'foreign.colProcess'], ['类别', 'foreign.colCategory'], ['已运行', 'foreign.colUptime'], ['内存', 'foreign.colMemory'], ['前台', 'foreign.colForeground'], ['状态', 'table.status'], ['操作', 'table.actions']];
+COL_KEYS.forEach((pair) => {
+  hasIn('表头列:' + pair[0], '<th data-i18n="' + pair[1] + '" >' + pair[0] + '</th>');
 });
 
 // 3) 三个 App 调用都出现
