@@ -1,0 +1,42 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/wangzimu2007/task-arbiter/internal/api/admin"
+	"github.com/wangzimu2007/task-arbiter/internal/api/calendar"
+	"github.com/wangzimu2007/task-arbiter/internal/api/debts"
+	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+)
+
+// Handler 返回完整路由表（服务端 cmd/arbiter 与桌面壳 cmd/desktop 共用）。
+//
+// 这里是**唯一**的路由登记处：基础 3 条在本包，其余按领域分块、由各子包的
+// Register 原样注册。路由路径/方法/状态码/响应字节必须与 v1 逐字节一致
+// （证据见 docs/API-v1.md 与 scripts/ab_compare.py 的 46 项对照）。
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+
+	// ---------- 基础（本包）----------
+	mux.HandleFunc("/api/health", s.handleHealth)
+	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
+	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
+	mux.HandleFunc("/api/state", s.handleState)
+
+	// ---------- 领域（各子包注册，路径与 v1 一致）----------
+	// 任务域（tasks/approve/acquire/release/renew/yield）：7 条路由。
+	tasks.Register(mux, &s.Server)
+	// 课表域（calendar + reserved）：4 条路由。
+	calendar.Register(mux, &s.Server)
+	// 管理域（settings / protected / registry / signin）：10 条路由。
+	admin.Register(mux, &s.Server)
+	// 令牌（债务）域（debts / free-slots）：8 条路由。
+	debts.Register(mux, &s.Server)
+
+	// ---------- 兜底 404（v1 行为：JSON 错误体）----------
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		apibase.WriteJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+	})
+	return mux
+}

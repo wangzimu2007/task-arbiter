@@ -17,7 +17,7 @@
 | 风险 | 接口方法数量（GetState/Approve/Delete/Release/Save×5/HandleJSON）；别把 `*api.Server` 的具体类型写进接口签名 |
 | 派单要点 | subagent 只改这两个文件；改完自跑验收命令并贴数字 |
 
-## 批次 2（明天或周末，1–2 天）api 按领域拆子包
+## 批次 2（✅ 已完成 2026-12-01 19:1x–19:3x）api 按领域拆子包
 
 **为什么排第二**：收益最大但风险最高（29 个文件、4042 行、所有 handler 换接收者）。
 
@@ -29,6 +29,33 @@
 | 验收 | 每步后都要 `ab_compare` 46/0 + 全量测试；`go list` 确认无循环依赖 |
 | 风险 | ① 基座抽太厚=白拆；② 子包互相 import；③ 路由表散落（应集中在 `api/routes.go`） |
 | 判据 | 如果拆完基座超过 800 行，说明耦合没降，**停下来重新设计** |
+
+**完成情况（2026-12-01 19:1x–19:3x，五步各自独立 worktree + 合并门禁）**
+
+| 步 | 内容 | 提交（worker → merge） | 门禁（19:3x 在该步合并提交上重跑复核） |
+|---|---|---|---|
+| ① | 抽共享基座 `internal/apibase`（316 行基线） | `c144eb7` → merge `ac3c1cc` | gofmt 干净 / build 0 / vet 0 / test **7 包全绿**（6 ok + 1 无测试）/ AB **46 项 0 差异** |
+| ② | 课表域迁 `internal/api/calendar`（4 路由） | `14960ac` → merge `24579e6` | 同上，**8 包**（6 ok + 2 无测试）/ AB 46/0 |
+| ③ | 任务域迁 `internal/api/tasks`（7 路由） | `deab735` → merge `1adca66` | 同上，**9 包**（6 ok + 3 无测试）/ AB 46/0 |
+| ④ | 管理/债务域迁 `internal/api/{admin,debts}`（10+8 路由） | `306f4d8` → merge `00b748d` | 同上，**11 包**（6 ok + 5 无测试）/ AB 46/0 |
+| ⑤ | 路由集中 `api/routes.go` + 死代码清理 + 文档回写 | 本步分支 `overnight/mod2-a5`（**未提交**，worker 不 commit，待 lead 合并） | gofmt 干净 / build 0 / vet 0 / **11 包全绿** / AB **46 项 0 差异**（新构建 exe） |
+
+> ①–④ 的数字是 2026-12-01 19:3x 用 detached worktree 在各自合并提交上**重跑**得到的（当时门禁由 lead 执行、未落盘），
+> 不是当时原始输出、也不是估算；⑤ 是当场实测。每次 AB 都用该步源码**新构建的 exe**（`ARBITER_V2_EXE` 覆盖，
+> 见 `docs/PENDING-FIXES.md` 2026-12-01 19:3x 那条）。
+
+**最终结构**
+
+- `internal/api` 非测试文件 **8 个、583 行**：`routes.go`（唯一路由表）/ `server.go`（health、state、StateSnapshot）/
+  `durationstats.go` / `mutations.go`（桌面壳业务动作薄封装）/ `shadow.go` / `inproc.go` / `windows.go`（`pendingTasks`/`expiredLeases`）/ `doc.go`。
+- 领域包 **4 个**：`api/{calendar,tasks,admin,debts}`，各自 `Register(mux, base *apibase.Server)`，共 **29 条**领域路由。
+- 基座 `internal/apibase`：**9 文件 503 行**（判据「超过 800 行就停下来重新设计」**未触发**）。
+- 路由总数不变：基础 3 + 领域 29 + 兜底 `/` = 与拆分前一致。
+
+**运行层事实（必须知道）**：这五步只改源码，**不影响正在运行的 8787 服务**——它跑的是
+`E:\task-arbiter-v2\bin\arbiter.exe`（2026-12-01 12:32:32 构建；`/api/health` → pid 61728、version `0.0.1-dev`）。
+重构要生效必须**重建 `bin\arbiter.exe` 并重启 `TaskArbiterV2` 服务**；本次按红线**未重建生产二进制**，
+所以「AB 46/0」证明的是源码树行为，不是生产进程已换新。
 
 ## 批次 3（2 小时，随时可插）脚本抽 .psd1 模块
 

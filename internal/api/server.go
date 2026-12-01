@@ -6,10 +6,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/wangzimu2007/task-arbiter/internal/api/admin"
-	"github.com/wangzimu2007/task-arbiter/internal/api/calendar"
-	"github.com/wangzimu2007/task-arbiter/internal/api/debts"
-	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
@@ -29,36 +25,15 @@ func New(db *store.DB, probes core.Probes) *Server {
 	return &Server{Server: apibase.Server{Store: db, Probes: probes, Policy: core.DefaultAdmitConfig(), Now: time.Now}}
 }
 
-// Handler 返回路由。
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/health", s.handleHealth)
-	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
-	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
-	mux.HandleFunc("/api/state", s.handleState)
-	// 任务（tasks/approve/acquire/release/renew/yield）领域已迁到独立子包，
-	// 7 条路由在该包里原样注册。
-	tasks.Register(mux, &s.Server)
-	// 课表（calendar + reserved）领域已迁到独立子包，4 条路由在该包里原样注册。
-	calendar.Register(mux, &s.Server)
-	// 管理域（settings / protected / registry / signin）已迁到独立子包，
-	// 10 条路由在该包里原样注册。
-	admin.Register(mux, &s.Server)
-	// 令牌（债务）域（debts / free-slots）已迁到独立子包，8 条路由在该包里原样注册。
-	debts.Register(mux, &s.Server)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
-	})
-	return mux
-}
+// 路由表在 routes.go（Handler）；本文件只留基础端点的 handler 与 /api/state 组装。
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
 	readable := s.Store.Healthy() == nil
-	writeJSON(w, http.StatusOK, map[string]any{
+	apibase.WriteJSON(w, http.StatusOK, map[string]any{
 		"ok":            true,
 		"pid":           os.Getpid(),
 		"stateReadable": readable,
@@ -68,15 +43,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 GET"))
 		return
 	}
 	body, err := s.StateSnapshot()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
+		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("state_corrupted", err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, body)
+	apibase.WriteJSON(w, http.StatusOK, body)
 }
 
 // StateSnapshot 组装 /api/state 的响应（HTTP 与 Wails 外壳共用）。

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 )
 
 // durationStatsItem 是单个任务的耗时聚合结果。
@@ -34,7 +36,7 @@ type durationStatsItem struct {
 // 这是**新增**端点，v1 没有；不影响任何既有响应（A/B 46 步不包含它）。
 func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 GET"))
 		return
 	}
 
@@ -45,14 +47,14 @@ func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			// 还没跑过任务时文件不存在，属正常
-			writeJSON(w, http.StatusOK, map[string]any{
+			apibase.WriteJSON(w, http.StatusOK, map[string]any{
 				"ok": true, "generatedAt": time.Now().Format(time.RFC3339),
 				"source": path, "items": []durationStatsItem{},
 			})
 			return
 		}
 		// 权限/IO 错误不能假装成功
-		writeJSON(w, http.StatusInternalServerError, errBody("io_error", err.Error()))
+		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("io_error", err.Error()))
 		return
 	}
 
@@ -66,7 +68,7 @@ func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
 		items = kept
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	apibase.WriteJSON(w, http.StatusOK, map[string]any{
 		"ok":          true,
 		"generatedAt": time.Now().Format(time.RFC3339),
 		"source":      path,
