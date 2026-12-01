@@ -31,13 +31,18 @@ import (
 type remoteAPI struct {
 	base string // 例如 http://127.0.0.1:8787，不带末尾斜杠
 	hc   *http.Client
+	// token 是严格模式（settings.localAuthRequired=true）下本机请求也要带的令牌。
+	// 启动时从 %PROGRAMDATA%\arbiter\lan-token.txt（服务写的机器级副本）读一次；
+	// 默认模式不需要令牌，读不到就是空串。服务轮换令牌后壳要重启才能拿到新值。
+	token string
 }
 
 // newRemoteAPI 建一个服务模式数据源；超时 8 秒，避免服务端卡住时把 UI 一起拖死。
 func newRemoteAPI(base string) *remoteAPI {
 	return &remoteAPI{
-		base: strings.TrimRight(base, "/"),
-		hc:   &http.Client{Timeout: 8 * time.Second},
+		base:  strings.TrimRight(base, "/"),
+		hc:    &http.Client{Timeout: 8 * time.Second},
+		token: apibase.LoadSharedLANToken(),
 	}
 }
 
@@ -60,6 +65,11 @@ func (r *remoteAPI) do(method, path string, body []byte) (map[string]any, int, e
 	// 标记"这是我自己的桌面界面"：服务的 AI 访问模式（readonly/off）只限制本机
 	// 代理/脚本，不能把用户自己的桌面壳一起锁掉。服务端 AccessMiddleware 认这个头。
 	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	// 严格模式（localAuthRequired）：本机请求也要令牌。默认模式服务端不校验，
+	// 带上无害；读不到副本（没开过 LAN/权限不够）就是空串，不阻塞默认用法。
+	if r.token != "" {
+		req.Header.Set(apibase.HeaderLANToken, r.token)
+	}
 	resp, err := r.hc.Do(req)
 	if err != nil {
 		return nil, 0, err

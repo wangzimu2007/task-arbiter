@@ -29,8 +29,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		DefaultBufferAfter  *int    `json:"defaultBufferAfter"`
 		// 历史留存天数：0=一直留存。用指针才能区分「没传」和「传了 0」。
 		HistoryRetentionDays *int `json:"historyRetentionDays"`
-		// AI 访问模式：""/"readwrite"（默认）| "readonly" | "off"，改完立即生效。
+		// AI 访问模式：""/"readonly"（默认）| "readwrite" | "off"，改完立即生效。
 		AIAccessMode *string `json:"aiAccessMode"`
+		// 严格模式：本机请求也要令牌（health 豁免）。改完立即生效，不需要重启。
+		LocalAuthRequired *bool `json:"localAuthRequired"`
 		// 局域网访问：绑定相关，改动需要重启服务才生效（响应里回 restartRequired）。
 		LANAccess *bool `json:"lanAccess"`
 		LANPort   *int  `json:"lanPort"`
@@ -63,7 +65,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "historyRetentionDays 必须在 0..3650（0=一直留存）"))
 		return
 	}
-	// AI 访问模式：空串表示回到默认 readwrite；其它未知取值一律 400，别静默存进去。
+	// AI 访问模式：空串表示回到默认 readonly；其它未知取值一律 400，别静默存进去。
 	if req.AIAccessMode != nil && !apibase.ValidAccessMode(*req.AIAccessMode) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", `aiAccessMode 必须是 "" / "readwrite" / "readonly" / "off"`))
 		return
@@ -89,6 +91,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		// 记下旧的绑定设置：只有这些真的变了才提示重启（AI 访问模式不用重启）。
 		oldLANAccess, oldLANPort, oldServicePort := st.Settings.LANAccess, st.Settings.LANPort, st.Settings.ServicePort
+		// 严格模式从关→开时要保证令牌已存在：本机请求此后都要令牌，而令牌是懒生成的
+		// （/api/lan-info 在严格模式下也要令牌），不提前生成会把自己锁在门外。
+		oldLocalAuth := st.Settings.LocalAuthRequired
 
 		if req.TermStart != nil {
 			st.Settings.TermStart = strings.TrimSpace(*req.TermStart)
@@ -105,6 +110,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.AIAccessMode != nil {
 			st.Settings.AIAccessMode = strings.TrimSpace(*req.AIAccessMode)
+		}
+		if req.LocalAuthRequired != nil {
+			st.Settings.LocalAuthRequired = *req.LocalAuthRequired
 		}
 		if req.LANAccess != nil {
 			st.Settings.LANAccess = *req.LANAccess
@@ -127,6 +135,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
+		}
+		if st.Settings.LocalAuthRequired && !oldLocalAuth {
+			// 只打印路径，不打印令牌内容。
+			s.LANToken()
+			log.Printf("严格模式已开启：本机请求也要令牌，令牌文件 %s（令牌会同步到 %%PROGRAMDATA%%\\arbiter）", s.LANTokenPath())
 		}
 		// 保存成功后立刻按新设置裁一次：用户把「一直留存」改成 30 天时，
 		// 不该等下次重启才生效。失败只记日志，不影响保存结果。

@@ -487,8 +487,9 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 | 历史留存 | `settings.historyRetentionDays`（0=永久，0..3650）；保存时与启动时各裁一次 `logs/durations.csv`（保留表头、原子替换） |
 | 时间表导入 | `POST /api/timetable/import`（base64 文件）追加块；`GET /api/timetable/template?format=csv|xlsx` 下载模板；支持 5 种格式，坏行跳过并报行号 |
 | 局域网访问 | `settings.lanAccess/lanPort` + 令牌 `data\lan-token.txt`；服务 `-addr auto` 时按设置绑 `0.0.0.0`；非本机请求必须带 `X-Arbiter-Token`；防火墙脚本 `scripts\lan-firewall.ps1 -Action add -Port <端口>`（管理员） |
-| AI 访问分级 | `settings.aiAccessMode`：`readwrite`/`readonly`（只放行读 + acquire/release/renew）/`off`（仅 health）；带 `X-Arbiter-Client: desktop` 的桌面端豁免 |
-| 端口发现 | 桌面端顺序：`ARBITER_REMOTE_BASE` > `ARBITER_URL` > `ARBITER_ADDR` > `data\addr.txt` > 探测 8787/8788/8790–8799 > 本地库回退 |
+| AI 访问分级 | `settings.aiAccessMode`：**`readonly`（默认）**/`readwrite`/`off`（仅 health）；带 `X-Arbiter-Client: desktop` 的桌面端豁免。默认只读下调度脚本不受影响（`/api/tasks`、`/api/tasks/delete`、`/api/yield`、`/api/acquire`、`/api/release`、`/api/renew` + GET `/api/state` 照旧放行），审批/改设置/课表/登记表/保护名单/令牌等写操作要显式切 readwrite 或用桌面端 |
+| 端口发现 | 桌面端顺序：`ARBITER_REMOTE_BASE` > `ARBITER_URL` > `ARBITER_ADDR` > `data\addr.txt` > 服务公布 `%LOCALAPPDATA%` > 服务公布 `%PROGRAMDATA%`（两处都 health 验活）> 探测 8787/8788/8790–8850 > 本地库回退 |
+| 访问控制硬校验 | 所有请求（含 `/api/health`）先过 Host 白名单（`127.0.0.1` / `[::1]` / `localhost:<服务端口>`；`lanAccess=true` 时本机私网 IPv4）→ 否则 421 `bad_host`；带 `Origin` 时必须与 `http://<Host>` 完全同源 → 否则 403 `bad_origin`。详见 §14 |
 
 运行层：服务本次已重装为 `-addr auto`（当前解析 127.0.0.1:8787），**局域网开关改动后需重启服务生效**。
 桌面端列表：安装版 exe 已替换为 19281408 B（20:49:46 构建），备份 `arbiter.exe.bak-20261201205005`。
@@ -501,11 +502,25 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 |---|---|---|
 | SYSTEM（`S-1-5-18`） | F（完全控制） | Windows 内置 SID；服务默认以 LocalSystem 运行 |
 | BUILTIN\Administrators（`S-1-5-32-544`） | F | Windows 内置 SID |
-| 当前进程用户 | R（只读） | `GetCurrentProcessToken()`（Go）/ 当前登录身份（脚本） |
+| BUILTIN\Users（`S-1-5-32-545`） | R（只读） | Windows 内置 SID；交互用户/桌面端要能读（严格模式与桌面端服务模式依赖它） |
+| 当前进程用户 | R（只读） | `GetCurrentProcessToken()`（Go）/ 当前登录身份（脚本）；与前面重复时去重 |
 
-固定规则：**无继承**（`SE_DACL_PROTECTED`，父目录的 ACL 不会漏进来）+ 恰好 3 条显式 ACE。
+固定规则：**无继承**（`SE_DACL_PROTECTED`，父目录的 ACL 不会漏进来）+ 去重后 3–4 条显式 ACE
+（服务以 LocalSystem 跑时「当前用户」=SYSTEM，最终 3 条）。
 
-- Go 侧：`internal/apibase/token_acl_windows.go` 的 `hardenSecretFile`，在令牌**创建后**与**已有令牌加载后**各调一次（`access.go`）；失败只记一行日志，不影响令牌功能。非 Windows 是空实现（靠 0600）。
+**令牌副本同步到机器级共享位置**（服务以 LocalSystem 跑时 `%LOCALAPPDATA%` 是系统 profile，
+交互用户根本读不到）：
+
+| 文件 | ACL |
+|---|---|
+| `%PROGRAMDATA%\arbiter\lan-token.txt` | SYSTEM(F) + Administrators(F) + Users(R)，无继承 |
+| `%PROGRAMDATA%\arbiter\service-addr.json` | 同上 |
+| `%PROGRAMDATA%\arbiter\`（目录） | SYSTEM(F) + Administrators(F) + Users(RX)（Users 要能进入/列出） |
+
+- Go 侧：`internal/apibase/token_acl_windows.go` 的 `hardenSecretFile`（数据目录 4 条）/ `hardenSharedFile`+`hardenSharedDir`（ProgramData 3 条），在令牌**创建后/已有令牌加载后/轮换后**与公布文件写入后各调一次；失败只记一行日志，不影响功能。
+- 非 Windows 是空实现（靠 0600/0755）。
+- 落点规则就是「能写就写 ProgramData，写不进去才回落」：普通用户跑 `arbiter serve` 第一次也能写进 ProgramData，但 ACL 收紧后该身份覆盖/删除不了（优雅停止会记一条删除失败警告），**下一次启动会自动回落 `%LOCALAPPDATA%`**；服务以 LocalSystem 跑时 ProgramData 那一份始终归它维护。
+- 注意：Go 侧「当前进程用户」按**进程运行身份**派生（服务跑 LocalSystem 时它与 SYSTEM 是同一个 SID，去重后 3 条）；交互用户能读令牌靠的是新增的 `BUILTIN\Users(R)`，不再依赖「登录用户恰好是运行身份」。旧版本那套「只有 2 条 ACE、登录用户读不到」的说明已作废。
 - 脚本侧：`scripts\fix-token-acl.ps1`，可对既有文件重施（换机器/换账号/升级后用）：
 
 ```powershell
@@ -515,6 +530,52 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fix-token-acl.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fix-token-acl.ps1 -Path D:\arbiter\data\lan-token.txt -ServiceName TaskArbiterV2
 ```
 
-脚本派生逻辑：当前用户 SID 取 `WindowsIdentity.GetCurrent().User`；服务账号取 `(Get-CimInstance Win32_Service -Filter "Name='<服务>'").StartName`（`LocalSystem`→`S-1-5-18`、`NT AUTHORITY\LocalService`→`S-1-5-19`、`NT AUTHORITY\NetworkService`→`S-1-5-20`，其它账号走 `NTAccount→SID` 翻译）；管理员组固定 `S-1-5-32-544`。执行 `icacls <path> /inheritance:r /grant:r ...`，并清理旧机器/旧用户留下的显式 ACE，最后打印 `icacls` 结果并校验（**无继承 + 恰好 3 条 ACE**）。非管理员退出 1。
+脚本派生逻辑：当前用户 SID 取 `WindowsIdentity.GetCurrent().User`；服务账号取 `(Get-CimInstance Win32_Service -Filter "Name='<服务>'"）.StartName`（`LocalSystem`→`S-1-5-18`、`NT AUTHORITY\LocalService`→`S-1-5-19`、`NT AUTHORITY\NetworkService`→`S-1-5-20`，其它账号走 `NTAccount→SID` 翻译）；管理员组固定 `S-1-5-32-544`、普通用户组固定 `S-1-5-32-545`。执行 `icacls <path> /inheritance:r /grant:r ...`，并清理旧机器/旧用户留下的显式 ACE，最后打印 `icacls` 结果并校验（**无继承 + ACE 数 = 去重后的目标主体数**）。非管理员退出 1。
 
-注意：Go 侧「当前进程用户」是**进程运行身份**——服务以 LocalSystem 运行时它就是 SYSTEM（与 SYSTEM 的 ACE 合并，最终只有 2 条：SYSTEM F / Administrators F），交互用户不会自动获得 R。此时 `/api/lan-info` 等服务侧行为不变（令牌照样可读可下发），只是登录用户不能**直接**读文件；若确实需要登录用户直接读（例如桌面端本地库模式要读同一目录的令牌），用上面的脚本以该用户身份（提权）跑一次，但要知道：**服务下次加载令牌时仍会按自己的运行身份再收紧一次**，该用户 ACE 会被覆盖。
+## 14. 访问控制加固（2026-12-01 夜，SEC-CORE）
+
+### 14.1 Host / Origin 校验（防浏览器与 DNS rebinding）
+
+所有请求（**包括 `/api/health`**，只豁免令牌）先过两层，未通过直接返回、不进入令牌/业务层：
+
+| 检查 | 规则 | 失败响应 |
+|---|---|---|
+| Host | 必须是 `127.0.0.1`、`[::1]`、`localhost`（仅当端口 = 服务端口）之一；`lanAccess=true` 时额外允许**本机非回环私有 IPv4**（`net.InterfaceAddrs` 取）。`0.0.0.0`、公网 IP、任意域名一律拒绝 | **421** `{"error":"bad_host"}` |
+| Origin | 请求带 `Origin` 时必须与 `http://<Host>` 的 scheme+host+port **完全一致**；不带 Origin（curl/脚本/桌面端）放行 | **403** `{"error":"bad_origin"}` |
+
+为什么：浏览器里打开的恶意页面可以 fetch 到 127.0.0.1，CORS 挡不住 no-cors 简单请求；
+DNS rebinding 还能让攻击者域名解析到 127.0.0.1。Host 白名单是最省事的一层。
+**注意**：桌面端/脚本手动把服务地址写成机器名（如 `http://myhost:8787`）会被 421 拒，
+局域网请用 IP；这是有意的（只信回环字面量与私网 IP）。
+
+### 14.2 严格模式（`settings.localAuthRequired`，默认 false）
+
+打开后**本机请求也必须带 `X-Arbiter-Token`**（`/api/health` 仍豁免），否则 403 `unauthorized`。
+用 `/api/lan-token/rotate` 或 `data\lan-token.txt` / `%PROGRAMDATA%\arbiter\lan-token.txt` 取令牌。
+改动**立即生效、不需要重启**（`POST /api/settings` 回 `restartRequired=false`）。
+桌面端服务模式启动时会从 `%PROGRAMDATA%\arbiter\lan-token.txt` 读一次令牌并带上
+（`cmd/desktop/remote.go`）；轮换令牌后要重启桌面端才会拿到新值。
+
+### 14.3 令牌轮换 `POST /api/lan-token/rotate`
+
+- **仅本机可调**（非本机 403）；只接受 POST。
+- 生成新令牌 → 覆盖 `data\lan-token.txt`（4 条 ACE）→ 同步 `%PROGRAMDATA%\arbiter\lan-token.txt`（3 条）→ 内存立即切换。
+- 返回 `{"ok":true,"token":"<新令牌>"}`；**旧令牌立即失效**（LAN 请求用旧令牌 403）。
+- 令牌不进日志；写文件失败返回 500 且不切换（旧令牌继续有效）。
+
+### 14.4 默认只读：调度脚本不受影响，其余写操作要显式开
+
+`settings.aiAccessMode` 的空值默认从 `readwrite` 改成 **`readonly`**（安全默认）：
+
+| 请求 | readonly（默认） |
+|---|---|
+| GET/HEAD/OPTIONS | 放行 |
+| POST `/api/tasks`、`/api/tasks/delete`、`/api/yield`、`/api/acquire`、`/api/release`、`/api/renew` | 放行（`wrap-task.ps1` 只用这些 + GET `/api/state`） |
+| POST `/api/approve`、`/api/settings`、`/api/calendar`、`/api/reserved`、`/api/registry`、`/api/protected`、`/api/signin`、`/api/debts*`、`/api/lan-token/rotate` 等 | 403 `read_only` |
+
+要桌面端之外的写操作（审批/改设置/课表/导入/令牌域），要么把 `aiAccessMode` 切 `readwrite`，
+要么走桌面端（带 `X-Arbiter-Client: desktop` 豁免）。注意：**切 readwrite 本身也是写设置**，
+默认只读下只能用桌面端或临时把值写进库来做。依赖债务 API 的辅助脚本
+（`_debt.ps1` / `arbiter-executor.ps1`）在默认只读下会被拦，需要时显式切 readwrite。
+
+

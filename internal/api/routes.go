@@ -22,6 +22,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/health", s.handleHealth)
 	// 新增：局域网接入信息（本机可读，含令牌；局域网访问的入口，只增不改）
 	mux.HandleFunc("/api/lan-info", s.ServeLANInfo)
+	// 新增：轮换局域网令牌（仅本机可调；生成新令牌并立即生效，只增不改）
+	mux.HandleFunc("/api/lan-token/rotate", s.ServeLANTokenRotate)
 	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
 	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
 	mux.HandleFunc("/api/state", s.handleState)

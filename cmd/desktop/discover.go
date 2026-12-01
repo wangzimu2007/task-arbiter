@@ -7,7 +7,9 @@
 //  1. ARBITER_URL / ARBITER_ADDR   —— 环境变量显式指定（URL 优先于 host:port）
 //  2. desktop.json 的 serviceUrl   —— 用户在「设置 → 服务地址」里手动指定
 //  3. data\addr.txt                —— exe 同目录优先，其次当前工作目录
-//  4. service-addr.json            —— 服务自己公布的地址；必须 GET /api/health 通过才采用
+//  4. service-addr.json            —— 服务自己公布的地址，两处都试、必须 GET /api/health 通过：
+//     a. %LOCALAPPDATA%\arbiter\     （非服务进程/旧版本写的）
+//     b. %PROGRAMDATA%\arbiter\      （服务以 LocalSystem 跑时唯一可读的位置）
 //  5. 并行探测 127.0.0.1:8780..8850 —— 兜底；每批 40 并发、单次超时 150ms、端口升序取第一个
 //  6. 全失败                        —— 返回空串，调用方走本地库模式（现有回退行为不退化）
 //
@@ -226,11 +228,11 @@ func validateServiceURL(raw string) (string, error) {
 	return scheme + "://" + u.Host, nil
 }
 
-// readPublishedBase 读「服务自己公布的地址」，返回规整后的基址；读不到返回空串。
+// readPublishedBaseAt 读指定位置的「服务公布地址」，返回规整后的基址；读不到返回空串。
 //
 // 兼容只有 addr 字段的旧/手写文件：base 缺失时用 addr 拼。
-func readPublishedBase() string {
-	rec, err := apibase.LoadServiceAddr()
+func readPublishedBaseAt(path string) string {
+	rec, err := apibase.LoadServiceAddrFrom(path)
 	if err != nil {
 		return ""
 	}
@@ -299,9 +301,18 @@ func discoverServiceBase() (base string, source string) {
 	if v := readAddrFile(); v != "" {
 		return v, addrSourceAddrTxt
 	}
-	// 4) 服务公布的地址：必须复核 /api/health，防止进程被强杀后留下陈旧文件。
-	if v := readPublishedBase(); v != "" && probeHealth(v, discoverPublishedTimeout) {
-		return v, addrSourcePublished
+	// 4) 服务公布的地址：两处都试，且必须复核 /api/health，防止进程被强杀后留下陈旧文件。
+	//    - %LOCALAPPDATA%：普通用户跑的 serve / 旧版本写的；
+	//    - %PROGRAMDATA%：服务以 LocalSystem 跑时唯一能被交互用户读到的位置（主路径）。
+	//    先 LOCALAPPDATA 再 ProgramData，与"公布优先 ProgramData"不冲突：两边都在时
+	//    都会过 health 复核，谁活着用谁。
+	for _, path := range []string{
+		apibase.AppDataServiceAddrPath(),
+		apibase.ProgramDataServiceAddrPath(),
+	} {
+		if v := readPublishedBaseAt(path); v != "" && probeHealth(v, discoverPublishedTimeout) {
+			return v, addrSourcePublished
+		}
 	}
 	// 5) 并行探测兜底：端口升序取第一个可达。
 	if v, ok := probeFirstReachable(discoverCandidatePorts); ok {

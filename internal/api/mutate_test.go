@@ -8,10 +8,29 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
+// post 以**桌面端**身份发 POST：这些用例验证的是业务逻辑（创建/删除/校验报文），
+// 不是访问控制。默认 AI 访问模式已改成 readonly，非桌面端的审批/改设置/课表类写
+// 请求会被 403 read_only 拦掉；桌面端标记是服务端明确豁免的"用户自己的界面"路径。
+//
+// 访问控制本身由 internal/apibase 的 access_test + settings_access_test 覆盖；
+// 这里需要验证"非桌面端被拦"的用例请用 postAgent。
 func post(t *testing.T, s *Server, path string, body any) (int, map[string]any) {
+	t.Helper()
+	return postAs(t, s, path, body, map[string]string{apibase.HeaderClient: apibase.ClientDesktop})
+}
+
+// postAgent 以**普通本机 AI 代理**身份发 POST（不带桌面端标记），用于验证访问模式。
+func postAgent(t *testing.T, s *Server, path string, body any) (int, map[string]any) {
+	t.Helper()
+	return postAs(t, s, path, body, nil)
+}
+
+// postAs 发 POST 并附加 headers（nil = 不加任何标记头）。
+func postAs(t *testing.T, s *Server, path string, body any, headers map[string]string) (int, map[string]any) {
 	t.Helper()
 	var buf bytes.Buffer
 	if body != nil {
@@ -22,6 +41,23 @@ func post(t *testing.T, s *Server, path string, body any) (int, map[string]any) 
 	rec := httptest.NewRecorder()
 	req := localReq(httptest.NewRequest(http.MethodPost, path, &buf))
 	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	s.Handler().ServeHTTP(rec, req)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+// getWithHeaders 发 GET 并附加 headers（严格模式要令牌时用）。
+func getWithHeaders(t *testing.T, s *Server, path string, headers map[string]string) (int, map[string]any) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := localReq(httptest.NewRequest(http.MethodGet, path, nil))
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	s.Handler().ServeHTTP(rec, req)
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)

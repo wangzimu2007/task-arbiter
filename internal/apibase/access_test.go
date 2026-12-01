@@ -41,13 +41,25 @@ func newAccessServer(t *testing.T, settings core.Settings) *Server {
 	}); err != nil {
 		t.Fatalf("写入测试设置失败：%v", err)
 	}
-	return &Server{Store: db, DataDir: dir, Now: time.Now}
+	return &Server{
+		Store:   db,
+		DataDir: dir,
+		Now:     time.Now,
+		// Host 校验里 localhost 要看服务端口：固定 8787 让用例可断言。
+		ListenAddr: "127.0.0.1:8787",
+	}
 }
 
-// doAccess 经 AccessMiddleware 发一次请求，返回记录器。
+// doAccess 经 AccessMiddleware 发一次请求（Host 用 127.0.0.1:8787）。
 func doAccess(s *Server, method, path, remoteAddr string, headers map[string]string) *httptest.ResponseRecorder {
+	return doAccessHost(s, method, path, remoteAddr, "127.0.0.1:8787", headers)
+}
+
+// doAccessHost 同 doAccess，但可指定 Host 头（Host/Origin 校验用例用）。
+func doAccessHost(s *Server, method, path, remoteAddr, host string, headers map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	req.RemoteAddr = remoteAddr
+	req.Host = host
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -69,16 +81,26 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 
 // TestAccessLoopbackNeedsNoToken：默认设置下本机请求一律放行、不要令牌。
 //
-// 这是硬约束"默认配置行为与现在完全一致"的核心：生产服务只绑 127.0.0.1，
+// 这是硬约束"默认配置不向本机要令牌"的核心：生产服务只绑 127.0.0.1，
 // 本机调用（wrap-task/桌面壳/脚本）不能因为加了访问控制而开始要求令牌。
+// 注意默认 AI 访问模式是 readonly：本机 GET 与调度脚本白名单的 POST 放行，
+// 但 /api/approve 这类写请求会被 read_only 拦（那是访问模式，不是令牌）。
 func TestAccessLoopbackNeedsNoToken(t *testing.T) {
 	s := newAccessServer(t, core.Settings{}) // 默认：LANAccess=false、AIAccessMode=""
 	for _, remote := range []string{"127.0.0.1:1234", "127.0.0.5:5000", "[::1]:8080", "::1"} {
 		if rec := doAccess(s, http.MethodGet, "/api/tasks", remote, nil); rec.Code != http.StatusOK {
-			t.Fatalf("本机 %s 不该被拦：%d %s", remote, rec.Code, rec.Body.String())
+			t.Fatalf("本机 %s 读请求不该被拦：%d %s", remote, rec.Code, rec.Body.String())
 		}
+		if rec := doAccess(s, http.MethodPost, "/api/tasks", remote, nil); rec.Code != http.StatusOK {
+			t.Fatalf("本机 %s 调度白名单写请求不该被拦：%d %s", remote, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 显式 readwrite：连 /api/approve 也不需要令牌
+	s = newAccessServer(t, core.Settings{AIAccessMode: AccessModeReadWrite})
+	for _, remote := range []string{"127.0.0.1:1234", "[::1]:8080"} {
 		if rec := doAccess(s, http.MethodPost, "/api/approve", remote, nil); rec.Code != http.StatusOK {
-			t.Fatalf("本机 %s 默认模式写请求不该被拦：%d %s", remote, rec.Code, rec.Body.String())
+			t.Fatalf("readwrite 下本机 %s 写请求不该被拦：%d %s", remote, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -108,7 +130,7 @@ func TestAccessLANRequiresToken(t *testing.T) {
 	}
 }
 
-// TestReadOnlyMode：readonly 放行读与租约接口，其余写请求 403 read_only。
+// TestReadOnlyMode：readonly 放行读 + 调度脚本白名单，其余写请求 403 read_only。
 func TestReadOnlyMode(t *testing.T) {
 	s := newAccessServer(t, core.Settings{AIAccessMode: AccessModeReadOnly})
 
@@ -116,6 +138,10 @@ func TestReadOnlyMode(t *testing.T) {
 		{http.MethodGet, "/api/tasks"},
 		{http.MethodHead, "/api/tasks"},
 		{http.MethodGet, "/api/state"},
+		{http.MethodPost, "/api/tasks"},        // 调度脚本建任务
+		{http.MethodPost, "/api/tasks/delete"}, // 调度脚本删任务
+		{http.MethodGet, "/api/yield"},         // wrap-task 用 GET 让路
+		{http.MethodPost, "/api/yield"},
 		{http.MethodPost, "/api/acquire"}, // 租约不算数据写
 		{http.MethodPost, "/api/release"},
 		{http.MethodPost, "/api/renew"},
@@ -128,8 +154,11 @@ func TestReadOnlyMode(t *testing.T) {
 
 	deny := []struct{ method, path string }{
 		{http.MethodPost, "/api/approve"},
-		{http.MethodPost, "/api/tasks"},
 		{http.MethodPost, "/api/settings"},
+		{http.MethodPost, "/api/calendar"},
+		{http.MethodPost, "/api/reserved"},
+		{http.MethodPost, "/api/registry"},
+		{http.MethodPost, "/api/lan-token/rotate"},
 		{http.MethodDelete, "/api/tasks/delete"},
 	}
 	for _, c := range deny {
@@ -144,6 +173,16 @@ func TestReadOnlyMode(t *testing.T) {
 		map[string]string{HeaderClient: ClientDesktop})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("桌面端写请求应豁免 readonly：%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestReadWriteModeAllowsAll：显式 readwrite 下所有写接口都放行。
+func TestReadWriteModeAllowsAll(t *testing.T) {
+	s := newAccessServer(t, core.Settings{AIAccessMode: AccessModeReadWrite})
+	for _, path := range []string{"/api/approve", "/api/settings", "/api/calendar", "/api/registry", "/api/lan-token/rotate"} {
+		if rec := doAccess(s, http.MethodPost, path, "127.0.0.1:1234", nil); rec.Code != http.StatusOK {
+			t.Fatalf("readwrite 下 POST %s 应放行：%d %s", path, rec.Code, rec.Body.String())
+		}
 	}
 }
 
@@ -187,6 +226,7 @@ func TestLANInfo(t *testing.T) {
 	// 本机 GET → 200，token 32 字节 hex
 	localReq := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
 	localReq.RemoteAddr = "127.0.0.1:1234"
+	localReq.Host = "127.0.0.1:8787"
 	rec := httptest.NewRecorder()
 	s.ServeLANInfo(rec, localReq)
 	if rec.Code != http.StatusOK {
@@ -211,6 +251,7 @@ func TestLANInfo(t *testing.T) {
 	// 非本机 → 403（即使带对了令牌：令牌等同密码，不能从局域网里再取一份）
 	remoteReq := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
 	remoteReq.RemoteAddr = "192.168.1.50:5000"
+	remoteReq.Host = "127.0.0.1:8787"
 	remoteReq.Header.Set(HeaderLANToken, s.LANToken())
 	rec = httptest.NewRecorder()
 	s.ServeLANInfo(rec, remoteReq)
@@ -221,6 +262,7 @@ func TestLANInfo(t *testing.T) {
 	// 非 GET → 405
 	postReq := httptest.NewRequest(http.MethodPost, "/api/lan-info", nil)
 	postReq.RemoteAddr = "127.0.0.1:1234"
+	postReq.Host = "127.0.0.1:8787"
 	rec = httptest.NewRecorder()
 	s.ServeLANInfo(rec, postReq)
 	if rec.Code != http.StatusMethodNotAllowed {
@@ -233,6 +275,7 @@ func TestLANInfoWithLANEnabled(t *testing.T) {
 	s := newAccessServer(t, core.Settings{LANAccess: true, LANPort: 18787})
 	req := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1:8787"
 	rec := httptest.NewRecorder()
 	s.ServeLANInfo(rec, req)
 	if rec.Code != http.StatusOK {
@@ -289,5 +332,293 @@ func TestLANTokenPersisted(t *testing.T) {
 	s2 := &Server{Store: s.Store, DataDir: s.DataDir}
 	if tok3 := s2.LANToken(); tok3 != tok1 {
 		t.Fatalf("重启后应沿用已落盘令牌：%q != %q", tok3, tok1)
+	}
+}
+
+// ---------- Host / Origin 校验（防浏览器、DNS rebinding） ----------
+
+// TestHostValidation：伪 Host → 421 bad_host；回环字面量放行；localhost 要看服务端口。
+func TestHostValidation(t *testing.T) {
+	s := newAccessServer(t, core.Settings{})
+
+	// 恶意域名 / 通配地址 / 公网 IP 一律 421（DNS rebinding 的典型形态）。
+	bad := []string{
+		"evil.com", "evil.com:8787", "example.com", "attacker.test:8787",
+		"0.0.0.0:8787", "8.8.8.8:8787", ":8787", "",
+	}
+	for _, host := range bad {
+		rec := doAccessHost(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234", host, nil)
+		if rec.Code != http.StatusMisdirectedRequest || errorCode(t, rec) != "bad_host" {
+			t.Fatalf("Host=%q 应 421 bad_host：%d %s", host, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 回环字面量放行（含端口/无端口写法）。
+	for _, host := range []string{"127.0.0.1", "127.0.0.1:8787", "[::1]", "[::1]:8787"} {
+		if rec := doAccessHost(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234", host, nil); rec.Code != http.StatusOK {
+			t.Fatalf("Host=%q 应放行：%d %s", host, rec.Code, rec.Body.String())
+		}
+	}
+
+	// localhost：仅当端口等于服务端口（8787）时放行。
+	if rec := doAccessHost(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234", "localhost:8787", nil); rec.Code != http.StatusOK {
+		t.Fatalf("localhost:8787 应放行：%d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doAccessHost(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234", "localhost:9999", nil); rec.Code != http.StatusMisdirectedRequest {
+		t.Fatalf("localhost:9999（不是服务端口）应 421：%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestHostValidationLANAccess：lanAccess=true 时本机私网 IPv4 放行，其它仍拒绝。
+func TestHostValidationLANAccess(t *testing.T) {
+	old := localPrivateIPv4Addrs
+	localPrivateIPv4Addrs = func() map[string]bool { return map[string]bool{"192.168.1.44": true} }
+	t.Cleanup(func() { localPrivateIPv4Addrs = old })
+
+	s := newAccessServer(t, core.Settings{LANAccess: true})
+	// 局域网客户端按本机私网 IP 访问：放行（令牌由后面一层管，这里只测 Host）
+	if rec := doAccessHost(s, http.MethodGet, "/api/health", "192.168.1.23:5555", "192.168.1.44:8787", nil); rec.Code != http.StatusOK {
+		t.Fatalf("lanAccess 下私网 IP Host 应放行：%d %s", rec.Code, rec.Body.String())
+	}
+
+	for _, host := range []string{"8.8.8.8:8787", "192.168.1.99:8787", "evil.com:8787"} {
+		rec := doAccessHost(s, http.MethodGet, "/api/health", "192.168.1.23:5555", host, nil)
+		if rec.Code != http.StatusMisdirectedRequest || errorCode(t, rec) != "bad_host" {
+			t.Fatalf("lanAccess 下 Host=%q 仍应 421：%d %s", host, rec.Code, rec.Body.String())
+		}
+	}
+
+	// lanAccess=false：同一私网 IP 也要拒（服务只绑回环，IP 访问不该成立）
+	s2 := newAccessServer(t, core.Settings{})
+	if rec := doAccessHost(s2, http.MethodGet, "/api/tasks", "127.0.0.1:1234", "192.168.1.44:8787", nil); rec.Code != http.StatusMisdirectedRequest {
+		t.Fatalf("lanAccess=false 时私网 IP Host 应 421：%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestOriginValidation：带 Origin 就必须与 http://<Host> 完全同源，否则 403 bad_origin。
+func TestOriginValidation(t *testing.T) {
+	// readwrite 避免 read_only 干扰：这里测的是 Origin 层。
+	s := newAccessServer(t, core.Settings{AIAccessMode: AccessModeReadWrite})
+
+	// 同源放行（浏览器里服务自己的页面调自己的 API）
+	rec := doAccess(s, http.MethodPost, "/api/approve", "127.0.0.1:1234",
+		map[string]string{"Origin": "http://127.0.0.1:8787"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("同源 Origin 应放行：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// 异源 / 协议不符 / null → 403 bad_origin
+	bad := []string{
+		"http://evil.com",
+		"http://127.0.0.1:9999",
+		"https://127.0.0.1:8787",
+		"null",
+		"file:///c:/evil.html",
+	}
+	for _, origin := range bad {
+		rec := doAccess(s, http.MethodPost, "/api/approve", "127.0.0.1:1234",
+			map[string]string{"Origin": origin})
+		if rec.Code != http.StatusForbidden || errorCode(t, rec) != "bad_origin" {
+			t.Fatalf("Origin=%q 应 403 bad_origin：%d %s", origin, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 不带 Origin 的请求照旧放行（curl/脚本/桌面端）
+	if rec := doAccess(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234", nil); rec.Code != http.StatusOK {
+		t.Fatalf("无 Origin 应放行：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// /api/health 也走 Host/Origin 校验（一致性），但不要求令牌
+	rec = doAccessHost(s, http.MethodGet, "/api/health", "127.0.0.1:1234", "evil.com", nil)
+	if rec.Code != http.StatusMisdirectedRequest || errorCode(t, rec) != "bad_host" {
+		t.Fatalf("health 的坏 Host 应 421：%d %s", rec.Code, rec.Body.String())
+	}
+	rec = doAccess(s, http.MethodGet, "/api/health", "127.0.0.1:1234",
+		map[string]string{"Origin": "http://evil.com"})
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "bad_origin" {
+		t.Fatalf("health 的异源 Origin 应 403：%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// ---------- 严格模式（本机也要令牌） ----------
+
+// TestStrictModeRequiresTokenForLoopback：开严格模式后本机请求也要令牌，health 仍豁免。
+func TestStrictModeRequiresTokenForLoopback(t *testing.T) {
+	s := newAccessServer(t, core.Settings{LocalAuthRequired: true})
+	token := s.LANToken()
+
+	// 本机无令牌 → 403 unauthorized
+	rec := doAccess(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234", nil)
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "unauthorized" {
+		t.Fatalf("严格模式本机无令牌应 403 unauthorized：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// 本机错误令牌 → 403
+	rec = doAccess(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234",
+		map[string]string{HeaderLANToken: "deadbeef"})
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "unauthorized" {
+		t.Fatalf("严格模式错误令牌应 403：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// 本机正确令牌 → 放行（readonly 下读请求本就连通）
+	rec = doAccess(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234",
+		map[string]string{HeaderLANToken: token})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("严格模式本机带令牌应放行：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// /api/health 仍豁免令牌（桌面端发现端口/脚本判活要用）
+	for _, m := range []string{http.MethodGet, http.MethodHead} {
+		if rec := doAccess(s, m, "/api/health", "127.0.0.1:1234", nil); rec.Code != http.StatusOK {
+			t.Fatalf("严格模式下 %s /api/health 应放行：%d %s", m, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 关掉严格模式：本机无令牌恢复放行
+	s2 := newAccessServer(t, core.Settings{LocalAuthRequired: false})
+	if rec := doAccess(s2, http.MethodGet, "/api/tasks", "127.0.0.1:1234", nil); rec.Code != http.StatusOK {
+		t.Fatalf("关闭严格模式后本机无令牌应放行：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// 非本机在严格模式下照旧要令牌（本来就要求）
+	rec = doAccess(s, http.MethodGet, "/api/tasks", "192.168.1.50:5000",
+		map[string]string{HeaderLANToken: token})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("严格模式非本机带令牌应放行：%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// ---------- 令牌轮换 ----------
+
+// TestRotateLANToken：轮换后旧令牌立即失效、新令牌可用、文件与 ProgramData 副本同步。
+func TestRotateLANToken(t *testing.T) {
+	// 独立 PROGRAMDATA：共享副本会收紧目录 ACL，隔离到本用例自己的临时根。
+	useProgramData(t)
+	s := newAccessServer(t, core.Settings{AIAccessMode: AccessModeReadWrite})
+	oldToken := s.LANToken()
+
+	// 非本机不能轮换（等于把"重置密码"交出去）
+	remoteReq := httptest.NewRequest(http.MethodPost, "/api/lan-token/rotate", nil)
+	remoteReq.RemoteAddr = "192.168.1.50:5000"
+	remoteReq.Host = "127.0.0.1:8787"
+	rec := httptest.NewRecorder()
+	s.ServeLANTokenRotate(rec, remoteReq)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("非本机轮换应 403：%d %s", rec.Code, rec.Body.String())
+	}
+	if s.LANToken() != oldToken {
+		t.Fatal("非本机请求不该改变令牌")
+	}
+
+	// 注入的"特权身份"只是逻辑上的：普通用户测试进程写不进已被收紧的共享目录
+	// （生产上 LocalSystem/管理员有 F），先把测试目录 ACL 放宽来模拟。
+	relaxTestDirACL(t, filepath.Dir(ProgramDataLANTokenPath()))
+
+	// 本机 POST → 200 + 新令牌
+	req := httptest.NewRequest(http.MethodPost, "/api/lan-token/rotate", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1:8787"
+	rec = httptest.NewRecorder()
+	s.ServeLANTokenRotate(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("本机轮换应 200：%d %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		OK    bool   `json:"ok"`
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("轮换响应不是 JSON：%q", rec.Body.String())
+	}
+	if !body.OK || !isLANToken(body.Token) {
+		t.Fatalf("轮换响应应有 ok=true 与合法令牌：%+v", body)
+	}
+	if body.Token == oldToken {
+		t.Fatal("轮换后令牌不该与旧值相同")
+	}
+	if got := s.LANToken(); got != body.Token {
+		t.Fatalf("内存令牌应立即切到新值：%q != %q", got, body.Token)
+	}
+
+	// 落盘内容同步（数据目录那份 + ProgramData 副本）
+	raw, err := os.ReadFile(s.LANTokenPath())
+	if err != nil {
+		t.Fatalf("读令牌文件失败：%v", err)
+	}
+	if got := strings.TrimSpace(string(raw)); got != body.Token {
+		t.Fatalf("数据目录令牌文件应更新：%q != %q", got, body.Token)
+	}
+	if shared := ProgramDataLANTokenPath(); shared != "" {
+		raw, err := os.ReadFile(shared)
+		if err != nil {
+			t.Fatalf("ProgramData 令牌副本应存在 %s：%v", shared, err)
+		}
+		if got := strings.TrimSpace(string(raw)); got != body.Token {
+			t.Fatalf("ProgramData 副本应同步新令牌：%q != %q", got, body.Token)
+		}
+	}
+
+	// 旧令牌在 LAN 请求上 403，新令牌 200
+	rec = doAccess(s, http.MethodGet, "/api/tasks", "192.168.1.50:5000",
+		map[string]string{HeaderLANToken: oldToken})
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "unauthorized" {
+		t.Fatalf("旧令牌应立即失效（403）：%d %s", rec.Code, rec.Body.String())
+	}
+	rec = doAccess(s, http.MethodGet, "/api/tasks", "192.168.1.50:5000",
+		map[string]string{HeaderLANToken: body.Token})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("新令牌应放行：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// /api/lan-info 返回新令牌
+	infoReq := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
+	infoReq.RemoteAddr = "127.0.0.1:1234"
+	infoReq.Host = "127.0.0.1:8787"
+	rec = httptest.NewRecorder()
+	s.ServeLANInfo(rec, infoReq)
+	var info struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
+		t.Fatalf("/api/lan-info 响应不是 JSON：%q", rec.Body.String())
+	}
+	if info.Token != body.Token {
+		t.Fatalf("/api/lan-info 应返回新令牌：%q != %q", info.Token, body.Token)
+	}
+}
+
+// TestRotateLANTokenMethodNotAllowed：GET 不能轮换（405），避免被图片标签/预取触发。
+func TestRotateLANTokenMethodNotAllowed(t *testing.T) {
+	s := newAccessServer(t, core.Settings{})
+	req := httptest.NewRequest(http.MethodGet, "/api/lan-token/rotate", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1:8787"
+	rec := httptest.NewRecorder()
+	s.ServeLANTokenRotate(rec, req)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET 轮换应 405：%d", rec.Code)
+	}
+}
+
+// TestProgramDataTokenCopy：令牌副本落到 %PROGRAMDATA%\arbiter\lan-token.txt，
+// 内容与数据目录那份一致（这是服务以 LocalSystem 跑时交互用户唯一能读到的位置）。
+func TestProgramDataTokenCopy(t *testing.T) {
+	useProgramData(t)
+	s := newAccessServer(t, core.Settings{})
+	tok := s.LANToken()
+
+	shared := ProgramDataLANTokenPath()
+	if shared == "" {
+		t.Skip("PROGRAMDATA 未设置，跳过共享副本用例")
+	}
+	raw, err := os.ReadFile(shared)
+	if err != nil {
+		t.Fatalf("共享令牌副本应存在 %s：%v", shared, err)
+	}
+	if got := strings.TrimSpace(string(raw)); got != tok {
+		t.Fatalf("共享副本内容应等于令牌：%q != %q", got, tok)
+	}
+	if got := LoadSharedLANToken(); got != tok {
+		t.Fatalf("LoadSharedLANToken 应读回同一份令牌：%q != %q", got, tok)
 	}
 }

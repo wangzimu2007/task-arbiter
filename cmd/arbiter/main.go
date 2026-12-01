@@ -184,10 +184,19 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	// 局域网令牌落到"数据目录"（ARBITER_DATA_DIR 或默认 data），与 addr.txt 同级；
 	// 不显式指定的话 base 会跟随数据库目录 —— -db 指到别处时两个目录会分家。
 	srv.DataDir = dataDir()
+	// 访问控制里的 Host 校验要知道服务端口（localhost 主机名必须与服务端口一致）；
+	// 传 listener 的真实地址，-addr auto 挑出来的端口才算数。
+	srv.ListenAddr = ln.Addr().String()
 	pruneHistoryAtStartup(db, srv)
 	// 局域网相关提示：开了就先把令牌准备好（启动时读一次/没有就生成），日志只给路径不给内容；
 	// 如果设置开了但显式 -addr 绑的是仅本机地址，要说清楚"为什么不生效"。
 	if settings, err := db.Settings(); err == nil {
+		// 严格模式（本机也要令牌）必须在启动时就把令牌准备好：之后连 /api/lan-info
+		// 都要令牌，懒生成会把自己锁在门外（health 豁免，但它不给令牌）。
+		if settings.LocalAuthRequired {
+			srv.LANToken()
+			log.Printf("严格模式已开启：本机请求也要令牌，令牌文件 %s", srv.LANTokenPath())
+		}
 		switch {
 		case settings.LANAccess && isWildcardListen(addr):
 			log.Printf("局域网访问已开启：令牌文件 %s", srv.LANTokenPath())
@@ -334,9 +343,7 @@ func addrFile() string {
 // 用于 "-addr auto"：换一台机器时 8787/8788 可能被别人的程序占着。
 func pickFreeAddr(candidates []string) (string, error) {
 	for _, addr := range candidates {
-		ln, err := listenOn(addr)
-		if err == nil {
-			_ = ln.Close()
+		if bindProbe(addr) {
 			return addr, nil
 		}
 	}
@@ -385,18 +392,21 @@ func serveCandidates() []string {
 	return loopbackCandidates(ports[1:]) // 去掉 8787
 }
 
-// publishServiceAddr 把实际监听地址公布到 %LOCALAPPDATA%\arbiter\service-addr.json。
+// publishServiceAddr 把实际监听地址公布出去：
+// 优先 %PROGRAMDATA%\arbiter\service-addr.json（服务以 LocalSystem 跑时交互用户才读得到），
+// 写不进去再退 %LOCALAPPDATA%\arbiter\，最后退数据目录。
 //
 // 传进来的是 listener 的真实地址（不是命令行参数）：-addr auto 可能回落到系统
 // 临时端口（127.0.0.1:0），也可能绑定 0.0.0.0；公布的是「本机可拨地址」。
 // 失败只记日志、不影响服务启动：桌面端还有并行探测兜底。
 func publishServiceAddr(addr string) {
 	base := "http://" + addrForFile(addr)
-	if err := apibase.PublishServiceAddr(base, os.Getpid()); err != nil {
+	path, err := apibase.PublishServiceAddr(base, os.Getpid())
+	if err != nil {
 		log.Printf("警告：公布服务地址失败（桌面端会退回端口探测）：%v", err)
 		return
 	}
-	log.Printf("已公布服务地址 → %s", apibase.ServiceAddrPath())
+	log.Printf("已公布服务地址 → %s", path)
 }
 
 // unpublishServiceAddr 优雅停止时删掉自己公布的地址（只删 pid 匹配的那份）。
@@ -434,7 +444,7 @@ func resolveListenAddr(addr string, settings core.Settings, candidates []string,
 	// 首选端口（设置里的 servicePort）：用户显式指定了端口就先试它；被占时明确记一条
 	// 日志再回退候选序列 —— 既不能静默换端口，也不能因为首选被占就直接起不来。
 	if pref := preferredServiceAddr(settings); pref != "" {
-		if tryListen(pref) {
+		if bindProbe(pref) {
 			picked = pref
 			log.Printf("按设置使用首选服务端口：%s", pref)
 		} else {
@@ -479,8 +489,13 @@ func preferredServiceAddr(settings core.Settings) string {
 	return net.JoinHostPort(host, strconv.Itoa(settings.ServicePort))
 }
 
-// tryListen 试绑一个地址，成功立刻释放；只用来判断「现在能不能绑」。
-func tryListen(addr string) bool {
+// bindProbe 判断某个地址现在能不能绑：真 listen 一次、成功立刻释放。
+//
+// 单独抽成 var 是为了让 Windows 单测能注入假实现：真 bind 0.0.0.0 / [::] 会触发
+// 防火墙"是否允许此应用访问网络"弹窗（服务只绑回环时根本用不到），go test 不该弹窗。
+// 生产代码永远用默认实现（真实 listen）；测试里只允许对**回环地址**真探测，
+// 通配地址的用例必须注入假 prober（见 main_test.go 的 withBindProbe）。
+var bindProbe = func(addr string) bool {
 	ln, err := listenOn(addr)
 	if err != nil {
 		return false
@@ -513,19 +528,15 @@ func lanCandidatesFor(lanPort int, loopbackCandidates []string) []string {
 // 与 pickFreeAddr 的区别：**不**回落到 127.0.0.1 的临时端口 —— 那会让"已开启
 // 局域网访问"实际只有本机能连，用户以为开了、外面连不上，是最坏的失败方式。
 func pickFreeLANAddr(candidates []string) (string, error) {
-	var lastErr error
 	for _, addr := range candidates {
-		ln, err := listenOn(addr)
-		if err == nil {
-			_ = ln.Close()
+		if bindProbe(addr) {
 			return addr, nil
 		}
-		lastErr = err
 	}
-	if lastErr == nil {
-		lastErr = fmt.Errorf("候选列表为空")
+	if len(candidates) == 0 {
+		return "", fmt.Errorf("候选列表为空")
 	}
-	return "", lastErr
+	return "", fmt.Errorf("候选地址都不可用：%v", candidates)
 }
 
 // isWildcardListen 判断监听地址是不是"所有网卡"（0.0.0.0 / ::）。

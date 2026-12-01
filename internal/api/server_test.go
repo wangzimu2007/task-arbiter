@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -39,8 +40,12 @@ func newTestServer(t *testing.T, st *core.State, p core.ProbeResult) *Server {
 // 这些测试验证的是业务逻辑，全都模拟本机调用（生产上服务也只绑 127.0.0.1）；
 // httptest.NewRequest 默认 RemoteAddr 是 192.0.2.1:1234（TEST-NET），不标一下
 // 就会被当成局域网请求而 403。
+//
+// Host 也要改：httptest.NewRequest 默认 Host=example.com，而访问控制第一层就是
+// Host 白名单（防 DNS rebinding），不改会先被 421 bad_host 拦掉。
 func localReq(r *http.Request) *http.Request {
 	r.RemoteAddr = "127.0.0.1:1234"
+	r.Host = "127.0.0.1:8787"
 	return r
 }
 
@@ -140,7 +145,10 @@ func TestStateNotFound(t *testing.T) {
 func TestMethodNotAllowed(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, localReq(httptest.NewRequest(http.MethodPost, "/api/state", nil)))
+	req := localReq(httptest.NewRequest(http.MethodPost, "/api/state", nil))
+	// 默认 AI 访问模式是 readonly：先加桌面端豁免，才测得到"方法不对 → 405"这一层。
+	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /api/state 应 405，got %d", rec.Code)
 	}
