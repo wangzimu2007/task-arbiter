@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
+	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -263,6 +265,108 @@ func (a *App) DeleteReserved(body string) (string, error) {
 func (a *App) SaveSettings(body string) (string, error) {
 	out, code := a.srv.HandleJSON("POST", "/api/settings", []byte(body))
 	return a.result(out, code)
+}
+
+// ---------- 备份与恢复（T32）：转发 /api/backup、/api/backups、/api/restore、/api/export ----------
+//
+// 业务规则全在服务端（快照一致性、恢复前自动备份、滚动保留、审计事件），桌面壳
+// 只做转发 + 导出时的「另存为」文件对话框，本地库模式与服务模式共用同一套实现。
+//
+// 桌面端带 X-Arbiter-Client: desktop（DoJSON / remoteAPI 都会加），所以只读档
+// （默认档）下这些写操作照旧可用 —— 它们是用户自己界面上的按钮。
+
+// BackupNow 立即生成一份数据库一致性快照（POST /api/backup）。
+// 返回 {"ok":true,"name":...,"path":...,"size":N,"createdAt":...}。
+func (a *App) BackupNow() (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/backup", nil)
+	return a.result(out, code)
+}
+
+// ListBackups 列出备份（GET /api/backups）：{"items":[{name,size,createdAt}],...}。
+func (a *App) ListBackups() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/backups", nil)
+	return a.result(out, code)
+}
+
+// RestoreBackup 用指定备份覆盖当前库（POST /api/restore）。
+//
+// 服务端会先自动快照当前库（pre-restore-*.db）再做 ATTACH 事务恢复；
+// 前端负责双重确认，这里不做额外确认（桌面壳不是唯一入口，规则放服务端）。
+func (a *App) RestoreBackup(name string) (string, error) {
+	body, err := json.Marshal(map[string]string{"name": name})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/restore", body)
+	return a.result(out, code)
+}
+
+// ExportData 生成全量导出 zip，再让用户选保存位置并复制过去（POST /api/export）。
+//
+// 服务端负责打包（DB 快照 + settings.json + calendar.json + events.json）并返回
+// 临时路径；这里用 Wails 的「另存为」对话框拿目标路径，复制完返回
+// {"ok":true,"path":"<用户选的位置>","size":N}；用户取消返回 {"ok":false,"canceled":true}。
+func (a *App) ExportData() (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/export", nil)
+	raw, err := a.result(out, code)
+	if err != nil {
+		return raw, err
+	}
+	var res struct {
+		Path string `json:"path"`
+		Name string `json:"name"`
+		Size int64  `json:"size"`
+	}
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		return raw, fmt.Errorf("解析导出响应失败：%w", err)
+	}
+	if strings.TrimSpace(res.Path) == "" {
+		return jsonString(map[string]any{"ok": false, "error": "服务端没有返回导出文件路径"}), nil
+	}
+	if appCtx == nil {
+		// 单测/极早期调用（窗口还没起来）：不能弹对话框，如实报错。
+		return jsonString(map[string]any{"ok": false, "error": "窗口尚未就绪"}), errors.New("窗口尚未就绪，无法选择保存位置")
+	}
+
+	target, derr := runtime.SaveFileDialog(appCtx, runtime.SaveDialogOptions{
+		Title:           "导出全量数据",
+		DefaultFilename: res.Name,
+		Filters: []runtime.FileFilter{
+			{DisplayName: "ZIP 压缩包 (*.zip)", Pattern: "*.zip"},
+		},
+	})
+	if derr != nil {
+		return "", derr
+	}
+	if strings.TrimSpace(target) == "" {
+		return jsonString(map[string]any{"ok": false, "canceled": true}), nil
+	}
+	if err := copyFile(res.Path, target); err != nil {
+		return jsonString(map[string]any{"ok": false, "error": err.Error()}), fmt.Errorf("复制导出文件失败：%w", err)
+	}
+	size := res.Size
+	if fi, statErr := os.Stat(target); statErr == nil {
+		size = fi.Size()
+	}
+	return jsonString(map[string]any{"ok": true, "path": target, "size": size, "source": res.Path}), nil
+}
+
+// copyFile 把源文件复制到目标路径（先读后写；导出 zip 只有几 MB，不值得上流式优化）。
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // ---------- 安全档位预设（T19）：直接转发 /api/security/* ----------
@@ -540,7 +644,11 @@ func newLocalApp() (*App, *store.DB, string) {
 		logFallbackDataDir(dbFile)
 	}
 	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
-	return &App{srv: api.New(db, probes), db: db, dbPath: dbFile}, db, dbFile
+	app := &App{srv: api.New(db, probes), db: db, dbPath: dbFile}
+	// T32：本地库模式也跑「启动时 + 每小时」自动快照（连服务时由服务进程负责，
+	// 桌面壳不再重复拍）。进程退出即结束，库里没有需要收尾的资源。
+	go backup.StartAuto(context.Background(), backup.New(db, filepath.Dir(dbFile)))
+	return app, db, dbFile
 }
 
 func main() {

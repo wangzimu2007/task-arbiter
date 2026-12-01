@@ -1,0 +1,217 @@
+package admin
+
+// 备份与恢复（T32）：POST /api/backup、GET /api/backups、POST /api/restore、
+// POST /api/export。业务实现在 internal/backup（文件布局 + 保留策略 + zip 导出），
+// 本文件只做 HTTP 形状、参数校验、审计事件与错误语义。
+//
+// 访问控制：这四条都挂在全局 AccessMiddleware 后面，**不加入 readonlyPostPaths**。
+// 只读档（默认档）下本机 AI 代理/脚本调 backup/restore/export 会被 403 read_only；
+// 桌面端带 X-Arbiter-Client: desktop 豁免（用户自己的界面照常可用）。
+// 理由：恢复会覆盖整库、导出会把全量数据写到磁盘 —— 属于典型危险操作，
+// 不该让"只读"模式下的代理顺手做掉。
+
+import (
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/backup"
+)
+
+func (s *Server) backupManager() *backup.Manager {
+	return backup.New(s.Store, s.DataDir)
+}
+
+// backupActor 标记事件是谁触发的：桌面端 / 本机 HTTP 客户端。
+func backupActor(r *http.Request) string {
+	if strings.EqualFold(r.Header.Get(apibase.HeaderClient), apibase.ClientDesktop) {
+		return "desktop"
+	}
+	return "api"
+}
+
+// recordBackupEvent 写一条审计事件；失败只记日志（备份本身已经成功，不能因为审计
+// 写不进去就把 200 变成 500）。
+func (s *Server) recordBackupEvent(kind, actor string, detail map[string]any) {
+	raw := "{}"
+	if b, err := json.Marshal(detail); err == nil {
+		raw = string(b)
+	}
+	if err := s.Store.InsertEvent(kind, actor, raw, s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+		log.Printf("警告：写备份审计事件 %s 失败：%v", kind, err)
+	}
+}
+
+// handleBackupCreate 处理 POST /api/backup：立即生成一份一致性快照。
+//
+// 成功：{"ok":true,"name":...,"path":...,"size":N,"createdAt":"YYYY-MM-DDTHH:MM:SS"}
+// 失败：500 {"error":"backup_failed","detail":...}
+func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
+		return
+	}
+	m := s.backupManager()
+	info, err := m.Snapshot()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody("backup_failed", err.Error()))
+		return
+	}
+	// 手动备份也享受滚动保留：否则用户点几次「立即备份」就把磁盘塞满了。
+	// 保留份数读取当前设置，失败时按默认 7 份处理。
+	keep := 0
+	if st, serr := s.Store.Settings(); serr == nil {
+		keep = st.EffectiveBackupRetention()
+	} else {
+		keep = 7
+	}
+	if _, rerr := m.Retain(keep); rerr != nil {
+		log.Printf("警告：手动备份后的滚动清理失败：%v", rerr)
+	}
+	s.recordBackupEvent("backup_created", backupActor(r), map[string]any{
+		"name": info.Name,
+		"size": info.Size,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"name":      info.Name,
+		"path":      info.Path,
+		"size":      info.Size,
+		"createdAt": info.CreatedAt,
+	})
+}
+
+// handleBackupList 处理 GET /api/backups：列出备份（新的在前）+ 当前保留策略。
+//
+// 成功：{"items":[{"name","size","createdAt"}...],"totalBytes":N,
+//
+//	"retentionDays":N,"intervalHours":N}
+//
+// 命名说明：字段名 retentionDays 是 T32 任务书里的契约名，值其实是**保留份数**
+// （0=不自动删除）；intervalHours 是自动快照间隔（0=关闭定时）。两者都取生效值
+// （设置没写过时是默认 7 / 24）。
+func (s *Server) handleBackupList(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
+		return
+	}
+	m := s.backupManager()
+	list, err := m.List()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody("io_error", err.Error()))
+		return
+	}
+	items := backup.Items(list)
+	var totalBytes int64
+	for _, it := range items {
+		totalBytes += it.Size
+	}
+
+	retention := 7
+	interval := 24
+	if st, serr := s.Store.Settings(); serr == nil {
+		retention = st.EffectiveBackupRetention()
+		interval = st.EffectiveBackupIntervalHours()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":         items,
+		"totalBytes":    totalBytes,
+		"retentionDays": retention,
+		"intervalHours": interval,
+	})
+}
+
+// handleRestore 处理 POST /api/restore {"name":"arbiter-....db"}：一键恢复。
+//
+// 语义（见 internal/backup.Restore）：
+//  1. 校验名字（本功能命名 + 无路径穿越）；
+//  2. 恢复前先自动快照当前库（pre-restore-*.db，失败则**不做任何修改**）；
+//  3. store.RestoreFrom 用 ATTACH + 事务覆盖业务表，失败整体回滚；
+//  4. 写 backup_restored 审计事件。
+//
+// 成功：{"ok":true,"restoredFrom":...,"preRestoreBackup":...}
+// 错误：400 invalid_param（名字不合法）/ 404 not_found（备份不存在）/
+//
+//	500 restore_failed（恢复失败，已回滚）。
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !s.Decode(w, r, &req) {
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "缺少 name（要恢复的备份文件名）"))
+		return
+	}
+	if !backup.ValidName(name) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "name 必须是 backups 目录里的备份文件名（如 arbiter-20261202-010203.db）"))
+		return
+	}
+
+	m := s.backupManager()
+	// 恢复期间压住所有 HTTP 写：否则别的请求可能先 Load 出旧状态、恢复后又把它
+	// Save 回去（Save 是全量替换，会静默覆盖刚恢复的数据）。
+	s.Lock()
+	pre, err := m.Restore(name)
+	s.Unlock()
+
+	if err != nil {
+		switch {
+		case errors.Is(err, backup.ErrNotFound):
+			writeJSON(w, http.StatusNotFound, errBody("not_found", err.Error()))
+		case errors.Is(err, backup.ErrInvalidName):
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
+		default:
+			writeJSON(w, http.StatusInternalServerError, errBody("restore_failed", err.Error()))
+		}
+		return
+	}
+
+	s.recordBackupEvent("backup_restored", backupActor(r), map[string]any{
+		"name":             name,
+		"preRestoreBackup": pre,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"restoredFrom":     name,
+		"preRestoreBackup": pre,
+	})
+}
+
+// handleExport 处理 POST /api/export：生成全量导出 zip（DB 快照 + 3 份 JSON）。
+//
+// 成功：{"ok":true,"name":...,"path":...,"size":N,"createdAt":...}
+// 失败：500 {"error":"export_failed","detail":...}
+//
+// 只读操作：导出不改主库；文件落在 <数据目录>\exports\。
+func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
+		return
+	}
+	info, err := s.backupManager().Export()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody("export_failed", err.Error()))
+		return
+	}
+	s.recordBackupEvent("export_created", backupActor(r), map[string]any{
+		"name": info.Name,
+		"size": info.Size,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"name":      info.Name,
+		"path":      info.Path,
+		"size":      info.Size,
+		"createdAt": info.CreatedAt,
+	})
+}

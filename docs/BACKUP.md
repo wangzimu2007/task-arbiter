@@ -1,0 +1,157 @@
+# 备份与恢复（T32）
+
+> 一句话：数据库定时做一致性快照（滚动保留）、可手动备份、可一键恢复（恢复前自动备份当前库）、
+> 可导出全量数据 zip；所有操作都能从桌面端「设置 → 数据与历史」完成，也提供 HTTP API。
+>
+> 本功能**不改变数据库表结构**，只在 `settings` 的 JSON 里加两个字段
+> （`backupRetention` / `backupIntervalHours`），老库直接可用。
+
+## 1. 快照机制（VACUUM INTO）
+
+快照用 SQLite 的 `VACUUM INTO '<path>'` 生成：
+
+- **一致性**：它在一次读事务里把当前库完整写成一个新文件，不会读到"写了一半"的状态；
+- **不需要停服务**：快照期间服务照常读写（store 层把快照与「读-改-写」串行化，最多几十毫秒）；
+- **不覆盖**：目标文件必须不存在；同一秒内多次备份会自动加 `-2`/`-3` 后缀。
+
+落盘位置（数据目录 = 服务启动时的数据目录，环境变量 `ARBITER_DATA_DIR`，默认 `data`；
+桌面本地库模式 = 库文件所在目录）：
+
+```
+<数据目录>\backups\arbiter-YYYYMMDD-HHmmss.db          自动 / 手动快照
+<数据目录>\backups\pre-restore-YYYYMMDD-HHmmss.db      每次恢复前自动生成
+<数据目录>\exports\arbiter-export-YYYYMMDD-HHmmss.zip  全量导出
+```
+
+文件名里的时间戳是**本地时间**，同一秒重复时追加 `-2`/`-3`；`GET /api/backups` 返回的
+`createdAt` 就是这个时间（`YYYY-MM-DDTHH:MM:SS`），不依赖文件系统 mtime。
+
+## 2. 恢复语义（先自动备份 → ATTACH 事务覆盖 → 失败回滚）
+
+`POST /api/restore {"name":"arbiter-....db"}` 的顺序是固定的：
+
+1. **校验名字**：必须是本功能生成的文件名（`arbiter-*` / `pre-restore-*`），
+   不含路径分隔符，且必须位于 `<数据目录>\backups\` —— 不接受任意路径；
+2. **先自动备份当前库**：生成一份 `pre-restore-<时间戳>.db`。这一步失败就**直接返回错误、
+   一个字节都不改主库**；
+3. **ATTACH 事务覆盖**：把快照 `ATTACH` 成 `backup_src`，先校验快照里业务表齐全
+   （缺表直接失败、不动主库），然后在一个事务里逐表
+   `DELETE FROM main.<表>` → `INSERT INTO main.<表> SELECT ... FROM backup_src.<表>`；
+4. **失败整体回滚**：事务里任何一步出错都 `ROLLBACK`，主库保持恢复前状态；
+   `pre-restore-*.db` 文件仍然留着，可以再恢复回去；
+5. 成功后写审计事件 `backup_restored`（详情含恢复的备份名与 pre-restore 文件名）。
+
+覆盖的业务表（`internal/store.BackupTables`）：`meta`、`settings`、`resources`、`blocks`、
+`registry`、`protected`、`windows`、`tasks`、`leases`、`debts`、`signin_log`、`events`。
+`sqlite_sequence` 等内部表不覆盖；未来版本新增但恢复逻辑不认识的表**不碰**（避免丢数据）。
+
+> 注意：`events` 也一起回到快照时刻，恢复动作本身的事件是在恢复**之后**追加的，
+> 所以"最近一条事件 = backup_restored"是正常现象，不是旧事件丢了。
+
+恢复期间 API 层会串行化 HTTP 写（`Server.Lock`）：防止别的请求先读到旧状态、恢复完再
+整库 `Save` 回去（`Save` 是全量替换，会静默覆盖刚恢复的数据）。
+
+## 3. 全量导出 zip
+
+`POST /api/export` 生成 `<数据目录>\exports\arbiter-export-YYYYMMDD-HHmmss.zip`，固定 4 个条目：
+
+| 条目 | 内容 |
+|---|---|
+| `arbiter.db` | 当前库的一致性快照（可直接用 SQLite 打开/替换） |
+| `settings.json` | 当前全局设置（含备份策略字段） |
+| `calendar.json` | `{blocks, defaultPolicy, termStart}` 课表数据 |
+| `events.json` | 最近 1000 条审计事件（新的在前） |
+
+导出是**只读**操作：临时快照打包完立刻删除；桌面端点「导出全量数据」会弹「另存为」
+让你选保存位置（服务端生成 zip → 桌面端复制过去）。
+
+## 4. 保留策略（自动清理）
+
+两个设置（`POST /api/settings`，也参与底部「保存」整份提交）：
+
+| 字段 | 默认 | 合法范围 | 含义 |
+|---|---|---|---|
+| `backupRetention` | 7 | 0–90 | 自动快照最多保留几份；**0 = 不自动删除** |
+| `backupIntervalHours` | 24 | 0–720 | 距上次自动快照满这么多小时才拍；**0 = 关闭定时快照** |
+
+语义细节：
+
+- 服务**启动时立即检查一次**，之后**每小时检查一次**（`backup.StartAuto`）；
+- 只有"距最新一份 `arbiter-*.db` 满 `backupIntervalHours` 小时"才真的拍；
+- 拍完按 `backupRetention` 滚动删除最旧的自动快照；
+- **只删 `backups\arbiter-*.db`**：`pre-restore-*.db`、用户自己放的文件、导出 zip
+  一律不碰（硬约束：不删非备份文件）。`pre-restore` 备份因此会一直累积，
+  需要清理时请手动删（保留几份恢复点通常是有意的）；
+- 手动备份也享受滚动保留（点几次「立即备份」不会把磁盘塞满）；
+- 两个字段都是可空指针：`nil`（没设置过）= 默认值；显式 `0` = 用户关掉。
+  所以老库 serialized settings 里不会多出字段（`/api/state` 响应字节不变）。
+
+## 5. 手动操作
+
+### 桌面端（推荐）
+
+「设置（齿轮）→ 数据与历史」：
+
+- **立即备份**：生成快照并刷新列表，toast 显示文件名与大小；
+- **备份列表**：名称 / 大小 / 时间，最多显示 10 条（「刷新」重新拉取）；
+- **恢复**：**双重确认**（第一次说明会覆盖当前数据并先自动备份；第二次再确认），
+  取消任意一次都不会发请求；
+- **导出全量数据**：「另存为」选路径后复制导出 zip。
+
+### HTTP API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/backup` | 立即快照；返回 `{ok,name,path,size,createdAt}`；写事件 `backup_created` |
+| GET | `/api/backups` | `{items:[{name,size,createdAt}],totalBytes,retentionDays,intervalHours}`（`retentionDays` 是保留**份数**，沿用任务契约字段名） |
+| POST | `/api/restore` | 请求体 `{name}`；返回 `{ok,restoredFrom,preRestoreBackup}`；写事件 `backup_restored` |
+| POST | `/api/export` | 返回 `{ok,name,path,size,createdAt}`；写事件 `export_created` |
+
+错误语义：
+
+- `400 invalid_param`：名字不合法 / 缺 `name` / 设置越界；
+- `404 not_found`：备份文件不存在；
+- `405 method_not_allowed`：方法不对；
+- `500 backup_failed` / `restore_failed` / `export_failed` / `io_error`：IO/恢复失败
+  （恢复失败时错误文本里会带上 pre-restore 备份名，可用它回滚）。
+
+访问闸门：4 条写接口**故意不加入只读白名单**。默认只读档（`aiAccessMode=readonly`）下
+本机 AI 代理/脚本调 backup/restore/export 会 403 `read_only`（恢复会覆盖整库、导出会写全量
+数据，属于危险操作）；桌面端带 `X-Arbiter-Client: desktop` 豁免。要允许本机代理做，先把
+访问模式切到 `readwrite`（或套用 `local-write` 档位）。
+
+## 6. 故障排查
+
+### 库损坏 / 服务起不来，怎么用备份恢复？
+
+自动备份是标准 SQLite 文件，可以**脱离本程序**恢复：
+
+1. 停服务（`Stop-Service`；桌面端从托盘退出）；
+2. 把当前库挪走留证：`data\arbiter.db` → `arbiter.db.broken`（同目录的 `-wal`/`-shm` 一并挪走）；
+3. 从 `data\backups\` 里挑一份最新可用的 `arbiter-*.db`，**复制**（不要移动，保留备份）
+   并重命名为 `arbiter.db`；
+4. 起服务，用 `arbiter verify -db data\arbiter.db` 或桌面端核对任务/课表数量；
+5. 确认无误后再删 `arbiter.db.broken`。
+
+> 也可以把备份文件放到任意位置用 `arbiter verify -db <路径>` 先验证再替换。
+
+### 备份成功但列表为空？
+
+先确认两边的"数据目录"是不是同一个：服务模式看启动日志里的数据目录；桌面本地库模式看
+「设置 → 关于与更新 → 目录」里的数据目录。`GET /api/backups` 只列 `<数据目录>\backups\`。
+
+### 自动备份一直不跑？
+
+- 设置里 `backupIntervalHours` 是不是 0（关闭）？
+- 距最新一份 `arbiter-*.db` 是否已满间隔小时数？（刚手动备份过会重置计时）
+- 服务日志里搜「自动备份」：失败会打一行 `自动备份失败：...`（磁盘满 / 权限不足最常见）。
+
+### 恢复失败了怎么办？
+
+错误响应/界面里会带 `pre-restore-<时间戳>.db` 文件名 —— 当前库已回滚到恢复前状态；
+如果想回到最初的样子，用这份文件再执行一次 `POST /api/restore` 即可。
+
+### 磁盘占用
+
+`backups` 目录大小 ≈ 库大小 × 保留份数。库大时把 `backupRetention` 调小（例如 3），
+或定期清理不需要的 `pre-restore-*.db`。

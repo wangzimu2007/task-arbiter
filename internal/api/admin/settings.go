@@ -43,6 +43,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		ForeignScanEnabled *bool     `json:"foreignScanEnabled"`
 		ForeignScanUnknown *bool     `json:"foreignScanUnknown"`
 		IgnoredProcesses   *[]string `json:"ignoredProcesses"`
+		// T32 备份：保留份数（0=不自动删除，默认 7，1..90）与自动快照间隔小时
+		// （0=关闭定时，默认 24，1..720）。指针才能区分「没传」和「传了 0」。
+		BackupRetention     *int `json:"backupRetention"`
+		BackupIntervalHours *int `json:"backupIntervalHours"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -76,6 +80,16 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ServicePort != nil && (*req.ServicePort < 0 || *req.ServicePort > 65535) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "servicePort 必须在 0..65535（0=自动挑选）"))
+		return
+	}
+	// T32 备份设置：0 是合法值（0 份 = 不自动删除；0 小时 = 关闭定时快照），
+	// 上限挡手滑输入的离谱值（保留 90 份 / 间隔 30 天已经够宽）。
+	if req.BackupRetention != nil && (*req.BackupRetention < 0 || *req.BackupRetention > core.MaxBackupRetention) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "backupRetention 必须在 0..90（0=不自动删除，默认 7）"))
+		return
+	}
+	if req.BackupIntervalHours != nil && (*req.BackupIntervalHours < 0 || *req.BackupIntervalHours > core.MaxBackupIntervalHours) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "backupIntervalHours 必须在 0..720（0=关闭定时备份，默认 24）"))
 		return
 	}
 	// 外部占用检测的永久忽略名单：统一 trim + 小写 + 去重后再限长，避免同一个进程
@@ -132,6 +146,15 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.IgnoredProcesses != nil {
 			st.Settings.IgnoredProcesses = ignoredProcesses
+		}
+		// T32 备份设置：立即生效（自动快照循环每次检查都现读设置），不需要重启。
+		if req.BackupRetention != nil {
+			v := *req.BackupRetention
+			st.Settings.BackupRetention = &v
+		}
+		if req.BackupIntervalHours != nil {
+			v := *req.BackupIntervalHours
+			st.Settings.BackupIntervalHours = &v
 		}
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())

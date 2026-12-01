@@ -43,6 +43,13 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/foreign-processes", s.handleForeignProcesses)
 	mux.HandleFunc("/api/foreign-processes/register", s.handleForeignRegister)
 	mux.HandleFunc("/api/foreign-processes/ignore", s.handleForeignIgnore)
+	// 新增：备份与恢复（T32，v1 没有这四条）—— 快照 / 列表 / 一键恢复 / 全量导出。
+	// 恢复与导出是危险操作，**故意不加入 readonly 白名单**：只读档下本机 AI 代理会被
+	// 403 拦住，桌面端（X-Arbiter-Client: desktop）豁免。
+	mux.HandleFunc("/api/backup", s.handleBackupCreate)
+	mux.HandleFunc("/api/backups", s.handleBackupList)
+	mux.HandleFunc("/api/restore", s.handleRestore)
+	mux.HandleFunc("/api/export", s.handleExport)
 }
 
 // writeJSON / errBody 是基座同名函数的包内薄别名：让搬过来的 handler 正文
