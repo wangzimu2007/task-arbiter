@@ -900,3 +900,41 @@ v1 现状：mode=available tasks=26 leases=0
 ```
 
 **待办**：12:00 窗口统一 build + 全量测试 + 阶段 2/3 演练。
+## ⚠️ 未验证状态（2026-12-01 09:1x，非谷时冻结）
+
+以下代码**已写但还没编译过**（非谷时纪律：不 build/test），12:00 窗口第一件事就是验证：
+
+| 文件 | 改动 | 风险点 |
+|---|---|---|
+| `internal/api/shadow.go` + `shadow_test.go` | 影子写中间件 + 2 个用例 | 新文件，编译/测试均未跑 |
+| `cmd/arbiter/main.go` | `-shadow` 开关、`runServeShadow`、`dataDir/logDir`、`resolveAddr`、`addr` 子命令、`listenOn` 先绑定 | 参数签名变化，service.go 的调用需一致 |
+| `cmd/arbiter/service.go` | 端口预检、`-addr auto`、`workdir` 切换、`logDir()` | 与 main.go 的 `runServeWithDB(db,addr,probes,shadow)` 签名必须对齐 |
+| `internal/api/server.go` | `recordDuration` 默认路径读 `ARBITER_LOG_DIR` | `os` 导入需存在 |
+| `scripts/*.ps1`（7 个 + 2 个新） | 路径/端口解析 | 已过 check-bom 语法检查 |
+
+### 12:00 窗口验证清单（按顺序，失败即修）
+
+```powershell
+go build -p 2 ./...                 # 编译：最可能报错的是 main.go/service.go 的签名对齐
+go vet ./...                        # 静态检查
+go test -p 1 -count=1 ./...         # 92 + 2（shadow）个测试
+# 影子演练
+Copy-Item data\arbiter.db data\shadow.db -Force
+.\bin\arbiter.exe serve -addr 127.0.0.1:8788 -db data\shadow.db -shadow   # 另一个窗口
+.\scripts\rehearse-shadow.ps1
+# 阶段 3
+.\scripts\rehearse-wrap.ps1 -BaseUrl http://127.0.0.1:8788
+# A/B 回归
+python scripts\ab_compare.py        # 必须 46 项 0 差异
+```
+
+### P0/P1 状态
+
+| 项 | 状态 | 备注 |
+|---|---|---|
+| P0-1 服务化 | 🟡 基本完成 | 服务/崩溃重启/端口预检/auto 均已实测；**auto 与 workdir 的最终版待编译验证** |
+| P0-2 切换演练 | 🟡 脚本齐备 | 影子/切换/回滚脚本已写、干跑通过；阶段 2/3 实操待 12:00 |
+| P0-3 安装包 | 🔴 缺 NSIS | `makensis` 未安装；便携 zip 可用（6.5MB） |
+| P1-1 桌面课表编辑 | 🔴 未开始 | |
+| P1-2 CI 入库 | 🔴 未开始 | 需 token 的 workflow scope |
+| P1-3 durations 汇总进 API | 🔴 未开始 | CSV 已有数据源 |
