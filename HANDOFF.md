@@ -11,15 +11,15 @@
 切换后首夜完成：模块化批次 1/2/3、桌面端远程/服务模式、历史页+留存、首开向导、多格式导入、
 端口自动发现（不写死 8787）、局域网+令牌+访问分级、严格模式、Host/Origin 校验、令牌轮换、
 外部自动化识别（一键登记/忽略）、写死路径 19→0。
-**planctl（`D:\AI\overnight-dev`）：31 任务，done 23 / blocked 2 / doing 1(T20) / todo 5**（T18 主题/背景/更新、T19 安全预设、T26 中英文、T27 MCP 入口均已合并；T20 优先级模型进行中；部署由 `scripts\deploy.ps1` 空闲时自动执行，免 UAC）。
+**planctl（`D:\AI\overnight-dev`）：31 任务，done 24 / blocked 2 / todo 5**（T18/T19/T20/T26/T27 全部完成并部署；剩余 T21 抢占阶段1、T22 阶段2、T23 P0 四项、T24 规则引擎、T25 PWA/ICS/自动排期）。
 
 ## 现在跑着什么
 
 | 组件 | 状态 |
 |---|---|
 | 8787 生产 | `TaskArbiterV2` Running/Automatic，`E:\task-arbiter-v2\bin\arbiter.exe service run -addr auto`，**pid 29312**，监听 `127.0.0.1:8787` |
-| 服务二进制 | 最新构建 @22:31（pid 52996，**被服务占用，换要停服务**） |
-| 桌面端（安装） | 19,480,064 B @22:31:06（含 T17/T28 新 UI；备份 …bak-20261201-223116），启动日志 `来源=published` |
+| 服务二进制 | 最新构建 @00:33（pid 11448，含 T20/T27 后端；**被服务占用，换用 `scripts\deploy.ps1`**） |
+| 桌面端（安装） | 19,833,856 B @00:33:17（含 T17/T18/T19/T20/T26/T28/T31 全部 UI；备份 `…bak-20261202-003317`） |
 | 机器级共享 | `C:\ProgramData\arbiter\service-addr.json` + `lan-token.txt`（ACL：SYSTEM/Administrators 全权 + Users 只读，断继承） |
 | 安全状态 | `lanAccess=false`、`localAuthRequired=false`、`aiAccessMode=readwrite`（**生产显式设**，因默认已改 readonly） |
 | 防火墙 | arbiter 相关入站规则 **0 条**；测试代码不再 bind 通配地址（`bindProbe` 注入），`go test` 不再弹窗 |

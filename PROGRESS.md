@@ -1463,3 +1463,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 部署：23:59 自动完成（服务重建 pid 14692、桌面端 19,681,792 B、备份 `…bak-20261201-235905`）；**T26/T27 之后的版本待下一次部署**
 - 门禁：每批均过 build/vet/test、A/B 46/0、hardcodes、BOM、harness 13/13、9 套前端测试
 - 计划：`planctl` done 23 / blocked 2 / doing 1(T20) / todo 5
+
+## 00:33 夜间最终部署 + 验证
+
+- 合并：T20 优先级模型 `2f56eef`（main = 2f56eef）
+- 服务：`bin\arbiter.exe` 重建，pid 11448；`/api/health` OK；`/api/security/presets` current=local-write、5 档；`/api/state` tasks=56、tasksByPriority=56、任务带 priorityTier/Score/Source/Reasons；`POST /api/tasks/priority` 存在（非法体 400）
+- 桌面端：19,833,856 B @00:33 替换（备份 `…bak-20261202-003317`），部署脚本已拉起（用户后来自行关闭）
+- MCP：`bin\arbiter-mcp.exe` 9.64 MB 构建完成
+- 夜间总门禁：347 个 Go 测试全绿、A/B 46/0、10 套 JS 全过、harness 14/14、hardcodes/BOM 0
+- planctl：done 24 / blocked 2 / todo 5（T21 抢占阶段1、T22 阶段2、T23 P0 四项、T24 规则引擎、T25 PWA/ICS/自动排期）
