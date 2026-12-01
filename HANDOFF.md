@@ -83,6 +83,11 @@ cd D:\AI\overnight-dev
 7. **T24 规则引擎+队列 DAG**、**T25 PWA/ICS 订阅/自动排期**
 8. **T26 全局语言**：默认跟随系统，中 / English 双语（工具栏/设置/向导/历史/外部占用/提示），切换即时生效并持久化。
 
+9. **T27 DSH 插件入口（MCP server）**：本地 stdio MCP 把 arbiter API 包成工具；**按 aiAccessMode 动态暴露**
+   （只读档 B 只有只读工具，C/D+ 才有写工具，off 档只留 state）；**装插件 ≠ 切 C 档**，默认只读，
+   启用写需二次确认并切 C；严格模式自动读 `%PROGRAMDATA%\arbiter\lan-token.txt`。
+
+
 ## 回滚命令（随时可用）
 
 ```powershell
