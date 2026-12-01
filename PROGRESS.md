@@ -1197,3 +1197,16 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
   - `新学期课表提醒（2027 春）`（4b86ea22，2027-02-08 起 21 天）
 - 新规则：未经用户明确同意，**不得新建 `target=new` / `new_once` 的计划任务**；定时任务默认投递到已有会话。
 - 通宵开发不再用会话内 goal（`goal-538fca2b` 已按用户要求 pause），改走 `D:\AI\overnight-dev\plan.json`。
+
+## 17:34 NSIS 安装包产出（用户当场授权提前到窗口前做）
+
+| 项 | 结果 |
+|---|---|
+| 命令 | `.\scripts\package.ps1 -Nsis`（脚本自动找到 `C:\Program Files (x86)\NSIS\makensis.exe`，3.13） |
+| 便携 zip | `dist\arbiter-0.0.1-dev-efb2d8e-win64.zip` 6.5MB |
+| NSIS 安装包 | `cmd\desktop\build\bin\arbiter-amd64-installer.exe` 8.2MB（17:34） |
+| 自动验收 | PE 元数据 `arbiter Installer` / ProductName `arbiter` / FileVersion `1.0.0`；含 Nullsoft 标志；**未签名**（NotSigned） |
+| 待人工 | ① 向导能启动（UAC）② 快捷方式能启动 ③ 控制面板能卸载——三项都要你点，未做 |
+| 注意 | 未签名 → 首次运行弹 SmartScreen「未知发布者」；`FileVersion=1.0.0` 是 Wails 模板默认，与 `--version` 的 `0.0.1-dev` 不同源 |
+
+文档已更新：验收报告 P0-3 改为「两种产物 + 路径 + 未签名」；`docs/DESKTOP.md` 新增 §10「两种分发方式」（谁适合用哪个 + 重出包命令 + `-nsis` 退出码 0 不等于成功的坑）。

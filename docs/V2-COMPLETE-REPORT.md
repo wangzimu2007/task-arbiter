@@ -10,7 +10,7 @@
 |---|---|---|
 | P0-1 服务化 | ✅ | 服务 `TaskArbiterV2` RUNNING；强杀后 SCM 自动拉起（pid 61012→63844）；**切换后服务改跑 8787**（pid 61728，`/api/health` → `version=0.0.1-dev`） |
 | P0-2 切换演练 + 正式切换 | ✅ | 阶段 2 影子（6 条写请求全拦、库不变）✅；阶段 3 真实 wrapper（3 条任务租约闭环）✅；阶段 4 数据步 ✅；切换/回滚脚本干跑 exit 0 ✅；**2026-12-01 15:18 正式切换完成**：v1(pid 34564) 停止、state.json 备份 `state.json.bak-20261201-151841`、导入 16 块/44 任务/16 登记、`/api/state` 校验 `mode=available tasks=44 leases=0`；回滚随时可用（<60s） |
-| P0-3 安装包 | ✅ | 便携包已按最新源码重打：`dist\arbiter-0.0.1-dev-cd6af8a-win64.zip` 6.5MB；解压即用冒烟通过（进程存活 / 窗口标题正确 / data+logs 自动建）；NSIS 缺 `makensis`（文档已说明） |
+| P0-3 安装包 | ✅ | **便携 zip**：`dist\arbiter-0.0.1-dev-efb2d8e-win64.zip`（6.5MB，按 HEAD efb2d8e 重打，17:34）；**NSIS 安装包**：`cmd\desktop\build\bin\arbiter-amd64-installer.exe`（8.2MB，17:34，NSIS 3.13 已装）；自动验收：PE 元数据 `arbiter Installer / ProductName arbiter / v1.0.0`、含 Nullsoft 标志、**未签名**（会触发 SmartScreen 提示）。向导安装/快捷方式/控制面板卸载三项需 UAC，待人点 |
 | P1 桌面课表/保留段/设置 | ✅ | 5 个绑定 + 9 个测试全绿；**课表已改周视图网格（拖拽改时间 + 点块编辑 + 重叠标黄）见 §1.1**；增删交互真机点击验证通过（12:53）；拖拽层待补验 |
 | P1 duration-stats | ✅ | 2 轮独立 review 通过；12 条测试；A/B 46/46 |
 | P1 CI 入库 | ⬜ | 需 token 的 `workflow` scope，未推 |

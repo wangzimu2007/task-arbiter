@@ -326,3 +326,26 @@ Start-Process cmd\desktop\build\bin\arbiter.exe -WorkingDirectory E:\task-arbite
 若粘住 → 补「**仅 `drag` 非空时才生效**的 `blur`」。13:45 的教训：无条件挂 `blur`/`lostpointercapture` 会把正常拖拽一起杀掉（§9.8）。
 
 **C. 便携包重打**（不是验证，是待办）：`dist\` 里的 zip 停在 `cd6af8a`，缺 16 色与 `escHtml` 修复，见 `PROGRESS.md` 14:00 段 U2。
+
+## 10. 两种分发方式（便携 zip / NSIS 安装包）
+
+2026-12-01 17:34 起两种都有，选哪个看用途：
+
+| | 便携 zip | NSIS 安装包 |
+|---|---|---|
+| 产物 | `dist\arbiter-<版本>-<sha>-win64.zip`（6.5MB） | `cmd\desktop\build\bin\arbiter-amd64-installer.exe`（8.2MB） |
+| 怎么用 | 解压到任意目录，双击 `arbiter.exe`；数据落在同目录 `data\`、日志 `logs\` | 双击 → 向导 → 装到 Wails 模板默认位置，出开始菜单/桌面快捷方式，可在「设置→应用」卸载 |
+| 适合 | 自己临时跑、换机器、不想留痕迹、要指定数据目录（配 `ARBITER_DB`） | 长期装在一台机器上、要快捷方式和正规卸载 |
+| 注意 | 解压即用，无注册表、无快捷方式 | **未签名**：首次运行会弹 SmartScreen「未知发布者」，需点「更多信息→仍要运行」；`FileVersion` 是 Wails 模板默认 `1.0.0`，与 `arbiter --version` 的 `0.0.1-dev` 不是一套编号 |
+
+重新出包：
+
+```powershell
+cd E:\task-arbiter-v2
+$env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
+.\scripts\package.ps1        # 只出 zip
+.\scripts\package.ps1 -Nsis  # zip + 安装包（脚本会自己找 C:\Program Files (x86)\NSIS，不要求 makensis 在 PATH）
+```
+
+> Wails 的 `-nsis` 在找不到 makensis 时**只打 warning、退出码仍是 0**，别拿退出码当成功判据——
+> `package.ps1` 会检查产物是否存在，以它打印的「NSIS 产物」为准。
