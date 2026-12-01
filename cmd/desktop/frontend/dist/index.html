@@ -202,6 +202,69 @@
     .hist-scroll thead th { position: sticky; top: 0; background: #fbf8f2; z-index: 1; }
     .tabular { font-variant-numeric: tabular-nums; }
     #setRetention { min-width: 0; max-width: 100%; }
+
+    /* ---------- 首次使用向导：一次性卡片浮层（可滚动、半透明遮罩） ---------- */
+    .onb-mask {
+      position: fixed; inset: 0; z-index: 70;
+      background: rgba(31, 41, 51, .48);
+      display: flex; align-items: flex-start; justify-content: center;
+      overflow: auto; padding: 32px 16px;
+    }
+    .onb-mask[hidden] { display: none; }
+    .onb-card {
+      width: 100%; max-width: 720px; background: var(--card);
+      border: 1px solid var(--line); border-radius: 16px;
+      box-shadow: 0 24px 64px rgba(31, 41, 51, .24);
+      padding: 22px 26px 18px; margin-bottom: 32px;
+    }
+    .onb-card h1 { margin: 0 0 10px; font-size: 20px; font-weight: 600; letter-spacing: .3px; }
+    .onb-lead { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--free); line-height: 1.55; }
+    .onb-meta { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; word-break: break-all; }
+    .onb-sec { padding: 14px 0; border-top: 1px solid var(--line); }
+    .onb-sec h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+    .onb-sec .note { font-size: 12px; color: var(--muted); line-height: 1.65; margin: 6px 0 0; }
+    .onb-sec .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+    .onb-sec label.f { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .onb-sec input[type=date], .onb-sec input[type=number], .onb-sec select {
+      font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; color: var(--ink); max-width: 100%;
+    }
+    .cards input[type=number], .cards select,
+    .hist-head select, .hist-head input[type=number] {
+      font: inherit; font-size: 12px; padding: 4px 7px; border: 1px solid var(--line);
+      border-radius: 7px; background: #fff; color: var(--ink); max-width: 100%;
+    }
+    .onb-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+    .token-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .token {
+      font-family: Consolas, "Courier New", monospace; font-size: 12px;
+      background: #f8f5ee; border: 1px solid var(--line); border-radius: 8px;
+      padding: 4px 8px; word-break: break-all; flex: 1; min-width: 200px; max-width: 100%;
+    }
+    .onb-urls { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; word-break: break-all; }
+    .onb-msg { font-size: 12px; line-height: 1.6; margin: 8px 0 0; }
+    .onb-msg:empty { margin: 0; }
+    .onb-msg.err { color: var(--busy); }
+    .onb-msg.ok { color: var(--free); }
+    .onb-msg ul { margin: 4px 0 0; padding-left: 20px; }
+    .onb-warn {
+      font-size: 12px; line-height: 1.6; color: #b45309;
+      background: #fff4e5; border: 1px solid #f2d9b3; border-radius: 8px;
+      padding: 8px 10px; margin: 10px 0 0;
+    }
+    .onb-warn[hidden] { display: none; }
+    .onb-actions {
+      display: flex; align-items: center; gap: 10px; justify-content: flex-end;
+      padding-top: 16px; margin-top: 4px; border-top: 1px solid var(--line);
+    }
+    .onb-actions .onb-msg { flex: 1; margin: 0; }
+    .onb-actions button { padding: 7px 18px; font-size: 13px; border-radius: 9px; }
+    .onb-actions button:disabled { opacity: .55; cursor: default; }
+    .onb-tips { margin: 0; padding-left: 20px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+    .onb-tips li { margin: 3px 0; }
+    .cards .row2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    .cards .row2 .switch { background: #fbf8f2; border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; }
   </style>
 </head>
 <body>
@@ -262,6 +325,17 @@
     <section>
       <div class="hist-head">
         <h2>历史（实测耗时）</h2>
+        <!-- 历史区保留自己的留存快捷设置：改完立即保存并按新留存裁剪 -->
+        <select id="histRetentionSel" title="实测耗时历史的留存上限（更早的记录会自动删除）">
+          <option value="0">留存：永久</option>
+          <option value="30">留存：30 天</option>
+          <option value="90">留存：90 天</option>
+          <option value="180">留存：180 天</option>
+          <option value="365">留存：365 天</option>
+          <option value="custom">留存：自定义</option>
+        </select>
+        <input id="histRetentionCustom" type="number" min="0" max="3650" step="1" placeholder="0–3650" size="8" hidden />
+        <button id="histRetentionSave">保存留存</button>
         <span class="hint" id="histRetention">留存：—</span>
         <button id="histRefresh">刷新</button>
       </div>
@@ -378,18 +452,131 @@
         <input id="setBefore" placeholder="前缓冲 10" size="8" />
         <input id="setAfter" placeholder="后缓冲 30" size="8" />
         <select id="setRetention" title="实测耗时历史的留存上限（更早的记录会自动删除）">
-          <option value="0">历史留存：一直留存</option>
+          <option value="0">历史留存：永久</option>
           <option value="30">历史留存：30 天</option>
           <option value="90">历史留存：90 天</option>
           <option value="180">历史留存：180 天</option>
           <option value="365">历史留存：365 天</option>
+          <option value="custom">历史留存：自定义</option>
         </select>
+        <input id="setRetentionCustom" type="number" min="0" max="3650" step="1" placeholder="自定义 0–3650" size="8" hidden />
         <button id="setSave">保存</button>
       </div>
+      <div class="row2">
+        <label class="switch" title="AI 代理（MCP / HTTP 客户端）能对本机 API 做什么；本机调度脚本始终可用">
+          AI 代理访问
+          <select id="setAi">
+            <option value="">可读写（默认）</option>
+            <option value="readonly">只读</option>
+            <option value="off">禁止</option>
+          </select>
+        </label>
+        <label class="switch"><input id="setLan" type="checkbox" />局域网访问</label>
+        <input id="setLanPort" type="number" min="0" max="65535" step="1" placeholder="端口 0=跟随服务端口" size="14" title="0 = 跟随服务端口；改端口需要重启服务才生效" />
+        <code class="token" id="setToken" style="min-width:160px">—</code>
+        <button id="setCopyToken">复制令牌</button>
+        <button id="setImportBtn">导入时间表</button>
+        <button id="setReopenOnb">重新打开向导</button>
+      </div>
+      <div class="onb-msg" id="setImportMsg"></div>
+      <div class="onb-urls" id="setUrls"></div>
+      <div class="onb-warn" id="setRestartHint" hidden>局域网相关设置需要重启服务才生效。</div>
     </details>
   </div>
 
   <div id="toast" class="toast"></div>
+
+  <!-- 首次使用向导：一次性卡片浮层（localStorage 标记 arbiter.onboarded.v2 后才不再自动弹） -->
+  <div id="onbMask" class="onb-mask" hidden>
+    <div class="onb-card" role="dialog" aria-modal="true" aria-labelledby="onbTitle">
+      <h1 id="onbTitle">欢迎使用 task-arbiter</h1>
+      <p class="onb-lead">纯本地运行：数据只在这台电脑上，不联网、不注册账号</p>
+      <p class="onb-meta" id="onbRuntime">正在读取运行信息…</p>
+
+      <section class="onb-sec">
+        <h2>1 · 周期开始日</h2>
+        <label class="f" for="onbTerm">周期开始日（学期 / 项目 / 工作周期都可以）</label>
+        <input id="onbTerm" type="date" />
+      </section>
+
+      <section class="onb-sec">
+        <h2>2 · 数据与访问</h2>
+        <div class="grid">
+          <div>
+            <label class="f" for="onbRetention">历史留存</label>
+            <select id="onbRetention" title="实测耗时历史的留存上限（更早的记录会自动删除）">
+              <option value="0">永久</option>
+              <option value="30">30 天</option>
+              <option value="90">90 天</option>
+              <option value="180">180 天</option>
+              <option value="365">365 天</option>
+              <option value="custom">自定义</option>
+            </select>
+          </div>
+          <div id="onbRetentionCustomWrap" hidden>
+            <label class="f" for="onbRetentionCustom">自定义天数（0–3650）</label>
+            <input id="onbRetentionCustom" type="number" min="0" max="3650" step="1" value="0" />
+          </div>
+        </div>
+        <p class="note">到期自动清理更早的实测记录，任务清单不受影响。</p>
+        <div class="grid" style="margin-top:10px">
+          <div>
+            <label class="f" for="onbAi">AI 代理访问</label>
+            <select id="onbAi" title="AI 代理（MCP / HTTP 客户端）能对本机 API 做什么">
+              <option value="">可读写（默认）</option>
+              <option value="readonly">只读</option>
+              <option value="off">禁止</option>
+            </select>
+          </div>
+        </div>
+        <p class="note">本机调度脚本始终可用。AI 代理读到的数据会进入它的上下文：模型在云端时等于上传，用本地部署的模型则不出机。</p>
+      </section>
+
+      <section class="onb-sec">
+        <h2>3 · 局域网访问</h2>
+        <div class="onb-inline">
+          <label class="switch"><input id="onbLan" type="checkbox" />允许局域网访问</label>
+          <input id="onbLanPort" type="number" min="0" max="65535" step="1" placeholder="端口 0=跟随服务端口" size="14" />
+        </div>
+        <div class="token-row">
+          <span class="f">访问令牌</span>
+          <code class="token" id="onbToken">—</code>
+          <button id="onbCopyToken">复制</button>
+        </div>
+        <div class="onb-urls" id="onbUrls">—</div>
+        <p class="note">开启或改端口后需要重启服务才生效，并在防火墙放行（<code>scripts\lan-firewall.ps1 -Action add -Port &lt;端口&gt;</code>，需管理员）。</p>
+      </section>
+
+      <section class="onb-sec">
+        <h2>4 · 时间表</h2>
+        <p class="note" style="margin-top:0">手动添加，或导入文件（CSV / TSV / JSON / ICS / XLSX）。</p>
+        <div class="onb-inline" style="margin-top:8px">
+          <button id="onbImportBtn">导入文件</button>
+          <button id="onbTplCsv">下载模板 CSV</button>
+          <button id="onbTplXlsx">下载模板 XLSX</button>
+        </div>
+        <div class="onb-msg" id="onbImportMsg"></div>
+      </section>
+
+      <section class="onb-sec">
+        <h2>5 · 说明</h2>
+        <ol class="onb-tips">
+          <li>点窗口 ✕ 只是收进托盘；托盘菜单里选「退出」才彻底退出。</li>
+          <li>本机 API 只监听 127.0.0.1（除非开启局域网），但 AI 代理读取的数据可能随它的上下文离开本机。</li>
+          <li>保护名单与资源阈值在下方「设置」卡里，随时可以改。</li>
+        </ol>
+      </section>
+
+      <div class="onb-actions">
+        <span class="onb-msg" id="onbMsg"></span>
+        <button id="onbLater">稍后再说</button>
+        <button id="onbSave" class="primary">保存并开始</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 向导与设置卡共用同一个文件选择器：accept 决定弹窗里能选什么格式 -->
+  <input id="ttFile" type="file" accept=".csv,.tsv,.json,.ics,.xlsx" hidden />
 
   <script>
     const $ = (id) => document.getElementById(id);
@@ -403,6 +590,47 @@
       const sameDay = (s || "").slice(0, 10) === (e || "").slice(0, 10);
       return `${st}-${!sameDay && et === "00:00" ? "24:00" : et}`;
     };
+
+    // ---------- 设置项共享换算（向导 / 设置卡 / 历史区共用；纯函数，onboarding.test.js 抽出来测）----------
+    // 留存天数：0 = 永久；30/90/180/365 是下拉便利档位；其它值走「自定义」。
+    const RETENTION_PRESETS = [0, 30, 90, 180, 365];
+    const clampRetention = (days) => {
+      const n = Math.round(Number(days) || 0);
+      if (!Number.isFinite(n)) return 0;
+      return Math.max(0, Math.min(3650, n));
+    };
+    const retentionPresetOf = (days) => {
+      const n = clampRetention(days);
+      return RETENTION_PRESETS.includes(n) ? String(n) : "custom";
+    };
+    // 读「留存下拉 + 自定义天数输入」：返回 0..3650；输入不合法返回 null（调用方拒绝保存）
+    const retentionDaysFrom = (sel, customInput) => {
+      if (!sel) return 0;
+      if (sel.value !== "custom") return clampRetention(sel.value);
+      const raw = String((customInput && customInput.value) || "").trim();
+      if (raw === "") return null;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || Math.round(n) !== n || n < 0 || n > 3650) return null;
+      return n;
+    };
+    // 读端口输入：空 = 0（跟随服务端口）；非法返回 null
+    const lanPortFrom = (el) => {
+      const raw = String((el && el.value) || "").trim();
+      if (raw === "") return 0;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || Math.round(n) !== n || n < 0 || n > 65535) return null;
+      return n;
+    };
+    // 统一提交设置：解析 SaveSettings 响应（{ok,settings,restartRequired}），失败抛错给调用方展示
+    async function saveSettingsRequest(body) {
+      const raw = await window.go.main.App.SaveSettings(JSON.stringify(body));
+      let res = null;
+      try { res = JSON.parse(raw); } catch (e) { res = null; }
+      if (!res) throw new Error(String(raw || "保存失败"));
+      if (res.ok !== true) throw new Error(String(res.detail || res.error || raw));
+      return res;
+    }
+    // ---------- 设置项共享换算（结束）----------
 
     function setMode(mode) {
       const el = $("mode");
@@ -1026,10 +1254,18 @@
         if (document.activeElement !== $("setTerm")) $("setTerm").value = s.settings.termStart || "";
         if ($("setBefore").value === "") $("setBefore").value = s.settings.defaultBufferBefore ?? "";
         if ($("setAfter").value === "") $("setAfter").value = s.settings.defaultBufferAfter ?? "";
-        const sel = $("setRetention");
-        if (sel && document.activeElement !== sel) sel.value = String(s.settings.historyRetentionDays || 0);
+        // 留存（含自定义档）、AI 代理访问、局域网三块统一交给向导脚本的 applySettings：
+        // 自定义天数也要跟着回填，不能只写下拉值（写不进自定义档会被清空）。
+        if (window.__applySettingsCard) window.__applySettingsCard(s.settings);
+        else {
+          const sel = $("setRetention");
+          if (sel && document.activeElement !== sel) sel.value = String(s.settings.historyRetentionDays || 0);
+        }
       }
     }
+
+    // 向导 / 课表导入保存后要立刻重画课表：暴露出去，别让它们各自维护一套刷新逻辑
+    window.__calRefresh = refresh;
 
     const num = (v) => (v && !isNaN(+v)) ? +v : undefined;
     document.addEventListener("click", async (e) => {
@@ -1045,11 +1281,27 @@
         const b = num($("setBefore").value), a = num($("setAfter").value);
         if (b !== undefined) body.defaultBufferBefore = b;
         if (a !== undefined) body.defaultBufferAfter = a;
-        // 留存下拉总是有值，一起提交（0=一直留存，指针字段能区分"没传"和"传了 0"）
-        const ret = $("setRetention");
-        if (ret) body.historyRetentionDays = Number(ret.value) || 0;
-        if (!Object.keys(body).length) { showToast("没有要保存的设置"); return; }
-        await call("SaveSettings", body);
+        // 留存 / AI 代理访问 / 局域网：整份带当前值提交（服务端用指针字段区分
+        // 「没传」和「传了 0/false」，只发改动项会把别的字段误会成清空）。
+        const ret = retentionDaysFrom($("setRetention"), $("setRetentionCustom"));
+        if (ret === null) { showToast("自定义留存天数必须在 0–3650"); return; }
+        const port = lanPortFrom($("setLanPort"));
+        if (port === null) { showToast("局域网端口必须在 0–65535"); return; }
+        body.historyRetentionDays = ret;
+        body.aiAccessMode = $("setAi") ? $("setAi").value : "";
+        body.lanAccess = !!($("setLan") && $("setLan").checked);
+        body.lanPort = port;
+        let restartRequired = false;
+        try {
+          const res = await saveSettingsRequest(body);
+          restartRequired = res.restartRequired === true;
+        } catch (err) {
+          showToast("保存失败：" + ((err && err.message) || err));
+          return;
+        }
+        // 监听地址是启动时定的：改了局域网开关/端口必须重启服务才生效，明确提示别让人以为开关坏了
+        if ($("setRestartHint")) $("setRestartHint").hidden = !restartRequired;
+        showToast(restartRequired ? "已保存 · 局域网设置需要重启服务才生效" : "已保存");
         await refresh();
         // 保存会按新留存立即裁一次历史，裁完立刻刷新历史卡片
         if (window.__histRefresh) window.__histRefresh();
@@ -1094,7 +1346,7 @@
     };
     const retentionText = (d) => {
       const n = Number(d) || 0;
-      return n > 0 ? `留存：最近 ${n} 天` : "留存：一直留存";
+      return n > 0 ? `留存：最近 ${n} 天` : "留存：永久";
     };
 
     function renderStats(items) {
@@ -1159,6 +1411,347 @@
 
     setTimeout(loadHistory, 800);
     setInterval(loadHistory, 30000);
+  })();
+  </script>
+
+  <script>
+  // ---------- 首次使用向导 / 设置卡扩展 / 课表导入 ----------
+  //
+  // 数据安全约定：所有来自后端或本机环境的动态值（数据源、库路径、baseUrl、
+  // 局域网 URL、令牌、文件名、逐行导入错误、错误文本）插进 innerHTML 前
+  // 一律过 escHtml()（下面 `const esc = escHtml`）。纯文本节点用 textContent
+  // —— 不经过 HTML 解析，天然安全，不算「裸拼」。
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    // 复用 script 1 的全局转义（同一个实现，别维护两份）
+    const esc = escHtml;
+    // 一次性标记：有它就不再自动弹；（重新打开向导）会删掉它
+    const ONBOARD_KEY = "arbiter.onboarded.v2";
+    const App = () => window.go.main.App;
+    let importTarget = "onb";   // 导入按钮来源：onb=向导 / set=设置卡
+    let lanToken = "";          // 最近一次 GetLANInfo 拿到的令牌（复制按钮用）
+
+    // ---------- 通用小工具 ----------
+    // 业务错误体是 {"error":"code","detail":"..."}：detail 更具体，优先展示
+    const errText = (res) => {
+      if (res && typeof res === "object") return String(res.detail || res.error || res.message || "");
+      return String(res || "");
+    };
+    function fillBox(box, cls, html) {
+      if (!box) return;
+      box.className = "onb-msg" + (cls ? " " + cls : "");
+      box.innerHTML = html;
+    }
+
+    // ---------- 运行信息：数据源（service/local + baseUrl/来源 或 dbPath） ----------
+    function renderRuntime(info) {
+      const el = $("onbRuntime");
+      if (!el) return;
+      info = info || {};
+      const parts = [info.dataSource === "local" ? "数据源：本地库" : "数据源：本机服务"];
+      if (info.dataSource === "local") {
+        // 库路径是本机外部值，插进 innerHTML 前必须 escHtml
+        parts.push("库文件 " + esc(info.dbPath || "（未知）"));
+      } else {
+        const from = { env: "环境变量", "addr.txt": "addr.txt", probe: "自动探测" }[info.addrSource] || "未知";
+        parts.push(esc(info.baseUrl || "（未知地址）") + "（来源：" + esc(from) + "）");
+      }
+      if (info.version) parts.push("版本 v" + esc(info.version));
+      el.innerHTML = parts.join(" · ");
+    }
+
+    // ---------- 局域网信息：向导与设置卡共用（令牌 / 局域网 URL） ----------
+    async function loadLanInfo() {
+      let info = {};
+      try {
+        info = JSON.parse(await App().GetLANInfo() || "{}");
+      } catch (err) {
+        if ($("onbUrls")) $("onbUrls").innerHTML = "局域网信息读取失败：" + esc(err);
+        return;
+      }
+      lanToken = String(info.token || "");
+      const urls = Array.isArray(info.urls) ? info.urls : [];
+      // 令牌 / 地址都来自后端，拼进 innerHTML 前统一 escHtml
+      const tokenHtml = lanToken ? esc(lanToken) : "（未取到令牌）";
+      if ($("onbToken")) $("onbToken").innerHTML = tokenHtml;
+      if ($("setToken")) $("setToken").innerHTML = tokenHtml;
+      const urlsHtml = urls.length
+        ? urls.map((u) => esc(u)).join(" · ")
+        : "（未开启局域网；开启并重启服务后这里显示访问地址）";
+      if ($("onbUrls")) $("onbUrls").innerHTML = urlsHtml;
+      if ($("setUrls")) $("setUrls").innerHTML = urls.length ? "局域网地址：" + urls.map((u) => esc(u)).join(" · ") : "";
+    }
+
+    // ---------- 设置 → 设置卡 / 历史区（每 15s 由 script 2 的 refresh 调用） ----------
+    function applySettings(settings) {
+      const s = settings || {};
+      if ($("setAi")) $("setAi").value = s.aiAccessMode || "";
+      if ($("setLan")) $("setLan").checked = s.lanAccess === true;
+      if ($("setLanPort") && document.activeElement !== $("setLanPort")) {
+        $("setLanPort").value = s.lanPort ? String(s.lanPort) : "";
+      }
+      const n = clampRetention(s.historyRetentionDays);
+      const custom = !RETENTION_PRESETS.includes(n);
+      if ($("setRetention")) {
+        $("setRetention").value = retentionPresetOf(n);
+        if ($("setRetentionCustom")) {
+          $("setRetentionCustom").hidden = !custom;
+          if (custom && document.activeElement !== $("setRetentionCustom")) $("setRetentionCustom").value = String(n);
+        }
+      }
+      if ($("histRetentionSel")) {
+        $("histRetentionSel").value = retentionPresetOf(n);
+        if ($("histRetentionCustom")) {
+          $("histRetentionCustom").hidden = !custom;
+          if (custom && document.activeElement !== $("histRetentionCustom")) $("histRetentionCustom").value = String(n);
+        }
+      }
+    }
+    window.__applySettingsCard = applySettings;   // script 2 的 refresh 也要用
+
+    // ---------- 设置 → 向导（只在打开向导时回填，避免打断用户输入） ----------
+    function applyOnboarding(settings) {
+      const s = settings || {};
+      if ($("onbTerm")) $("onbTerm").value = s.termStart || "";
+      if ($("onbAi")) $("onbAi").value = s.aiAccessMode || "";
+      if ($("onbLan")) $("onbLan").checked = s.lanAccess === true;
+      if ($("onbLanPort")) $("onbLanPort").value = s.lanPort ? String(s.lanPort) : "";
+      const n = clampRetention(s.historyRetentionDays);
+      const custom = !RETENTION_PRESETS.includes(n);
+      if ($("onbRetention")) $("onbRetention").value = retentionPresetOf(n);
+      if ($("onbRetentionCustomWrap")) $("onbRetentionCustomWrap").hidden = !custom;
+      if ($("onbRetentionCustom")) $("onbRetentionCustom").hidden = !custom;
+      if (custom && $("onbRetentionCustom")) $("onbRetentionCustom").value = String(n);
+    }
+
+    // ---------- 向导开关 ----------
+    async function openOnboarding() {
+      $("onbMask").hidden = false;
+      fillBox($("onbMsg"), "", "");
+      fillBox($("onbImportMsg"), "", "");
+      loadLanInfo();
+      try {
+        const s = JSON.parse(await App().GetState() || "{}");
+        applyOnboarding(s.settings || {});
+        renderRuntime(JSON.parse(await App().GetRuntimeInfo() || "{}"));
+      } catch (err) {
+        // 读不到运行信息也不挡向导：错误文本转义后再插
+        $("onbRuntime").innerHTML = "运行信息读取失败：" + esc(err);
+      }
+    }
+    function closeOnboarding() { $("onbMask").hidden = true; }
+
+    // 保存成功后统一刷新：设置卡/历史/课表/状态卡片都回到最新
+    async function refreshAfterSettings() {
+      try {
+        const s = JSON.parse(await App().GetState() || "{}");
+        applySettings(s.settings || {});
+      } catch (err) { /* 拉不到状态不影响「已经保存成功」这个事实 */ }
+      loadLanInfo();                       // 局域网 URL / 令牌可能随设置变化
+      window.__calRefresh?.();             // 课表：新建课程的默认缓冲跟设置走
+      window.__histRefresh?.();            // 历史：留存提示 + 裁剪结果
+      if (typeof window.tick === "function") window.tick();
+    }
+
+    function showRestartHint(on) {
+      const el = $("setRestartHint");
+      if (el) el.hidden = !on;
+    }
+
+    // ---------- 向导：保存并开始 ----------
+    async function onboardingSave() {
+      const box = $("onbMsg");
+      const body = {};
+      const term = String($("onbTerm") ? $("onbTerm").value : "").trim();
+      if (term) body.termStart = term;
+      const ret = retentionDaysFrom($("onbRetention"), $("onbRetentionCustom"));
+      if (ret === null) { fillBox(box, "err", "自定义留存天数必须在 0–3650 之间"); return; }
+      const port = lanPortFrom($("onbLanPort"));
+      if (port === null) { fillBox(box, "err", "局域网端口必须在 0–65535 之间（0 = 跟随服务端口）"); return; }
+      // 整份提交：没改的字段也带当前值，避免服务端把「没传」当成「清空」
+      body.historyRetentionDays = ret;
+      body.aiAccessMode = $("onbAi") ? $("onbAi").value : "";
+      body.lanAccess = !!($("onbLan") && $("onbLan").checked);
+      body.lanPort = port;
+      const btn = $("onbSave");
+      btn.disabled = true;
+      fillBox(box, "", "保存中…");
+      try {
+        const res = await saveSettingsRequest(body);
+        try { localStorage.setItem(ONBOARD_KEY, "1"); } catch (e) { /* 写不进去也不挡正常使用 */ }
+        closeOnboarding();
+        showRestartHint(res.restartRequired === true);
+        showToast(res.restartRequired === true ? "已保存 · 局域网设置需要重启服务才生效" : "已保存，开始使用");
+        await refreshAfterSettings();
+      } catch (err) {
+        // 错误文本用 escHtml 转义后插进 innerHTML（后端 detail 也是外部输入）
+        fillBox(box, "err", "保存失败：" + esc((err && err.message) || err));
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ---------- 复制令牌：Wails 剪贴板 → 浏览器 API → execCommand 三级兜底 ----------
+    function copyToken() {
+      const tok = String(lanToken || "");
+      if (!tok) { showToast("还没有拿到令牌，稍后再试"); return; }
+      try {
+        if (window.runtime && window.runtime.ClipboardSetText) {
+          window.runtime.ClipboardSetText(tok);
+          showToast("令牌已复制");
+          return;
+        }
+      } catch (e) { /* 落到下一级兜底 */ }
+      const fallback = () => {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = tok;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          showToast("令牌已复制");
+        } catch (e) { showToast("复制失败，请手动选中令牌复制"); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(tok).then(() => showToast("令牌已复制"), fallback);
+      } else fallback();
+    }
+
+    // ---------- 课表导入：文件 → base64 → ImportTimetable → 结果展示 ----------
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const s = String(reader.result || "");
+          const comma = s.indexOf(",");          // dataURL 头去掉，只留 base64 正文
+          resolve(comma >= 0 ? s.slice(comma + 1) : s);
+        };
+        reader.onerror = () => reject(reader.error || new Error("读取文件失败"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function importTimetableFile(file) {
+      const box = importTarget === "set" ? $("setImportMsg") : $("onbImportMsg");
+      fillBox(box, "", "正在导入 " + esc(file.name) + " …");
+      try {
+        const raw = await App().ImportTimetable(file.name, await fileToBase64(file));
+        const res = JSON.parse(raw || "{}");
+        if (res.ok !== true) {
+          fillBox(box, "err", "导入失败：" + esc(errText(res) || raw));
+          return;
+        }
+        const errors = Array.isArray(res.errors) ? res.errors : [];
+        // 导入条数与逐行错误都来自解析器（外部文件内容），拼 HTML 前统一转义
+        let html = "导入 " + esc(res.imported || 0) + " 条，跳过 " + esc(res.skipped || 0) + " 条";
+        if (errors.length) {
+          const shown = errors.slice(0, 5);    // 只展示前 5 条：错误多时别刷屏
+          html += "<ul>" + shown.map((e) => "<li>第 " + esc(e.row) + " 行：" + esc(e.msg) + "</li>").join("") + "</ul>";
+          if (errors.length > shown.length) {
+            html += '<div class="muted">还有 ' + esc(errors.length - shown.length) + " 条错误未显示</div>";
+          }
+        }
+        fillBox(box, "ok", html);
+        await refreshAfterSettings();          // 导入完立刻重画课表网格
+      } catch (err) {
+        fillBox(box, "err", "导入失败：" + esc((err && err.message) || err));
+      }
+    }
+
+    // ---------- 下载模板：后端 base64 → Blob → a[download] ----------
+    async function downloadTemplate(format) {
+      try {
+        const res = JSON.parse(await App().GetTimetableTemplate(format) || "{}");
+        if (!res.filename || !res.contentBase64) throw new Error(errText(res) || "模板内容为空");
+        const bin = atob(String(res.contentBase64));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const mime = format === "xlsx"
+          ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          : "text/csv;charset=utf-8";
+        const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = String(res.filename);     // 文件名来自后端，只进 download 属性，不解析成 HTML
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast("模板已开始下载");
+      } catch (err) {
+        showToast("下载模板失败：" + ((err && err.message) || err));
+      }
+    }
+
+    // ---------- 事件绑定 ----------
+    if ($("onbSave")) $("onbSave").addEventListener("click", onboardingSave);
+    if ($("onbLater")) $("onbLater").addEventListener("click", () => {
+      // 「稍后再说」只关掉这次，不写标记：下次启动还会出现，直到点过「保存并开始」
+      closeOnboarding();
+    });
+    if ($("onbCopyToken")) $("onbCopyToken").addEventListener("click", copyToken);
+    if ($("setCopyToken")) $("setCopyToken").addEventListener("click", copyToken);
+    if ($("setReopenOnb")) $("setReopenOnb").addEventListener("click", () => {
+      try { localStorage.removeItem(ONBOARD_KEY); } catch (e) { /* 清不掉也能打开 */ }
+      openOnboarding();
+    });
+    if ($("onbImportBtn")) $("onbImportBtn").addEventListener("click", () => { importTarget = "onb"; $("ttFile").click(); });
+    if ($("setImportBtn")) $("setImportBtn").addEventListener("click", () => { importTarget = "set"; $("ttFile").click(); });
+    if ($("onbTplCsv")) $("onbTplCsv").addEventListener("click", () => downloadTemplate("csv"));
+    if ($("onbTplXlsx")) $("onbTplXlsx").addEventListener("click", () => downloadTemplate("xlsx"));
+    if ($("ttFile")) $("ttFile").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";                     // 允许连续导入同一个文件
+      if (file) await importTimetableFile(file);
+    });
+    // 自定义留存档的显隐（向导 / 设置卡 / 历史区三处各自的输入框）
+    if ($("onbRetention")) $("onbRetention").addEventListener("change", () => {
+      const custom = $("onbRetention").value === "custom";
+      if ($("onbRetentionCustomWrap")) $("onbRetentionCustomWrap").hidden = !custom;
+      if ($("onbRetentionCustom")) $("onbRetentionCustom").hidden = !custom;
+    });
+    if ($("setRetention")) $("setRetention").addEventListener("change", () => {
+      if ($("setRetentionCustom")) $("setRetentionCustom").hidden = $("setRetention").value !== "custom";
+    });
+    if ($("histRetentionSel")) $("histRetentionSel").addEventListener("change", () => {
+      if ($("histRetentionCustom")) $("histRetentionCustom").hidden = $("histRetentionSel").value !== "custom";
+    });
+    // 历史区留存快捷保存：只改留存这一项，保存后立刻刷新历史卡片
+    if ($("histRetentionSave")) $("histRetentionSave").addEventListener("click", async () => {
+      const ret = retentionDaysFrom($("histRetentionSel"), $("histRetentionCustom"));
+      if (ret === null) { showToast("自定义留存天数必须在 0–3650"); return; }
+      try {
+        const res = await saveSettingsRequest({ historyRetentionDays: ret });
+        showToast(res.restartRequired ? "已保存 · 局域网设置需要重启服务才生效" : "留存已保存");
+        await refreshAfterSettings();
+      } catch (err) {
+        showToast("保存失败：" + ((err && err.message) || err));
+      }
+    });
+    // Esc 关闭向导（应用内确认框的 Esc 走 script 1，两边互不干扰）
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("onbMask").hidden) closeOnboarding();
+    });
+
+    // ---------- 启动：没打过标记就弹向导 ----------
+    function onboarded() {
+      try { return localStorage.getItem(ONBOARD_KEY) === "1"; } catch (e) { return false; }
+    }
+    function boot() {
+      loadLanInfo();
+      if (onboarded()) {
+        // 已向导过：只同步设置卡 / 历史区的下拉，不弹窗
+        App().GetState().then((raw) => {
+          try { applySettings((JSON.parse(raw) || {}).settings || {}); } catch (e) { /* ignore */ }
+        }).catch(() => {});
+      } else {
+        openOnboarding();
+      }
+    }
+    setTimeout(boot, 400);   // 等壳的第一次 GetState 落地，别和 script 1/2 抢同一个初始请求
   })();
   </script>
 </body>
