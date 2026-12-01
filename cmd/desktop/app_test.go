@@ -245,7 +245,7 @@ func TestAppSaveSettingsValidation(t *testing.T) {
 
 // ---------- 最小接口：App 只依赖 arbiterAPI（T5 模块化批次 1）----------
 
-// fakeAPI 只实现 App 真正用到的 5 个方法。
+// fakeAPI 只实现 App 真正用到的 6 个方法。
 // 接口一旦被悄悄扩大（比如 App 又去调 *api.Server 的其它方法），这里先编译失败，
 // 提醒别把具体实现重新绑回桌面层。
 type fakeAPI struct {
@@ -276,6 +276,12 @@ func (f *fakeAPI) ReleaseTask(id string) (map[string]any, int) {
 func (f *fakeAPI) HandleJSON(method, path string, body []byte) (map[string]any, int) {
 	f.calls = append(f.calls, method+" "+path)
 	return map[string]any{"ok": true}, 200
+}
+
+// TimetableTemplate 返回与真实实现同形状的 JSON（filename + contentBase64）。
+func (f *fakeAPI) TimetableTemplate(format string) (string, int) {
+	f.calls = append(f.calls, "TimetableTemplate:"+format)
+	return `{"filename":"timetable-template.csv","contentBase64":"YWJj"}`, 200
 }
 
 var _ arbiterAPI = (*fakeAPI)(nil)
@@ -320,6 +326,32 @@ func TestAppDependsOnlyOnMinimalInterface(t *testing.T) {
 		"POST /api/calendar", "POST /api/calendar/delete",
 		"POST /api/reserved", "POST /api/reserved/delete", "POST /api/settings",
 	}
+	if got := strings.Join(f.calls, ","); got != strings.Join(want, ",") {
+		t.Fatalf("接口调用序列不符：\n得到 %s\n期望 %s", got, strings.Join(want, ","))
+	}
+}
+
+// ---------- 课表多格式导入绑定（TIMETABLE-IMPORT）----------
+
+// TestAppTimetableBindings 导入走 HandleJSON 的 POST，模板走 TimetableTemplate，
+// 两个绑定都只经由最小接口完成、参数原样落到实现上。
+func TestAppTimetableBindings(t *testing.T) {
+	f := &fakeAPI{state: map[string]any{}}
+	a := &App{srv: f}
+
+	if res, err := a.ImportTimetable("课表.csv", "YWJj"); err != nil || !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("ImportTimetable 失败：%v %s", err, res)
+	}
+	res, err := a.GetTimetableTemplate("csv")
+	if err != nil {
+		t.Fatalf("GetTimetableTemplate 失败：%v", err)
+	}
+	// 模板统一是 {"filename":...,"contentBase64":...}：前端解 base64 存文件
+	if !strings.Contains(res, "contentBase64") || !strings.Contains(res, `"filename":"timetable-template.csv"`) {
+		t.Fatalf("模板 JSON 形状不对：%s", res)
+	}
+
+	want := []string{"POST /api/timetable/import", "TimetableTemplate:csv"}
 	if got := strings.Join(f.calls, ","); got != strings.Join(want, ",") {
 		t.Fatalf("接口调用序列不符：\n得到 %s\n期望 %s", got, strings.Join(want, ","))
 	}

@@ -1,0 +1,199 @@
+package api
+
+import (
+	"bytes"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+)
+
+// rawGet 发 GET 并拿原始响应（模板是 CSV/XLSX，get() 只会解 JSON）。
+func rawGet(t *testing.T, s *Server, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	return rec
+}
+
+// importBody 组 POST /api/timetable/import 的请求体。
+func importBody(filename string, content []byte) map[string]any {
+	return map[string]any{
+		"filename":      filename,
+		"contentBase64": base64.StdEncoding.EncodeToString(content),
+	}
+}
+
+// TestTimetableImportAppends 导入 2 块：**追加**到已有课表（旧块一个字节不动），
+// 坏行进 errors/skipped，响应里带新块 id。
+func TestTimetableImportAppends(t *testing.T) {
+	st := freeState()
+	st.Timetable.Blocks = []core.Block{{
+		ID: "cal-old", Days: []int{1}, Start: "07:00", End: "08:00",
+		Policy: core.PolicyFree, Label: "旧课", Source: "manual",
+	}}
+	s := newTestServer(t, st, goodProbe())
+
+	csv := "名称,星期,开始,结束\n" +
+		"高数,1;3,08:00,09:40\n" +
+		"英语,2,14:00,15:40\n" +
+		"坏行,3,10:00\n" // 缺结束时间 → 跳过
+	code, out := post(t, s, "/api/timetable/import", importBody("课表.csv", []byte(csv)))
+	if code != http.StatusOK {
+		t.Fatalf("导入应 200：%d %v", code, out)
+	}
+	if out["ok"] != true || out["imported"] != float64(2) || out["skipped"] != float64(1) {
+		t.Fatalf("导入统计不对：%v", out)
+	}
+	errs := out["errors"].([]any)
+	if len(errs) != 1 {
+		t.Fatalf("应有 1 条错误行：%v", errs)
+	}
+	if msg := errs[0].(map[string]any)["msg"].(string); !strings.Contains(msg, "结束时间") {
+		t.Fatalf("错误文案应说明结束时间：%q", msg)
+	}
+	blocksOut := out["blocks"].([]any)
+	if len(blocksOut) != 2 {
+		t.Fatalf("响应应带 2 个新块：%v", blocksOut)
+	}
+
+	// 库里：旧块保留 + 新块追加 = 3 块；新块 id 非空且 cal- 前缀。
+	saved, err := s.Store.Load()
+	if err != nil {
+		t.Fatalf("读库失败：%v", err)
+	}
+	if len(saved.Timetable.Blocks) != 3 {
+		t.Fatalf("导入应追加：期望 3 块，实际 %d", len(saved.Timetable.Blocks))
+	}
+	var old, imported int
+	for _, b := range saved.Timetable.Blocks {
+		switch b.Source {
+		case "manual":
+			old++
+			if b.ID != "cal-old" || b.Label != "旧课" || b.Start != "07:00" || b.End != "08:00" {
+				t.Fatalf("已有块被改了：%+v", b)
+			}
+		case "import":
+			imported++
+			if !strings.HasPrefix(b.ID, "cal-") {
+				t.Fatalf("导入块 id 应沿用 cal- 前缀：%q", b.ID)
+			}
+			if b.Policy != core.PolicyFree {
+				t.Fatalf("导入块 Policy 应为 free：%q", b.Policy)
+			}
+		}
+	}
+	if old != 1 || imported != 2 {
+		t.Fatalf("旧块 %d / 导入块 %d，期望 1/2", old, imported)
+	}
+}
+
+// TestTimetableImportInvalid 解不出块 / base64 非法 / 空文件 → 400 invalid_param。
+func TestTimetableImportInvalid(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+
+	cases := []struct {
+		name string
+		body map[string]any
+	}{
+		{"非法 base64", map[string]any{"filename": "x.csv", "contentBase64": "不是base64!!"}},
+		{"空文件", map[string]any{"filename": "x.csv", "contentBase64": ""}},
+		{"解析出 0 块", importBody("x.csv", []byte("名称,星期,开始,结束\n"))},
+		{"未知格式", importBody("x.bin", []byte("\x00\x01\x02"))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out := post(t, s, "/api/timetable/import", tc.body)
+			if code != http.StatusBadRequest {
+				t.Fatalf("应 400：%d %v", code, out)
+			}
+			if out["error"] != "invalid_param" {
+				t.Fatalf("错误码应为 invalid_param：%v", out)
+			}
+		})
+	}
+}
+
+// TestTimetableTemplate 模板下载：csv 200 带 BOM 与表头，xlsx 200 是真工作簿。
+func TestTimetableTemplate(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+
+	// --- csv ---
+	rec := rawGet(t, s, "/api/timetable/template?format=csv")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("csv 模板应 200：%d %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
+		t.Fatalf("csv Content-Type 不对：%q", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "timetable-template.csv") {
+		t.Fatalf("csv Content-Disposition 不对：%q", cd)
+	}
+	body := rec.Body.Bytes()
+	if !bytes.HasPrefix(body, []byte{0xEF, 0xBB, 0xBF}) {
+		t.Fatalf("csv 应带 UTF-8 BOM（Excel 中文不乱码）")
+	}
+	if !strings.Contains(string(body), "名称,星期,开始,结束") {
+		t.Fatalf("csv 表头不对：%s", body)
+	}
+	// 首行表头 + 2 行示例
+	if lines := strings.Split(strings.TrimSpace(string(body)), "\n"); len(lines) != 3 {
+		t.Fatalf("模板应为表头 + 2 行示例，实际 %d 行", len(lines))
+	}
+
+	// --- xlsx ---
+	rec = rawGet(t, s, "/api/timetable/template?format=xlsx")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("xlsx 模板应 200：%d %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "spreadsheetml.sheet") {
+		t.Fatalf("xlsx Content-Type 不对：%q", ct)
+	}
+	if rec.Header().Get("X-Fallback") != "" {
+		t.Fatalf("excelize 可用，不该降级：%q", rec.Header().Get("X-Fallback"))
+	}
+	// xlsx 本质是 zip（PK\x03\x04）
+	if !bytes.HasPrefix(rec.Body.Bytes(), []byte("PK\x03\x04")) {
+		t.Fatalf("xlsx 应以 zip 魔数开头，实际 % x", rec.Body.Bytes()[:4])
+	}
+
+	// --- 非法 format ---
+	rec = rawGet(t, s, "/api/timetable/template?format=pdf")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("不支持的 format 应 400：%d", rec.Code)
+	}
+}
+
+// TestTimetableImportBeforeBusyBlock 导入块要插在保留段之前。
+//
+// 原因：core.PolicyAt 是「先定义者优先」，课表块排在 busy 之后会失效
+// （v1 的课表优先语义靠这个顺序复现，手工建块同理）。
+func TestTimetableImportBeforeBusyBlock(t *testing.T) {
+	st := freeState()
+	st.Timetable.Blocks = []core.Block{{
+		ID: "resv-1", Days: []int{1}, Start: "19:00", End: "24:00",
+		Policy: core.PolicyBusy, Label: "晚上保留", Source: "manual",
+	}}
+	s := newTestServer(t, st, goodProbe())
+
+	csv := "名称,星期,开始,结束\n晚课,1,19:30,21:00\n"
+	if code, out := post(t, s, "/api/timetable/import", importBody("课表.csv", []byte(csv))); code != 200 {
+		t.Fatalf("导入失败：%d %v", code, out)
+	}
+	saved, err := s.Store.Load()
+	if err != nil {
+		t.Fatalf("读库失败：%v", err)
+	}
+	if len(saved.Timetable.Blocks) != 2 {
+		t.Fatalf("应有 2 块，实际 %d", len(saved.Timetable.Blocks))
+	}
+	if saved.Timetable.Blocks[0].Source != "import" {
+		t.Fatalf("导入块应排在保留段之前，实际首块 %+v", saved.Timetable.Blocks[0])
+	}
+	if saved.Timetable.Blocks[1].ID != "resv-1" {
+		t.Fatalf("保留段应保留在最后，实际 %+v", saved.Timetable.Blocks[1])
+	}
+}

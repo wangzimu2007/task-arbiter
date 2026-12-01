@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 )
 
 // DoJSON 让进程内调用方（桌面壳）复用 HTTP 层的解析、校验与错误语义。
@@ -35,4 +37,41 @@ func DoJSON(h http.Handler, method, path string, body []byte) (map[string]any, i
 		}
 	}
 	return out, rec.Code
+}
+
+// DoRaw 让进程内调用方（桌面壳）复用同一套路由，但拿原始字节而不是 JSON。
+//
+// 为什么需要它：课表导入模板是 CSV / XLSX 二进制，DoJSON 只解 JSON，
+// 装不下这种响应；但桌面壳又必须走同一条路由，否则模板会变成第二份实现、迟早漂移。
+func DoRaw(h http.Handler, method, path string) (code int, header http.Header, body []byte) {
+	req := httptest.NewRequest(method, path, nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code, rec.Header(), rec.Body.Bytes()
+}
+
+// FilenameFromDisposition 从 Content-Disposition 里取文件名。
+//
+// 同时认 filename="a.csv" 与 RFC 6266 的 filename*=UTF-8”a.csv；
+// 拿不到时返回空串，由调用方决定兜底名。
+func FilenameFromDisposition(v string) string {
+	for _, part := range strings.Split(v, ";") {
+		part = strings.TrimSpace(part)
+		lower := strings.ToLower(part)
+		switch {
+		case strings.HasPrefix(lower, "filename*="):
+			val := strings.TrimSpace(part[len("filename*="):])
+			// 形如 UTF-8''%E8%AF%BE.csv：取两个单引号之后的部分再解百分号
+			if i := strings.Index(val, "''"); i >= 0 {
+				val = val[i+2:]
+			}
+			if dec, err := url.PathUnescape(val); err == nil {
+				return strings.Trim(dec, `"`)
+			}
+			return strings.Trim(val, `"`)
+		case strings.HasPrefix(lower, "filename="):
+			return strings.Trim(strings.TrimSpace(part[len("filename="):]), `"`)
+		}
+	}
+	return ""
 }

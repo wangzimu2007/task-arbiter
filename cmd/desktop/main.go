@@ -41,7 +41,7 @@ var iconIdle []byte
 var iconBusy []byte
 
 // arbiterAPI 是桌面外壳用到的最小 API 面。
-// 只列 App 真正调用的 5 个方法，不把具体的 *api.Server 写进 App 的字段类型，
+// 只列 App 真正调用的方法，不把具体的 *api.Server 写进 App 的字段类型，
 // 这样桌面层可以在测试里换成替身，不需要为了验证 UI 逻辑起真库/真服务。
 type arbiterAPI interface {
 	StateSnapshot() (map[string]any, error)
@@ -49,6 +49,9 @@ type arbiterAPI interface {
 	DeleteTask(id string) (map[string]any, int)
 	ReleaseTask(id string) (map[string]any, int)
 	HandleJSON(method, path string, body []byte) (map[string]any, int)
+	// TimetableTemplate 取课表导入模板：模板是 CSV/XLSX 二进制，
+	// HandleJSON 只解 JSON 装不下，所以单独登记一个方法（返回 JSON 字符串 + 状态码）。
+	TimetableTemplate(format string) (string, int)
 }
 
 // 编译期确认真正的实现满足这个最小面：api 一旦改签名，这里先炸，不用等运行时。
@@ -140,6 +143,37 @@ func (a *App) GetHistory() (string, error) {
 func (a *App) GetDurationStats() (string, error) {
 	out, code := a.srv.HandleJSON("GET", "/api/duration-stats", nil)
 	return a.result(out, code)
+}
+
+// ---------- 课表多格式导入（CSV/TSV/JSON/ICS/XLSX）----------
+
+// ImportTimetable 导入课表文件：转发 POST /api/timetable/import。
+//
+// contentBase64 是文件原始字节的 base64（前端用 FileReader 读成 dataURL 后取后半段即可）。
+// 返回与 HTTP 响应一致的 JSON：{"ok":true,"imported":N,"skipped":M,"errors":[...],"blocks":[...]}；
+// 4xx 的业务错误体也原样返回（由前端展示），只有 5xx 才当 error。
+func (a *App) ImportTimetable(filename string, contentBase64 string) (string, error) {
+	body, err := json.Marshal(map[string]string{
+		"filename":      filename,
+		"contentBase64": contentBase64,
+	})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/timetable/import", body)
+	return a.result(out, code)
+}
+
+// GetTimetableTemplate 取课表导入模板：返回 {"filename":...,"contentBase64":...} 的 JSON。
+//
+// format 传 "csv" 或 "xlsx"；二进制内容由服务端 base64 编码后放进 JSON，
+// 前端解 base64 存成文件即可（这样本地库/服务两种模式共用同一套 UI 代码）。
+func (a *App) GetTimetableTemplate(format string) (string, error) {
+	out, code := a.srv.TimetableTemplate(format)
+	if code >= 500 {
+		return out, errors.New("服务端错误")
+	}
+	return out, nil
 }
 
 // ReleaseTask 释放任务租约。
