@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -401,7 +402,16 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			return http.StatusOK, map[string]any{"ok": true, "released": nil}
 		}
 		taskID := st.Leases[idx].TaskID
+		// 实测耗时：租约从拿到到释放的真实时长，用于校准登记表里的 durationMin
+		started := st.Leases[idx].StartedAt.Std()
+		ended := s.now()
+		actualMin := ended.Sub(started).Minutes()
+		if actualMin < 0 {
+			actualMin = 0
+		}
+		title := st.Leases[idx].Title
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
+		s.recordDuration(title, taskID, started, ended, actualMin, req.Result)
 		if t := findTask(st, taskID); t != nil {
 			t.Status = core.TaskDone
 			t.LeaseID = ""
@@ -419,7 +429,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
-		return http.StatusOK, map[string]any{"ok": true, "released": taskID, "result": req.Result}
+		return http.StatusOK, map[string]any{"ok": true, "released": taskID, "result": req.Result, "actualDurationMin": math.Round(actualMin*10) / 10}
 	})
 }
 

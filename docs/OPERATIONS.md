@@ -1,4 +1,4 @@
-# 运维手册
+﻿# 运维手册
 
 > 面向"每天要用它"的人。设计文档看 `ARCHITECTURE.md`，切换看 `SWITCHOVER-PLAN.md`。
 
@@ -148,3 +148,22 @@ Windows PowerShell 5.1 在没有 UTF-8 BOM 时按 GBK 读 `.ps1`：中文注释�
 # 回滚：换回旧 exe 即可；若库已升级，用 .bak 还原
 Copy-Item data\arbiter.db.bak-<时间戳> data\arbiter.db
 ```
+## 7.2 耗时校准（durationMin 怎么变准）
+
+`durationMin` 原先是估算，会随版本/季节漂移。2026-12-01 实测 8 条任务里 6 条真实耗时不到预估的 1/10。
+现在有两个数据源：
+
+| 来源 | 内容 |
+|---|---|
+| v1 `wrap-*.log` | `执行结束 ... 耗时=X秒`（成对解析，丢弃含 DryRun 的块） |
+| v2 `logs/durations.csv` | v2 释放租约时追加：at/title/taskId/startedAt/endedAt/actualMin/result |
+
+校准命令：
+
+```powershell
+.\scripts\calibrate-durations.ps1          # dry-run 看建议
+.\scripts\calibrate-durations.ps1 -Apply   # 写回 8787 登记表
+```
+
+算法：`max(1, ceil(最大实测耗时 × 1.2))`，且**样本 < 3 只建议不写回**。
+用最大值而不是中位数，是因为日志里混有试跑（0.2 秒那种），而且 TTL 是兜底、估长无代价。
