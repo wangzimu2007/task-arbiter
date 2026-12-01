@@ -1,31 +1,12 @@
 package api
 
 import (
-	"time"
-
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// awayWindows 返回今天起 8 天内所有「可用时段」窗口（v1 的 awayWindows 语义）。
-func awayWindows(st *core.State, now time.Time) []map[string]any {
-	out := []map[string]any{}
-	for offset := 0; offset < 8; offset++ {
-		day := now.AddDate(0, 0, offset)
-		for _, b := range st.Timetable.Blocks {
-			if b.Policy != core.PolicyFree || !b.ActiveOnDay(&st.Timetable, day) {
-				continue
-			}
-			start, end, ok := b.SpanOn(day)
-			if !ok {
-				continue
-			}
-			out = append(out, map[string]any{
-				"id": b.ID, "title": b.Label, "start": core.TimeOf(start), "end": core.TimeOf(end),
-			})
-		}
-	}
-	return out
-}
+// 本文件原先还放着 awayWindows（「可用时段」派生）。它现在被两处共用：
+// /api/state 的 awayWindows 字段与债务域的 /api/free-slots。实现已搬到
+// apibase.AwayWindows，两边报的是同一份结果。
 
 // pendingTasks 返回待批准任务（v1 的 pending 字段）。
 func pendingTasks(st *core.State) []core.Task {

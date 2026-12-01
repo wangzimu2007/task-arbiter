@@ -1,16 +1,11 @@
-package api
+package debts
 
 import (
 	"net/http"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
-)
-
-const (
-	restoreFloorVramGB = 0.5
-	restoreFloorRamGB  = 2.0
-	restoreLeaseMin    = 5
 )
 
 // canRepay 判断令牌现在能不能还。
@@ -30,13 +25,13 @@ func canRepay(st *core.State, d *core.Debt, p core.ProbeResult) (bool, float64, 
 			return false, 0, "GPU 探针不可用（degraded），拒绝归还（fail-closed）"
 		}
 		avail = p.VramTotalGB - p.VramUsedGB
-		floor = restoreFloorVramGB
+		floor = apibase.RestoreFloorVramGB
 	} else {
 		if !p.RamOK {
 			return false, 0, "内存探针不可用（degraded），拒绝归还（fail-closed）"
 		}
 		avail = p.RamFreeGB
-		floor = restoreFloorRamGB
+		floor = apibase.RestoreFloorRamGB
 	}
 	// 扣掉别的令牌（自己这条不算）
 	var other float64
@@ -194,7 +189,7 @@ func (s *Server) handleDebtRepayStart(w http.ResponseWriter, r *http.Request) {
 			Title:     "还原 " + d.Resource.Label,
 			Resources: map[string]int{"gpu": 1},
 			StartedAt: core.TimeOf(now),
-			ExpiresAt: core.TimeOf(now.Add(restoreLeaseMin * time.Minute)),
+			ExpiresAt: core.TimeOf(now.Add(apibase.RestoreLeaseMin * time.Minute)),
 		}
 		st.Leases = append(st.Leases, lease)
 		d.State = core.DebtRepaying

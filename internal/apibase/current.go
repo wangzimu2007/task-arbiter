@@ -32,3 +32,28 @@ func CurrentBlockInfo(st *core.State, now time.Time, policy core.Policy) map[str
 	}
 	return nil
 }
+
+// AwayWindows 返回今天起 8 天内所有「可用时段」窗口（v1 的 awayWindows 语义）。
+//
+// 为什么放在基座：/api/state 的 awayWindows 字段与债务域的 /api/free-slots
+// 返回的是同一份派生结果。两处各算一份不仅重复，还会在同一时刻给出互相打架的
+// 答案（例如将来只改了一处），所以实现只留一份在基座。
+func AwayWindows(st *core.State, now time.Time) []map[string]any {
+	out := []map[string]any{}
+	for offset := 0; offset < 8; offset++ {
+		day := now.AddDate(0, 0, offset)
+		for _, b := range st.Timetable.Blocks {
+			if b.Policy != core.PolicyFree || !b.ActiveOnDay(&st.Timetable, day) {
+				continue
+			}
+			start, end, ok := b.SpanOn(day)
+			if !ok {
+				continue
+			}
+			out = append(out, map[string]any{
+				"id": b.ID, "title": b.Label, "start": core.TimeOf(start), "end": core.TimeOf(end),
+			})
+		}
+	}
+	return out
+}
