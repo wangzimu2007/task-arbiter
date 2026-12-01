@@ -1,0 +1,783 @@
+// headless.mjs — 无感 GUI 测试底座：headless Edge + CDP + stub Wails 桥（零第三方依赖）
+//
+// 用途：
+//   所有 UI 任务统一跑这一套，不再各自写临时脚本（历史上 headless-verify.js /
+//   agenda-headless.js 各写了一份 CDP 客户端，容易漂移）。
+//
+// 红线（与 AGENTS §6 一致）：
+//   · 只启动 headless Edge：不弹真实窗口、不抢前台。
+//   · 不移动真实鼠标、不发真实按键：page.click / type / setValue / press 全部是
+//     DOM 合成事件（el.click()、new Event('input')、new KeyboardEvent(...)），
+//     禁止使用 CDP Input.dispatchMouseEvent / Input.dispatchKeyEvent。
+//   · headless 只代表 DOM 行为：字体 / DPI / 剪贴板 / 系统缩放仍需人眼确认。
+//
+// 依赖：Node.js 18+（内置 fetch / 全局 WebSocket）；不需要 npm install。
+// 导出：findEdge / launch / installStubBridge / closeAll（另有 HeadlessPage 类）。
+// 清理：page.close() 或 closeAll() 会 taskkill 整个 headless 进程树、删临时 user-data 目录、
+//       确认调试端口释放；进程退出 / Ctrl+C 也会兜底清理。
+
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+export const DEFAULT_WIDTH = 1440;
+export const DEFAULT_HEIGHT = 900;
+export const DEFAULT_TIMEOUT_MS = 15000;
+
+// 同时看多个启动会话，closeAll / 退出钩子统一回收
+const sessions = new Set();
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- 找 Edge：环境变量 + 常见安装位置，不写死本机绝对路径，不自动下载 ----------
+export function findEdge() {
+  const env = process.env;
+  const tried = [];
+  if (env.ARBITER_EDGE) {
+    tried.push(env.ARBITER_EDGE);
+    if (fs.existsSync(env.ARBITER_EDGE)) return env.ARBITER_EDGE;
+  }
+  const roots = [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.ProgramW6432, env.LOCALAPPDATA].filter(Boolean);
+  for (const root of roots) {
+    const cand = path.join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe');
+    tried.push(cand);
+    if (fs.existsSync(cand)) return cand;
+  }
+  const lines = tried.map((p) => '    ' + p).join('\n');
+  throw new Error(
+    '找不到 Microsoft Edge（msedge.exe）。\n' +
+      '  已尝试：\n' + lines + '\n' +
+      '  处理：安装 Edge（https://www.microsoft.com/edge），或设置环境变量 ARBITER_EDGE=<msedge.exe 路径>。\n' +
+      '  本工具不会自动下载浏览器。'
+  );
+}
+
+// ---------- 空闲端口 ----------
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const port = srv.address().port;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+// 端口是否已经释放（closeAll 的验收项）
+function portClosed(port, timeoutMs = 3000) {
+  return new Promise((resolve) => {
+    const deadline = Date.now() + timeoutMs;
+    const attempt = () => {
+      const sock = net.connect({ port, host: '127.0.0.1' });
+      let settled = false;
+      const done = (closed) => {
+        if (settled) return;
+        settled = true;
+        sock.destroy();
+        if (closed) resolve(true);
+        else if (Date.now() < deadline) setTimeout(attempt, 150);
+        else resolve(false);
+      };
+      sock.setTimeout(400);
+      sock.once('connect', () => done(false));
+      sock.once('error', () => done(true));
+      sock.once('timeout', () => done(true));
+    };
+    attempt();
+  });
+}
+
+async function fetchJson(url, timeoutMs = 1000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 等 /json/version 就绪，再找 page 目标的 WebSocket 地址
+async function waitCdpReady(port, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr = null;
+  while (Date.now() < deadline) {
+    try {
+      const version = await fetchJson('http://127.0.0.1:' + port + '/json/version');
+      if (version && version.webSocketDebuggerUrl) {
+        return { port, version };
+      }
+    } catch (err) {
+      lastErr = err;
+    }
+    await sleep(120);
+  }
+  throw new Error('CDP 未就绪（端口 ' + port + '，等待 ' + timeoutMs + 'ms）' + (lastErr ? '：' + lastErr.message : ''));
+}
+
+async function waitPageTarget(port, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const list = await fetchJson('http://127.0.0.1:' + port + '/json/list');
+      const page = (list || []).find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+      if (page) return page;
+    } catch (err) { /* 还没起来 */ }
+    await sleep(120);
+  }
+  throw new Error('CDP 页面目标未就绪（端口 ' + port + '）');
+}
+
+// ---------- stub Wails 桥：注入到新文档里，让页面按构造好的 state 渲染 ----------
+function buildStubSource(state, handlers) {
+  const stateJson = JSON.stringify(state == null ? {} : state).replace(/</g, '\\u003c');
+  const handlerLines = Object.keys(handlers || {})
+    .map((name) => {
+      const fn = handlers[name];
+      const src = typeof fn === 'function' ? String(fn) : String(fn);
+      return '    ' + JSON.stringify(name) + ': ' + src;
+    })
+    .join(',\n');
+
+  const stub = `(function () {
+  'use strict';
+  var STATE = __STATE_JSON__;
+  var EXTRA = {
+__HANDLERS__
+  };
+  var CALLS = window.__stubCalls = [];
+  var SEQ = 0;
+  window.__stubState = STATE;
+  window.__stubReset = function (next) {
+    STATE = (next && typeof next === 'object') ? next : {};
+    window.__stubState = STATE;
+    CALLS.length = 0;
+    SEQ = 0;
+    return STATE;
+  };
+  var OK = '{"ok":true}';
+  function okJson(extra) {
+    var out = { ok: true };
+    Object.keys(extra || {}).forEach(function (k) { out[k] = extra[k]; });
+    return JSON.stringify(out);
+  }
+  function isObj(v) { return !!v && typeof v === 'object'; }
+  function parseBody(v) {
+    if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return null; } }
+    return isObj(v) ? v : null;
+  }
+  function mergeInto(target, src) {
+    Object.keys(src || {}).forEach(function (k) { target[k] = src[k]; });
+    return target;
+  }
+  function findById(list, id) {
+    for (var i = 0; i < (list || []).length; i++) {
+      if (list[i] && list[i].id === id) return list[i];
+    }
+    return null;
+  }
+  function nextId(prefix) {
+    SEQ += 1;
+    return prefix + '-stub-' + SEQ;
+  }
+  function ensureList(name) {
+    if (!Array.isArray(STATE[name])) STATE[name] = [];
+    return STATE[name];
+  }
+  // 默认实现：跟随 STATE 做最小增删改，让「保存 → refresh → 界面刷新」是真的
+  var DEFAULTS = {
+    GetState: function () { return JSON.stringify(STATE); },
+    SaveCalendar: function (body) {
+      var b = parseBody(body);
+      if (!b) return '{"error":"bad_json"}';
+      var list = ensureList('calendar');
+      if (b.id) {
+        var hit = findById(list, b.id);
+        if (hit) mergeInto(hit, b); else list.push(b);
+      } else {
+        b.id = nextId('cal');
+        list.push(b);
+      }
+      return OK;
+    },
+    DeleteCalendar: function (body) {
+      var b = parseBody(body) || {};
+      STATE.calendar = ensureList('calendar').filter(function (c) { return c.id !== b.id; });
+      return OK;
+    },
+    SaveReserved: function (body) {
+      var b = parseBody(body);
+      if (!b) return '{"error":"bad_json"}';
+      var list = ensureList('reserved');
+      if (b.id) {
+        var hit = findById(list, b.id);
+        if (hit) mergeInto(hit, b); else list.push(b);
+      } else {
+        b.id = nextId('resv');
+        if (!Array.isArray(b.days) || !b.days.length) b.days = [1, 2, 3, 4, 5, 6, 7];
+        list.push(b);
+      }
+      return OK;
+    },
+    DeleteReserved: function (body) {
+      var b = parseBody(body) || {};
+      STATE.reserved = ensureList('reserved').filter(function (r) { return r.id !== b.id; });
+      return OK;
+    },
+    SaveSettings: function (body) {
+      var b = parseBody(body);
+      if (!b) return '{"error":"bad_json"}';
+      STATE.settings = mergeInto(Object.assign({}, STATE.settings || {}), b);
+      return okJson({ restartRequired: false });
+    },
+    GetSettings: function () { return JSON.stringify(STATE.settings || {}); },
+    GetHistory: function () {
+      var ret = (STATE.settings && STATE.settings.historyRetentionDays) || 0;
+      return JSON.stringify({ items: [], retentionDays: ret });
+    },
+    GetDurationStats: function () { return JSON.stringify({ items: [] }); },
+    GetForeignProcesses: function () { return JSON.stringify({ items: [] }); },
+    RegisterForeignProcess: function () { return OK; },
+    IgnoreForeignProcess: function () { return OK; },
+    GetLANInfo: function () { return JSON.stringify({ token: 'headless-token', urls: [] }); },
+    RotateLANToken: function () { return JSON.stringify({ ok: true, token: 'headless-token-2' }); },
+    GetRuntimeInfo: function () {
+      return JSON.stringify({ dataSource: 'local', dbPath: '(headless)', version: '0.0.1-headless' });
+    },
+    GetPaths: function () {
+      return JSON.stringify({ dataDir: '(headless)', logDir: '(headless)', dbPath: '(headless)/arbiter.db' });
+    },
+    Version: function () { return '0.0.1-headless'; },
+    ImportTimetable: function () { return JSON.stringify({ ok: true, imported: 0 }); },
+    GetTimetableTemplate: function () { return JSON.stringify({ contentBase64: '' }); },
+    ApproveTask: function () { return OK; },
+    DeleteTask: function () { return OK; },
+    ReleaseTask: function () { return OK; },
+    SaveServiceURL: function () { return OK; },
+    ClearServiceURL: function () { return OK; }
+  };
+  function pick(name) {
+    if (Object.prototype.hasOwnProperty.call(EXTRA, name) && typeof EXTRA[name] === 'function') return EXTRA[name];
+    return DEFAULTS[name];
+  }
+  var App = new Proxy({}, {
+    get: function (_target, key) {
+      // Promise 解析会探测 then；返回函数会让 App 变成 thenable，必须让开
+      if (typeof key !== 'string' || key === 'then') return undefined;
+      return function () {
+        var args = Array.prototype.slice.call(arguments);
+        CALLS.push({ method: key, args: args });
+        var impl = pick(key);
+        var out;
+        if (typeof impl === 'function') {
+          out = impl.apply(null, args);
+        } else {
+          out = OK;
+        }
+        return Promise.resolve(out);
+      };
+    }
+  });
+  window.go = { main: { App: App } };
+  // 首次使用向导：打上「已向导」标记，正常不会自动弹；写不进 localStorage 时由
+  // 测试脚本在页面加载后点「稍后」关闭（等价用户操作，不改产品代码）。
+  try { localStorage.setItem('arbiter.onboarded.v2', '1'); } catch (e) { /* ignore */ }
+})();`;
+
+  return stub
+    .replace('__STATE_JSON__', () => stateJson)
+    .replace('__HANDLERS__', () => '\n' + handlerLines + '\n');
+}
+
+// ---------- HeadlessPage：一页 = 一个 headless Edge 进程 ----------
+export class HeadlessPage {
+  constructor(meta) {
+    this.edgePath = meta.edgePath;
+    this.port = meta.port;
+    this.tempDir = meta.tempDir;
+    this.child = meta.child;
+    this.width = meta.width;
+    this.height = meta.height;
+    this.scale = meta.scale;
+    this.errors = [];
+    this.consoleErrors = [];
+    this.events = [];
+    this.ws = null;
+    this._seq = 0;
+    this._pending = new Map();
+    this._listeners = new Set();
+    this._initScripts = [];
+    this._stubScriptId = null;
+    this._wsUrl = null;
+    this._version = null;
+    this._disposed = false;
+    this._cleanupResult = null;
+    this.url = null;
+    this.loadedUrl = null;
+  }
+
+  // ---- CDP 连接 ----
+  async connect(timeoutMs = DEFAULT_TIMEOUT_MS) {
+    const target = await waitPageTarget(this.port, timeoutMs);
+    this._wsUrl = target.webSocketDebuggerUrl;
+    const ws = new WebSocket(this._wsUrl);
+    this.ws = ws;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('CDP WebSocket 连接超时（' + timeoutMs + 'ms）')), timeoutMs);
+      ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+      ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('CDP WebSocket 连接失败：' + this._wsUrl)); }, { once: true });
+    });
+    ws.addEventListener('message', (ev) => this._handleMessage(ev));
+    ws.addEventListener('close', () => {
+      for (const [, waiter] of this._pending) waiter.reject(new Error('CDP 连接已关闭'));
+      this._pending.clear();
+    });
+
+    await this.send('Page.enable');
+    await this.send('Runtime.enable');
+    // 控制台错误 / 未捕获异常采集：page.errors 是测试断言的依据
+    this._on('Runtime.consoleAPICalled', (p) => {
+      if (!p || (p.type !== 'error' && p.type !== 'assert')) return;
+      const item = {
+        kind: 'console',
+        level: p.type,
+        text: (p.args || []).map((a) => a.value !== undefined ? String(a.value) : String(a.description || a.unserializableValue || '')).join(' '),
+        url: (p.stackTrace && p.stackTrace.callFrames && p.stackTrace.callFrames[0] && p.stackTrace.callFrames[0].url) || '',
+      };
+      this.errors.push(item);
+      this.consoleErrors.push(item);
+    });
+    this._on('Runtime.exceptionThrown', (p) => {
+      const d = (p && p.exceptionDetails) || {};
+      this.errors.push({
+        kind: 'exception',
+        text: (d.exception && (d.exception.description || d.exception.value)) || d.text || '未捕获异常',
+        url: d.url || '',
+        line: d.lineNumber,
+      });
+    });
+
+    const ver = await fetchJson('http://127.0.0.1:' + this.port + '/json/version').catch(() => null);
+    this._version = ver || null;
+    this.browserVersion = (ver && ver.Browser) || '';
+    return this;
+  }
+
+  get browserLabel() {
+    // "HeadlessChrome/143.0.x" → "143.0.x"
+    const m = /HeadlessChrome\/([\d.]+)/.exec(this.browserVersion) || /Chrome\/([\d.]+)/.exec(this.browserVersion);
+    return m ? m[1] : (this.browserVersion || 'unknown');
+  }
+
+  _handleMessage(ev) {
+    let msg;
+    try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8')); } catch (e) { return; }
+    if (msg.id && this._pending.has(msg.id)) {
+      const waiter = this._pending.get(msg.id);
+      this._pending.delete(msg.id);
+      clearTimeout(waiter.timer);
+      if (msg.error) waiter.reject(new Error(msg.method + ' 失败：' + (msg.error.message || JSON.stringify(msg.error))));
+      else waiter.resolve(msg.result);
+      return;
+    }
+    if (!msg.method) return;
+    this.events.push(msg);
+    if (this.events.length > 4000) this.events.splice(0, 2000);
+    for (const fn of this._listeners) {
+      try { fn(msg); } catch (e) { /* 单个监听器出错不影响管道 */ }
+    }
+  }
+
+  _on(method, fn) {
+    const wrapped = (msg) => { if (msg.method === method) fn(msg.params || {}); };
+    this._listeners.add(wrapped);
+    return () => this._listeners.delete(wrapped);
+  }
+
+  send(method, params, timeoutMs = 20000) {
+    if (!this.ws || this.ws.readyState !== 1) return Promise.reject(new Error('CDP 未连接（' + method + '）'));
+    const id = ++this._seq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this._pending.delete(id);
+        reject(new Error('CDP 调用超时（' + timeoutMs + 'ms）：' + method));
+      }, timeoutMs);
+      this._pending.set(id, { resolve, reject, timer });
+      try { this.ws.send(JSON.stringify({ id, method, params: params || {} })); } catch (err) {
+        clearTimeout(timer);
+        this._pending.delete(id);
+        reject(err);
+      }
+    });
+  }
+
+  // ---- 页面操作（全部走 Runtime.evaluate，不碰真实输入） ----
+  async evaluate(fnOrExpr, ...args) {
+    let expression;
+    if (typeof fnOrExpr === 'function') {
+      expression = '(' + String(fnOrExpr) + ')(' + args.map((a) => JSON.stringify(a === undefined ? null : a)).join(',') + ')';
+    } else {
+      expression = String(fnOrExpr);
+    }
+    const r = await this.send('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+      userGesture: true,
+    });
+    if (r && r.exceptionDetails) {
+      const d = r.exceptionDetails;
+      const desc = (d.exception && (d.exception.description || d.exception.value)) || d.text || '未知页面异常';
+      throw new Error('页面异常：' + String(desc).split('\n')[0]);
+    }
+    return r ? r.result.value : undefined;
+  }
+
+  async goto(url, { timeoutMs = 20000 } = {}) {
+    const target = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(String(url)) ? String(url) : pathToFileURL(path.resolve(String(url))).href;
+    this.errors.length = 0;
+    this.consoleErrors.length = 0;
+    const res = await this.send('Page.navigate', { url: target });
+    if (res && res.errorText) throw new Error('Page.navigate 失败：' + res.errorText);
+    const ok = await this.waitFor(() => document.readyState === 'complete', timeoutMs);
+    if (!ok) throw new Error('页面加载超时（' + timeoutMs + 'ms）：' + target);
+    await sleep(40); // 让同一轮 console / exception 事件落地
+    this.url = target;
+    this.loadedUrl = target;
+    return res;
+  }
+
+  async reload(opts) {
+    if (!this.loadedUrl) throw new Error('页面还没打开过，无法 reload');
+    return this.goto(this.loadedUrl, opts);
+  }
+
+  async addInitScript(source) {
+    const r = await this.send('Page.addScriptToEvaluateOnNewDocument', { source: String(source) });
+    this._initScripts.push(r.identifier);
+    return r.identifier;
+  }
+
+  async _removeInitScript(id) {
+    try {
+      await this.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id });
+    } catch (e) { /* 旧脚本已失效无所谓 */ }
+  }
+
+  async click(selector) {
+    return this.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) throw new Error('找不到元素：' + sel);
+      el.click();
+      return true;
+    }, selector);
+  }
+
+  // 真实用户点击前会先 pointerdown：弹层「点外部关闭」这类逻辑只监听指针事件
+  async pointerDown(selector) {
+    return this.evaluate((sel) => {
+      const el = sel === 'body' || sel === 'document' ? document.body : document.querySelector(sel);
+      if (!el) throw new Error('找不到元素：' + sel);
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+      return true;
+    }, selector);
+  }
+
+  async type(selector, text) {
+    return this.evaluate((sel, value) => {
+      const el = document.querySelector(sel);
+      if (!el) throw new Error('找不到元素：' + sel);
+      el.focus();
+      for (const ch of String(value)) {
+        el.value = (el.value == null ? '' : el.value) + ch;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return el.value;
+    }, selector, text);
+  }
+
+  async setValue(selector, value) {
+    return this.evaluate((sel, val) => {
+      const el = document.querySelector(sel);
+      if (!el) throw new Error('找不到元素：' + sel);
+      el.focus();
+      el.value = val;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return el.value;
+    }, selector, value);
+  }
+
+  // 快捷键：在 document 上派发合成 KeyboardEvent（不经过 CDP 真实输入）
+  async press(key, opts = {}) {
+    return this.evaluate((k, o) => {
+      const mods = {
+        ctrlKey: !!o.ctrlKey,
+        shiftKey: !!o.shiftKey,
+        altKey: !!o.altKey,
+        metaKey: !!o.metaKey,
+      };
+      const codeMap = {
+        ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown',
+        Escape: 'Escape', Enter: 'Enter', Tab: 'Tab', Delete: 'Delete', Backspace: 'Backspace', ' ': 'Space',
+      };
+      const code = o.code || codeMap[k] || (/^[a-zA-Z]$/.test(k) ? 'Key' + k.toUpperCase() : (k === 't' ? 'KeyT' : ''));
+      const make = (type) => new KeyboardEvent(type, Object.assign({ key: k, code, bubbles: true, cancelable: true, composed: true }, mods));
+      const target = o.target === 'activeElement' && document.activeElement ? document.activeElement : document;
+      target.dispatchEvent(make('keydown'));
+      target.dispatchEvent(make('keyup'));
+      return true;
+    }, key, opts);
+  }
+
+  async waitFor(selectorOrFn, timeoutMs = 5000) {
+    const deadline = Date.now() + timeoutMs;
+    let lastErr = null;
+    while (Date.now() < deadline) {
+      try {
+        let ok;
+        if (typeof selectorOrFn === 'function') ok = await this.evaluate(selectorOrFn);
+        else ok = await this.evaluate((sel) => !!document.querySelector(sel), selectorOrFn);
+        if (ok) return true;
+      } catch (err) {
+        lastErr = err;
+      }
+      await sleep(80);
+    }
+    const what = typeof selectorOrFn === 'function' ? String(selectorOrFn).replace(/\s+/g, ' ').slice(0, 160) : selectorOrFn;
+    throw new Error('等待超时（' + timeoutMs + 'ms）：' + what + (lastErr ? '；最后错误：' + lastErr.message : ''));
+  }
+
+  async waitText(selector, want, timeoutMs = 5000) {
+    const re = want instanceof RegExp ? want : null;
+    return this.waitFor(() => {
+      const el = document.querySelector(selector);
+      if (!el) return false;
+      const t = el.textContent || '';
+      return re ? re.test(t) : t === want;
+    }, timeoutMs);
+  }
+
+  async exists(selector) {
+    return this.evaluate((sel) => !!document.querySelector(sel), selector);
+  }
+
+  async count(selector) {
+    return this.evaluate((sel) => document.querySelectorAll(sel).length, selector);
+  }
+
+  async text(selector) {
+    return this.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      return el ? el.textContent : null;
+    }, selector);
+  }
+
+  async attr(selector, name) {
+    return this.evaluate((sel, n) => {
+      const el = document.querySelector(sel);
+      return el ? el.getAttribute(n) : null;
+    }, selector, name);
+  }
+
+  async prop(selector, name) {
+    return this.evaluate((sel, n) => {
+      const el = document.querySelector(sel);
+      return el ? el[n] : null;
+    }, selector, name);
+  }
+
+  async screenshot(filePath) {
+    const r = await this.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    if (!r || !r.data) throw new Error('截图失败（Page.captureScreenshot 无数据）');
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, Buffer.from(r.data, 'base64'));
+    return filePath;
+  }
+
+  async setViewport(width, height, scale = 1) {
+    this.width = width;
+    this.height = height;
+    this.scale = scale;
+    await this.send('Emulation.setDeviceMetricsOverride', {
+      width: Math.round(width),
+      height: Math.round(height),
+      deviceScaleFactor: scale,
+      mobile: false,
+    });
+    return this;
+  }
+
+  // 首次使用向导：正常贴了 localStorage 标记不会弹；万一弹了，点「稍后」（等价用户关闭）
+  async dismissOnboarding() {
+    return this.evaluate(() => {
+      const mask = document.getElementById('onbMask');
+      if (!mask || mask.hidden) return 'not-shown';
+      const later = document.getElementById('onbLater');
+      if (later) { later.click(); return 'clicked-later'; }
+      mask.hidden = true;
+      return 'hidden';
+    });
+  }
+
+  async stubCalls(method) {
+    const all = await this.evaluate(() => (window.__stubCalls || []).map((c) => ({ method: c.method, args: c.args })));
+    return method ? all.filter((c) => c.method === method) : all;
+  }
+
+  async stubState() {
+    return this.evaluate(() => JSON.parse(JSON.stringify(window.__stubState || {})));
+  }
+
+  async clearStubCalls() {
+    return this.evaluate(() => { if (window.__stubCalls) window.__stubCalls.length = 0; return true; });
+  }
+
+  async close() {
+    return this._dispose();
+  }
+
+  async _dispose() {
+    if (this._disposed) return this._cleanupResult;
+    this._disposed = true;
+    try { if (this.ws) this.ws.close(); } catch (e) { /* ignore */ }
+    const pid = this.child && this.child.pid;
+    let killed = false;
+    if (pid) {
+      try {
+        const r = spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
+        // 0 = 正常结束；1/128 = 进程已不存在（同样算清理完成）
+        killed = !!r && (r.status === 0 || r.status === 1 || r.status === 128);
+      } catch (e) { /* 走下面的 kill 兜底 */ }
+      try { this.child.kill('SIGKILL'); } catch (e) { /* ignore */ }
+      if (this.child.exitCode === null) {
+        await new Promise((resolve) => {
+          let settled = false;
+          const done = () => { if (!settled) { settled = true; resolve(); } };
+          this.child.once('exit', done);
+          setTimeout(done, 3000);
+        });
+      }
+    }
+    let tempDirRemoved = false;
+    for (let i = 0; i < 10; i++) {
+      try {
+        fs.rmSync(this.tempDir, { recursive: true, force: true });
+        tempDirRemoved = !fs.existsSync(this.tempDir);
+        if (tempDirRemoved) break;
+      } catch (e) { /* 文件句柄还没放，稍等重试 */ }
+      await sleep(250);
+    }
+    const portReleased = await portClosed(this.port, 5000);
+    sessions.delete(this);
+    this._cleanupResult = {
+      pid: pid || null,
+      port: this.port,
+      tempDirRemoved,
+      portReleased,
+    };
+    return this._cleanupResult;
+  }
+}
+
+// ---------- 启动 / 桩注入 / 全局清理 ----------
+export async function launch({
+  url = '',
+  width = DEFAULT_WIDTH,
+  height = DEFAULT_HEIGHT,
+  scale = 1,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  userDataDir = '',
+  extraArgs = [],
+} = {}) {
+  const edgePath = findEdge();
+  const port = await freePort();
+  const tempDir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'arbiter-headless-'));
+  const child = spawn(
+    edgePath,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--mute-audio',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-default-apps',
+      '--disable-extensions',
+      '--disable-sync',
+      '--disable-background-networking',
+      '--disable-component-update',
+      '--remote-allow-origins=*',
+      '--remote-debugging-port=' + port,
+      '--user-data-dir=' + tempDir,
+      '--window-size=' + Math.round(width) + ',' + Math.round(height),
+      ...extraArgs,
+      'about:blank',
+    ],
+    { stdio: 'ignore', windowsHide: true }
+  );
+  child.on('error', (err) => {
+    // 挂到 pagination 上的错误在 connect 时也会暴露；这里只兜底避免 unhandled
+    console.error('[headless] Edge 启动失败：' + (err && err.message));
+  });
+
+  const page = new HeadlessPage({ edgePath, port, tempDir, child, width, height, scale });
+  sessions.add(page);
+  try {
+    await waitCdpReady(port, timeoutMs);
+    await page.connect(timeoutMs);
+    await page.setViewport(width, height, scale);
+    if (url) await page.goto(url);
+    return page;
+  } catch (err) {
+    const cleanup = await page._dispose();
+    const detail = [
+      '启动 headless Edge 失败：' + (err && err.message),
+      '  edge: ' + edgePath,
+      '  端口: ' + port + '（已释放=' + cleanup.portReleased + '）',
+      '  临时目录已删: ' + cleanup.tempDirRemoved,
+    ].join('\n');
+    throw new Error(detail);
+  }
+}
+
+// 注入 stub 桥（window.go.main.App）。页面已经打开过时会 reload 一次，确保桩在页面脚本之前生效。
+export async function installStubBridge(page, { state = {}, handlers = {}, reload = true } = {}) {
+  const source = buildStubSource(state, handlers);
+  if (page._stubScriptId) await page._removeInitScript(page._stubScriptId);
+  page._stubScriptId = await page.addInitScript(source);
+  if (reload && page.loadedUrl) await page.reload();
+  return page;
+}
+
+export async function closeAll() {
+  const results = [];
+  for (const page of [...sessions]) results.push(await page._dispose());
+  return results;
+}
+
+// 进程退出 / Ctrl+C 兜底：同步强杀 + 删临时目录（异步清理在 finally 里做）
+function hardCleanup() {
+  for (const page of [...sessions]) {
+    const pid = page.child && page.child.pid;
+    if (pid) {
+      try { spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 5000 }); } catch (e) { /* ignore */ }
+    }
+    try { if (page.ws) page.ws.close(); } catch (e) { /* ignore */ }
+    try { fs.rmSync(page.tempDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+  sessions.clear();
+}
+
+process.on('exit', () => { if (sessions.size) hardCleanup(); });
+process.on('SIGINT', () => { hardCleanup(); process.exit(130); });
+process.on('SIGTERM', () => { hardCleanup(); process.exit(143); });
+
+export { buildStubSource };
