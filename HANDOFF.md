@@ -11,7 +11,7 @@
 切换后首夜完成：模块化批次 1/2/3、桌面端远程/服务模式、历史页+留存、首开向导、多格式导入、
 端口自动发现（不写死 8787）、局域网+令牌+访问分级、严格模式、Host/Origin 校验、令牌轮换、
 外部自动化识别（一键登记/忽略）、写死路径 19→0。
-**planctl（`D:\AI\overnight-dev`）：25 任务，done 14 / doing 1 / blocked 2 / todo 8**（T17 UI 核心进行中）。
+**planctl（`D:\AI\overnight-dev`）：29 任务，done 15 / blocked 2 / todo 12**（T17 UI 核心已完成，下一步 T28/T29）。
 
 ## 现在跑着什么
 
