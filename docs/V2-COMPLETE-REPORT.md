@@ -30,10 +30,17 @@
 所以拖拽真正只剩「指针位移 → 分钟数 → 吸附/夹取」这段手势换算没验。
 | 配色 | 16 色自动（按课程名哈希）+ 自定义（色板/任意取色）；存在块上加可选 `color` 字段，v1 忽略、A/B 仍 46/0 | ✅ 截图 + 库内实测（设色 / 清色都验过） |
 
-**未真机验证的原因与去处**：`netbird-ui.exe` 的「会话即将过期」提权对话框持续占用前台，
-`SetForegroundWindow` / `AttachThreadInput` / `SwitchToThisWindow` 全被拒（UIPI），
-鼠标事件送不进 webview。补验清单在 `docs/DESKTOP.md` §9.3，18:00 谷时窗口做（约 5 分钟）。
-**在那之前不要把拖拽当成品交付。**
+**未真机验证的原因**：`netbird-ui.exe` 的「会话即将过期」提权对话框当时持续占用前台，
+`SetForegroundWindow` / `AttachThreadInput` / `SwitchToThisWindow` 全被 UIPI 拒绝，鼠标事件送不进 webview。**13:1x 该对话框消失后已补验**：
+真鼠标完成 move / 拉下边 / 点块开面板 / 横向换天（周一→经周二→周三，库内 `days` 变 `[3]`）、
+以及配色设色与清色（`color=#1971c2` / `None`）。剩下"拉上边"和"重叠标黄"只有代码级验证。
+
+**独立 review（分支 B）**：`reviewer-b` 两轮只读审查，自己跑 build/vet/test/A/B。
+第 1 轮 **FAIL 1 + NIT 10**（FAIL 是横向换天会把始发天复活，真落库），全部修完；
+第 2 轮 **PASS-WITH-NITS**，新提 5 条里修 3 条（含"我的变异验证方法不成立"这条），2 条留档
+（旧 `render()` 未转义→已核销；默认缓冲填 0 等同未设置→写进已知限制）。
+修复后闸门：`vet`=0、6 包测试全绿、`ab_compare` **46/46 0 差异**、`wails build` 1.5s、JS 断言 **60 条**全过。
+详见 `docs/DESKTOP.md` §9.6 / §9.7。
 
 ## 2. 关键证据（可直接复跑）
 
