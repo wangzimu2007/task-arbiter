@@ -230,6 +230,37 @@ func (a *App) GetDurationStats() (string, error) {
 	return a.result(out, code)
 }
 
+// ---------- 外部（未登记）自动化进程检测 ----------
+//
+// 三个方法都只是转发到新增的 foreign 路由；**没有**任何结束进程的入口：
+// 检测到以后只能「登记」或「忽略」，由用户自己决定怎么处理。
+
+// GetForeignProcesses 取外部占用检测列表（GET /api/foreign-processes 的 JSON）。
+func (a *App) GetForeignProcesses() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/foreign-processes", nil)
+	return a.result(out, code)
+}
+
+// RegisterForeignProcess 把一个正在跑的进程登记进任务登记表。body: {"pid":123}
+func (a *App) RegisterForeignProcess(pid int) (string, error) {
+	body, err := json.Marshal(map[string]int{"pid": pid})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/foreign-processes/register", body)
+	return a.result(out, code)
+}
+
+// IgnoreForeignProcess 忽略某个进程名（permanent=true 永久；false 仅本次）。
+func (a *App) IgnoreForeignProcess(name string, permanent bool) (string, error) {
+	body, err := json.Marshal(map[string]any{"name": name, "permanent": permanent})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/foreign-processes/ignore", body)
+	return a.result(out, code)
+}
+
 // ---------- 课表多格式导入（CSV/TSV/JSON/ICS/XLSX）----------
 
 // ImportTimetable 导入课表文件：转发 POST /api/timetable/import。

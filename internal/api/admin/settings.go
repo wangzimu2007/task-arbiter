@@ -36,6 +36,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		LANPort   *int  `json:"lanPort"`
 		// 首选服务端口：0=自动（候选序列），>0=先试这个端口；同样需要重启才生效。
 		ServicePort *int `json:"servicePort"`
+		// 外部占用检测：foreignScanEnabled 是三态开关（nil=没传/保持，false=显式关闭），
+		// foreignScanUnknown 默认 false（只列已知签名命中），ignoredProcesses 是永久忽略名单。
+		ForeignScanEnabled *bool     `json:"foreignScanEnabled"`
+		ForeignScanUnknown *bool     `json:"foreignScanUnknown"`
+		IgnoredProcesses   *[]string `json:"ignoredProcesses"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -71,6 +76,16 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "servicePort 必须在 0..65535（0=自动挑选）"))
 		return
 	}
+	// 外部占用检测的永久忽略名单：统一 trim + 小写 + 去重后再限长，避免同一个进程
+	// 因大小写/空格在名单里重复占位。上限与 POST /api/foreign-processes/ignore 一致。
+	var ignoredProcesses []string
+	if req.IgnoredProcesses != nil {
+		ignoredProcesses = NormalizeIgnoredProcesses(*req.IgnoredProcesses)
+		if len(ignoredProcesses) > maxIgnoredProcesses {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "ignoredProcesses 最多 200 条"))
+			return
+		}
+	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		// 记下旧的绑定设置：只有这些真的变了才提示重启（AI 访问模式不用重启）。
 		oldLANAccess, oldLANPort, oldServicePort := st.Settings.LANAccess, st.Settings.LANPort, st.Settings.ServicePort
@@ -99,6 +114,16 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.ServicePort != nil {
 			st.Settings.ServicePort = *req.ServicePort
+		}
+		// 外部占用检测三件套：改完立即生效（GET /api/foreign-processes 每次现读设置，无缓存角色）。
+		if req.ForeignScanEnabled != nil {
+			st.Settings.ForeignScanEnabled = req.ForeignScanEnabled
+		}
+		if req.ForeignScanUnknown != nil {
+			st.Settings.ForeignScanUnknown = *req.ForeignScanUnknown
+		}
+		if req.IgnoredProcesses != nil {
+			st.Settings.IgnoredProcesses = ignoredProcesses
 		}
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
