@@ -1404,3 +1404,27 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 **门禁**：190 个测试函数全绿、`ab_compare` 46/0、`onboarding.test.js` 115/115、`calmath.test.js` 68/68、check-bom OK、`wails build` 成功。
 
 **已知限制**：局域网开关改完要重启服务才生效；WebView2 的 localStorage 与所有构建共用（真机冒烟会把首开标记写进去，可用设置卡「重新打开向导」重置）。
+
+## 21:42–21:44 安全大版本部署（严格模式/只读默认/Host-Origin/令牌同步/路径清理）
+
+**合并的批次**（均经 Lead 审计+主树复跑）：
+| 批次 | commit | 内容 |
+|---|---|---|
+| 端口发现 | `6835206` | 服务公布地址（ProgramData 优先）+ 候选 8780–8850 并行探测 + `servicePort` 可调 + 桌面手动指定 |
+| 外部占用检测 | `f4380c5` | Toolhelp 进程扫描 + 签名分类（bettergi/m7a/emulator/game/script）+ 登记/忽略 + UI 卡片（真机识别到 March7th/MuMu/adb） |
+| 安全核心 | `3cc5525` | Host/Origin 校验（421/403）+ `localAuthRequired` 严格模式 + `POST /api/lan-token/rotate` + 默认只读（放行调度 6 条写路径）+ ProgramData 公布/ACL + **测试不再 bind 通配**（防火墙弹窗根因） |
+| 路径清理 | `d6f4039` | 写死路径 19→0（含 v1 调用脚本改 `$PSScriptRoot`）+ `check-hardcodes.ps1` 门禁 + `docs/HARDCODES.md` |
+| 令牌同步修复 | `358687a` | 服务启动**无条件**初始化令牌并同步 ProgramData 副本（原懒生成会缺副本/ACL 未收紧） |
+
+**部署（21:42–21:44，三次提权）**：
+- 服务：`bin\arbiter.exe` 24,213,504 B 重建，Running pid 29312，监听 127.0.0.1:8787
+- 桌面：安装目录 exe 19,385,856 B（备份 `…bak-20261201214243`），启动后日志 `数据源=本机服务（来源=published）`
+- ProgramData：`service-addr.json` + `lan-token.txt` 均就位，ACL=SYSTEM(F)+Administrators(F)+Users(R)、断继承
+- 防火墙：清理测试二进制规则 12 条（Block，已死路径）
+- 打包：zip 7,955,828 B、安装包 9,734,673 B；`package.ps1` 现在**打包前会跑写死路径检查**（OK）
+
+**行为变更（重要）**：
+- 代码默认 `aiAccessMode=readonly`；**生产已显式设为 readwrite** 以兼容现有债务/审批脚本（不改会让 `_debt.ps1`/`arbiter-executor.ps1`/`arbiter.ps1 approve` 403）。新装用户默认只读，调度 6 条写路径不受影响。
+- 严格模式 `localAuthRequired` 默认关；开启后本机也需令牌（桌面端/脚本从 ProgramData 副本读）。
+- Host/Origin 校验对所有请求生效：伪 Host → 421 `bad_host`；异源 Origin → 403 `bad_origin`；`/api/health` 同样校验但不需令牌。
+- 测试不再真 bind 通配地址 → **跑 go test 不会再弹防火墙**。
