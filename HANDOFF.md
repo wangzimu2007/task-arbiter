@@ -11,7 +11,7 @@
 切换后首夜完成：模块化批次 1/2/3、桌面端远程/服务模式、历史页+留存、首开向导、多格式导入、
 端口自动发现（不写死 8787）、局域网+令牌+访问分级、严格模式、Host/Origin 校验、令牌轮换、
 外部自动化识别（一键登记/忽略）、写死路径 19→0。
-**planctl（`D:\AI\overnight-dev`）：31 任务，done 19 / blocked 2 / doing 1(T18) / todo 9**（T17/T28/T29/T30/T31 已完成；T18 主题/背景/更新推送进行中；部署由 `scripts\deploy.ps1` 空闲时自动执行，免 UAC）。
+**planctl（`D:\AI\overnight-dev`）：31 任务，done 23 / blocked 2 / doing 1(T20) / todo 5**（T18 主题/背景/更新、T19 安全预设、T26 中英文、T27 MCP 入口均已合并；T20 优先级模型进行中；部署由 `scripts\deploy.ps1` 空闲时自动执行，免 UAC）。
 
 ## 现在跑着什么
 

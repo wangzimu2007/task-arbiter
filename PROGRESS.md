@@ -1447,3 +1447,19 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 以后部署命令：`powershell -File scripts\deploy.ps1 [-SkipServiceRebuild] [-Repackage]`
 - 关掉机制：`schtasks /delete /tn ArbiterDeploy /f`（需管理员）
 
+
+## 2026-12-01 23:00–00:2x 夜间批次（自动推进）
+
+| 任务 | 结果 | commit |
+|---|---|---|
+| T31 议程增删/多选批量/课程周次 | 228 断言 + headless 87 条 | `5f768df` |
+| T29 无感 GUI harness | 9→13 场景、135→221 断言，`scripts\ui-headless-test.ps1` | `280ad37` + 重试修复 `77fa7ed` |
+| T18 主题/背景/更新推送 | 7 套主题+WCAG 深色验证、背景三模式、双源更新检查 | `7111c91` |
+| T19 安全预设档位 | 后端 5 档 + 审计 + readonly/off 逃生口；真机 27/27 | `6c15864` |
+| T27 MCP 插件入口 | `cmd\arbiter-mcp` 14 工具全暴露 + 403 结构化提示 + DSH 注册文档 | `70573e0` |
+| T26 全局语言 | zh/en 781 key 对齐、289 处 data-i18n、日期本地化 | `fba061e` |
+| T20 优先级模型 | 进行中（P-1..P3 + 机器打分 + 人工钉住） | — |
+
+- 部署：23:59 自动完成（服务重建 pid 14692、桌面端 19,681,792 B、备份 `…bak-20261201-235905`）；**T26/T27 之后的版本待下一次部署**
+- 门禁：每批均过 build/vet/test、A/B 46/0、hardcodes、BOM、harness 13/13、9 套前端测试
+- 计划：`planctl` done 23 / blocked 2 / doing 1(T20) / todo 5
