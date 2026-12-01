@@ -24,7 +24,7 @@ func (s *Server) ApproveTask(id string) (map[string]any, int) {
 			code, body = http.StatusConflict, errBody("bad_state", "只有 pending 能批准，当前 "+string(t.Status))
 			return errSkipSave
 		}
-		now := s.now()
+		now := s.CurTime()
 		t.Status = core.TaskApproved
 		at := core.TimeOf(now)
 		t.ApprovedAt = &at

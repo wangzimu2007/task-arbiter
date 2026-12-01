@@ -1,0 +1,61 @@
+package apibase
+
+import (
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
+)
+
+// OrEmpty 保证空切片序列化成 [] 而不是 null（v1 的 Python 列表就是这个语义）。
+func OrEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// Server 持有依赖，便于测试注入。
+//
+// 字段与拆分前 internal/api.Server 完全一致（只是搬了家）；api.Server 内嵌它，
+// 靠字段/方法提升继续以 s.Store、s.Probes、s.CurTime() 的形式使用。
+type Server struct {
+	Store  *store.DB
+	Probes core.Probes
+	Policy core.AdmitConfig
+	Now    func() time.Time
+	// DurationLog 是实测耗时的追加日志（CSV）。空则写 logs/durations.csv。
+	DurationLog string
+
+	mu sync.Mutex // 串行化写操作（SQLite 单连接，简单可靠）
+}
+
+// CurTime 返回当前时间（原来的未导出 now()）；Now 为测试注入点，未注入时用 time.Now。
+func (s *Server) CurTime() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Lock / Unlock 暴露内部互斥锁。
+//
+// 为什么要导出：领域包要像拆分前一样用同一把锁串行化「读状态 + 组装响应」，
+// 而 mu 是未导出字段、内嵌后跨包访问不到。包成方法后语义不变：仍是同一把锁。
+func (s *Server) Lock() { s.mu.Lock() }
+
+// Unlock 释放 Lock 拿到的锁。
+func (s *Server) Unlock() { s.mu.Unlock() }
+
+// WriteJSON 写出 JSON 响应（v1 契约：不转义 HTML、禁缓存）。
+func WriteJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}

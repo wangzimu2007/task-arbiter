@@ -95,8 +95,8 @@ func (s *Server) handleDebtDue(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.Lock()
+	defer s.Unlock()
 	st, err := s.Store.Load()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
@@ -119,14 +119,14 @@ func (s *Server) handleDebtTake(w http.ResponseWriter, r *http.Request) {
 		TaskID   string `json:"taskId"`
 		TaskName string `json:"taskName"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	if req.TaskID == "" {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "taskId 必填"))
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		changed := []string{}
 		for i := range st.Debts {
 			if st.Debts[i].Holder != "arbiter" {
@@ -137,7 +137,7 @@ func (s *Server) handleDebtTake(w http.ResponseWriter, r *http.Request) {
 				st.Debts[i].HolderName = req.TaskName
 			}
 			st.Debts[i].Chain = append(st.Debts[i].Chain, core.DebtEvent{
-				At: core.TimeOf(s.now()), Who: req.TaskID, Action: "taken",
+				At: core.TimeOf(s.CurTime()), Who: req.TaskID, Action: "taken",
 			})
 			changed = append(changed, st.Debts[i].ID)
 		}
@@ -150,11 +150,11 @@ func (s *Server) handleDebtRepayStart(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	p := s.probe()
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		var d *core.Debt
 		for i := range st.Debts {
 			if st.Debts[i].ID == req.ID {
@@ -187,7 +187,7 @@ func (s *Server) handleDebtRepayStart(w http.ResponseWriter, r *http.Request) {
 		if ok, why := core.Allocate(st.Leases, map[string]int{"gpu": 1}, capacity); !ok {
 			return http.StatusConflict, errBody("resource_busy", why)
 		}
-		now := s.now()
+		now := s.CurTime()
 		lease := core.Lease{
 			ID:        "lease-" + core.NewID(8),
 			TaskID:    d.ID,
@@ -209,10 +209,10 @@ func (s *Server) handleDebtRequestRepay(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		for i := range st.Debts {
 			if st.Debts[i].ID == req.ID {
 				st.Debts[i].RepayRequested = true

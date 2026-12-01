@@ -1,4 +1,4 @@
-package api
+package apibase
 
 import (
 	"time"
@@ -6,8 +6,8 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// currentBlockInfo 返回当前生效的某类时间块（给 /api/state 的 currentAway / currentReserved）。
-func currentBlockInfo(st *core.State, now time.Time, policy core.Policy) map[string]any {
+// CurrentBlockInfo 返回当前生效的某类时间块（给 /api/state 的 currentAway / currentReserved）。
+func CurrentBlockInfo(st *core.State, now time.Time, policy core.Policy) map[string]any {
 	for i := range st.Timetable.Blocks {
 		b := &st.Timetable.Blocks[i]
 		if b.Policy != policy {

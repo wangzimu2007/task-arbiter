@@ -19,7 +19,7 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 		Kind        string   `json:"kind"`
 		Enabled     *bool    `json:"enabled"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -27,7 +27,7 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("name required", "name 必填"))
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		// 资源名必须存在，过滤后为空就退回 cpu（v1 行为）
 		res := []string{}
 		for _, x := range req.Resources {
@@ -81,10 +81,10 @@ func (s *Server) handleRegistryDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		before := len(st.Registry)
 		kept := st.Registry[:0]
 		for _, x := range st.Registry {

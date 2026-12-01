@@ -73,7 +73,7 @@ type blockReq struct {
 
 func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 	var req blockReq
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	if strings.TrimSpace(req.Title) == "" || !validDays(req.Days) {
@@ -96,7 +96,7 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		id := req.ID
 		if id == "" {
 			id = "cal-" + core.NewID(8)
@@ -158,10 +158,10 @@ func (s *Server) handleCalendarDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		for i, b := range st.Timetable.Blocks {
 			if b.ID == req.ID {
 				st.Timetable.Blocks = append(st.Timetable.Blocks[:i], st.Timetable.Blocks[i+1:]...)
@@ -179,7 +179,7 @@ func (s *Server) handleCalendarDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 	var req blockReq
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	if strings.TrimSpace(req.Title) == "" || !validDays(req.Days) {
@@ -194,7 +194,7 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		id := req.ID
 		if id == "" {
 			id = "resv-" + core.NewID(8)
@@ -240,10 +240,10 @@ func (s *Server) handleReservedDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		idx := -1
 		for i := range st.Reserved {
 			if st.Reserved[i].ID == req.ID {
@@ -276,8 +276,8 @@ func (s *Server) handleYield(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	taskID := r.URL.Query().Get("taskId")
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.Lock()
+	defer s.Unlock()
 	st, err := s.Store.Load()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
@@ -303,7 +303,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		DefaultBufferBefore *int    `json:"defaultBufferBefore"`
 		DefaultBufferAfter  *int    `json:"defaultBufferAfter"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	if req.TermStart != nil {
@@ -320,7 +320,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "defaultBufferAfter 必须在 0..240"))
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		if req.TermStart != nil {
 			st.Settings.TermStart = strings.TrimSpace(*req.TermStart)
 			st.Timetable.TermStart = st.Settings.TermStart
