@@ -1172,3 +1172,18 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
 **收工时的闸门基线**（13:5x 最后一次全绿，收工后按非谷时规则未再跑）：`go vet`=0、`go test -p 1 ./...` 6 包、
 `ab_compare` 46/46 0 差异、JS 断言 60/60、`wails build` 1.5s。
 **收工时工作树干净**（`git status --short` 空），无未提交的服务端/前端改动，只有本文档一轮。
+## 15:18 正式切换完成（用户点 UAC）
+
+| 项 | 结果 |
+|---|---|
+| 停 v1 | python pid 34564 已停；state.json 备份 `D:\AI\task-arbiter\data\state.json.bak-20261201-151841` |
+| 导入 v2 库 | `data\arbiter.db`：时间块 16 / 任务 44 / 租约 0 / 令牌 0 / 登记 16 |
+| 服务 | `TaskArbiterV2` Running/Automatic，跑 `bin\arbiter.exe`，监听 **8787**（pid 61728） |
+| 校验 | `GET /api/health` → `version=0.0.1-dev`；`GET /api/state` → `mode=available tasks=44 leases=0 registry=16`；旧 8788 已下线 |
+| 回滚 | `scripts\rollback-to-v1.ps1 -Confirm`（未执行，<60s 可用） |
+
+**切换后两条新约束**（写进通宵 SPEC/STATUS）：
+1. `bin\arbiter.exe` 被服务占用 → **不能重建**；编译验证用 `go build ./...` / `go vet` / `go test`，桌面壳照常 `wails build -s`。
+2. `data\arbiter.db` 是生产库 → 测试一律副本（`ARBITER_DB`）。
+
+今晚起的开发走 `D:\AI\overnight-dev` 的 plan.json（9 个任务，窗口 18:00–09:00），不再用会话内 goal。
