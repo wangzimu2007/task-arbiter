@@ -13,13 +13,16 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 )
 
-// captured 记录服务端收到的一次请求，用来断言方法/路径/body 是否原样。
+// captured 记录服务端收到的一次请求，用来断言方法/路径/body/来源标记是否原样。
 type captured struct {
-	method string
-	path   string
-	body   string
+	method       string
+	path         string
+	body         string
+	clientHeader string
 }
 
 // newCaptureServer 起一个假 8787：固定返回 code + resp，并把请求记进 captured。
@@ -29,12 +32,60 @@ func newCaptureServer(t *testing.T, code int, resp string) (*httptest.Server, *c
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		c.method, c.path, c.body = r.Method, r.URL.Path, string(b)
+		c.clientHeader = r.Header.Get(apibase.HeaderClient)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
 		_, _ = w.Write([]byte(resp))
 	}))
 	t.Cleanup(srv.Close)
 	return srv, c
+}
+
+// TestRemoteSendsDesktopClientHeader：所有请求都带 X-Arbiter-Client: desktop。
+//
+// 为什么必须有：服务的 readonly/off AI 访问模式会拦本机代理/脚本，桌面壳必须
+// 能证明"我是用户自己的界面"，否则用户设成 off 之后连自己都点不动。
+func TestRemoteSendsDesktopClientHeader(t *testing.T) {
+	srv, c := newCaptureServer(t, 200, `{"ok":true}`)
+	api := newRemoteAPI(srv.URL)
+
+	if _, err := api.StateSnapshot(); err != nil {
+		t.Fatalf("StateSnapshot 出错：%v", err)
+	}
+	if c.clientHeader != apibase.ClientDesktop {
+		t.Fatalf("GET 应带桌面端标记，实际 %q", c.clientHeader)
+	}
+
+	api.ApproveTask("t1")
+	if c.clientHeader != apibase.ClientDesktop {
+		t.Fatalf("POST 应带桌面端标记，实际 %q", c.clientHeader)
+	}
+}
+
+// TestAppGetLANInfo：GetLANInfo 走 GET /api/lan-info 并把响应原样转成 JSON 字符串。
+func TestAppGetLANInfo(t *testing.T) {
+	srv, c := newCaptureServer(t, 200,
+		`{"lanAccess":true,"lanPort":18787,"token":"abc123","urls":["http://192.168.1.44:18787"]}`)
+	app := &App{srv: newRemoteAPI(srv.URL)}
+
+	out, err := app.GetLANInfo()
+	if err != nil {
+		t.Fatalf("GetLANInfo 出错：%v", err)
+	}
+	if c.method != http.MethodGet || c.path != "/api/lan-info" {
+		t.Fatalf("请求不符：%s %s", c.method, c.path)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		t.Fatalf("返回值应是 JSON 字符串：%q err=%v", out, err)
+	}
+	if m["token"] != "abc123" || m["lanAccess"] != true || m["lanPort"] != float64(18787) {
+		t.Fatalf("字段未透传：%v", m)
+	}
+	urls, ok := m["urls"].([]any)
+	if !ok || len(urls) != 1 || urls[0] != "http://192.168.1.44:18787" {
+		t.Fatalf("urls 未透传：%v", m["urls"])
+	}
 }
 
 // TestRemoteStateSnapshot GET /api/state 的响应应被解析成 map 并带回字段。

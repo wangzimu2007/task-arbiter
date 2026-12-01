@@ -20,6 +20,8 @@ func (s *Server) Handler() http.Handler {
 
 	// ---------- 基础（本包）----------
 	mux.HandleFunc("/api/health", s.handleHealth)
+	// 新增：局域网接入信息（本机可读，含令牌；局域网访问的入口，只增不改）
+	mux.HandleFunc("/api/lan-info", s.ServeLANInfo)
 	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
 	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
 	mux.HandleFunc("/api/state", s.handleState)
@@ -38,5 +40,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
 	})
-	return mux
+	// 访问控制包在最外层：令牌（非本机）→ AI 访问模式（非桌面端）→ 业务路由。
+	// 默认设置下等价于直通，对外行为与加中间件前完全一致。
+	return s.AccessMiddleware(mux)
 }

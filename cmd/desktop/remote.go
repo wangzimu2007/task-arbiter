@@ -57,6 +57,9 @@ func (r *remoteAPI) do(method, path string, body []byte) (map[string]any, int, e
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	// 标记"这是我自己的桌面界面"：服务的 AI 访问模式（readonly/off）只限制本机
+	// 代理/脚本，不能把用户自己的桌面壳一起锁掉。服务端 AccessMiddleware 认这个头。
+	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
 	resp, err := r.hc.Do(req)
 	if err != nil {
 		return nil, 0, err

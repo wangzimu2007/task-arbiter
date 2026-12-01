@@ -30,7 +30,15 @@ type Server struct {
 	// DurationLog 是实测耗时的追加日志（CSV）。空则写 logs/durations.csv。
 	DurationLog string
 
+	// DataDir 是局域网令牌等运行时文件的落点目录；空则跟随数据库所在目录
+	// （DB.Path() 的父目录）。单测里指到 t.TempDir()，别把令牌写进仓库。
+	DataDir string
+
 	mu sync.Mutex // 串行化写操作（SQLite 单连接，简单可靠）
+
+	// 局域网令牌：首次需要时生成/读取一次后缓存；tokenMu 只保护这段初始化。
+	tokenMu  sync.Mutex
+	lanToken string
 }
 
 // CurTime 返回当前时间（原来的未导出 now()）；Now 为测试注入点，未注入时用 time.Now。

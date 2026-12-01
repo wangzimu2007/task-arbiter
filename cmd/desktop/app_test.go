@@ -58,6 +58,8 @@ func createPending(t *testing.T, srv *api.Server) string {
 	body := strings.NewReader(`{"title":"桌面测试","resources":{"cpu":1},"durationMin":5}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/tasks", body)
+	// 本机请求：访问控制中间件对非本机请求要求局域网令牌（生产上桌面端也走 127.0.0.1）。
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Content-Type", "application/json")
 	srv.Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {

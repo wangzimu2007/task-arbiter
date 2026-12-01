@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
@@ -28,6 +29,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		DefaultBufferAfter  *int    `json:"defaultBufferAfter"`
 		// 历史留存天数：0=一直留存。用指针才能区分「没传」和「传了 0」。
 		HistoryRetentionDays *int `json:"historyRetentionDays"`
+		// AI 访问模式：""/"readwrite"（默认）| "readonly" | "off"，改完立即生效。
+		AIAccessMode *string `json:"aiAccessMode"`
+		// 局域网访问：绑定相关，改动需要重启服务才生效（响应里回 restartRequired）。
+		LANAccess *bool `json:"lanAccess"`
+		LANPort   *int  `json:"lanPort"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -50,7 +56,19 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "historyRetentionDays 必须在 0..3650（0=一直留存）"))
 		return
 	}
+	// AI 访问模式：空串表示回到默认 readwrite；其它未知取值一律 400，别静默存进去。
+	if req.AIAccessMode != nil && !apibase.ValidAccessMode(*req.AIAccessMode) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", `aiAccessMode 必须是 "" / "readwrite" / "readonly" / "off"`))
+		return
+	}
+	if req.LANPort != nil && (*req.LANPort < 0 || *req.LANPort > 65535) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "lanPort 必须在 0..65535（0=跟随服务端口）"))
+		return
+	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
+		// 记下旧的绑定设置：只有这两项真的变了才提示重启（AI 访问模式不用重启）。
+		oldLANAccess, oldLANPort := st.Settings.LANAccess, st.Settings.LANPort
+
 		if req.TermStart != nil {
 			st.Settings.TermStart = strings.TrimSpace(*req.TermStart)
 			st.Timetable.TermStart = st.Settings.TermStart
@@ -64,6 +82,15 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if req.HistoryRetentionDays != nil {
 			st.Settings.HistoryRetentionDays = *req.HistoryRetentionDays
 		}
+		if req.AIAccessMode != nil {
+			st.Settings.AIAccessMode = strings.TrimSpace(*req.AIAccessMode)
+		}
+		if req.LANAccess != nil {
+			st.Settings.LANAccess = *req.LANAccess
+		}
+		if req.LANPort != nil {
+			st.Settings.LANPort = *req.LANPort
+		}
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
@@ -74,6 +101,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		} else if n > 0 {
 			log.Printf("按新留存设置裁剪历史：删除 %d 条", n)
 		}
-		return http.StatusOK, map[string]any{"ok": true, "settings": st.Settings}
+		// restartRequired：监听地址（lanAccess/lanPort）在启动时定，改完得重启；
+		// 没变就不吓唬用户（前端每次都回传整份设置，比较值而不是传没传）。
+		restartRequired := st.Settings.LANAccess != oldLANAccess || st.Settings.LANPort != oldLANPort
+		return http.StatusOK, map[string]any{
+			"ok":              true,
+			"settings":        st.Settings,
+			"restartRequired": restartRequired,
+		}
 	})
 }

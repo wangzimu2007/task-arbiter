@@ -132,7 +132,7 @@ func TestDebtsLifecycle(t *testing.T) {
 func TestFreeSlots(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/free-slots", nil))
+	s.Handler().ServeHTTP(rec, localReq(httptest.NewRequest(http.MethodGet, "/api/free-slots", nil)))
 	if rec.Code != 200 {
 		t.Fatalf("free-slots 失败：%d", rec.Code)
 	}
@@ -151,7 +151,7 @@ func TestFreeSlots(t *testing.T) {
 		t.Fatalf("申请失败")
 	}
 	rec = httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/free-slots", nil))
+	s.Handler().ServeHTTP(rec, localReq(httptest.NewRequest(http.MethodGet, "/api/free-slots", nil)))
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	slots = body["slots"].(map[string]any)
 	gpu = slots["gpu"].(map[string]any)

@@ -262,6 +262,16 @@ func (d *DB) Save(st *core.State) error {
 	return tx.Commit()
 }
 
+// Settings 只读 settings 单行（不 Load 整库）。
+//
+// 为什么单独开一个：访问控制中间件每个请求都要判断 AI 访问模式，整库 Load 会把
+// tasks/leases/debts 全表读一遍，流量再小也不该这么花。
+func (d *DB) Settings() (core.Settings, error) {
+	var st core.Settings
+	err := d.scanJSON(`SELECT data FROM settings WHERE id=1`, &st)
+	return st, err
+}
+
 // Load 读出完整状态。
 func (d *DB) Load() (*core.State, error) {
 	st := &core.State{SchemaVersion: SchemaVersion, Resources: map[string]core.Resource{}}
