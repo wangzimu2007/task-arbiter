@@ -46,3 +46,14 @@
   任务标题/原因/资源名/`data-*` 裸插值 `innerHTML` —— **13:45 已修**：script 1 提了全局 `escHtml()`，
   `render()` 里 10 处插值全部套上，script 2 的 `esc` 改为复用它（同一实现，不留两份）。
   验证：裸插值 0 处、`escHtml` 出现 12 次、两段 script 均过 `node --check`、起壳截图三张表正常渲染。
+
+### 2026-12-01 13:30（非谷时轻检查）
+- [ ] P2 `D:\AI\task-arbiter\wrap-task.ps1`（日志）+ `logs\wrap-20261201.log:93-108` — 12:16:44–45
+  `M7A-Relic`/`ZZZ-Stop`/`MuMu-Close` 连续 fail-open，37 秒后 12:17:22 重试成功；日志只写任务名、
+  不记 `-BaseUrl`，无法判断是 v1 真空窗还是演练实例（8790）没起 — 证据：三条 WARN 后均跟
+  `DryRun：跳过目标脚本`；重试拿到的 `task-52024b27`/`task-1e1186cf`/`task-91bc29aa` 不在
+  `GET 8787/api/state` 的 43 条 tasks 里（同分钟真实任务 `task-0445fbac` 在列，来自 12:26:54）；
+  `wrap-task.ps1:39` 默认 8787，但 `:52` 的日志行不含地址。影响：本次三条都是 DryRun、无实际占用；
+  若空窗落在真任务上会无租约占用保留时段。
+  观察（非待修）：8788 影子服务仍在（`TaskArbiterV2` Running，`shadow-writes.log` 12:16:34 后零增长），
+  E: 剩 52.3 GB，服务日志无「监听失败」。
