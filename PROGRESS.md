@@ -1234,3 +1234,17 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
 便携 zip `dist\arbiter-0.0.1-dev-5586278-win64.zip`。
 
 **给用户的动作**：先用「设置→应用」卸载 17:34 那版（它是坏的），再装新的。
+
+## 17:5x 安装验收通过（用户实装）
+
+| 项 | 结果 |
+|---|---|
+| 安装位置 | `C:\Program Files\wangzimu2007\arbiter`（NSIS 用 `info.companyName` 建目录，不是 `arbiter\arbiter`） |
+| 快捷方式 | `C:\ProgramData\...\Start Menu\Programs\arbiter.lnk` → 指向该 exe，存在 |
+| 卸载项 | HKLM 有 `arbiter 0.0.1`（旧 `1.0.0` 那条成了**残留**：`uninstall.exe` 已随旧目录删除，需管理员清理注册表） |
+| 实跑 | 从安装目录启动 → **进程存活 / 窗口标题 `任务仲裁 · task-arbiter`**；数据+日志落到 `%LOCALAPPDATA%\arbiter\`，Program Files 内不再产生 `data\` |
+| 已知 | `arbiter.exe` 自身无版本资源（只有安装包有 `FileVersion=0.0.1`）；安装版用的是自己的空库，看不到 8787 生产数据（要看的话 `set ARBITER_DB=...`） |
+
+**残留待清**（需管理员，我没动）：
+`HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\arbiterarbiter` → 指向已不存在的旧 uninstall.exe。
+清理命令：`reg delete "HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\arbiterarbiter" /f`

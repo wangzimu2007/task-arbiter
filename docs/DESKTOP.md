@@ -334,14 +334,19 @@ Start-Process cmd\desktop\build\bin\arbiter.exe -WorkingDirectory E:\task-arbite
 | | 便携 zip | NSIS 安装包 |
 |---|---|---|
 | 产物 | `dist\arbiter-<版本>-<sha>-win64.zip`（6.5MB） | `cmd\desktop\build\bin\arbiter-amd64-installer.exe`（8.2MB） |
-| 怎么用 | 解压到任意目录，双击 `arbiter.exe`；数据落在同目录 `data\`、日志 `logs\` | 双击 → 向导 → 装到 `C:\Program Files\arbiter\arbiter`（NSIS 模板默认，机器级）→ 开始菜单快捷方式 + 控制面板卸载项 |
+| 怎么用 | 解压到任意目录，双击 `arbiter.exe`；数据落在同目录 `data\`、日志 `logs\` | 双击 → 向导 → 装到 **`C:\Program Files\wangzimu2007\arbiter`**（NSIS 用 `info.companyName` 建目录）→ 开始菜单快捷方式 + 控制面板卸载项 |
 | 数据目录 | 同目录 `data\`、`logs\` | Program Files 不可写 → 自动退到 **`%LOCALAPPDATA%\arbiter\data`** 与 `%LOCALAPPDATA%\arbiter\logs`（2026-12-01 修复，见下行注意） |
 | 适合 | 自己临时跑、换机器、不想留痕迹、要指定数据目录（配 `ARBITER_DB`） | 长期装在一台机器上、要快捷方式和正规卸载 |
 | 注意 | 解压即用，无注册表、无快捷方式 | **未签名**：首次运行会弹 SmartScreen「未知发布者」，需点「更多信息→仍要运行」；安装包 `FileVersion=0.0.1`（已与 wails.json 对齐），`arbiter --version` 报的是 `0.0.1-dev` |
 
 > **2026-12-01 踩过的坑**：安装版最初装到 Program Files 后双击 **exit 1**（无权限建 `data\`）。
 > 已修：`dbPath()` 会探测可写性，前两档写不了就退到 `%LOCALAPPDATA%\arbiter\data`。
-> 若你手上还装着 17:34 那版安装包，请用「设置→应用」卸掉再装新的。
+> 已实测通过（从安装目录启动 → 进程存活、窗口正常、库/日志落在 `%LOCALAPPDATA%\arbiter\`）。
+>
+> 两个仍然要知道的点：
+> 1. **`arbiter.exe` 自己没有版本资源**（Wails 只给安装包戳 `FileVersion`），别拿 exe 属性页判断版本。
+> 2. 安装版的库是**它自己的空库**（`%LOCALAPPDATA%\arbiter\data\arbiter.db`），看不到 8787 服务的生产数据。
+>    要在桌面壳里看生产数据：`set ARBITER_DB=E:\task-arbiter-v2\data\arbiter.db` 再启动（服务在跑时别同时写这个库）。
 
 重新出包：
 
