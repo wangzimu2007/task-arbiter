@@ -20,6 +20,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -188,6 +189,10 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	// 访问控制里的 Host 校验要知道服务端口（localhost 主机名必须与服务端口一致）；
 	// 传 listener 的真实地址，-addr auto 挑出来的端口才算数。
 	srv.ListenAddr = ln.Addr().String()
+	// T34：资源趋势采样（启动即采一次，之后每 60s；保留 7 天，启动时 + 每天裁一次）。
+	// 写 <数据目录>/logs/metrics.csv，与 API 的 MetricsLogPath 同一约定（srv.DataDir 已设）。
+	metricsCtx, stopMetrics := context.WithCancel(context.Background())
+	metrics.NewSampler(metrics.Path(srv.DataDir), probes).Start(metricsCtx)
 	pruneHistoryAtStartup(db, srv)
 	// 启动时无条件准备好令牌，并同步 %PROGRAMDATA%\arbiter\lan-token.txt 副本：
 	//  - 严格模式/局域网开启时立刻可用（懒生成会把桌面端/脚本挡在门外）；
@@ -237,6 +242,8 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	}()
 
 	return func() {
+		// 先停资源趋势采样循环：它只写旁路 CSV，停了就不必等它。
+		stopMetrics()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {

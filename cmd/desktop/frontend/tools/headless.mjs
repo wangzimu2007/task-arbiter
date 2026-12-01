@@ -285,6 +285,19 @@ __HANDLERS__
       });
     },
     GetDurationStats: function () { return JSON.stringify({ items: [] }); },
+    // T34：资源趋势。默认从 STATE.metricsPoints 现取（空 = 空态）；t34-metrics 场景用
+    // handlers 覆盖成「有数据 / 切换 / 空数据」三种响应。
+    GetMetricsHistory: function (range, bucket) {
+      var pts = Array.isArray(STATE.metricsPoints) ? STATE.metricsPoints : [];
+      return JSON.stringify({
+        ok: true,
+        range: range || '24h',
+        bucket: bucket || '5m',
+        from: '2026-12-01T10:00:00+08:00',
+        to: '2026-12-02T10:00:00+08:00',
+        points: pts,
+      });
+    },
     GetForeignProcesses: function () { return JSON.stringify({ items: [] }); },
     RegisterForeignProcess: function () { return OK; },
     IgnoreForeignProcess: function () { return OK; },

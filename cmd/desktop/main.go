@@ -30,6 +30,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -404,6 +405,28 @@ func (a *App) GetDurationStats() (string, error) {
 	return a.result(out, code)
 }
 
+// GetMetricsHistory 返回资源趋势的分桶历史（GET /api/metrics/history 的 JSON）。
+//
+// range = 24h | 7d | 30d（默认 24h）；bucket = 1m | 5m | 15m | 1h（空 = 按 range
+// 自动：24h→5m、7d→15m、30d→1h）。参数非法时服务端 400 invalid_param 原样透传。
+//
+// 走 HandleJSON，所以服务模式（8787）与本地库模式自动适配，前端逻辑只有一份。
+func (a *App) GetMetricsHistory(rangeArg string, bucket string) (string, error) {
+	q := url.Values{}
+	if v := strings.TrimSpace(rangeArg); v != "" {
+		q.Set("range", v)
+	}
+	if v := strings.TrimSpace(bucket); v != "" {
+		q.Set("bucket", v)
+	}
+	path := "/api/metrics/history"
+	if enc := q.Encode(); enc != "" {
+		path += "?" + enc
+	}
+	out, code := a.srv.HandleJSON("GET", path, nil)
+	return a.result(out, code)
+}
+
 // GetAuditLog 查询审计日志（GET /api/audit 的 JSON）。
 //
 // 参数与端点一致：limit（默认 50，1..500）、offset（默认 0）、kind（精确或以 "*"
@@ -678,7 +701,15 @@ func newLocalApp() (*App, *store.DB, string) {
 		logFallbackDataDir(dbFile)
 	}
 	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
-	app := &App{srv: api.New(db, probes), db: db, dbPath: dbFile}
+	// T34：资源趋势的 CSV 与令牌一样落在「数据目录」= 库文件所在目录。
+	// 连服务模式时由服务进程采样，桌面壳不重复采。
+	dataDir := filepath.Dir(dbFile)
+	srv := api.New(db, probes)
+	srv.DataDir = dataDir
+	app := &App{srv: srv, db: db, dbPath: dbFile}
+	// T34：本地库模式也要起采样循环（启动即采一次，之后每 60s；保留 7 天）。
+	// 进程退出即结束（采样器只写旁路 CSV，没有需要收尾的资源）。
+	metrics.NewSampler(metrics.Path(dataDir), probes).Start(context.Background())
 	// T32：本地库模式也跑「启动时 + 每小时」自动快照（连服务时由服务进程负责，
 	// 桌面壳不再重复拍）。进程退出即结束，库里没有需要收尾的资源。
 	go backup.StartAuto(context.Background(), backup.New(db, filepath.Dir(dbFile)))

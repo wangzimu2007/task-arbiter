@@ -27,6 +27,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/lan-token/rotate", s.ServeLANTokenRotate)
 	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
 	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
+	// 新增：资源趋势历史（CPU / 内存 / 显存每 60s 采样，分桶聚合；v1 没有，只增不改）
+	mux.HandleFunc("/api/metrics/history", s.handleMetricsHistory)
 	mux.HandleFunc("/api/state", s.handleState)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------
