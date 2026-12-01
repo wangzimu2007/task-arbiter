@@ -6,7 +6,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// 课表更新：同 id 应原地替换，且仍然排在保留段之前（保证"课表优先"）。
+// 课表更新：同 id 应原地替换，且仍然排在保留段之前（顺序只为界面/兼容，不参与裁决）。
 func TestCalendarUpdateKeepsOrder(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 

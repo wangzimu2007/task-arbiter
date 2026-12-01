@@ -138,9 +138,9 @@ func newTimetableBlockID(used map[string]bool) string {
 
 // insertBeforeBusy 把导入块插到第一个保留段（busy）之前。
 //
-// 为什么不是直接 append：core.PolicyAt 是「先定义者优先」，课表块必须排在保留段
-// 之前才能复现 v1 的「课表优先」；追加到末尾会让导入的课在保留时段里失效。
-// 这不改任何已有块，只是决定新块插在哪。
+// 只决定导入块显示/兼容数组里的位置，**不影响裁决**：core.PolicyAt 已改为显式规则
+// （priority → 窄块 → busy → 晚开始，见 docs/TIMETABLE-POLICY.md），与数组顺序无关。
+// 保持"课表在前"只是为了让 /api/state 的 calendar 与旧版界面顺序一致。
 func insertBeforeBusy(existing, add []core.Block) []core.Block {
 	at := len(existing)
 	for i, b := range existing {

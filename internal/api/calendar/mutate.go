@@ -28,6 +28,10 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.Priority != nil && !ValidPriority(*req.Priority) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "priority 必须在 -100..100"))
+		return
+	}
 	color, ok := NormHexColor(req.Color)
 	if !ok {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "color 必须是 #rrggbb 或留空"))
@@ -49,21 +53,31 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		if req.BufferAfter != nil {
 			after = *req.BufferAfter
 		}
+		priority := 0
+		if req.Priority != nil {
+			priority = *req.Priority
+		}
 		blk := core.Block{
 			ID: id, Days: req.Days, Start: req.Start, End: req.End,
 			Policy: core.PolicyFree, Weeks: req.Weeks,
 			Label: req.Title, BufferBefore: before, BufferAfter: after,
-			Source: "manual", Color: color,
+			Source: "manual", Color: color, Priority: priority,
 		}
 		replaced := false
 		for i := range st.Timetable.Blocks {
 			if st.Timetable.Blocks[i].ID == id {
+				// 同 id 更新但没传 priority：沿用原值。
+				// 老 UI 只改时间/标题时不该悄悄把用户设的优先级清回默认规则。
+				if req.Priority == nil {
+					blk.Priority = st.Timetable.Blocks[i].Priority
+				}
 				st.Timetable.Blocks[i] = blk
 				replaced = true
 			}
 		}
 		if !replaced {
-			// 课表块必须排在保留段之前（PolicyAt 先定义者优先）
+			// 新块插在第一个保留段之前：只影响界面/兼容顺序，
+			// 重叠裁决已改为显式规则（priority → 窄块 → busy → 晚开始），与数组顺序无关。
 			at := 0
 			for i, b := range st.Timetable.Blocks {
 				if b.Policy == core.PolicyBusy {
@@ -87,6 +101,10 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		}
 		if blk.Color != "" {
 			ev["color"] = blk.Color
+		}
+		// 只增：默认 0 不出现在响应里，已有 A/B 字节不变。
+		if blk.Priority != 0 {
+			ev["priority"] = blk.Priority
 		}
 		return http.StatusOK, map[string]any{"ok": true, "event": ev}
 	})
@@ -128,6 +146,10 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "时间必须是 HH:MM"))
 		return
 	}
+	if req.Priority != nil && !ValidPriority(*req.Priority) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "priority 必须在 -100..100"))
+		return
+	}
 	enabled := true
 	if req.Enabled != nil {
 		enabled = *req.Enabled
@@ -137,8 +159,29 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 		if id == "" {
 			id = "resv-" + core.NewID(8)
 		}
+		priority := 0
+		if req.Priority != nil {
+			priority = *req.Priority
+		} else {
+			// 没传 priority 的同 id 更新沿用原值（先看保留段自身，再看时间块）。
+			// 老 UI 改时间时不该悄悄清掉优先级；停用后再启用也能接上。
+			for i := range st.Reserved {
+				if st.Reserved[i].ID == id {
+					priority = st.Reserved[i].Priority
+					break
+				}
+			}
+			if priority == 0 {
+				for i := range st.Timetable.Blocks {
+					if st.Timetable.Blocks[i].ID == id {
+						priority = st.Timetable.Blocks[i].Priority
+						break
+					}
+				}
+			}
+		}
 		w := core.Window{ID: id, Title: req.Title, Days: req.Days,
-			Start: req.Start, End: req.End, Enabled: enabled}
+			Start: req.Start, End: req.End, Enabled: enabled, Priority: priority}
 		replaced := false
 		for i := range st.Reserved {
 			if st.Reserved[i].ID == id {
@@ -149,9 +192,9 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 		if !replaced {
 			st.Reserved = append(st.Reserved, w)
 		}
-		// 同步到时间块（busy 永远排后面）
+		// 同步到时间块（busy 块追加在末尾；裁决已与顺序无关）
 		blk := core.Block{ID: id, Days: req.Days, Start: req.Start, End: req.End,
-			Policy: core.PolicyBusy, Label: req.Title, Source: "manual"}
+			Policy: core.PolicyBusy, Label: req.Title, Source: "manual", Priority: priority}
 		found := false
 		for i := range st.Timetable.Blocks {
 			if st.Timetable.Blocks[i].ID == id {

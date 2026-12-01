@@ -70,7 +70,20 @@ type BlockReq struct {
 	// Color：桌面课表的自定义底色，#rrggbb 或空（空=按课程名自动配色）。
 	// 只影响显示，不参与调度；v1 没有这个字段，属于"只增不改"。
 	Color string `json:"color"`
+	// Priority：重叠裁决的显式优先级（-100..100，越大越优先）。
+	// 指针：区分"没传"（新建=0；同 id 更新=沿用原值）和"显式 0"（清回默认规则）。
+	Priority *int `json:"priority"`
 }
+
+// PriorityMin / PriorityMax 是 Block.Priority 的合法范围（含两端）。
+// 0 = 未设置（按默认规则裁决）；正数越大越优先，负数用于"显式让路"。
+const (
+	PriorityMin = -100
+	PriorityMax = 100
+)
+
+// ValidPriority 判断优先级是否落在 -100..100。
+func ValidPriority(p int) bool { return p >= PriorityMin && p <= PriorityMax }
 
 // defaultBuffer 取"设置里的默认缓冲"，设置没配时用 v1 的出厂默认。
 func defaultBuffer(v, fallback int) int {

@@ -141,6 +141,10 @@ type Block struct {
 	// Color 是桌面课表的自定义底色（"#rrggbb"）。空 = 按课程名自动配色。
 	// 只影响桌面显示，不参与调度判定；v1 没有这个字段，读 state 时忽略即可。
 	Color string `json:"color,omitempty"`
+	// Priority 是重叠裁决的显式优先级；越大越优先。0 = 未设置（按默认规则）。
+	// 合法范围 -100..100（API 校验）。这类重叠以前靠"块在数组里的顺序"裁决，
+	// 用户改配置会静默改变行为；有了它，重叠结果只由规则决定（见 docs/TIMETABLE-POLICY.md）。
+	Priority int `json:"priority,omitempty"`
 }
 
 // Timetable 是一周的时间表。课表为空时只看 DefaultPolicy。
@@ -281,6 +285,9 @@ type Window struct {
 	Start   string `json:"start"`
 	End     string `json:"end"`
 	Enabled bool   `json:"enabled"`
+	// Priority 是重叠裁决的显式优先级（保留段才用；签到窗口忽略）。
+	// 与 Block.Priority 同步，默认 0 不序列化 —— 已有数据/响应字节不变。
+	Priority int `json:"priority,omitempty"`
 }
 
 // Settings 是全局设置。
