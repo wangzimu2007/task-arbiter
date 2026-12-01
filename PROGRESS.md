@@ -1001,3 +1001,32 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 - 结论：分支 C **可以合并**。vet/build/test/A-B 全绿（6 包、46/46）。
 
 **未合并**：分支 B 前端部分（三张卡片 + 截图 + DESKTOP.md）—— 18:00 窗口做。
+
+## 12:41–13:1x 窗口：分支 B 真机点击验证通过（P1 桌面闭环）
+
+| 项 | 结果 |
+|---|---|
+| 起桌面壳（`cmd\desktop\build\bin\arbiter.exe`，dev 库） | ✅ 窗口正常，课表卡可展开，库里 15 条课表 + 1 条保留段 |
+| 课表「添加」 | ✅ 填 `点击验证-临时课 / 周2 / 20:00-21:00` → 点「添加」→ 列表**末尾**出现该行 |
+| 课表行「删除」 | ✅ 点该行「删除」→ 该行消失，其余行不动 |
+| 服务端校验提示 | ✅ 标题留空点「添加」→ toast 显示 `{"detail":"title 必填, days 必须是 1-7","error":"invalid_param"}`（不是 alert） |
+| 截图 | `docs/screenshot-desktop-branchB-add.png`、`docs/screenshot-desktop-branchB-delete.png` |
+| 文档 | **新增 `docs/DESKTOP.md`**：界面结构 / 9 个操作→绑定→接口映射 / 交互细节 / 已知限制 / 复跑步骤 / 自动化点击的 6 条坑 |
+| 验收报告 | `docs/V2-COMPLETE-REPORT.md` 里 P1 桌面项 🟡 → ✅；新增 §4.1 记录本次数据差异与处理 |
+
+### 本次顺手抓到的两件事（已写进 DESKTOP.md §6 / 报告 §4.1）
+
+1. **备份 SQLite 必须连 `-wal` 一起拷**：只拷 `.db` 会拿到"比真实状态多一块"的假备份，
+   本次因此多绕了一轮排查（一度以为点击演练弄丢了课表）。
+2. **代码路径不丢块**：`arbiter verify` 读同一文件仍是 16 块；同一组 add+delete 走 HTTP
+   （与桌面绑定同一批 handler）在干净副本上 15 → 16 → 15，净零。dev 库已恢复为与 v1 一致的副本，
+   dev / `service-rehearsal.db` / v1 `state.json` 三者 `sameAsV1=True`。
+
+### 剩余（都要用户点头）
+
+- **正式切换**：`scripts\cutover-to-v2.ps1` 干跑 → 贴给用户 → 确认后 `-Confirm`（会停 v1、装服务到 8787、弹 UAC）
+- NSIS 安装包：本机无 `makensis`
+- CI 入库：token 缺 `workflow` scope
+
+> 定时任务已重建（2026-12-01 13:0x）：谷时开工（工作日 12:00/18:00）、谷时收工（09:00/14:00）、
+> 非谷时轻检查（工作日 09:30–17:30 每小时）、20:00 一次性切换提醒。goal 已按 `docs/GOAL-OBJECTIVE.md` 建（120 轮）。
