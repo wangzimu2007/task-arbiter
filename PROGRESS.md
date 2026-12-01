@@ -1485,3 +1485,9 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - T34（`d71eb70`）：`internal/metrics` 60s 采样写 `logs/metrics.csv`（7 天保留原子裁剪）、`GET /api/metrics/history` 分桶聚合（24h/7d/30d，自动 bucket）、前端 SVGSVG 三线趋势卡（CPU/内存/显存，24h/7d 切换、hover、无 GPU 提示、主题 token、中英）；412 测试、harness 17 场景
 - 部署：启动 8 小时空闲值守（键鼠 45s 空闲 + 0 租约才部署），覆盖 T32/T33/T34 服务与桌面变更
 - planctl：done 27 / blocked 3 / todo 5（T21/T22 抢占、T24 规则引擎、T25 PWA/ICS/自动排期、T35 通知）
+
+## 01:38 自动部署 T32/T33/T34（空闲 47.9s 触发）
+
+- 服务重建 pid 9868（bin 01:38:30）；桌面端 20,042,240 B @01:36:40 替换 + 拉起（备份 `…bak-20261202-013834`）
+- 验证：`/api/audit` total=0（空库正常，端点已生效）；`/api/backups` 保留 7 天 / 自动备份 1 份；`/api/metrics/history` 1 点 bucket=5m（采样已生效）
+- 部署值守：长等待（480 分钟）版本在空闲时自动完成，无 UAC
