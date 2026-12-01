@@ -35,9 +35,11 @@ func ShadowHandler(next http.Handler, logPath string) http.Handler {
 	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		log.Printf("shadow: 打开日志失败（影子写将只记内存日志）：%v", err)
-	} else {
-		defer f.Close()
+		f = nil
 	}
+	// 注意：这里**不能** defer f.Close()。
+	// defer 会在 ShadowHandler 返回时执行，等于文件当场被关掉，
+	// 之后每个请求写日志都会静默失败（踩过一次）。句柄跟着 handler 活到进程结束。
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {

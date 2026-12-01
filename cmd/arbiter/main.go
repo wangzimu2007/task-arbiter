@@ -93,7 +93,8 @@ func serveCmd(args []string) {
 	_ = fs.Parse(args)
 
 	// 支持 -addr auto：挑一个没被占的端口，并把结果写进 data/addr.txt
-	resolved, err := resolveAddr(*addr)
+	// serve 是临时/观测实例，不写 addr.txt（那个文件只表示"对外服务地址"，由 service 写）
+	resolved, err := resolveAddr(*addr, serveCandidates(), false)
 	if err != nil {
 		log.Fatalf("自动选端口失败：%v", err)
 	}
@@ -278,8 +279,8 @@ func pickFreeAddr(candidates []string) (string, error) {
 	return ln.Addr().String(), nil
 }
 
-// defaultCandidates 是自动选端口时的优先顺序：先给 v1 的老端口，再往后排。
-func defaultCandidates() []string {
+// serviceCandidates 是服务模式的候选顺序：8787 优先（wrap-task 写死这个端口）。
+func serviceCandidates() []string {
 	out := []string{"127.0.0.1:8787", "127.0.0.1:8788"}
 	for p := 8790; p <= 8799; p++ {
 		out = append(out, fmt.Sprintf("127.0.0.1:%d", p))
@@ -287,21 +288,39 @@ func defaultCandidates() []string {
 	return out
 }
 
-// resolveAddr 把 "-addr auto" 变成具体地址，并把结果写进 data/addr.txt。
-func resolveAddr(addr string) (string, error) {
+// serveCandidates 是临时/观测实例的候选顺序：从 8788 起，绝不动生产端口 8787。
+func serveCandidates() []string {
+	out := []string{"127.0.0.1:8788"}
+	for p := 8790; p <= 8799; p++ {
+		out = append(out, fmt.Sprintf("127.0.0.1:%d", p))
+	}
+	return out
+}
+
+// resolveAddr 把 "-addr auto" 变成具体地址。
+//
+// candidates：auto 时的候选顺序（服务模式从 8787 起，serve 模式从 8788 起，
+//             避免 v1 停着时观测实例误占生产端口）。
+// record：是否把结果写进 data/addr.txt。只有"这就是对外服务地址"时才写，
+//         否则观测实例会把生产地址记录覆盖掉。
+func resolveAddr(addr string, candidates []string, record bool) (string, error) {
 	if addr != "auto" {
-		if err := writeAddrFile(addr); err != nil {
-			log.Printf("警告：写 %s 失败：%v", addrFile(), err)
+		if record {
+			if err := writeAddrFile(addr); err != nil {
+				log.Printf("警告：写 %s 失败：%v", addrFile(), err)
+			}
 		}
 		return addr, nil
 	}
-	picked, err := pickFreeAddr(defaultCandidates())
+	picked, err := pickFreeAddr(candidates)
 	if err != nil {
 		return "", err
 	}
-	log.Printf("自动选择监听地址：%s（候选：%v）", picked, defaultCandidates())
-	if err := writeAddrFile(picked); err != nil {
-		log.Printf("警告：写 %s 失败：%v", addrFile(), err)
+	log.Printf("自动选择监听地址：%s（候选：%v）", picked, candidates)
+	if record {
+		if err := writeAddrFile(picked); err != nil {
+			log.Printf("警告：写 %s 失败：%v", addrFile(), err)
+		}
 	}
 	return picked, nil
 }

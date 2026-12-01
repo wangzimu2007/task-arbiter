@@ -57,7 +57,7 @@ func serviceInstall(args []string) {
 	_ = fs.Parse(args)
 
 	// 先把 "-addr auto" 解析成具体地址并落盘（data/addr.txt），服务启动时就不用再猜。
-	resolved, rerr := resolveAddr(*addr)
+	resolved, rerr := resolveAddr(*addr, serviceCandidates(), true)
 	if rerr != nil {
 		log.Fatalf("自动选端口失败：%v", rerr)
 	}
@@ -233,7 +233,7 @@ func serviceRun(args []string) {
 		fmt.Fprintf(os.Stderr, "初始化服务日志失败：%v\n", err)
 	}
 
-	resolved, rerr := resolveAddr(*addr)
+	resolved, rerr := resolveAddr(*addr, serviceCandidates(), true)
 	if rerr != nil {
 		log.Fatalf("自动选端口失败：%v", rerr)
 	}
