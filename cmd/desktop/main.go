@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -62,6 +63,51 @@ type App struct {
 	srv arbiterAPI
 	db  *store.DB
 	src string // 数据源标记：服务模式为「本机服务」，本地库为空；只用于托盘 tooltip
+
+	// 运行信息（GetRuntimeInfo 用）。服务模式：baseURL/addrSource 有值、dbPath 空；
+	// 本地库模式：dbPath 有值、baseURL/addrSource 空。
+	baseURL    string // 服务模式的服务基址，如 http://127.0.0.1:8787
+	addrSource string // 服务地址来源：env / addr.txt / probe（本地模式为空）
+	dbPath     string // 本地库路径（服务模式为空）
+}
+
+// GetRuntimeInfo 返回运行信息给前端向导展示（JSON 字符串，字段全部小驼峰）：
+//
+//	version / dataSource(service|local) / baseUrl / addrSource / pureLocal / dbPath / serviceReachable
+//
+// pureLocal=true 表示本地库模式（没有连任何服务）；serviceReachable 只在服务模式为 true。
+func (a *App) GetRuntimeInfo() (string, error) {
+	info := runtimeInfo{
+		Version:          core.Version,
+		DataSource:       "service",
+		BaseURL:          strings.TrimRight(a.baseURL, "/"),
+		AddrSource:       a.addrSource,
+		PureLocal:        false,
+		DBPath:           "",
+		ServiceReachable: true,
+	}
+	// db 非 nil 即本地库模式（与 main 的构造方式一致：服务模式不打开本地库）
+	if a.db != nil {
+		info.DataSource = "local"
+		info.BaseURL = ""
+		info.AddrSource = ""
+		info.PureLocal = true
+		info.DBPath = a.dbPath
+		info.ServiceReachable = false
+	}
+	b, err := json.Marshal(info)
+	return string(b), err
+}
+
+// runtimeInfo 是 GetRuntimeInfo 的响应体，用结构体而不是 map，字段名/类型固定。
+type runtimeInfo struct {
+	Version          string `json:"version"`
+	DataSource       string `json:"dataSource"`       // "service" | "local"
+	BaseURL          string `json:"baseUrl"`          // local 模式为空串
+	AddrSource       string `json:"addrSource"`       // "env"|"addr.txt"|"probe"|""（local 模式为空）
+	PureLocal        bool   `json:"pureLocal"`        // true = 本地库模式（没连任何服务）
+	DBPath           string `json:"dbPath"`           // service 模式为空；local 模式是本地库路径
+	ServiceReachable bool   `json:"serviceReachable"` // 是否连上了本机服务
 }
 
 // GetState 返回与 GET /api/state 完全相同的 JSON（前端直接复用）。
@@ -308,24 +354,29 @@ func newLocalApp() (*App, *store.DB, string) {
 		logFallbackDataDir(dbFile)
 	}
 	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
-	return &App{srv: api.New(db, probes), db: db}, db, dbFile
+	return &App{srv: api.New(db, probes), db: db, dbPath: dbFile}, db, dbFile
 }
 
 func main() {
-	// 正规修复（2026-12-01）：先探本机 8787 的生产调度器。
+	// 先发现本机服务（顺序：ARBITER_REMOTE_BASE > ARBITER_URL > ARBITER_ADDR
+	// > data\addr.txt > 候选端口探测，见 discover.go）。
 	// 可达 → 全程走 HTTP（服务模式），**不打开本地库** —— 安装版就不会再读
 	// %LOCALAPPDATA% 那个 0 任务/0 课表的空库，界面与托盘颜色都是真的。
-	// 不可达 → 回退现有本地库逻辑（便携/离线场景）。
+	// 不可达/没发现 → 回退现有本地库逻辑（便携/离线场景），行为不退化。
 	var (
 		app    *App
 		db     *store.DB
 		source string
 	)
-	base := remoteBase()
-	if probeRemote(base) {
-		app = &App{srv: newRemoteAPI(base), src: "本机服务"}
+	base, addrSource := discoverServiceBase()
+	if base != "" && probeRemote(base) {
+		app = &App{srv: newRemoteAPI(base), src: "本机服务", baseURL: base, addrSource: addrSource}
 		source = "数据源=本机服务 " + base
 	} else {
+		// 候选地址存在但探活失败（服务没起 / 端口不对）：打一行线索再回退本地库。
+		if base != "" {
+			logTray("发现的服务地址不可达，回退本地库：" + base)
+		}
 		var dbFile string
 		app, db, dbFile = newLocalApp()
 		source = "数据源=本地库 " + dbFile
@@ -336,6 +387,11 @@ func main() {
 	}
 	// 只写文件日志：stderr 会在 `wails build` 生成绑定时被 PowerShell 当错误（package.ps1 会中止）。
 	logTray(source)
+	if addrSource != "" {
+		// 单独一行记来源（env/addr.txt/probe）：真机排查「为什么连到这个端口」时有用，
+		// 同时保持上面那行「数据源=本机服务 <base>」的文案不变。
+		logTray("服务地址来源=" + addrSource)
+	}
 
 	startTray(app)
 

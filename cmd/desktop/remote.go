@@ -135,12 +135,19 @@ func (r *remoteAPI) HandleJSON(method, path string, body []byte) (map[string]any
 // 编译期确认服务模式实现满足桌面层的最小接口。
 var _ arbiterAPI = (*remoteAPI)(nil)
 
-// probeRemote 判断本机 8787 服务是否可达：GET /api/health，超时 800ms，ok==true 才算。
+// probeRemote 判断本机服务是否可达：GET /api/health，超时 800ms，ok==true 才算。
 //
 // 超时压得很短是故意的：启动路径上不能因为服务没起就卡好几秒。
 // 注意不能用 newRemoteAPI 的 8s 客户端——那会把「服务没起」也拖成 8 秒。
 func probeRemote(base string) bool {
-	hc := &http.Client{Timeout: 800 * time.Millisecond}
+	return probeHealth(base, 800*time.Millisecond)
+}
+
+// probeHealth 探一次 /api/health：HTTP 200 且 body 里 ok==true 才算可达。
+//
+// 抽成带 timeout 的公共实现，供 discover.go 的候选端口探测复用（那边用更短的 500ms）。
+func probeHealth(base string, timeout time.Duration) bool {
+	hc := &http.Client{Timeout: timeout}
 	resp, err := hc.Get(strings.TrimRight(base, "/") + "/api/health")
 	if err != nil {
 		return false
@@ -158,14 +165,17 @@ func probeRemote(base string) bool {
 	return out.OK
 }
 
-// 生产调度器的固定地址（本机）。测试里通过传参覆盖，不依赖这个常量。
+// defaultRemoteBase 是「什么都没发现」时的兜底地址（生产调度器的历史端口）。
+//
+// 正常启动不再直接用它：main 走 discoverServiceBase() 依次看环境变量、addr.txt、
+// 候选端口。保留它只为 remoteBase() 的既有单测/演练脚本，以及日志里的默认值说明。
 const defaultRemoteBase = "http://127.0.0.1:8787"
 
 // remoteBase 返回本机服务地址，允许用 ARBITER_REMOTE_BASE 覆盖。
 //
-// 默认必须是 8787（生产调度器），这个环境变量只给演练/冒烟测试用：
-// 8787 被生产服务占着时，没法验证「探活失败 → 回退本地库」这条路径。
-// 正常使用不要设置它；它只影响桌面壳去连哪个本机端口，不影响服务端。
+// 这里是**旧入口**：正式启动已改成 discoverServiceBase()（它会先尊重 ARBITER_REMOTE_BASE，
+// 再依次看 ARBITER_URL / ARBITER_ADDR / data\addr.txt / 候选端口）。
+// 保留单值签名是为了不拆既有单测与演练脚本。
 func remoteBase() string {
 	if v := strings.TrimSpace(os.Getenv("ARBITER_REMOTE_BASE")); v != "" {
 		return v
