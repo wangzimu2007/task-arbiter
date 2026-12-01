@@ -1,4 +1,4 @@
-# 待修清单（非谷时每小时收集）
+﻿# 待修清单（非谷时每小时收集）
 
 > 规则：**非谷时只收集、不修**。每小时轻检查一次，把发现追加到下面；
 > 谷时开局先按这张单子批量修，修完标 ✅ 并写 commit / 验证方式。
@@ -162,3 +162,19 @@
   `数据目录回退到 …\local\arbiter\data（exe 同目录与 CWD 均不可写，这是安装版自己的空库）。`
   `若想看 8787 生产库的数据：先设 ARBITER_DB=E:\task-arbiter-v2\data\arbiter.db 再启动；`
   `注意同一时刻别让服务和桌面壳同时写同一个库。`（时间戳 2026/12/01 19:03:09；见 `docs/DESKTOP.md` §10 注 3）
+### 2026-12-01 18:50 晚间签到首跑（接线后第一次）观察
+
+- [x] 接线本身**首跑通过**，无需回滚（`wire-signin-evening.ps1 -Rollback` 不用动）。
+  证据链：计划任务 `18:40:01` 触发（`wscript.exe` 静默启动，Result=0）→ wrap `18:40:02` 拿到租约
+  `lease-a652868b`、`18:45:02`/`18:50:03` 续租成功 → 子进程 `18:50:04` 退出码 0 →
+  wrap `18:50:08` `已释放租约，result=signed` → v1 `signinDone={"date":"2026-12-01","windowId":"signin-evening","doneAt":"2026-12-01T18:50:08","ok":true}`、`leases=0`。
+- [ ] P2 `D:\MuMu\签到准备\auto-signin-evening.ps1` — `WINDOW_END` 行里 `failed=True` 与 `SUMMARY failed=0` **同时出现**，
+  看起来 `failed` 记的是「车道失败」（FAKER 车道没成、回退 CAMPUS 才签到）而不是「签到失败」，两者共用同一字段，
+  排查时会被误读成签到失败。证据：`auto-signin-evening-20261201.log`
+  `18:50:00 SUMMARY signed=1 already=0 ready=0 failed=0 none_active=0` 紧跟
+  `18:50:01 WINDOW_END cycles=2 signed=True already=False faker=False failed=True`。
+  建议：拆成 `laneFailed` / `signinFailed` 两个字段，或只在真签到失败时置真。
+- [ ] P2 登记表 `Signin-Evening` 的 `durationMin=5` 偏小 — 首跑实测 **605.7 秒（约 10.1 分钟）**，
+  按 `ceil(max × 1.2)` 应给 **13 分钟**。当前不影响（wrap 每 300 秒续租，TTL 35 分钟兜得住），
+  且校准写回要求 ≥3 个样本，现有 1 个。证据：`wrap-20261201.log` `18:50:08 [Signin-Evening] 执行结束 退出码=0 耗时=605.7秒`。
+  处理：等积累到 3 次再跑 `scripts\calibrate-durations.ps1 -Apply`。
