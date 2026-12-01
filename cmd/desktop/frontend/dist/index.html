@@ -189,6 +189,19 @@
       padding: 8px 0;
     }
     .muted { color: var(--muted); }
+
+    /* ---------- 历史（实测耗时）卡片 ---------- */
+    .hist-head { display: flex; align-items: center; gap: 12px; margin: 6px 0 8px; }
+    .hist-head h2 { margin: 0; flex: 1; }
+    .hist-sub { font-size: 12px; color: var(--muted); margin: 14px 0 6px; letter-spacing: .3px; }
+    .hist-scroll {
+      border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+      max-height: 420px; overflow: auto;
+    }
+    .hist-scroll table { border: none; border-radius: 0; }
+    .hist-scroll thead th { position: sticky; top: 0; background: #fbf8f2; z-index: 1; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    #setRetention { min-width: 0; max-width: 100%; }
   </style>
 </head>
 <body>
@@ -244,6 +257,26 @@
         <thead><tr><th>时段</th><th>标题</th></tr></thead>
         <tbody id="away"><tr><td colspan="2" class="empty">今天没有课表</td></tr></tbody>
       </table>
+    </section>
+
+    <section>
+      <div class="hist-head">
+        <h2>历史（实测耗时）</h2>
+        <span class="hint" id="histRetention">留存：—</span>
+        <button id="histRefresh">刷新</button>
+      </div>
+      <div class="hist-sub">按任务聚合统计（样本越多越可靠）</div>
+      <table>
+        <thead><tr><th>任务</th><th>样本</th><th>中位数</th><th>最大</th><th>建议</th><th>最近一次</th></tr></thead>
+        <tbody id="histStats"><tr><td colspan="6" class="empty">暂无统计</td></tr></tbody>
+      </table>
+      <div class="hist-sub">最近记录（最多显示 200 条，按时间倒序）</div>
+      <div class="hist-scroll">
+        <table>
+          <thead><tr><th>时间</th><th>任务</th><th>开始</th><th>结束</th><th>实际分钟</th><th>结果</th></tr></thead>
+          <tbody id="histRows"><tr><td colspan="6" class="empty">暂无实测耗时记录</td></tr></tbody>
+        </table>
+      </div>
     </section>
   </main>
 
@@ -344,6 +377,13 @@
         <input id="setTerm" placeholder="学期开始 2026-08-24" size="14" />
         <input id="setBefore" placeholder="前缓冲 10" size="8" />
         <input id="setAfter" placeholder="后缓冲 30" size="8" />
+        <select id="setRetention" title="实测耗时历史的留存上限（更早的记录会自动删除）">
+          <option value="0">历史留存：一直留存</option>
+          <option value="30">历史留存：30 天</option>
+          <option value="90">历史留存：90 天</option>
+          <option value="180">历史留存：180 天</option>
+          <option value="365">历史留存：365 天</option>
+        </select>
         <button id="setSave">保存</button>
       </div>
     </details>
@@ -986,6 +1026,8 @@
         if (document.activeElement !== $("setTerm")) $("setTerm").value = s.settings.termStart || "";
         if ($("setBefore").value === "") $("setBefore").value = s.settings.defaultBufferBefore ?? "";
         if ($("setAfter").value === "") $("setAfter").value = s.settings.defaultBufferAfter ?? "";
+        const sel = $("setRetention");
+        if (sel && document.activeElement !== sel) sel.value = String(s.settings.historyRetentionDays || 0);
       }
     }
 
@@ -1003,9 +1045,14 @@
         const b = num($("setBefore").value), a = num($("setAfter").value);
         if (b !== undefined) body.defaultBufferBefore = b;
         if (a !== undefined) body.defaultBufferAfter = a;
+        // 留存下拉总是有值，一起提交（0=一直留存，指针字段能区分"没传"和"传了 0"）
+        const ret = $("setRetention");
+        if (ret) body.historyRetentionDays = Number(ret.value) || 0;
         if (!Object.keys(body).length) { showToast("没有要保存的设置"); return; }
         await call("SaveSettings", body);
         await refresh();
+        // 保存会按新留存立即裁一次历史，裁完立刻刷新历史卡片
+        if (window.__histRefresh) window.__histRefresh();
       } else if (t.dataset.delresv) {
         await call("DeleteReserved", { id: t.dataset.delresv });
         await refresh();
@@ -1027,6 +1074,91 @@
       if (drag) return;                     // 正在拖拽不刷（重建节点会把拖拽打断）
       refresh();
     }, 15000);
+  })();
+  </script>
+
+  <script>
+  // ---------- 历史（实测耗时）：统计表 + 最近记录表 ----------
+  // 数据都来自 App.GetHistory / App.GetDurationStats（都走 a.srv.HandleJSON），
+  // 所以服务模式与本地模式共用同一份渲染逻辑。
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    // 复用 script 1 里的全局转义：CSV 里的任务名/结果同样来自外部输入，插进 innerHTML 前必须过这层
+    const esc = escHtml;
+    const fmtMin = (v) => (v == null || v === "" || isNaN(Number(v))) ? "—" : Number(v).toFixed(1) + " 分钟";
+    const fmtActual = (v) => (v == null || v === "" || isNaN(Number(v))) ? "—" : Number(v).toFixed(1);
+    // "2026-12-01 20:15:03" → "12-01 20:15"（没有日期就原样返回）
+    const fmtAt = (s) => {
+      s = String(s == null ? "" : s).trim();
+      return s.length >= 16 ? s.slice(5, 16) : (s || "—");
+    };
+    const retentionText = (d) => {
+      const n = Number(d) || 0;
+      return n > 0 ? `留存：最近 ${n} 天` : "留存：一直留存";
+    };
+
+    function renderStats(items) {
+      const tbody = $("histStats");
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无统计（释放一次任务后就会有数据）</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map((it) => {
+        const last = it.lastAt
+          ? `${esc(fmtAt(it.lastAt))} · ${fmtMin(it.lastMin)}`
+          : "—";
+        return `<tr>
+          <td>${esc(it.name)}</td>
+          <td class="tabular">${Number(it.samples) || 0}</td>
+          <td class="tabular">${fmtMin(it.medianMin)}</td>
+          <td class="tabular">${fmtMin(it.maxMin)}</td>
+          <td class="tabular">${fmtMin(it.suggestedMin)}</td>
+          <td class="tabular">${last}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function renderRows(items) {
+      const tbody = $("histRows");
+      const rows = items.slice(0, 200);   // 服务端默认已限 200，这里再兜一层
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无实测耗时记录</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map((r) => `<tr>
+        <td class="tabular">${esc(fmtAt(r.at))}</td>
+        <td>${esc(r.title || r.taskId)}</td>
+        <td class="tabular">${esc(fmtAt(r.startedAt))}</td>
+        <td class="tabular">${esc(fmtAt(r.endedAt))}</td>
+        <td class="tabular">${fmtActual(r.actualMin)}</td>
+        <td>${esc(r.result || "—")}</td>
+      </tr>`).join("");
+    }
+
+    async function loadHistory() {
+      try {
+        // 两个请求并发：统计和明细互不依赖
+        const [rawHist, rawStats] = await Promise.all([
+          window.go.main.App.GetHistory(),
+          window.go.main.App.GetDurationStats(),
+        ]);
+        const hist = JSON.parse(rawHist || "{}");
+        const stats = JSON.parse(rawStats || "{}");
+        $("histRetention").textContent = retentionText(hist.retentionDays);
+        renderStats(Array.isArray(stats.items) ? stats.items : []);
+        renderRows(Array.isArray(hist.items) ? hist.items : []);
+      } catch (err) {
+        $("histStats").innerHTML = `<tr><td colspan="6" class="empty">历史读取失败：${esc(err)}</td></tr>`;
+      }
+    }
+
+    const btn = $("histRefresh");
+    if (btn) btn.addEventListener("click", loadHistory);
+    // 设置保存后由 script 2 触发，保证裁剪结果立刻反映出来
+    window.__histRefresh = loadHistory;
+
+    setTimeout(loadHistory, 800);
+    setInterval(loadHistory, 30000);
   })();
   </script>
 </body>

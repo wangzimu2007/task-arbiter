@@ -166,6 +166,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	go startExpiryLoop(db)
 
 	srv := api.New(db, probes)
+	pruneHistoryAtStartup(db, srv)
 	var handler http.Handler = srv.Handler()
 	if shadow {
 		handler = api.ShadowHandler(handler, filepath.Join(logDir(), "shadow-writes.log"))
@@ -190,6 +191,29 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 		}
 		db.Close()
 	}, nil
+}
+
+// pruneHistoryAtStartup 按当前设置的留存天数裁一次实测耗时历史。
+//
+// 为什么启动时裁、而不是只靠「改设置时裁」：服务重装/换机/回滚后，库里保留的
+// 设置可能早就是「30 天」，而 CSV 还留着更早的记录；不裁会一直长。
+// 失败只记日志、不影响启动（统计是旁路，不能挡住服务）。
+//
+// serve 与 service run 两条路径都会走到 runServeWithDB，所以挂在这里就够了。
+func pruneHistoryAtStartup(db *store.DB, srv *api.Server) {
+	st, err := db.Load()
+	if err != nil {
+		log.Printf("启动裁剪历史：读设置失败（跳过）：%v", err)
+		return
+	}
+	n, err := srv.PruneDurations(st.Settings.HistoryRetentionDays, time.Now())
+	if err != nil {
+		log.Printf("启动裁剪历史失败（不影响启动）：%v", err)
+		return
+	}
+	if n > 0 {
+		log.Printf("启动裁剪历史：按 %d 天留存删除 %d 条", st.Settings.HistoryRetentionDays, n)
+	}
 }
 
 // startExpiryLoop 每分钟清理一次过期租约：

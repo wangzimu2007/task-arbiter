@@ -8,7 +8,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,7 +39,9 @@ func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	path := s.durationLogPath()
+	// 路径优先级与写入侧 RecordDuration 一致；实现已上移到基座 apibase，
+	// 这里不再本地重定义（未导出方法过不了包边界，所以走导出的 DurationLogPath）。
+	path := s.DurationLogPath()
 	filter := strings.TrimSpace(r.URL.Query().Get("name"))
 
 	items, rows, skipped, err := readDurationStats(path)
@@ -76,18 +77,6 @@ func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
 		"skipped":     skipped,
 		"items":       items,
 	})
-}
-
-// durationLogPath 与写入侧（recordDuration）用同一套优先级：
-// 显式配置的 Server.DurationLog 优先，其次 ARBITER_LOG_DIR，最后 logs/。
-func (s *Server) durationLogPath() string {
-	if s.DurationLog != "" {
-		return s.DurationLog
-	}
-	if v := os.Getenv("ARBITER_LOG_DIR"); v != "" {
-		return filepath.Join(v, "durations.csv")
-	}
-	return filepath.Join("logs", "durations.csv")
 }
 
 // readDurationStats 解析 CSV 并聚合。坏行跳过、不中断；持久读错误立即停（否则会死循环）。
