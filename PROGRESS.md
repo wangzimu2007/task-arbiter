@@ -1491,3 +1491,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 服务重建 pid 9868（bin 01:38:30）；桌面端 20,042,240 B @01:36:40 替换 + 拉起（备份 `…bak-20261202-013834`）
 - 验证：`/api/audit` total=0（空库正常，端点已生效）；`/api/backups` 保留 7 天 / 自动备份 1 份；`/api/metrics/history` 1 点 bucket=5m（采样已生效）
 - 部署值守：长等待（480 分钟）版本在空闲时自动完成，无 UAC
+
+## 01:57 最终部署（T35 通知提醒）+ 验收
+
+- 服务重建 pid 58024（session 0）；桌面端 20,118,528 B @01:57 替换并拉起（pid 62416），备份 `…bak-20261202-015721`
+- 验证：`/api/state` 通知字段默认省略（三态）、tasks=58/tasksByPriority=58；`/api/audit`、`/api/backups`（1 份/7 天）、`/api/metrics/history`（5 点）均生效
+- 发现并记录：桌面端无单实例锁（手动+部署拉起会双开），已写入 `docs/PENDING-FIXES.md`
+- planctl：done 28 / blocked 3 / todo 4（T21 抢占阶段1、T22 阶段2、T24 规则引擎、T25 PWA/ICS/自动排期）
