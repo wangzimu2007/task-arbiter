@@ -1,0 +1,158 @@
+//go:build windows
+
+// 远程数据源：桌面壳连本机已在跑的 8787 服务，而不是自己再开一个空库。
+//
+// 背景（2026-12-01 实测）：NSIS 安装版把 exe 装到 Program Files，exe 同目录与 CWD
+// 都不可写，dbPathSource() 只能回退到 %LOCALAPPDATA%\arbiter\data\arbiter.db ——
+// 那是它自己的空库（0 blocks / 0 tasks），界面与托盘颜色全是假的。
+// 生产调度器在 http://127.0.0.1:8787（v2），所以启动时先探活：可达就用 HTTP 当数据源。
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// remoteAPI 用 HTTP 实现 arbiterAPI：与本地 api.Server 同一套路由/响应体，
+// 所以 App 的 GetState / ApproveTask 等方法一行都不用改。
+type remoteAPI struct {
+	base string // 例如 http://127.0.0.1:8787，不带末尾斜杠
+	hc   *http.Client
+}
+
+// newRemoteAPI 建一个远程数据源；超时 8 秒，避免服务端卡住时把 UI 一起拖死。
+func newRemoteAPI(base string) *remoteAPI {
+	return &remoteAPI{
+		base: strings.TrimRight(base, "/"),
+		hc:   &http.Client{Timeout: 8 * time.Second},
+	}
+}
+
+// do 发请求并解析 JSON 响应。
+//
+// 语义与本地实现保持一致：**非 2xx 不是 error**，业务错误（400/404/409）把 body 与
+// code 一起交给上层，由 App.result() 决定怎么展示；只有网络/编解码失败才返回 error。
+func (r *remoteAPI) do(method, path string, body []byte) (map[string]any, int, error) {
+	var rdr io.Reader
+	if body != nil {
+		rdr = bytes.NewReader(body)
+	}
+	req, err := http.NewRequest(method, r.base+path, rdr)
+	if err != nil {
+		return nil, 0, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := r.hc.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+
+	// 限制读取上限，防止对端异常时把内存打爆
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, resp.StatusCode, err
+	}
+
+	out := map[string]any{}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &out); err != nil {
+			// 非 JSON：照样把状态码交回去，body 用原文包一层，别让上层拿到 nil
+			return map[string]any{"error": string(raw)}, resp.StatusCode, nil
+		}
+	}
+	return out, resp.StatusCode, nil
+}
+
+// StateSnapshot 对应 GET /api/state。
+func (r *remoteAPI) StateSnapshot() (map[string]any, error) {
+	out, code, err := r.do(http.MethodGet, "/api/state", nil)
+	if err != nil {
+		return nil, err
+	}
+	if code >= 500 {
+		return nil, fmt.Errorf("远程 /api/state 返回 %d: %v", code, out["error"])
+	}
+	return out, nil
+}
+
+// postID 是 approve / delete / release 三个动作的共同形状：body 只有 {"id":"..."}。
+func (r *remoteAPI) postID(path, id string) (map[string]any, int) {
+	body, _ := json.Marshal(map[string]string{"id": id})
+	out, code, err := r.do(http.MethodPost, path, body)
+	if err != nil {
+		// 网络错误：用 503 交给上层，App.result 会当服务端错误处理
+		return map[string]any{"error": err.Error()}, http.StatusServiceUnavailable
+	}
+	return out, code
+}
+
+// ApproveTask 对应 POST /api/approve。
+func (r *remoteAPI) ApproveTask(id string) (map[string]any, int) {
+	return r.postID("/api/approve", id)
+}
+
+// DeleteTask 对应 POST /api/tasks/delete。
+func (r *remoteAPI) DeleteTask(id string) (map[string]any, int) {
+	return r.postID("/api/tasks/delete", id)
+}
+
+// ReleaseTask 对应 POST /api/release。
+func (r *remoteAPI) ReleaseTask(id string) (map[string]any, int) {
+	return r.postID("/api/release", id)
+}
+
+// HandleJSON 通用代理：GET 走 GET，其余（POST）走 POST，body 原样透传。
+//
+// 与本地 api.Server.HandleJSON 的入参/返回一致，所以课表/保留段/设置那些绑定方法
+// 换数据源后行为不变。
+func (r *remoteAPI) HandleJSON(method, path string, body []byte) (map[string]any, int) {
+	if strings.EqualFold(method, http.MethodGet) {
+		out, code, err := r.do(http.MethodGet, path, nil)
+		if err != nil {
+			return map[string]any{"error": err.Error()}, http.StatusServiceUnavailable
+		}
+		return out, code
+	}
+	out, code, err := r.do(http.MethodPost, path, body)
+	if err != nil {
+		return map[string]any{"error": err.Error()}, http.StatusServiceUnavailable
+	}
+	return out, code
+}
+
+// 编译期确认远程实现满足桌面层的最小接口。
+var _ arbiterAPI = (*remoteAPI)(nil)
+
+// probeRemote 判断本机 8787 服务是否可达：GET /api/health，超时 800ms，ok==true 才算。
+//
+// 超时压得很短是故意的：启动路径上不能因为服务没起就卡好几秒。
+// 注意不能用 newRemoteAPI 的 8s 客户端——那会把「服务没起」也拖成 8 秒。
+func probeRemote(base string) bool {
+	hc := &http.Client{Timeout: 800 * time.Millisecond}
+	resp, err := hc.Get(strings.TrimRight(base, "/") + "/api/health")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var out struct {
+		OK bool `json:"ok"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out); err != nil {
+		return false
+	}
+	return out.OK
+}
+
+// 生产调度器的固定地址（本机）。测试里通过传参覆盖，不依赖这个常量。
+const defaultRemoteBase = "http://127.0.0.1:8787"

@@ -1,0 +1,219 @@
+//go:build windows
+
+package main
+
+// 远程数据源的单元测试：全部用 httptest，不连真的 8787。
+// 覆盖点：state 解析、approve 的 body/路径、HandleJSON 的 GET/POST 与 body 透传、
+// 非 2xx 不产生 error（业务码交给上层）、probeRemote 的三种判定。
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+// captured 记录服务端收到的一次请求，用来断言方法/路径/body 是否原样。
+type captured struct {
+	method string
+	path   string
+	body   string
+}
+
+// newCaptureServer 起一个假 8787：固定返回 code + resp，并把请求记进 captured。
+func newCaptureServer(t *testing.T, code int, resp string) (*httptest.Server, *captured) {
+	t.Helper()
+	c := &captured{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		c.method, c.path, c.body = r.Method, r.URL.Path, string(b)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(resp))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, c
+}
+
+// TestRemoteStateSnapshot GET /api/state 的响应应被解析成 map 并带回字段。
+func TestRemoteStateSnapshot(t *testing.T) {
+	srv, c := newCaptureServer(t, 200,
+		`{"ok":true,"mode":"reserved","tasks":[{"id":"t1","title":"编译"}],"pending":2}`)
+	api := newRemoteAPI(srv.URL)
+
+	st, err := api.StateSnapshot()
+	if err != nil {
+		t.Fatalf("StateSnapshot 出错：%v", err)
+	}
+	if c.method != http.MethodGet || c.path != "/api/state" {
+		t.Fatalf("请求不符：%s %s", c.method, c.path)
+	}
+	if c.body != "" {
+		t.Fatalf("GET 不该带 body：%q", c.body)
+	}
+	if st["ok"] != true {
+		t.Fatalf("ok 应为 true：%v", st["ok"])
+	}
+	if st["mode"] != "reserved" {
+		t.Fatalf("mode 应为 reserved：%v", st["mode"])
+	}
+	tasks, ok := st["tasks"].([]any)
+	if !ok || len(tasks) != 1 {
+		t.Fatalf("tasks 应为 1 条：%v", st["tasks"])
+	}
+	if id := tasks[0].(map[string]any)["id"]; id != "t1" {
+		t.Fatalf("任务 id 不符：%v", id)
+	}
+	if st["pending"] != float64(2) {
+		t.Fatalf("pending 应为 2：%v（%T）", st["pending"], st["pending"])
+	}
+}
+
+// TestRemoteTaskActions 三个动作方法：POST + 正确路径 + body 正好 {"id":"<id>"}。
+func TestRemoteTaskActions(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		call func(*remoteAPI, string) (map[string]any, int)
+	}{
+		{"approve", "/api/approve", (*remoteAPI).ApproveTask},
+		{"delete", "/api/tasks/delete", (*remoteAPI).DeleteTask},
+		{"release", "/api/release", (*remoteAPI).ReleaseTask},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, c := newCaptureServer(t, 200, `{"ok":true}`)
+			api := newRemoteAPI(srv.URL)
+			body, code := tc.call(api, "t1")
+			if code != 200 {
+				t.Fatalf("code 应为 200：%d", code)
+			}
+			if body["ok"] != true {
+				t.Fatalf("应透传 ok：%v", body)
+			}
+			if c.method != http.MethodPost || c.path != tc.path {
+				t.Fatalf("请求不符：%s %s（期望 POST %s）", c.method, c.path, tc.path)
+			}
+			var got map[string]any
+			if err := json.Unmarshal([]byte(c.body), &got); err != nil {
+				t.Fatalf("body 不是合法 JSON：%q", c.body)
+			}
+			if len(got) != 1 || got["id"] != "t1" {
+				t.Fatalf("body 应正好是 {\"id\":\"t1\"}，实际 %q", c.body)
+			}
+		})
+	}
+}
+
+// TestRemoteHandleJSONGetPost 通用代理：GET 走 GET、POST 走 POST，body 原样透传。
+func TestRemoteHandleJSONGetPost(t *testing.T) {
+	srv, c := newCaptureServer(t, 200, `{"ok":true,"calendar":[]}`)
+	api := newRemoteAPI(srv.URL)
+
+	// GET
+	if _, code := api.HandleJSON("GET", "/api/state", nil); code != 200 {
+		t.Fatalf("GET code 应为 200：%d", code)
+	}
+	if c.method != http.MethodGet || c.path != "/api/state" {
+		t.Fatalf("GET 请求不符：%s %s", c.method, c.path)
+	}
+
+	// POST：body 必须一字不差地转出去
+	in := []byte(`{"id":"c1","title":"课","days":[2],"start":"09:00"}`)
+	out, code := api.HandleJSON("POST", "/api/calendar", in)
+	if code != 200 {
+		t.Fatalf("POST code 应为 200：%d", code)
+	}
+	if out["ok"] != true {
+		t.Fatalf("POST 应透传 ok：%v", out)
+	}
+	if c.method != http.MethodPost || c.path != "/api/calendar" {
+		t.Fatalf("POST 请求不符：%s %s", c.method, c.path)
+	}
+	if c.body != string(in) {
+		t.Fatalf("POST body 未原样透传：\n得到 %s\n期望 %s", c.body, in)
+	}
+}
+
+// TestRemoteNon2xxNoError 非 2xx 不是 error：业务错误把 code 交回上层（与本地实现一致）。
+func TestRemoteNon2xxNoError(t *testing.T) {
+	srv, _ := newCaptureServer(t, 400, `{"error":"bad"}`)
+	api := newRemoteAPI(srv.URL)
+
+	// HandleJSON：拿到 400 + 业务体，不抛 error（签名本身没有 error）
+	out, code := api.HandleJSON("POST", "/api/calendar", []byte(`{}`))
+	if code != 400 {
+		t.Fatalf("code 应为 400：%d", code)
+	}
+	if out["error"] != "bad" {
+		t.Fatalf("应透传业务体：%v", out)
+	}
+
+	// StateSnapshot：400 也不该变成 error（errcode 只对 5xx 报错）
+	st, err := api.StateSnapshot()
+	if err != nil {
+		t.Fatalf("非 2xx 不该返回 error，实际 %v", err)
+	}
+	if st["error"] != "bad" {
+		t.Fatalf("应拿到业务体：%v", st)
+	}
+}
+
+// TestRemoteNetworkError 连不上才返回 error；动作方法用 503 把网络错误交回上层。
+func TestRemoteNetworkError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	dead := srv.URL
+	srv.Close() // 关掉后一定连接失败
+
+	if _, err := newRemoteAPI(dead).StateSnapshot(); err == nil {
+		t.Fatal("连不上时 StateSnapshot 应返回 error")
+	}
+	if body, code := newRemoteAPI(dead).ApproveTask("t1"); code != http.StatusServiceUnavailable {
+		t.Fatalf("网络错误应回 503，实际 %d（%v）", code, body)
+	}
+}
+
+// TestProbeRemote /api/health ok==true 才算可达；ok=false、非 200、非 JSON、连不上都算不可达。
+func TestProbeRemote(t *testing.T) {
+	cases := []struct {
+		name  string
+		code  int
+		resp  string
+		alive bool
+	}{
+		{"healthy", 200, `{"ok":true,"pid":22188}`, true},
+		{"not-ok", 200, `{"ok":false}`, false},
+		{"bad-status", 500, `{"ok":true}`, false},
+		{"not-json", 200, `<html>`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, c := newCaptureServer(t, tc.code, tc.resp)
+			if got := probeRemote(srv.URL); got != tc.alive {
+				t.Fatalf("probeRemote=%v，期望 %v", got, tc.alive)
+			}
+			if c.path != "/api/health" {
+				t.Fatalf("应探 /api/health，实际 %s", c.path)
+			}
+		})
+	}
+
+	// 连接失败 → false（服务没起时的回退判据）
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	dead := srv.URL
+	srv.Close()
+	if probeRemote(dead) {
+		t.Fatal("连不上时 probeRemote 应返回 false")
+	}
+}
+
+// TestTrayTooltip 远程模式加数据源后缀，本地模式保持原文案。
+func TestTrayTooltip(t *testing.T) {
+	if got := trayTooltip("任务仲裁 · 可用", ""); got != "任务仲裁 · 可用" {
+		t.Fatalf("本地模式不该加后缀：%q", got)
+	}
+	if got := trayTooltip("任务仲裁 · 可用", "远程"); got != "任务仲裁 · 可用 · 远程" {
+		t.Fatalf("远程模式应加后缀：%q", got)
+	}
+}
