@@ -7,6 +7,7 @@
 """
 import importlib.util
 import json
+import os
 import pathlib
 import socket
 import subprocess
@@ -19,7 +20,9 @@ import urllib.request
 import datetime
 
 V1_ROOT = pathlib.Path(r"D:\AI\task-arbiter")
-V2_EXE = pathlib.Path(r"E:\task-arbiter-v2\bin\arbiter.exe")
+# 默认仍是 bin\arbiter.exe，但允许用 ARBITER_V2_EXE 指向**刚构建**的二进制——
+# 否则 build 过期的 bin\arbiter.exe 会让 AB 只验证旧代码（2026-12-01 发现）。
+V2_EXE = pathlib.Path(os.environ.get("ARBITER_V2_EXE") or r"E:\task-arbiter-v2\bin\arbiter.exe")
 
 
 def free_port():
