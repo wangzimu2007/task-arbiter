@@ -3,17 +3,32 @@
 
   产物：dist\arbiter-<版本>-<commit>-win64.zip
   用法：
-      .\scripts\package.ps1              # 只打 zip
-      .\scripts\package.ps1 -Nsis        # 再尝试 NSIS（缺 makensis 会明确提示并跳过）
-  退出码：0 成功；1 失败
+      .\scripts\package.ps1                    # 只打 zip
+      .\scripts\package.ps1 -Nsis              # 再尝试 NSIS（缺 makensis 会明确提示并跳过）
+      .\scripts\package.ps1 -SkipHardcodeCheck # 跳过「写死路径」门禁（不建议）
+  门禁：打包前自动跑 scripts\check-hardcodes.ps1，有未白名单的写死路径就中止。
+  退出码：0 成功；1 失败（含写死路径检查不通过）
 #>
-param([switch]$Nsis)
+param(
+    [switch]$Nsis,
+    [switch]$SkipHardcodeCheck
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 
 function Fail($m) { Write-Host "FAIL $m" -ForegroundColor Red; Pop-Location; exit 1 }
+
+# 0) 防回归：代码/脚本里不许写死本机绝对路径（AGENTS §3）。
+#    阻断式门禁：宁可打不了包，也别把带个人路径的产物发出去；-SkipHardcodeCheck 可临时跳过。
+if (-not $SkipHardcodeCheck) {
+    Write-Host '检查写死路径…' -ForegroundColor Cyan
+    & (Join-Path $PSScriptRoot 'check-hardcodes.ps1')
+    if ($LASTEXITCODE -ne 0) {
+        Fail '写死路径检查未通过（见上）；修掉或加 HARDCODE-OK / 进 scripts\hardcodes-allowlist.txt 后重跑，或用 -SkipHardcodeCheck 跳过'
+    }
+}
 
 # 版本号：core.Version + git 短 sha
 $version = (& (Join-Path $PSScriptRoot '..\bin\arbiter.exe') version 2>$null) -replace '^task-arbiter\s+', ''
@@ -49,7 +64,7 @@ $lines = @(
     "1. 双击 arbiter.exe",
     "2. 默认读取 exe 同级 data\arbiter.db；没有就自动新建空库",
     "3. 从 v1 迁移数据（可选）：在仓库目录跑",
-    "   .\scripts\migrate.ps1 -From D:\AI\task-arbiter\data\state.json -Apply",
+    "   .\scripts\migrate.ps1 -From <v1 数据目录>\data\state.json -Apply",
     "",
     "## 端口与并行运行",
     "- 桌面版不监听端口，直接读写 SQLite",
@@ -86,13 +101,26 @@ if ($Nsis) {
     $makensis = Get-Command makensis -ErrorAction SilentlyContinue
     if (-not $makensis) {
         # install 之后系统 PATH 变了，但当前进程继承的是旧环境；
-        # 所以直接去 NSIS 默认安装目录找，找到就临时加进 PATH（不改系统设置）。
-        foreach ($cand in @('C:\Program Files (x86)\NSIS', 'C:\Program Files\NSIS')) {
+        # 所以先查注册表拿 NSIS 安装位置（可能不在系统盘），再回退常见目录；
+        # 找到就临时加进 PATH（不改系统设置）。
+        $nsisDirs = @()
+        foreach ($key in @(
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\NSIS',
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NSIS'
+        )) {
+            try {
+                $loc = (Get-ItemProperty -Path $key -Name InstallLocation -ErrorAction Stop).InstallLocation
+                if ($loc) { $nsisDirs += $loc.TrimEnd('\') }
+            } catch { }
+        }
+        # 注册表没有时回退常见安装目录
+        $nsisDirs += @('C:\Program Files (x86)\NSIS', 'C:\Program Files\NSIS')  # HARDCODE-OK: NSIS 默认安装目录，仅作回退
+        foreach ($cand in $nsisDirs) {
             $exe = Join-Path $cand 'makensis.exe'
             if (Test-Path $exe) {
                 $env:Path = "$cand;$env:Path"
                 $makensis = Get-Command makensis -ErrorAction SilentlyContinue
-                Write-Host "  （从默认安装目录找到 NSIS：$exe）" -ForegroundColor DarkGray
+                Write-Host "  （从安装目录找到 NSIS：$exe）" -ForegroundColor DarkGray
                 break
             }
         }
@@ -101,7 +129,7 @@ if ($Nsis) {
         Write-Host '跳过 NSIS：没找到 makensis（NSIS 未安装）。' -ForegroundColor Yellow
         Write-Host '  wails 缺 makensis 时只打 warning 且退出码 0，容易误判成功。' -ForegroundColor DarkGray
         Write-Host '  需要安装包时：winget install NSIS.NSIS 后重跑 .\scripts\package.ps1 -Nsis' -ForegroundColor DarkGray
-        Write-Host '  （脚本会自己找 C:\Program Files (x86)\NSIS，不要求 makensis 在 PATH 里）' -ForegroundColor DarkGray
+        Write-Host '  （脚本会先查注册表再回退默认安装目录，不要求 makensis 在 PATH 里）' -ForegroundColor DarkGray
     } else {
         Write-Host '尝试 NSIS 安装包…' -ForegroundColor Cyan
         Push-Location 'cmd\desktop'

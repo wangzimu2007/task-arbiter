@@ -19,10 +19,34 @@ import urllib.error
 import urllib.request
 import datetime
 
-V1_ROOT = pathlib.Path(r"D:\AI\task-arbiter")
-# 默认仍是 bin\arbiter.exe，但允许用 ARBITER_V2_EXE 指向**刚构建**的二进制——
+def _resolve_v1_root():
+    """v1 根目录：ARBITER_V1_DIR 环境变量 > 常见候选（必须含 server.py）> None。"""
+    env = os.environ.get("ARBITER_V1_DIR")
+    if env:
+        return pathlib.Path(env).expanduser()
+    candidates = [
+        pathlib.Path(r"D:\AI\task-arbiter"),  # HARDCODE-OK: v1 候选目录，可用 ARBITER_V1_DIR 覆盖
+        pathlib.Path(r"C:\AI\task-arbiter"),  # HARDCODE-OK: v1 候选目录，可用 ARBITER_V1_DIR 覆盖
+        pathlib.Path(os.path.expanduser("~")) / "task-arbiter",
+    ]
+    for candidate in candidates:
+        if (candidate / "server.py").is_file():
+            return candidate
+    return None
+
+
+def _resolve_v2_exe():
+    """v2 可执行文件：ARBITER_V2_EXE > 仓库 bin\\arbiter.exe（脚本在 scripts\\ 下）。"""
+    env = os.environ.get("ARBITER_V2_EXE")
+    if env:
+        return pathlib.Path(env).expanduser()
+    return pathlib.Path(__file__).resolve().parent.parent / "bin" / "arbiter.exe"
+
+
+V1_ROOT = _resolve_v1_root()
+# 默认取仓库 bin\arbiter.exe，允许用 ARBITER_V2_EXE 指向**刚构建**的二进制——
 # 否则 build 过期的 bin\arbiter.exe 会让 AB 只验证旧代码（2026-12-01 发现）。
-V2_EXE = pathlib.Path(os.environ.get("ARBITER_V2_EXE") or r"E:\task-arbiter-v2\bin\arbiter.exe")
+V2_EXE = _resolve_v2_exe()
 
 
 def free_port():
@@ -286,6 +310,9 @@ def remember(step_name, body, ids, side):
 
 
 def main():
+    if V1_ROOT is None or not (V1_ROOT / "server.py").is_file():
+        print("找不到 v1 仓库（需要 server.py）：请设置环境变量 ARBITER_V1_DIR 指向 v1 目录")
+        return 1
     if not V2_EXE.exists():
         print(f"缺 v2 可执行文件：{V2_EXE}（先 go build -o bin/arbiter.exe ./cmd/arbiter）")
         return 1

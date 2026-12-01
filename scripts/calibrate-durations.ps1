@@ -6,7 +6,7 @@
     6 条真实耗时不到预估的 1/10）。这个脚本从真实运行日志里统计耗时，给出建议值。
 
   数据源：
-    1) v1 的 wrap 日志：D:\AI\task-arbiter\logs\wrap-*.log（`执行结束 ... 耗时=X秒`）
+    1) v1 的 wrap 日志：<v1 目录>\logs\wrap-*.log（`执行结束 ... 耗时=X秒`；v1 目录由 Get-V1Dir 解析）
     2) v2 的 durations.csv：<repo>\logs\durations.csv（v2 释放租约时追加）
 
   建议算法（保守）：

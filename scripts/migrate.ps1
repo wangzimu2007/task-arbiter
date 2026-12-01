@@ -8,7 +8,7 @@
     - -Rollback 用最近的备份还原
 
   用法：
-      .\scripts\migrate.ps1 -From D:\AI\task-arbiter\data\state.json          # 预览
+      .\scripts\migrate.ps1 -From <v1 数据目录>\data\state.json               # 预览
       .\scripts\migrate.ps1 -From ... -Apply                                  # 执行
       .\scripts\migrate.ps1 -Rollback                                         # 回滚
 

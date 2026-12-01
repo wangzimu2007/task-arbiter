@@ -21,11 +21,13 @@
           ARBITER_DATA_DIR    v2 的数据目录（默认 <v2>/data）
           ARBITER_LOG_DIR     v2 的日志目录（默认 <v2>/logs）
 
-  地址解析顺序（原 resolve-endpoint.ps1 语义，未改）：
+  地址解析顺序（原 resolve-endpoint.ps1 语义，未改；2026-12-01 加宽 + 加公布文件）：
       1) 环境变量 ARBITER_URL（最高优先，手工覆盖用）
-      2) data\addr.txt（arbiter 启动时写的实际地址）
-      3) 按 Prefer 排序的候选端口：v1 → 8787 优先；v2 → addr.txt/8788 优先
-      4) 8790–8799 兜底
+      2) 服务公布地址：%PROGRAMDATA%\arbiter\service-addr.json → %LOCALAPPDATA%\arbiter\service-addr.json
+         （LocalSystem 服务写不到用户 LOCALAPPDATA，所以先看 PROGRAMDATA）
+      3) data\addr.txt（arbiter 启动时写的实际地址）
+      4) 按 Prefer 排序的候选端口：v1 → 8787 优先；v2 → 8788 优先
+      5) 8780–8850 兜底（与 Go 桌面端 discover.go 的探测范围一致）
       只返回第一个 /api/health（或 /api/state）能通的地址。
 
   用法（新代码）：
@@ -62,10 +64,11 @@ function Get-LogDir {
 function Get-V1Dir {
     if ($env:ARBITER_V1_DIR) { return (Resolve-Path $env:ARBITER_V1_DIR).Path }
 
+    # 常见安装目录：本机历史位置，可用环境变量 ARBITER_V1_DIR 覆盖（优先级最高，见函数开头）
     $candidates = @(
-        'D:\AI\task-arbiter',
-        'C:\AI\task-arbiter',
-        'E:\AI\task-arbiter',
+        'D:\AI\task-arbiter',  # HARDCODE-OK: v1 候选目录，可用 ARBITER_V1_DIR 覆盖
+        'C:\AI\task-arbiter',  # HARDCODE-OK: v1 候选目录，可用 ARBITER_V1_DIR 覆盖
+        'E:\AI\task-arbiter',  # HARDCODE-OK: v1 候选目录，可用 ARBITER_V1_DIR 覆盖
         (Join-Path $env:USERPROFILE 'task-arbiter')
     )
     foreach ($c in $candidates) {
@@ -96,6 +99,33 @@ function Test-ArbiterUrl {
     return $false
 }
 
+# 读服务公布的本机地址（service-addr.json）。
+# 写入方是 arbiter 服务进程：普通用户进程写 %LOCALAPPDATA%\arbiter\，
+# LocalSystem 服务写 %PROGRAMDATA%\arbiter\（它的 LOCALAPPDATA 是 systemprofile）。
+# 文件只是线索：调用方仍会用 /api/health 复核，服务被强杀后残留的陈旧地址会被跳过。
+function Get-PublishedArbiterUrls {
+    $urls = New-Object System.Collections.Generic.List[string]
+    $files = @()
+    if ($env:PROGRAMDATA) { $files += (Join-Path $env:PROGRAMDATA 'arbiter\service-addr.json') }
+    if ($env:LOCALAPPDATA) { $files += (Join-Path $env:LOCALAPPDATA 'arbiter\service-addr.json') }
+    foreach ($file in $files) {
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        try {
+            $rec = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch { continue }
+        $base = ''
+        foreach ($key in @('base', 'Base', 'addr', 'Addr', 'url')) {
+            if (($rec.PSObject.Properties.Name -contains $key) -and $rec.$key) { $base = [string]$rec.$key; break }
+        }
+        if (-not $base) { continue }
+        $base = $base.Trim()
+        if ($base -notmatch '^https?://') { $base = 'http://' + $base.TrimStart('/') }
+        $base = $base.TrimEnd('/')
+        if (-not $urls.Contains($base)) { $urls.Add($base) | Out-Null }
+    }
+    return ,$urls.ToArray()
+}
+
 function Resolve-ArbiterUrl {
     param(
         [ValidateSet('v1', 'v2', 'auto')][string]$Prefer = 'auto',
@@ -120,9 +150,12 @@ function Resolve-ArbiterUrl {
         'v1' { $candidates += 'http://127.0.0.1:8787' }
         'v2' { $candidates += 'http://127.0.0.1:8788' }
     }
+    # 公布地址比猜端口可靠，排在端口扫描前面（仍要 /api/health 复核后才采用）
+    $candidates += @(Get-PublishedArbiterUrls)
     if ($fromFile) { $candidates += $fromFile }
-    foreach ($p in 8787, 8788) { $candidates += "http://127.0.0.1:$p" }
-    foreach ($p in 8790..8799) { $candidates += "http://127.0.0.1:$p" }
+    # 端口范围与 Go 桌面端 discover.go 一致（8780..8850）：别再维护一份窄列表，
+    # 否则服务 -addr auto 落到加宽段时脚本找不到。
+    foreach ($p in 8780..8850) { $candidates += "http://127.0.0.1:$p" }
 
     foreach ($c in $candidates) {
         if ($ordered.Contains($c)) { continue }

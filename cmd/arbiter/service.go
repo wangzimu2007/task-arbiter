@@ -57,7 +57,7 @@ func serviceInstall(args []string) {
 	force := fs.Bool("force", false, "端口被占用时仍然安装（默认拒绝，避免装完起不来）")
 	_ = fs.Parse(args)
 
-	// 工作目录先算出来：服务以 LocalSystem 运行时 CWD 是 C:\Windows\System32，
+	// 工作目录先算出来：服务以 LocalSystem 运行时 CWD 是 %SystemRoot%\System32，
 	// 不显式指定 workdir 的话，相对路径（data/arbiter.db、logs/）会落到 System32 里——踩过一次。
 	wd := *workDir
 	if wd == "" {
@@ -128,7 +128,7 @@ func serviceInstall(args []string) {
 
 	s, err := m.CreateService(serviceName, exe, mgr.Config{
 		DisplayName:  "Task Arbiter v2",
-		Description:  "任务占用调度器（v2，替代 D:\\AI\\task-arbiter 的 Python 版）",
+		Description:  "任务占用调度器（v2）",
 		StartType:    mgr.StartAutomatic,
 		ErrorControl: 1, // SERVICE_ERROR_NORMAL：出错只记事件日志，不自动弹窗
 	}, "service", "run", "-addr", origAddr, "-db", *dbPath, "-workdir", wd)
@@ -229,7 +229,7 @@ func serviceStatus() {
 
 // serviceRun 是 SCM 调用的入口（`arbiter service run`）。
 // 注意：服务没有控制台，日志必须自己写文件；且必须先切到 workdir，
-// 否则相对路径的 db 会落到 C:\Windows\System32。
+// 否则相对路径的 db 会落到 %SystemRoot%\System32。
 func serviceRun(args []string) {
 	fs := flag.NewFlagSet("service run", flag.ExitOnError)
 	addr := fs.String("addr", "auto", "监听地址；默认 auto=启动时自动挑空闲端口")
