@@ -25,6 +25,13 @@ func DoJSON(h http.Handler, method, path string, body []byte) (map[string]any, i
 	}
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	// 进程内调用就是"本机桌面端"，必须这么标：
+	//   - httptest.NewRequest 默认 RemoteAddr 是 192.0.2.1:1234（TEST-NET，看起来像外网），
+	//     不改成回环会被访问控制中间件当局域网请求要令牌；
+	//   - 桌面端还要豁免 AI 访问模式（readonly/off 不该锁掉用户自己的界面）。
+	// 真实 HTTP 调用走 127.0.0.1 时天然满足这两条，这里只是补齐进程内路径的等价语义。
+	req.RemoteAddr = "127.0.0.1:0"
+	req.Header.Set(HeaderClient, ClientDesktop)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 

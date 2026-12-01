@@ -114,7 +114,7 @@ func TestYieldEndpoint(t *testing.T) {
 	}
 	// 没有让路请求时
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/yield?taskId="+holder, nil))
+	s.Handler().ServeHTTP(rec, localReq(httptest.NewRequest(http.MethodGet, "/api/yield?taskId="+holder, nil)))
 	if rec.Code != 200 || !containsAll(rec.Body.String(), `"yield":false`) {
 		t.Fatalf("应返回 yield=false：%s", rec.Body.String())
 	}
@@ -127,7 +127,7 @@ func TestYieldEndpoint(t *testing.T) {
 		t.Fatalf("应 409 请求让路")
 	}
 	rec = httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/yield?taskId="+holder, nil))
+	s.Handler().ServeHTTP(rec, localReq(httptest.NewRequest(http.MethodGet, "/api/yield?taskId="+holder, nil)))
 	if !containsAll(rec.Body.String(), `"yield":true`, reqID) {
 		t.Fatalf("应返回 yield=true 且带请求者：%s", rec.Body.String())
 	}

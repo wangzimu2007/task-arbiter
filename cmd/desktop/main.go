@@ -99,6 +99,16 @@ func (a *App) GetRuntimeInfo() (string, error) {
 	return string(b), err
 }
 
+// GetLANInfo 取局域网接入信息（GET /api/lan-info，仅本机可读）：
+// 令牌 + 按当前设置拼出的局域网 URL。
+//
+// 走 HandleJSON 而不是直接调 apibase：服务模式（8787）与本地库模式自动适配，
+// 前端拿到的字段完全一样。响应原样转成 JSON 字符串，字段含义见服务端注释。
+func (a *App) GetLANInfo() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/lan-info", nil)
+	return a.result(out, code)
+}
+
 // runtimeInfo 是 GetRuntimeInfo 的响应体，用结构体而不是 map，字段名/类型固定。
 type runtimeInfo struct {
 	Version          string `json:"version"`

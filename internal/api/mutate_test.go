@@ -20,7 +20,7 @@ func post(t *testing.T, s *Server, path string, body any) (int, map[string]any) 
 		}
 	}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, path, &buf)
+	req := localReq(httptest.NewRequest(http.MethodPost, path, &buf))
 	req.Header.Set("Content-Type", "application/json")
 	s.Handler().ServeHTTP(rec, req)
 	var out map[string]any
@@ -247,7 +247,7 @@ func TestEmptyArraysSerializeAsArray(t *testing.T) {
 	// v1 的 Python 列表空值序列化成 []，Go 的 nil slice 默认是 null —— 客户端会崩。
 	s := newTestServer(t, freeState(), core.ProbeResult{})
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+	s.Handler().ServeHTTP(rec, localReq(httptest.NewRequest(http.MethodGet, "/api/state", nil)))
 	body := rec.Body.String()
 	for _, k := range []string{"tasks", "leases", "debts", "registry", "protected",
 		"calendar", "reserved", "signinWindows"} {

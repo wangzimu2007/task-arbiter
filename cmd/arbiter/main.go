@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -92,19 +93,27 @@ func serveCmd(args []string) {
 	shadow := fs.Bool("shadow", false, "影子模式：写请求只记录不生效（切换演练用）")
 	_ = fs.Parse(args)
 
-	// 支持 -addr auto：挑一个没被占的端口，并把结果写进 data/addr.txt
-	// serve 是临时/观测实例，不写 addr.txt（那个文件只表示"对外服务地址"，由 service 写）
-	resolved, err := resolveAddr(*addr, serveCandidates(), false)
-	if err != nil {
-		log.Fatalf("自动选端口失败：%v", err)
-	}
-	*addr = resolved
-
+	// 先开库：监听地址要看库里的 lanAccess —— "-addr auto" 且开了局域网时绑 0.0.0.0。
+	// 显式 -addr（如 127.0.0.1:8787）不受设置影响，照旧生效。
 	db, err := store.Open(*dbPath)
 	if err != nil {
 		log.Fatalf("打开库失败：%v", err)
 	}
 	defer db.Close()
+
+	// 读设置决定监听地址；读失败不拦启动，按默认（仅本机）处理。
+	settings, serr := db.Settings()
+	if serr != nil {
+		log.Printf("警告：读设置失败，按默认（仅本机）监听：%v", serr)
+	}
+
+	// 支持 -addr auto：挑一个没被占的端口，并把结果写进 data/addr.txt
+	// serve 是临时/观测实例，不写 addr.txt（那个文件只表示"对外服务地址"，由 service 写）
+	resolved, err := resolveListenAddr(*addr, settings, serveCandidates(), false)
+	if err != nil {
+		log.Fatalf("自动选端口失败：%v", err)
+	}
+	*addr = resolved
 
 	if *importFrom != "" {
 		st, err := db.ImportLegacyInto(*importFrom)
@@ -166,7 +175,21 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	go startExpiryLoop(db)
 
 	srv := api.New(db, probes)
+	// 局域网令牌落到"数据目录"（ARBITER_DATA_DIR 或默认 data），与 addr.txt 同级；
+	// 不显式指定的话 base 会跟随数据库目录 —— -db 指到别处时两个目录会分家。
+	srv.DataDir = dataDir()
 	pruneHistoryAtStartup(db, srv)
+	// 局域网相关提示：开了就先把令牌准备好（启动时读一次/没有就生成），日志只给路径不给内容；
+	// 如果设置开了但显式 -addr 绑的是仅本机地址，要说清楚"为什么不生效"。
+	if settings, err := db.Settings(); err == nil {
+		switch {
+		case settings.LANAccess && isWildcardListen(addr):
+			log.Printf("局域网访问已开启：令牌文件 %s", srv.LANTokenPath())
+		case settings.LANAccess:
+			log.Printf("警告：设置里 lanAccess=true，但显式 -addr 绑定的是 %s（仅本机）；"+
+				"要让局域网访问生效，请用 -addr auto 重启或重装服务", addr)
+		}
+	}
 	var handler http.Handler = srv.Handler()
 	if shadow {
 		handler = api.ShadowHandler(handler, filepath.Join(logDir(), "shadow-writes.log"))
@@ -177,7 +200,13 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
-		log.Printf("task-arbiter %s 监听 http://%s", core.Version, addr)
+		// 监听日志明确写清"谁能连"：仅本机 / 局域网需令牌。
+		// 这行是排障第一现场（用户装完发现手机连不上，先看这里绑的是哪个地址）。
+		note := "仅本机"
+		if isWildcardListen(addr) {
+			note = "局域网，需令牌"
+		}
+		log.Printf("task-arbiter %s 监听 %s（%s）", core.Version, addr, note)
 		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("服务异常退出：%v", err)
 		}
@@ -272,8 +301,16 @@ func (fakeProbes) Snapshot() core.ProbeResult {
 
 // listenOn 绑定地址；失败直接返回错误（调用方据此 fail-fast）。
 // 单独抽出来是为了能单测"端口被占时返回错误"。
+//
+// 0.0.0.0 显式用 tcp4：Go 的 "tcp" + 0.0.0.0 在 Windows 上会建双栈 socket，
+// Get-NetTCPConnection 显示 "::"，跟设置里"绑 0.0.0.0"对不上，也容易让排障的人困惑。
+// 这里按语义只绑 IPv4（局域网客户端基本都是 IPv4）。
 func listenOn(addr string) (net.Listener, error) {
-	ln, err := net.Listen("tcp", addr)
+	network := "tcp"
+	if host, _, err := net.SplitHostPort(addr); err == nil && host == "0.0.0.0" {
+		network = "tcp4"
+	}
+	ln, err := net.Listen(network, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -321,16 +358,19 @@ func serveCandidates() []string {
 	return out
 }
 
-// resolveAddr 把 "-addr auto" 变成具体地址。
+// resolveListenAddr 把 "-addr auto" 变成具体监听地址。
 //
-// candidates：auto 时的候选顺序（服务模式从 8787 起，serve 模式从 8788 起，
+// addr 不是 "auto" 时原样返回：显式覆盖优先，`-addr 127.0.0.1:8787` 照旧只绑本机。
+// addr == "auto" 时看库里的设置：
+//   - LANAccess=false（默认）：维持现状，绑 127.0.0.1 + 候选端口；
+//   - LANAccess=true：绑 0.0.0.0:<lanPort 或 8787>，端口被占就在候选序列里往后找。
 //
-//	避免 v1 停着时观测实例误占生产端口）。
+// candidates：auto 且仅本机时的候选顺序（服务模式从 8787 起，serve 模式从 8788 起，
+// 避免 v1 停着时观测实例误占生产端口）。
 //
 // record：是否把结果写进 data/addr.txt。只有"这就是对外服务地址"时才写，
-//
-//	否则观测实例会把生产地址记录覆盖掉。
-func resolveAddr(addr string, candidates []string, record bool) (string, error) {
+// 否则观测实例会把生产地址记录覆盖掉。
+func resolveListenAddr(addr string, settings core.Settings, candidates []string, record bool) (string, error) {
 	if addr != "auto" {
 		if record {
 			if err := writeAddrFile(addr); err != nil {
@@ -339,11 +379,23 @@ func resolveAddr(addr string, candidates []string, record bool) (string, error) 
 		}
 		return addr, nil
 	}
-	picked, err := pickFreeAddr(candidates)
-	if err != nil {
-		return "", err
+
+	var picked string
+	var err error
+	if settings.LANAccess {
+		lanCandidates := lanCandidatesFor(settings.LANPort, candidates)
+		picked, err = pickFreeLANAddr(lanCandidates)
+		if err != nil {
+			return "", fmt.Errorf("局域网模式（lanPort=%d）没有可用端口：%w", settings.LANPort, err)
+		}
+		log.Printf("局域网访问已开启：选择监听 %s（候选：%v）", picked, lanCandidates)
+	} else {
+		picked, err = pickFreeAddr(candidates)
+		if err != nil {
+			return "", err
+		}
+		log.Printf("自动选择监听地址：%s（候选：%v）", picked, candidates)
 	}
-	log.Printf("自动选择监听地址：%s（候选：%v）", picked, candidates)
 	if record {
 		if err := writeAddrFile(picked); err != nil {
 			log.Printf("警告：写 %s 失败：%v", addrFile(), err)
@@ -352,11 +404,93 @@ func resolveAddr(addr string, candidates []string, record bool) (string, error) 
 	return picked, nil
 }
 
+// lanCandidatesFor 把"仅本机"候选改写成"所有网卡"候选。
+//
+// lanPort>0 时只用 [0.0.0.0:lanPort]：用户显式指定了端口，被占就该报错，
+// 悄悄换端口比启动失败更难排查。lanPort=0 时沿用候选序列的端口顺序。
+func lanCandidatesFor(lanPort int, loopbackCandidates []string) []string {
+	if lanPort > 0 {
+		return []string{fmt.Sprintf("0.0.0.0:%d", lanPort)}
+	}
+	out := make([]string, 0, len(loopbackCandidates))
+	for _, addr := range loopbackCandidates {
+		if _, port, err := net.SplitHostPort(addr); err == nil {
+			out = append(out, "0.0.0.0:"+port)
+			continue
+		}
+		out = append(out, addr)
+	}
+	return out
+}
+
+// pickFreeLANAddr 从 LAN 候选里挑第一个能绑的；全失败返回错误。
+//
+// 与 pickFreeAddr 的区别：**不**回落到 127.0.0.1 的临时端口 —— 那会让"已开启
+// 局域网访问"实际只有本机能连，用户以为开了、外面连不上，是最坏的失败方式。
+func pickFreeLANAddr(candidates []string) (string, error) {
+	var lastErr error
+	for _, addr := range candidates {
+		ln, err := listenOn(addr)
+		if err == nil {
+			_ = ln.Close()
+			return addr, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("候选列表为空")
+	}
+	return "", lastErr
+}
+
+// isWildcardListen 判断监听地址是不是"所有网卡"（0.0.0.0 / ::）。
+func isWildcardListen(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "" || host == "0.0.0.0" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsUnspecified()
+}
+
+// listenHostIsLoopback 判断监听地址的主机部分是不是本机回环（127.0.0.1 / localhost / ::1）。
+func listenHostIsLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
+// addrForFile 把绑定地址改写成 addr.txt 里的"本机访问地址"。
+//
+// 0.0.0.0:8787 不原样写进去：addr.txt 的用途是"本机脚本找服务"，脚本拿到会拼成
+// http://0.0.0.0:8787 —— 语义不对，换个平台就废。所以统一写 127.0.0.1:<port>，
+// 局域网 URL 由 GET /api/lan-info 提供。
+func addrForFile(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	ip := net.ParseIP(host)
+	if ip != nil && ip.IsUnspecified() {
+		return net.JoinHostPort("127.0.0.1", port)
+	}
+	return addr
+}
+
 func writeAddrFile(addr string) error {
 	if err := os.MkdirAll(filepath.Dir(addrFile()), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(addrFile(), []byte(addr+"\n"), 0o644)
+	return os.WriteFile(addrFile(), []byte(addrForFile(addr)+"\n"), 0o644)
 }
 
 // addrCmd 打印当前记录的监听地址（脚本/桌面壳用它，避免硬编码端口）。

@@ -33,10 +33,21 @@ func newTestServer(t *testing.T, st *core.State, p core.ProbeResult) *Server {
 	return s
 }
 
+// localReq 把请求标成"本机"。
+//
+// 为什么要它：Handler() 外层挂了访问控制中间件，非本机请求必须带局域网令牌。
+// 这些测试验证的是业务逻辑，全都模拟本机调用（生产上服务也只绑 127.0.0.1）；
+// httptest.NewRequest 默认 RemoteAddr 是 192.0.2.1:1234（TEST-NET），不标一下
+// 就会被当成局域网请求而 403。
+func localReq(r *http.Request) *http.Request {
+	r.RemoteAddr = "127.0.0.1:1234"
+	return r
+}
+
 func get(t *testing.T, s *Server, path string) (int, map[string]any) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req := localReq(httptest.NewRequest(http.MethodGet, path, nil))
 	s.Handler().ServeHTTP(rec, req)
 	var body map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
@@ -129,7 +140,7 @@ func TestStateNotFound(t *testing.T) {
 func TestMethodNotAllowed(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/state", nil))
+	s.Handler().ServeHTTP(rec, localReq(httptest.NewRequest(http.MethodPost, "/api/state", nil)))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /api/state 应 405，got %d", rec.Code)
 	}

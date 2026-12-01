@@ -14,6 +14,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // 服务名固定，安装/卸载/查询都用它。
@@ -56,21 +57,48 @@ func serviceInstall(args []string) {
 	force := fs.Bool("force", false, "端口被占用时仍然安装（默认拒绝，避免装完起不来）")
 	_ = fs.Parse(args)
 
-	// 先把 "-addr auto" 解析成具体地址并落盘（data/addr.txt），服务启动时就不用再猜。
-	resolved, rerr := resolveAddr(*addr, serviceCandidates(), true)
+	// 工作目录先算出来：服务以 LocalSystem 运行时 CWD 是 C:\Windows\System32，
+	// 不显式指定 workdir 的话，相对路径（data/arbiter.db、logs/）会落到 System32 里——踩过一次。
+	wd := *workDir
+	if wd == "" {
+		wd, _ = os.Getwd()
+	}
+	wd, err := filepath.Abs(wd)
+	if err != nil {
+		log.Fatalf("解析工作目录失败：%v", err)
+	}
+	if st, serr := os.Stat(wd); serr != nil || !st.IsDir() {
+		log.Fatalf("工作目录不存在：%s", wd)
+	}
+
+	// 安装时先按库里的设置算一次"现在会绑哪里"：用于端口预检、addr.txt 与提示信息。
+	// 但**写进服务命令行的仍是用户给的原始值**（auto 保持 auto）：监听地址要跟着
+	// lanAccess/lanPort 走，重启服务才能让设置生效；如果安装时把 auto 固化成
+	// 127.0.0.1:8787，之后开局域网就永远绑不上 0.0.0.0。
+	origAddr := *addr
+	probeDB := *dbPath
+	if !filepath.IsAbs(probeDB) {
+		probeDB = filepath.Join(wd, probeDB)
+	}
+	settings := loadSettingsForListen(probeDB)
+	resolved, rerr := resolveListenAddr(origAddr, settings, serviceCandidates(), true)
 	if rerr != nil {
 		log.Fatalf("自动选端口失败：%v", rerr)
 	}
-	*addr = resolved
+	// 显式 -addr 优先于 settings.lanAccess（这是有意的：显式覆盖照旧生效）。
+	// 但要提醒一句，否则用户会以为"开了局域网却没反应"。
+	if origAddr != "auto" && settings.LANAccess && listenHostIsLoopback(origAddr) {
+		log.Printf("注意：显式 -addr %s 会覆盖 settings.lanAccess=true；要让局域网设置生效，请用 -addr auto 重装服务", origAddr)
+	}
 
 	// 预检端口：换台机器时 8788/8787 很可能被别人的程序占着，
 	// 与其装完在 SCM 里反复重启，不如现在就说清楚。
-	if ln, lerr := listenOn(*addr); lerr != nil {
-		owner := describePortOwner(*addr)
+	if ln, lerr := listenOn(resolved); lerr != nil {
+		owner := describePortOwner(resolved)
 		if !*force {
-			log.Fatalf("端口不可用：%s（%v）%s\n  换一个地址：arbiter service install -addr 127.0.0.1:<空闲端口> ...\n  确认要硬装：加 -force", *addr, lerr, owner)
+			log.Fatalf("端口不可用：%s（%v）%s\n  换一个地址：arbiter service install -addr 127.0.0.1:<空闲端口> ...\n  确认要硬装：加 -force", resolved, lerr, owner)
 		}
-		log.Printf("警告：端口 %s 已被占用（%v）%s；按 -force 继续安装", *addr, lerr, owner)
+		log.Printf("警告：端口 %s 已被占用（%v）%s；按 -force 继续安装", resolved, lerr, owner)
 	} else {
 		_ = ln.Close()
 	}
@@ -80,20 +108,6 @@ func serviceInstall(args []string) {
 		log.Fatalf("取可执行文件路径失败：%v", err)
 	}
 	exe, _ = filepath.Abs(exe)
-
-	// 服务以 LocalSystem 运行时 CWD 是 C:\Windows\System32。
-	// 不显式指定 workdir 的话，相对路径（data/arbiter.db、logs/）会落到 System32 里——踩过一次。
-	wd := *workDir
-	if wd == "" {
-		wd, _ = os.Getwd()
-	}
-	wd, err = filepath.Abs(wd)
-	if err != nil {
-		log.Fatalf("解析工作目录失败：%v", err)
-	}
-	if st, serr := os.Stat(wd); serr != nil || !st.IsDir() {
-		log.Fatalf("工作目录不存在：%s", wd)
-	}
 
 	m, err := mgr.Connect()
 	if err != nil {
@@ -117,7 +131,7 @@ func serviceInstall(args []string) {
 		Description:  "任务占用调度器（v2，替代 D:\\AI\\task-arbiter 的 Python 版）",
 		StartType:    mgr.StartAutomatic,
 		ErrorControl: 1, // SERVICE_ERROR_NORMAL：出错只记事件日志，不自动弹窗
-	}, "service", "run", "-addr", *addr, "-db", *dbPath, "-workdir", wd)
+	}, "service", "run", "-addr", origAddr, "-db", *dbPath, "-workdir", wd)
 	if err != nil {
 		log.Fatalf("创建服务失败：%v", err)
 	}
@@ -135,7 +149,7 @@ func serviceInstall(args []string) {
 
 	fmt.Printf("已安装服务 %s（未启动）\n", serviceName)
 	fmt.Printf("  可执行文件：%s\n  工作目录：%s\n  监听：%s\n  数据库：%s\n",
-		exe, wd, *addr, *dbPath)
+		exe, wd, listenHint(origAddr, resolved), *dbPath)
 	fmt.Printf("  日志：%s\n", filepath.Join(wd, logDir(), "service.log"))
 
 	if !*doStart {
@@ -233,7 +247,7 @@ func serviceRun(args []string) {
 		fmt.Fprintf(os.Stderr, "初始化服务日志失败：%v\n", err)
 	}
 
-	resolved, rerr := resolveAddr(*addr, serviceCandidates(), true)
+	resolved, rerr := resolveListenAddr(*addr, loadSettingsForListen(*dbPath), serviceCandidates(), true)
 	if rerr != nil {
 		log.Fatalf("自动选端口失败：%v", rerr)
 	}
@@ -243,6 +257,36 @@ func serviceRun(args []string) {
 	if err := svc.Run(serviceName, &arbiterService{addr: *addr, dbPath: *dbPath}); err != nil {
 		log.Fatalf("服务运行失败：%v", err)
 	}
+}
+
+// loadSettingsForListen 启动/安装前读一次库里的设置（只用来决定监听地址与令牌）。
+//
+// 库不存在/读失败时返回零值设置并记日志：默认就是"仅本机"，与加局域网功能前一致，
+// 不能因为这一个旁路信息让服务起不来。
+func loadSettingsForListen(dbPath string) core.Settings {
+	db, err := store.Open(dbPath)
+	if err != nil {
+		log.Printf("读设置失败（按默认仅本机监听）：%v", err)
+		return core.Settings{}
+	}
+	defer db.Close()
+	settings, err := db.Settings()
+	if err != nil {
+		log.Printf("读设置失败（按默认仅本机监听）：%v", err)
+		return core.Settings{}
+	}
+	return settings
+}
+
+// listenHint 是安装提示里的"监听"一栏。
+//
+// auto 要特别说明：最终地址在服务启动时按库里的 lanAccess/lanPort 决定，所以
+// 安装时只展示"现在会解析成什么"，并提醒改设置后重启生效。
+func listenHint(origAddr, resolved string) string {
+	if origAddr == "auto" {
+		return fmt.Sprintf("auto（当前解析为 %s；启动时按库里的 lanAccess/lanPort 决定，改设置后重启服务生效）", resolved)
+	}
+	return resolved
 }
 
 // initServiceLog 把全局 log 输出重定向到 logs/service.log（追加写）。

@@ -293,6 +293,20 @@ type Settings struct {
 	// 合法范围 0..3650（POST /api/settings 校验），由 apibase.PruneDurations 执行裁剪；
 	// 前端下拉里的 30/90/180/365 只是便利档位，不是唯一合法值。
 	HistoryRetentionDays int `json:"historyRetentionDays,omitempty"`
+
+	// AIAccessMode 限制本机 AI 代理/脚本的写权限：
+	// ""/"readwrite"（默认，不限制）、"readonly"（只读 + 租约接口）、"off"（只留 /api/health）。
+	// 只对非桌面端请求生效（桌面端带 X-Arbiter-Client: desktop 豁免），改完立即生效、无需重启。
+	AIAccessMode string `json:"aiAccessMode,omitempty"`
+
+	// LANAccess 是否允许局域网访问（绑 0.0.0.0，所有非本机请求必须带令牌）。
+	// 默认 false = 只绑 127.0.0.1，行为与加局域网功能前完全一致。
+	// 改动需重启服务才生效（监听地址在启动时决定），POST /api/settings 会回 restartRequired。
+	LANAccess bool `json:"lanAccess,omitempty"`
+
+	// LANPort 局域网监听端口；0 = 沿用服务端口（8787 起的候选顺序）。
+	// 仅 LANAccess=true 时有意义，改动同样需要重启服务才生效。
+	LANPort int `json:"lanPort,omitempty"`
 }
 
 // SigninLogEntry 记录"某个签到窗口在某天已完成"，之后当天不再拦别人。
