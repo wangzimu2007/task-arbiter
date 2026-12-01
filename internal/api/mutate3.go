@@ -21,7 +21,7 @@ type protectedReq struct {
 
 func (s *Server) handleProtected(w http.ResponseWriter, r *http.Request) {
 	var req protectedReq
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Match) == "" {
@@ -35,7 +35,7 @@ func (s *Server) handleProtected(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "" {
 		req.Kind = "process"
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		id := req.ID
 		if id == "" {
 			id = "prot-" + core.NewID(6)
@@ -57,10 +57,10 @@ func (s *Server) handleProtectedDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		for i := range st.Protected {
 			if st.Protected[i].ID == req.ID {
 				st.Protected = append(st.Protected[:i], st.Protected[i+1:]...)
@@ -77,7 +77,7 @@ func (s *Server) handleProtectedDefaults(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		defaults := []core.Protected{
 			{ID: "prot-rustdesk", Name: "RustDesk", Match: "rustdesk", Kind: "both", Enabled: true,
 				Reason: "远程控制，关掉会断连"},
@@ -106,7 +106,7 @@ func (s *Server) handleProtectedDefaults(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleSignin(w http.ResponseWriter, r *http.Request) {
 	var req blockReq
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	if strings.TrimSpace(req.Title) == "" || !validDays(req.Days) {
@@ -121,7 +121,7 @@ func (s *Server) handleSignin(w http.ResponseWriter, r *http.Request) {
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		id := req.ID
 		if id == "" {
 			id = "signin-" + core.NewID(6)
@@ -143,10 +143,10 @@ func (s *Server) handleSigninDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		for i := range st.SigninWindows {
 			if st.SigninWindows[i].ID == req.ID {
 				st.SigninWindows = append(st.SigninWindows[:i], st.SigninWindows[i+1:]...)
@@ -186,7 +186,7 @@ func (s *Server) handleDebtCreate(w http.ResponseWriter, r *http.Request) {
 		} `json:"resource"`
 		StaleAfterMin int `json:"staleAfterMin"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	if req.Resource.Kind == "" {
@@ -197,7 +197,7 @@ func (s *Server) handleDebtCreate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "amountGB 必须在 0..1024"))
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		holder := req.Holder
 		if holder == "" {
 			holder = "arbiter"
@@ -225,10 +225,10 @@ func (s *Server) handleDebtDone(w http.ResponseWriter, r *http.Request) {
 		ID string `json:"id"`
 		OK bool   `json:"ok"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		for i := range st.Debts {
 			if st.Debts[i].ID != req.ID {
 				continue
@@ -260,10 +260,10 @@ func (s *Server) handleDebtDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		for i := range st.Debts {
 			if st.Debts[i].ID == req.ID {
 				st.Debts = append(st.Debts[:i], st.Debts[i+1:]...)
@@ -281,8 +281,8 @@ func (s *Server) handleFreeSlots(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.Lock()
+	defer s.Unlock()
 	st, err := s.Store.Load()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
@@ -298,7 +298,7 @@ func (s *Server) handleFreeSlots(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// v1 这个接口返回 {mode, awayWindows}；slots 是 v2 附加字段
-	now := s.now()
+	now := s.CurTime()
 	away := awayWindows(st, now)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"mode":        string(st.Timetable.ModeAt(now)),

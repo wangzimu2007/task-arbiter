@@ -97,15 +97,15 @@ func (s *Server) handleSigninDone(w http.ResponseWriter, r *http.Request) {
 		WindowID string `json:"windowId"`
 		OK       *bool  `json:"ok"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		ok := true
 		if req.OK != nil {
 			ok = *req.OK
 		}
-		now := s.now()
+		now := s.CurTime()
 		entry := markSigninDone(st, req.WindowID, ok, now)
 		if entry == nil {
 			return http.StatusConflict, errBody("no_window", "当前没有可标记的签到窗口")
@@ -119,11 +119,11 @@ func (s *Server) handleSigninReset(w http.ResponseWriter, r *http.Request) {
 		Date     string `json:"date"`
 		WindowID string `json:"windowId"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
-		now := s.now()
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
+		now := s.CurTime()
 		date := req.Date
 		if date == "" {
 			date = now.Format("2006-01-02")

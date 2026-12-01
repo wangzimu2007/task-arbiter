@@ -2,88 +2,34 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
 // ---------- 通用工具 ----------
 
+// errBody 是基座 apibase.ErrBody 的包内薄别名（调用点 75 处，全部改名只会放大 diff）。
+func errBody(code string, detail string) map[string]any { return apibase.ErrBody(code, detail) }
+
+// errSkipSave 必须与基座里那个 error 是**同一个值**，否则 errors.Is(err, errSkipSave) 失效
+// （各 handler 用 `return errSkipSave` 表示"这次不写库"）。
+var errSkipSave = apibase.ErrSkipSave
+
+// writeJSON 是基座 apibase.WriteJSON 的包内薄别名（调用点 51 处）。
+func writeJSON(w http.ResponseWriter, status int, v any) { apibase.WriteJSON(w, status, v) }
+
+// apiError 是旧设计的错误载体，当前无人使用；保留以缩小本次改动面。
 type apiError struct {
 	status int
 	body   map[string]any
 }
 
-func errBody(code string, detail string) map[string]any {
-	b := map[string]any{"error": code}
-	if detail != "" {
-		b["detail"] = detail
-	}
-	return b
-}
-
-func (s *Server) decode(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
-		return false
-	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody("invalid_json", "读请求体失败"))
-		return false
-	}
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, dst); err != nil {
-			writeJSON(w, http.StatusBadRequest, errBody("invalid_json", err.Error()))
-			return false
-		}
-	}
-	return true
-}
-
-// errSkipSave 表示"这次不写库"（返回 4xx 且没有副作用时）。
-var errSkipSave = errors.New("skip save")
-
-func (s *Server) withState(w http.ResponseWriter, fn func(st *core.State) (int, map[string]any)) {
-	s.mutate(w, false, fn)
-}
-
-// withStatePersist 用于返回 4xx 但仍然写了东西的场景（例如让路标记）。
-func (s *Server) withStatePersist(w http.ResponseWriter, fn func(st *core.State) (int, map[string]any)) {
-	s.mutate(w, true, fn)
-}
-
-func (s *Server) mutate(w http.ResponseWriter, alwaysSave bool, fn func(st *core.State) (int, map[string]any)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var code int
-	var body map[string]any
-	if alwaysSave {
-		if err := s.Store.UpdateAlways(func(st *core.State) { code, body = fn(st) }); err != nil {
-			writeJSON(w, http.StatusInternalServerError, errBody("internal_error", err.Error()))
-			return
-		}
-	} else {
-		err := s.Store.Update(func(st *core.State) error {
-			code, body = fn(st)
-			if code >= 400 {
-				return errSkipSave
-			}
-			return nil
-		})
-		if err != nil && !errors.Is(err, errSkipSave) {
-			writeJSON(w, http.StatusInternalServerError, errBody("internal_error", err.Error()))
-			return
-		}
-	}
-	writeJSON(w, code, body)
-}
 func requiresForeground(t *core.Task) bool {
 	_, ok := t.Resources["foreground"]
 	return ok
@@ -200,7 +146,7 @@ type taskReq struct {
 
 func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	var req taskReq
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	if strings.TrimSpace(req.Title) == "" {
@@ -231,8 +177,8 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.withState(w, func(st *core.State) (int, map[string]any) {
-		now := s.now()
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
+		now := s.CurTime()
 		mode := st.Timetable.ModeAt(now)
 		t := core.Task{
 			ID:          "task-" + core.NewID(8),
@@ -281,7 +227,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
 	body, code := s.ApproveTask(req.ID)
@@ -292,10 +238,10 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		ID     string `json:"id"`
 		TTLMin *int   `json:"ttlMin"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withStatePersist(w, func(st *core.State) (int, map[string]any) {
+	s.WithStatePersist(w, func(st *core.State) (int, map[string]any) {
 		t := findTask(st, req.ID)
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
@@ -306,7 +252,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				"error": "not approved", "status": string(t.Status),
 			}
 		}
-		now := s.now()
+		now := s.CurTime()
 		mode := st.Timetable.ModeAt(now)
 		signin := isSigninTask(t)
 
@@ -413,10 +359,10 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		LeaseID string `json:"leaseId"`
 		Result  string `json:"result"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		idx := -1
 		for i := range st.Leases {
 			if (req.ID != "" && st.Leases[i].TaskID == req.ID) || (req.LeaseID != "" && st.Leases[i].ID == req.LeaseID) {
@@ -431,14 +377,14 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		taskID := st.Leases[idx].TaskID
 		// 实测耗时：租约从拿到到释放的真实时长，用于校准登记表里的 durationMin
 		started := st.Leases[idx].StartedAt.Std()
-		ended := s.now()
+		ended := s.CurTime()
 		actualMin := ended.Sub(started).Minutes()
 		if actualMin < 0 {
 			actualMin = 0
 		}
 		title := st.Leases[idx].Title
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
-		s.recordDuration(title, taskID, started, ended, actualMin, req.Result)
+		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result)
 		if t := findTask(st, taskID); t != nil {
 			t.Status = core.TaskDone
 			t.LeaseID = ""
@@ -449,7 +395,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			if isSigninTask(t) {
 				switch strings.ToLower(req.Result) {
 				case "ok", "signed", "success", "done":
-					markSigninDone(st, "", true, s.now())
+					markSigninDone(st, "", true, s.CurTime())
 				}
 			}
 		}
@@ -465,10 +411,10 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		ID     string `json:"id"`
 		TTLMin *int   `json:"ttlMin"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		l := core.HolderLease(st.Leases, req.ID)
 		if l == nil {
 			return http.StatusNotFound, errBody("lease_not_found", "任务没有租约")
@@ -480,7 +426,7 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 			}
 			ttl = *req.TTLMin
 		}
-		now := s.now()
+		now := s.CurTime()
 		if err := core.Renew(l, time.Duration(ttl)*time.Minute, now); err != nil {
 			return http.StatusConflict, errBody("lease_expired", "租约已过期，请重新申请")
 		}
@@ -495,10 +441,10 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if !s.decode(w, r, &req) {
+	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.withState(w, func(st *core.State) (int, map[string]any) {
+	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		idx := -1
 		for i := range st.Tasks {
 			if st.Tasks[i].ID == req.ID {
