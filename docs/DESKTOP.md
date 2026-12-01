@@ -492,3 +492,29 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 
 运行层：服务本次已重装为 `-addr auto`（当前解析 127.0.0.1:8787），**局域网开关改动后需重启服务生效**。
 桌面端列表：安装版 exe 已替换为 19281408 B（20:49:46 构建），备份 `arbiter.exe.bak-20261201205005`。
+
+### 令牌文件 ACL（动态派生，2026-12-01 夜）
+
+`data\lan-token.txt` 等同密码，权限按**运行身份动态派生**，不再把用户名写死：
+
+| 主体 | 权限 | 来源 |
+|---|---|---|
+| SYSTEM（`S-1-5-18`） | F（完全控制） | Windows 内置 SID；服务默认以 LocalSystem 运行 |
+| BUILTIN\Administrators（`S-1-5-32-544`） | F | Windows 内置 SID |
+| 当前进程用户 | R（只读） | `GetCurrentProcessToken()`（Go）/ 当前登录身份（脚本） |
+
+固定规则：**无继承**（`SE_DACL_PROTECTED`，父目录的 ACL 不会漏进来）+ 恰好 3 条显式 ACE。
+
+- Go 侧：`internal/apibase/token_acl_windows.go` 的 `hardenSecretFile`，在令牌**创建后**与**已有令牌加载后**各调一次（`access.go`）；失败只记一行日志，不影响令牌功能。非 Windows 是空实现（靠 0600）。
+- 脚本侧：`scripts\fix-token-acl.ps1`，可对既有文件重施（换机器/换账号/升级后用）：
+
+```powershell
+# 需管理员（改 DACL 必须提权）；服务账号从 Windows 服务配置读，不写死
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fix-token-acl.ps1
+# 指定其它令牌路径 / 服务名
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fix-token-acl.ps1 -Path D:\arbiter\data\lan-token.txt -ServiceName TaskArbiterV2
+```
+
+脚本派生逻辑：当前用户 SID 取 `WindowsIdentity.GetCurrent().User`；服务账号取 `(Get-CimInstance Win32_Service -Filter "Name='<服务>'").StartName`（`LocalSystem`→`S-1-5-18`、`NT AUTHORITY\LocalService`→`S-1-5-19`、`NT AUTHORITY\NetworkService`→`S-1-5-20`，其它账号走 `NTAccount→SID` 翻译）；管理员组固定 `S-1-5-32-544`。执行 `icacls <path> /inheritance:r /grant:r ...`，并清理旧机器/旧用户留下的显式 ACE，最后打印 `icacls` 结果并校验（**无继承 + 恰好 3 条 ACE**）。非管理员退出 1。
+
+注意：Go 侧「当前进程用户」是**进程运行身份**——服务以 LocalSystem 运行时它就是 SYSTEM（与 SYSTEM 的 ACE 合并，最终只有 2 条：SYSTEM F / Administrators F），交互用户不会自动获得 R。此时 `/api/lan-info` 等服务侧行为不变（令牌照样可读可下发），只是登录用户不能**直接**读文件；若确实需要登录用户直接读（例如桌面端本地库模式要读同一目录的令牌），用上面的脚本以该用户身份（提权）跑一次，但要知道：**服务下次加载令牌时仍会按自己的运行身份再收紧一次**，该用户 ACE 会被覆盖。
