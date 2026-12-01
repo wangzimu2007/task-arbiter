@@ -1248,3 +1248,14 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
 **残留待清**（需管理员，我没动）：
 `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\arbiterarbiter` → 指向已不存在的旧 uninstall.exe。
 清理命令：`reg delete "HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\arbiterarbiter" /f`
+
+## 17:54 旧版残骸清理完成（提权）
+
+| 项 | 处理 |
+|---|---|
+| 空目录 `C:\Program Files\arbiter` | 已删除（提权 Remove-Item，exit 0） |
+| 僵尸卸载项 `HKLM\...\Uninstall\arbiterarbiter`（1.0.0，指向已删的 uninstall.exe） | 已删除（`reg delete /f`，复核不存在） |
+| 保留 | `C:\Program Files\wangzimu2007\arbiter`（0.0.1）、开始菜单 + 公共桌面快捷方式、HKLM 卸载项 `arbiter 0.0.1`（UninstallString 有效） |
+
+结论：机器上**只剩 1 份安装**（0.0.1）；此前「设置→应用」里显示两个是僵尸注册表项造成的假象。
+回收站里仍有一个名为 `arbiter` 的项（旧目录，约 16MB），未动——清空回收站不可逆，等用户自己决定。
