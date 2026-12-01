@@ -74,6 +74,7 @@ func serveCmd(args []string) {
 	addr := fs.String("addr", "127.0.0.1:8788", "监听地址；auto=自动挑空闲端口（8787→8788→8790-8799）")
 	importFrom := fs.String("import", "", "启动前先导入 v1 state.json")
 	probeMode := fs.String("probe", "real", "探针模式：real=真实 / fake=固定值（仅测试用，让 A/B 在同等条件比较）")
+	shadow := fs.Bool("shadow", false, "影子模式：写请求只记录不生效（切换演练用）")
 	_ = fs.Parse(args)
 
 	// 支持 -addr auto：挑一个没被占的端口，并把结果写进 data/addr.txt
@@ -107,7 +108,7 @@ func serveCmd(args []string) {
 	// Ctrl+C / 关窗口时先收尾再退出，别把 SQLite 写到一半
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	stopServe, err := runServeWithDB(db, *addr, probes)
+	stopServe, err := runServeWithDB(db, *addr, probes, *shadow)
 	if err != nil {
 		log.Fatalf("启动失败：%v", err)
 	}
@@ -121,11 +122,16 @@ func serveCmd(args []string) {
 // runServe 开库、起过期清理循环、监听 HTTP，返回一个"优雅停止"函数。
 // service 模式复用同一套逻辑（SCM 没有 Ctrl+C，只能靠 Stop 请求调 stop）。
 func runServe(addr, dbPath string, probes core.Probes) (func(), error) {
+	return runServeShadow(addr, dbPath, probes, false)
+}
+
+// runServeShadow 允许开启影子写模式（服务模式不需要，所以单独一个入口）。
+func runServeShadow(addr, dbPath string, probes core.Probes, shadow bool) (func(), error) {
 	db, err := store.Open(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("打开库失败：%w", err)
 	}
-	stop, err := runServeWithDB(db, addr, probes)
+	stop, err := runServeWithDB(db, addr, probes, shadow)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -133,7 +139,7 @@ func runServe(addr, dbPath string, probes core.Probes) (func(), error) {
 	return stop, nil
 }
 
-func runServeWithDB(db *store.DB, addr string, probes core.Probes) (func(), error) {
+func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) (func(), error) {
 	// 先绑定再起服务：端口被占时必须立刻失败，否则会出现
 	// "服务状态 Running、实际没在服务"的假象（换台机器 8788 被别的东西占了就是这样）。
 	ln, err := listenOn(addr)
@@ -144,8 +150,13 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes) (func(), erro
 	go startExpiryLoop(db)
 
 	srv := api.New(db, probes)
+	var handler http.Handler = srv.Handler()
+	if shadow {
+		handler = api.ShadowHandler(handler, filepath.Join("logs", "shadow-writes.log"))
+		log.Printf("影子模式：写请求只记录到 logs/shadow-writes.log，不生效")
+	}
 	httpSrv := &http.Server{
-		Handler:           srv.Handler(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
