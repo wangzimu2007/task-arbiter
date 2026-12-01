@@ -548,6 +548,16 @@
       return out.sort((a, b) => a - b);
     }
 
+    // 拖拽途中"换到某一天"的下一步状态。抽成纯函数，测试才能覆盖
+    // 「用的是当前 days 而非初始 days」这个回归点（reviewer #2 的第 1 条 NIT）。
+    // state: { days, day }；返回新的 { days, day }，同一天则原样复制。
+    function nextDayMove(state, hitDay) {
+      const cur = (state && state.days) || [];
+      const curDay = state && state.day;
+      if (hitDay == null || hitDay === curDay) return { days: cur.slice(), day: curDay };
+      return { days: swapDay(cur, curDay, hitDay), day: hitDay };
+    }
+
     // 块的实际配色：自定义色优先，否则按课程名自动取；统一成「淡底 + 左侧色条」，保证文字可读
     function styleFor(c) {
       const base = (c && HEX.test(String(c.color || ""))) ? c.color : baseFor(c && c.title);
@@ -573,11 +583,13 @@
       return String(w);
     }
     // 周次输入校验：空 / 单周 / 双周 / "1-16" / "1,3,5"（数字 1..52，区间必须递增）
+    // 容错：空格随意（"1, 3, 5"、" 1 - 16 " 都算合法），和旧 textToWeeks 的接受面保持一致
     function weeksError(t) {
       t = String(t || "").trim();
       if (!t || t === "单周" || t === "双周") return "";
-      if (!/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(t)) return "周次格式：1-16 / 1,3,5 / 单周 / 双周 / 留空";
-      for (const part of t.split(",")) {
+      const norm = t.replace(/\s+/g, "");
+      if (!/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(norm)) return "周次格式：1-16 / 1,3,5 / 单周 / 双周 / 留空";
+      for (const part of norm.split(",")) {
         const seg = part.split("-").map(Number);
         const a = seg[0], b = seg[1];
         if (a < 1 || a > 52) return "周次必须在 1–52";
@@ -858,9 +870,9 @@
         en = s + dur;
         const hit = colDayAt(e.clientX);
         if (hit && hit.day !== drag.day) {
-          // 只换"被拖的那一天"；连续跨列时基于当前 drag.days 迭代（v2 reviewer 抓到的 FAIL）
-          drag.days = swapDay(drag.days, drag.day, hit.day);
-          drag.day = hit.day;
+          const nx = nextDayMove(drag, hit.day);   // 基于当前 drag.days 迭代（不是初始 days）
+          drag.days = nx.days;
+          drag.day = nx.day;
         }
       } else if (drag.mode === "bot") {
         en = clamp(drag.orig.end + dMin, drag.orig.start + SNAP, LAST);
@@ -888,7 +900,8 @@
         return;
       }
       if (d.start === d.orig.start && d.end === d.orig.end && String(d.days) === String(d.orig.days)) return;
-      if (d.end - d.start < SNAP) {           // 退化区间（<5 分钟）不落库，直接回原样
+      // 退化区间（<5 分钟）不落库；但本来就 <5 分钟的块换天/移动是合法的，别误伤
+      if (d.end - d.start < SNAP && d.orig.end - d.orig.start >= SNAP) {
         showToast("时间太短，已还原");
         if (state) renderCal(state);
         return;

@@ -1119,3 +1119,17 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 
 修复后闸门：`vet`=0、6 包测试全绿、`ab_compare` **46/46 0 差异**、`wails build` 1.5s、JS 51/51。
 **下一步**：把修复清单发回 `reviewer-b` 做 review #2（DEV-WORKFLOW §四要求复验一次才合并）。
+
+### review #2 结果：PASS-WITH-NITS（可以合并）
+
+reviewer 在 `d390891` 上自己跑闸门 + 变异验证，11 条逐条核实修好。新提 5 条 NIT，当场修 3 条：
+
+| NIT | 处理 |
+|---|---|
+| 1 我的变异说法不成立（纯函数测试抓不到调用点） | 抽 `nextDayMove()` + **加源码级调用点守卫**；变异验证：调用点改回初始 days → 2 红，去掉空格容错 → 3 红 |
+| 2 退化守卫误伤本来就 <5 分钟的块换天 | 守卫加 `orig 区间 >= SNAP` 前置条件 |
+| 3 `weeksError` 拒收带空格的旧合法写法 | 校验前去空格，接受面对齐旧 `textToWeeks` |
+| 4 旧 `render()` 标题未转义 | 留档 `docs/PENDING-FIXES.md`（非分支 B） |
+| 5 默认缓冲填 0 等同未设置 | 写进 `DESKTOP.md` §5 已知限制（改要动契约，不在本轮） |
+
+JS 断言 51 → **60 条**；闸门复跑全绿（vet=0 / 6 包 / A/B 46/0）。分支 B 按 DEV-WORKFLOW §八 视为**完工**。

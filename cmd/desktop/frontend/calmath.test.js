@@ -18,7 +18,7 @@ chunk = chunk.replace(/let state = null;/, '')
              .replace(/let drag = null;/, '');
 
 const ctx = vm.createContext({ Math, String, Array, Object, Number });
-vm.runInContext(chunk + '\n;globalThis.__cal = { DAYS, H0, H1, PXH, SNAP, LAST, toMin, toHHMM, snapTo, clamp, BASE, HEX, baseFor, mixWhite, styleFor, swapDay, weeksError, textToWeeks };', ctx);
+vm.runInContext(chunk + '\n;globalThis.__cal = { DAYS, H0, H1, PXH, SNAP, LAST, toMin, toHHMM, snapTo, clamp, BASE, HEX, baseFor, mixWhite, styleFor, swapDay, nextDayMove, weeksError, textToWeeks };', ctx);
 const c = ctx.__cal;
 if (!c) { console.error('NO_EXPORTS'); process.exit(1); }
 
@@ -90,12 +90,25 @@ eq('swapDay multi-day hop2', c.swapDay(c.swapDay([1, 3, 5], 1, 2), 2, 4), [3, 4,
 eq('swapDay dedupes', c.swapDay([2, 2], 2, 3), [3]);
 eq('swapDay keeps target when already present', c.swapDay([1, 3], 1, 3), [3]);
 
+// 9b) 换天的"下一步"必须基于当前 days（reviewer #2 的 NIT：只测 swapDay 抓不到调用点被改回初始 days）
+function hop(days, day, hit) { return c.nextDayMove({ days, day }, hit); }
+eq('nextDayMove single hop', hop([1], 1, 2), { days: [2], day: 2 });
+eq('nextDayMove two hops', hop(hop([1], 1, 2).days, 2, 3), { days: [3], day: 3 });
+eq('nextDayMove multi-day hop1', hop([1, 3, 5], 1, 2), { days: [2, 3, 5], day: 2 });
+eq('nextDayMove multi-day hop2', hop(hop([1, 3, 5], 1, 2).days, 2, 4), { days: [3, 4, 5], day: 4 });
+eq('nextDayMove same day keeps all', hop([2, 4], 2, 2), { days: [2, 4], day: 2 });
+
 // 10) 周次输入校验（后端不校验 weeks，必须前端挡）
 eq('weeks ok empty', c.weeksError(''), '');
 eq('weeks ok 单周', c.weeksError('单周'), '');
 eq('weeks ok 双周', c.weeksError('双周'), '');
 eq('weeks ok range', c.weeksError('1-16'), '');
 eq('weeks ok list', c.weeksError('1,3,5'), '');
+// reviewer #2：收紧后别把带空格的旧合法写法拒掉
+eq('weeks ok spaced list', c.weeksError('1, 3, 5'), '');
+eq('weeks ok spaced range', c.weeksError(' 1 - 16 '), '');
+eq('weeks ok mixed spaced', c.weeksError('1-16, 20'), '');
+eq('weeks reject spaced reversed', c.weeksError(' 16 - 1 ') !== '', true);
 eq('weeks reject reversed', c.weeksError('16-1') !== '', true);
 eq('weeks reject zero', c.weeksError('0') !== '', true);
 eq('weeks reject suffix', c.weeksError('1-16周') !== '', true);
@@ -113,5 +126,12 @@ eq('styleFor auto ignores bad color', c.styleFor({ title: '高等代数', color:
 eq('styleFor auto bar in BASE', c.BASE.includes(c.styleFor({ title: '体育（Ⅰ）' }).bar), true);
 
 console.log(`PASS=${pass} FAIL=${fail}`);
+
+// 12) 调用点守卫（reviewer #2 的 NIT：纯函数测试抓不到"调用点被改回初始 days"）
+// 这是源码文本断言，故意做得笨：谁能把换天调用改成用初始 days，这里就红。
+eq('call site passes live drag', /nextDayMove\(\s*drag\s*,/.test(src), true);
+eq('no stale orig.days.filter left', /orig\.days\.filter/.test(src), false);
+eq('no stale orig.days in day swap', /nextDayMove\(\s*\{[^}]*orig\.days/.test(src), false);
+
 console.log(fail === 0 ? 'RESULT=OK' : 'RESULT=FAILED');
 process.exit(fail === 0 ? 0 : 1);
