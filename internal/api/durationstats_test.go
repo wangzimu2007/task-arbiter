@@ -127,3 +127,82 @@ func TestDurationStatsFilter(t *testing.T) {
 		t.Fatalf("过滤应只留 A：%v", items)
 	}
 }
+
+// ParseFloat 接受 NaN/Inf；它们进聚合会让 JSON 编码失败（200 + 空响应体）。
+func TestDurationStatsSkipsNaNAndInf(t *testing.T) {
+	writeDurations(t, `at,title,taskId,startedAt,endedAt,actualMin,result
+2026-12-01 09:00:00,"Alpha",t1,x,y,5.00,ok
+2026-12-01 09:00:01,"Beta",t2,x,y,NaN,ok
+2026-12-01 09:00:02,"Gamma",t3,x,y,+Inf,ok
+2026-12-01 09:00:03,"Delta",t4,x,y,-3.0,ok
+`)
+	s := newTestServer(t, freeState(), goodProbe())
+	body := getDurationStats(t, s, "")
+
+	items := body["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("只有 Alpha 是合法样本，实际 %d 条：%v", len(items), items)
+	}
+	if got := body["skipped"]; got != float64(3) {
+		t.Fatalf("NaN/Inf/负值 各算一条跳过，应为 3，实际 %v", got)
+	}
+}
+
+// 空标题属于坏行，要计入 skipped；表头不算。
+func TestDurationStatsEmptyTitleCountsSkipped(t *testing.T) {
+	writeDurations(t, `at,title,taskId,startedAt,endedAt,actualMin,result
+2026-12-01 10:00:00,"",t1,x,y,1.00,ok
+2026-12-01 10:00:01,"",t2,x,y,2.00,ok
+2026-12-01 10:00:02,"Ok",t3,x,y,3.00,ok
+`)
+	s := newTestServer(t, freeState(), goodProbe())
+	body := getDurationStats(t, s, "")
+	if got := body["skipped"]; got != float64(2) {
+		t.Fatalf("两条空标题应计入 skipped，实际 %v", got)
+	}
+	if got := body["rows"]; got != float64(1) {
+		t.Fatalf("rows 应为 1，实际 %v", got)
+	}
+}
+
+// 非 GET 要 405（同包其它读接口也是这个语义）。
+func TestDurationStatsRejectsNonGet(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	if code, _ := post(t, s, "/api/duration-stats", map[string]any{}); code != 405 {
+		t.Fatalf("POST 应 405，实际 %d", code)
+	}
+}
+
+// 过滤不到时应返回空数组而不是全部。
+func TestDurationStatsFilterNoMatch(t *testing.T) {
+	writeDurations(t, `at,title,taskId,startedAt,endedAt,actualMin,result
+2026-12-01 11:00:00,"Only",t1,x,y,1.00,ok
+`)
+	s := newTestServer(t, freeState(), goodProbe())
+	body := getDurationStats(t, s, "?name=不存在")
+	if items := body["items"].([]any); len(items) != 0 {
+		t.Fatalf("无匹配应返回空数组，实际 %v", items)
+	}
+}
+
+// 显式配置的 Server.DurationLog 优先于环境变量（读写两侧一致）。
+func TestDurationStatsHonorsServerDurationLog(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "custom.csv")
+	if err := os.WriteFile(path, []byte("at,title,taskId,startedAt,endedAt,actualMin,result\n2026-12-01 12:00:00,\"FromServer\",t1,x,y,4.00,ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARBITER_LOG_DIR", t.TempDir()) // 环境变量指向空目录，不该被采用
+
+	s := newTestServer(t, freeState(), goodProbe())
+	s.DurationLog = path
+
+	body := getDurationStats(t, s, "")
+	items := body["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["name"] != "FromServer" {
+		t.Fatalf("应读 Server.DurationLog 指定的文件，实际 %v", items)
+	}
+	if body["source"] != path {
+		t.Fatalf("source 应回显实际路径，实际 %v", body["source"])
+	}
+}

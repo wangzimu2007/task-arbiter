@@ -28,7 +28,8 @@ param(
     [int]$MinSamples = 3,   # 样本少于此数只给建议、不写回（试跑会污染单样本）
     [switch]$Apply,
     [string[]]$Only = @(),
-    [string]$Base = '',   # 空=自动探测（ARBITER_URL / data\addr.txt / 8787）
+    [string]$Base = '',   # 登记表所在 arbiter（空=自动探测）
+    [string]$StatsBase = '',   # /api/duration-stats 所在实例（空=自动探测 v2；v1 没有这个端点）
     [string]$WrapDir = ''   # 空=自动探测 v1 目录
 )
 
@@ -37,6 +38,9 @@ $ErrorActionPreference = 'Continue'
 if (-not $WrapDir) { $WrapDir = Get-V1WrapDir }
 . (Join-Path $PSScriptRoot 'resolve-endpoint.ps1')
 if (-not $Base) { $Base = Resolve-ArbiterUrl -Prefer v1 }
+if (-not $StatsBase) {
+    try { $StatsBase = Resolve-ArbiterUrl -Prefer v2 -ExcludePorts @(8787) } catch { $StatsBase = $Base }
+}
 $root = Split-Path -Parent $PSScriptRoot
 
 function Get-Median([double[]]$v) {
@@ -61,11 +65,11 @@ $apiMap  = @{}   # name -> API 聚合结果（优先）
 # 首选：问 v2 的 /api/duration-stats（算法只在服务端一处，脚本不用再解析日志）
 $apiUsed = $false
 try {
-    $ds = Invoke-RestMethod "$Base/api/duration-stats" -TimeoutSec 5
+    $ds = Invoke-RestMethod "$StatsBase/api/duration-stats" -TimeoutSec 5
     if ($ds.ok -and @($ds.items).Count -gt 0) {
         foreach ($it in @($ds.items)) { $apiMap[$it.name] = $it }
         $apiUsed = $true
-        Write-Host ("数据源：$Base/api/duration-stats（$(@($ds.items).Count) 个任务，$($ds.rows) 行样本）") -ForegroundColor DarkGray
+        Write-Host ("数据源：$StatsBase/api/duration-stats（$(@($ds.items).Count) 个任务，$($ds.rows) 行样本，全部历史）") -ForegroundColor DarkGray
     }
 } catch {
     Write-Host "（/api/duration-stats 不可用，回退解析日志：$($_.Exception.Message)）" -ForegroundColor DarkGray
@@ -161,7 +165,11 @@ foreach ($name in ($names | Sort-Object)) {
     }
 }
 
-Write-Host "耗时校准建议（样本近 $Days 天，算法：ceil(最大实测 × 1.2)，最小 1 分钟）" -ForegroundColor Cyan
+if ($apiUsed) {
+    Write-Host "耗时校准建议（样本=全部历史，算法：ceil(最大实测 × 1.2)，最小 1 分钟）" -ForegroundColor Cyan
+} else {
+    Write-Host "耗时校准建议（样本近 $Days 天，算法：ceil(最大实测 × 1.2)，最小 1 分钟；日志回退路径）" -ForegroundColor Cyan
+}
 $rows | Format-Table -AutoSize | Out-String | Write-Host
 
 if (-not $Apply) {

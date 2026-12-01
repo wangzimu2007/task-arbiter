@@ -2,7 +2,9 @@ package api
 
 import (
 	"encoding/csv"
+	"errors"
 	"io"
+	"io/fs"
 	"math"
 	"net/http"
 	"os"
@@ -26,21 +28,31 @@ type durationStatsItem struct {
 
 // handleDurationStats 聚合 logs/durations.csv（由 POST /api/release 追加）。
 //
-// 为什么放在服务端算：校准脚本原来自己解析 CSV，算法散在两处（Go 里 ceil(max*1.2)、
-// PowerShell 里又抄一遍）。集中到这里，脚本只剩"取建议 → 写登记表"。
+// 为什么放在服务端算：校准脚本原来自己解析 CSV，算法散在两处。集中到这里，
+// 脚本只剩"取建议 → 写登记表"。
 //
 // 这是**新增**端点，v1 没有；不影响任何既有响应（A/B 46 步不包含它）。
 func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
-	path := filepath.Join(logDirForAPI(), "durations.csv")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
+		return
+	}
+
+	path := s.durationLogPath()
 	filter := strings.TrimSpace(r.URL.Query().Get("name"))
 
-	items, total, skipped, err := readDurationStats(path)
+	items, rows, skipped, err := readDurationStats(path)
 	if err != nil {
-		// 文件不存在是正常状态（还没跑过任务），返回空列表而不是 500
-		writeJSON(w, http.StatusOK, map[string]any{
-			"ok": true, "generatedAt": time.Now().Format(time.RFC3339),
-			"source": path, "items": []durationStatsItem{},
-		})
+		if errors.Is(err, fs.ErrNotExist) {
+			// 还没跑过任务时文件不存在，属正常
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok": true, "generatedAt": time.Now().Format(time.RFC3339),
+				"source": path, "items": []durationStatsItem{},
+			})
+			return
+		}
+		// 权限/IO 错误不能假装成功
+		writeJSON(w, http.StatusInternalServerError, errBody("io_error", err.Error()))
 		return
 	}
 
@@ -58,22 +70,26 @@ func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
 		"ok":          true,
 		"generatedAt": time.Now().Format(time.RFC3339),
 		"source":      path,
-		"rows":        total,
+		"rows":        rows,
 		"skipped":     skipped,
 		"items":       items,
 	})
 }
 
-// logDirForAPI 与写入侧保持同一套目录解析（ARBITER_LOG_DIR 优先）。
-func logDirForAPI() string {
-	if v := os.Getenv("ARBITER_LOG_DIR"); v != "" {
-		return v
+// durationLogPath 与写入侧（recordDuration）用同一套优先级：
+// 显式配置的 Server.DurationLog 优先，其次 ARBITER_LOG_DIR，最后 logs/。
+func (s *Server) durationLogPath() string {
+	if s.DurationLog != "" {
+		return s.DurationLog
 	}
-	return "logs"
+	if v := os.Getenv("ARBITER_LOG_DIR"); v != "" {
+		return filepath.Join(v, "durations.csv")
+	}
+	return filepath.Join("logs", "durations.csv")
 }
 
-// readDurationStats 解析 CSV 并聚合。坏行跳过、不中断。
-func readDurationStats(path string) (items []durationStatsItem, total int, skipped int, err error) {
+// readDurationStats 解析 CSV 并聚合。坏行跳过、不中断；持久读错误立即停（否则会死循环）。
+func readDurationStats(path string) (items []durationStatsItem, rows int, skipped int, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, 0, 0, err
@@ -83,7 +99,7 @@ func readDurationStats(path string) (items []durationStatsItem, total int, skipp
 	// 大文件只读尾部，避免日志长到几百 MB 时把内存打满
 	if st, serr := f.Stat(); serr == nil && st.Size() > 8<<20 {
 		if _, serr := f.Seek(-8<<20, io.SeekEnd); serr == nil {
-			// 丢掉被截断的首行
+			// 丢掉被截断的首行（半个 CSV 行）
 			buf := make([]byte, 1)
 			for {
 				if _, rerr := f.Read(buf); rerr != nil || buf[0] == '\n' {
@@ -109,23 +125,34 @@ func readDurationStats(path string) (items []durationStatsItem, total int, skipp
 			break
 		}
 		if rerr != nil {
+			var perr *csv.ParseError
+			if errors.As(rerr, &perr) {
+				skipped++
+				continue // 行级错误，继续读下一行
+			}
+			// 持久错误（文件变成目录、网络盘掉线）：再读也是同一个错，必须停
 			skipped++
-			continue
+			break
 		}
 		if len(rec) < 6 {
 			skipped++
 			continue
 		}
 		name := strings.TrimSpace(rec[1])
-		if name == "" || strings.EqualFold(name, "title") { // 表头
+		if strings.EqualFold(name, "title") { // 表头，不算坏行
 			continue
 		}
-		v, perr := strconv.ParseFloat(strings.TrimSpace(rec[5]), 64)
-		if perr != nil || v < 0 {
+		if name == "" {
 			skipped++
 			continue
 		}
-		total++
+		v, perr := strconv.ParseFloat(strings.TrimSpace(rec[5]), 64)
+		// ParseFloat 认 "NaN"/"Inf"；它们进聚合会让 JSON 编码失败（200 + 空响应体）
+		if perr != nil || v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			skipped++
+			continue
+		}
+		rows++
 		a := byName[name]
 		if a == nil {
 			a = &acc{}
@@ -157,7 +184,7 @@ func readDurationStats(path string) (items []durationStatsItem, total int, skipp
 		}
 		return items[i].Name < items[j].Name
 	})
-	return items, total, skipped, nil
+	return items, rows, skipped, nil
 }
 
 func median(sorted []float64) float64 {
