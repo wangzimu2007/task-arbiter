@@ -58,6 +58,19 @@
   观察（非待修）：8788 影子服务仍在（`TaskArbiterV2` Running，`shadow-writes.log` 12:16:34 后零增长），
   E: 剩 52.3 GB，服务日志无「监听失败」。
 
+### 2026-12-01 14:30（非谷时轻检查）
+- [ ] P2 `D:\AI\task-arbiter\logs\deferred-resume-20261201.log` — 每 15 分钟的延期续跑
+  **自 13:35:38 起无任何记录**（静默 55 分钟）；同日 11:05–13:35 稳定每 15 分钟一次，
+  昨日 15:48–23:50 无 >20 分钟缺口 — 证据：日志末条 13:35:38；`logs\deferred-resume-last.json`
+  mtime 停在 11-30 15:49；Task Scheduler 服务 Running、uptime 270h 无重启、无锁文件、
+  `deferred\` 队列为空；`Get-ScheduledTask` / `schtasks` / 注册表在沙箱内均被拒，**无法区分是
+  「被禁用 / 重复窗口已结束 / 空闲条件不满足」**，谷时请用管理员会话查 `Arbiter-Deferred-Resume`
+  的 State 与 LastRunTime。影响：当前队列为空、尚未受实际影响；若任务确实停了，今后被拒的任务
+  会静默不续跑（无告警）。
+  观察（非待修）：`mode=available` 是 13:50 起「实用英语」away（allowAutomation=true→available，
+  见 `docs/API-v1.md:248`）而非保留段失效；8787/8788 `leases=0/expired=0/pending=0`，
+  8788 影子存活且 `shadow-writes.log` 仍 999B、`service.log` 无「监听失败」，wrapper 12:27 后无新申请。
+
 ### 2026-12-01 14:00（谷时收工，转非谷时）
 
 - [ ] P2 `dist\arbiter-0.0.1-dev-cd6af8a-win64.zip` — 便携包停在 `cd6af8a`（构建 13:05:50），
