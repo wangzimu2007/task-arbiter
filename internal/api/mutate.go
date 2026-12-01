@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -157,16 +158,42 @@ func signinRetryAfter(w *core.Window, now time.Time) int {
 
 // ---------- 请求体 ----------
 
+// resourceArg 同时接受两种 v1 见过的写法：
+//
+//	["foreground","gpu"]        —— wrap-task.ps1 从登记表直接拿的就是数组
+//	{"foreground":1,"gpu":1}    —— A/B 与手工调用用对象
+//
+// v1 的 Python 两种都吃；v2 之前只吃对象，导致 wrap-task 收到 400 后 fail-open。
+type resourceArg map[string]int
+
+func (r *resourceArg) UnmarshalJSON(b []byte) error {
+	var arr []string
+	if err := json.Unmarshal(b, &arr); err == nil {
+		m := make(map[string]int, len(arr))
+		for _, k := range arr {
+			m[k] = 1
+		}
+		*r = m
+		return nil
+	}
+	var obj map[string]int
+	if err := json.Unmarshal(b, &obj); err == nil {
+		*r = obj
+		return nil
+	}
+	return fmt.Errorf("resources 必须是字符串数组或 {资源:数量} 对象")
+}
+
 type taskReq struct {
-	Title       string         `json:"title"`
-	Resources   map[string]int `json:"resources"`
-	DurationMin *int           `json:"durationMin"`
-	Manual      bool           `json:"manual"`
-	Preapproved bool           `json:"preapproved"`
-	Kind        string         `json:"kind"`
-	Priority    string         `json:"priority"`
-	VramGB      *float64       `json:"vramGB"`
-	RamGB       *float64       `json:"ramGB"`
+	Title       string      `json:"title"`
+	Resources   resourceArg `json:"resources"`
+	DurationMin *int        `json:"durationMin"`
+	Manual      bool        `json:"manual"`
+	Preapproved bool        `json:"preapproved"`
+	Kind        string      `json:"kind"`
+	Priority    string      `json:"priority"`
+	VramGB      *float64    `json:"vramGB"`
+	RamGB       *float64    `json:"ramGB"`
 	// 内部：允许预置 id（对拍/测试用，不对外暴露）
 	ID string `json:"-"`
 }
@@ -214,7 +241,7 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			Priority:    req.Priority,
 			Manual:      req.Manual,
 			Preapproved: req.Preapproved,
-			Resources:   req.Resources,
+			Resources:   map[string]int(req.Resources),
 			DurationMin: dur,
 			VramGB:      req.VramGB,
 			RamGB:       req.RamGB,

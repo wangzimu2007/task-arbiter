@@ -50,7 +50,10 @@ foreach ($t in $Tasks) {
     $code = $LASTEXITCODE
     $out -split "`r?`n" | Where-Object { $_ -match '申请|租约|释放|登记|fail|错误|拒绝' } |
         Select-Object -First 6 | ForEach-Object { "  $_" }
-    if ($code -eq 0) { Write-Host "  退出码=0 ✅" -ForegroundColor Green }
+    # fail-open 说明 arbiter 交互失败，不能算通过（v1 语义是"照跑"，但演练目的是验证链路）
+    $failOpen = $out -match 'fail-open'
+    if ($code -eq 0 -and -not $failOpen) { Write-Host "  退出码=0 ✅" -ForegroundColor Green }
+    elseif ($failOpen) { Write-Host "  ❌ 走了 fail-open（arbiter 交互失败，未验证链路）" -ForegroundColor Red; $fail++ }
     else { Write-Host "  退出码=$code ❌" -ForegroundColor Red; $fail++ }
 }
 

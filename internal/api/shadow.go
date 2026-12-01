@@ -32,14 +32,10 @@ func ShadowHandler(next http.Handler, logPath string) http.Handler {
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		log.Printf("shadow: 建日志目录失败：%v", err)
 	}
-	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		log.Printf("shadow: 打开日志失败（影子写将只记内存日志）：%v", err)
-		f = nil
-	}
-	// 注意：这里**不能** defer f.Close()。
-	// defer 会在 ShadowHandler 返回时执行，等于文件当场被关掉，
-	// 之后每个请求写日志都会静默失败（踩过一次）。句柄跟着 handler 活到进程结束。
+	// 注意：**不要**长期持有文件句柄。
+	// 既不能 defer Close（会在 ShadowHandler 返回时当场关掉，之后写入静默失败），
+	// 也不能一直开着（测试的 TempDir 清理会失败、日志轮转也麻烦）。
+	// 影子模式流量很小，每次写打开→写→关闭最省心。
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -60,10 +56,12 @@ func ShadowHandler(next http.Handler, logPath string) http.Handler {
 			"remote": r.RemoteAddr,
 		}
 		if line, err := json.Marshal(rec); err == nil {
-			if f != nil {
-				fmt.Fprintln(f, string(line))
+			f, ferr := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			if ferr != nil {
+				log.Printf("shadow-write %s", line) // 落盘失败退回标准日志，不影响请求
 			} else {
-				log.Printf("shadow-write %s", line)
+				_, _ = fmt.Fprintln(f, string(line))
+				_ = f.Close()
 			}
 		}
 

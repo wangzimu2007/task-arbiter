@@ -300,9 +300,12 @@ func serveCandidates() []string {
 // resolveAddr 把 "-addr auto" 变成具体地址。
 //
 // candidates：auto 时的候选顺序（服务模式从 8787 起，serve 模式从 8788 起，
-//             避免 v1 停着时观测实例误占生产端口）。
+//
+//	避免 v1 停着时观测实例误占生产端口）。
+//
 // record：是否把结果写进 data/addr.txt。只有"这就是对外服务地址"时才写，
-//         否则观测实例会把生产地址记录覆盖掉。
+//
+//	否则观测实例会把生产地址记录覆盖掉。
 func resolveAddr(addr string, candidates []string, record bool) (string, error) {
 	if addr != "auto" {
 		if record {
