@@ -254,6 +254,31 @@ __HANDLERS__
       return JSON.stringify({ dataDir: '(headless)', logDir: '(headless)', dbPath: '(headless)/arbiter.db' });
     },
     Version: function () { return '0.0.1-headless'; },
+    // T18：外观 / 背景 / 更新检查绑定（state.deskPrefs 可被场景预置或事后断言）
+    GetUIPrefs: function () {
+      return JSON.stringify(STATE.deskPrefs || {
+        theme: 'paper', accent: '#c93b3b',
+        backgroundMode: 'none', backgroundTexture: 'dots', backgroundImage: '',
+        backgroundOpacity: 35, backgroundBlur: 0, language: '',
+        updateCheckEnabled: false, updateSource: 'none', updateManifestURL: '',
+        githubOwner: '', githubRepo: ''
+      });
+    },
+    SaveUIPrefs: function (raw) {
+      var p = parseBody(raw);
+      if (!p) return '{"error":"bad_json"}';
+      STATE.deskPrefs = p;
+      return OK;
+    },
+    ImportBackgroundImage: function () { return 'bg-stub-20260101-000000.png'; },
+    ClearBackgroundImage: function () {
+      if (STATE.deskPrefs) { STATE.deskPrefs.backgroundImage = ''; }
+      return OK;
+    },
+    GetBackgroundImageDataURL: function () { return ''; },
+    CheckUpdate: function () {
+      return JSON.stringify({ configured: false, hasUpdate: false, currentVersion: '0.0.1-headless' });
+    },
     ImportTimetable: function () { return JSON.stringify({ ok: true, imported: 0 }); },
     GetTimetableTemplate: function () { return JSON.stringify({ contentBase64: '' }); },
     ApproveTask: function () { return OK; },

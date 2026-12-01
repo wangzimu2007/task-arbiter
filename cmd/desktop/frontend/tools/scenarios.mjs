@@ -748,6 +748,360 @@ export const scenarios = [
       );
     },
   },
+
+  // ---------- 10. T18 主题 / 强调色 / 背景（深色可读性是无感断言重点） ----------
+  {
+    name: 't18-theme',
+    title: 'T18 主题：7 套预设 / 深色切换与可读性 / 自定义强调色 / 背景三模式 / 持久化',
+    run: async (page, { check, shot }) => {
+      // 1) 打开设置抽屉 → 常规组顶部就是主题选择器
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      check('设置抽屉打开', await page.evaluate(() => document.getElementById('settingsMask').hidden === false));
+
+      const themeInfo = await page.evaluate(() => ({
+        n: document.querySelectorAll('#themeGrid .theme-card').length,
+        ids: [...document.querySelectorAll('#themeGrid .theme-card')].map((b) => b.dataset.theme),
+        on: [...document.querySelectorAll('#themeGrid .theme-card.on')].map((b) => b.dataset.theme),
+      }));
+      check('7 张主题色块卡片', themeInfo.n === 7, themeInfo);
+      check(
+        '7 套预设 id 完整且顺序固定',
+        JSON.stringify(themeInfo.ids) === JSON.stringify(['paper', 'dark', 'morandi', 'indigo', 'forest', 'amber', 'mono']),
+        themeInfo.ids
+      );
+      check('默认选中「纸白」', JSON.stringify(themeInfo.on) === JSON.stringify(['paper']), themeInfo.on);
+      // 需求：启动时检查更新默认关 → 默认偏好不该触发联网
+      check('默认不检查更新（0 次 CheckUpdate）', (await page.stubCalls('CheckUpdate')).length === 0, (await page.stubCalls('CheckUpdate')).length);
+      await sleep(260); // 抽屉有 180ms 滑入动画，等它稳定再截图
+      await shot('theme-picker'); // 浅色 + 主题选择器
+
+      // 2) 切深色：CSS 变量、body/卡片/抽屉实际背景都要变
+      await page.evaluate(() => document.querySelector('#themeGrid .theme-card[data-theme="dark"]').click());
+      const dark = await page.evaluate(() => {
+        const root = document.documentElement;
+        const cs = getComputedStyle(root);
+        const card = document.querySelector('.card');
+        return {
+          theme: root.dataset.theme,
+          paper: cs.getPropertyValue('--paper').trim(),
+          ink: cs.getPropertyValue('--ink').trim(),
+          cardBg: card ? getComputedStyle(card).backgroundColor : '',
+          drawerBg: getComputedStyle(document.getElementById('settingsDrawer')).backgroundColor,
+          bodyBg: getComputedStyle(document.body).backgroundColor,
+        };
+      });
+      check('切深色：html[data-theme=dark]', dark.theme === 'dark', dark);
+      check('切深色：--paper = #12161d', dark.paper === '#12161d', dark.paper);
+      check('切深色：--ink = #e6eaf0', dark.ink === '#e6eaf0', dark.ink);
+      check('切深色：卡片背景变深', dark.cardBg === 'rgb(26, 32, 41)', dark.cardBg);
+      check('切深色：抽屉背景变深', dark.drawerBg === 'rgb(18, 22, 29)', dark.drawerBg);
+
+      // 3) 深色可读性（WCAG 对比度）：正文 / 卡片 / 表格 / 抽屉 / 设置卡 / 折叠 / 主题卡
+      const contrast = {};
+      for (const [name, sel] of [
+        ['body', 'body'], ['card', '.card'], ['table', 'table'],
+        ['drawer', '#settingsDrawer'], ['setCard', '#setPaneGeneral .set-card'],
+        ['fold', '.fold > summary.fold-head'], ['themeCard', '#themeGrid .theme-card'],
+      ]) {
+        contrast[name] = await contrastOf(page, sel);
+      }
+      const low = Object.entries(contrast).filter(([, v]) => !(v.ratio >= 4.5)).map(([k, v]) => k + '=' + v.ratio);
+      check('深色：正文/卡片/表格/抽屉/设置卡/主题卡对比度均 ≥ 4.5', low.length === 0, { low, contrast });
+      check('深色：折叠标题对比度 ≥ 4.5（--muted 也够亮）', contrast.fold.ratio >= 4.5, contrast.fold);
+      check('深色：无元素回落到透明背景（缺背景兜底）', Object.values(contrast).every((v) => !v.missing), contrast);
+
+      // 4) 自定义强调色：input 事件即时生效 + 派生淡底；恢复默认回到「跟随主题」
+      await page.evaluate(() => {
+        const el = document.getElementById('setAccent');
+        el.value = '#1a7f37';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const accent = await page.evaluate(() => ({
+        inline: document.documentElement.style.getPropertyValue('--accent').trim(),
+        hex: document.getElementById('setAccentHex').textContent,
+        soft: document.documentElement.style.getPropertyValue('--accent-soft').trim(),
+        ink: document.documentElement.style.getPropertyValue('--accent-ink').trim(),
+      }));
+      check('自定义强调色生效（--accent=#1a7f37）', accent.inline === '#1a7f37', accent);
+      check('强调色回显 #1a7f37', accent.hex === '#1a7f37', accent.hex);
+      check('强调色派生淡底 rgba(26,127,55,…)', /^rgba\(26, 127, 55/.test(accent.soft), accent.soft);
+      check('强调色上的文字色按亮度取白字', accent.ink === '#ffffff', accent.ink);
+      await page.click('#setAccentReset');
+      const accentReset = await page.evaluate(() => ({
+        inline: document.documentElement.style.getPropertyValue('--accent').trim(),
+        computed: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+      }));
+      check('恢复默认：不再内联覆盖（跟随当前主题）', accentReset.inline === '', accentReset);
+      check('恢复默认：深色主题用回自己的强调色 #e05a5a', accentReset.computed === '#e05a5a', accentReset.computed);
+
+      // 5) 背景三模式：内置纹理（点阵→方格）、不透明度/模糊 clamp、图片导入/清除
+      await page.evaluate(() => document.querySelector('#bgModes input[value="texture"]').click());
+      const tex = await page.evaluate(() => ({
+        mode: document.documentElement.dataset.bgmode,
+        image: document.documentElement.style.getPropertyValue('--bg-image').trim(),
+        opacity: document.documentElement.style.getPropertyValue('--bg-opacity').trim(),
+        wrapperHidden: document.getElementById('bgTextureWrap').hidden,
+      }));
+      check('背景切「内置纹理」', tex.mode === 'texture' && tex.wrapperHidden === false, tex);
+      check('默认纹理是点阵（radial-gradient）', tex.image.indexOf('radial-gradient') === 0, tex.image.slice(0, 60));
+      check('不透明度默认 35%', tex.opacity === '0.35', tex.opacity);
+      await page.evaluate(() => document.querySelector('#bgTexGrid .tex-card[data-tex="grid"]').click());
+      const texGrid = await page.evaluate(() => document.documentElement.style.getPropertyValue('--bg-image').trim());
+      check('切到方格纹理（linear-gradient）', texGrid.indexOf('linear-gradient') === 0, texGrid.slice(0, 60));
+      // 滑块：不透明度 60 / 模糊 8
+      await page.setValue('#bgOpacity', '60');
+      await page.setValue('#bgBlur', '8');
+      const bgVars = await page.evaluate(() => ({
+        opacity: document.documentElement.style.getPropertyValue('--bg-opacity').trim(),
+        blur: document.documentElement.style.getPropertyValue('--bg-blur').trim(),
+        labelO: document.getElementById('bgOpacityVal').textContent,
+        labelB: document.getElementById('bgBlurVal').textContent,
+        beforeOpacity: getComputedStyle(document.body, '::before').opacity,
+        beforeFilter: getComputedStyle(document.body, '::before').filter,
+      }));
+      check('不透明度 60% 实时生效', bgVars.opacity === '0.6' && bgVars.beforeOpacity === '0.6', bgVars);
+      check('模糊 8px 实时生效', bgVars.blur === '8px' && /blur\(8px\)/.test(bgVars.beforeFilter), bgVars);
+      check('滑块数值回显 60% / 8px', bgVars.labelO === '60%' && bgVars.labelB === '8px', bgVars);
+
+      // 导入图片（stub 返回文件名）→ image 模式；再清除 → none
+      await page.click('#bgImportBtn');
+      await page.waitFor(() => document.documentElement.dataset.bgmode === 'image', 4000);
+      const img = await page.evaluate(() => ({
+        mode: document.documentElement.dataset.bgmode,
+        name: document.getElementById('bgImageName').textContent,
+        size: document.documentElement.style.getPropertyValue('--bg-size').trim(),
+        repeat: document.documentElement.style.getPropertyValue('--bg-repeat').trim(),
+      }));
+      check('导入背景后切 image 模式', img.mode === 'image', img);
+      check('图片文件名回显（stub: bg-stub-…png）', /^bg-stub-.*\.png$/.test(img.name), img.name);
+      check('图片层 cover 不重复', img.size === 'cover' && img.repeat === 'no-repeat', img);
+      await page.click('#bgClearBtn');
+      await page.waitFor(() => document.documentElement.dataset.bgmode === 'none', 4000);
+      check('清除背景后回到 none', await page.evaluate(() => document.documentElement.dataset.bgmode === 'none'));
+
+      // 6) 持久化：SaveUIPrefs 被调用且最后一次包含深色主题 + 背景参数
+      const saves = await page.stubCalls('SaveUIPrefs');
+      check('切换过程中多次保存偏好（SaveUIPrefs ≥ 2 次）', saves.length >= 2, saves.length);
+      const stubPrefs = await page.stubState();
+      const saved = stubPrefs.deskPrefs || {};
+      check('持久化：theme=dark', saved.theme === 'dark', saved.theme);
+      check('持久化：默认强调色 #c93b3b（恢复默认后）', saved.accent === '#c93b3b', saved.accent);
+      check('持久化：背景参数 60% / 8px', saved.backgroundOpacity === 60 && saved.backgroundBlur === 8, saved);
+
+      // 7) 关掉抽屉，深色主界面截图 + 议程/弹层可读性（弹层/抽屉/折叠/议程都要能看）
+      await page.click('#setDrawerClose');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === true, 4000);
+      await sleep(320); // 等「背景已清除」轻提示淡出，截图干净
+      await shot('theme-dark');
+      await page.click('#calViewAgenda');
+      await page.waitFor(() => document.querySelectorAll('.ag-row').length > 0, 6000);
+      const agText = await contrastOf(page, '.ag-row .tt');
+      check('深色：议程行文字可读（≥ 4.5）', agText.ratio >= 4.5, agText);
+      await page.click('#calViewWeek');
+      await page.waitFor(() => document.querySelectorAll('.resv-blk').length > 0, 6000);
+      const blkText = await contrastOf(page, '.resv-blk');
+      check('深色：保留段块（弹层触发器）文字可读（≥ 4.5）', blkText.ratio >= 4.5, blkText);
+      await page.click('.resv-blk');
+      await page.waitFor(() => document.getElementById('resvPop').hidden === false, 4000);
+      const pop = await contrastOf(page, '#resvPop');
+      check('深色：保留段弹层可读（≥ 4.5）', pop.ratio >= 4.5, pop);
+      check('深色：弹层背景是深色卡片', await page.evaluate(() => getComputedStyle(document.getElementById('resvPop')).backgroundColor === 'rgb(26, 32, 41)'));
+
+      // 8) 深色下其余浮层/日历也不能漏（验收重点：所有弹层、抽屉、折叠、议程、日历）
+      await page.press('Escape'); // 关保留段弹层
+      const courseBlk = await contrastOf(page, '.blk:not(.resv-blk)');
+      check('深色：日历课程块文字可读（内联淡彩底 + 压暗层，≥ 4.5）', courseBlk.ratio >= 4.5, courseBlk);
+
+      // 8.1 应用内确认框（点待批准任务的「删除」→ #mask dialog，不是原生 confirm）
+      await page.evaluate(() => { const b = document.querySelector('[data-delete]'); if (b) b.click(); });
+      await page.waitFor(() => document.getElementById('mask').hidden === false, 4000);
+      const dlg = await contrastOf(page, '#mask .dialog');
+      check('深色：确认框可读（≥ 4.5）', dlg.ratio >= 4.5, dlg);
+      await page.click('#dlgCancel');
+      await page.waitFor(() => document.getElementById('mask').hidden === true, 2000);
+
+      // 8.2 议程行内 ⋯ 菜单 + 从菜单打开日历编辑面板
+      await page.click('#calViewAgenda');
+      await page.waitFor(() => document.querySelectorAll('.ag-more').length > 0, 6000);
+      await page.evaluate(() => document.querySelector('.ag-more').click());
+      await page.waitFor(() => document.querySelectorAll('.ag-menu').length > 0, 4000);
+      const agMenu = await contrastOf(page, '.ag-menu');
+      check('深色：议程 ⋯ 菜单可读（≥ 4.5）', agMenu.ratio >= 4.5, agMenu);
+      const editOpened = await page.evaluate(() => {
+        const b = document.querySelector('.ag-menu [data-agmenu="edit"]');
+        if (!b) return false;
+        b.click();
+        return true;
+      });
+      check('深色：议程菜单能打开日历编辑器', editOpened === true, editOpened);
+      await page.waitFor(() => document.getElementById('calEditor').hidden === false, 4000);
+      const editor = await contrastOf(page, '#calEditor');
+      check('深色：日历编辑面板可读（≥ 4.5）', editor.ratio >= 4.5, editor);
+      await page.click('#ceCancel');
+      await page.waitFor(() => document.getElementById('calEditor').hidden === true, 3000);
+
+      // 8.3 首次使用向导浮层（设置 → 数据与历史 → 重新打开向导）
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      await page.click('#setNavData');
+      await page.click('#setReopenOnb');
+      await page.waitFor(() => document.getElementById('onbMask').hidden === false, 5000);
+      const onb = await contrastOf(page, '#onbMask .onb-card');
+      check('深色：向导浮层可读（≥ 4.5）', onb.ratio >= 4.5, onb);
+      await page.click('#onbLater');
+    },
+  },
+
+  // ---------- 11. T18 更新检查：横幅三态 + 绝不自动安装 ----------
+  {
+    name: 't18-update',
+    title: 'T18 更新：启动检查出横幅 / 手动检查 / 未配置提示 / 只提示不自动装',
+    state: () => {
+      const s = baseState();
+      // 启动时检查更新 = 开、更新源 = GitHub（场景里通过 __updateMode 切换返回值）
+      s.deskPrefs = {
+        theme: 'paper', accent: '#c93b3b',
+        backgroundMode: 'none', backgroundTexture: 'dots', backgroundImage: '',
+        backgroundOpacity: 35, backgroundBlur: 0, language: '',
+        updateCheckEnabled: true, updateSource: 'github', updateManifestURL: '',
+        githubOwner: 'owner', githubRepo: 'repo',
+      };
+      return s;
+    },
+    handlers: {
+      CheckUpdate: function () {
+        if (window.__updateMode === 'none') {
+          return JSON.stringify({ configured: false, hasUpdate: false, currentVersion: '0.0.1-headless' });
+        }
+        return JSON.stringify({
+          configured: true, hasUpdate: true, currentVersion: '0.0.1-headless',
+          latestVersion: '9.9.9', url: 'https://example.com/dl/9.9.9', notes: '修复若干问题',
+        });
+      },
+    },
+    run: async (page, { check, shot }) => {
+      // 1) 启动时检查（偏好开着）→ 顶部横幅出现，链接指向 release 页
+      await page.waitFor(() => {
+        const el = document.getElementById('updateBanner');
+        return !!el && el.hidden === false;
+      }, 9000);
+      const banner = await page.evaluate(() => {
+        const link = document.getElementById('updateBannerLink');
+        return {
+          hidden: document.getElementById('updateBanner').hidden,
+          text: document.getElementById('updateBannerText').textContent,
+          notes: document.getElementById('updateBannerNotes').textContent,
+          href: link.getAttribute('href'),
+          target: link.getAttribute('target'),
+          rel: link.getAttribute('rel'),
+          linkHidden: link.hidden,
+        };
+      });
+      check('启动检查：横幅出现', banner.hidden === false, banner);
+      check('横幅文案带新版本号 v9.9.9', /v9\.9\.9/.test(banner.text), banner.text);
+      check('横幅说明文字来自 notes', banner.notes === '修复若干问题', banner.notes);
+      check('横幅「去下载」链接正确', banner.href === 'https://example.com/dl/9.9.9' && banner.linkHidden === false, banner);
+      check('外链新窗口打开且带 noopener noreferrer', banner.target === '_blank' && /noopener/.test(banner.rel), banner);
+      // 绝不自动装：页面地址没被改、没有触发下载/跳转
+      check(
+        '绝不自动跳转（仍在本地页面）',
+        await page.evaluate(() => location.protocol === 'file:' && !window.__autoNavigated)
+      );
+      await shot('theme-update'); // 深色/更新横幅配图（本场景为纸白主题，横幅在顶部）
+
+      // 2) 手动检查（抽屉 → 关于与更新）：仍有新版本 → 结果行 + 链接
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      await page.click('#setNavAbout');
+      await page.waitFor(() => document.getElementById('setPaneAbout').classList.contains('on'), 4000);
+      const controls = await page.evaluate(() => ({
+        source: document.getElementById('setUpdateSource').value,
+        owner: document.getElementById('setGhOwner').value,
+        repo: document.getElementById('setGhRepo').value,
+        enabled: document.getElementById('setUpdateCheckEnabled').checked,
+        githubVisible: document.getElementById('setGithubWrap').hidden === false,
+        manifestHidden: document.getElementById('setManifestWrap').hidden === true,
+        btnDisabled: document.getElementById('setUpdateCheckBtn').disabled,
+      }));
+      check('更新控件回填桌面偏好（GitHub / owner / repo / 启动检查开）', controls.source === 'github' && controls.owner === 'owner' && controls.repo === 'repo' && controls.enabled === true, controls);
+      check('GitHub 源只显示 owner/repo 输入', controls.githubVisible && controls.manifestHidden, controls);
+      check('已配置源时「检查更新」可点', controls.btnDisabled === false, controls);
+      await page.click('#setUpdateCheckBtn');
+      await page.waitFor(() => /9\.9\.9/.test(document.getElementById('setUpdateResult').textContent), 6000);
+      const result = await page.evaluate(() => ({
+        text: document.getElementById('setUpdateResult').textContent,
+        html: document.getElementById('setUpdateResult').innerHTML,
+        notes: document.getElementById('setUpdateNotes').textContent,
+      }));
+      check('手动检查：结果提示发现 v9.9.9', /发现新版本/.test(result.text) && /9\.9\.9/.test(result.text), result.text);
+      check('手动检查：结果里有去下载链接', /example\.com\/dl\/9\.9\.9/.test(result.html), result.html.slice(0, 120));
+      check('手动检查：notes 展示', result.notes === '修复若干问题', result.notes);
+      const saves = await page.stubCalls('SaveUIPrefs');
+      check('手动检查前先保存更新源偏好', saves.some((c) => String(c.args[0] || '').indexOf('"updateSource":"github"') >= 0), saves.length);
+
+      // 3) 未配置更新源 → 「未配置更新源」提示，不报错、横幅收起
+      await page.evaluate(() => { window.__updateMode = 'none'; });
+      await page.click('#setUpdateCheckBtn');
+      await page.waitFor(() => /未配置更新源/.test(document.getElementById('setUpdateResult').textContent), 6000);
+      check('未配置：提示「未配置更新源」', /未配置更新源/.test(await page.text('#setUpdateResult')), await page.text('#setUpdateResult'));
+      check('未配置：横幅收起（不误报）', await page.evaluate(() => document.getElementById('updateBanner').hidden === true));
+      // 关横幅按钮存在且可点（用户能自己收起）
+      check('横幅有关闭按钮', await page.evaluate(() => !!document.getElementById('updateBannerClose')));
+    },
+  },
 ];
+
+// 计算「前景色 vs 有效背景色」的 WCAG 对比度（无感：只读 computed style，不碰真窗口）。
+// 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
+async function contrastOf(page, selector) {
+  return page.evaluate((sel) => {
+    function rgb(s) {
+      const m = /rgba?\(([^)]+)\)/.exec(String(s || ''));
+      if (!m) return null;
+      const p = m[1].split(',').map(Number);
+      return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    }
+    function lin(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    function lum(c) { return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b); }
+    // 背景层若带 gradient（深色主题的压暗层），用一个 rgba 把它混到纯色上
+    function withOverlay(color, bgImage) {
+      const bi = String(bgImage || '');
+      if (bi === 'none' || bi.indexOf('gradient') < 0) return color;
+      const m = /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(bi);
+      if (!m) return color;
+      const a = Number(m[4]);
+      if (!(a > 0)) return color;
+      return {
+        r: Math.round(color.r * (1 - a) + Number(m[1]) * a),
+        g: Math.round(color.g * (1 - a) + Number(m[2]) * a),
+        b: Math.round(color.b * (1 - a) + Number(m[3]) * a),
+        a: 1,
+      };
+    }
+    const el = document.querySelector(sel);
+    if (!el) return { ratio: 0, missing: true };
+    let node = el;
+    let bg = null;
+    while (node && node.nodeType === 1) {
+      const cs = getComputedStyle(node);
+      const c = rgb(cs.backgroundColor);
+      if (c && c.a >= 0.5) {
+        bg = withOverlay({ r: c.r, g: c.g, b: c.b, a: 1 }, cs.backgroundImage);
+        break;
+      }
+      node = node.parentElement;
+    }
+    if (!bg) bg = { r: 18, g: 22, b: 29 };
+    const fg = rgb(getComputedStyle(el).color) || { r: 0, g: 0, b: 0 };
+    const L1 = lum(fg), L2 = lum(bg);
+    return {
+      ratio: Math.round(((Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)) * 100) / 100,
+      fg: [fg.r, fg.g, fg.b],
+      bg: [bg.r, bg.g, bg.b],
+    };
+  }, selector);
+}
 
 export { sleep };

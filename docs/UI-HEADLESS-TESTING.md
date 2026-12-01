@@ -69,9 +69,15 @@ node cmd\desktop\frontend\tools\run-scenarios.mjs --keep-screenshots --out-dir d
 | `t31-agenda` | 议程勾选 2 项（Ctrl 点选）→ 浮动条「已选 2 项」→ 批量删除（`DeleteCalendar` 参数）→ 取消选择；行内 `+` 打开新建并预填日期/单周；周次网格「1–8」→ `SaveCalendar.weeks` |
 | `empty` | 空状态：无保留段入口、无租约/无待批准/今天没有日程、议程「未来 14 天没有日程」 |
 | `narrow` | 窄屏 600×800：日历 7 列可横滚、议程勾选框走「选择」模式、浮动条不溢出视口 |
+| `t18-theme` | T18 主题：7 套预设与默认选中、切深色后 CSS 变量/卡片/抽屉实际背景变化、正文/表格/抽屉/弹层/议程/折叠的对比度 ≥ 4.5、自定义强调色（setProperty + removeProperty 跟随主题）、背景三模式（纹理切换、不透明度/模糊、导入/清除）、`SaveUIPrefs` 持久化 |
+| `t18-update` | T18 更新：启动检查出顶部横幅（版本号/说明/外链新窗口）、手动检查结果、未配置源提示、只提示不自动跳转/安装 |
 
 场景数据全部由 `scenarios.mjs` 的 `baseState()` / `emptyState()` 构造（24 租约、14 待批准、
 14 今日可用时段、5 门课），日期按运行当天推算并保证周次断言确定（当前周 = 第 15 周）。
+T18 场景用 `state.deskPrefs` 预置本机 UI 偏好、用 `handlers.CheckUpdate` 模拟更新接口。
+
+场景内可以调 `await shot('theme-dark')` 留一张定点截图（写到 `out-dir/screenshot-<name>.png`），
+用于文档配图；它与失败截图（`harness-fail-*`，只做取证）是两条路径。
 
 ## 3. 原理
 

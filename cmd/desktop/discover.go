@@ -131,9 +131,72 @@ func readAddrFile() string {
 	return ""
 }
 
-// desktopConfig 是 desktop.json 的内容：目前只有「手动指定服务地址」一项。
+// desktopConfig 是 desktop.json 的内容。
+//
+// 字段分两类，共用同一个文件（T18 起）：
+//   - serviceUrl：手动指定服务地址（原有功能，见 discoverServiceBase）；
+//   - 其余字段：本机 UI 偏好（主题 / 背景 / 更新检查），读写逻辑在 ui_prefs.go。
+//
+// 两类字段用 omitempty 共写一个文件：只配了服务地址的旧文件照样能读（缺的字段补默认），
+// 「清除服务地址」也不会顺手把主题偏好删掉（见 SaveDesktopServiceURL）。
+// 背景不透明度 / 模糊用指针：0 是合法值，指针才能区分「没写过」和「写成 0」。
 type desktopConfig struct {
-	ServiceURL string `json:"serviceUrl"`
+	ServiceURL string `json:"serviceUrl,omitempty"`
+
+	Theme              string `json:"theme,omitempty"`
+	Accent             string `json:"accent,omitempty"`
+	BackgroundMode     string `json:"backgroundMode,omitempty"`
+	BackgroundTexture  string `json:"backgroundTexture,omitempty"`
+	BackgroundImage    string `json:"backgroundImage,omitempty"`
+	BackgroundOpacity  *int   `json:"backgroundOpacity,omitempty"`
+	BackgroundBlur     *int   `json:"backgroundBlur,omitempty"`
+	Language           string `json:"language,omitempty"`
+	UpdateCheckEnabled bool   `json:"updateCheckEnabled,omitempty"`
+	UpdateSource       string `json:"updateSource,omitempty"`
+	UpdateManifestURL  string `json:"updateManifestURL,omitempty"`
+	GithubOwner        string `json:"githubOwner,omitempty"`
+	GithubRepo         string `json:"githubRepo,omitempty"`
+}
+
+// isEmpty 报「这份配置没有任何要写的值」：用来决定清除后是否可以直接删文件。
+func (c desktopConfig) isEmpty() bool {
+	return c.ServiceURL == "" && c.Theme == "" && c.Accent == "" &&
+		c.BackgroundMode == "" && c.BackgroundTexture == "" && c.BackgroundImage == "" &&
+		c.BackgroundOpacity == nil && c.BackgroundBlur == nil && c.Language == "" &&
+		!c.UpdateCheckEnabled && c.UpdateSource == "" && c.UpdateManifestURL == "" &&
+		c.GithubOwner == "" && c.GithubRepo == ""
+}
+
+// readDesktopConfigFile 读 desktop.json；文件不存在 → 零值 + nil（没配过不是错误）。
+func readDesktopConfigFile() (desktopConfig, error) {
+	var cfg desktopConfig
+	raw, err := os.ReadFile(desktopConfigPath())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return cfg, nil
+		}
+		return cfg, err
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return cfg, fmt.Errorf("解析 %s 失败：%w", desktopConfigPath(), err)
+	}
+	return cfg, nil
+}
+
+// writeDesktopConfigFile 原子写 desktop.json；整份配置都为空时删掉文件（= 没有任何本机偏好）。
+func writeDesktopConfigFile(cfg desktopConfig) error {
+	path := desktopConfigPath()
+	if cfg.isEmpty() {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	return apibase.WriteFileAtomic(path, append(data, '\n'))
 }
 
 // desktopConfigDir 返回 desktop.json 所在目录：%LOCALAPPDATA%\arbiter。
@@ -158,37 +221,22 @@ func desktopConfigPath() string {
 // 调用方忽略它继续后面的发现级（坏配置不能把整个启动挡住）。
 // 返回值已规整成「带 scheme、不带末尾斜杠」的基址。
 func LoadDesktopConfig() (serviceURL string, err error) {
-	raw, err := os.ReadFile(desktopConfigPath())
+	cfg, err := readDesktopConfigFile()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
 		return "", err
-	}
-	var cfg desktopConfig
-	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return "", fmt.Errorf("解析 %s 失败：%w", desktopConfigPath(), err)
 	}
 	return normalizeBase(cfg.ServiceURL), nil
 }
 
-// SaveDesktopServiceURL 写入「手动指定服务地址」；base 为空 = 清除覆盖（删掉 desktop.json）。
+// SaveDesktopServiceURL 写入「手动指定服务地址」；base 为空 = 清除覆盖。
 //
+// 只改 serviceUrl 一个字段：同文件里的 UI 偏好（主题 / 背景 / 更新检查）原样保留，
+// 用户点「清除覆盖」不会顺手丢主题设置。整份配置都为空时才删掉 desktop.json。
 // 原子写（临时文件 + rename），写坏一半的配置不会让下次启动读失败。
 func SaveDesktopServiceURL(base string) error {
-	path := desktopConfigPath()
-	base = normalizeBase(base)
-	if base == "" {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
-	}
-	data, err := json.Marshal(desktopConfig{ServiceURL: base})
-	if err != nil {
-		return err
-	}
-	return apibase.WriteFileAtomic(path, append(data, '\n'))
+	cfg, _ := readDesktopConfigFile() // 坏 JSON 也当成空白重写（与本函数原有行为一致）
+	cfg.ServiceURL = normalizeBase(base)
+	return writeDesktopConfigFile(cfg)
 }
 
 // validateServiceURL 校验并规整设置卡里手动输入的服务地址。

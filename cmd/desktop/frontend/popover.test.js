@@ -224,7 +224,7 @@ has('徽标滚动底部卡片的行为未回退（T17）', /card\.scrollIntoView
 lacks('无外链 script', /<script[^>]+src=/);
 lacks('无外部样式表', /<link[^>]+rel="stylesheet"/);
 lacks('无 React/Vue', /react|vue\.js|cdn\./i);
-has('保留段块样式（虚线红）', /\.resv-blk \{[^}]*border: 1px dashed #d64545;/);
+has('保留段块样式（虚线红）', /\.resv-blk \{[^}]*border: 1px dashed var\(--resv-line\);/);
 has('保留段块手型光标', /\.resv-blk \{[^}]*cursor: pointer;/);
 
 console.log(`PASS=${pass} FAIL=${fail}`);
