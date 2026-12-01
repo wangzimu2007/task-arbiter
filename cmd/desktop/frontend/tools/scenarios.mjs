@@ -1963,6 +1963,144 @@ export const scenarios = [
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
+
+  // ---------- 19. T35 通知提醒（通知中心 + 系统 toast + 免打扰） ----------
+  {
+    name: 't35-notify',
+    title: '通知中心：待批准增加→铃铛未读+面板+App.Notify / 全部已读消徽标 / 免打扰时不调 Notify / 设置组与测试按钮',
+    state: () => {
+      const s = baseState();
+      // 默认 notifyToast=false：场景显式打开，验证外部通道确实被调用
+      s.settings = Object.assign({}, s.settings, { notifyToast: true });
+      s.auditEvents = [];
+      return s;
+    },
+    run: async (page, { check, shot }) => {
+      // 0) 清掉本机通知存储后重载：通知中心从干净状态开始（不依赖上一场景残留）
+      await page.evaluate(() => { try { localStorage.removeItem('arbiter.notify.v1'); } catch (e) { /* ignore */ } });
+      await page.reload();
+      await page.waitFor(() => {
+        const el = document.getElementById('modeText');
+        return !!el && el.textContent !== '连接中…';
+      }, 15000);
+      await page.dismissOnboarding();
+      await page.waitFor(() => {
+        const mask = document.getElementById('onbMask');
+        return !mask || mask.hidden;
+      }, 5000);
+      // 等通知脚本的首次轮询建好基线（它在页面加载时立即跑一次），再注入状态变化，
+      // 否则「启动瞬间的变化」会被当成基线数据、不生成通知（真实产品行为也如此）。
+      await sleep(700);
+
+      // 1) 初始：徽标隐藏，面板空态
+      check('初始未读徽标隐藏', await page.evaluate(() => document.getElementById('notifyBadge').hidden === true));
+      await page.click('#notifyBell');
+      await page.waitFor(() => document.getElementById('notifyPanel').hidden === false, 3000);
+      check('点铃铛打开通知面板', await page.evaluate(() => document.getElementById('notifyPanel').hidden === false));
+      check('面板初始显示空态', await page.evaluate(() => document.getElementById('notifyEmpty').hidden === false));
+      await page.click('#notifyClose');
+      check('点 ✕ 关闭面板', await page.evaluate(() => document.getElementById('notifyPanel').hidden === true));
+
+      // 2) 设置组「通知」：控件存在 + 回填正确 + 两个测试按钮分别调绑定
+      await page.click('#settingsOpen');
+      await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
+      await page.click('#setNavNotify');
+      await page.waitFor(() => document.getElementById('setPaneNotify').classList.contains('on'), 3000);
+      const paneIds = ['setNotifyEnabled', 'setNotifyToast', 'setNotifyToastTest', 'setNotifyWechatURL',
+        'setNotifyWechatSave', 'setNotifyWechatTest', 'setQuietFrom', 'setQuietTo', 'setQuietMuteAll'];
+      const missing = await page.evaluate((ids) => ids.filter((id) => !document.getElementById(id)), paneIds);
+      check('通知设置组 9 个控件齐全', missing.length === 0, missing);
+      check('设置组回填服务端设置（通知开 / toast 开）', await page.evaluate(() =>
+        document.getElementById('setNotifyEnabled').checked === true &&
+        document.getElementById('setNotifyToast').checked === true));
+      await page.click('#setNotifyToastTest');
+      await page.waitFor(() => /已请求系统通知/.test(document.getElementById('setNotifyToastMsg').textContent), 4000);
+      check('「发送测试通知」调 App.Notify 并提示结果', (await page.stubCalls('Notify')).length === 1, await page.stubCalls('Notify'));
+      await page.click('#setNotifyWechatTest');
+      await page.waitFor(() => /已推送到微信/.test(document.getElementById('setNotifyWechatMsg').textContent), 4000);
+      check('「发送测试推送」调 App.WechatPush 并提示结果', (await page.stubCalls('WechatPush')).length === 1);
+      await page.click('#setDrawerClose');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === true, 3000);
+
+      // 3) 注入一条新的待批准任务 → 5 秒轮询后：未读 + 面板条目 + App.Notify
+      await page.evaluate(() => {
+        window.__stubState.pending.push({ id: 'pending-t35', title: '通宵渲染', reason: '保留时段需批准', resources: { cpu: 2 } });
+      });
+      await page.waitFor(() => document.querySelectorAll('#notifyList .notify-item').length >= 1, 9000);
+      check('新待批准 → 生成 1 条通知', (await page.count('#notifyList .notify-item')) === 1);
+      check('铃铛未读徽标显示 1', await page.evaluate(() => {
+        const b = document.getElementById('notifyBadge');
+        return b.hidden === false && b.textContent === '1';
+      }), await page.prop('#notifyBadge', 'textContent'));
+      check('面板条目含任务标题', (await page.text('#notifyList')).indexOf('通宵渲染') >= 0);
+      const toastCalls = await page.stubCalls('Notify');
+      check('重要通知调 App.Notify（系统 toast）', toastCalls.length === 2, toastCalls.length); // 1 测试 + 1 真实
+      check('App.Notify 参数含标题与正文', toastCalls.length === 2 &&
+        toastCalls[1].args[0].indexOf('待批准') >= 0 && toastCalls[1].args[1].indexOf('通宵渲染') >= 0, toastCalls[1]);
+      check('未配置微信 URL 时重要通知不调 App.WechatPush', (await page.stubCalls('WechatPush')).length === 1);
+      await shot('notify-panel');
+
+      // 4) 全部已读 → 徽标消失、条目保留
+      await page.click('#notifyMarkAll');
+      await page.waitFor(() => document.getElementById('notifyBadge').hidden === true, 3000);
+      check('点「全部已读」后徽标消失', await page.evaluate(() => document.getElementById('notifyBadge').hidden === true));
+      check('已读后条目仍保留', (await page.count('#notifyList .notify-item')) === 1);
+      check('已读后没有未读高亮', (await page.count('#notifyList .notify-item.unread')) === 0);
+
+      // 5) 免打扰：设置组里填当前时间前后各 1 小时 → 立即保存 → 再注入一条 → 不调 Notify
+      const quiet = await page.evaluate(() => {
+        const d = new Date();
+        const p = (n) => (n < 10 ? '0' : '') + n;
+        return {
+          from: p((d.getHours() + 23) % 24) + ':' + p(d.getMinutes()),
+          to: p((d.getHours() + 1) % 24) + ':' + p(d.getMinutes()),
+        };
+      });
+      await page.click('#settingsOpen');
+      await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
+      await page.click('#setNavNotify');
+      await page.waitFor(() => document.getElementById('setPaneNotify').classList.contains('on'), 3000);
+      await page.setValue('#setQuietFrom', quiet.from);
+      await page.setValue('#setQuietTo', quiet.to);
+      await page.waitFor(() => /通知设置已保存/.test(document.getElementById('setNotifyQuietMsg').textContent), 5000);
+      const savedQuiet = await page.evaluate(() => ({
+        from: window.__stubState.settings.quietFrom,
+        to: window.__stubState.settings.quietTo,
+      }));
+      check('免打扰时段保存成功（设置组立即保存）',
+        savedQuiet.from === quiet.from && savedQuiet.to === quiet.to, { want: quiet, got: savedQuiet });
+      // 顺便配置微信 URL：免打扰时段连微信也不能发
+      await page.evaluate(() => { window.__stubState.settings.notifyWechatURL = 'https://example.invalid/hook'; });
+      await page.click('#setDrawerClose');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === true, 3000);
+      const toastBefore = (await page.stubCalls('Notify')).length;
+      const wechatBefore = (await page.stubCalls('WechatPush')).length;
+      await page.evaluate(() => {
+        window.__stubState.pending.push({ id: 'pending-t35-quiet', title: '免打扰任务', reason: '保留时段需批准', resources: { cpu: 1 } });
+      });
+      // 等两轮轮询（状态 + 设置缓存），确保「新增条目但外部通道静默」
+      await page.waitFor(() => document.querySelectorAll('#notifyList .notify-item').length >= 2, 12000);
+      await sleep(500);
+      check('免打扰时段新增通知仍进列表（应用内照常记录）', (await page.count('#notifyList .notify-item')) === 2);
+      check('免打扰时段未读徽标继续累计', await page.evaluate(() => {
+        const b = document.getElementById('notifyBadge');
+        return b.hidden === false && b.textContent === '1';
+      }));
+      check('免打扰时段不调 App.Notify', (await page.stubCalls('Notify')).length === toastBefore, {
+        before: toastBefore, after: (await page.stubCalls('Notify')).length,
+      });
+      check('免打扰时段不调 App.WechatPush（一律不发）', (await page.stubCalls('WechatPush')).length === wechatBefore);
+
+      // 6) 清空：列表空、徽标消失、空态出现
+      await page.click('#notifyClear');
+      await page.waitFor(() => document.getElementById('notifyBadge').hidden === true, 3000);
+      check('清空后列表为空', (await page.count('#notifyList .notify-item')) === 0);
+      check('清空后显示空态', await page.evaluate(() => document.getElementById('notifyEmpty').hidden === false));
+      await shot('notify-clear');
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
 ];
 // 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
 async function contrastOf(page, selector) {

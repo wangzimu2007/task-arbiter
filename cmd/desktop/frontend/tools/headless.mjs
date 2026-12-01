@@ -340,6 +340,9 @@ __HANDLERS__
     ApproveTask: function () { return OK; },
     DeleteTask: function () { return OK; },
     ReleaseTask: function () { return OK; },
+    // T35：通知（系统 toast / 微信推送）。默认成功；未开启/失败路径由场景 handlers 覆盖。
+    Notify: function () { return null; },
+    WechatPush: function () { return JSON.stringify({ ok: true }); },
     // T32：备份与恢复（固定返回值；失败/取消路径由场景的 handlers 覆盖）。
     // 备份列表故意给两条，覆盖"列表渲染 + 大小/时间格式化 + 恢复按钮"。
     BackupNow: function () {

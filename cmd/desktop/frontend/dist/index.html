@@ -1079,6 +1079,71 @@
     .risk-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
     .risk-table tr:first-child th, .risk-table tr:first-child td { border-top: 0; }
 
+    /* ---------- T35 通知中心：顶栏铃铛 + 未读徽标 + 右侧面板 ---------- */
+    /* 颜色全部走主题 token（深色主题下 --card/--ink/--muted/--line 自动切换），不写死色值 */
+    .bell {
+      position: relative;
+      width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+      cursor: pointer; transition: background .16s ease, transform .16s ease;
+    }
+    .bell:hover { background: var(--hover); }
+    .bell:active { transform: scale(.96); }
+    .bell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .bell[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); }
+    .bell .bell-unread { color: var(--accent); }
+    .bell-badge {
+      position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+      color: var(--accent-ink); background: var(--accent); border: 1px solid var(--card); border-radius: 9px;
+    }
+    .notify-mask { position: fixed; inset: 0; z-index: 60; background: transparent; }
+    .notify-panel {
+      position: fixed; top: 56px; right: 18px; z-index: 61; width: 400px; max-width: calc(100vw - 36px);
+      max-height: min(70vh, 560px); display: flex; flex-direction: column;
+      background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px;
+      box-shadow: 0 14px 40px var(--shadow-pop), 0 2px 8px var(--shadow-soft);
+    }
+    .notify-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+    .notify-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+    .notify-count { font-size: 11.5px; color: var(--muted); margin-right: auto; }
+    .notify-close {
+      width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); cursor: pointer; font-size: 13px;
+    }
+    .notify-close:hover { background: var(--hover); color: var(--ink); }
+    .notify-actions { display: flex; gap: 8px; padding: 0 14px 10px; border-bottom: 1px solid var(--line); }
+    .notify-actions button {
+      font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer;
+    }
+    .notify-actions button:hover { background: var(--hover); }
+    .notify-actions button:disabled { opacity: .5; cursor: default; }
+    .notify-list { overflow-y: auto; padding: 6px 0; }
+    .notify-item {
+      display: grid; grid-template-columns: 4px 1fr; gap: 10px; padding: 9px 14px 9px 10px;
+      border-top: 1px solid var(--line-softer);
+    }
+    .notify-item:first-child { border-top: 0; }
+    .notify-item.unread { background: var(--accent-soft); }
+    .notify-bar { border-radius: 3px; background: var(--muted); }
+    .notify-item.lv-warn .notify-bar { background: var(--warn-ink); }
+    .notify-item.lv-error .notify-bar { background: var(--busy); }
+    .notify-item.lv-info .notify-bar { background: var(--free); }
+    .notify-body { min-width: 0; }
+    .notify-row1 { display: flex; align-items: baseline; gap: 8px; }
+    .notify-title { font-size: 12.5px; font-weight: 600; }
+    .notify-at { margin-left: auto; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .notify-text { font-size: 12px; color: var(--muted); line-height: 1.55; word-break: break-word; margin-top: 2px; }
+    .notify-empty { padding: 26px 14px; text-align: center; font-size: 12.5px; color: var(--muted); }
+    /* 设置组「通知」里的小行 / 消息行常与卡片同排 */
+    .set-notify-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+    .set-notify-row .set-field { margin: 0; }
+    .set-notify-row input[type="url"] { width: 330px; max-width: 60vw; }
+    .set-quiet-fields { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+    .set-quiet-fields input[type="time"] { width: 96px; }
+
     /* 带 display 的组件（.set-field / .bg-current 等）被 JS 用 hidden 收起时必须真的隐藏 */
     [hidden] { display: none !important; }
   </style>
@@ -1091,6 +1156,14 @@
       <button data-i18n-title="toolbar.modeTitle" id="mode" class="mode busy" type="button" title="当前时段 · 点击查看/编辑保留段">
         <span class="dot"></span><span data-i18n="mode.connecting" id="modeText">连接中…</span><span class="time" id="modeTime"></span>
       </button>
+      <!-- T35 通知中心：铃铛 + 未读徽标（点开右侧面板；未读只在本机 localStorage 记） -->
+      <button data-i18n-title="notify.bellTitle" data-i18n-aria-label="notify.bellAria" id="notifyBell" class="bell" type="button" title="通知中心" aria-label="打开通知中心" aria-expanded="false" aria-controls="notifyPanel">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"></path>
+          <path class="bell-unread" d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+        </svg>
+        <span class="bell-badge" id="notifyBadge" hidden>0</span>
+      </button>
       <button data-i18n-title="toolbar.settingsTitle" data-i18n-aria-label="toolbar.settingsAria" id="settingsOpen" class="gear" type="button" title="设置（打开抽屉）" aria-label="打开设置抽屉">
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3.2"></circle>
@@ -1099,6 +1172,22 @@
       </button>
     </div>
   </header>
+
+  <!-- T35 通知中心面板：点顶栏铃铛打开；列表来自本机 localStorage(arbiter.notify.v1) + 5 秒轮询 -->
+  <div id="notifyMask" class="notify-mask" hidden></div>
+  <section id="notifyPanel" class="notify-panel" role="dialog" aria-modal="false" aria-labelledby="notifyPanelTitle" hidden>
+    <div class="notify-head">
+      <h3 data-i18n="notify.title" id="notifyPanelTitle">通知</h3>
+      <span class="notify-count" id="notifyCount"></span>
+      <button data-i18n-title="notify.closeTitle" data-i18n-aria-label="notify.closeTitle" id="notifyClose" class="notify-close" type="button" title="关闭（Esc）" aria-label="关闭通知中心">✕</button>
+    </div>
+    <div class="notify-actions">
+      <button data-i18n="notify.markAllRead" id="notifyMarkAll" type="button">全部已读</button>
+      <button data-i18n="notify.clear" id="notifyClear" type="button">清空</button>
+    </div>
+    <div class="notify-list" id="notifyList"></div>
+    <div class="notify-empty" id="notifyEmpty" data-i18n="notify.empty">还没有通知</div>
+  </section>
 
   <!-- 更新提示横幅（需求四）：只提示 + 外链，绝不自动下载/安装 -->
   <div id="updateBanner" class="update-banner" hidden>
@@ -1706,6 +1795,53 @@
               <label class="switch"><input id="setToastStart" type="checkbox" /><span data-i18n="settings.toastStart">任务开始提示</span></label>
               <label class="switch"><input id="setToastEnd" type="checkbox" /><span data-i18n="settings.toastEnd">任务结束提示</span></label>
               <p data-i18n="settings.notifyNote" class="note">只在本机弹一条轻提示，不影响调度；偏好存在本机（localStorage）。更新检查已移到「关于与更新」。</p>
+            </div>
+            <!-- T35：应用内通知中心（顶栏铃铛），改完立即保存 -->
+            <div class="set-card" id="setCardNotifyCenter">
+              <h5 data-i18n="settings.notifyCenter">应用内通知中心</h5>
+              <label data-i18n-title="settings.notifyCenterTitle" class="switch" title="关掉后不再生成新通知（顶栏铃铛与未读徽标也不再变化）"><input id="setNotifyEnabled" type="checkbox" /><span data-i18n="settings.notifyEnabled">启用应用内通知</span></label>
+              <p data-i18n="settings.notifyCenterNote" class="note">待批准 / 让路请求 / 备份恢复 / 安全档位变更等事件会记进铃铛里的通知中心（最多保留 100 条，存在本机 localStorage）。关掉后不再生成新通知。</p>
+            </div>
+            <!-- T35：Windows 系统通知（toast），默认关；测试按钮走桌面绑定 App.Notify -->
+            <div class="set-card" id="setCardNotifyToast">
+              <h5 data-i18n="settings.notifyToast">Windows 系统通知</h5>
+              <label data-i18n-title="settings.notifyToastTitle" class="switch" title="用 PowerShell 子进程发 Windows toast（尽力而为，失败只写日志）"><input id="setNotifyToast" type="checkbox" /><span data-i18n="settings.notifyToastEnabled">发送系统通知（toast）</span></label>
+              <div class="set-notify-row">
+                <button data-i18n="settings.notifyToastTest" id="setNotifyToastTest" type="button">发送测试通知</button>
+                <span class="onb-msg" id="setNotifyToastMsg"></span>
+              </div>
+              <p data-i18n="settings.notifyToastNote" class="note">只有「重要」通知才会弹系统通知（待批准 / 让路请求 / 备份恢复 / 安全档位变更 / 外来自动化检测）；免打扰时段不弹。系统通知用 PowerShell 子进程实现，不需要额外组件，可能受系统通知策略影响。</p>
+            </div>
+            <!-- T35：微信推送（Server酱），只有重要通知且用户配置了 URL 才发；免打扰一律不发 -->
+            <div class="set-card" id="setCardNotifyWechat">
+              <h5 data-i18n="settings.notifyWechat">微信推送（可选）</h5>
+              <div class="set-notify-row">
+                <div class="set-field" style="width:340px">
+                  <label data-i18n="settings.notifyWechatLabel" for="setNotifyWechatURL">推送 URL（Server酱，https://）</label>
+                  <input data-i18n-title="settings.notifyWechatTitle" data-i18n-placeholder="settings.notifyWechatPlaceholder" id="setNotifyWechatURL" type="url" placeholder="https://sctapi.ftqq.com/&lt;key&gt;.send" title="只接受 https:// 地址；留空 = 不推送" autocomplete="off" />
+                </div>
+                <button data-i18n="settings.notifyWechatSave" id="setNotifyWechatSave" type="button">保存推送地址</button>
+                <button data-i18n="settings.notifyWechatTest" id="setNotifyWechatTest" type="button">发送测试推送</button>
+              </div>
+              <div class="onb-msg" id="setNotifyWechatMsg"></div>
+              <p data-i18n="settings.notifyWechatNote" class="note">只有「重要」通知才会推送，且免打扰时段一律不发；推送由桌面端直接 POST，不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。</p>
+            </div>
+            <!-- T35：免打扰（跨零点支持；应用内列表仍记录） -->
+            <div class="set-card" id="setCardNotifyQuiet">
+              <h5 data-i18n="settings.quiet">免打扰</h5>
+              <div class="set-quiet-fields">
+                <div class="set-field">
+                  <label data-i18n="settings.quietFrom" for="setQuietFrom">开始时间</label>
+                  <input data-i18n-title="settings.quietFromTitle" id="setQuietFrom" type="time" title="HH:MM；与结束时间同时留空 = 不启用免打扰" />
+                </div>
+                <div class="set-field">
+                  <label data-i18n="settings.quietTo" for="setQuietTo">结束时间</label>
+                  <input data-i18n-title="settings.quietToTitle" id="setQuietTo" type="time" title="HH:MM；支持跨零点（如 23:00–07:00）" />
+                </div>
+                <label data-i18n-title="settings.quietMuteAllTitle" class="switch" title="默认只静音系统通知与微信；勾选后连应用内轻提示一起静音（通知中心仍记录）"><input id="setQuietMuteAll" type="checkbox" /><span data-i18n="settings.quietMuteAll">免打扰时连应用内轻提示也静音</span></label>
+              </div>
+              <div class="onb-msg" id="setNotifyQuietMsg"></div>
+              <p data-i18n="settings.quietNote" class="note">免打扰期间：不弹系统通知、不发微信；应用内通知中心照常记录（未读照常累计）。改完立即保存，不需要重启。</p>
             </div>
           </section>
 
@@ -2396,6 +2532,51 @@ const I18N = {
     "misc.yes": "是",
     "mode.connecting": "连接中…",
     "mode.readFailed": "读取失败",
+    "notify.allReadToast": "已全部标为已读",
+    "notify.audit.backupCreated.body": "备份文件：{name}",
+    "notify.audit.backupCreated.title": "已创建备份",
+    "notify.audit.backupRestored.body": "已从 {name} 恢复（恢复前自动备份：{pre}）",
+    "notify.audit.backupRestored.title": "已恢复备份",
+    "notify.audit.exportCreated.body": "导出文件：{name}",
+    "notify.audit.exportCreated.title": "已导出全量数据",
+    "notify.audit.priorityPinned.body": "任务 {id} 的优先级 → {tier}",
+    "notify.audit.priorityPinned.title": "优先级已调整",
+    "notify.audit.securityPreset.body": "已套用安全档位「{preset}」",
+    "notify.audit.securityPreset.title": "安全档位变更",
+    "notify.audit.settingsUpdated.body": "改了 {n} 项设置",
+    "notify.audit.settingsUpdated.title": "设置已修改",
+    "notify.audit.taskApproved.body": "「{title}」已批准，进入排期",
+    "notify.audit.taskApproved.title": "任务已批准",
+    "notify.audit.taskDeleted.body": "「{title}」已删除",
+    "notify.audit.taskDeleted.title": "任务已删除",
+    "notify.bellAria": "打开通知中心",
+    "notify.bellTitle": "通知中心",
+    "notify.clear": "清空",
+    "notify.clearedToast": "通知已清空",
+    "notify.closeTitle": "关闭通知中心",
+    "notify.empty": "还没有通知",
+    "notify.foreign.body": "检测到未登记的外部自动化进程：{name}",
+    "notify.foreign.title": "检测到外部自动化",
+    "notify.markAllRead": "全部已读",
+    "notify.mode.available.body": "当前时段可用，自动化可以直接开始",
+    "notify.mode.available.title": "进入可用时段",
+    "notify.mode.reserved.body": "当前时段保留，新任务需要人工批准",
+    "notify.mode.reserved.title": "进入保留时段",
+    "notify.pending.body": "「{title}」需要你批准才能开始",
+    "notify.pending.title": "有新任务待批准",
+    "notify.taskDone.body": "「{title}」已结束",
+    "notify.taskDone.title": "任务完成",
+    "notify.testBody": "这是一条来自任务仲裁的测试通知；能看到它说明通道是通的。",
+    "notify.testTitle": "测试通知",
+    "notify.title": "通知",
+    "notify.toastTestOk": "已请求系统通知（若没弹窗，检查 Windows 通知设置 / 勿扰模式）",
+    "notify.unread": "{n} 条未读",
+    "notify.wechatFailed": "微信推送失败（只提示这一次）：{detail}",
+    "notify.wechatTestOk": "已推送到微信",
+    "notify.wechatTestSkipped": "未推送：{reason}",
+    "notify.yield.body": "「{title}」请求占用资源{by}，请考虑让路",
+    "notify.yield.by": "（来自「{by}」）",
+    "notify.yield.title": "有任务请求让路",
     "onb.aiNote": "本机调度脚本始终可用。AI 代理读到的数据会进入它的上下文：模型在云端时等于上传，用本地部署的模型则不出机。",
     "onb.aiTitle": "AI 代理（MCP / HTTP 客户端）能对本机 API 做什么",
     "onb.customDays": "自定义天数（0–3650）",
@@ -2641,6 +2822,25 @@ const I18N = {
     "settings.navNotify": "通知",
     "settings.navResource": "资源与准入",
     "settings.notifyNote": "只在本机弹一条轻提示，不影响调度；偏好存在本机（localStorage）。更新检查已移到「关于与更新」。",
+    "settings.notifyCenter": "应用内通知中心",
+    "settings.notifyCenterNote": "待批准 / 让路请求 / 备份恢复 / 安全档位变更等事件会记进铃铛里的通知中心（最多保留 100 条，存在本机 localStorage）。关掉后不再生成新通知。",
+    "settings.notifyCenterTitle": "关掉后不再生成新通知（顶栏铃铛与未读徽标也不再变化）",
+    "settings.notifyEnabled": "启用应用内通知",
+    "settings.notifyInvalid": "通知设置不合法：{detail}",
+    "settings.notifySaved": "通知设置已保存",
+    "settings.notifyToast": "Windows 系统通知",
+    "settings.notifyToastEnabled": "发送系统通知（toast）",
+    "settings.notifyToastNote": "只有「重要」通知才会弹系统通知（待批准 / 让路请求 / 备份恢复 / 安全档位变更 / 外来自动化检测）；免打扰时段不弹。系统通知用 PowerShell 子进程实现，不需要额外组件，可能受系统通知策略影响。",
+    "settings.notifyToastTest": "发送测试通知",
+    "settings.notifyToastTitle": "用 PowerShell 子进程发 Windows toast（尽力而为，失败只写日志）",
+    "settings.notifyWechat": "微信推送（可选）",
+    "settings.notifyWechatLabel": "推送 URL（Server酱，https://）",
+    "settings.notifyWechatNote": "只有「重要」通知才会推送，且免打扰时段一律不发；推送由桌面端直接 POST，不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。",
+    "settings.notifyWechatPlaceholder": "https://sctapi.ftqq.com/&lt;key&gt;.send",
+    "settings.notifyWechatSave": "保存推送地址",
+    "settings.notifyWechatSaved": "推送地址已保存",
+    "settings.notifyWechatTest": "发送测试推送",
+    "settings.notifyWechatTitle": "只接受 https:// 地址；留空 = 不推送",
     "settings.paneAbout": "关于与更新",
     "settings.paneAccess": "访问与安全",
     "settings.paneCalendar": "日程表",
@@ -2653,6 +2853,16 @@ const I18N = {
     "settings.presetCurrentLabel": "当前档位：{label}",
     "settings.presetNote": "档位只改「AI 代理访问 / 严格模式 / 局域网访问」三项，端口等其它设置不动；高风险档位会先弹二次确认。下方单项开关仍可微调，改完点底部「保存」提交。",
     "settings.presetTitle": "安全档位（一键套用）",
+    "settings.quiet": "免打扰",
+    "settings.quietFrom": "开始时间",
+    "settings.quietFromTitle": "HH:MM；与结束时间同时留空 = 不启用免打扰",
+    "settings.quietMuteAll": "免打扰时连应用内轻提示也静音",
+    "settings.quietMuteAllTitle": "默认只静音系统通知与微信；勾选后连应用内轻提示一起静音（通知中心仍记录）",
+    "settings.quietNote": "免打扰期间：不弹系统通知、不发微信；应用内通知中心照常记录（未读照常累计）。改完立即保存，不需要重启。",
+    "settings.quietPairRequired": "免打扰开始与结束时间需要同时填写或同时留空",
+    "settings.quietSaved": "免打扰设置已保存",
+    "settings.quietTo": "结束时间",
+    "settings.quietToTitle": "HH:MM；支持跨零点（如 23:00–07:00）",
     "settings.readFailed": "读取设置失败：{detail}",
     "settings.reopenWizard": "重新打开向导",
     "settings.restartHint": "局域网 / 服务端口相关设置需要重启服务才生效。",
@@ -3286,6 +3496,51 @@ const I18N = {
     "misc.unknownError": "Unknown error",
     "misc.yes": "Yes",
     "mode.connecting": "Connecting…",
+    "notify.allReadToast": "All notifications marked as read",
+    "notify.audit.backupCreated.body": "Backup file: {name}",
+    "notify.audit.backupCreated.title": "Backup created",
+    "notify.audit.backupRestored.body": "Restored from {name} (pre-restore backup: {pre})",
+    "notify.audit.backupRestored.title": "Backup restored",
+    "notify.audit.exportCreated.body": "Exported file: {name}",
+    "notify.audit.exportCreated.title": "Full export created",
+    "notify.audit.priorityPinned.body": "Task {id} priority → {tier}",
+    "notify.audit.priorityPinned.title": "Priority changed",
+    "notify.audit.securityPreset.body": "Applied security preset \"{preset}\"",
+    "notify.audit.securityPreset.title": "Security preset changed",
+    "notify.audit.settingsUpdated.body": "{n} setting(s) changed",
+    "notify.audit.settingsUpdated.title": "Settings updated",
+    "notify.audit.taskApproved.body": "\"{title}\" approved and queued",
+    "notify.audit.taskApproved.title": "Task approved",
+    "notify.audit.taskDeleted.body": "\"{title}\" deleted",
+    "notify.audit.taskDeleted.title": "Task deleted",
+    "notify.bellAria": "Open notification center",
+    "notify.bellTitle": "Notification center",
+    "notify.clear": "Clear",
+    "notify.clearedToast": "Notifications cleared",
+    "notify.closeTitle": "Close notification center",
+    "notify.empty": "No notifications yet",
+    "notify.foreign.body": "Unregistered external automation detected: {name}",
+    "notify.foreign.title": "External automation detected",
+    "notify.markAllRead": "Mark all read",
+    "notify.mode.available.body": "Current window is available; automation can start",
+    "notify.mode.available.title": "Available window started",
+    "notify.mode.reserved.body": "Current window is reserved; new tasks need approval",
+    "notify.mode.reserved.title": "Reserved window started",
+    "notify.pending.body": "\"{title}\" needs your approval to start",
+    "notify.pending.title": "New task awaiting approval",
+    "notify.taskDone.body": "\"{title}\" has finished",
+    "notify.taskDone.title": "Task finished",
+    "notify.testBody": "A test notification from task-arbiter. Seeing it means the channel works.",
+    "notify.testTitle": "Test notification",
+    "notify.title": "Notifications",
+    "notify.toastTestOk": "System notification requested (if nothing popped up, check Windows notification / do-not-disturb settings)",
+    "notify.unread": "{n} unread",
+    "notify.wechatFailed": "WeChat push failed (shown only once): {detail}",
+    "notify.wechatTestOk": "Pushed to WeChat",
+    "notify.wechatTestSkipped": "Not pushed: {reason}",
+    "notify.yield.body": "\"{title}\" is requesting resources{by}; consider yielding",
+    "notify.yield.by": " (from \"{by}\")",
+    "notify.yield.title": "Yield requested",
     "mode.readFailed": "Failed to read",
     "onb.aiNote": "Local scheduling scripts always work. Data an AI agent reads enters its context: with a cloud model that means uploading it; with a locally deployed model it stays on this machine.",
     "onb.aiTitle": "What an AI agent (MCP / HTTP client) may do with the local API",
@@ -3532,6 +3787,25 @@ const I18N = {
     "settings.navNotify": "Notifications",
     "settings.navResource": "Resources & admission",
     "settings.notifyNote": "Only shows a lightweight local toast; scheduling is unaffected. The preference is stored locally (localStorage). Update checks moved to \"About & updates\".",
+    "settings.notifyCenter": "In-app notification center",
+    "settings.notifyCenterNote": "Approvals, yield requests, backup restores, security preset changes and similar events are recorded in the bell panel (up to 100 items, stored in local localStorage). Turning this off stops new notifications.",
+    "settings.notifyCenterTitle": "Turning this off stops new notifications (the bell and unread badge also stop updating)",
+    "settings.notifyEnabled": "Enable in-app notifications",
+    "settings.notifyInvalid": "Invalid notification settings: {detail}",
+    "settings.notifySaved": "Notification settings saved",
+    "settings.notifyToast": "Windows notifications",
+    "settings.notifyToastEnabled": "Send system notifications (toast)",
+    "settings.notifyToastNote": "Only \"important\" notifications pop a system toast (pending approval / yield request / backup restore / security preset change / external automation detected); quiet hours suppress them. Toasts are sent via a PowerShell child process, no extra component needed, and may be affected by system notification policy.",
+    "settings.notifyToastTest": "Send test notification",
+    "settings.notifyToastTitle": "Send Windows toast via a PowerShell child process (best effort, failures only logged)",
+    "settings.notifyWechat": "WeChat push (optional)",
+    "settings.notifyWechatLabel": "Push URL (ServerChan, https://)",
+    "settings.notifyWechatNote": "Only \"important\" notifications are pushed, and quiet hours always suppress pushes. The desktop app POSTs directly, no third-party relay. Pushed content includes the title and body; the URL is stored only in the local database.",
+    "settings.notifyWechatPlaceholder": "https://sctapi.ftqq.com/&lt;key&gt;.send",
+    "settings.notifyWechatSave": "Save push URL",
+    "settings.notifyWechatSaved": "Push URL saved",
+    "settings.notifyWechatTest": "Send test push",
+    "settings.notifyWechatTitle": "Only https:// URLs; leave empty to disable pushing",
     "settings.paneAbout": "About & updates",
     "settings.paneAccess": "Access & security",
     "settings.paneCalendar": "Calendar",
@@ -3544,6 +3818,16 @@ const I18N = {
     "settings.presetCurrentLabel": "Current preset: {label}",
     "settings.presetNote": "Presets only change \"AI agent access / strict mode / LAN access\"; ports and other settings stay. High-risk presets ask for confirmation first. The switches below can still fine-tune it, then submit with \"Save\".",
     "settings.presetTitle": "Security presets (one click)",
+    "settings.quiet": "Quiet hours",
+    "settings.quietFrom": "Start",
+    "settings.quietFromTitle": "HH:MM; leave both start and end empty to disable quiet hours",
+    "settings.quietMuteAll": "Also mute in-app toasts during quiet hours",
+    "settings.quietMuteAllTitle": "By default only system notifications and WeChat pushes are muted; check this to also mute in-app toasts (the center still records)",
+    "settings.quietNote": "During quiet hours: no system notifications, no WeChat pushes; the in-app center still records entries (unread count still grows). Saved immediately, no restart needed.",
+    "settings.quietPairRequired": "Quiet hours need both start and end filled, or both left empty",
+    "settings.quietSaved": "Quiet hours saved",
+    "settings.quietTo": "End",
+    "settings.quietToTitle": "HH:MM; cross-midnight ranges are supported (e.g. 23:00–07:00)",
     "settings.readFailed": "Failed to read settings: {detail}",
     "settings.reopenWizard": "Reopen wizard",
     "settings.restartHint": "LAN / service port settings apply after restarting the service.",
@@ -7282,10 +7566,14 @@ function watchSystemLang() {
       body.localAuthRequired = !!($("setStrict") && $("setStrict").checked);
       body.foreignScanEnabled = !!($("setForeignScan") && $("setForeignScan").checked);
       body.foreignScanUnknown = !!($("setForeignUnknown") && $("setForeignUnknown").checked);
+      // T35：通知设置随整份设置一起提交（通知脚本未加载时跳过）
+      if (window.__notifyFormBody) Object.assign(body, window.__notifyFormBody());
       let restartRequired = false;
       try {
         const res = await saveSettingsRequest(body);
         restartRequired = res.restartRequired === true;
+        // T35：保存成功后把服务端返回的 settings 回填到通知设置组（开关/免打扰立即生效）
+        if (window.__applyNotifySettings) window.__applyNotifySettings(res.settings || body);
       } catch (err) {
         showToast(t("err.save", { detail: (err && err.message) || err }));
         if ($("setMsg")) { $("setMsg").className = "onb-msg err"; $("setMsg").textContent = t("err.save", { detail: (err && err.message) || err }); }
@@ -8395,6 +8683,10 @@ function watchSystemLang() {
 
     function renderForeign(data) {
       window.__lastForeignData = data;   // T26：语言切换时用它重画（不重新枚举进程）
+      // T35：把每次检测结果交给通知中心（新的未登记进程 → 通知；首次只记名单）
+      if (window.__notifyForeignScan) {
+        try { window.__notifyForeignScan(data); } catch (e) { /* 通知失败不影响检测展示 */ }
+      }
       const tbody = $("foreignRows");
       if (!tbody) return;
       const items = (data && data.items) || [];
@@ -8530,6 +8822,701 @@ function watchSystemLang() {
   </script>
 
   <script>
+  // ---------- T35 通知中心（纯函数）----------
+  // 抽成顶层纯函数的原因：notify.test.js 在 vm 里直接跑成品里的同一份实现，
+  // 覆盖设置规范化 / 免打扰判定（含跨零点）/ 状态差异 → 通知条目 / 审计事件映射 /
+  // 去重与上限 / 未读数 / 时间显示 / 外部通道计划。DOM、轮询与设置组在下一段。
+  // 注意：这些是顶层声明（不是 IIFE 内），其它脚本与测试都按名字引用。
+
+  // 本机持久化键：列表 + 已读 + 审计游标 + 外部进程已见名单。
+  const NOTIFY_STORAGE_KEY = "arbiter.notify.v1";
+  // 最多保留条数（更早的自动丢弃；已读状态随条目一起存）。
+  const NOTIFY_MAX_ITEMS = 100;
+  // 静默类型：只进列表，不弹系统通知、不发微信。
+  const NOTIFY_SILENT_KINDS = ["settings_updated", "task_priority_pinned", "mode"];
+  // 重要类型：才允许走系统 toast / 微信（需求列的五类）。
+  const NOTIFY_IMPORTANT_KINDS = ["pending", "yield", "backup_restored", "security_preset_applied", "foreign"];
+
+  // 审计事件 → 通知模板（未知事件不生成，避免噪音；新增 kind 时在这里加一行）。
+  const NOTIFY_AUDIT_KEYS = {
+    backup_created: { level: "info", titleKey: "notify.audit.backupCreated.title", bodyKey: "notify.audit.backupCreated.body" },
+    backup_restored: { level: "warn", titleKey: "notify.audit.backupRestored.title", bodyKey: "notify.audit.backupRestored.body" },
+    export_created: { level: "info", titleKey: "notify.audit.exportCreated.title", bodyKey: "notify.audit.exportCreated.body" },
+    security_preset_applied: { level: "warn", titleKey: "notify.audit.securityPreset.title", bodyKey: "notify.audit.securityPreset.body" },
+    task_approved: { level: "info", titleKey: "notify.audit.taskApproved.title", bodyKey: "notify.audit.taskApproved.body" },
+    task_deleted: { level: "warn", titleKey: "notify.audit.taskDeleted.title", bodyKey: "notify.audit.taskDeleted.body" },
+    task_priority_pinned: { level: "info", titleKey: "notify.audit.priorityPinned.title", bodyKey: "notify.audit.priorityPinned.body" },
+    settings_updated: { level: "info", titleKey: "notify.audit.settingsUpdated.title", bodyKey: "notify.audit.settingsUpdated.body" },
+  };
+
+  // 设置规范化：默认值必须与 Go 的 core.Settings 一致
+  // （notifyEnabled 缺省 = 开；toast / 微信 / 免打扰默认关 / 空）。
+  // 入参既可以是 /api/state 的原始 settings（notifyXxx 长字段名），也可以是本函数
+  // 的返回值（enabled/toast/... 短字段名）—— 幂等，避免「规范化后的对象再喂一次
+  // 把 toast 丢掉」这种坑（DOM 轮询里确实会用到）。
+  function notifySettings(settings) {
+    const s = (settings && typeof settings === "object") ? settings : {};
+    const pick = (a, b) => (a !== undefined ? a : b);
+    const rawURL = pick(s.notifyWechatURL, s.wechatURL);
+    const rawFrom = pick(s.quietFrom, undefined);
+    const rawTo = pick(s.quietTo, undefined);
+    return {
+      enabled: pick(s.notifyEnabled, s.enabled) !== false,
+      toast: pick(s.notifyToast, s.toast) === true,
+      wechatURL: String(rawURL == null ? "" : rawURL).trim(),
+      quietFrom: String(rawFrom == null ? "" : rawFrom).trim(),
+      quietTo: String(rawTo == null ? "" : rawTo).trim(),
+      quietMuteAll: pick(s.quietMuteAll, undefined) === true,
+    };
+  }
+
+  // "HH:MM" → 当天分钟；非法返回 -1（与服务端 notify.ParseClock 同规则：
+  // 只接受 00:00–23:59，不接受 24:00 / 缺前导零）。
+  function notifyParseClock(text) {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(text == null ? "" : text).trim());
+    return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+  }
+
+  // 取某个 Date（或当前时间）的当天分钟。
+  function notifyMinutesOf(date) {
+    const d = (date instanceof Date && !isNaN(date.getTime())) ? date : new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  }
+
+  // 免打扰判定：与服务端 internal/notify.InQuietHours 同一套规则：
+  // 任一端为空/非法 → false；两端相等 → false；start<end 同日 [start,end)；
+  // start>end 跨零点 [start,24:00) ∪ [00:00,end)。
+  function notifyInQuietHours(from, to, now) {
+    const start = notifyParseClock(from);
+    const end = notifyParseClock(to);
+    if (start < 0 || end < 0 || start === end) return false;
+    const cur = notifyMinutesOf(now);
+    return start < end ? (cur >= start && cur < end) : (cur >= start || cur < end);
+  }
+
+  // 本地墙上时间戳 "YYYY-MM-DDTHH:MM:SS"（与审计事件 at 的格式一致，可直接字符串比较）。
+  function notifyLocalStamp(date) {
+    const d = (date instanceof Date && !isNaN(date.getTime())) ? date : new Date();
+    const p = (n) => (n < 10 ? "0" : "") + n;
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" +
+      p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+
+  // 造一条通知条目：只存 i18n key + 参数，展示时再按当前语言渲染（切换语言不会串）。
+  function notifyEntry(id, kind, level, titleKey, bodyKey, params, at) {
+    return {
+      id: String(id == null ? "" : id),
+      kind: String(kind || ""),
+      level: String(level || "info"),
+      titleKey: String(titleKey || ""),
+      bodyKey: String(bodyKey || ""),
+      params: (params && typeof params === "object") ? params : {},
+      at: String(at == null ? "" : at),
+      read: false,
+    };
+  }
+
+  // 审计事件的 detail 是 JSON 字符串；坏/空内容按 {} 处理（不抛错）。
+  function notifyParseDetail(raw) {
+    if (raw && typeof raw === "object") return raw;
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s) return {};
+    try {
+      const v = JSON.parse(s);
+      return (v && typeof v === "object") ? v : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  // 按事件类型从 detail 里取模板参数。
+  function notifyAuditParams(kind, detail) {
+    const d = (detail && typeof detail === "object") ? detail : {};
+    switch (kind) {
+      case "backup_created":
+      case "export_created":
+        return { name: String(d.name || "—") };
+      case "backup_restored":
+        return { name: String(d.name || "—"), pre: String(d.preRestoreBackup || "—") };
+      case "security_preset_applied":
+        return { preset: String(d.preset || d.name || "—") };
+      case "task_approved":
+      case "task_deleted":
+        return { title: String(d.title || d.id || "—") };
+      case "task_priority_pinned":
+        return { id: String(d.id || "—"), tier: String(d.pinned || "auto") };
+      case "settings_updated":
+        return { n: Array.isArray(d.changes) ? d.changes.length : 0 };
+      default:
+        return {};
+    }
+  }
+
+  // 审计事件 → 通知条目；未知 kind / 缺 id 返回 null。
+  function notifyAuditEntry(ev) {
+    if (!ev || ev.id == null || ev.id === "") return null;
+    const kind = String(ev.kind || "").trim();
+    const keys = NOTIFY_AUDIT_KEYS[kind];
+    if (!keys) return null;
+    return notifyEntry("audit:" + String(ev.id), kind, keys.level, keys.titleKey, keys.bodyKey,
+      notifyAuditParams(kind, notifyParseDetail(ev.detail)), String(ev.at || ""));
+  }
+
+  // 一批审计事件 → 条目（保持服务端「新的在前」顺序；未知 kind 跳过）。
+  function notifyAuditEntries(events) {
+    const out = [];
+    (Array.isArray(events) ? events : []).forEach((ev) => {
+      const e = notifyAuditEntry(ev);
+      if (e) out.push(e);
+    });
+    return out;
+  }
+
+  // 一批审计事件里最新的时间戳（首次轮询建基线用）。
+  function notifyLatestEventAt(events) {
+    let max = "";
+    (Array.isArray(events) ? events : []).forEach((ev) => {
+      const at = String((ev && ev.at) || "");
+      if (at > max) max = at;
+    });
+    return max;
+  }
+
+  // 过滤出比游标新的事件（字符串比较 = 时间比较，与后端 events 语义一致）。
+  function notifyAuditSince(events, cursor) {
+    const c = String(cursor || "");
+    const out = [];
+    (Array.isArray(events) ? events : []).forEach((ev) => {
+      if (ev && String(ev.at || "") > c) out.push(ev);
+    });
+    return out;
+  }
+
+  // /api/state 差异 → 通知条目：新待批准 / 新让路请求 / running→done / 模式切换。
+  // prev 为 null（首次轮询）时返回空数组 —— 不补报历史，避免一开机刷一串。
+  function notifyStateEntries(prev, next, nowText) {
+    const out = [];
+    if (!prev || !next) return out;
+    const at = String(nowText == null ? "" : nowText) || notifyLocalStamp(new Date());
+    const indexById = (list) => {
+      const map = {};
+      (Array.isArray(list) ? list : []).forEach((x) => { if (x && x.id != null) map[String(x.id)] = x; });
+      return map;
+    };
+    // 1) 新的待批准任务（按 id 判断「增加」：数量不变但换了任务也要报）
+    const prevPending = indexById(prev.pending);
+    (Array.isArray(next.pending) ? next.pending : []).forEach((x) => {
+      if (!x || x.id == null || prevPending[String(x.id)]) return;
+      out.push(notifyEntry("state:pending:" + String(x.id), "pending", "warn",
+        "notify.pending.title", "notify.pending.body", { title: String(x.title || x.id) }, at));
+    });
+    // 2) 新出现的让路请求（同一租约重复轮询不重复报：id + 请求时间 做去重键）
+    const yieldKey = (l) => String((l && (l.id || l.taskId)) || "") + "|" +
+      String((l && l.yieldRequested && l.yieldRequested.at) || "");
+    const prevYield = {};
+    (Array.isArray(prev.leases) ? prev.leases : []).forEach((l) => { if (l && l.yieldRequested) prevYield[yieldKey(l)] = true; });
+    (Array.isArray(next.leases) ? next.leases : []).forEach((l) => {
+      if (!l || !l.yieldRequested || prevYield[yieldKey(l)]) return;
+      const y = l.yieldRequested || {};
+      out.push(notifyEntry("state:yield:" + yieldKey(l), "yield", "warn",
+        "notify.yield.title", "notify.yield.body",
+        { title: String(l.title || l.taskId || ""), byTitle: String(y.byTitle || y.by || "") }, at));
+    });
+    // 3) 任务 running → done
+    const prevStatus = {};
+    (Array.isArray(prev.tasks) ? prev.tasks : []).forEach((x) => {
+      if (x && x.id != null) prevStatus[String(x.id)] = String(x.status || "");
+    });
+    (Array.isArray(next.tasks) ? next.tasks : []).forEach((x) => {
+      if (!x || x.id == null) return;
+      if (String(x.status) !== "done" || prevStatus[String(x.id)] !== "running") return;
+      out.push(notifyEntry("state:task-done:" + String(x.id), "taskDone", "info",
+        "notify.taskDone.title", "notify.taskDone.body", { title: String(x.title || x.id) }, at));
+    });
+    // 4) 模式切换（只记不弹；低频事件，静默类型）
+    const pm = String(prev.mode || "");
+    const nm = String(next.mode || "");
+    if (pm && nm && pm !== nm) {
+      const available = nm === "available";
+      out.push(notifyEntry("state:mode:" + nm + ":" + at, "mode", "info",
+        available ? "notify.mode.available.title" : "notify.mode.reserved.title",
+        available ? "notify.mode.available.body" : "notify.mode.reserved.body", {}, at));
+    }
+    return out;
+  }
+
+  // 外部占用检测：新出现的未登记进程 → 通知条目；返回 { entries, seen }（seen 给下次去重）。
+  // 已登记 / 受保护 / 已忽略的进程不报。
+  function notifyForeignEntries(seen, data, nowText) {
+    const at = String(nowText == null ? "" : nowText) || notifyLocalStamp(new Date());
+    const known = Array.isArray(seen) ? seen.map((x) => String(x)) : [];
+    const out = [];
+    const items = (data && Array.isArray(data.items)) ? data.items : [];
+    items.forEach((p) => {
+      if (!p || p.registered || p.protected || p.ignored) return;
+      const name = String(p.name || "");
+      if (!name || known.indexOf(name) >= 0) return;
+      known.push(name);
+      out.push(notifyEntry("state:foreign:" + name, "foreign", "warn",
+        "notify.foreign.title", "notify.foreign.body", { name: name }, at));
+    });
+    return { entries: out, seen: known.slice(-200) };
+  }
+
+  // 持久化结构规范化：坏 JSON / 旧字段 / 重复 id / 超上限都兜住。
+  function notifyNormalizeStore(raw) {
+    let src = raw;
+    if (typeof raw === "string") {
+      try { src = JSON.parse(raw); } catch (e) { src = null; }
+    }
+    const s = (src && typeof src === "object") ? src : {};
+    const items = [];
+    const seenIds = {};
+    (Array.isArray(s.items) ? s.items : []).forEach((it) => {
+      if (!it || it.id == null || it.id === "") return;
+      const id = String(it.id);
+      if (seenIds[id]) return;
+      seenIds[id] = true;
+      items.push({
+        id: id,
+        kind: String(it.kind || ""),
+        level: String(it.level || "info"),
+        titleKey: String(it.titleKey || ""),
+        bodyKey: String(it.bodyKey || ""),
+        params: (it.params && typeof it.params === "object") ? it.params : {},
+        at: String(it.at || ""),
+        read: it.read === true,
+      });
+    });
+    return {
+      items: items.slice(0, NOTIFY_MAX_ITEMS),
+      lastEventAt: String(s.lastEventAt || ""),
+      seenForeign: Array.isArray(s.seenForeign) ? s.seenForeign.map(String).slice(-200) : [],
+    };
+  }
+
+  // 合并新条目：按 id 去重、按时间倒序、最多 NOTIFY_MAX_ITEMS 条；返回 { store, fresh }。
+  function notifyMergeEntries(store, entries) {
+    const cur = notifyNormalizeStore(store);
+    const known = {};
+    cur.items.forEach((it) => { known[it.id] = true; });
+    const fresh = [];
+    (Array.isArray(entries) ? entries : []).forEach((e) => {
+      if (!e || e.id == null || e.id === "") return;
+      const id = String(e.id);
+      if (known[id]) return;
+      known[id] = true;
+      const norm = notifyNormalizeStore({ items: [e] }).items;
+      if (norm.length) fresh.push(norm[0]);
+    });
+    const all = fresh.concat(cur.items);
+    all.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return {
+      store: { items: all.slice(0, NOTIFY_MAX_ITEMS), lastEventAt: cur.lastEventAt, seenForeign: cur.seenForeign },
+      fresh: fresh,
+    };
+  }
+
+  // 未读数（read === true 才算已读；缺字段按未读）。
+  function notifyUnreadCount(items) {
+    return (Array.isArray(items) ? items : []).filter((it) => it && it.read !== true).length;
+  }
+
+  // 全部已读（保留 lastEventAt / seenForeign，不影响轮询游标）。
+  function notifyMarkAllRead(store) {
+    const cur = notifyNormalizeStore(store);
+    return {
+      items: cur.items.map((it) => Object.assign({}, it, { read: true })),
+      lastEventAt: cur.lastEventAt,
+      seenForeign: cur.seenForeign,
+    };
+  }
+
+  // 清空列表（游标保留：清空后不会把旧事件重新补报一遍）。
+  function notifyClearList(store) {
+    const cur = notifyNormalizeStore(store);
+    return { items: [], lastEventAt: cur.lastEventAt, seenForeign: cur.seenForeign };
+  }
+
+  // 条目时间显示：今天 "HH:MM"，今年 "MM-DD HH:MM"，更早 "YYYY-MM-DD"；解析不出返回空串。
+  function notifyAtText(at, now) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(at == null ? "" : at));
+    if (!m) return "";
+    const n = (now instanceof Date && !isNaN(now.getTime())) ? now : new Date();
+    const today = Number(m[1]) === n.getFullYear() && Number(m[2]) === n.getMonth() + 1 && Number(m[3]) === n.getDate();
+    if (today) return m[4] + ":" + m[5];
+    if (Number(m[1]) === n.getFullYear()) return m[2] + "-" + m[3] + " " + m[4] + ":" + m[5];
+    return m[1] + "-" + m[2] + "-" + m[3];
+  }
+
+  // 静默类型（只进列表，不弹系统通知 / 不发微信）。
+  function notifyIsSilent(entry) {
+    return !!entry && NOTIFY_SILENT_KINDS.indexOf(String(entry.kind || "")) >= 0;
+  }
+
+  // 是否「重要」：只有重要类型才允许走系统 toast / 微信。
+  function notifyShouldExternal(entry) {
+    return !!entry && !notifyIsSilent(entry) && NOTIFY_IMPORTANT_KINDS.indexOf(String(entry.kind || "")) >= 0;
+  }
+
+  // 外部通道计划：免打扰一律不发；通知总开关关掉也不发。
+  // 返回 { enabled, quiet, important, toast, wechat }，DOM 层据此调 App.Notify / App.WechatPush。
+  function notifyExternalPlan(entries, settings, now) {
+    const st = notifySettings(settings);
+    const important = (Array.isArray(entries) ? entries : []).filter(notifyShouldExternal);
+    const quiet = notifyInQuietHours(st.quietFrom, st.quietTo, now);
+    const plan = {
+      enabled: st.enabled,
+      quiet: quiet,
+      important: important.length > 0,
+      toast: false,
+      wechat: false,
+    };
+    if (!st.enabled || !important.length) return plan;
+    plan.toast = st.toast && !quiet;
+    plan.wechat = !!st.wechatURL && !quiet;
+    return plan;
+  }
+
+  // 应用内轻提示是否该静音：通知总开关关掉，或（免打扰 + 全部静音）。
+  function notifyInAppMuted(settings, now) {
+    const st = notifySettings(settings);
+    if (!st.enabled) return true;
+    return st.quietMuteAll && notifyInQuietHours(st.quietFrom, st.quietTo, now);
+  }
+
+  // 渲染条目文案（标题 / 正文），按当前语言翻译；让路条目的「来自谁」在渲染时拼，
+  // 这样切语言后旧条目的文案也会跟着变。
+  function notifyEntryText(entry) {
+    const e = entry || {};
+    const params = Object.assign({}, (e.params && typeof e.params === "object") ? e.params : {});
+    if (e.kind === "yield" && params.byTitle) {
+      params.by = t("notify.yield.by", { by: params.byTitle });
+    }
+    return {
+      title: t(e.titleKey || "", params),
+      body: e.bodyKey ? t(e.bodyKey, params) : "",
+    };
+  }
+  // ---------- T35 通知中心（纯函数结束）----------
+  </script>
+
+  <script>
+  // ---------- T35 通知中心（DOM + 轮询 + 设置组）----------
+  //
+  // 数据链（全部本机、不新增服务端端点）：
+  //   1) 每 5 秒拉 GET /api/state：设置改动立即生效；pending 增加 / 新让路请求 /
+  //      running→done / 模式切换 → 通知条目（首次轮询只建基线，不补报历史）；
+  //   2) 每 5 秒拉 GET /api/audit?limit=20：新审计事件 → 通知条目（首次只建基线）；
+  //   3) 外部占用检测脚本每次刷新后回调 __notifyForeignScan → 新未登记进程 → 通知；
+  //   4) 重要通知按设置调 App.Notify（Windows toast）/ App.WechatPush（微信）；
+  //      前端不直接联网；失败静默，微信失败只在本次会话提示一次。
+  // 持久化：localStorage[arbiter.notify.v1]（最多 100 条，含已读/审计游标/外部已见名单）。
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const App = () => (window.go && window.go.main && window.go.main.App) || null;
+    const POLL_MS = 5000;
+    const AUDIT_LIMIT = 20;
+    const EXTERNAL_MAX = 3;       // 一轮最多发 3 条外部通知，防突发刷屏
+
+    let store = notifyNormalizeStore(loadRaw());
+    let nsettings = notifySettings({});
+    let prevState = null;         // 上一次 /api/state（做差异）
+    let auditCursor = String(store.lastEventAt || "");
+    let auditReady = false;       // 首次审计轮询只建基线
+    let foreignReady = false;     // 首次外部检测只记名单，不报历史
+    let wechatFailShown = false;  // 微信推送失败只在本次会话提示一次
+    let panelOpen = false;
+
+    function loadRaw() {
+      try { return JSON.parse(localStorage.getItem(NOTIFY_STORAGE_KEY) || "null"); } catch (e) { return null; }
+    }
+    function persist() {
+      try { localStorage.setItem(NOTIFY_STORAGE_KEY, JSON.stringify(store)); } catch (e) { /* 存不进不挡用 */ }
+    }
+
+    // ---------- 渲染：徽标 / 面板 ----------
+    function renderBadge() {
+      const n = notifyUnreadCount(store.items);
+      const badge = $("notifyBadge");
+      if (badge) {
+        badge.hidden = n <= 0;
+        badge.textContent = n > 99 ? "99+" : String(n);
+      }
+      if ($("notifyBell")) $("notifyBell").title = n > 0 ? t("notify.bellTitle") + " · " + t("notify.unread", { n: n }) : t("notify.bellTitle");
+    }
+    function itemHTML(e) {
+      const txt = notifyEntryText(e);
+      const lv = String(e.level || "info").replace(/[^a-z]/g, "") || "info";
+      const cls = "notify-item lv-" + lv + (e.read === true ? "" : " unread");
+      return '<div class="' + cls + '" data-notify-id="' + escHtml(e.id) + '">' +
+        '<span class="notify-bar" aria-hidden="true"></span>' +
+        '<div class="notify-body">' +
+        '<div class="notify-row1"><span class="notify-title">' + escHtml(txt.title) + "</span>" +
+        '<span class="notify-at">' + escHtml(notifyAtText(e.at, new Date())) + "</span></div>" +
+        (txt.body ? '<div class="notify-text">' + escHtml(txt.body) + "</div>" : "") +
+        "</div></div>";
+    }
+    function renderPanel() {
+      const items = store.items || [];
+      const list = $("notifyList");
+      const empty = $("notifyEmpty");
+      if (list) list.innerHTML = items.map(itemHTML).join("");
+      if (empty) empty.hidden = items.length > 0;
+      const unread = notifyUnreadCount(items);
+      if ($("notifyCount")) $("notifyCount").textContent = unread > 0 ? t("notify.unread", { n: unread }) : "";
+      if ($("notifyMarkAll")) $("notifyMarkAll").disabled = unread === 0;
+      if ($("notifyClear")) $("notifyClear").disabled = items.length === 0;
+    }
+    function renderAll() { renderBadge(); renderPanel(); }
+
+    // ---------- 面板开关 ----------
+    function openPanel(open) {
+      panelOpen = !!open;
+      if ($("notifyMask")) $("notifyMask").hidden = !panelOpen;
+      if ($("notifyPanel")) $("notifyPanel").hidden = !panelOpen;
+      if ($("notifyBell")) $("notifyBell").setAttribute("aria-expanded", panelOpen ? "true" : "false");
+      if (panelOpen) renderPanel();
+    }
+    if ($("notifyBell")) {
+      $("notifyBell").addEventListener("click", (e) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        openPanel(!panelOpen);
+      });
+    }
+    if ($("notifyClose")) $("notifyClose").addEventListener("click", () => openPanel(false));
+    if ($("notifyMask")) $("notifyMask").addEventListener("click", () => openPanel(false));
+    if ($("notifyMarkAll")) {
+      $("notifyMarkAll").addEventListener("click", () => {
+        store = notifyMarkAllRead(store);
+        persist();
+        renderAll();
+        showToast(t("notify.allReadToast"));
+      });
+    }
+    if ($("notifyClear")) {
+      $("notifyClear").addEventListener("click", () => {
+        store = notifyClearList(store);
+        persist();
+        renderAll();
+        showToast(t("notify.clearedToast"));
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && panelOpen) {
+        e.preventDefault();
+        openPanel(false);
+      }
+    });
+
+    // ---------- 设置组「通知」：回填 / 读取 / 保存 / 测试 ----------
+    function fillBox(id, cls, text) {
+      const el = $(id);
+      if (!el) return;
+      el.className = "onb-msg" + (cls ? " " + cls : "");
+      el.textContent = text || "";
+    }
+    function applyNotifySettings(settings) {
+      nsettings = notifySettings(settings);
+      const setChecked = (id, v) => { if ($(id) && document.activeElement !== $(id)) $(id).checked = !!v; };
+      const setValue = (id, v) => { if ($(id) && document.activeElement !== $(id)) $(id).value = v; };
+      setChecked("setNotifyEnabled", nsettings.enabled);
+      setChecked("setNotifyToast", nsettings.toast);
+      setChecked("setQuietMuteAll", nsettings.quietMuteAll);
+      setValue("setNotifyWechatURL", nsettings.wechatURL);
+      setValue("setQuietFrom", nsettings.quietFrom);
+      setValue("setQuietTo", nsettings.quietTo);
+    }
+    window.__applyNotifySettings = applyNotifySettings;
+
+    function readNotifyForm() {
+      return {
+        notifyEnabled: !!($("setNotifyEnabled") && $("setNotifyEnabled").checked),
+        notifyToast: !!($("setNotifyToast") && $("setNotifyToast").checked),
+        notifyWechatURL: $("setNotifyWechatURL") ? $("setNotifyWechatURL").value.trim() : "",
+        quietFrom: $("setQuietFrom") ? $("setQuietFrom").value : "",
+        quietTo: $("setQuietTo") ? $("setQuietTo").value : "",
+        quietMuteAll: !!($("setQuietMuteAll") && $("setQuietMuteAll").checked),
+      };
+    }
+    // 底部「保存」也带上通知字段（通知脚本可能还没加载完，故做存在性判断）。
+    window.__notifyFormBody = () => (($("setNotifyEnabled") || $("setQuietFrom")) ? readNotifyForm() : {});
+
+    async function saveNotifySettings() {
+      const body = readNotifyForm();
+      // 客户端先挡「只填一端」：不用等服务端 400，提示更直接
+      if ((body.quietFrom && !body.quietTo) || (!body.quietFrom && body.quietTo)) {
+        fillBox("setNotifyQuietMsg", "warn", t("settings.quietPairRequired"));
+        return;
+      }
+      try {
+        const res = await saveSettingsRequest(body);   // script 1 的全局函数：统一提交 + 错误文本
+        applyNotifySettings(res.settings || body);
+        fillBox("setNotifyQuietMsg", "ok", t("settings.notifySaved"));
+        fillBox("setNotifyWechatMsg", "ok", t("settings.notifySaved"));
+        showToast(t("settings.notifySaved"));
+      } catch (err) {
+        const detail = (err && err.message) || err;
+        fillBox("setNotifyWechatMsg", "err", t("settings.notifyInvalid", { detail: String(detail) }));
+        fillBox("setNotifyQuietMsg", "err", t("settings.notifyInvalid", { detail: String(detail) }));
+      }
+    }
+
+    async function testToast() {
+      if (!App()) return;
+      fillBox("setNotifyToastMsg", "", "");
+      try {
+        await App().Notify(t("notify.testTitle"), t("notify.testBody"));
+        fillBox("setNotifyToastMsg", "ok", t("notify.toastTestOk"));
+      } catch (err) {
+        fillBox("setNotifyToastMsg", "err", String((err && err.message) || err || t("common.unknownError")));
+      }
+    }
+    async function testWechat() {
+      if (!App()) return;
+      fillBox("setNotifyWechatMsg", "", "");
+      try {
+        const raw = await App().WechatPush(t("notify.testTitle"), t("notify.testBody"));
+        let res = null;
+        try { res = JSON.parse(raw || "{}"); } catch (e) { res = null; }
+        if (res && res.ok === true) fillBox("setNotifyWechatMsg", "ok", t("notify.wechatTestOk"));
+        else if (res && res.skipped) fillBox("setNotifyWechatMsg", "warn", t("notify.wechatTestSkipped", { reason: String(res.reason || "") }));
+        else fillBox("setNotifyWechatMsg", "err", t("notify.wechatTestSkipped", { reason: "" }));
+      } catch (err) {
+        fillBox("setNotifyWechatMsg", "err", String((err && err.message) || err || t("common.unknownError")));
+      }
+    }
+    // 开关/时间变化：立即保存（与「外部占用检测」勾选即保存同一套体验）
+    ["setNotifyEnabled", "setNotifyToast", "setQuietMuteAll"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("change", saveNotifySettings);
+    });
+    ["setQuietFrom", "setQuietTo"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("change", saveNotifySettings);
+    });
+    if ($("setNotifyWechatSave")) $("setNotifyWechatSave").addEventListener("click", saveNotifySettings);
+    if ($("setNotifyToastTest")) $("setNotifyToastTest").addEventListener("click", testToast);
+    if ($("setNotifyWechatTest")) $("setNotifyWechatTest").addEventListener("click", testWechat);
+
+    // ---------- 外部通道：应用内轻提示 + 系统 toast + 微信 ----------
+    async function handleNewEntries(entries) {
+      if (!Array.isArray(entries) || !entries.length) return;
+      if (!nsettings.enabled) return;   // 通知总开关关掉：不记录新通知
+      const merged = notifyMergeEntries(store, entries);
+      store = merged.store;
+      persist();
+      renderAll();
+      if (!merged.fresh.length) return;
+      const now = new Date();
+      // 应用内轻提示：免打扰 + 全部静音时也停（列表仍记录）；多条时只提示最后一条
+      if (!notifyInAppMuted(nsettings, now)) {
+        const last = merged.fresh[merged.fresh.length - 1];
+        showToast(notifyEntryText(last).title);
+      }
+      const plan = notifyExternalPlan(merged.fresh, nsettings, now);
+      if (!plan.important) return;
+      if (!App()) return;
+      const important = merged.fresh.filter(notifyShouldExternal).slice(0, EXTERNAL_MAX);
+      for (let i = 0; i < important.length; i++) {
+        const txt = notifyEntryText(important[i]);
+        if (plan.toast) {
+          try { await App().Notify(txt.title, txt.body); } catch (err) { /* 系统通知失败：静默 */ }
+        }
+        if (plan.wechat) {
+          try { await App().WechatPush(txt.title, txt.body); }
+          catch (err) {
+            if (!wechatFailShown) {
+              wechatFailShown = true;
+              showToast(t("notify.wechatFailed", { detail: String((err && err.message) || err) }));
+            }
+          }
+        }
+      }
+    }
+
+    // ---------- 轮询 1：/api/state 差异（设置 + 通知来源）----------
+    async function pollState() {
+      const app = App();
+      if (!app) return;
+      try {
+        const st = JSON.parse(await app.GetState() || "{}");
+        nsettings = notifySettings(st.settings || {});
+        const entries = prevState ? notifyStateEntries(prevState, st, notifyLocalStamp(new Date())) : [];
+        prevState = st;
+        await handleNewEntries(entries);
+      } catch (err) { /* 读不到状态：下一轮再试，不打扰用户 */ }
+    }
+
+    // ---------- 轮询 2：/api/audit 新事件 ----------
+    // 本地墙上时间 → RFC3339（服务端 since 会换算回同一本地时间字符串）。
+    function toRFC3339(localStamp) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(String(localStamp || ""));
+      if (!m) return "";
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
+      return isNaN(d.getTime()) ? "" : d.toISOString();
+    }
+    function advanceCursor(at) {
+      const next = String(at || "");
+      if (!next || next <= String(auditCursor || "")) return;
+      auditCursor = next;
+      store.lastEventAt = next;
+      persist();
+    }
+    async function pollAudit() {
+      const app = App();
+      if (!app) return;
+      try {
+        const raw = await app.GetAuditLog(AUDIT_LIMIT, 0, "", "", toRFC3339(auditCursor));
+        const data = JSON.parse(raw || "{}");
+        const events = Array.isArray(data.items) ? data.items : [];
+        const latest = notifyLatestEventAt(events);
+        if (!auditReady) {
+          // 首次：只记基线，不把历史事件补报成一串通知
+          auditReady = true;
+          advanceCursor(latest);
+          return;
+        }
+        const freshEvents = auditCursor ? notifyAuditSince(events, auditCursor) : events;
+        advanceCursor(latest);
+        await handleNewEntries(notifyAuditEntries(freshEvents));
+      } catch (err) { /* 审计是旁路：读不到不打扰 */ }
+    }
+
+    // ---------- 外部占用检测回调：新的未登记进程 ----------
+    window.__notifyForeignScan = (data) => {
+      try {
+        if (!foreignReady) {
+          // 首次只记名单（已登记/忽略的由 notifyForeignEntries 过滤），不报历史进程
+          foreignReady = true;
+          const seeded = notifyForeignEntries(store.seenForeign, data, notifyLocalStamp(new Date()));
+          if (seeded.seen.join("|") !== (store.seenForeign || []).join("|")) {
+            store.seenForeign = seeded.seen;
+            persist();
+          }
+          return;
+        }
+        const r = notifyForeignEntries(store.seenForeign, data, notifyLocalStamp(new Date()));
+        if (r.seen.join("|") !== (store.seenForeign || []).join("|")) {
+          store.seenForeign = r.seen;
+          persist();
+        }
+        if (r.entries.length) handleNewEntries(r.entries);
+      } catch (e) { /* 外部检测失败不影响主流程 */ }
+    };
+
+    // ---------- 语言切换：面板条目按新语言重画 ----------
+    if (typeof onLangChange === "function") onLangChange(() => { renderAll(); });
+
+    // ---------- 启动 ----------
+    renderAll();
+    // 立刻拉一次建基线（不能等 350ms：启动瞬间新增的待批准任务会被当成「历史」漏报）
+    pollState();
+    setTimeout(() => { pollAudit(); }, 1200);  // 审计晚一点，避开启动高峰
+    setInterval(pollState, POLL_MS);
+    setInterval(pollAudit, POLL_MS);
+  })();
+  </script>
+
+  <script>
   // ---------- 设置抽屉：右上角齿轮打开，左侧分组导航 + 右侧内容区 ----------
   //
   // 分工约定：
@@ -8605,6 +9592,8 @@ function watchSystemLang() {
         if ($("setBefore") && document.activeElement !== $("setBefore")) $("setBefore").value = st.defaultBufferBefore ?? "";
         if ($("setAfter") && document.activeElement !== $("setAfter")) $("setAfter").value = st.defaultBufferAfter ?? "";
         if (window.__applySettingsCard) window.__applySettingsCard(st);
+        // T35：通知设置组回填（打开抽屉时拉一次最新值）
+        if (window.__applyNotifySettings) window.__applyNotifySettings(st);
         // 运行信息 / 局域网信息：借用向导脚本已经写好的两个加载函数（同一份渲染逻辑）
         if (window.__loadRuntimeInfo) window.__loadRuntimeInfo();
         if (window.__loadLanInfo) window.__loadLanInfo();
