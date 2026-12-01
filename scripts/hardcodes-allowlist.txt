@@ -5,3 +5,4 @@
 #
 # NSIS 安装器 UI 里的示例安装目录：提示用户「自己能写的目录」长什么样，不是脚本执行路径。
 D:\\Apps\\arbiter
+scripts[\\/]+deploy-(result|request)\.json
