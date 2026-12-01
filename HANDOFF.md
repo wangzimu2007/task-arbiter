@@ -2,108 +2,117 @@
 
 > **项目入口**。新会话/新模型接手先读本文，再按需读：
 > `PROGRESS.md`（按时间的事实日志）、`docs/V2-COMPLETE-REPORT.md`（验收报告）、
-> `docs/PENDING-FIXES.md`（待修清单）、`docs/DEV-WORKFLOW.md`（开发流程）、
-> `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-01 19:48。
+> `docs/PENDING-FIXES.md`（待修清单）、`docs/HARDCODES.md`（路径规范）、
+> `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-01 21:52。
 
 ## 一句话状态
 
-**v2 已于 2026-12-01 15:18 正式切换**，8787 跑 Go v2（`0.0.1-dev`）；课表周视图 / 原生取色器 /
-指针 ALT+TAB 异常修复均真机验证过；NSIS 安装包已产出并被用户实装验收；
-切换后首夜（18:00–）完成模块化批次 1/3、便携包重打；
-**19:31 批次 2 也已完成并部署（与 SPEC「不做批次2」存在口径偏差，待用户确认）**。
-**planctl 当前 done 9 / blocked 2，无 ready 任务**（T8 等中午，T10 条件未满足）。
+**v2 已于 2026-12-01 15:18 正式切换**，8787 跑 Go v2（`0.0.1-dev`）。
+切换后首夜完成：模块化批次 1/2/3、桌面端远程/服务模式、历史页+留存、首开向导、多格式导入、
+端口自动发现（不写死 8787）、局域网+令牌+访问分级、严格模式、Host/Origin 校验、令牌轮换、
+外部自动化识别（一键登记/忽略）、写死路径 19→0。
+**planctl（`D:\AI\overnight-dev`）：25 任务，done 14 / doing 1 / blocked 2 / todo 8**（T17 UI 核心进行中）。
 
 ## 现在跑着什么
 
 | 组件 | 状态 |
 |---|---|
-| 8787 生产 | `TaskArbiterV2` 服务 Running/Automatic，监听 pid 22188；`GET /api/health` → `version=0.0.1-dev` |
-| v1 Python | 已停（2026-12-01 15:18）；`state.json` 全程只读 |
-| 桌面壳源码 | `cmd\desktop\`，产物 `cmd\desktop\build\bin\arbiter.exe`（可重建） |
-| 服务二进制 | `bin\arbiter.exe`（被服务占用，**不能重建**，要换得先停服务） |
-| 安装版 | `C:\Program Files\wangzimu2007\arbiter`（0.0.1，未签名）；数据落 `%LOCALAPPDATA%\arbiter`，是**独立空库** |
-| 8788 演练实例 | 当前**无监听**（`rehearse-wrap` 干跑会 exit 1，非回归） |
+| 8787 生产 | `TaskArbiterV2` Running/Automatic，`E:\task-arbiter-v2\bin\arbiter.exe service run -addr auto`，**pid 29312**，监听 `127.0.0.1:8787` |
+| 服务二进制 | 24,213,504 B @ 21:44（**被服务占用，换要停服务**） |
+| 桌面端（安装） | `C:\Program Files\wangzimu2007\arbiter\arbiter.exe` 19,385,856 B @21:42:31；启动日志 `数据源=本机服务（来源=published）` |
+| 机器级共享 | `C:\ProgramData\arbiter\service-addr.json` + `lan-token.txt`（ACL：SYSTEM/Administrators 全权 + Users 只读，断继承） |
+| 安全状态 | `lanAccess=false`、`localAuthRequired=false`、`aiAccessMode=readwrite`（**生产显式设**，因默认已改 readonly） |
+| 防火墙 | arbiter 相关入站规则 **0 条**；测试代码不再 bind 通配地址（`bindProbe` 注入），`go test` 不再弹窗 |
+| v1 Python | 已停（15:18），`state.json` 只读保留，回滚脚本可用 |
+| 8788 演练实例 | 无监听（`rehearse-wrap` 干跑 exit 1 属环境，非回归） |
 
 ## 常用命令
 
 ```powershell
 # 状态
-curl http://127.0.0.1:8787/api/health      # → version 0.0.1-dev
-curl http://127.0.0.1:8787/api/state       # mode / tasks / leases / registry
-Get-Service TaskArbiterV2                   # Running/Automatic
+curl http://127.0.0.1:8787/api/health
+curl http://127.0.0.1:8787/api/state
+Get-Service TaskArbiterV2
 
 # 门禁（改代码后；生产库只读，测试用副本）
-go build ./... ; go vet ./...
-go test -p 1 -count=1 ./...
-python scripts\ab_compare.py                # 46 项，差异 0
-node cmd\desktop\frontend\calmath.test.js   # 68 条断言
+go build ./... ; go vet ./... ; go test -p 1 -count=1 ./...
+powershell -File scripts\check-bom.ps1
+powershell -File scripts\check-hardcodes.ps1        # 写死路径检查（0 处才过）
+$env:ARBITER_V2_EXE='<新构建 exe>'; python scripts\ab_compare.py   # 46 项 0 差异
+node cmd\desktop\frontend\calmath.test.js          # 68
+node cmd\desktop\frontend\onboarding.test.js       # 138
+node cmd\desktop\frontend\foreign.test.js          # 40
 
-# 打包（zip 在 dist\，安装包在 cmd\desktop\build\bin\）
-.\scripts\package.ps1 -Nsis
+# 打包（zip 在 dist\，安装包在 cmd\desktop\build\bin\；打包前自动跑 hardcodes 检查）
+powershell -File scripts\package.ps1 -Nsis
 
 # 回滚（<60s）
-.\scripts\rollback-to-v1.ps1 -Confirm
+powershell -File scripts\rollback-to-v1.ps1 -Confirm
+
+# 通宵任务框架（planctl 一律走 wrapper，系统 python 是商店占位符）
+cd D:\AI\overnight-dev
+.\tools\planctl.cmd status / next / report
 ```
 
-## 今晚做了什么（2026-12-01 夜间 18:00–，切换后首夜）
+## 今晚做了什么（2026-12-01 夜间，切换后首夜）
 
-按 `D:\AI\overnight-dev\plan.json`（11 任务，窗口 18:00–09:00）推进，逐条证据见 `PROGRESS.md` 夜间节：
-
-| 任务 | 结果 |
+| 批次 | 结果 |
 |---|---|
-| T1 基线 | HEAD `9e574f5`；vet=0、6 包 ok、AB 46/0、calmath 60/0 |
-| T2 便携包 | `E:\task-arbiter-v2\dist\arbiter-0.0.1-dev-703591d-win64.zip` 6,850,580 B，18:01 冒烟通过 |
-| T3 取色器 | WebView2 in-window Chromium 弹窗（失焦即关、只有 RGB 无 hex）；`#123456` 真机落库 |
-| T4 指针异常 | 真机复现 ALT+TAB 拖拽粘住 → 修复（700ms+hasFocus）→ 回归通过；合并 `233824d`；calmath 60→68 |
-| T5 模块化批次 1 | `cmd/desktop` 依赖 `arbiterAPI` 五方法，`internal/` 零改动；合并 `59ec288` |
-| T6 模块化批次 3 | 新增 `scripts/ArbiterTools.psm1/.psd1`，两个脚本保留兼容 shim，8 调用方零改动；合并 `846e1c2` |
-| T11 NSIS | 安装包 8,628,151 B / FileVersion 0.0.1 / 未签名；用户实装验收通过 |
-| T7 文档 | 本节入口 + 验收报告 §1.2 / §4、PENDING-FIXES、交接卡同步 |
+| T1 基线 | HEAD `9e574f5`：vet=0、6 包 ok、AB 46/0、JS 60/0 |
+| T2 便携包 | `dist\arbiter-0.0.1-dev-703591d-win64.zip` 6,850,580 B，18:01 冒烟通过 |
+| T3 取色器 | WebView2 in-window 取色器（失焦即关、只有 RGB）；`#123456` 真机落库 |
+| T4 指针异常 | 真机复现 ALT+TAB 拖拽粘住 → 修复（700ms+hasFocus）→ 合并 `233824d`；JS 68 |
+| T5/T6/T7/T9/T11 | 模块化批次1 `59ec288`、批次3 `846e1c2`、文档收口、终验、NSIS 安装包+实装验收 |
+| 批次2 | 5 步抽基座→4 领域包→路由集中，`684ec7c` 部署（19:31） |
+| T12 端口发现 | ProgramData 公布 + 候选 8780–8850 并行探测 + `servicePort`；`6835206` |
+| T13 外部识别 | Toolhelp 扫描 + 签名分类 + 登记/忽略 + UI 卡片（真机识别 March7th/MuMu/adb）；`f4380c5` |
+| T14 安全核心 | Host/Origin（421/403）+ 严格模式 + 令牌轮换 + 默认只读 + ProgramData ACL + 测试不 bind 通配；`3cc5525` |
+| T15 路径清理 | 写死路径 19→0 + `check-hardcodes.ps1` 门禁 + v1 脚本改 `$PSScriptRoot`；`d6f4039` |
+| T16 令牌同步 | 启动无条件初始化令牌 + ProgramData 副本；`358687a` |
+| T17 UI 核心 | **进行中**（worker `ui-core`）：改名/徽标/设置抽屉/日历六项 |
 
-## 明早先看什么
+## 待办（用户已确认，按序）
 
-1. **P1 待修第一条**：桌面壳每 5 秒拉 `nvidia-smi`/`tasklist` 弹控制台并抢前台 477–582ms
-   （`internal/adapters/probes_windows.go:122/:180`，修法 `HideWindow`）——这也是课表拖拽被打断的根因。
-2. **`PROGRESS.md` 夜间节「未验证」V1–V4**：合并后还没统一重跑一轮全量闸门（T9 终验负责）：
-   `go build` / `go vet` / `go test -p 1 ./...` / `ab_compare` 46/0 / calmath 68。
-3. **当日生产状态**：`/api/state` 看 `mode` / `leases`（15:18 切换时 44 任务/0 租约，18:3x 已 46 任务/1 租约，
-   数字会变，别拿旧数当基线）。
-4. **下一块大活**：模块化**批次 2**（`internal/api` 按领域拆子包，风险最高，必须独占总线），
-   见 `docs/PLAN-MODULARIZATION.md`；CI 入库需 token `workflow` scope。
-5. **待修全清单**：`docs/PENDING-FIXES.md` 2026-12-01 18:35 段（5 条新增）+ 历史未决项。
+1. **T17 UI 核心**（进行中）→ 完成后截图给用户审，再部署
+2. **T18 主题/背景 + 更新推送**（7 套主题、背景导入、A GitHub+B manifest 双源检查）
+3. **T19 安全预设档位**（离线最严/本机只读/本机可写/局域网只读/自定义，前端派生）
+4. **T20 优先级模型**（P-1..P3 + 机器打分 + 人工钉住）
+5. **T21 抢占阶段1**（让路宽限期 + preempted + 自动重排队）→ **T22 阶段2**（进程树上报 + 强杀 + 恢复）
+6. **T23 P0 四项**（通知/备份恢复/审计日志/仪表盘趋势）
+7. **T24 规则引擎+队列 DAG**、**T25 PWA/ICS 订阅/自动排期**
 
 ## 回滚命令（随时可用）
 
 ```powershell
 cd E:\task-arbiter-v2
-.\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 Python v1 → 校验 /api/state（<60s）
+powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 Python v1 → 校验 /api/state（<60s）
 ```
 
-- 切换前快照：`D:\AI\task-arbiter\data\state.json.bak-20261201-151841`（31,834 B）
+- 切换前快照：`D:\AI\task-arbiter\data\state.json.bak-20261201-151841`
 - v1 的 `state.json` 全程只读，回滚不涉及数据恢复。
 
 ## 纪律与坑（接手必读）
 
-- **生产库只读/副本**：`E:\task-arbiter-v2\data\arbiter.db` 不要直接跑测试；用 `ARBITER_DB` 指 scratch 库。
-- **备份 SQLite 必须连 `-wal`/`-shm`**，或先 `PRAGMA wal_checkpoint(TRUNCATE)`（只拷 `.db` 会得到假备份，见 DESKTOP §6）。
-- **改前端 `index.html` 后必须真机回归一次拖拽**：`node --check` / 纯函数测试发现不了监听器互相打架（DESKTOP §9.8 / §9.10）。
-- **GUI/占用资源的任务先过 task-arbiter 租约**：保留段（09:00–24:00）内前台任务会被拦成待批准。
-- **仓库可能有其它会话并发改**：commit 用显式路径，别 `git add -A`；worker 不 commit，由 lead 合并。
-- 桌面壳自己的 5 秒轮询会抢前台（见上），做 GUI 自动化时别把它当成自己的问题。
+- **禁止写死本机绝对路径**（AGENTS §3）：用 `$PSScriptRoot` / 环境变量 / `os.Executable()` 推导；`check-hardcodes.ps1` 会拦。
+- **生产库只读/副本**：`data\arbiter.db` 不要直接跑测试，用 `ARBITER_DB` 指 scratch；备份必须带 `-wal`/`-shm`。
+- **改前端后必须真机回归拖拽**（DESKTOP §9.8/§9.10）：纯函数测试发现不了监听器互相打架。
+- **AI 档位默认 readonly**：桌面端豁免；本机脚本只放行调度 6 条写路径（`/api/tasks`、`tasks/delete`、`yield`、`acquire`、`release`、`renew`），其余写操作需显式 `readwrite` 或带桌面头。
+- **严格模式开启后**本机也要令牌：桌面端/脚本从 `%PROGRAMDATA%\arbiter\lan-token.txt` 读；轮换后桌面端需重启。
+- **测试不要真 bind 通配地址**（会弹 Windows 防火墙）：用 `bindProbe` 注入或只测字符串。
+- **仓库可能有其它会话并发改**：commit 用显式路径，别 `git add -A`；worker 不 commit，Lead 合并。
+- 桌面壳自己的 5 秒探针已加 `HideWindow`，不再弹控制台/抢前台。
 
 ## 交接卡索引
 
-最新：`.handoff/20261201-1948-overnight-no-ready-task.md`（19:48 无任务收口 + 批次2 口径偏差）。
-前一张：`.handoff/20261201-1837-overnight-summary.md`（今晚汇总）。
-历史：`20261201-1805-overnight-t3-inprogress.md`、`20261201-1658-nsis-ready.md`、
-`20261201-1400-wrapup.md`、`20261201-1312-branchB-verified.md`、`20261201-1240-v2-cutover-ready.md`。
-
-## 19:48 tick（无 ready 任务）
-
-- `planctl status`：done 9 / blocked 2 / doing 0；`planctl next` exit 2。
-- T8 等 12:00–14:00；T10 条件未满足，保持 blocked。
-- 生产只读核对：health pid=22188 version=0.0.1-dev；state mode=reserved tasks=47 leases=0。
-- 本 tick 未改项目代码、未重启服务、未 cutover/rollback。
-- **偏差待确认**：SPEC 写「不做模块化批次2」，PROGRESS/STATUS 记录用户后续要求并已在 19:31
-  完成部署（HEAD `b7fad8f`）。不要自行回滚或改计划，先问用户口径。
-- 工作区未跟踪：`.overnight/`、两个 tray 图标；本 tick 未提交它们。
+| 卡片 | 内容 |
+|---|---|
+| `.handoff/20261201-2145-security-deployed.md` | **最新**：安全大版本部署（244 测试/A-B 46-0/ProgramData 令牌/防火墙清理/待办） |
+| `.handoff/20261201-2120-security-and-foreign-scan.md` | 安全升级+外部识别两单并行状态与决策 |
+| `.handoff/20261201-2105-feature-batch-deployed.md` | 历史页/向导/导入/局域网大版本部署 + 局域网验证矩阵 |
+| `.handoff/20261201-1948-overnight-no-ready-task.md` | 19:48 无 ready 任务收口 + 批次2 口径偏差 |
+| `.handoff/20261201-1837-overnight-summary.md` | 夜间汇总（T1–T7/T11） |
+| `.handoff/20261201-1805-overnight-t3-inprogress.md` | T3 进行中恢复卡（含取色器坐标坑） |
+| `.handoff/20261201-1658-nsis-ready.md` | NSIS 就绪与出安装包步骤 |
+| `.handoff/20261201-1400-wrapup.md` | 14:00 收工交接 |
+| `.handoff/20261201-1312-branchB-verified.md` | 分支 B 周视图真机验证 |
+| `.handoff/20261201-1240-v2-cutover-ready.md` | 切换就绪卡 |
