@@ -20,7 +20,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|import|version>\n", core.Version)
+		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|import|verify|version>\n", core.Version)
 		return
 	}
 	switch os.Args[1] {
@@ -32,6 +32,8 @@ func main() {
 		verifyCmd(os.Args[2:])
 	case "serve":
 		serveCmd(os.Args[2:])
+	case "service":
+		serviceCmd(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "未知命令：%s\n", os.Args[1])
 		os.Exit(2)
@@ -85,41 +87,66 @@ func serveCmd(args []string) {
 		log.Printf("已导入 %s：时间块 %d", *importFrom, len(st.Timetable.Blocks))
 	}
 
-	go startExpiryLoop(db)
-
 	var probes core.Probes
 	if *probeMode == "fake" {
 		probes = fakeProbes{}
 	} else {
 		probes = adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
 	}
-	srv := api.New(db, probes)
-	httpSrv := &http.Server{
-		Addr:              *addr,
-		Handler:           srv.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+
 	// Ctrl+C / 关窗口时先收尾再退出，别把 SQLite 写到一半
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	go func() {
-		log.Printf("task-arbiter %s 监听 http://%s（db=%s）", core.Version, *addr, *dbPath)
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Printf("监听失败：%v", err)
-			stop()
-		}
-	}()
+	stopServe, err := runServeWithDB(db, *addr, probes)
+	if err != nil {
+		log.Fatalf("启动失败：%v", err)
+	}
 
 	<-ctx.Done()
 	log.Printf("收到退出信号，5 秒内收尾…")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("优雅退出超时：%v", err)
-	}
-	db.Close()
+	stopServe()
 	log.Printf("已退出")
+}
+
+// runServe 开库、起过期清理循环、监听 HTTP，返回一个"优雅停止"函数。
+// service 模式复用同一套逻辑（SCM 没有 Ctrl+C，只能靠 Stop 请求调 stop）。
+func runServe(addr, dbPath string, probes core.Probes) (func(), error) {
+	db, err := store.Open(dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("打开库失败：%w", err)
+	}
+	stop, err := runServeWithDB(db, addr, probes)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return stop, nil
+}
+
+func runServeWithDB(db *store.DB, addr string, probes core.Probes) (func(), error) {
+	go startExpiryLoop(db)
+
+	srv := api.New(db, probes)
+	httpSrv := &http.Server{
+		Addr:              addr,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() {
+		log.Printf("task-arbiter %s 监听 http://%s", core.Version, addr)
+		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Printf("监听失败：%v", err)
+		}
+	}()
+
+	return func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+			log.Printf("优雅退出超时：%v", err)
+		}
+		db.Close()
+	}, nil
 }
 
 // startExpiryLoop 每分钟清理一次过期租约：

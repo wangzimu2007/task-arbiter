@@ -1,0 +1,215 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"time"
+
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+
+	"github.com/wangzimu2007/task-arbiter/internal/adapters"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+)
+
+// 服务名固定，安装/卸载/查询都用它。
+const serviceName = "TaskArbiterV2"
+
+// serviceCmd 处理 `arbiter service <install|uninstall|run|status>`。
+//
+// 为什么要有它：v2 之前只能手动 `arbiter serve`，机器重启或进程被杀就没人拉起，
+// 13 个计划任务会全部连不上。装成 Windows 服务后由 SCM 负责开机启动与崩溃重启。
+func serviceCmd(args []string) {
+	if len(args) == 0 {
+		fmt.Println("用法: arbiter service <install|uninstall|run|status> [-addr 127.0.0.1:8787] [-db data/arbiter.db]")
+		return
+	}
+	sub := args[0]
+	rest := args[1:]
+
+	switch sub {
+	case "install":
+		serviceInstall(rest)
+	case "uninstall":
+		serviceUninstall(rest)
+	case "run":
+		serviceRun(rest)
+	case "status":
+		serviceStatus()
+	default:
+		fmt.Fprintf(os.Stderr, "未知 service 子命令：%s\n", sub)
+		os.Exit(2)
+	}
+}
+
+func serviceInstall(args []string) {
+	fs := flag.NewFlagSet("service install", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:8787", "监听地址（切换后应指向 v1 用的 8787）")
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对路径按服务的工作目录解析）")
+	_ = fs.Parse(args)
+
+	exe, err := os.Executable()
+	if err != nil {
+		log.Fatalf("取可执行文件路径失败：%v", err)
+	}
+	exe, _ = filepath.Abs(exe)
+	workDir, _ := os.Getwd()
+
+	m, err := mgr.Connect()
+	if err != nil {
+		log.Fatalf("连接服务管理器失败（需要管理员权限）：%v", err)
+	}
+	defer m.Disconnect()
+
+	// 已存在就先删掉，避免"配置没更新却以为装好了"
+	if s, err := m.OpenService(serviceName); err == nil {
+		_ = s.Delete()
+		s.Close()
+		time.Sleep(500 * time.Millisecond)
+	}
+
+	s, err := m.CreateService(serviceName, exe, mgr.Config{
+		DisplayName:  "Task Arbiter v2",
+		Description:  "任务占用调度器（v2，替代 D:\\AI\\task-arbiter 的 Python 版）",
+		StartType:    mgr.StartAutomatic,
+		ErrorControl: 1, // SERVICE_ERROR_NORMAL：出错只记事件日志，不自动弹窗
+	}, "service", "run", "-addr", *addr, "-db", *dbPath)
+	if err != nil {
+		log.Fatalf("创建服务失败：%v", err)
+	}
+	defer s.Close()
+
+	// 崩溃自动重启：1 分钟后第 1 次、2 分钟后第 2 次、之后每分钟，重置周期 1 天
+	recovery := []mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: time.Minute},
+		{Type: mgr.ServiceRestart, Delay: 2 * time.Minute},
+		{Type: mgr.ServiceRestart, Delay: time.Minute},
+	}
+	if err := s.SetRecoveryActions(recovery, 86400); err != nil {
+		log.Printf("警告：设置崩溃重启策略失败（服务仍可手动启动）：%v", err)
+	}
+
+	if err := s.Start(); err != nil {
+		log.Printf("警告：服务已安装但启动失败：%v（可稍后 `sc start %s`）", err, serviceName)
+	} else {
+		fmt.Printf("已安装并启动服务 %s\n", serviceName)
+	}
+	fmt.Printf("  可执行文件：%s\n  工作目录：%s\n  监听：%s\n  数据库：%s\n",
+		exe, workDir, *addr, *dbPath)
+	fmt.Printf("  日志：%s\n", filepath.Join(workDir, "logs", "service.log"))
+}
+
+func serviceUninstall(args []string) {
+	m, err := mgr.Connect()
+	if err != nil {
+		log.Fatalf("连接服务管理器失败（需要管理员权限）：%v", err)
+	}
+	defer m.Disconnect()
+
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		fmt.Printf("服务 %s 不存在（无需卸载）\n", serviceName)
+		return
+	}
+	defer s.Close()
+
+	// 先尝试优雅停止，再删
+	_, _ = s.Control(svc.Stop)
+	time.Sleep(2 * time.Second)
+	if err := s.Delete(); err != nil {
+		log.Fatalf("删除服务失败：%v", err)
+	}
+	fmt.Printf("已卸载服务 %s\n", serviceName)
+}
+
+func serviceStatus() {
+	m, err := mgr.Connect()
+	if err != nil {
+		log.Fatalf("连接服务管理器失败：%v", err)
+	}
+	defer m.Disconnect()
+
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		fmt.Printf("服务 %s 未安装\n", serviceName)
+		return
+	}
+	defer s.Close()
+	st, err := s.Query()
+	if err != nil {
+		log.Fatalf("查询失败：%v", err)
+	}
+	fmt.Printf("服务 %s：state=%v\n", serviceName, st.State)
+	if cfg, err := s.Config(); err == nil {
+		fmt.Printf("  启动类型=%v  显示名=%s\n", cfg.StartType, cfg.DisplayName)
+	}
+}
+
+// serviceRun 是 SCM 调用的入口（`arbiter service run`）。
+// 注意：服务没有控制台，日志必须自己写文件。
+func serviceRun(args []string) {
+	fs := flag.NewFlagSet("service run", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:8787", "监听地址")
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
+	_ = fs.Parse(args)
+
+	if err := initServiceLog(); err != nil {
+		// 日志起不来也要继续跑，但先在 stderr 说一声
+		fmt.Fprintf(os.Stderr, "初始化服务日志失败：%v\n", err)
+	}
+
+	log.Printf("task-arbiter %s 以服务方式启动", core.Version)
+	if err := svc.Run(serviceName, &arbiterService{addr: *addr, dbPath: *dbPath}); err != nil {
+		log.Fatalf("服务运行失败：%v", err)
+	}
+}
+
+// initServiceLog 把全局 log 输出重定向到 logs/service.log（按天不切分，追加写）。
+func initServiceLog() error {
+	dir := filepath.Join("logs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "service.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	log.SetOutput(f)
+	log.SetFlags(log.LstdFlags)
+	log.Printf("---- service 启动 pid=%d ----", os.Getpid())
+	return nil
+}
+
+// arbiterService 实现 svc.Handler：启动 HTTP 服务，收到 Stop/Shutdown 时优雅退出。
+type arbiterService struct {
+	addr   string
+	dbPath string
+}
+
+func (h *arbiterService) Execute(_ []string, r <-chan svc.ChangeRequest, changes chan<- svc.Status) (bool, uint32) {
+	changes <- svc.Status{State: svc.StartPending}
+
+	stopServe, err := runServe(h.addr, h.dbPath, adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"}))
+	if err != nil {
+		log.Printf("启动失败：%v", err)
+		changes <- svc.Status{State: svc.Stopped}
+		return false, 1
+	}
+
+	changes <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	for c := range r {
+		switch c.Cmd {
+		case svc.Interrogate:
+			changes <- c.CurrentStatus
+		case svc.Stop, svc.Shutdown:
+			changes <- svc.Status{State: svc.StopPending}
+			stopServe()
+			log.Printf("---- service 停止 ----")
+			return false, 0
+		}
+	}
+	return false, 0
+}
