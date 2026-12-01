@@ -1450,9 +1450,151 @@ export const scenarios = [
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
-];
+  // ---------- T20 任务优先级（机器打分 + 人工钉住）----------
+  {
+    name: 't20-priority',
+    title: '任务优先级：档位徽标 / 钉住下拉 / 评分依据展开',
+    state: () => {
+      const s = baseState();
+      const nowIso = String(s.now || '');
+      // 四个任务覆盖四个档位；pending 放三条（P-1 钉住 / P0 自动 / P3 自动），
+      // leases 关联另外两条 —— 验证租约表格也能显示徽标。
+      const tasks = [
+        {
+          id: 'task-pin', title: '手动钉住的任务', kind: 'signin', priority: 'P-1',
+          priorityScore: 80, priorityTier: 'P-1', prioritySource: 'explicit',
+          priorityReasons: ['签到类 +50', '手动任务 +30'], resources: { cpu: 1 },
+          durationMin: 5, status: 'pending', createdAt: nowIso,
+        },
+        {
+          id: 'task-auto0', title: '高分自动任务', kind: 'file', priority: '',
+          priorityScore: 85, priorityTier: 'P0', prioritySource: 'auto',
+          priorityReasons: ['签到窗口剩余 10 分钟 +25', '等待 60 分钟 +30'], resources: { gpu: 1 },
+          durationMin: 12, status: 'pending', createdAt: nowIso,
+        },
+        {
+          id: 'task-auto1', title: '中档自动任务', kind: 'file', priority: '',
+          priorityScore: 55, priorityTier: 'P1', prioritySource: 'auto',
+          priorityReasons: ['预批准 +5', '等待 20 分钟 +10'], resources: { gpu: 1 },
+          durationMin: 30, status: 'approved', createdAt: nowIso,
+        },
+        {
+          id: 'task-auto2', title: '低分自动任务', kind: 'file', priority: '',
+          priorityScore: 5, priorityTier: 'P3', prioritySource: 'auto',
+          priorityReasons: ['长任务（90 分钟）-10'], resources: { cpu: 2 },
+          durationMin: 90, status: 'pending', createdAt: nowIso,
+        },
+      ];
+      s.tasks = tasks;
+      s.tasksByPriority = ['task-pin', 'task-auto0', 'task-auto1', 'task-auto2'];
+      s.pending = [tasks[3], tasks[1], tasks[0]]; // 故意打乱：界面应按 tasksByPriority 排（P3 / P0 / P-1）
+      s.leases = [
+        { id: 'lease-a0', taskId: 'task-auto0', title: '高分自动任务', resources: { gpu: 1 }, expiresAt: nowIso, expired: false },
+        { id: 'lease-a1', taskId: 'task-auto1', title: '中档自动任务', resources: { gpu: 1 }, expiresAt: nowIso, expired: false },
+        { id: 'lease-old', taskId: 'task-gone', title: '已删除任务', resources: { cpu: 1 }, expiresAt: nowIso, expired: true },
+      ];
+      return s;
+    },
+    run: async (page, { check }) => {
+      // 1) 表头有「优先级」列（zh 默认）
+      const head = await page.evaluate(() => ({
+        pending: document.querySelector('#foldPendingBody thead').textContent,
+        leases: document.querySelector('#foldLeasesBody thead').textContent,
+      }));
+      check('待批准表头有优先级列', head.pending.indexOf('优先级') >= 0, head.pending);
+      check('租约表头有优先级列', head.leases.indexOf('优先级') >= 0, head.leases);
 
-// 计算「前景色 vs 有效背景色」的 WCAG 对比度（无感：只读 computed style，不碰真窗口）。
+      // 2) 待批准行按 tasksByPriority 排序：P-1 钉住 → P0 → P3（只看徽标，不看下拉选项文本）
+      const order = await page.evaluate(() => ({
+        titles: Array.from(document.querySelectorAll('#pending tr td:first-child')).map((td) => td.textContent.trim()),
+        badges: Array.from(document.querySelectorAll('#pending .prio-badge')).map((b) => b.textContent),
+      }));
+      check('待批准按优先级排序：P-1 → P0 → P3', JSON.stringify(order.badges) === JSON.stringify(['P-1', 'P0', 'P3']), order);
+      check('待批准行顺序跟着 tasksByPriority', JSON.stringify(order.titles) === JSON.stringify(['手动钉住的任务', '高分自动任务', '低分自动任务']), order.titles);
+
+      // 3) 徽标 class / 文案 / 主题色（档位色确实来自 CSS token，不是同一套灰）
+      const badge = await page.evaluate(() => {
+        const first = document.querySelector('#pending .prio-badge');
+        const third = document.querySelectorAll('#pending .prio-badge')[2];
+        return {
+          cls: first.className,
+          text: first.textContent,
+          bg1: getComputedStyle(first).backgroundColor,
+          bg3: third ? getComputedStyle(third).backgroundColor : '',
+          pin: document.querySelector('#pending .prio-pin') ? document.querySelector('#pending .prio-pin').textContent : '',
+          title: first.getAttribute('title') || '',
+        };
+      });
+      check('P-1 徽标 class', /prio-p-1/.test(badge.cls), badge.cls);
+      check('P-1 徽标文案', badge.text === 'P-1', badge.text);
+      check('钉住标记显示「钉住」', badge.pin.indexOf('钉住') >= 0, badge.pin);
+      check('徽标 title 含档位与来源', badge.title.indexOf('P-1') >= 0 && badge.title.indexOf('人工钉住') >= 0, badge.title);
+      check('档位配色来自主题 token（P-1 与 P3 背景不同）', !!badge.bg1 && !!badge.bg3 && badge.bg1 !== badge.bg3, { bg1: badge.bg1, bg3: badge.bg3 });
+
+      // 4) 钉住下拉当前值 = P-1；未钉住的是空串（自动）
+      const sels = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('#pending select[data-priority]')).map((s) => ({ id: s.dataset.priority, value: s.value, opts: Array.from(s.options).map((o) => o.textContent) })));
+      check('钉住任务下拉值为 P-1', sels[0] && sels[0].value === 'P-1', sels[0]);
+      check('自动任务下拉值为空（自动）', sels[1] && sels[1].value === '', sels[1]);
+      check('下拉含自动 / P-1 / P0 / P3', sels[0] && ['自动', 'P-1（仅人工）', 'P0', 'P1', 'P2', 'P3'].every((x) => sels[0].opts.indexOf(x) >= 0), sels[0] && sels[0].opts);
+      check('P-1 选项标注「仅人工」', sels[0] && sels[0].opts.filter((x) => x.indexOf('仅人工') >= 0).length === 1, sels[0] && sels[0].opts);
+
+      // 5) 点徽标展开评分依据（含明细与评分）
+      const before = await page.evaluate(() => document.querySelector('#pending .prio-reasons').hidden);
+      check('评分依据默认收起', before === true, before);
+      await page.evaluate(() => document.querySelector('#pending [data-prio-toggle]').click());
+      const opened = await page.evaluate(() => {
+        const box = document.querySelector('#pending .prio-reasons');
+        return { hidden: box.hidden, text: box.textContent, expanded: document.querySelector('#pending [data-prio-toggle]').getAttribute('aria-expanded') };
+      });
+      check('点徽标展开评分依据', opened.hidden === false && opened.expanded === 'true', opened);
+      check('展开后有评分与明细文案', opened.text.indexOf('评分 80') >= 0 && opened.text.indexOf('签到类 +50') >= 0, opened.text);
+      await page.evaluate(() => document.querySelector('#pending [data-prio-toggle]').click());
+      check('再点一次收起', await page.evaluate(() => document.querySelector('#pending .prio-reasons').hidden) === true);
+
+      // 6) 改下拉 → App.SetTaskPriority(id, pinned)：钉住 P0
+      await page.evaluate(() => {
+        const sel = document.querySelector('#pending select[data-priority="task-auto2"]');
+        sel.value = 'P0';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await sleep(200);
+      let calls = await page.stubCalls('SetTaskPriority');
+      check('改下拉调用 SetTaskPriority(task-auto2, P0)',
+        calls.length >= 1 && calls[calls.length - 1].args[0] === 'task-auto2' && calls[calls.length - 1].args[1] === 'P0',
+        calls);
+
+      // 7) 清除钉住 → 空串
+      await page.clearStubCalls();
+      await page.evaluate(() => {
+        const sel = document.querySelector('#pending select[data-priority="task-pin"]');
+        sel.value = '';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await sleep(200);
+      calls = await page.stubCalls('SetTaskPriority');
+      check('清除钉住调用 SetTaskPriority(task-pin, "")',
+        calls.length >= 1 && calls[calls.length - 1].args[0] === 'task-pin' && calls[calls.length - 1].args[1] === '',
+        calls);
+
+      // 8) 租约行也显示徽标（P0 / P1），找不到任务的租约行留空
+      const leasePrio = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('#leases tr')).map((tr) => {
+          const b = tr.querySelector('.prio-badge');
+          return { text: b ? b.textContent : '', cls: b ? b.className : '' };
+        }));
+      check('租约行显示 P0 徽标', leasePrio[0] && leasePrio[0].text === 'P0' && /prio-p0/.test(leasePrio[0].cls), leasePrio);
+      check('租约行显示 P1 徽标', leasePrio[1] && leasePrio[1].text === 'P1' && /prio-p1/.test(leasePrio[1].cls), leasePrio);
+      check('找不到任务的租约行不伪造档位', leasePrio[2] && leasePrio[2].text === '', leasePrio[2]);
+
+      // 9) 数据只在 /api/state 加字段：原有「任务/资源/到期」列仍在
+      check('租约表仍是 6 列（加优先级列后）', await page.evaluate(() => document.querySelectorAll('#foldLeasesBody thead th').length) === 6);
+      check('待批准表仍是 5 列（加优先级列后）', await page.evaluate(() => document.querySelectorAll('#foldPendingBody thead th').length) === 5);
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+];
 // 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
 async function contrastOf(page, selector) {
   return page.evaluate((sel) => {

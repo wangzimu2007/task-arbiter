@@ -190,6 +190,19 @@ type Task struct {
 	ApprovedAt  *Time          `json:"approvedAt,omitempty"`
 	CreatedAt   Time           `json:"createdAt"`
 	Warnings    []string       `json:"warnings,omitempty"`
+
+	// ---- T20 任务优先级：下面四个是「读时计算」字段，**不落库** ----
+	//
+	// 存储层只保存用户输入（Priority 等）；/api/state 与写接口的响应在返回前用
+	// internal/priority.Enrich 现场填充这四个字段。带 omitempty：分数为 0 / 无明细时
+	// 不出现，老客户端读到的字节与加字段前一致。
+	PriorityScore int `json:"priorityScore,omitempty"`
+	// PriorityReasons 是加减分明细（每条形如「签到类 +50」），供界面解释排序结果。
+	PriorityReasons []string `json:"priorityReasons,omitempty"`
+	// PriorityTier 是最终生效档位 P-1/P0/P1/P2/P3（人工钉住优先，否则由分数映射）。
+	PriorityTier string `json:"priorityTier,omitempty"`
+	// PrioritySource 是生效档位的来源：auto=机器判断，explicit=人工钉住。
+	PrioritySource string `json:"prioritySource,omitempty"`
 }
 
 // YieldRequest 记录"谁在请你让路"。
