@@ -366,6 +366,20 @@ func (a *App) ReleaseTask(id string) (string, error) {
 	return a.result(body, code)
 }
 
+// SetTaskPriority 钉住/清除任务优先级（转发 POST /api/tasks/priority，T20）。
+//
+// pinned 为空串 = 清除钉住、回到机器评分；P-1 / P0 / P1 / P2 / P3 = 钉住到该档
+// （P-1 只能人工设置，所以这里是它唯一的入口）。返回更新后的任务 JSON（含
+// priorityScore / priorityReasons / priorityTier / prioritySource），前端刷新用。
+func (a *App) SetTaskPriority(id string, pinned string) (string, error) {
+	body, err := json.Marshal(map[string]string{"id": id, "pinned": pinned})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/tasks/priority", body)
+	return a.result(out, code)
+}
+
 var (
 	appCtx    context.Context
 	quitting  atomic.Bool

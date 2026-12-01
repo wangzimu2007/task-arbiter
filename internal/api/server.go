@@ -8,6 +8,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -72,6 +73,23 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 	cal, resv := core.BlocksToLegacy(st.Timetable)
 
 	mode := st.Timetable.ModeAt(now)
+
+	// T20 任务优先级：**读时计算**，不落库、也不重排 tasks 数组（A/B 契约只允许加字段）。
+	//   - 原 tasks 数组保持库里顺序（任务域的历史顺序）；
+	//   - tasksByPriority 是「按优先级排好的 id 数组」，给界面做列表排序用；
+	//   - st 是 Store.Load() 现读出来的，这里原地填充不会写回（StateSnapshot 不 Save）。
+	prioCtx := apibase.PriorityContext(st, now)
+	scores := make(map[string]int, len(st.Tasks))
+	for i := range st.Tasks {
+		st.Tasks[i] = priority.Enrich(st.Tasks[i], prioCtx)
+		scores[st.Tasks[i].ID] = st.Tasks[i].PriorityScore
+	}
+	sortedByPriority := priority.SortTasks(st.Tasks, scores)
+	tasksByPriority := make([]string, len(sortedByPriority))
+	for i := range sortedByPriority {
+		tasksByPriority[i] = sortedByPriority[i].ID
+	}
+
 	needDefaults := map[string]any{}
 	for k, v := range s.Policy.NeedDefaults {
 		needDefaults[k] = map[string]any{"vramGB": v.VramGB, "ramGB": v.RamGB}
@@ -103,6 +121,7 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"usage":           usage,
 		"ledger":          s.Ledger(st, p),
 		"tasks":           apibase.OrEmpty(st.Tasks),
+		"tasksByPriority": tasksByPriority,
 		"leases":          apibase.OrEmpty(st.Leases),
 		"debts":           apibase.OrEmpty(st.Debts),
 		"registry":        apibase.OrEmpty(st.Registry),

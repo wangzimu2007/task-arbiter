@@ -25,6 +25,7 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	s := &Server{Server: base}
 	mux.HandleFunc("/api/tasks", s.handleTasks)
 	mux.HandleFunc("/api/tasks/delete", s.handleTaskDelete)
+	mux.HandleFunc("/api/tasks/priority", s.handleTaskPriority)
 	mux.HandleFunc("/api/approve", s.handleApprove)
 	mux.HandleFunc("/api/acquire", s.handleAcquire)
 	mux.HandleFunc("/api/release", s.handleRelease)

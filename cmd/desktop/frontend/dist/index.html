@@ -66,6 +66,15 @@
       --highlight: rgba(201, 59, 59, .26);
       --sw-line: rgba(31, 41, 51, .16);
 
+      /* T20 任务优先级：档位徽标配色（P-1 红 / P0 橙 / P1 蓝 / P2 灰 / P3 浅灰）。
+         徽标只表达档位，不参与调度判定；深色主题在下面单独覆盖一遍。 */
+      --prio-p-1-bg: #fbe3e3;  --prio-p-1-ink: #a32020;
+      --prio-p0-bg: #fdebd2;   --prio-p0-ink: #9a4b00;
+      --prio-p1-bg: #dfeafc;   --prio-p1-ink: #1b4fa8;
+      --prio-p2-bg: #e9eef4;   --prio-p2-ink: #475569;
+      --prio-p3-bg: #f2f4f6;   --prio-p3-ink: #6b7280;
+      --prio-pin-bg: #fff3d6;  --prio-pin-ink: #8a5a00;
+
       /* 背景层（需求二）：body::before 画图/纹理，body::after 叠半透明纸色保证可读性 */
       --bg-image: none;
       --bg-opacity: .35;     /* 0–100% 由 JS 换算成 0–1 */
@@ -136,6 +145,13 @@
       --bg-veil: rgba(18, 22, 29, .82);
       --tex-ink: rgba(230, 234, 240, .22); --tex-a: rgba(62, 207, 122, .18); --tex-b: rgba(224, 90, 90, .16);
       --blk-shade: rgba(10, 13, 18, .62);
+      /* T20 优先级徽标：深色底上换成亮字深底，对比度不掉 */
+      --prio-p-1-bg: #43242a;  --prio-p-1-ink: #ffb3b3;
+      --prio-p0-bg: #43331c;   --prio-p0-ink: #f0c070;
+      --prio-p1-bg: #1f3049;   --prio-p1-ink: #9cc2ff;
+      --prio-p2-bg: #2a333f;   --prio-p2-ink: #c3ccd8;
+      --prio-p3-bg: #232a33;   --prio-p3-ink: #9aa4b2;
+      --prio-pin-bg: #3a2f1a;  --prio-pin-ink: #f0cf8a;
     }
 
     /* 莫兰迪：低饱和灰米底 + 陶土粉强调 */
@@ -429,6 +445,36 @@
     .empty { color: var(--muted); padding: 14px 12px; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--pill-bg); color: var(--pill-ink); }
     .pill.pending { background: var(--warn-bg); color: var(--warn-ink); }
+    /* T20 任务优先级：档位徽标 + 钉住标记 + 行内下拉 + 评分依据（点击徽标展开）。
+       颜色全部走主题 token，深色主题在 html[data-theme="dark"] 里覆盖。 */
+    .prio { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+    .prio-row { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .prio-badge {
+      border: 1px solid transparent; border-radius: 999px; padding: 1px 7px;
+      font: inherit; font-size: 11px; font-weight: 600; line-height: 1.5; cursor: pointer;
+      background: var(--prio-p2-bg); color: var(--prio-p2-ink);
+    }
+    .prio-badge:hover { filter: brightness(.96); }
+    .prio-badge.prio-p-1 { background: var(--prio-p-1-bg); color: var(--prio-p-1-ink); }
+    .prio-badge.prio-p0 { background: var(--prio-p0-bg); color: var(--prio-p0-ink); }
+    .prio-badge.prio-p1 { background: var(--prio-p1-bg); color: var(--prio-p1-ink); }
+    .prio-badge.prio-p2 { background: var(--prio-p2-bg); color: var(--prio-p2-ink); }
+    .prio-badge.prio-p3 { background: var(--prio-p3-bg); color: var(--prio-p3-ink); }
+    .prio-pin {
+      border-radius: 999px; padding: 0 5px; font-size: 10px; line-height: 1.6;
+      background: var(--prio-pin-bg); color: var(--prio-pin-ink);
+    }
+    .prio-select {
+      font: inherit; font-size: 11px; padding: 0 2px; border-radius: 6px;
+      background: var(--field); color: var(--ink); border: 1px solid var(--line);
+    }
+    .prio-reasons {
+      font-size: 11px; line-height: 1.55; color: var(--muted); max-width: 260px;
+      background: var(--soft); border: 1px solid var(--line-soft); border-radius: 6px; padding: 4px 7px;
+    }
+    .prio-reasons[hidden] { display: none; }
+    .prio-reasons ul { margin: 2px 0 0; padding-left: 14px; }
+    .prio-reasons li { white-space: nowrap; }
     button {
       font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px;
       border: 1px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer;
@@ -1041,8 +1087,8 @@
       <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldLeasesTitle" data-foldlabel="租约">租约（0）</span></summary>
       <div class="fold-body" id="foldLeasesBody">
         <table>
-          <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="table.resources" >资源</th><th data-i18n="table.expires" >到期</th><th data-i18n="table.status" >状态</th><th data-i18n="table.actions" >操作</th></tr></thead>
-          <tbody id="leases"><tr><td data-i18n="fold.emptyLeases" colspan="3" class="empty">暂无租约</td></tr></tbody>
+          <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="task.priority.label" >优先级</th><th data-i18n="table.resources" >资源</th><th data-i18n="table.expires" >到期</th><th data-i18n="table.status" >状态</th><th data-i18n="table.actions" >操作</th></tr></thead>
+          <tbody id="leases"><tr><td data-i18n="fold.emptyLeases" colspan="6" class="empty">暂无租约</td></tr></tbody>
         </table>
       </div>
     </details>
@@ -1051,8 +1097,8 @@
       <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldPendingTitle" data-foldlabel="待批准">待批准（0）</span></summary>
       <div class="fold-body" id="foldPendingBody">
         <table>
-          <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="table.reason" >原因</th><th data-i18n="table.resources" >资源</th><th data-i18n="table.actions" >操作</th></tr></thead>
-          <tbody id="pending"><tr><td data-i18n="fold.emptyPending" colspan="3" class="empty">没有待批准任务</td></tr></tbody>
+          <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="task.priority.label" >优先级</th><th data-i18n="table.reason" >原因</th><th data-i18n="table.resources" >资源</th><th data-i18n="table.actions" >操作</th></tr></thead>
+          <tbody id="pending"><tr><td data-i18n="fold.emptyPending" colspan="5" class="empty">没有待批准任务</td></tr></tbody>
         </table>
       </div>
     </details>
@@ -2458,6 +2504,18 @@ const I18N = {
     "task.deleteConfirmBody": "任务和它的租约都会被删掉，记录不再保留。",
     "task.deleteConfirmTitle": "删除「{name}」？",
     "task.deleteFailed": "删除失败：{detail}",
+    "task.priority.auto": "自动",
+    "task.priority.empty": "暂无加减分项",
+    "task.priority.label": "优先级",
+    "task.priority.manualOnly": "仅人工",
+    "task.priority.optionManualOnly": "P-1（仅人工）",
+    "task.priority.pinned": "钉住",
+    "task.priority.reasonsTitle": "评分依据",
+    "task.priority.score": "评分 {score}",
+    "task.priority.setFailed": "设置优先级失败：{detail}",
+    "task.priority.sourceAuto": "机器评分",
+    "task.priority.sourceExplicit": "人工钉住",
+    "task.priority.title": "优先级 {tier} · {source}",
     "task.release": "释放",
     "task.releaseFailed": "释放失败：{detail}",
     "task.untitled": "任务",
@@ -3241,6 +3299,18 @@ const I18N = {
     "task.deleteConfirmBody": "The task and its lease will be deleted; records will not be kept.",
     "task.deleteConfirmTitle": "Delete \"{name}\"?",
     "task.deleteFailed": "Delete failed: {detail}",
+    "task.priority.auto": "Auto",
+    "task.priority.empty": "No score adjustments",
+    "task.priority.label": "Priority",
+    "task.priority.manualOnly": "Manual only",
+    "task.priority.optionManualOnly": "P-1 (manual only)",
+    "task.priority.pinned": "Pinned",
+    "task.priority.reasonsTitle": "Score breakdown",
+    "task.priority.score": "Score {score}",
+    "task.priority.setFailed": "Failed to set priority: {detail}",
+    "task.priority.sourceAuto": "Machine scored",
+    "task.priority.sourceExplicit": "Pinned manually",
+    "task.priority.title": "Priority {tier} · {source}",
     "task.release": "Release",
     "task.releaseFailed": "Release failed: {detail}",
     "task.untitled": "Task",
@@ -4261,6 +4331,97 @@ function watchSystemLang() {
 
     // ---------- UI 纯函数（结束）----------
 
+    // ---------- T20 任务优先级（纯函数）----------
+    // 服务端是优先级的事实源（分数 / 档位 / 来源都在 /api/state 里算好），前端这里只做
+    // 「展示 + 表单 payload」的纯逻辑：分数→档位（与 Go 的 TierFor 同口径）、排序口径、
+    // 徽标文案 / 类名、钉住下拉的取值与请求体。整块无 DOM / 无 t() 依赖，测试可直接抽出来跑。
+    const PRIO_TIERS = ["P-1", "P0", "P1", "P2", "P3"];   // 顺序 = 强度从高到低
+    const PRIO_AUTO = "";                                  // 下拉的「自动」= 清除钉住
+    // 规范化档位：大小写 / 首尾空格容错，非法返回 ""（与 priority.NormalizeTier 同口径）。
+    function prioNormalizeTier(s) {
+      const v = String(s == null ? "" : s).trim().toUpperCase();
+      return PRIO_TIERS.indexOf(v) >= 0 ? v : "";
+    }
+    // 机器分→档位：>=70 P0、40..69 P1、15..39 P2、<15 P3；P-1 永不自动产生。
+    function prioTierFor(score) {
+      const n = Number(score);
+      const s = isNaN(n) ? 0 : n;
+      if (s >= 70) return "P0";
+      if (s >= 40) return "P1";
+      if (s >= 15) return "P2";
+      return "P3";
+    }
+    // 生效档位与来源：优先读服务端算好的 priorityTier / prioritySource；缺字段时按
+    // 「显式 priority → 机器分」的顺序兜底（老数据 / 其它客户端也能显示）。
+    function prioEffective(task) {
+      const o = task || {};
+      const tier = prioNormalizeTier(o.priorityTier);
+      const src = String(o.prioritySource == null ? "" : o.prioritySource);
+      if (tier && (src === "auto" || src === "explicit")) return { tier: tier, source: src };
+      const pinned = prioNormalizeTier(o.priority);
+      if (pinned) return { tier: pinned, source: "explicit" };
+      const score = Number(o.priorityScore);
+      return { tier: prioTierFor(isNaN(score) ? 0 : score), source: "auto" };
+    }
+    // 排序序号（越小越优先）：P-1 = 0 … P3 = 4；未知按 P2（与 core.PriorityRank 一致）。
+    function prioRank(tier) {
+      const i = PRIO_TIERS.indexOf(prioNormalizeTier(tier));
+      return i < 0 ? PRIO_TIERS.indexOf("P2") : i;
+    }
+    // 机器分（缺省 0）：只用于同档内排序与「评分 N」展示。
+    function prioScoreOf(task) {
+      const n = Number((task || {}).priorityScore);
+      return isNaN(n) ? 0 : n;
+    }
+    function prioIsPinned(task) { return prioEffective(task).source === "explicit"; }
+    // 服务端有没有给优先级数据：没有的老数据整格留空，避免把历史状态渲染成 P3。
+    function prioHasData(task) {
+      const o = task || {};
+      return !!(prioNormalizeTier(o.priorityTier) || prioNormalizeTier(o.priority) ||
+        o.priorityScore != null || o.prioritySource);
+    }
+    // 徽标文字 / CSS 类名：P-1 → prio-p-1，P0 → prio-p0（颜色由主题 token 给）。
+    function prioBadgeText(task) { return prioEffective(task).tier; }
+    function prioBadgeClass(task) { return "prio-" + prioBadgeText(task).toLowerCase(); }
+    // 下拉当前值：钉住时是高亮档位，未钉住是 ""（自动）。
+    function prioSelectValue(task) {
+      const eff = prioEffective(task);
+      return eff.source === "explicit" ? eff.tier : "";
+    }
+    // 下拉选项值（自动 + 五档；P-1 的「仅人工」文案由渲染层用 t() 拼）。
+    function prioOptionValues() { return [PRIO_AUTO].concat(PRIO_TIERS); }
+    // 评分依据行；服务端没给就空数组。
+    function prioReasonLines(task) {
+      const list = (task || {}).priorityReasons;
+      return Array.isArray(list) ? list.map((x) => String(x)) : [];
+    }
+    // SetTaskPriority 的 JSON payload（桌面绑定收两个参数：id / pinned）。
+    function prioPayload(id, pinned) {
+      return JSON.stringify({ id: String(id == null ? "" : id), pinned: prioNormalizeTier(pinned) });
+    }
+    // 按服务端给的 tasksByPriority 顺序排一份新数组；不在清单里的排最后、保持原相对顺序。
+    function prioSortTasks(list, orderIds) {
+      const arr = Array.isArray(list) ? list.slice() : [];
+      const ids = Array.isArray(orderIds) ? orderIds.map((x) => String(x)) : [];
+      const pos = {};
+      ids.forEach((id, i) => { pos[id] = i; });
+      const at = (x) => {
+        const id = String((x && x.id) == null ? "" : x.id);
+        return Object.prototype.hasOwnProperty.call(pos, id) ? pos[id] : ids.length;
+      };
+      return arr.sort((a, b) => {
+        const pa = at(a), pb = at(b);
+        if (pa !== pb) return pa - pb;
+        const ea = prioEffective(a), eb = prioEffective(b);
+        const ra = prioRank(ea.tier), rb = prioRank(eb.tier);
+        if (ra !== rb) return ra - rb;
+        const sa = prioScoreOf(a), sb = prioScoreOf(b);
+        if (sa !== sb) return sb - sa;
+        return String((a && a.createdAt) || "").localeCompare(String((b && b.createdAt) || ""));
+      });
+    }
+    // ---------- T20 任务优先级（纯函数结束）----------
+
     // ---------- 本机界面偏好（localStorage；设置抽屉 → 常规 / 日程表 / 通知）----------
     // 只存本机、不提交服务端：缩放 / 周起始日 / 显示时段 / 配色策略 / 任务提示开关。
     const UI_PREF_KEY = "arbiter.desk.ui.v1";
@@ -4545,6 +4706,40 @@ function watchSystemLang() {
       if (el) el.textContent = foldTitle(label, n);
     }
 
+    // T20：优先级下拉（自动 / P-1 / P0..P3）。值变了才提交，提交后刷新 state。
+    // 服务端没给优先级数据时返回空串（老数据整格留空，不伪造 P3）。
+    function prioSelectHTML(task) {
+      if (!prioHasData(task)) return "";
+      const cur = prioSelectValue(task);
+      const opts = prioOptionValues().map((v) => {
+        const label = v === PRIO_AUTO ? t("task.priority.auto")
+          : v === "P-1" ? t("task.priority.optionManualOnly") : v;
+        return `<option value="${v}"${v === cur ? " selected" : ""}>${escHtml(label)}</option>`;
+      }).join("");
+      return `<select class="prio-select" data-priority="${escHtml(task.id || "")}"` +
+        ` title="${escHtml(t("task.priority.label"))}">${opts}</select>`;
+    }
+
+    // T20：优先级单元格 = 徽标 + 钉住标记 + 下拉 + 点击徽标展开的评分依据。
+    function prioCellHTML(task) {
+      if (!prioHasData(task)) return "";
+      const eff = prioEffective(task);
+      const sourceText = t(eff.source === "explicit" ? "task.priority.sourceExplicit" : "task.priority.sourceAuto");
+      const badgeTitle = t("task.priority.title", { tier: eff.tier, source: sourceText });
+      const badge = `<button type="button" class="prio-badge ${escHtml(prioBadgeClass(task))}"` +
+        ` data-prio-toggle="${escHtml(task.id || "")}" aria-expanded="false"` +
+        ` title="${escHtml(badgeTitle)}">${escHtml(prioBadgeText(task))}</button>`;
+      const pin = eff.source === "explicit"
+        ? `<span class="prio-pin">${escHtml(t("task.priority.pinned"))}</span>` : "";
+      const lines = prioReasonLines(task);
+      const body = lines.length
+        ? `<ul>${lines.map((x) => `<li>${escHtml(x)}</li>`).join("")}</ul>`
+        : `<div>${escHtml(t("task.priority.empty"))}</div>`;
+      const box = `<div class="prio-reasons" hidden><div>${escHtml(t("task.priority.reasonsTitle"))} · ` +
+        `${escHtml(t("task.priority.score", { score: prioScoreOf(task) }))}</div>${body}</div>`;
+      return `<div class="prio"><div class="prio-row">${badge}${pin}</div>${prioSelectHTML(task)}${box}</div>`;
+    }
+
     function render(st) {
       lastState = st;
       setMode(st);
@@ -4571,24 +4766,29 @@ function watchSystemLang() {
         : resv ? t("stats.reserved", { title: resv.title, range: span(resv.start, resv.end) })
         : t("stats.free");
 
+      // T20：租约行按 taskId 找回任务，显示优先级徽标 / 钉住标记 / 下拉。
+      const taskById = {};
+      (st.tasks || []).forEach((x) => { if (x && x.id != null) taskById[x.id] = x; });
       const leases = st.leases || [];
       $("leases").innerHTML = leases.length ? leases.map((l) => {
         const res = Object.entries(l.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
         const exp = hhmm(l.expiresAt);
         const tid = escHtml(l.taskId || "");
-        return `<tr><td>${escHtml(l.title || l.taskId)}</td><td>${escHtml(res)}</td><td>${escHtml(exp)}</td>
+        return `<tr><td>${escHtml(l.title || l.taskId)}</td><td>${prioCellHTML(taskById[l.taskId] || {})}</td><td>${escHtml(res)}</td><td>${escHtml(exp)}</td>
           <td>${l.expired ? '<span class="pill pending">' + escHtml(t("status.expired")) + '</span>' : '<span class="pill">' + escHtml(t("status.running")) + '</span>'}</td>
           <td><button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button></td></tr>`;
-      }).join("") : '<tr><td colspan="4" class="empty">' + escHtml(t("fold.emptyLeases")) + '</td></tr>';
+      }).join("") : '<tr><td colspan="6" class="empty">' + escHtml(t("fold.emptyLeases")) + '</td></tr>';
 
-      const pending = st.pending || [];
+      // 待批准列表按服务端给的 tasksByPriority 排（优先级是下游排期的事实源）；
+      // 没有该字段时保持原顺序，老场景/老服务端不受影响。
+      const pending = prioSortTasks(st.pending || [], st.tasksByPriority || []);
       $("pending").innerHTML = pending.length ? pending.map((it) => {
         const res = Object.entries(it.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
         const id = escHtml(it.id || "");
-        return `<tr><td>${escHtml(it.title)}</td><td>${escHtml(it.reason || "")}</td><td>${escHtml(res)}</td>
+        return `<tr><td>${escHtml(it.title)}</td><td>${prioCellHTML(it)}</td><td>${escHtml(it.reason || "")}</td><td>${escHtml(res)}</td>
           <td><button data-approve="${id}">${escHtml(t("common.approve"))}</button>
               <button data-delete="${id}" class="danger">${escHtml(t("common.delete"))}</button></td></tr>`;
-      }).join("") : '<tr><td colspan="3" class="empty">' + escHtml(t("fold.emptyPending")) + '</td></tr>';
+      }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPending")) + '</td></tr>';
 
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
       $("away").innerHTML = today.length ? today.map((w) => {
@@ -4672,6 +4872,34 @@ function watchSystemLang() {
         }
         tick();
       } catch (err) { showToast(String(err)); }
+    });
+
+    // T20：点优先级徽标 → 展开/收起评分依据（徽标 title 上也有同样的说明，悬停可见）。
+    // 用事件委托：行是 tick() 每 5 秒重画的，不能给按钮逐个绑。
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-prio-toggle]");
+      if (!btn) return;
+      const cell = btn.parentElement && btn.parentElement.parentElement;
+      const box = cell && cell.querySelector(".prio-reasons");
+      if (!box) return;
+      box.hidden = !box.hidden;
+      btn.setAttribute("aria-expanded", box.hidden ? "false" : "true");
+    });
+
+    // T20：改行内优先级下拉 → App.SetTaskPriority(id, pinned)。
+    // pinned 为空串 = 清除钉住回到机器判断；P-1 只能人工设置（下拉里标了「仅人工」）。
+    document.addEventListener("change", async (e) => {
+      const sel = e.target.closest("[data-priority]");
+      if (!sel) return;
+      try {
+        const res = await window.go.main.App.SetTaskPriority(sel.dataset.priority, sel.value);
+        if (res && res.indexOf('"ok":true') < 0) {
+          showToast(t("task.priority.setFailed", { detail: errText(res) }));
+        }
+      } catch (err) {
+        showToast(t("task.priority.setFailed", { detail: String(err) }));
+      }
+      tick();
     });
 
     async function tick() {

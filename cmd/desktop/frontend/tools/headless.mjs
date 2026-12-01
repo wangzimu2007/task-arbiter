@@ -284,6 +284,12 @@ __HANDLERS__
     ApproveTask: function () { return OK; },
     DeleteTask: function () { return OK; },
     ReleaseTask: function () { return OK; },
+    // T20：钉住/清除任务优先级（真正改 STATE，失败路径由场景的 handlers 覆盖）
+    SetTaskPriority: function (id, pinned) {
+      var hit = findById(ensureList('tasks'), id);
+      if (hit) { hit.priority = pinned || ''; }
+      return OK;
+    },
     SaveServiceURL: function () { return OK; },
     ClearServiceURL: function () { return OK; }
   };

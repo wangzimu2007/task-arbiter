@@ -134,12 +134,13 @@ func tokenRequiredBody() map[string]any {
 // 审批、改设置、课表、登记表、保护名单、令牌（债务）等写操作仍然 403 read_only ——
 // 那些要么由人决定，要么得显式切 readwrite 或用桌面端。
 var readonlyPostPaths = map[string]bool{
-	"/api/tasks":        true, // 调度脚本建任务
-	"/api/tasks/delete": true, // 调度脚本删任务
-	"/api/yield":        true, // 让路（GET 也可；POST 变体一并放行）
-	"/api/acquire":      true, // 租约三条：租约本身不算业务数据写
-	"/api/release":      true,
-	"/api/renew":        true,
+	"/api/tasks":          true, // 调度脚本建任务
+	"/api/tasks/delete":   true, // 调度脚本删任务
+	"/api/tasks/priority": true, // 任务优先级钉住/清除：调度脚本要能按天改档，不算业务数据写
+	"/api/yield":          true, // 让路（GET 也可；POST 变体一并放行）
+	"/api/acquire":        true, // 租约三条：租约本身不算业务数据写
+	"/api/release":        true,
+	"/api/renew":          true,
 }
 
 // ValidAccessMode 校验 AI 访问模式取值（空串 = 默认 readonly）。

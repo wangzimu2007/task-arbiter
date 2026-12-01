@@ -10,6 +10,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/priority"
 )
 
 // ---------- 请求体 ----------
@@ -107,9 +108,8 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		if t.Kind == "" {
 			t.Kind = "file"
 		}
-		if t.Priority == "" {
-			t.Priority = "P2"
-		}
+		// 建任务时**不**伪造优先级：空 priority = 交给机器评分（见 docs/PRIORITY.md）。
+		// 调用方显式传了优先级才算人工钉住（Effective 读它判定 source=explicit）。
 		// 批准规则（与 v1 一致）：manual / 签到 / 后台预批准 / 空闲时段 → approved；否则 pending
 		// 与 v1 代码一致：preapproved 一律批准（保留时段的拦截发生在 acquire）
 		switch {
@@ -129,7 +129,10 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
-		return http.StatusOK, map[string]any{"ok": true, "task": t}
+		// 响应里的 task 带读时计算字段（优先级分/明细/生效档位/来源）；t 是本地副本，
+		// enrich 结果不会随 Save 落库（计算字段不持久化）。
+		ctx := apibase.PriorityContext(st, now)
+		return http.StatusOK, map[string]any{"ok": true, "task": priority.Enrich(t, ctx)}
 	})
 }
 
