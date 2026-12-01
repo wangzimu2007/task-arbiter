@@ -35,12 +35,22 @@
 | `task_priority_pinned` | 钉住 / 清除任务优先级（含钉住为空串=清除） | `{"id","from","pinned"}` | `internal/api/tasks/priority.go` |
 | `task_approved` | 批准 pending 任务成功后 | `{"id","title","from":"pending","to":"approved"}` | `internal/api/tasks/approve.go` |
 | `task_deleted` | 删除任务成功后（HTTP 端点与桌面端 typed 方法都会写） | `{"id","title","from":"<原状态>","to":"deleted"}` | `internal/api/tasks/mutate.go`、`internal/api/mutations.go` |
+| `task_yield_requested` | 高优先级任务首次在租约上登记让路请求（T21） | `{"taskId","title","by","byTitle","graceSec","deadline"}` | `internal/api/tasks/mutate.go` |
+| `task_yield_timeout` | 让路宽限期已过、持有者仍未让路（阶段 1 不杀进程，转人工；T21） | `{"taskId","title","by","byTitle","at","detail"}` | `internal/api/tasks/mutate.go`（acquire 顺手 sweep）、`cmd/arbiter/main.go`（ticker） |
+| `task_preempted` | 任务到安全点让路、进入 preempted 并留中断快照（T21） | `{"taskId","title","leaseId","by","preemptCount","requeueAt"}` | `internal/api/tasks/mutate.go` |
+| `task_requeued` | preempted 冷却到期，自动重新排队（T21） | `{"taskId","title","at","preemptCount","detail"}` | `internal/api/tasks/mutate.go`、`cmd/arbiter/main.go` |
+| `task_resumed` | 人工 resume：preempted 任务回排队；或清除 running 任务的 needsManual（T21） | `{"taskId","title","at"}`；clear-manual 分支额外带 `"mode":"clear_manual"` | `internal/api/tasks/mutate.go` |
+| `task_preempt_needs_manual` | 连续让路超限 / 让路超时，停止自动重排队、等人工（T21） | `{"taskId","title","reason","at"}` | `internal/api/tasks/mutate.go`、`cmd/arbiter/main.go` |
 | `settings_updated` | 保存设置且**字段真的发生变化**时（值没变不写） | `{"changes":[{"field","from","to"}...],"source"}` | `internal/api/admin/settings.go` |
 
 补充说明：
 
 - `task_approved` / `task_deleted` / `settings_updated` 是 T33 补齐的；其余 kind 在
   T19 / T20 / T32 里已有，T33 未重复添加。
+- `task_yield_*` / `task_preempted` / `task_requeued` / `task_resumed` /
+  `task_preempt_needs_manual` 是 T21（抢占阶段 1）新增的让路状态机事件；
+  由 `internal/preempt` 产生、API 与 ticker 写入，actor 分别是请求方（`api`/`desktop`）
+  或定时器（`arbiter`）。
 - `settings_updated` 的 `changes` 用反射逐字段比较（以后新增设置字段自动覆盖），
   `from`/`to` 保留原始类型，指针字段未设置时是 `null`。
 - 失败的操作**不写事件**（例如重复批准返回 409、删除不存在的任务返回 404 都不留痕）。

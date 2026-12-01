@@ -168,8 +168,12 @@ const (
 	TaskPending  TaskStatus = "pending"
 	TaskApproved TaskStatus = "approved"
 	TaskRunning  TaskStatus = "running"
-	TaskDone     TaskStatus = "done"
-	TaskExpired  TaskStatus = "expired"
+	// TaskPreempted 是「让路中断」状态（T21 抢占阶段 1）：持有者收到让路请求、到安全点
+	// 主动释放后进入。阶段 1 不杀进程，所以进程可能还在跑；任务本身暂停排队，等待冷却到期
+	// 自动重排队，或被人工 resume。状态机见 docs/API-v1.md。
+	TaskPreempted TaskStatus = "preempted"
+	TaskDone      TaskStatus = "done"
+	TaskExpired   TaskStatus = "expired"
 )
 
 // Task 对应 v1 /api/tasks 的记录。
@@ -203,6 +207,24 @@ type Task struct {
 	PriorityTier string `json:"priorityTier,omitempty"`
 	// PrioritySource 是生效档位的来源：auto=机器判断，explicit=人工钉住。
 	PrioritySource string `json:"prioritySource,omitempty"`
+
+	// ---- T21 抢占阶段 1：让路中断（preempted）----
+	//
+	// 这些字段会落库（属于任务生命周期事实，不是读时计算）。全部 omitempty：
+	// 从没让过路的任务，响应字节与加字段前一致。
+	// 语义与恢复规则见 docs/API-v1.md。
+	PreemptedAt   *Time  `json:"preemptedAt,omitempty"`
+	PreemptReason string `json:"preemptReason,omitempty"`
+	// PreemptedBy 是请求让路的那个任务（"标题" 或 id）；主动释放时为空。
+	PreemptedBy string `json:"preemptedBy,omitempty"`
+	// PreemptCount 是同一任务累计被让路的次数；用于指数退避与「超限转人工」防抖。
+	// 人工 resume 会清零。
+	PreemptCount int `json:"preemptCount,omitempty"`
+	// NeedsManual 表示这个任务已停止自动恢复、需要人工处理（阶段 1 不杀进程）。
+	NeedsManual  bool   `json:"needsManual,omitempty"`
+	ManualReason string `json:"manualReason,omitempty"`
+	// Interrupt 是最近一次让路的中断快照（恢复后仍保留，便于审计/界面解释）。
+	Interrupt *InterruptSnapshot `json:"interrupt,omitempty"`
 }
 
 // YieldRequest 记录"谁在请你让路"。
@@ -210,6 +232,39 @@ type YieldRequest struct {
 	By      string `json:"by"`
 	ByTitle string `json:"byTitle"`
 	At      Time   `json:"at"`
+
+	// ---- T21 抢占阶段 1：宽限期 ----
+	//
+	// Deadline 是宽限期截止时间：持有者在这之前到安全点释放算正常让路；过了截止时间
+	// 仍未让路 → TimedOut，阶段 1 不杀进程，只把持有者任务标成「需人工处理」。
+	// 老数据没有这两个字段（omitempty），按「没有宽限期」处理。
+	Deadline *Time `json:"deadline,omitempty"`
+	TimedOut bool  `json:"timedOut,omitempty"`
+}
+
+// InterruptSnapshot 是让路中断快照（T21 抢占阶段 1）。
+//
+// 任务在安全点让出资源时，把它当时的关键状态留档（任务/租约/让路请求/资源/时间点），
+// 恢复（自动重排队或人工 resume）时据此回到「可重跑」状态；快照只记录事实，
+// 不包含任何恢复动作，也不杀进程。
+type InterruptSnapshot struct {
+	TaskID string `json:"taskId"`
+	// LeaseID 是让路前持有的租约；主动释放（没有让路请求）时同样记录。
+	LeaseID string `json:"leaseId,omitempty"`
+	// StatusBefore 是进入 preempted 之前的任务状态（正常是 running）。
+	StatusBefore TaskStatus `json:"statusBefore,omitempty"`
+	// Resources 是让出时占用的资源槽（恢复后重新 acquire 要按它来）。
+	Resources map[string]int `json:"resources,omitempty"`
+	// YieldRequested 是触发这次让路的请求（主动释放时为空）。
+	YieldRequested *YieldRequest `json:"yieldRequested,omitempty"`
+	// At 是进入 preempted 的时刻。
+	At Time `json:"at"`
+	// RequeueAt 是自动重排队的时刻（冷却 + 指数退避，防两个任务无限互让）。
+	RequeueAt Time `json:"requeueAt"`
+	// RecoveredAt 是恢复（自动重排队 / 人工 resume）的时刻；空 = 尚未恢复。
+	RecoveredAt *Time `json:"recoveredAt,omitempty"`
+	// RequeueReason 记录恢复方式："auto"（冷却到期自动重排队）/ "manual"（人工 resume）。
+	RequeueReason string `json:"requeueReason,omitempty"`
 }
 
 // Lease 是资源租约。过期后仍占槽直到宽限结束（或持有进程已死）。

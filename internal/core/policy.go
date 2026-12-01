@@ -170,9 +170,11 @@ func capacityOf(st *State) map[string]int {
 
 // ---------- 优先级与让路 ----------
 
-var priorityRank = map[string]int{"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+// priorityRank 把档位转成数字（越小越高）。P-1 是 T20 引入的最高档，只能人工设置，
+// 所以这里也必须有它：让路判定要能识别「P-1 永远不让」。
+var priorityRank = map[string]int{"P-1": -1, "P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
-// PriorityRank 把 P0..P3 转成数字（越小越高）；未知按 P2。
+// PriorityRank 把生效档位 P-1/P0..P3 转成数字（越小越高）；未知按 P2。
 func PriorityRank(p string) int {
 	if r, ok := priorityRank[strings.ToUpper(strings.TrimSpace(p))]; ok {
 		return r
@@ -180,10 +182,22 @@ func PriorityRank(p string) int {
 	return 2
 }
 
-// IsYieldable 判断这个任务是否可以让路：签到 / 前台游戏 / 手动任务都不让。
+// IsYieldable 判断这个任务是否可以让路给更高优先级的任务。
+//
+// T21（抢占阶段 1）口径：
+//   - 签到 / 前台游戏 / 手动任务都不让（v1 就有的边界，保持）；
+//   - **P-1 永远不让**：它是人工钦定的最高档，只能由人显式钉住，机器不能把它挤走；
+//   - 已经标记「需人工处理」的任务不再让路：宽限期已过、阶段 1 又不杀进程，
+//     再发让路请求只会让请求方空转，得等人处理（见 internal/preempt）。
 func IsYieldable(t *Task) bool {
 	if t == nil {
 		return true
+	}
+	if PriorityRank(t.Priority) < 0 {
+		return false
+	}
+	if t.NeedsManual {
+		return false
 	}
 	if t.Manual {
 		return false
@@ -198,19 +212,44 @@ func IsYieldable(t *Task) bool {
 	return true
 }
 
-// CanPreempt 判断 requester 能否要求 holder 让路：
-// 手动任务可抢任何可让路的；自动化只能插队更低优先级的（P0/P1 可插 P2/P3）。
-func CanPreempt(requester, holder *Task) bool {
-	if !IsYieldable(holder) {
+// CanPreemptWith 是让路判定的**唯一机械规则**（T21）：调用方先算好双方的
+// 「生效档位 + 机器分」（internal/priority.Effective / Score），这里只做比较。
+//
+//	holder 不可让路（签到/游戏/手动/P-1/需人工）→ false
+//	requester 是手动任务 → true（v1 语义：人在等它，可以插队任何可让路的任务）
+//	requester 档位更高 → true
+//	同档：机器分更高 → true；同分 → 先到先得（requester 创建更早才要求对方让）
+//
+// 同档同分且同时创建时返回 false：持有者已经在跑，不做无意义的中断。
+func CanPreemptWith(requester, holder *Task, requesterTier, holderTier string, requesterScore, holderScore int) bool {
+	if requester == nil || holder == nil {
 		return false
 	}
-	if requester == nil {
+	if !IsYieldable(holder) {
 		return false
 	}
 	if requester.Manual {
 		return true
 	}
-	return PriorityRank(holder.Priority) > PriorityRank(requester.Priority)
+	rr, hr := PriorityRank(requesterTier), PriorityRank(holderTier)
+	if rr != hr {
+		return rr < hr
+	}
+	if requesterScore != holderScore {
+		return requesterScore > holderScore
+	}
+	return requester.CreatedAt.Std().Before(holder.CreatedAt.Std())
+}
+
+// CanPreempt 是 T20 之前的旧入口（只看显式 priority 字段、没有机器分与生效档位）。
+//
+// T21 起生产路径（acquire）改用 internal/priority.CanPreempt：它先把双方算成生效档位
+// 与机器分，再调用同一个 CanPreemptWith。保留这个旧签名是为了不破坏已有调用方/测试。
+func CanPreempt(requester, holder *Task) bool {
+	if requester == nil {
+		return false
+	}
+	return CanPreemptWith(requester, holder, requester.Priority, holder.Priority, 0, 0)
 }
 
 // Blockers 返回与 need 冲突的租约（用于决定让路对象）。

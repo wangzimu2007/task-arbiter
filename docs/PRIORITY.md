@@ -1,8 +1,11 @@
 # 任务优先级（T20）：机器打分 + 人工钉住
 
 > 一句话：**优先级 = 机器分数 + 人工钉住**。机器分按可解释的加减分因子算（0..100），
-> 映射成 `P-1 / P0 / P1 / P2 / P3` 五档；`P-1` 只能人工设置。本轮（阶段 1）只做
-> **模型 + 排序数据 + 界面展示与钉住**，不做抢占（抢占是后续 T21）。
+> 映射成 `P-1 / P0 / P1 / P2 / P3` 五档；`P-1` 只能人工设置。
+>
+> 本文件主体是 T20 的「模型 + 排序数据 + 界面展示与钉住」。**T21 阶段 1 的让路判定
+> 已经接上这份优先级事实**（`priority.CanPreempt`，规则见 §5），不再按裸 `task.priority`
+> 字段比较；抢占的进程处理（杀进程/进程树）仍留给 T22。
 >
 > 事实源：机器分/生效档位在 `/api/state` 里**现场计算**（不落库）；人工钉住存在
 > `task.priority` 字段（空 = 交给机器）。下游「让路/排期」只读这份结果，不再自己猜。
@@ -123,15 +126,25 @@ POST /api/tasks/priority
 
 ## 5. 与后续阶段的衔接
 
-**阶段 1（本轮，已完成）：只排序。**
+**阶段 1（T20，已完成）：只排序。**
 不改变任何 `acquire` / 让路行为：排期建议、界面展示、`tasksByPriority` 只是「事实」，
-没有任何抢占副作用。老行为（`core.CanPreempt` 按 `PriorityRank` 比 `P0..P3`）保持不变。
+没有任何抢占副作用。
 
-**阶段 2（T21 让路）：用优先级决定谁让路。**
-`acquire` 发现资源不够时，比较 requester 与 holder 的**生效档位**（`priority.TierFor` /
-`Effective`，而不是裸 `task.priority` 字段）：更高档可要求更低档让路；`P-1` 永远不让
-（人工钦定）；同档再看分数与先到先得。**当前代码不要提前接**——先让本轮的排序结果被
-使用一段时间、确认档位符合直觉，再接让路，避免行为一次性大改。
+**阶段 2（T21 阶段 1，已完成）：让路用优先级决定谁让。**
+`acquire` 发现槽位不够时，不再看裸 `task.priority`，而是：
+
+1. 对 requester 与 holder 现场调用 `priority.Score` 算机器分；
+2. 用 `priority.Effective` 取**生效档位**（人工钉住优先，否则分数映射）；
+3. 交给 `core.CanPreemptWith` 做唯一比较（`internal/priority.CanPreempt` 封装）：
+   - holder 不可让路（签到/游戏/手动/P-1/`needsManual`）→ 不让；
+   - requester 是手动任务 → 可要求任何可让路任务让（保留 v1 语义）；
+   - 档位更高者胜；同档比机器分；再同则**先到先得**（请求方创建更早才要求）。
+
+**P-1 永远不让**：它只可能来自人工钉住（`TierFor` 不会产生 P-1），
+`core.IsYieldable` 对 P-1 持有者直接返回 false，所以自动路径永远挤不走人工钉住的任务。
+
+让路落地细节（宽限期 180s、`preempted` 状态、中断快照、冷却/指数退避、超时转人工）
+在 `internal/preempt` 与 `docs/API-v1.md` 的状态机/租约小节；本文件只定义「谁让谁」。
 
 **阶段 3（建议/排期）：给出「现在该跑什么」的建议。**
 用 `tasksByPriority[0]` + 资源/时段可行性，给出「建议先跑 X」的提示（仍然不自动抢占）。
@@ -153,11 +166,17 @@ POST /api/tasks/priority
 
 | 位置 | 职责 |
 |---|---|
-| `internal/priority/priority.go` | 纯模型：Score / TierFor / NormalizeTier / Effective / SortTasks / Enrich |
+| `internal/priority/priority.go` | 纯模型：Score / TierFor / NormalizeTier / Effective / SortTasks / Enrich / **CanPreempt（T21）** |
 | `internal/apibase/priority.go` | 打分上下文派生（当前时段 + 签到窗口剩余分钟），读写两侧共用 |
 | `internal/api/server.go` | `/api/state` 现场填充计算字段 + `tasksByPriority`（不重排 `tasks`） |
 | `internal/api/tasks/priority.go` | `POST /api/tasks/priority`（钉住/清除/校验/审计事件） |
-| `cmd/desktop/main.go` | 桌面绑定 `App.SetTaskPriority`（转发同一接口） |
-| `cmd/desktop/frontend/dist/index.html` | 徽标 / 钉住标记 / 行内下拉 / 评分依据展开 + 主题 token |
+| `internal/api/tasks/mutate.go` | `acquire` 的让路判定（生效档位 + 宽限期）/ `release result=yielded` 进 preempted / `POST /api/yield` ack / `POST /api/tasks/resume` |
+| `internal/core/policy.go` | `IsYieldable`（签到/游戏/手动/P-1/需人工不让）与 `CanPreemptWith`（唯一机械比较规则） |
+| `internal/preempt/preempt.go` | 让路宽限期、preempted 状态机、中断快照、自动重排队冷却/退避、超时转人工（纯函数） |
+| `internal/core/types.go` | `TaskPreempted` 状态、`InterruptSnapshot` 快照、`YieldRequest.deadline/timedOut`、任务上的 preempted 字段 |
+| `cmd/arbiter/main.go` | 每分钟 ticker：过期租约 + `preempt.Sweep`（让路超时 / 自动重排队）+ 审计事件 |
+| `cmd/desktop/main.go` | 桌面绑定 `App.SetTaskPriority` / `App.ResumeTask` |
+| `cmd/desktop/frontend/dist/index.html` | 徽标 / 钉住标记 / 行内下拉 / 评分依据展开 + 主题 token（T21 未改 UI） |
 | `cmd/desktop/frontend/priority.test.js` | 前端纯函数 + 源码 + i18n key 回归 |
 | `cmd/desktop/frontend/tools/scenarios.mjs` | harness 场景 `t20-priority` |
+| `internal/api/preempt_test.go`、`internal/preempt/preempt_test.go` | T21 端到端与状态机回归（让路/P-1/签到/preempted 恢复/超时转人工/冷却防循环） |

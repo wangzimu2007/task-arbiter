@@ -363,3 +363,32 @@ func TestPriorityPinRoundTripViaJSON(t *testing.T) {
 		t.Fatalf("应规范化为 P-1：%v", body["task"])
 	}
 }
+
+// TestStatePriorityExcludesPreempted：已让路中断的任务不再出现在「该跑什么」列表，
+// 只在 preempted 列表里出现（T21）。
+func TestStatePriorityExcludesPreempted(t *testing.T) {
+	s := newTestServer(t, prioState(), core.ProbeResult{})
+	var id string
+	if err := s.Store.Update(func(st *core.State) error {
+		id = st.Tasks[0].ID
+		st.Tasks[0].Status = core.TaskPreempted
+		return nil
+	}); err != nil {
+		t.Fatalf("改状态失败：%v", err)
+	}
+	_, body := get(t, s, "/api/state")
+	for _, it := range body["tasksByPriority"].([]any) {
+		if it.(string) == id {
+			t.Fatalf("preempted 任务不应出现在 tasksByPriority：%v", body["tasksByPriority"])
+		}
+	}
+	found := false
+	for _, it := range body["preempted"].([]any) {
+		if it.(map[string]any)["id"] == id {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("preempted 任务应出现在 preempted 列表：%v", body["preempted"])
+	}
+}

@@ -541,6 +541,19 @@ func (a *App) SetTaskPriority(id string, pinned string) (string, error) {
 	return a.result(out, code)
 }
 
+// ResumeTask 人工恢复被让路中断（preempted）的任务：立即回到排队（T21）。
+//
+// 转发 POST /api/tasks/resume，与 HTTP 层同一份实现（只传 id，语义全在服务端）。
+// 只有 preempted 状态能恢复，其它状态返回 400 invalid_param 供前端提示。
+func (a *App) ResumeTask(id string) (string, error) {
+	body, err := json.Marshal(map[string]string{"id": id})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/tasks/resume", body)
+	return a.result(out, code)
+}
+
 var (
 	appCtx    context.Context
 	quitting  atomic.Bool

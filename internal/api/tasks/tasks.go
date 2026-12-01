@@ -26,6 +26,8 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/tasks", s.handleTasks)
 	mux.HandleFunc("/api/tasks/delete", s.handleTaskDelete)
 	mux.HandleFunc("/api/tasks/priority", s.handleTaskPriority)
+	// T21：人工恢复被让路中断（preempted）的任务，立即重新排队。
+	mux.HandleFunc("/api/tasks/resume", s.handleTaskResume)
 	mux.HandleFunc("/api/approve", s.handleApprove)
 	mux.HandleFunc("/api/acquire", s.handleAcquire)
 	mux.HandleFunc("/api/release", s.handleRelease)
