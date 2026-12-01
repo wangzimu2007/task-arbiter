@@ -75,6 +75,38 @@ func (a *App) DeleteTask(id string) (string, error) {
 	return a.result(body, code)
 }
 
+// ---------- 课表 / 保留段 / 设置（走 HTTP 层同一套校验）----------
+
+// SaveCalendar 新增或更新课表块（同 id 覆盖）。body 与 POST /api/calendar 一致。
+func (a *App) SaveCalendar(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/calendar", []byte(body))
+	return a.result(out, code)
+}
+
+// DeleteCalendar 删除课表块。body: {"id":"..."}
+func (a *App) DeleteCalendar(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/calendar/delete", []byte(body))
+	return a.result(out, code)
+}
+
+// SaveReserved 新增/更新/停用保留段。body 与 POST /api/reserved 一致（enabled:false 即停用）。
+func (a *App) SaveReserved(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/reserved", []byte(body))
+	return a.result(out, code)
+}
+
+// DeleteReserved 删除保留段。body: {"id":"..."}
+func (a *App) DeleteReserved(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/reserved/delete", []byte(body))
+	return a.result(out, code)
+}
+
+// SaveSettings 改设置（学期开始 / 默认缓冲）。body 与 POST /api/settings 一致。
+func (a *App) SaveSettings(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/settings", []byte(body))
+	return a.result(out, code)
+}
+
 // ReleaseTask 释放任务租约。
 func (a *App) ReleaseTask(id string) (string, error) {
 	body, code := a.srv.ReleaseTask(id)

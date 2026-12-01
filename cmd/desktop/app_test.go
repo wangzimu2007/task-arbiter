@@ -142,3 +142,104 @@ func TestAppGetStateJSON(t *testing.T) {
 		}
 	}
 }
+
+// ---------- 课表 / 保留段 / 设置（分支 B）----------
+
+func stateOf(t *testing.T, a *App) map[string]any {
+	t.Helper()
+	raw, err := a.GetState()
+	if err != nil {
+		t.Fatalf("GetState 失败：%v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatalf("解析 state 失败：%v", err)
+	}
+	return m
+}
+
+func TestAppSaveCalendarAppliesDefaultBuffers(t *testing.T) {
+	a, srv := newTestApp(t)
+	srv.Policy = srv.Policy // 保持默认
+	// 设置默认缓冲，验证桌面路径也走同一套默认值
+	if res, err := a.SaveSettings(`{"defaultBufferBefore":10,"defaultBufferAfter":30}`); err != nil {
+		t.Fatalf("SaveSettings 失败：%v", err)
+	} else if !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("设置默认缓冲应成功：%s", res)
+	}
+
+	res, err := a.SaveCalendar(`{"title":"桌面课","days":[2],"start":"11:00","end":"12:00"}`)
+	if err != nil || !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("SaveCalendar 失败：%v %s", err, res)
+	}
+
+	cal := stateOf(t, a)["calendar"].([]any)
+	found := false
+	for _, b := range cal {
+		m := b.(map[string]any)
+		if m["title"] == "桌面课" {
+			found = true
+			if m["bufferBefore"] != float64(10) || m["bufferAfter"] != float64(30) {
+				t.Fatalf("桌面建课表也应套默认缓冲，实际 before=%v after=%v", m["bufferBefore"], m["bufferAfter"])
+			}
+		}
+	}
+	if !found {
+		t.Fatal("state 里没找到刚建的课表")
+	}
+}
+
+func TestAppDeleteCalendar(t *testing.T) {
+	a, _ := newTestApp(t)
+	if _, err := a.SaveCalendar(`{"id":"cal-desktop-1","title":"待删","days":[2],"start":"09:00","end":"10:00"}`); err != nil {
+		t.Fatalf("建课表失败：%v", err)
+	}
+	if res, err := a.DeleteCalendar(`{"id":"cal-desktop-1"}`); err != nil || !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("删除失败：%v %s", err, res)
+	}
+	for _, b := range stateOf(t, a)["calendar"].([]any) {
+		if b.(map[string]any)["id"] == "cal-desktop-1" {
+			t.Fatal("课表应已删除")
+		}
+	}
+}
+
+func TestAppReservedDisableKeepsEntry(t *testing.T) {
+	a, _ := newTestApp(t)
+	if res, err := a.SaveReserved(`{"id":"resv-desktop-1","title":"晚上","days":[1,2,3,4,5],"start":"19:00","end":"24:00"}`); err != nil || !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("建保留段失败：%v %s", err, res)
+	}
+	// 停用：块消失、数组里保留 enabled=false
+	if res, err := a.SaveReserved(`{"id":"resv-desktop-1","title":"晚上","days":[1,2,3,4,5],"start":"19:00","end":"24:00","enabled":false}`); err != nil || !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("停用失败：%v %s", err, res)
+	}
+	reserved := stateOf(t, a)["reserved"].([]any)
+	if len(reserved) != 1 {
+		t.Fatalf("停用项应保留在数组里，实际 %d 条", len(reserved))
+	}
+	if enabled := reserved[0].(map[string]any)["enabled"]; enabled != false {
+		t.Fatalf("enabled 应为 false，实际 %v", enabled)
+	}
+}
+
+func TestAppDeleteReserved(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.SaveReserved(`{"id":"resv-del","title":"删掉","days":[3],"start":"13:00","end":"14:00"}`)
+	if res, err := a.DeleteReserved(`{"id":"resv-del"}`); err != nil || !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("删除保留段失败：%v %s", err, res)
+	}
+	if n := len(stateOf(t, a)["reserved"].([]any)); n != 0 {
+		t.Fatalf("应清空，实际 %d 条", n)
+	}
+}
+
+func TestAppSaveSettingsValidation(t *testing.T) {
+	a, _ := newTestApp(t)
+	// 越界要报错，不能静默成功
+	if res, _ := a.SaveSettings(`{"defaultBufferBefore":999}`); strings.Contains(res, `"ok":true`) {
+		t.Fatalf("999 分钟应被拒：%s", res)
+	}
+	if res, err := a.SaveSettings(`{"defaultBufferAfter":5}`); err != nil || !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("合法值应成功：%v %s", err, res)
+	}
+}

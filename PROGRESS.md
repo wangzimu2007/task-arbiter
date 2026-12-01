@@ -984,3 +984,11 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 ### 阶段 4 剩余
 真正的"停 v1 / 卸服务 / 拉回 Python"三步**不能演练**（会动生产），已有脚本 + 干跑验证；
 切换时按 docs/CUTOVER-20261201.md 执行，先问用户。
+### 分支 B（桌面课表/保留段/设置）Go 侧完成
+
+- 新增 `api.Server.HandleJSON`：让桌面壳复用 HTTP 层的解析/校验/错误语义，避免复制一套逻辑后漂移
+- 新增 5 个绑定：`SaveCalendar` / `DeleteCalendar` / `SaveReserved` / `DeleteReserved` / `SaveSettings`
+- 新增 5 个测试：默认缓冲、删除课表、停用保留段（数组保留）、删除保留段、设置越界拒绝
+- `cmd/desktop` 共 9 个测试全绿；A/B 仍 46 项 0 差异
+
+**剩余**：前端三张卡片（课表/保留段/设置）+ 真机点击截图 + docs/DESKTOP.md —— 放到 18:00 窗口（需要 wails build + GUI 点击）。
