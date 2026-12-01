@@ -83,7 +83,7 @@ cd D:\AI\overnight-dev
 7. **T24 规则引擎+队列 DAG**、**T25 PWA/ICS 订阅/自动排期**
 8. **T26 全局语言**：默认跟随系统，中 / English 双语（工具栏/设置/向导/历史/外部占用/提示），切换即时生效并持久化。
 
-9. **T27 DSH 插件入口（MCP server）**：**暴露全量工具**（读+写+预设切换），不按档位隐藏；档位只由后端拦截（403 + 提示建议档位）。**对话内可切换档位**：新增 `POST /api/security/preset`（仅本机、严格模式需令牌、不受 aiAccessMode 限制、写审计），MCP 工具 `arbiter_preset_apply` 仅在用户本轮明确要求时调用。MCP 客户端**不带桌面头**（普通工具受档位约束）；严格模式自动读 `%PROGRAMDATA%\arbiter\lan-token.txt`。
+9. **T27 DSH 插件入口（MCP server）**：暴露全量工具，档位只由后端拦截；**权限不足闭环**：后端 403 返回结构化提示（`hint`/`suggested_preset`/`can_switch`）→ DSH 弹审批询问用户 → 允许后 agent 调 `arbiter_preset_apply` 切档（写审计）→ 重试原操作一次；拒绝则停止、不自动降级。MCP 自身不弹窗（审批交给 DSH）；不带桌面头，普通工具受档位约束；严格模式自动读 `%PROGRAMDATA%\arbiter\lan-token.txt`。
 ## 回滚命令（随时可用）
 
 ```powershell
