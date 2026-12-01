@@ -1133,3 +1133,10 @@ reviewer 在 `d390891` 上自己跑闸门 + 变异验证，11 条逐条核实修
 | 5 默认缓冲填 0 等同未设置 | 写进 `DESKTOP.md` §5 已知限制（改要动契约，不在本轮） |
 
 JS 断言 51 → **60 条**；闸门复跑全绿（vet=0 / 6 包 / A/B 46/0）。分支 B 按 DEV-WORKFLOW §八 视为**完工**。
+
+### 13:45 顺手核销：旧 `render()` 的未转义插值
+
+reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：script 1 提全局 `escHtml()`，
+`render()` 里任务标题/原因/资源名/`data-*` 共 10 处插值全部转义；script 2 的 `esc` 改为复用同一实现。
+验证：裸插值 0 处、两段 script 过 `node --check`、`wails build` 1.5s、起壳截图三张表正常。
+`docs/PENDING-FIXES.md` 该条已核销。

@@ -41,9 +41,8 @@
 - [x] P2（环境）`netbird-ui.exe`「会话即将过期」提权对话框占前台导致鼠标送不进 webview
   —— **13:1x 已自行消失**，真机手势验证全部补完（move / resize / 横向换天 / 编辑面板 / 配色）。
 
-### 2026-12-01 13:35（分支 B review 遗留，本轮不修）
-- [ ] P2 `cmd/desktop/frontend/dist/index.html` 旧 `render()`（约 406–424 行，提交 8e86838 引入，非分支 B）
-  里任务标题/资源名直接插值进 `innerHTML`，未走 `esc()` —— 潜在 XSS/排版破坏。
-  **影响面**：任务标题来自本地 HTTP 客户端，v1 时代就是这样；分支 B 新增的 `esc()` 没覆盖到它。
-  **修法**：给该函数里所有插值套 `esc()`（与课表/保留段一致）。
-  **证据**：reviewer-b 2026-12-01 13:2x 只读审查第 8 条。
+### 2026-12-01 13:45（分支 B review 遗留，已核销）
+- [x] P2 `cmd/desktop/frontend/dist/index.html` 旧 `render()`（约 406–430 行，提交 8e86838 引入，非分支 B）
+  任务标题/原因/资源名/`data-*` 裸插值 `innerHTML` —— **13:45 已修**：script 1 提了全局 `escHtml()`，
+  `render()` 里 10 处插值全部套上，script 2 的 `esc` 改为复用它（同一实现，不留两份）。
+  验证：裸插值 0 处、`escHtml` 出现 12 次、两段 script 均过 `node --check`、起壳截图三张表正常渲染。

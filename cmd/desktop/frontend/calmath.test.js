@@ -17,7 +17,9 @@ chunk = chunk.replace(/let state = null;/, '')
              .replace(/let isNew = false;/, '')
              .replace(/let drag = null;/, '');
 
-const ctx = vm.createContext({ Math, String, Array, Object, Number });
+// 沙箱需要 script 1 提供的全局转义函数（script 2 里 `const esc = escHtml` 在加载期就会求值）。
+// 这里给个透传占位：本测试不验证转义，只要让引用成立。
+const ctx = vm.createContext({ Math, String, Array, Object, Number, escHtml: (s) => String(s == null ? "" : s) });
 vm.runInContext(chunk + '\n;globalThis.__cal = { DAYS, H0, H1, PXH, SNAP, LAST, toMin, toHHMM, snapTo, clamp, BASE, HEX, baseFor, mixWhite, styleFor, swapDay, nextDayMove, weeksError, textToWeeks };', ctx);
 const c = ctx.__cal;
 if (!c) { console.error('NO_EXPORTS'); process.exit(1); }

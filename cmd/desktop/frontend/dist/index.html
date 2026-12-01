@@ -355,6 +355,8 @@
     const $ = (id) => document.getElementById(id);
     const fmtGB = (v) => (v === null || v === undefined) ? "—" : Number(v).toFixed(1) + " GB";
     const hhmm = (iso) => (iso || "").slice(11, 16);
+    // 全局 HTML 转义：任务标题/原因/资源名都来自 HTTP 客户端，插进 innerHTML 前必须过这一层
+    const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     // 跨到次日 00:00 的结束时间显示成 24:00（保留段的写法）
     const span = (s, e) => {
       const st = hhmm(s), et = hhmm(e);
@@ -406,22 +408,24 @@
       $("leases").innerHTML = leases.length ? leases.map((l) => {
         const res = Object.entries(l.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
         const exp = hhmm(l.expiresAt);
-        return `<tr><td>${l.title || l.taskId}</td><td>${res}</td><td>${exp}</td>
+        const tid = escHtml(l.taskId || "");
+        return `<tr><td>${escHtml(l.title || l.taskId)}</td><td>${escHtml(res)}</td><td>${escHtml(exp)}</td>
           <td>${l.expired ? '<span class="pill pending">已过期</span>' : '<span class="pill">运行中</span>'}</td>
-          <td><button data-release="${l.taskId}" class="danger">释放</button></td></tr>`;
+          <td><button data-release="${tid}" class="danger">释放</button></td></tr>`;
       }).join("") : '<tr><td colspan="4" class="empty">暂无租约</td></tr>';
 
       const pending = st.pending || [];
       $("pending").innerHTML = pending.length ? pending.map((t) => {
         const res = Object.entries(t.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
-        return `<tr><td>${t.title}</td><td>${t.reason || ""}</td><td>${res}</td>
-          <td><button data-approve="${t.id}">批准</button>
-              <button data-delete="${t.id}" class="danger">删除</button></td></tr>`;
+        const id = escHtml(t.id || "");
+        return `<tr><td>${escHtml(t.title)}</td><td>${escHtml(t.reason || "")}</td><td>${escHtml(res)}</td>
+          <td><button data-approve="${id}">批准</button>
+              <button data-delete="${id}" class="danger">删除</button></td></tr>`;
       }).join("") : '<tr><td colspan="3" class="empty">没有待批准任务</td></tr>';
 
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
       $("away").innerHTML = today.length ? today.map((w) => {
-        return `<tr><td>${span(w.start, w.end)}</td><td>${w.title || ""}</td></tr>`;
+        return `<tr><td>${escHtml(span(w.start, w.end))}</td><td>${escHtml(w.title || "")}</td></tr>`;
       }).join("") : '<tr><td colspan="2" class="empty">今天没有课表</td></tr>';
 
       $("footer").textContent = `更新于 ${(st.now || "").slice(11, 19)} · ${leases.length} 条租约 · ${pending.length} 条待批准`;
@@ -574,7 +578,7 @@
     const toHHMM = (m) => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
     const snapTo = (m) => Math.round(m / SNAP) * SNAP;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const esc = escHtml;   // 复用 script 1 里的全局转义（同一个实现，别维护两份）
 
     // weeks 可能是 null / 数组 / "1-16" 字符串
     function weeksToText(w) {
