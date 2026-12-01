@@ -13,13 +13,17 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 )
 
 // remoteAPI 用 HTTP 实现 arbiterAPI：与本地 api.Server 同一套路由/响应体，
@@ -130,6 +134,51 @@ func (r *remoteAPI) HandleJSON(method, path string, body []byte) (map[string]any
 		return map[string]any{"error": err.Error()}, http.StatusServiceUnavailable
 	}
 	return out, code
+}
+
+// TimetableTemplate 对应 GET /api/timetable/template（模板是二进制，取回后包成 JSON）。
+//
+// 返回形状与本地 api.Server.TimetableTemplate 完全一致：
+// {"filename":"...","contentBase64":"..."}；4xx 的业务体原样交回上层。
+func (r *remoteAPI) TimetableTemplate(format string) (string, int) {
+	path := "/api/timetable/template?" + url.Values{"format": {format}}.Encode()
+	req, err := http.NewRequest(http.MethodGet, r.base+path, nil)
+	if err != nil {
+		return remoteErrBody(err), http.StatusServiceUnavailable
+	}
+	resp, err := r.hc.Do(req)
+	if err != nil {
+		return remoteErrBody(err), http.StatusServiceUnavailable
+	}
+	defer resp.Body.Close()
+
+	// 模板只有几十 KB，8MB 上限是防对端异常时把内存打爆
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return remoteErrBody(err), http.StatusServiceUnavailable
+	}
+	if resp.StatusCode >= 400 {
+		return string(raw), resp.StatusCode
+	}
+
+	name := apibase.FilenameFromDisposition(resp.Header.Get("Content-Disposition"))
+	if name == "" {
+		name = "timetable-template." + strings.ToLower(strings.TrimSpace(format))
+	}
+	out, err := json.Marshal(map[string]string{
+		"filename":      name,
+		"contentBase64": base64.StdEncoding.EncodeToString(raw),
+	})
+	if err != nil {
+		return remoteErrBody(err), http.StatusServiceUnavailable
+	}
+	return string(out), resp.StatusCode
+}
+
+// remoteErrBody 把网络/编解码错误包成 {"error":...} 业务体，与本地路径的失败形状一致。
+func remoteErrBody(err error) string {
+	b, _ := json.Marshal(map[string]string{"error": err.Error()})
+	return string(b)
 }
 
 // 编译期确认服务模式实现满足桌面层的最小接口。

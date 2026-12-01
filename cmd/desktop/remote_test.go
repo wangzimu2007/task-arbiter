@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -228,5 +229,48 @@ func TestRemoteBaseEnvOverride(t *testing.T) {
 	t.Setenv("ARBITER_REMOTE_BASE", "")
 	if got := remoteBase(); got != defaultRemoteBase {
 		t.Fatalf("未设置时应回到默认 8787，实际 %q", got)
+	}
+}
+
+// TestRemoteTimetableTemplate 服务模式下取模板：GET 正确路径，并把二进制包成
+// {"filename":...,"contentBase64":...}（与本地实现同形状）。
+func TestRemoteTimetableTemplate(t *testing.T) {
+	var gotPath, gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.Query().Get("format")
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="timetable-template.csv"`)
+		_, _ = w.Write([]byte("名称,星期\n"))
+	}))
+	t.Cleanup(srv.Close)
+
+	out, code := newRemoteAPI(srv.URL).TimetableTemplate("csv")
+	if code != 200 {
+		t.Fatalf("code 应为 200：%d（%s）", code, out)
+	}
+	if gotPath != "/api/timetable/template" || gotQuery != "csv" {
+		t.Fatalf("请求不符：%s?format=%s", gotPath, gotQuery)
+	}
+	var body struct {
+		Filename      string `json:"filename"`
+		ContentBase64 string `json:"contentBase64"`
+	}
+	if err := json.Unmarshal([]byte(out), &body); err != nil {
+		t.Fatalf("返回不是 JSON：%s", out)
+	}
+	if body.Filename != "timetable-template.csv" || body.ContentBase64 == "" {
+		t.Fatalf("模板包装不对：%s", out)
+	}
+}
+
+// 非 2xx 时把错误 JSON 原样交回（与本地路径一致）。
+func TestRemoteTimetableTemplateBadRequest(t *testing.T) {
+	srv, _ := newCaptureServer(t, 400, `{"error":"invalid_param","detail":"不支持的模板格式"}`)
+	out, code := newRemoteAPI(srv.URL).TimetableTemplate("pdf")
+	if code != 400 {
+		t.Fatalf("code 应为 400：%d", code)
+	}
+	if !strings.Contains(out, "invalid_param") {
+		t.Fatalf("应透传业务错误体：%s", out)
 	}
 }

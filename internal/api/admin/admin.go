@@ -36,6 +36,9 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/signin/delete", s.handleSigninDelete)
 	mux.HandleFunc("/api/signin/done", s.handleSigninDone)
 	mux.HandleFunc("/api/signin/reset", s.handleSigninReset)
+	// 新增：课表多格式导入 + 模板下载（v1 没有这两个端点，只增不改）
+	mux.HandleFunc("/api/timetable/import", s.handleTimetableImport)
+	mux.HandleFunc("/api/timetable/template", s.handleTimetableTemplate)
 }
 
 // writeJSON / errBody 是基座同名函数的包内薄别名：让搬过来的 handler 正文
