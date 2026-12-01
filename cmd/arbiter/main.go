@@ -188,14 +188,18 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	// 传 listener 的真实地址，-addr auto 挑出来的端口才算数。
 	srv.ListenAddr = ln.Addr().String()
 	pruneHistoryAtStartup(db, srv)
+	// 启动时无条件准备好令牌，并同步 %PROGRAMDATA%\arbiter\lan-token.txt 副本：
+	//  - 严格模式/局域网开启时立刻可用（懒生成会把桌面端/脚本挡在门外）；
+	//  - 平时也保证 ACL 已按当前运行身份收紧、副本存在，权限策略只有一份事实来源。
+	tokenPath := srv.LANTokenPath()
+	srv.LANToken()
+	log.Printf("局域网令牌已就绪：%s（机器级副本在 %%PROGRAMDATA%%\\arbiter\\lan-token.txt）", tokenPath)
 	// 局域网相关提示：开了就先把令牌准备好（启动时读一次/没有就生成），日志只给路径不给内容；
 	// 如果设置开了但显式 -addr 绑的是仅本机地址，要说清楚"为什么不生效"。
 	if settings, err := db.Settings(); err == nil {
-		// 严格模式（本机也要令牌）必须在启动时就把令牌准备好：之后连 /api/lan-info
-		// 都要令牌，懒生成会把自己锁在门外（health 豁免，但它不给令牌）。
+		// 严格模式（本机也要令牌）说明：令牌已在上面无条件准备好，这里只补日志。
 		if settings.LocalAuthRequired {
-			srv.LANToken()
-			log.Printf("严格模式已开启：本机请求也要令牌，令牌文件 %s", srv.LANTokenPath())
+			log.Printf("严格模式已开启：本机请求也要令牌（health 豁免），令牌文件 %s", tokenPath)
 		}
 		switch {
 		case settings.LANAccess && isWildcardListen(addr):
