@@ -1594,6 +1594,92 @@ export const scenarios = [
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
+
+  // ---------- 16. T32 备份与恢复 ----------
+  {
+    name: 't32-backup',
+    title: '备份列表渲染、立即备份、恢复双重确认（取消不发请求）、导出、保存带备份字段',
+    run: async (page, { check }) => {
+      // 打开设置抽屉 → 数据与历史：备份列表应自动拉取并渲染。
+      await page.click('#settingsOpen');
+      await page.waitFor(() => {
+        const mask = document.getElementById('settingsMask');
+        return !!mask && !mask.hidden;
+      }, 3000);
+      await page.click('#setNavData');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'ListBackups'), 6000);
+
+      check('备份列表渲染 2 行', (await page.count('#setBackupRows tr')) === 2, await page.count('#setBackupRows tr'));
+      const listText = await page.text('#setBackupRows');
+      check('列表显示备份文件名', /arbiter-20261202-004500\.db/.test(listText), listText);
+      check('列表显示大小（20.0 KB）', /20\.0 KB/.test(listText), listText);
+      check('列表显示时间（到分）', /2026-12-02 00:45/.test(listText), listText);
+      check('每行有危险样式的恢复按钮', (await page.count('#setBackupRows button.danger[data-backup-restore]')) === 2);
+      check('保留策略文案按份数显示', /最多保留最近 7 份/.test(await page.text('#setBackupPolicy')), await page.text('#setBackupPolicy'));
+
+      // 立即备份 → BackupNow + 成功提示（文件与大小）+ 列表刷新
+      await page.clearStubCalls();
+      await page.click('#setBackupNow');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'BackupNow'), 6000);
+      check('点「立即备份」调 BackupNow', (await page.stubCalls('BackupNow')).length === 1);
+      const createdMsg = await page.text('#setBackupMsg');
+      check('备份成功提示含文件名', createdMsg.indexOf('arbiter-20261202-004500.db') >= 0, createdMsg);
+      check('备份成功提示含大小', /20\.0 KB/.test(createdMsg), createdMsg);
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'ListBackups'), 4000);
+      check('备份后刷新列表', (await page.stubCalls('ListBackups')).length >= 1);
+
+      // 恢复：第一次确认取消 → 一个请求都不发
+      await page.clearStubCalls();
+      await page.click('#setBackupRows button[data-backup-restore]');
+      await page.waitFor(() => !document.getElementById('mask').hidden, 3000);
+      const firstBody = await page.text('#dlgBody');
+      check('第一次确认说明会覆盖数据并先自动备份', /覆盖当前数据/.test(firstBody) && /pre-restore/.test(firstBody), firstBody);
+      await page.click('#dlgCancel');
+      await sleep(250);
+      check('第一次确认取消 → 不发 RestoreBackup', (await page.stubCalls('RestoreBackup')).length === 0);
+
+      // 恢复：两次都确认 → 调 RestoreBackup(name)
+      await page.click('#setBackupRows button[data-backup-restore]');
+      await page.waitFor(() => !document.getElementById('mask').hidden, 3000);
+      await page.click('#dlgOk');
+      await page.waitFor(() => !document.getElementById('mask').hidden, 3000);
+      const secondTitle = await page.text('#dlgTitle');
+      check('第二次确认弹窗出现（再次确认）', /再次确认|确认恢复/.test(await page.text('#dlgBody')) || /确认/.test(secondTitle), { title: secondTitle });
+      await page.click('#dlgOk');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'RestoreBackup'), 6000);
+      const restoreCalls = await page.stubCalls('RestoreBackup');
+      check('恢复只调用一次', restoreCalls.length === 1, restoreCalls.length);
+      check('恢复传的是备份文件名', restoreCalls[0] && restoreCalls[0].args[0] === 'arbiter-20261202-004500.db', restoreCalls[0] && restoreCalls[0].args);
+      const restoredMsg = await page.text('#setBackupMsg');
+      check('恢复成功提示含恢复前自动备份名', /pre-restore-20261202-005000\.db/.test(restoredMsg), restoredMsg);
+
+      // 导出全量数据 → ExportData + 路径提示
+      await page.clearStubCalls();
+      await page.click('#setExportBtn');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'ExportData'), 6000);
+      check('点「导出全量数据」调 ExportData', (await page.stubCalls('ExportData')).length === 1);
+      check('导出成功提示含保存路径', /arbiter-export-20261202-005000\.zip/.test(await page.text('#setBackupMsg')), await page.text('#setBackupMsg'));
+
+      // 保存设置：备份策略随整份设置提交
+      await page.setValue('#setBackupRetention', '3');
+      await page.setValue('#setBackupInterval', '12');
+      await page.clearStubCalls();
+      await page.click('#setSave');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'SaveSettings'), 6000);
+      const saveBody = parseCall((await page.stubCalls('SaveSettings'))[0]) || {};
+      check('SaveSettings.backupRetention = 3', saveBody.backupRetention === 3, saveBody.backupRetention);
+      check('SaveSettings.backupIntervalHours = 12', saveBody.backupIntervalHours === 12, saveBody.backupIntervalHours);
+
+      // 越界输入：前端拦下，不发保存请求
+      await page.setValue('#setBackupRetention', '999');
+      await page.clearStubCalls();
+      await page.click('#setSave');
+      await sleep(300);
+      check('保留份数越界时不提交设置', (await page.stubCalls('SaveSettings')).length === 0);
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
 ];
 // 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
 async function contrastOf(page, selector) {

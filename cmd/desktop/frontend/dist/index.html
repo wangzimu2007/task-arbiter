@@ -1594,6 +1594,46 @@
               </div>
               <p data-i18n="settings.retentionNote" class="note">到期自动清理更早的实测记录（任务清单不受影响）。</p>
             </div>
+            <!-- T32：备份与恢复（快照 / 列表 / 恢复 / 导出） -->
+            <div class="set-card" id="setCardBackup">
+              <h5 data-i18n="backup.title">备份与恢复</h5>
+              <div class="set-row">
+                <button data-i18n="backup.now" id="setBackupNow" type="button">立即备份</button>
+                <button data-i18n="backup.refresh" id="setBackupRefresh" type="button">刷新</button>
+                <button data-i18n="backup.export" id="setExportBtn" type="button">导出全量数据</button>
+              </div>
+              <div class="onb-msg" id="setBackupMsg"></div>
+              <table class="risk-table" id="setBackupTable">
+                <thead>
+                  <tr>
+                    <th data-i18n="backup.colName" scope="col">名称</th>
+                    <th data-i18n="backup.colSize" scope="col">大小</th>
+                    <th data-i18n="backup.colTime" scope="col">时间</th>
+                    <th data-i18n="backup.colAction" scope="col">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="setBackupRows">
+                  <tr><td colspan="4" class="empty" data-i18n="backup.empty">还没有备份，点「立即备份」创建第一份。</td></tr>
+                </tbody>
+              </table>
+              <p data-i18n="backup.note" class="note">备份是数据库的一致性快照，不需要停服务；恢复会覆盖当前数据，开始前会自动再备份一次当前库。</p>
+            </div>
+            <!-- T32：自动备份策略（保留份数 / 间隔） -->
+            <div class="set-card" id="setCardBackupAuto">
+              <h5 data-i18n="backup.autoTitle">自动备份</h5>
+              <div class="set-row">
+                <div class="set-field" style="width:200px">
+                  <label data-i18n="backup.retentionLabel" for="setBackupRetention">保留份数（0–90）</label>
+                  <input data-i18n-title="backup.retentionTitle" id="setBackupRetention" type="number" min="0" max="90" step="1" placeholder="默认 7；0 = 不自动删除" title="自动快照最多保留几份；0 = 不自动删除" />
+                </div>
+                <div class="set-field" style="width:240px">
+                  <label data-i18n="backup.intervalLabel" for="setBackupInterval">间隔小时（0–720）</label>
+                  <input data-i18n-title="backup.intervalTitle" id="setBackupInterval" type="number" min="0" max="720" step="1" placeholder="默认 24；0 = 关闭" title="距上次自动快照满这么多小时才拍；0 = 关闭定时备份" />
+                </div>
+              </div>
+              <p data-i18n="backup.autoNote" class="note">服务启动时和之后每小时检查一次；保留份数 0 = 不自动删除，间隔 0 = 关闭定时备份。改完点底部「保存」。</p>
+              <p class="note" id="setBackupPolicy"></p>
+            </div>
             <div class="set-card">
               <h5 data-i18n="settings.timetable" >时间表</h5>
               <div class="set-row">
@@ -1809,6 +1849,44 @@ const I18N = {
     "app.docTitle": "任务仲裁",
     "app.footer": "数据来自本地 state（只读展示）",
     "app.title": "任务仲裁",
+    "backup.autoNote": "服务启动时和之后每小时检查一次；保留份数 0 = 不自动删除，间隔 0 = 关闭定时备份。改完点底部「保存」。",
+    "backup.autoTitle": "自动备份",
+    "backup.canceled": "已取消",
+    "backup.colAction": "操作",
+    "backup.colName": "名称",
+    "backup.colSize": "大小",
+    "backup.colTime": "时间",
+    "backup.createFailed": "备份失败：{detail}",
+    "backup.created": "已生成备份 {name}（{size}）",
+    "backup.createdToast": "已备份：{name}（{size}）",
+    "backup.empty": "还没有备份，点「立即备份」创建第一份。",
+    "backup.export": "导出全量数据",
+    "backup.exportCanceled": "已取消导出（没有写任何文件）",
+    "backup.exportFailed": "导出失败：{detail}",
+    "backup.exported": "已导出到 {path}",
+    "backup.exportedToast": "导出完成：{path}",
+    "backup.intervalLabel": "间隔小时（0–720）",
+    "backup.intervalTitle": "距上次自动快照满这么多小时才拍；0 = 关闭定时备份",
+    "backup.invalidInterval": "间隔小时必须是 0–720 的整数",
+    "backup.invalidRetention": "保留份数必须是 0–90 的整数",
+    "backup.now": "立即备份",
+    "backup.note": "备份是数据库的一致性快照，不需要停服务；恢复会覆盖当前数据，开始前会自动再备份一次当前库。",
+    "backup.readFailed": "读取备份列表失败：{detail}",
+    "backup.refresh": "刷新",
+    "backup.restore": "恢复",
+    "backup.restoreConfirm2Body": "再次确认：恢复会覆盖当前数据库（任务 / 日程表 / 设置 / 审计事件），无法撤销。",
+    "backup.restoreConfirm2Title": "确认恢复这份备份？",
+    "backup.restoreConfirmBody": "「{name}」会覆盖当前数据（任务 / 日程表 / 设置 / 审计事件）。开始前会自动把当前库备份成 pre-restore-*.db，恢复失败会整体回滚。",
+    "backup.restoreConfirmOk": "确认恢复",
+    "backup.restoreConfirmTitle": "恢复备份「{name}」？",
+    "backup.restoreFailed": "恢复失败：{detail}",
+    "backup.restored": "已恢复：{name}（恢复前数据在 {pre}）",
+    "backup.restoredToast": "已恢复备份：{name}",
+    "backup.retentionKeep": "自动快照最多保留最近 {n} 份",
+    "backup.retentionLabel": "保留份数（0–90）",
+    "backup.retentionOff": "不自动删除（保留全部）",
+    "backup.retentionTitle": "自动快照最多保留几份；0 = 不自动删除",
+    "backup.title": "备份与恢复",
     "badge.available": "可用",
     "badge.reserved": "保留（需批准）",
     "bulk.all": "全选",
@@ -2604,6 +2682,44 @@ const I18N = {
     "app.docTitle": "Task Arbiter",
     "app.footer": "Data comes from local state (read-only)",
     "app.title": "Task Arbiter",
+    "backup.autoNote": "Checked at startup and every hour; retention 0 = never delete automatically, interval 0 = disable scheduled backups. Click Save at the bottom after editing.",
+    "backup.autoTitle": "Automatic backups",
+    "backup.canceled": "Canceled",
+    "backup.colAction": "Actions",
+    "backup.colName": "Name",
+    "backup.colSize": "Size",
+    "backup.colTime": "Time",
+    "backup.createFailed": "Backup failed: {detail}",
+    "backup.created": "Backup created: {name} ({size})",
+    "backup.createdToast": "Backed up: {name} ({size})",
+    "backup.empty": "No backups yet — click Back up now to create the first one.",
+    "backup.export": "Export all data",
+    "backup.exportCanceled": "Export canceled (no file written)",
+    "backup.exportFailed": "Export failed: {detail}",
+    "backup.exported": "Exported to {path}",
+    "backup.exportedToast": "Export complete: {path}",
+    "backup.intervalLabel": "Interval (hours, 0–720)",
+    "backup.intervalTitle": "Only snapshot after this many hours since the last automatic backup; 0 disables scheduled backups",
+    "backup.invalidInterval": "Interval must be an integer between 0 and 720",
+    "backup.invalidRetention": "Retention must be an integer between 0 and 90",
+    "backup.now": "Back up now",
+    "backup.note": "A backup is a consistent database snapshot and does not require stopping the service. Restoring overwrites current data; the current database is backed up first automatically.",
+    "backup.readFailed": "Failed to read backup list: {detail}",
+    "backup.refresh": "Refresh",
+    "backup.restore": "Restore",
+    "backup.restoreConfirm2Body": "Confirm again: restoring overwrites the current database (tasks, calendar, settings, audit events) and cannot be undone.",
+    "backup.restoreConfirm2Title": "Restore this backup?",
+    "backup.restoreConfirmBody": "“{name}” will overwrite current data (tasks, calendar, settings, audit events). The current database is backed up as pre-restore-*.db first; a failed restore rolls back completely.",
+    "backup.restoreConfirmOk": "Restore",
+    "backup.restoreConfirmTitle": "Restore backup “{name}”?",
+    "backup.restoreFailed": "Restore failed: {detail}",
+    "backup.restored": "Restored: {name} (previous data saved as {pre})",
+    "backup.restoredToast": "Backup restored: {name}",
+    "backup.retentionKeep": "Keep the latest {n} automatic backups",
+    "backup.retentionLabel": "Retention (0–90)",
+    "backup.retentionOff": "Keep everything (no automatic deletion)",
+    "backup.retentionTitle": "How many automatic snapshots to keep; 0 = never delete automatically",
+    "backup.title": "Backups & restore",
     "badge.available": "Available",
     "badge.reserved": "Reserved (approval required)",
     "bulk.all": "Select all",
@@ -6500,11 +6616,19 @@ function watchSystemLang() {
       if (port === null) { showToast(t("settings.lanPortInvalid")); return; }
       const svcPort = servicePortFrom($("setSvcPort"));
       if (svcPort === null) { showToast(t("settings.servicePortInvalid")); return; }
+      // T32 备份设置：空 = 默认值（7 / 24）；0 合法（不自动删除 / 关闭定时）；越界提示后不提交。
+      const backupRetention = backupSettingInt($("setBackupRetention") ? $("setBackupRetention").value : "", BACKUP_DEFAULT_RETENTION, 0, 90);
+      if (backupRetention === null) { showToast(t("backup.invalidRetention")); return; }
+      const backupInterval = backupSettingInt($("setBackupInterval") ? $("setBackupInterval").value : "", BACKUP_DEFAULT_INTERVAL_HOURS, 0, 720);
+      if (backupInterval === null) { showToast(t("backup.invalidInterval")); return; }
       body.historyRetentionDays = ret;
       body.aiAccessMode = $("setAi") ? $("setAi").value : "";
       body.lanAccess = !!($("setLan") && $("setLan").checked);
       body.lanPort = port;
       body.servicePort = svcPort;
+      // T32：备份策略随整份设置一起提交（服务端用指针字段区分「没传」和「传了 0」）。
+      body.backupRetention = backupRetention;
+      body.backupIntervalHours = backupInterval;
       // 访问与安全 / 外部占用检测：抽屉里是同一批复选框，保存时整份带上当前值。
       // （foreignScanEnabled 服务端是三态指针字段：显式传 false 才是「用户关掉」。）
       body.localAuthRequired = !!($("setStrict") && $("setStrict").checked);
@@ -6641,6 +6765,243 @@ function watchSystemLang() {
 
     setTimeout(loadHistory, 800);
     setInterval(loadHistory, 30000);
+  })();
+  </script>
+
+  <script>
+  // ---------- T32 备份与恢复（纯函数）----------
+  // 抽成纯函数的原因：backup.test.js 要在 vm 里直接跑"与成品同一份实现"，
+  // 覆盖大小/时间格式化、数字输入解析、保留策略文案、恢复确认文案。
+  // 注意：这些是顶层声明（不是 IIFE 内），其它脚本与测试都按名字引用。
+  const BACKUP_MAX_ROWS = 10;            // 列表最多显示几条（更多备份用「刷新」看最新的）
+  const BACKUP_DEFAULT_RETENTION = 7;    // 与 Go core.DefaultBackupRetention 一致
+  const BACKUP_DEFAULT_INTERVAL_HOURS = 24; // 与 Go core.DefaultBackupIntervalHours 一致
+
+  // 字节数 → 人读字符串（B / KB / MB / GB）。
+  function backupFmtBytes(n) {
+    const v = Number(n);
+    if (!isFinite(v) || v <= 0) return "0 B";
+    if (v < 1024) return Math.round(v) + " B";
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
+    if (v < 1024 * 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + " MB";
+    return (v / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+  }
+
+  // "2026-12-02T01:02:03" → "2026-12-02 01:02"（分精度够用；解析不了就原样返回）。
+  function backupFmtTime(value) {
+    const s = String(value == null ? "" : value);
+    const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(s);
+    if (m) return m[1] + " " + m[2];
+    return s || "—";
+  }
+
+  // 数字输入框 → 整数：空串用 fallback；非法/越界返回 null（调用方提示错误）。
+  function backupSettingInt(value, fallback, min, max) {
+    const raw = String(value == null ? "" : value).trim();
+    if (raw === "") return fallback;
+    const n = Number(raw);
+    if (!isFinite(n) || Math.floor(n) !== n || n < min || n > max) return null;
+    return n;
+  }
+
+  // 保留策略文案（0 = 保留全部）。tr 可注入（测试用），默认 t。
+  function backupRetentionText(n, tr) {
+    const f = typeof tr === "function" ? tr : t;
+    const v = Number(n);
+    if (!isFinite(v) || v <= 0) return f("backup.retentionOff");
+    return f("backup.retentionKeep", { n: Math.floor(v) });
+  }
+
+  // 恢复确认文案（第一步；第二步是固定的"再次确认"）。tr 可注入（测试用）。
+  function backupRestoreConfirm(name, tr) {
+    const f = typeof tr === "function" ? tr : t;
+    return {
+      title: f("backup.restoreConfirmTitle", { name: name }),
+      body: f("backup.restoreConfirmBody", { name: name }),
+      ok: f("backup.restoreConfirmOk"),
+    };
+  }
+  // ---------- T32 备份与恢复（纯函数结束）----------
+
+  // ---------- T32 备份与恢复（UI）----------
+  // 数据链：App.ListBackups / BackupNow / RestoreBackup / ExportData（桌面绑定转发服务端）。
+  // 约定：所有来自后端/文件名的动态文本插进 innerHTML 前一律过 escHtml()。
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const esc = escHtml;                    // 复用 script 1 的全局转义，别维护两份
+    const App = () => (window.go && window.go.main && window.go.main.App) || null;
+    let lastItems = [];                     // 最近一次列表结果（语言切换/重画用）
+
+    function fillBox(box, cls, html) {
+      if (!box) return;
+      box.className = "onb-msg" + (cls ? " " + cls : "");
+      box.innerHTML = html;
+    }
+
+    // 当前输入框里的保留份数（非法值按默认 7，仅用于策略文案展示）。
+    function currentRetention() {
+      const el = $("setBackupRetention");
+      const v = backupSettingInt(el ? el.value : "", BACKUP_DEFAULT_RETENTION, 0, 90);
+      return v === null ? BACKUP_DEFAULT_RETENTION : v;
+    }
+
+    function setPolicyText(retention) {
+      const el = $("setBackupPolicy");
+      if (el) el.textContent = backupRetentionText(retention);
+    }
+
+    function renderRows(items) {
+      lastItems = Array.isArray(items) ? items : [];
+      const tbody = $("setBackupRows");
+      if (!tbody) return;
+      const shown = lastItems.slice(0, BACKUP_MAX_ROWS);
+      if (!shown.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty">' + esc(t("backup.empty")) + '</td></tr>';
+        return;
+      }
+      tbody.innerHTML = shown.map((it) => {
+        const name = String((it && it.name) || "");
+        return "<tr>" +
+          '<td title="' + esc(name) + '">' + esc(name) + "</td>" +
+          "<td>" + esc(backupFmtBytes(it && it.size)) + "</td>" +
+          "<td>" + esc(backupFmtTime(it && it.createdAt)) + "</td>" +
+          '<td><button type="button" class="danger" data-backup-restore="' + esc(name) + '">' +
+          esc(t("backup.restore")) + "</button></td>" +
+          "</tr>";
+      }).join("");
+    }
+
+    async function loadBackups() {
+      const app = App();
+      if (!app) return;
+      const box = $("setBackupMsg");
+      try {
+        const res = JSON.parse((await app.ListBackups()) || "{}");
+        if (res && res.ok === false) throw new Error(errText(res));
+        renderRows(res && res.items);
+        const retention = Number(res && res.retentionDays);
+        setPolicyText(isFinite(retention) ? retention : BACKUP_DEFAULT_RETENTION);
+      } catch (err) {
+        fillBox(box, "err", esc(t("backup.readFailed", { detail: (err && err.message) || err })));
+      }
+    }
+
+    async function backupNow() {
+      const app = App();
+      if (!app) return;
+      const btn = $("setBackupNow"), box = $("setBackupMsg");
+      if (btn) btn.disabled = true;
+      try {
+        const res = JSON.parse((await app.BackupNow()) || "{}");
+        if (!res || res.ok !== true) {
+          fillBox(box, "err", esc(t("backup.createFailed", { detail: errText(res) })));
+          return;
+        }
+        const size = backupFmtBytes(res.size);
+        const name = res.name || "—";
+        fillBox(box, "ok", esc(t("backup.created", { name: name, size: size })));
+        showToast(t("backup.createdToast", { name: name, size: size }));
+        await loadBackups();
+      } catch (err) {
+        fillBox(box, "err", esc(t("backup.createFailed", { detail: (err && err.message) || err })));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    // 恢复：**双重确认**。第一次取消 → 不发任何请求；两次都确认才调 RestoreBackup。
+    async function restoreBackup(name) {
+      const app = App();
+      if (!app) return;
+      const first = backupRestoreConfirm(name);
+      if (!(await askConfirm(first.title, first.body, first.ok))) return;
+      if (!(await askConfirm(t("backup.restoreConfirm2Title"), t("backup.restoreConfirm2Body"), t("backup.restoreConfirmOk")))) return;
+
+      const box = $("setBackupMsg");
+      fillBox(box, "", esc(t("misc.saving")));
+      try {
+        const res = JSON.parse((await app.RestoreBackup(name)) || "{}");
+        if (!res || res.ok !== true) {
+          fillBox(box, "err", esc(t("backup.restoreFailed", { detail: errText(res) })));
+          return;
+        }
+        const restored = res.restoredFrom || name;
+        fillBox(box, "ok", esc(t("backup.restored", { name: restored, pre: res.preRestoreBackup || "—" })));
+        showToast(t("backup.restoredToast", { name: restored }));
+        await loadBackups();
+        // 恢复会把设置/日程表/任务一起换掉：主界面与历史都要重新拉一次。
+        try {
+          const st = JSON.parse((await app.GetState()) || "{}");
+          if (window.__applySettingsCard) window.__applySettingsCard(st.settings || {});
+          if (typeof window.tick === "function") window.tick();
+        } catch (e) { /* 刷新失败不影响"恢复成功"这个事实 */ }
+        if (window.__calRefresh) window.__calRefresh();
+        if (window.__histRefresh) window.__histRefresh();
+      } catch (err) {
+        fillBox(box, "err", esc(t("backup.restoreFailed", { detail: (err && err.message) || err })));
+      }
+    }
+
+    async function exportData() {
+      const app = App();
+      if (!app) return;
+      const btn = $("setExportBtn"), box = $("setBackupMsg");
+      if (btn) btn.disabled = true;
+      try {
+        const res = JSON.parse((await app.ExportData()) || "{}");
+        if (res && res.canceled) {
+          fillBox(box, "", esc(t("backup.exportCanceled")));
+          return;
+        }
+        if (!res || res.ok !== true) {
+          fillBox(box, "err", esc(t("backup.exportFailed", { detail: errText(res) })));
+          return;
+        }
+        fillBox(box, "ok", esc(t("backup.exported", { path: res.path || "—" })));
+        showToast(t("backup.exportedToast", { path: res.path || "—" }));
+      } catch (err) {
+        fillBox(box, "err", esc(t("backup.exportFailed", { detail: (err && err.message) || err })));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    // 设置抽屉回填（由 script 2 的 applySettings 通过 window 钩子调用）。
+    window.__backupApplySettings = function (settings) {
+      const s = settings || {};
+      const rEl = $("setBackupRetention"), iEl = $("setBackupInterval");
+      const retention = backupSettingInt(s.backupRetention, BACKUP_DEFAULT_RETENTION, 0, 90);
+      const interval = backupSettingInt(s.backupIntervalHours, BACKUP_DEFAULT_INTERVAL_HOURS, 0, 720);
+      if (rEl && document.activeElement !== rEl) rEl.value = String(retention === null ? BACKUP_DEFAULT_RETENTION : retention);
+      if (iEl && document.activeElement !== iEl) iEl.value = String(interval === null ? BACKUP_DEFAULT_INTERVAL_HOURS : interval);
+      setPolicyText(retention === null ? BACKUP_DEFAULT_RETENTION : retention);
+    };
+
+    if ($("setBackupNow")) $("setBackupNow").addEventListener("click", backupNow);
+    if ($("setBackupRefresh")) $("setBackupRefresh").addEventListener("click", loadBackups);
+    if ($("setExportBtn")) $("setExportBtn").addEventListener("click", exportData);
+
+    // 列表里的「恢复」用事件委托（行是每次刷新重画的，不能逐行绑）。
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-backup-restore]");
+      if (!btn) return;
+      restoreBackup(btn.dataset.backupRestore);
+    });
+    // 打开设置抽屉 / 切到「数据与历史」时拉一次列表（两份列表实时性优先）。
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("#settingsOpen") || e.target.closest("#setNavData")) {
+        setTimeout(loadBackups, 60);
+      }
+    });
+    // 语言切换：静态文案由 applyLang 处理，动态行与策略文案要重画。
+    if (Array.isArray(I18N_RENDERERS)) {
+      I18N_RENDERERS.push(() => {
+        renderRows(lastItems);
+        setPolicyText(currentRetention());
+      });
+    }
+
+    setTimeout(loadBackups, 900);   // 等壳与其它脚本初始化完再拉
   })();
   </script>
 
@@ -6791,6 +7152,8 @@ function watchSystemLang() {
       // T19：设置变化时同步安全档位选择器（纯本地匹配，不联网；档位表在打开抽屉时拉取）。
       // 用 window 钩子而不是直接调 script 6 的函数：脚本执行顺序不影响，且没这个 UI 时静默跳过。
       if (typeof window.__syncSecurityPresetUI === "function") window.__syncSecurityPresetUI(s);
+      // T32：备份设置（保留份数 / 间隔小时）回填 + 保留策略文案；没这个 UI 时静默跳过。
+      if (typeof window.__backupApplySettings === "function") window.__backupApplySettings(s);
     }
     window.__applySettingsCard = applySettings;   // script 2 的 refresh 也要用
 

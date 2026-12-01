@@ -18,6 +18,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -194,6 +195,10 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	tokenPath := srv.LANTokenPath()
 	srv.LANToken()
 	log.Printf("局域网令牌已就绪：%s（机器级副本在 %%PROGRAMDATA%%\\arbiter\\lan-token.txt）", tokenPath)
+	// T32：启动时立即检查一次自动快照，之后每小时检查（距上次满 interval 小时才真的拍）。
+	// 数据目录与服务端运行时文件同源（ARBITER_DATA_DIR 或默认 data），不写死。
+	backupCtx, stopBackup := context.WithCancel(context.Background())
+	backup.StartAuto(backupCtx, backup.New(db, dataDir()))
 	// 局域网相关提示：开了就先把令牌准备好（启动时读一次/没有就生成），日志只给路径不给内容；
 	// 如果设置开了但显式 -addr 绑的是仅本机地址，要说清楚"为什么不生效"。
 	if settings, err := db.Settings(); err == nil {
@@ -237,6 +242,8 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 			log.Printf("优雅退出超时：%v", err)
 		}
+		// 先停自动备份循环，再关库：避免循环在 Close 之后还去读设置。
+		stopBackup()
 		// 服务已经不再监听：删掉公布文件，桌面端不用等 /api/health 超时才发现是陈旧地址。
 		unpublishServiceAddr()
 		db.Close()

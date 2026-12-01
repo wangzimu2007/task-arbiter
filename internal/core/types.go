@@ -354,6 +354,47 @@ type Settings struct {
 	// IgnoredProcesses 是被用户「永久忽略」的进程名（存储时统一小写、去重，最多 200 条）。
 	// 会话级忽略（仅本次）只在内存里，不进这里。
 	IgnoredProcesses []string `json:"ignoredProcesses,omitempty"`
+
+	// ---- T32 备份与恢复 ----
+	//
+	// BackupRetention 是自动快照的**保留份数**（不是天数）：0 = 不自动删除；
+	// 1..90 = 最多保留 N 份最新的自动快照（pre-restore-*.db 不受此限制）。
+	// 用 *int 而不是 int：默认值是 7，而「没设置过」与「用户显式关掉（0）」必须区分；
+	// int + omitempty 会把 0 吞掉，表达不了三态。nil = 默认 7。
+	BackupRetention *int `json:"backupRetention,omitempty"`
+	// BackupIntervalHours 是自动快照的检查间隔（小时）：0 = 关闭定时快照；
+	// 1..720 合法。默认 24（每小时检查一次，距上次自动快照满 24 小时才真的拍）。
+	// 与 BackupRetention 同理用 *int 区分「没设置过」（nil = 默认 24）和「显式关闭」（0）。
+	BackupIntervalHours *int `json:"backupIntervalHours,omitempty"`
+}
+
+// 备份设置的范围与默认值（T32）。校验在 POST /api/settings；这里只提供事实来源。
+const (
+	// DefaultBackupRetention 是自动快照默认保留份数（0 = 不自动删除）。
+	DefaultBackupRetention = 7
+	// MaxBackupRetention 是保留份数上限：再大意义不大（磁盘也会说话）。
+	MaxBackupRetention = 90
+
+	// DefaultBackupIntervalHours 是自动快照默认间隔（小时）；0 = 关闭定时快照。
+	DefaultBackupIntervalHours = 24
+	// MaxBackupIntervalHours 是间隔上限（30 天）。
+	MaxBackupIntervalHours = 720
+)
+
+// EffectiveBackupRetention 返回生效的保留份数：nil（没设置过）→ 默认 7。
+func (s Settings) EffectiveBackupRetention() int {
+	if s.BackupRetention == nil {
+		return DefaultBackupRetention
+	}
+	return *s.BackupRetention
+}
+
+// EffectiveBackupIntervalHours 返回生效的自动快照间隔：nil（没设置过）→ 默认 24。
+func (s Settings) EffectiveBackupIntervalHours() int {
+	if s.BackupIntervalHours == nil {
+		return DefaultBackupIntervalHours
+	}
+	return *s.BackupIntervalHours
 }
 
 // SigninLogEntry 记录"某个签到窗口在某天已完成"，之后当天不再拦别人。

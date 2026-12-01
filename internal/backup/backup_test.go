@@ -1,0 +1,440 @@
+package backup
+
+import (
+	"archive/zip"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
+)
+
+// 固定时钟，让文件名与 CreatedAt 都是确定的（本地时区）。
+var testNow = time.Date(2026, 12, 2, 1, 2, 3, 0, time.Local)
+
+// newTestManager 开一个临时库 + 数据目录，返回 Manager 与库路径。
+func newTestManager(t *testing.T, st *core.State) (*Manager, *store.DB) {
+	t.Helper()
+	root := t.TempDir()
+	db, err := store.Open(filepath.Join(root, "arbiter.db"))
+	if err != nil {
+		t.Fatalf("打开库失败：%v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if st != nil {
+		if err := db.Save(st); err != nil {
+			t.Fatalf("写入状态失败：%v", err)
+		}
+	}
+	m := New(db, root)
+	clock := testNow
+	m.Now = func() time.Time { return clock }
+	return m, db
+}
+
+func stateWithTask(title string) *core.State {
+	return &core.State{
+		SchemaVersion: store.SchemaVersion,
+		Settings:      core.Settings{TermStart: "2026-08-24"},
+		Resources:     map[string]core.Resource{"gpu": {Capacity: 1}},
+		Timetable:     core.Timetable{DefaultPolicy: core.PolicyFree, TermStart: "2026-08-24"},
+		Tasks: []core.Task{{
+			ID: "t1", Title: title, Kind: "file", Status: core.TaskRunning,
+			Resources: map[string]int{"gpu": 1}, DurationMin: 5, CreatedAt: core.Now(),
+		}},
+	}
+}
+
+// TestSnapshotNamingAndList：快照命名 / 大小 / 创建时间 / 列表项去掉绝对路径。
+func TestSnapshotNamingAndList(t *testing.T) {
+	m, _ := newTestManager(t, stateWithTask("原始任务"))
+	info, err := m.Snapshot()
+	if err != nil {
+		t.Fatalf("快照失败：%v", err)
+	}
+	if info.Name != "arbiter-20261202-010203.db" {
+		t.Fatalf("文件名不对：%s", info.Name)
+	}
+	if filepath.Dir(info.Path) != m.BackupDir() {
+		t.Fatalf("快照不在备份目录：%s", info.Path)
+	}
+	if info.Size <= 0 {
+		t.Fatalf("大小应当 > 0：%d", info.Size)
+	}
+	if info.CreatedAt != "2026-12-02T01:02:03" {
+		t.Fatalf("创建时间不对：%s", info.CreatedAt)
+	}
+
+	list, err := m.List()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("列表不对：%v %v", list, err)
+	}
+	items := Items(list)
+	if len(items) != 1 || items[0].Name != info.Name || items[0].Size != info.Size {
+		t.Fatalf("列表项不对：%+v", items)
+	}
+	// 列表项结构上就没有 path 字段（JSON 里不会出现绝对路径）。
+	b, _ := json.Marshal(items[0])
+	if strings.Contains(string(b), "path") || strings.Contains(string(b), string(filepath.Separator)) {
+		t.Fatalf("列表项泄露了路径：%s", b)
+	}
+}
+
+// TestSameSecondSnapshotsGetUniqueNames：同一秒连续备份不覆盖，加 -2 后缀。
+func TestSameSecondSnapshotsGetUniqueNames(t *testing.T) {
+	m, _ := newTestManager(t, stateWithTask("x"))
+	a, err := m.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Name == b.Name {
+		t.Fatalf("同一秒两次快照重名：%s", a.Name)
+	}
+	if b.Name != "arbiter-20261202-010203-2.db" {
+		t.Fatalf("第二份应带 -2 后缀：%s", b.Name)
+	}
+	if !ValidName(a.Name) || !ValidName(b.Name) {
+		t.Fatalf("生成的名字必须能通过 ValidName：%s %s", a.Name, b.Name)
+	}
+}
+
+// TestRetainOnlyDeletesAutoSnapshots：滚动保留只删 arbiter-*.db，其它文件一律不碰。
+func TestRetainOnlyDeletesAutoSnapshots(t *testing.T) {
+	m, _ := newTestManager(t, stateWithTask("x"))
+	dir := m.BackupDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// 造 5 份自动快照（时间递增），外加 1 份 pre-restore、1 份用户自己的文件、1 个导出 zip。
+	clock := testNow
+	m.Now = func() time.Time { return clock }
+	for i := 0; i < 5; i++ {
+		if _, err := m.Snapshot(); err != nil {
+			t.Fatalf("第 %d 份快照失败：%v", i+1, err)
+		}
+		clock = clock.Add(time.Hour)
+	}
+	prePath := filepath.Join(dir, "pre-restore-20261202-000000.db")
+	if err := os.WriteFile(prePath, []byte("pre"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	userPath := filepath.Join(dir, "我的笔记.txt")
+	if err := os.WriteFile(userPath, []byte("keep me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	zipPath := filepath.Join(dir, "arbiter-export-20261202-000000.zip")
+	if err := os.WriteFile(zipPath, []byte("zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted, err := m.Retain(2)
+	if err != nil {
+		t.Fatalf("滚动删除失败：%v", err)
+	}
+	if len(deleted) != 3 {
+		t.Fatalf("应删除 3 份旧快照，实际 %d：%v", len(deleted), deleted)
+	}
+	list, err := m.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 3 { // 2 份自动 + 1 份 pre-restore
+		t.Fatalf("保留后列表应有 3 项（2 自动 + 1 pre-restore），实际 %d：%+v", len(list), list)
+	}
+	if _, err := os.Stat(userPath); err != nil {
+		t.Fatalf("用户文件被删了：%v", err)
+	}
+	if _, err := os.Stat(zipPath); err != nil {
+		t.Fatalf("导出 zip 被删了：%v", err)
+	}
+	if _, err := os.Stat(prePath); err != nil {
+		t.Fatalf("pre-restore 不在滚动删除范围，被删了：%v", err)
+	}
+	// 留下的自动快照必须是**最新**两份（1 小时后、2 小时后的那两份 → 时间最大）。
+	var autos []string
+	for _, it := range list {
+		if autoNameRe.MatchString(it.Name) {
+			autos = append(autos, it.Name)
+		}
+	}
+	if len(autos) != 2 || autos[0] < autos[1] {
+		t.Fatalf("留下的自动快照不对（应按时间倒序、最新两份）：%v", autos)
+	}
+	if autos[0] != "arbiter-20261202-050203.db" || autos[1] != "arbiter-20261202-040203.db" {
+		t.Fatalf("留下的不是最新两份：%v", autos)
+	}
+
+	// keep=0 = 不自动删除。
+	if deleted, err := m.Retain(0); err != nil || len(deleted) != 0 {
+		t.Fatalf("Retain(0) 不应删任何文件：%v %v", deleted, err)
+	}
+}
+
+// TestRestoreCreatesPreRestoreAndRollsDataBack：恢复前自动备份 + 数据回到快照。
+func TestRestoreCreatesPreRestoreAndRollsDataBack(t *testing.T) {
+	m, db := newTestManager(t, stateWithTask("快照内容"))
+	snap, err := m.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 快照之后改数据。
+	if err := db.Save(stateWithTask("恢复前改动")); err != nil {
+		t.Fatal(err)
+	}
+
+	pre, err := m.Restore(snap.Name)
+	if err != nil {
+		t.Fatalf("恢复失败：%v", err)
+	}
+	if !strings.HasPrefix(pre, PreRestorePrefix) || !ValidName(pre) {
+		t.Fatalf("恢复前自动备份命名不对：%s", pre)
+	}
+	prePath := filepath.Join(m.BackupDir(), pre)
+	if _, err := os.Stat(prePath); err != nil {
+		t.Fatalf("恢复前自动备份文件不存在：%v", err)
+	}
+
+	// 主库数据回到快照。
+	st, err := db.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Tasks) != 1 || st.Tasks[0].Title != "快照内容" {
+		t.Fatalf("主库没回到快照：%+v", st.Tasks)
+	}
+
+	// pre-restore 文件里是「恢复前」的数据（真的可用，不是空壳）。
+	preDB, err := store.Open(prePath)
+	if err != nil {
+		t.Fatalf("打开恢复前备份失败：%v", err)
+	}
+	defer preDB.Close()
+	preState, err := preDB.Load()
+	if err != nil {
+		t.Fatalf("读取恢复前备份失败：%v", err)
+	}
+	if len(preState.Tasks) != 1 || preState.Tasks[0].Title != "恢复前改动" {
+		t.Fatalf("恢复前备份内容不对：%+v", preState.Tasks)
+	}
+}
+
+// TestRestoreRejectsBadNames：未知/非法名字分别映射 ErrNotFound / ErrInvalidName。
+func TestRestoreRejectsBadNames(t *testing.T) {
+	m, _ := newTestManager(t, stateWithTask("x"))
+	if _, err := m.Restore("arbiter-20260101-000000.db"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("不存在的备份应返回 ErrNotFound：%v", err)
+	}
+	for _, bad := range []string{"", "../arbiter.db", "arbiter.db", "foo-20260101-000000.db", "arbiter-20260101-000000.txt"} {
+		if _, err := m.Restore(bad); !errors.Is(err, ErrInvalidName) {
+			t.Fatalf("非法名字 %q 应返回 ErrInvalidName：%v", bad, err)
+		}
+	}
+}
+
+// TestExportZipContainsFourFilesAndUsableDB：导出 zip 含 4 个文件且数据库可打开。
+func TestExportZipContainsFourFilesAndUsableDB(t *testing.T) {
+	st := stateWithTask("导出任务")
+	st.Timetable.Blocks = []core.Block{{ID: "b1", Label: "高数", Days: []int{1}, Start: "08:00", End: "09:40", Policy: core.PolicyBusy}}
+	m, db := newTestManager(t, st)
+	if err := db.InsertEvent("backup_created", "test", `{"name":"x"}`, "2026-12-02T01:00:00"); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := m.Export()
+	if err != nil {
+		t.Fatalf("导出失败：%v", err)
+	}
+	if info.Name != "arbiter-export-20261202-010203.zip" {
+		t.Fatalf("导出文件名不对：%s", info.Name)
+	}
+	if info.Size <= 0 {
+		t.Fatalf("导出大小应当 > 0：%d", info.Size)
+	}
+	if _, err := os.Stat(info.Path); err != nil {
+		t.Fatalf("导出文件不存在：%v", err)
+	}
+	// 临时快照必须清掉，导出目录里只剩 zip。
+	entries, err := os.ReadDir(m.ExportDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != info.Name {
+		t.Fatalf("导出目录应只剩 zip，实际：%v", entries)
+	}
+
+	zr, err := zip.OpenReader(info.Path)
+	if err != nil {
+		t.Fatalf("打开 zip 失败：%v", err)
+	}
+	defer zr.Close()
+	got := map[string]*zip.File{}
+	for _, f := range zr.File {
+		got[f.Name] = f
+	}
+	want := []string{"arbiter.db", "settings.json", "calendar.json", "events.json"}
+	if len(got) != len(want) {
+		t.Fatalf("zip 条目数不对：have=%d want=%d（%v）", len(got), len(want), got)
+	}
+	for _, name := range want {
+		if got[name] == nil {
+			t.Fatalf("zip 缺少 %s", name)
+		}
+	}
+
+	// 快照数据库可打开且数据一致。
+	dbEntry := got["arbiter.db"]
+	rc, err := dbEntry.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(rc)
+	_ = rc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapPath := filepath.Join(t.TempDir(), "from-zip.db")
+	if err := os.WriteFile(snapPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	snapDB, err := store.Open(snapPath)
+	if err != nil {
+		t.Fatalf("zip 里的数据库打不开：%v", err)
+	}
+	defer snapDB.Close()
+	snapState, err := snapDB.Load()
+	if err != nil {
+		t.Fatalf("zip 里的数据库读不出：%v", err)
+	}
+	if len(snapState.Tasks) != 1 || snapState.Tasks[0].Title != "导出任务" {
+		t.Fatalf("zip 里的任务不对：%+v", snapState.Tasks)
+	}
+
+	// settings.json / calendar.json / events.json 内容可解析。
+	readJSON := func(name string, dst any) {
+		t.Helper()
+		f := got[name]
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("打开 %s 失败：%v", name, err)
+		}
+		defer rc.Close()
+		if err := json.NewDecoder(rc).Decode(dst); err != nil {
+			t.Fatalf("%s 不是合法 JSON：%v", name, err)
+		}
+	}
+	var settings core.Settings
+	readJSON("settings.json", &settings)
+	if settings.TermStart != "2026-08-24" {
+		t.Fatalf("settings.json 内容不对：%+v", settings)
+	}
+	var calendar struct {
+		Blocks []core.Block `json:"blocks"`
+	}
+	readJSON("calendar.json", &calendar)
+	if len(calendar.Blocks) != 1 || calendar.Blocks[0].ID != "b1" {
+		t.Fatalf("calendar.json 内容不对：%+v", calendar)
+	}
+	var events []store.Event
+	readJSON("events.json", &events)
+	if len(events) != 1 || events[0].Kind != "backup_created" {
+		t.Fatalf("events.json 内容不对：%+v", events)
+	}
+}
+
+// TestAutoOnlySnapshotsWhenIntervalReached：到点才拍 + 拍完按保留份数滚动。
+func TestAutoOnlySnapshotsWhenIntervalReached(t *testing.T) {
+	m, _ := newTestManager(t, stateWithTask("auto"))
+	clock := testNow
+	m.Now = func() time.Time { return clock }
+
+	if _, created, err := m.Auto(24, 7); err != nil || !created {
+		t.Fatalf("首次检查应创建快照：created=%v err=%v", created, err)
+	}
+	clock = clock.Add(time.Hour)
+	if _, created, err := m.Auto(24, 7); err != nil || created {
+		t.Fatalf("1 小时后不应再拍：created=%v err=%v", created, err)
+	}
+	clock = clock.Add(23 * time.Hour)
+	if _, created, err := m.Auto(24, 7); err != nil || !created {
+		t.Fatalf("满 24 小时应再拍：created=%v err=%v", created, err)
+	}
+
+	// 间隔 0 = 关闭定时快照。
+	if _, created, err := m.Auto(0, 7); err != nil || created {
+		t.Fatalf("interval=0 不应创建：created=%v err=%v", created, err)
+	}
+
+	// 保留 1 份：拍完自动删旧。
+	clock = clock.Add(24 * time.Hour)
+	if _, created, err := m.Auto(24, 1); err != nil || !created {
+		t.Fatalf("第三次自动快照应创建：created=%v err=%v", created, err)
+	}
+	list, err := m.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	auto := 0
+	for _, it := range list {
+		if autoNameRe.MatchString(it.Name) {
+			auto++
+		}
+	}
+	if auto != 1 {
+		t.Fatalf("保留 1 份后自动快照应剩 1 份，实际 %d：%+v", auto, list)
+	}
+}
+
+// TestAutoOnceReadsSettings：AutoOnce 走设置表（默认 24 小时 / 7 份，关掉则不拍）。
+func TestAutoOnceReadsSettings(t *testing.T) {
+	m, db := newTestManager(t, stateWithTask("auto"))
+	clock := testNow
+	m.Now = func() time.Time { return clock }
+
+	m.AutoOnce() // 默认设置（nil → 24 小时）应拍一份
+	list, _ := m.List()
+	if len(list) != 1 {
+		t.Fatalf("AutoOnce 默认设置应拍一份，实际 %d", len(list))
+	}
+
+	// 显式关闭（0 小时）：不再拍。
+	zero := 0
+	st, _ := db.Load()
+	st.Settings.BackupIntervalHours = &zero
+	if err := db.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(48 * time.Hour)
+	m.AutoOnce()
+	list, _ = m.List()
+	if len(list) != 1 {
+		t.Fatalf("关闭定时后不应再拍，实际 %d 份", len(list))
+	}
+}
+
+// TestValidName：命名白名单（路径穿越/非本功能命名一律拒绝）。
+func TestValidName(t *testing.T) {
+	ok := []string{"arbiter-20261202-010203.db", "arbiter-20261202-010203-2.db", "pre-restore-20261202-010203.db"}
+	for _, name := range ok {
+		if !ValidName(name) {
+			t.Fatalf("%q 应当合法", name)
+		}
+	}
+	bad := []string{"", "arbiter.db", "arbiter-20261202-010203.txt", "../arbiter-20261202-010203.db",
+		"arbiter-20261202-010203.db/../x", "foo-20261202-010203.db", "ARBITER-20261202-010203.db"}
+	for _, name := range bad {
+		if ValidName(name) {
+			t.Fatalf("%q 不应当合法", name)
+		}
+	}
+}

@@ -284,6 +284,38 @@ __HANDLERS__
     ApproveTask: function () { return OK; },
     DeleteTask: function () { return OK; },
     ReleaseTask: function () { return OK; },
+    // T32：备份与恢复（固定返回值；失败/取消路径由场景的 handlers 覆盖）。
+    // 备份列表故意给两条，覆盖"列表渲染 + 大小/时间格式化 + 恢复按钮"。
+    BackupNow: function () {
+      return JSON.stringify({
+        ok: true,
+        name: 'arbiter-20261202-004500.db',
+        path: 'backups/arbiter-20261202-004500.db',
+        size: 20480,
+        createdAt: '2026-12-02T00:45:00',
+      });
+    },
+    ListBackups: function () {
+      return JSON.stringify({
+        items: [
+          { name: 'arbiter-20261202-004500.db', size: 20480, createdAt: '2026-12-02T00:45:00' },
+          { name: 'arbiter-20261201-230000.db', size: 1024, createdAt: '2026-12-01T23:00:00' },
+        ],
+        totalBytes: 21504,
+        retentionDays: 7,
+        intervalHours: 24,
+      });
+    },
+    RestoreBackup: function (name) {
+      return JSON.stringify({
+        ok: true,
+        restoredFrom: name,
+        preRestoreBackup: 'pre-restore-20261202-005000.db',
+      });
+    },
+    ExportData: function () {
+      return JSON.stringify({ ok: true, path: 'arbiter-export-20261202-005000.zip', size: 4096 });
+    },
     // T20：钉住/清除任务优先级（真正改 STATE，失败路径由场景的 handlers 覆盖）
     SetTaskPriority: function (id, pinned) {
       var hit = findById(ensureList('tasks'), id);
