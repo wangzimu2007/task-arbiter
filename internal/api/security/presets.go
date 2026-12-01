@@ -296,15 +296,21 @@ func (s *Server) handleApplyPreset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 审计：写失败不影响「设置已经改了」这个事实，只记日志（events 表只增不改结构）。
+	// actor 按请求来源记：桌面端（X-Arbiter-Client: desktop）→ "desktop"，其它客户端 → "api"
+	// （T33：以前一律写 "api"，桌面端点档位也会被记成 API 触发，审计日志看不准"谁做的"）。
+	actor := "api"
+	if strings.EqualFold(r.Header.Get(apibase.HeaderClient), apibase.ClientDesktop) {
+		actor = "desktop"
+	}
 	if detail, err := json.Marshal(map[string]any{
 		"preset":  preset.Name,
 		"from":    accessTriple(oldSettings),
 		"to":      accessTriple(newSettings),
 		"confirm": req.Confirm,
-		"source":  "api",
+		"source":  actor,
 	}); err != nil {
 		log.Printf("警告：安全档位审计事件序列化失败：%v", err)
-	} else if err := s.Store.InsertEvent(presetAppliedKind, "api", string(detail), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+	} else if err := s.Store.InsertEvent(presetAppliedKind, actor, string(detail), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：安全档位审计事件写入失败（设置已生效）：%v", err)
 	}
 

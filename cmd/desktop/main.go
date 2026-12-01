@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -399,6 +401,38 @@ func (a *App) GetHistory() (string, error) {
 // GetDurationStats 返回按任务聚合的耗时统计（GET /api/duration-stats 的 JSON）。
 func (a *App) GetDurationStats() (string, error) {
 	out, code := a.srv.HandleJSON("GET", "/api/duration-stats", nil)
+	return a.result(out, code)
+}
+
+// GetAuditLog 查询审计日志（GET /api/audit 的 JSON）。
+//
+// 参数与端点一致：limit（默认 50，1..500）、offset（默认 0）、kind（精确或以 "*"
+// 结尾的前缀）、actor（api / desktop）、since（RFC3339，空 = 不限）。
+// 空参数不拼进 query，交给服务端默认值；参数非法时服务端 400 invalid_param 原样透传。
+//
+// 走 HandleJSON，所以服务模式（8787）与本地库模式自动适配，前端逻辑只有一份。
+func (a *App) GetAuditLog(limit int, offset int, kind string, actor string, since string) (string, error) {
+	q := url.Values{}
+	if limit > 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	if offset > 0 {
+		q.Set("offset", strconv.Itoa(offset))
+	}
+	if k := strings.TrimSpace(kind); k != "" {
+		q.Set("kind", k)
+	}
+	if ac := strings.TrimSpace(actor); ac != "" {
+		q.Set("actor", ac)
+	}
+	if s := strings.TrimSpace(since); s != "" {
+		q.Set("since", s)
+	}
+	path := "/api/audit"
+	if enc := q.Encode(); enc != "" {
+		path += "?" + enc
+	}
+	out, code := a.srv.HandleJSON("GET", path, nil)
 	return a.result(out, code)
 }
 

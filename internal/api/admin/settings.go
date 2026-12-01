@@ -1,8 +1,10 @@
 package admin
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -103,6 +105,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
+		// 旧设置值拷贝：保存成功后用它算「哪些字段从→到」（settings_updated 审计事件）。
+		// 值拷贝够用：本处理器只整字段赋新值/新切片，不会原地改旧对象指向的内容。
+		oldSettings := st.Settings
 		// 记下旧的绑定设置：只有这些真的变了才提示重启（AI 访问模式不用重启）。
 		oldLANAccess, oldLANPort, oldServicePort := st.Settings.LANAccess, st.Settings.LANPort, st.Settings.ServicePort
 		// 严格模式从关→开时要保证令牌已存在：本机请求此后都要令牌，而令牌是懒生成的
@@ -159,6 +164,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
+		// 审计：settings_updated（谁改了、哪些字段、从→到）。写失败只记日志 ——
+		// 设置已经保存成功，不能因为审计旁路出问题把响应改成 500。
+		if changes := settingsDiff(oldSettings, st.Settings); len(changes) > 0 {
+			s.recordSettingsEvent(r, changes)
+		}
 		if st.Settings.LocalAuthRequired && !oldLocalAuth {
 			// 只打印路径，不打印令牌内容。
 			s.LANToken()
@@ -182,4 +192,52 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			"restartRequired": restartRequired,
 		}
 	})
+}
+
+// ---------- 设置变更审计（T33）----------
+
+// settingsDiff 按字段比较新旧设置，返回真正变化的字段及旧值/新值。
+//
+// 用反射遍历结构体字段而不是在 15 处 apply 后手记：以后加设置字段审计自动覆盖，
+// 也不会漏掉某个字段。from/to 保留原始类型（指针字段的 nil 会序列化成 null）。
+func settingsDiff(old, next core.Settings) []map[string]any {
+	ov, nv := reflect.ValueOf(old), reflect.ValueOf(next)
+	t := ov.Type()
+	changes := make([]map[string]any, 0, 4)
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if f.PkgPath != "" { // 未导出字段不参与
+			continue
+		}
+		a, b := ov.Field(i), nv.Field(i)
+		if reflect.DeepEqual(a.Interface(), b.Interface()) {
+			continue
+		}
+		name := strings.Split(f.Tag.Get("json"), ",")[0]
+		if name == "" || name == "-" {
+			name = f.Name
+		}
+		changes = append(changes, map[string]any{
+			"field": name,
+			"from":  a.Interface(),
+			"to":    b.Interface(),
+		})
+	}
+	return changes
+}
+
+// recordSettingsEvent 写一条 settings_updated 审计事件（detail 是 JSON）。
+func (s *Server) recordSettingsEvent(r *http.Request, changes []map[string]any) {
+	detail, err := json.Marshal(map[string]any{
+		"changes": changes,
+		"source":  actorOfRequest(r),
+	})
+	if err != nil {
+		log.Printf("警告：设置审计事件序列化失败：%v", err)
+		return
+	}
+	if err := s.Store.InsertEvent("settings_updated", actorOfRequest(r), string(detail),
+		s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+		log.Printf("警告：设置审计事件写入失败（设置已生效）：%v", err)
+	}
 }

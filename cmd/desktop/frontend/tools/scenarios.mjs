@@ -1318,7 +1318,7 @@ export const scenarios = [
         histRefresh: document.getElementById('histRefresh').textContent,
         foreignRefresh: document.getElementById('foreignRefresh').textContent,
       }));
-      check('切 English：主区两个小节标题英文', JSON.stringify(enSections.h2s) === JSON.stringify(['External process detection', 'History (measured durations)']), enSections.h2s);
+      check('切 English：主区两个小节标题英文', JSON.stringify(enSections.h2s) === JSON.stringify(['External process detection', 'History']), enSections.h2s);
       check('切 English：外部占用表头英文', JSON.stringify(enSections.foreHeaders) === JSON.stringify(['Process', 'Category', 'Uptime', 'Memory', 'Foreground', 'Status', 'Actions']), enSections.foreHeaders);
       check('切 English：历史表头英文', enSections.histHeaders.indexOf('Task') >= 0 && enSections.histHeaders.indexOf('Samples') >= 0 && enSections.histHeaders.indexOf('Median') >= 0, enSections.histHeaders);
       check('切 English：刷新按钮英文', enSections.histRefresh === 'Refresh' && enSections.foreignRefresh === 'Refresh', [enSections.histRefresh, enSections.foreignRefresh]);
@@ -1676,6 +1676,152 @@ export const scenarios = [
       await page.click('#setSave');
       await sleep(300);
       check('保留份数越界时不提交设置', (await page.stubCalls('SaveSettings')).length === 0);
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
+  // ---------- 17. T33 审计日志 ----------
+  {
+    name: 't33-audit',
+    title: '审计日志：tab 切换、表格渲染（类型/操作者/详情本地化）、分页参数、类型/操作者/时间过滤、关键字前端过滤、空态',
+    state: () => {
+      const s = baseState();
+      const today = fmtDay(new Date());
+      // 120 条审计事件（3 页 × 50）：新的在前；i 偶数为 desktop / 奇数为 api。
+      // 7 种常见 kind 轮转，详情是真实形状的 JSON（批准类 detail）。
+      const kinds = ['settings_updated', 'task_approved', 'task_deleted', 'task_priority_pinned',
+        'security_preset_applied', 'backup_created', 'backup_restored'];
+      const events = [];
+      for (let i = 0; i < 120; i++) {
+        events.push({
+          id: 10000 - i,
+          kind: kinds[i % kinds.length],
+          actor: i % 2 === 0 ? 'desktop' : 'api',
+          detail: JSON.stringify({ id: 'task-' + i, title: '任务 ' + i, from: 'pending', to: 'approved' }),
+          at: today + 'T12:' + pad2(i % 60) + ':00',
+        });
+      }
+      s.auditEvents = events;
+      return s;
+    },
+    run: async (page, { check, state }) => {
+      const events = state.auditEvents || [];
+      const byKind = (prefix) => events.filter((e) => e.kind.indexOf(prefix) === 0).length;
+
+      // 1) 默认停在「使用统计」tab（原有内容不受影响）
+      check('默认显示使用统计 tab', await page.evaluate(() =>
+        document.getElementById('histPanelStats').hidden === false &&
+        document.getElementById('histPanelAudit').hidden === true &&
+        document.getElementById('histTabStats').classList.contains('on')));
+
+      // 2) 切到审计日志：发 GetAuditLog(50, 0, "", "", "")，渲染 50 行
+      await page.clearStubCalls();
+      await page.click('#histTabAudit');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      check('切到审计 tab：面板切换 + 按钮选中', await page.evaluate(() =>
+        document.getElementById('histTabAudit').classList.contains('on') &&
+        document.getElementById('histTabStats').classList.contains('on') === false &&
+        document.getElementById('histPanelAudit').hidden === false &&
+        document.getElementById('histPanelStats').hidden === true));
+      let calls = await page.stubCalls('GetAuditLog');
+      check('首次查询参数 limit=50 / offset=0 / 空过滤',
+        JSON.stringify(calls[0].args) === JSON.stringify([50, 0, '', '', '']), calls[0].args);
+      check('审计表格渲染 50 行', (await page.count('#auditRows tr')) === 50, await page.count('#auditRows tr'));
+
+      // 3) 首行内容：时间格式化 / 类型本地化 / 操作者本地化 / detail JSON 拍平
+      const row1 = await page.evaluate(() => {
+        const tds = document.querySelectorAll('#auditRows tr:first-child td');
+        return {
+          time: tds[0].textContent.trim(),
+          kind: tds[1].textContent.trim(),
+          actor: tds[2].textContent.trim(),
+          detail: tds[3].textContent.trim(),
+        };
+      });
+      check('首行时间格式 YYYY-MM-DD HH:MM', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(row1.time), row1.time);
+      check('类型本地化：settings_updated → 设置', row1.kind === '设置', row1.kind);
+      check('操作者本地化：desktop → 桌面端', row1.actor === '桌面端', row1.actor);
+      check('详情 JSON 拍平（id=task-0 · pending→approved）',
+        row1.detail.indexOf('id=task-0') >= 0 && row1.detail.indexOf('pending→approved') >= 0, row1.detail);
+      check('总数文案「共 120 条」', (await page.text('#auditStatus')).indexOf('共 120 条') >= 0, await page.text('#auditStatus'));
+      check('页码「第 1 / 3 页」', (await page.text('#auditPageInfo')) === '第 1 / 3 页', await page.text('#auditPageInfo'));
+      check('第 1 页上一页禁用 / 下一页可用', await page.evaluate(() =>
+        document.getElementById('auditPrev').disabled === true && document.getElementById('auditNext').disabled === false));
+
+      // 4) 翻页：下一页 → offset=50；第 2 页首行 = i=50（task-50）
+      await page.clearStubCalls();
+      await page.click('#auditNext');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      calls = await page.stubCalls('GetAuditLog');
+      check('翻页参数 limit=50 / offset=50', calls[0].args[0] === 50 && calls[0].args[1] === 50, calls[0].args);
+      await page.waitFor(() => /第 2 \/ 3 页/.test(document.getElementById('auditPageInfo').textContent), 4000);
+      check('页码更新为第 2 / 3 页', (await page.text('#auditPageInfo')) === '第 2 / 3 页', await page.text('#auditPageInfo'));
+      check('第 2 页首行是 task-50', (await page.text('#auditRows tr:first-child')).indexOf('task-50') >= 0, await page.text('#auditRows tr:first-child'));
+      check('第 2 页上一页可用 / 下一页可用', await page.evaluate(() =>
+        document.getElementById('auditPrev').disabled === false && document.getElementById('auditNext').disabled === false));
+
+      // 5) 关键字过滤是前端行为：不发请求，只过滤当前页
+      await page.clearStubCalls();
+      await page.setValue('#auditSearch', 'task-77');
+      await sleep(150);
+      check('关键字过滤不发请求', (await page.stubCalls('GetAuditLog')).length === 0);
+      check('关键字过滤只剩 task-77 一行', (await page.count('#auditRows tr')) === 1, await page.count('#auditRows tr'));
+      check('关键字命中行显示详情', /task-77/.test(await page.text('#auditRows')), await page.text('#auditRows'));
+
+      // 6) 清空关键字 → 操作者过滤（传参给服务端）：page 回第 1 页，total=60
+      await page.setValue('#auditSearch', '');
+      await page.clearStubCalls();
+      await page.setValue('#auditActor', 'api');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      calls = await page.stubCalls('GetAuditLog');
+      check('操作者过滤传参 actor=api', calls[0].args[3] === 'api', calls[0].args);
+      check('操作者过滤回到第 1 页（offset=0）', calls[0].args[1] === 0, calls[0].args);
+      await page.waitFor(() => /共 60 条/.test(document.getElementById('auditStatus').textContent), 4000);
+      check('api 过滤后 total=60 / 2 页',
+        (await page.text('#auditStatus')).indexOf('共 60 条') >= 0 && (await page.text('#auditPageInfo')) === '第 1 / 2 页',
+        [await page.text('#auditStatus'), await page.text('#auditPageInfo')]);
+
+      // 7) 类型过滤（传参 kind）；先清掉操作者
+      await page.clearStubCalls();
+      await page.setValue('#auditActor', '');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      await page.clearStubCalls();
+      await page.setValue('#auditKind', 'backup*');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      calls = await page.stubCalls('GetAuditLog');
+      check('类型过滤传参 kind=backup*', calls[0].args[2] === 'backup*', calls[0].args);
+      const wantBackup = byKind('backup');
+      // 注意：page.waitFor 的函数是序列化到页面里执行的，不能引用 Node 侧变量，
+      // 所以先等「共 N 条」这种通用形状，再用 wantBackup 精确断言。
+      await page.waitFor(() => /共 \d+ 条/.test(document.getElementById('auditStatus').textContent), 4000);
+      check('备份过滤后 total=' + wantBackup, (await page.text('#auditStatus')).indexOf('共 ' + wantBackup + ' 条') >= 0, await page.text('#auditStatus'));
+      const backupKinds = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('#auditRows tr td:nth-child(2)')).map((td) => td.textContent.trim()));
+      check('备份过滤后每行都是 备份/恢复',
+        backupKinds.length > 0 && backupKinds.every((x) => x === '备份' || x === '恢复'), backupKinds.slice(0, 5));
+
+      // 8) 空态：export* 没有事件 → 空文案 + 页码 1/1 + 翻页都禁用
+      await page.clearStubCalls();
+      await page.setValue('#auditKind', 'export*');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      await page.waitFor(() => /还没有审计事件/.test(document.getElementById('auditRows').textContent), 4000);
+      check('空态显示「还没有审计事件」', /还没有审计事件/.test(await page.text('#auditRows')), await page.text('#auditRows'));
+      check('空态页码 1 / 1 且翻页禁用', await page.evaluate(() =>
+        document.getElementById('auditPageInfo').textContent.trim() === '第 1 / 1 页' &&
+        document.getElementById('auditPrev').disabled && document.getElementById('auditNext').disabled));
+
+      // 9) 时间范围「今天」→ 传 since（RFC3339）；fixture 都是今天 → total 回到 120
+      await page.setValue('#auditKind', '');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      await page.clearStubCalls();
+      await page.setValue('#auditRange', 'today');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      calls = await page.stubCalls('GetAuditLog');
+      check('时间范围「今天」传 since（RFC3339）',
+        typeof calls[0].args[4] === 'string' && calls[0].args[4].length > 10, calls[0].args[4]);
+      await page.waitFor(() => /共 120 条/.test(document.getElementById('auditStatus').textContent), 4000);
+      check('今天过滤后 total=120', (await page.text('#auditStatus')).indexOf('共 120 条') >= 0, await page.text('#auditStatus'));
 
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },

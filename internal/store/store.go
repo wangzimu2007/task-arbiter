@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 
 	_ "modernc.org/sqlite"
@@ -490,8 +491,9 @@ func (d *DB) InsertEvent(kind, actor, detail, at string) error {
 
 // RecentEvents 读最近 limit 条审计事件（新的在前）；limit<=0 时按 50 处理。
 //
-// 只读方法：审计写过什么要能查，否则「记了事件」等于没记。不做分页 ——
-// 数据量小（安全设置变更才写一条），要更多条就传更大的 limit。
+// 只读方法：审计写过什么要能查，否则「记了事件」等于没记。不分页 ——
+// 要分页/过滤请用 Events。保留本方法是因为备份导出（events.json）与既有测试
+// 都按「最近 N 条」取，语义更直接。
 func (d *DB) RecentEvents(limit int) ([]Event, error) {
 	if limit <= 0 {
 		limit = 50
@@ -502,6 +504,74 @@ func (d *DB) RecentEvents(limit int) ([]Event, error) {
 		return nil, err
 	}
 	defer rows.Close()
+	return scanEvents(rows)
+}
+
+// Events 按条件分页查询审计事件（新的在前），返回 (当页条目, 过滤后总数)。
+//
+// 参数语义与 GET /api/audit 一致：
+//   - limit/offset：分页；limit<=0 按 50、offset<0 按 0 处理（HTTP 层的范围校验在别处）；
+//   - kind：空=不限；以 "*" 结尾=前缀匹配（如 "backup*"）；否则精确匹配；
+//   - actor：空=不限；与 data JSON 里的 actor 精确匹配（events 表结构不改，actor 在 JSON 里）；
+//   - since："2006-01-02T15:04:05" 起（含，按字符串比较；事件时间就是该格式，字典序=时间序）；
+//     空=不限。RFC3339 → 本地格式的换算由 HTTP 层负责。
+//
+// 事件量很小（只在关键操作时写一条），但查询仍走 SQL 过滤 + COUNT，避免把全表读进内存。
+func (d *DB) Events(limit, offset int, kind, actor, since string) ([]Event, int, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	conds := make([]string, 0, 3)
+	args := make([]any, 0, 3)
+	if kind != "" {
+		if strings.HasSuffix(kind, "*") {
+			conds = append(conds, "kind LIKE ?")
+			args = append(args, strings.TrimSuffix(kind, "*")+"%")
+		} else {
+			conds = append(conds, "kind = ?")
+			args = append(args, kind)
+		}
+	}
+	if actor != "" {
+		// actor 存在 data 列的 JSON 里（{"actor":...,"detail":...}）。json_valid 兜底：
+		// 历史数据可能不是合法 JSON，那种行的 actor 按空处理，不能让整个查询报错。
+		conds = append(conds, "CASE WHEN json_valid(data) THEN json_extract(data,'$.actor') ELSE '' END = ?")
+		args = append(args, actor)
+	}
+	if since != "" {
+		conds = append(conds, "COALESCE(at,'') >= ?")
+		args = append(args, since)
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
+	}
+
+	var total int
+	if err := d.sql.QueryRow("SELECT COUNT(*) FROM events"+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	pageArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := d.sql.Query(
+		"SELECT id, COALESCE(at,''), COALESCE(kind,''), COALESCE(data,'') FROM events"+where+
+			" ORDER BY id DESC LIMIT ? OFFSET ?", pageArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out, err := scanEvents(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	return out, total, nil
+}
+
+// scanEvents 把 events 查询结果读成 Event 列表（RecentEvents / Events 共用同一套解码）。
+func scanEvents(rows *sql.Rows) ([]Event, error) {
 	out := []Event{}
 	for rows.Next() {
 		var e Event
