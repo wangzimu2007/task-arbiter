@@ -94,3 +94,14 @@
 - 每批完成 → `PROGRESS.md` 一行 + commit
 - 行为未变证据 → 贴 `go test` 数字与 `ab_compare` 行到 PR/提交信息
 - 若某批判定"不值得做" → 也要写清楚理由（避免下一轮重新讨论）
+
+## 19:31 部署态确认（批次 2 完成并生效）
+
+批次 2 五步全部合并（main `684ec7c`），且**已重建 `bin\arbiter.exe` 并重启服务**：
+- 旧：12:32 构建的二进制，pid 61728
+- 新：19:31:44 构建（17,394,688 B），pid **22188**，`/api/health` 正常
+- 部署态官方 AB：**46 项 0 差异**
+- 服务：Running/Automatic
+
+结构终态：`internal/api` 8 个非测试文件（server/state/health/duration-stats/inproc/mutations/shadow/windows/routes）；
+领域包 4 个（calendar/tasks/admin/debts，29 条路由各自 Register）；基座 `internal/apibase` 463 行。

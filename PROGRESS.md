@@ -1346,3 +1346,20 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
 3. `internal/api` 测试文件仍是 16 个（`mutate*_test.go` 属历史命名，不代表逻辑还在 api）；
 4. 第⑤步提交未落（worker 不 commit，等 lead 合并）。
 
+
+## 19:31 批次 2 已部署生效（重建 exe + 重启服务）
+
+| 项 | 结果 |
+|---|---|
+| 重建 | `bin\arbiter.exe` 17,394,688 B @ 19:31:44（提权脚本：停服务 → `go build -o bin\arbiter.exe ./cmd/arbiter` → 起服务） |
+| 重启 | 服务从 pid 61728 → **22188**（`sc stop/start`，一次 UAC） |
+| 部署态校验 | `/api/health` → pid=22188 version=0.0.1-dev；`/api/state` → mode=reserved tasks=47 registry=16 leases=0 |
+| 契约 | **官方 AB 现在默认校验的就是部署态二进制** → 46 项、差异 0 |
+| 桌面壳 | `go build ./...`=0、`go test ./cmd/desktop` ok |
+
+批次 2 五步提交：`c144eb7`(①基座) `ac3c1cc`(merge) → ② `merge` → ③ `deab735` → ④ `306f4d8` → ⑤ `9dfaedb` → 最终 main `684ec7c`。
+
+**过程中两个坑（记下来防复发）**：
+1. `scripts/ab_compare.py` 原先把 `V2_EXE` 硬编码成 `bin\arbiter.exe`，而它 12:32 后一直没重建 → **今晚早前所有 "AB 46/0" 实际验的都是旧二进制**。已在 d2ead44 支持 `ARBITER_V2_EXE` 覆盖，后续每步都用新构建的 exe 复核。
+2. 第⑤步合并时 git 报 "Merge with strategy ort failed" 被我误判成内容冲突：真因是**另一个会话正在工作区改 `docs/PENDING-FIXES.md`（未提交）**，脏工作区阻止合并。处理：先 `git diff` 存补丁 → 还原该文件 → 合并 → `git apply --3way` 回放，另一会话内容零丢失。
+   **教训**：合并前先看 `git status`；脚本里 `git branch -D` 不能无条件执行（这次分支被误删，靠 `git fsck --unreachable` 找回 `9dfaedb`）。

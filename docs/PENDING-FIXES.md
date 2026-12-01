@@ -168,12 +168,18 @@
   证据链：计划任务 `18:40:01` 触发（`wscript.exe` 静默启动，Result=0）→ wrap `18:40:02` 拿到租约
   `lease-a652868b`、`18:45:02`/`18:50:03` 续租成功 → 子进程 `18:50:04` 退出码 0 →
   wrap `18:50:08` `已释放租约，result=signed` → v1 `signinDone={"date":"2026-12-01","windowId":"signin-evening","doneAt":"2026-12-01T18:50:08","ok":true}`、`leases=0`。
-- [ ] P2 `D:\MuMu\签到准备\auto-signin-evening.ps1` — `WINDOW_END` 行里 `failed=True` 与 `SUMMARY failed=0` **同时出现**，
+- [x] P2 `D:\MuMu\签到准备\signin-window.ps1` — `WINDOW_END` 行里 `failed=True` 与 `SUMMARY failed=0` **同时出现**，
   看起来 `failed` 记的是「车道失败」（FAKER 车道没成、回退 CAMPUS 才签到）而不是「签到失败」，两者共用同一字段，
   排查时会被误读成签到失败。证据：`auto-signin-evening-20261201.log`
   `18:50:00 SUMMARY signed=1 already=0 ready=0 failed=0 none_active=0` 紧跟
   `18:50:01 WINDOW_END cycles=2 signed=True already=False faker=False failed=True`。
-  建议：拆成 `laneFailed` / `signinFailed` 两个字段，或只在真签到失败时置真。
+  **19:20 已修（FIX1）**：
+  - `summary.ready > 0` 不再置失败（预览/可签到不算签到失败）；
+  - FAKER 的 `NO_ACTIVE location_activity_not_found` 视为可回退状态，不置 lane 失败；
+  - `WINDOW_END` 拆成 `laneFailed=... signinFailed=...`，保留 `failed=` 作为 `signinFailed` 的兼容别名；
+  - 通知分支改用 `signinFailed`：有 signed/already 走成功，不再因为车道回退误报“签到失败”；
+  - 静态回归：`everFailed` 已清零、`ready` 不再置失败、`NO_ACTIVE` 被识别、两个新字段存在、BOM 保留、PowerShell 语法 0 错误。
+  - 备份：`signin-window.ps1.bak-20261201-191842` ~ `191849`。
 - [ ] P2 登记表 `Signin-Evening` 的 `durationMin=5` 偏小 — 首跑实测 **605.7 秒（约 10.1 分钟）**，
   按 `ceil(max × 1.2)` 应给 **13 分钟**。当前不影响（wrap 每 300 秒续租，TTL 35 分钟兜得住），
   且校准写回要求 ≥3 个样本，现有 1 个。证据：`wrap-20261201.log` `18:50:08 [Signin-Evening] 执行结束 退出码=0 耗时=605.7秒`。
