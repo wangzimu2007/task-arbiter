@@ -935,8 +935,6 @@
       if (state) renderCal(state);
     }
     window.addEventListener("pointercancel", abortDrag);
-    window.addEventListener("lostpointercapture", abortDrag);
-    window.addEventListener("blur", abortDrag);
 
     // ---------- 保留段 / 设置 ----------
     const call = async (fn, body) => {
