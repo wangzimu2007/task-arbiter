@@ -679,6 +679,24 @@
     .tabular { font-variant-numeric: tabular-nums; }
     #setRetention { min-width: 0; max-width: 100%; }
 
+    /* ---------- T33 审计日志：tabs / 筛选条 / 表格 / 分页 ---------- */
+    /* 全部用主题 token（--ink/--muted/--line/--card/--field），深色主题自动可读 */
+    .hist-tabs { flex: 0 0 auto; }
+    .hist-subhead { gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+    .audit-filters { gap: 10px; flex-wrap: wrap; }
+    .audit-filters .hint { margin-left: auto; }
+    .audit-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .audit-filter select, .audit-filter input {
+      font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--line);
+      border-radius: 8px; background: var(--field); color: var(--ink); max-width: 210px;
+    }
+    .audit-filter input { width: 138px; }
+    .audit-detail { color: var(--muted); font-size: 12px; word-break: break-word; max-width: 620px; }
+    .audit-pager { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    .audit-pager button[disabled] { opacity: .45; cursor: default; }
+    #auditPageInfo { font-size: 12px; min-width: 92px; text-align: center; }
+
+
     /* ---------- 小栏目：可折叠 + 内容区固定高度滚动 ---------- */
     /* 标题行可点（箭头 + 数量）；展开后内容区最高 320px、右侧纵向滚动，页面不再被列表撑长 */
     .fold { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
@@ -1131,34 +1149,90 @@
       </table>
     </section>
 
-    <section>
+    <section id="historySection">
       <div class="hist-head">
-        <h2 data-i18n="history.title" >历史（实测耗时）</h2>
-        <!-- 历史区保留自己的留存快捷设置：改完立即保存并按新留存裁剪 -->
-        <select data-i18n-title="history.retentionTitle" id="histRetentionSel" title="实测耗时历史的留存上限（更早的记录会自动删除）">
-          <option data-i18n="history.retentionForever" value="0">留存：永久</option>
-          <option data-i18n="history.retention30" value="30">留存：30 天</option>
-          <option data-i18n="history.retention90" value="90">留存：90 天</option>
-          <option data-i18n="history.retention180" value="180">留存：180 天</option>
-          <option data-i18n="history.retention365" value="365">留存：365 天</option>
-          <option data-i18n="history.retentionCustom" value="custom">留存：自定义</option>
-        </select>
-        <input id="histRetentionCustom" type="number" min="0" max="3650" step="1" placeholder="0–3650" size="8" hidden />
-        <button data-i18n="history.saveRetention" id="histRetentionSave">保存留存</button>
-        <span data-i18n="history.retentionHint" class="hint" id="histRetention">留存：—</span>
+        <h2 data-i18n="history.title" >历史</h2>
+        <!-- T33：历史页分两个 tabs —— 使用统计（原有内容，原样保留）/ 审计日志（events 表） -->
+        <div data-i18n-aria-label="audit.tabsAria" class="cal-tabs hist-tabs" role="tablist" aria-label="历史视图切换">
+          <button data-i18n="audit.tabStats" id="histTabStats" class="on" type="button" role="tab" aria-selected="true">使用统计</button>
+          <button data-i18n="audit.tabAudit" id="histTabAudit" type="button" role="tab" aria-selected="false">审计日志</button>
+        </div>
         <button data-i18n="common.refresh" id="histRefresh">刷新</button>
       </div>
-      <div data-i18n="history.byTask" class="hist-sub">按任务聚合统计（样本越多越可靠）</div>
-      <table>
-        <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="table.samples" >样本</th><th data-i18n="table.median" >中位数</th><th data-i18n="table.max" >最大</th><th data-i18n="table.suggestion" >建议</th><th data-i18n="table.last" >最近一次</th></tr></thead>
-        <tbody id="histStats"><tr><td data-i18n="history.emptyStats" colspan="6" class="empty">暂无统计</td></tr></tbody>
-      </table>
-      <div data-i18n="history.recent" class="hist-sub">最近记录（最多显示 200 条，按时间倒序）</div>
-      <div class="hist-scroll">
+
+      <!-- ===== 使用统计（原有内容：留存快捷设置 + 聚合统计 + 最近记录，逻辑不动） ===== -->
+      <div id="histPanelStats">
+        <div class="hist-head hist-subhead">
+          <!-- 历史区保留自己的留存快捷设置：改完立即保存并按新留存裁剪 -->
+          <select data-i18n-title="history.retentionTitle" id="histRetentionSel" title="实测耗时历史的留存上限（更早的记录会自动删除）">
+            <option data-i18n="history.retentionForever" value="0">留存：永久</option>
+            <option data-i18n="history.retention30" value="30">留存：30 天</option>
+            <option data-i18n="history.retention90" value="90">留存：90 天</option>
+            <option data-i18n="history.retention180" value="180">留存：180 天</option>
+            <option data-i18n="history.retention365" value="365">留存：365 天</option>
+            <option data-i18n="history.retentionCustom" value="custom">留存：自定义</option>
+          </select>
+          <input id="histRetentionCustom" type="number" min="0" max="3650" step="1" placeholder="0–3650" size="8" hidden />
+          <button data-i18n="history.saveRetention" id="histRetentionSave">保存留存</button>
+          <span data-i18n="history.retentionHint" class="hint" id="histRetention">留存：—</span>
+        </div>
+        <div data-i18n="history.byTask" class="hist-sub">按任务聚合统计（样本越多越可靠）</div>
         <table>
-          <thead><tr><th data-i18n="cal.tabTime" >时间</th><th data-i18n="table.task" >任务</th><th data-i18n="editor.start" >开始</th><th data-i18n="editor.end" >结束</th><th data-i18n="table.minutes" >实际分钟</th><th data-i18n="table.result" >结果</th></tr></thead>
-          <tbody id="histRows"><tr><td data-i18n="history.emptyRecords" colspan="6" class="empty">暂无实测耗时记录</td></tr></tbody>
+          <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="table.samples" >样本</th><th data-i18n="table.median" >中位数</th><th data-i18n="table.max" >最大</th><th data-i18n="table.suggestion" >建议</th><th data-i18n="table.last" >最近一次</th></tr></thead>
+          <tbody id="histStats"><tr><td data-i18n="history.emptyStats" colspan="6" class="empty">暂无统计</td></tr></tbody>
         </table>
+        <div data-i18n="history.recent" class="hist-sub">最近记录（最多显示 200 条，按时间倒序）</div>
+        <div class="hist-scroll">
+          <table>
+            <thead><tr><th data-i18n="cal.tabTime" >时间</th><th data-i18n="table.task" >任务</th><th data-i18n="editor.start" >开始</th><th data-i18n="editor.end" >结束</th><th data-i18n="table.minutes" >实际分钟</th><th data-i18n="table.result" >结果</th></tr></thead>
+            <tbody id="histRows"><tr><td data-i18n="history.emptyRecords" colspan="6" class="empty">暂无实测耗时记录</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ===== 审计日志（T33）：筛选（类型/操作者/关键字/时间）+ 表格 + 分页 ===== -->
+      <div id="histPanelAudit" hidden>
+        <div class="hist-head audit-filters">
+          <label class="audit-filter"><span data-i18n="audit.filterKind">类型</span>
+            <select data-i18n-title="audit.filterKindTitle" id="auditKind" title="按事件类型过滤（备份 / 恢复 / 安全档位 / 优先级 / 审批 / 设置）">
+              <option data-i18n="audit.kindAll" value="">全部类型</option>
+              <option data-i18n="audit.kindBackup" value="backup*">备份</option>
+              <option data-i18n="audit.kindRestore" value="backup_restored">恢复</option>
+              <option data-i18n="audit.kindExport" value="export*">导出</option>
+              <option data-i18n="audit.kindSecurityPreset" value="security_preset_applied">安全档位</option>
+              <option data-i18n="audit.kindPriority" value="task_priority_pinned">优先级</option>
+              <option data-i18n="audit.kindApproval" value="task_approved">审批</option>
+              <option data-i18n="audit.kindDeletion" value="task_deleted">删除</option>
+              <option data-i18n="audit.kindSettings" value="settings_updated">设置</option>
+            </select>
+          </label>
+          <label class="audit-filter"><span data-i18n="audit.filterActor">操作者</span>
+            <input data-i18n-placeholder="audit.filterActorPlaceholder" id="auditActor" type="search" placeholder="本机标识（api / desktop）" autocomplete="off" />
+          </label>
+          <label class="audit-filter"><span data-i18n="audit.search">关键字</span>
+            <input data-i18n-placeholder="audit.searchPlaceholder" id="auditSearch" type="search" placeholder="搜详情 / 类型 / 操作者" autocomplete="off" />
+          </label>
+          <label class="audit-filter"><span data-i18n="audit.filterRange">时间</span>
+            <select data-i18n-title="audit.filterRangeTitle" id="auditRange" title="按时间范围过滤（今天 / 近 7 天 / 全部）">
+              <option data-i18n="audit.rangeToday" value="today">今天</option>
+              <option data-i18n="audit.range7d" value="7d">近 7 天</option>
+              <option data-i18n="audit.rangeAll" value="all" selected>全部</option>
+            </select>
+          </label>
+          <span data-i18n="audit.loading" class="hint" id="auditStatus">加载中…</span>
+        </div>
+        <div class="hist-scroll">
+          <table>
+            <thead><tr><th data-i18n="audit.colTime" >时间</th><th data-i18n="audit.colKind" >类型</th><th data-i18n="audit.colActor" >操作者</th><th data-i18n="audit.colDetail" >详情</th></tr></thead>
+            <tbody id="auditRows"><tr><td data-i18n="audit.loading" colspan="4" class="empty">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="audit-pager">
+          <button data-i18n="audit.prevPage" id="auditPrev" type="button">上一页</button>
+          <span class="tabular muted" id="auditPageInfo"></span>
+          <button data-i18n="audit.nextPage" id="auditNext" type="button">下一页</button>
+          <span data-i18n="audit.pageSizeHint" class="hint">每页 50 条</span>
+        </div>
       </div>
     </section>
   </main>
@@ -1849,6 +1923,44 @@ const I18N = {
     "app.docTitle": "任务仲裁",
     "app.footer": "数据来自本地 state（只读展示）",
     "app.title": "任务仲裁",
+    "audit.actorApi": "本机 API",
+    "audit.actorDesktop": "桌面端",
+    "audit.colActor": "操作者",
+    "audit.colDetail": "详情",
+    "audit.colKind": "类型",
+    "audit.colTime": "时间",
+    "audit.countHint": "共 {n} 条",
+    "audit.empty": "还没有审计事件",
+    "audit.emptyFiltered": "当前页没有匹配的审计事件",
+    "audit.filterActor": "操作者",
+    "audit.filterActorPlaceholder": "本机标识（api / desktop）",
+    "audit.filterKind": "类型",
+    "audit.filterKindTitle": "按事件类型过滤（备份 / 恢复 / 安全档位 / 优先级 / 审批 / 设置）",
+    "audit.filterRange": "时间",
+    "audit.filterRangeTitle": "按时间范围过滤（今天 / 近 7 天 / 全部）",
+    "audit.kindAll": "全部类型",
+    "audit.kindApproval": "审批",
+    "audit.kindBackup": "备份",
+    "audit.kindDeletion": "删除",
+    "audit.kindExport": "导出",
+    "audit.kindPriority": "优先级",
+    "audit.kindRestore": "恢复",
+    "audit.kindSecurityPreset": "安全档位",
+    "audit.kindSettings": "设置",
+    "audit.loading": "加载中…",
+    "audit.nextPage": "下一页",
+    "audit.pageInfo": "第 {page} / {pages} 页",
+    "audit.pageSizeHint": "每页 50 条",
+    "audit.prevPage": "上一页",
+    "audit.range7d": "近 7 天",
+    "audit.rangeAll": "全部",
+    "audit.rangeToday": "今天",
+    "audit.readFailed": "审计日志读取失败：{detail}",
+    "audit.search": "关键字",
+    "audit.searchPlaceholder": "搜详情 / 类型 / 操作者",
+    "audit.tabAudit": "审计日志",
+    "audit.tabStats": "使用统计",
+    "audit.tabsAria": "历史视图切换",
     "backup.autoNote": "服务启动时和之后每小时检查一次；保留份数 0 = 不自动删除，间隔 0 = 关闭定时备份。改完点底部「保存」。",
     "backup.autoTitle": "自动备份",
     "backup.canceled": "已取消",
@@ -2177,7 +2289,7 @@ const I18N = {
     "history.retentionHint": "留存：—",
     "history.retentionTitle": "实测耗时历史的留存上限（更早的记录会自动删除）",
     "history.saveRetention": "保存留存",
-    "history.title": "历史（实测耗时）",
+    "history.title": "历史",
     "ics.calname": "X-WR-CALNAME:日程表",
     "ics.prodid": "PRODID:-//task-arbiter//日程表//CN",
     "import.done": "导入 {imported} 条，跳过 {skipped} 条",
@@ -2682,6 +2794,44 @@ const I18N = {
     "app.docTitle": "Task Arbiter",
     "app.footer": "Data comes from local state (read-only)",
     "app.title": "Task Arbiter",
+    "audit.actorApi": "Local API",
+    "audit.actorDesktop": "Desktop app",
+    "audit.colActor": "Actor",
+    "audit.colDetail": "Detail",
+    "audit.colKind": "Kind",
+    "audit.colTime": "Time",
+    "audit.countHint": "{n} events",
+    "audit.empty": "No audit events yet",
+    "audit.emptyFiltered": "No matching audit events on this page",
+    "audit.filterActor": "Actor",
+    "audit.filterActorPlaceholder": "Local identity (api / desktop)",
+    "audit.filterKind": "Kind",
+    "audit.filterKindTitle": "Filter by event kind (backup / restore / security preset / priority / approval / settings)",
+    "audit.filterRange": "Time",
+    "audit.filterRangeTitle": "Filter by time range (today / last 7 days / all)",
+    "audit.kindAll": "All kinds",
+    "audit.kindApproval": "Approval",
+    "audit.kindBackup": "Backup",
+    "audit.kindDeletion": "Deletion",
+    "audit.kindExport": "Export",
+    "audit.kindPriority": "Priority",
+    "audit.kindRestore": "Restore",
+    "audit.kindSecurityPreset": "Security preset",
+    "audit.kindSettings": "Settings",
+    "audit.loading": "Loading…",
+    "audit.nextPage": "Next",
+    "audit.pageInfo": "Page {page} / {pages}",
+    "audit.pageSizeHint": "50 per page",
+    "audit.prevPage": "Previous",
+    "audit.range7d": "Last 7 days",
+    "audit.rangeAll": "All",
+    "audit.rangeToday": "Today",
+    "audit.readFailed": "Failed to read audit log: {detail}",
+    "audit.search": "Keyword",
+    "audit.searchPlaceholder": "Search detail / kind / actor",
+    "audit.tabAudit": "Audit log",
+    "audit.tabStats": "Usage stats",
+    "audit.tabsAria": "History views",
     "backup.autoNote": "Checked at startup and every hour; retention 0 = never delete automatically, interval 0 = disable scheduled backups. Click Save at the bottom after editing.",
     "backup.autoTitle": "Automatic backups",
     "backup.canceled": "Canceled",
@@ -3010,7 +3160,7 @@ const I18N = {
     "history.retentionHint": "Retention: —",
     "history.retentionTitle": "Retention limit for measured-duration history (older records are deleted)",
     "history.saveRetention": "Save retention",
-    "history.title": "History (measured durations)",
+    "history.title": "History",
     "ics.calname": "X-WR-CALNAME:Schedule",
     "ics.prodid": "PRODID:-//task-arbiter//Schedule//EN",
     "import.done": "Imported {imported} entries, skipped {skipped}",
@@ -6759,12 +6909,290 @@ function watchSystemLang() {
     }
 
     const btn = $("histRefresh");
-    if (btn) btn.addEventListener("click", loadHistory);
+    // 顶部「刷新」按当前 tab 刷新：统计页刷统计，审计页刷审计（T33）。
+    // window.__histTab / __auditRefresh 由下面审计日志的脚本注册（加载顺序在后，调用时已就绪）。
+    if (btn) btn.addEventListener("click", () => {
+      if (window.__histTab === "audit" && typeof window.__auditRefresh === "function") window.__auditRefresh();
+      else loadHistory();
+    });
     // 设置保存后由 script 2 触发，保证裁剪结果立刻反映出来
     window.__histRefresh = loadHistory;
 
     setTimeout(loadHistory, 800);
     setInterval(loadHistory, 30000);
+  })();
+  </script>
+
+  <script>
+  // ---------- T33 审计日志（纯函数）----------
+  // 抽成顶层纯函数的原因：audit.test.js 在 vm 里直接跑成品里的同一份实现，
+  // 覆盖类型本地化映射、操作者本地化、分页计算、时间范围换算、前端关键字过滤、详情格式化。
+  // 注意：这些是顶层声明（不是 IIFE 内），其它脚本与测试都按名字引用。
+  const AUDIT_PAGE_SIZE = 50;              // 每页条数（与服务端默认 limit 一致）
+  // 事件 kind → 本地化 key。新增 kind 时同步 docs/AUDIT-LOG.md 与本表。
+  const AUDIT_KIND_KEYS = {
+    backup_created: "audit.kindBackup",
+    export_created: "audit.kindExport",
+    backup_restored: "audit.kindRestore",
+    security_preset_applied: "audit.kindSecurityPreset",
+    task_priority_pinned: "audit.kindPriority",
+    task_approved: "audit.kindApproval",
+    task_deleted: "audit.kindDeletion",
+    settings_updated: "audit.kindSettings",
+  };
+  const AUDIT_ACTOR_KEYS = { desktop: "audit.actorDesktop", api: "audit.actorApi" };
+  const auditTrim = (v) => String(v == null ? "" : v).trim();
+
+  // 已认识的事件类型返回本地化 key；未知类型返回 ""（界面回退显示原始 kind）。
+  function auditKindKey(kind) {
+    const k = auditTrim(kind);
+    return Object.prototype.hasOwnProperty.call(AUDIT_KIND_KEYS, k) ? AUDIT_KIND_KEYS[k] : "";
+  }
+  // 类型显示名：认识就 t(key)，不认识原样返回 kind（不吞数据，方便发现新事件类型）。
+  function auditKindLabel(kind, tf) {
+    const key = auditKindKey(kind);
+    const fn = typeof tf === "function" ? tf : (typeof t === "function" ? t : null);
+    if (key && fn) return fn(key);
+    return auditTrim(kind);
+  }
+  // 操作者显示名：desktop → 桌面端 / api → 本机 API；未知原样返回。
+  function auditActorLabel(actor, tf) {
+    const a = auditTrim(actor);
+    if (!a) return "—";
+    const key = AUDIT_ACTOR_KEYS[a];
+    const fn = typeof tf === "function" ? tf : (typeof t === "function" ? t : null);
+    if (key && fn) return fn(key);
+    return a;
+  }
+  // 分页：total 条数据按 size 一页，至少 1 页（空库也显示「第 1 / 1 页」）。
+  function auditPageCount(total, size) {
+    const n = Math.max(0, Math.floor(Number(total) || 0));
+    const s = Number(size) > 0 ? Math.floor(Number(size)) : AUDIT_PAGE_SIZE;
+    return Math.max(1, Math.ceil(n / s));
+  }
+  // 页码夹取到 1..pages：服务端 total 变化 / 过滤后页码不会越界。
+  function auditClampPage(page, total, size) {
+    const p = Math.floor(Number(page) || 1);
+    const pages = auditPageCount(total, size);
+    return Math.min(Math.max(p, 1), pages);
+  }
+  // 「第 X / Y 页」文案（可注入翻译函数，vm 测试不需要真实字典）。
+  function auditPageInfo(page, total, size, tf) {
+    const fn = typeof tf === "function" ? tf : (typeof t === "function" ? t : null);
+    const p = auditClampPage(page, total, size);
+    const pages = auditPageCount(total, size);
+    return fn ? fn("audit.pageInfo", { page: p, pages: pages }) : p + " / " + pages;
+  }
+  // 时间范围 → since（RFC3339）。today=本地今天 0 点；7d=当前时刻往前 7 天；all=不限（空串）。
+  function auditRangeSince(range, now) {
+    const key = auditTrim(range);
+    const d = (now instanceof Date && !isNaN(now.getTime())) ? now : new Date();
+    if (key === "today") return new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString();
+    if (key === "7d") return new Date(d.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    return "";
+  }
+  // 前端关键字匹配（当前页内过滤）：操作者 / 本地化操作者名 / 原始 kind /
+  // 本地化类型名 / detail，大小写不敏感。
+  function auditMatchQuery(row, query, tf) {
+    const q = auditTrim(query).toLowerCase();
+    if (!q) return true;
+    const r = row || {};
+    const parts = [r.actor, auditActorLabel(r.actor, tf), r.kind, r.detail, auditKindLabel(r.kind, tf)];
+    return parts.some((p) => String(p == null ? "" : p).toLowerCase().indexOf(q) >= 0);
+  }
+  function auditFilterRows(items, query, tf) {
+    const list = Array.isArray(items) ? items : [];
+    return list.filter((row) => auditMatchQuery(row, query, tf));
+  }
+  // detail 值的紧凑显示：null → "null"，对象 → JSON，其它 → 字符串。
+  function auditFmtValue(v) {
+    if (v == null) return "null";
+    if (typeof v === "object") return JSON.stringify(v);
+    return String(v);
+  }
+  // detail（events.data.detail，JSON 字符串）→ 一行可读文本。
+  // 例：{"id":"t1","title":"任务","from":"pending","to":"approved"}
+  //   → id=t1 · title=任务 · pending→approved
+  // settings_updated 的 {"changes":[{"field","from","to"}],"source"} → field: from→to · source=...
+  function auditDetailText(detail) {
+    const raw = auditTrim(detail);
+    if (!raw) return "—";
+    let obj;
+    try { obj = JSON.parse(raw); } catch (e) { return raw; }
+    if (obj == null || typeof obj !== "object") return String(obj);
+    if (Array.isArray(obj)) return obj.map(auditFmtValue).join(" · ");
+    const parts = [];
+    if (Array.isArray(obj.changes)) {
+      obj.changes.forEach((c) => {
+        if (!c || typeof c !== "object") return;
+        parts.push(auditFmtValue(c.field) + ": " + auditFmtValue(c.from) + "→" + auditFmtValue(c.to));
+      });
+    }
+    Object.keys(obj).forEach((k) => {
+      if (k === "changes" || k === "from" || k === "to" || k === "source") return;
+      parts.push(k + "=" + auditFmtValue(obj[k]));
+    });
+    if (obj.from != null && obj.to != null) parts.push(auditFmtValue(obj.from) + "→" + auditFmtValue(obj.to));
+    else {
+      if (obj.from != null) parts.push("from=" + auditFmtValue(obj.from));
+      if (obj.to != null) parts.push("to=" + auditFmtValue(obj.to));
+    }
+    if (obj.source != null) parts.push("source=" + auditFmtValue(obj.source));
+    return parts.join(" · ");
+  }
+  // 事件时间 "2026-12-02T00:45:00" → "2026-12-02 00:45"（不足则原样返回）。
+  function auditAtText(at) {
+    const s = auditTrim(at);
+    if (!s) return "—";
+    return s.length >= 16 ? s.slice(0, 10) + " " + s.slice(11, 16) : s;
+  }
+  // ---------- T33 审计日志（纯函数结束）----------
+  </script>
+
+  <script>
+  // ---------- T33 审计日志：tabs + 服务端分页 + 前端关键字过滤 ----------
+  // 数据来自 App.GetAuditLog（走 a.srv.HandleJSON → GET /api/audit），
+  // 本地库模式与服务模式共用同一份渲染逻辑。
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const esc = escHtml;   // 详情/操作者来自库（外部输入），插 innerHTML 前必须过这层
+    const PAGE = AUDIT_PAGE_SIZE;
+
+    let page = 1;          // 当前页（1 起）
+    let total = 0;         // 服务端过滤后的总数
+    let lastItems = [];    // 当前页原始数据（关键字过滤用，避免重复请求）
+    let loading = false;
+    let loadedOnce = false;
+
+    // 当前筛选值（切语言重渲染 / 关键字过滤时复用）
+    const filters = () => ({
+      kind: $("auditKind") ? $("auditKind").value : "",
+      actor: $("auditActor") ? $("auditActor").value.trim() : "",
+      range: $("auditRange") ? $("auditRange").value : "all",
+      query: $("auditSearch") ? $("auditSearch").value : "",
+    });
+
+    function renderEmptyRow(text) {
+      $("auditRows").innerHTML = '<tr><td colspan="4" class="empty">' + esc(text) + '</td></tr>';
+    }
+
+    function renderRows(items) {
+      const rows = Array.isArray(items) ? items : [];
+      if (!rows.length) {
+        renderEmptyRow(t(total > 0 ? "audit.emptyFiltered" : "audit.empty"));
+        return;
+      }
+      $("auditRows").innerHTML = rows.map((row) => {
+        const detail = auditDetailText(row.detail);
+        return `<tr>
+          <td class="tabular">${esc(auditAtText(row.at))}</td>
+          <td>${esc(auditKindLabel(row.kind))}</td>
+          <td>${esc(auditActorLabel(row.actor))}</td>
+          <td class="audit-detail" title="${esc(detail)}">${esc(detail)}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function renderPager() {
+      const pages = auditPageCount(total, PAGE);
+      page = auditClampPage(page, total, PAGE);
+      $("auditPageInfo").textContent = auditPageInfo(page, total, PAGE);
+      $("auditPrev").disabled = page <= 1;
+      $("auditNext").disabled = page >= pages;
+      $("auditStatus").textContent = t("audit.countHint", { n: total });
+    }
+
+    function renderError(detail) {
+      total = 0;
+      lastItems = [];
+      renderEmptyRow(t("audit.readFailed", { detail: detail }));
+      $("auditPageInfo").textContent = "";
+      $("auditPrev").disabled = true;
+      $("auditNext").disabled = true;
+      $("auditStatus").textContent = "";
+    }
+
+    async function loadAudit() {
+      if (loading) return;
+      loading = true;
+      loadedOnce = true;
+      renderEmptyRow(t("audit.loading"));
+      try {
+        const f = filters();
+        // 类型 / 时间 / 操作者交给服务端（保证分页与 total 一致）；
+        // 关键字只在当前页内做前端过滤，不发额外请求。
+        const raw = await window.go.main.App.GetAuditLog(
+          PAGE,
+          (page - 1) * PAGE,
+          f.kind,
+          f.actor,
+          auditRangeSince(f.range, new Date())
+        );
+        const res = JSON.parse(raw || "{}");
+        if (res && res.error) {
+          renderError(errText(res));
+          return;
+        }
+        total = Number(res.total) || 0;
+        page = auditClampPage(page, total, PAGE);
+        lastItems = Array.isArray(res.items) ? res.items : [];
+        renderRows(auditFilterRows(lastItems, f.query));
+        renderPager();
+      } catch (err) {
+        renderError(String(err && err.message ? err.message : err));
+      } finally {
+        loading = false;
+      }
+    }
+
+    // tabs：统计 / 审计（切过去时重新拉一次，保证看到最新事件）
+    function setTab(name) {
+      const audit = name === "audit";
+      window.__histTab = audit ? "audit" : "stats";
+      $("histPanelStats").hidden = audit;
+      $("histPanelAudit").hidden = !audit;
+      $("histTabStats").classList.toggle("on", !audit);
+      $("histTabAudit").classList.toggle("on", audit);
+      $("histTabStats").setAttribute("aria-selected", String(!audit));
+      $("histTabAudit").setAttribute("aria-selected", String(audit));
+      if (audit) loadAudit();
+      else if (typeof window.__histRefresh === "function") window.__histRefresh();
+    }
+
+    $("histTabStats").addEventListener("click", () => setTab("stats"));
+    $("histTabAudit").addEventListener("click", () => setTab("audit"));
+
+    // 翻页
+    $("auditPrev").addEventListener("click", () => {
+      if (page > 1) { page -= 1; loadAudit(); }
+    });
+    $("auditNext").addEventListener("click", () => {
+      if (page < auditPageCount(total, PAGE)) { page += 1; loadAudit(); }
+    });
+
+    // 类型 / 时间 / 操作者 → 重新查（回到第 1 页）；操作者输入防抖，避免每敲一个字打一次请求。
+    $("auditKind").addEventListener("change", () => { page = 1; loadAudit(); });
+    $("auditRange").addEventListener("change", () => { page = 1; loadAudit(); });
+    let actorTimer = 0;
+    $("auditActor").addEventListener("input", () => {
+      clearTimeout(actorTimer);
+      actorTimer = setTimeout(() => { page = 1; loadAudit(); }, 350);
+    });
+    // 关键字：只过滤当前页（前端），不发请求。
+    $("auditSearch").addEventListener("input", () => {
+      renderRows(auditFilterRows(lastItems, filters().query));
+    });
+
+    // 语言切换：静态文案由 applyLang 刷；动态表格 / 分页 / 状态由这里重画。
+    I18N_RENDERERS.push(() => {
+      if (!loadedOnce) return;
+      renderRows(auditFilterRows(lastItems, filters().query));
+      renderPager();
+    });
+
+    window.__histTab = "stats";
+    window.__auditRefresh = loadAudit;
+    window.__auditSetTab = setTab;
   })();
   </script>
 

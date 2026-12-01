@@ -144,7 +144,8 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 实现与 Wails 桌面壳共用（api.Server.ApproveTask 只做转发），避免两套逻辑漂移。
-	body, code := ApproveTask(s.Server, req.ID)
+	// actor 用来区分「用户点批准」与「本机 AI 代理调接口」——审计日志要能看出来。
+	body, code := ApproveTaskAs(s.Server, req.ID, ActorOfRequest(r))
 	writeJSON(w, code, body)
 }
 func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
@@ -369,6 +370,9 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		if idx < 0 {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
 		}
+		// 删除前留一份副本：任务从 state 里拿掉后，审计事件还要记标题/原状态。
+		cp := st.Tasks[idx]
+		deleted := &cp
 		st.Tasks = append(st.Tasks[:idx], st.Tasks[idx+1:]...)
 		for i := range st.Leases {
 			if st.Leases[i].TaskID == req.ID {
@@ -379,6 +383,8 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
+		// 审计事件旁路写：失败只记日志，删除结果照旧成功。
+		RecordTaskDeleted(s.Server, ActorOfRequest(r), deleted)
 		return http.StatusOK, map[string]any{"ok": true, "returnedDebts": []string{}}
 	})
 }

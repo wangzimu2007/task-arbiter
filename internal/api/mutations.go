@@ -21,9 +21,14 @@ func (s *Server) ApproveTask(id string) (map[string]any, int) {
 }
 
 // DeleteTask 删除任务，并清掉它的租约（v1 语义：不留孤儿）。
+//
+// 桌面壳的 typed 方法：actor 固定 "desktop"（只有用户自己的界面会走这里）。
+// HTTP 端点 POST /api/tasks/delete 有自己的一份实现（v1 历史原因），但两处都写
+// 同一种 task_deleted 审计事件（形状由 tasks.RecordTaskDeleted 统一）。
 func (s *Server) DeleteTask(id string) (map[string]any, int) {
 	var body map[string]any
 	code := http.StatusOK
+	var deleted *core.Task
 	err := s.Store.Update(func(st *core.State) error {
 		idx := -1
 		for i := range st.Tasks {
@@ -36,6 +41,9 @@ func (s *Server) DeleteTask(id string) (map[string]any, int) {
 			code, body = http.StatusNotFound, apibase.ErrBody("task_not_found", "任务不存在")
 			return apibase.ErrSkipSave
 		}
+		// 删除前留一份副本：审计事件要记标题/原状态。
+		cp := st.Tasks[idx]
+		deleted = &cp
 		st.Tasks = append(st.Tasks[:idx], st.Tasks[idx+1:]...)
 		kept := st.Leases[:0]
 		for _, l := range st.Leases {
@@ -49,6 +57,9 @@ func (s *Server) DeleteTask(id string) (map[string]any, int) {
 	})
 	if err != nil && !errors.Is(err, apibase.ErrSkipSave) {
 		return apibase.ErrBody("internal_error", err.Error()), http.StatusInternalServerError
+	}
+	if code == http.StatusOK && deleted != nil {
+		tasks.RecordTaskDeleted(&s.Server, "desktop", deleted)
 	}
 	return body, code
 }

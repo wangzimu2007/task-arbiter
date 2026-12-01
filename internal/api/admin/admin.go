@@ -27,6 +27,8 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	// 新增：实测耗时历史（v1 没有这个端点，只增不改）
 	mux.HandleFunc("/api/history", s.handleHistory)
+	// 新增：审计日志查询（T33，v1 没有这个端点，只增不改）。GET 只读，只读档天然放行。
+	mux.HandleFunc("/api/audit", s.handleAudit)
 	mux.HandleFunc("/api/registry", s.handleRegistry)
 	mux.HandleFunc("/api/registry/delete", s.handleRegistryDelete)
 	mux.HandleFunc("/api/protected", s.handleProtected)

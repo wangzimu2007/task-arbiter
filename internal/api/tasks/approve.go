@@ -11,11 +11,19 @@ import (
 // ApproveTask 批准一个 pending 任务。
 //
 // 从 internal/api/mutations.go 原样搬来：HTTP 处理器（二跳）与 Wails 桌面壳共用这份实现，
-// 避免两套逻辑漂移。api.Server.ApproveTask 保留原名、只做一行转发（桌面壳的 typed
-// 方法名与返回值不变）。
+// 避免两套逻辑漂移。actor 固定 "desktop"：这个函数只剩桌面壳在用。
 func ApproveTask(base *apibase.Server, id string) (map[string]any, int) {
+	return ApproveTaskAs(base, id, "desktop")
+}
+
+// ApproveTaskAs 与 ApproveTask 相同，额外指定审计事件的 actor。
+//
+// HTTP 处理器用 ActorOfRequest(r) 区分桌面端/本机 API；桌面壳仍走 ApproveTask
+// （actor=desktop）。审计事件在保存成功之后写，不影响响应体与状态码（v1 契约不变）。
+func ApproveTaskAs(base *apibase.Server, id, actor string) (map[string]any, int) {
 	var body map[string]any
 	code := http.StatusOK
+	var approved *core.Task
 	err := base.Store.Update(func(st *core.State) error {
 		t := FindTask(st, id)
 		if t == nil {
@@ -31,11 +39,21 @@ func ApproveTask(base *apibase.Server, id string) (map[string]any, int) {
 		at := core.TimeOf(now)
 		t.ApprovedAt = &at
 		t.Reason = "人工批准"
+		cp := *t
+		approved = &cp
 		body = map[string]any{"ok": true, "task": t}
 		return nil
 	})
 	if err != nil && !errors.Is(err, apibase.ErrSkipSave) {
 		return errBody("internal_error", err.Error()), http.StatusInternalServerError
+	}
+	if code == http.StatusOK && approved != nil {
+		RecordEvent(base, KindTaskApproved, actor, map[string]any{
+			"id":    approved.ID,
+			"title": approved.Title,
+			"from":  string(core.TaskPending),
+			"to":    string(core.TaskApproved),
+		})
 	}
 	return body, code
 }

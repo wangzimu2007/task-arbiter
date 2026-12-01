@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 )
 
@@ -26,12 +25,8 @@ func (s *Server) backupManager() *backup.Manager {
 }
 
 // backupActor 标记事件是谁触发的：桌面端 / 本机 HTTP 客户端。
-func backupActor(r *http.Request) string {
-	if strings.EqualFold(r.Header.Get(apibase.HeaderClient), apibase.ClientDesktop) {
-		return "desktop"
-	}
-	return "api"
-}
+// 判定统一在 actorOfRequest（与设置 / 审计查询同一套语义）。
+func backupActor(r *http.Request) string { return actorOfRequest(r) }
 
 // recordBackupEvent 写一条审计事件；失败只记日志（备份本身已经成功，不能因为审计
 // 写不进去就把 200 变成 500）。

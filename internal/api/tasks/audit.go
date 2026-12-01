@@ -1,0 +1,67 @@
+package tasks
+
+// 任务域审计事件（T33）：批准 / 删除。
+//
+// 事件写 events 表，属于旁路记录：写失败/序列化失败只打日志，绝不影响业务结果
+// （与 admin.recordBackupEvent、security 的安全档位事件同一套语义）。
+//
+// actor 是本机标识：桌面端（X-Arbiter-Client: desktop）→ "desktop"，其它本机
+// HTTP 客户端（AI 代理 / 脚本）→ "api"。不是账号体系，只用于区分「谁点的」。
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+	"strings"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+)
+
+// 审计事件 kind（写进 events.kind）。新增 kind 时同步更新 docs/AUDIT-LOG.md
+// 与前端 audit.* 本地化映射。
+const (
+	KindTaskApproved = "task_approved"
+	KindTaskDeleted  = "task_deleted"
+)
+
+// ActorOfRequest 标记事件是谁触发的：桌面端 / 本机 HTTP 客户端。
+//
+// 与 admin 包的 actorOfRequest 同一套判定（两个领域包互不依赖，各自持有 5 行）。
+func ActorOfRequest(r *http.Request) string {
+	if r != nil && strings.EqualFold(r.Header.Get(apibase.HeaderClient), apibase.ClientDesktop) {
+		return "desktop"
+	}
+	return "api"
+}
+
+// RecordEvent 写一条任务审计事件；失败只记日志（业务已经成功，不能因审计写不进去变 500）。
+func RecordEvent(base *apibase.Server, kind, actor string, detail map[string]any) {
+	if base == nil || base.Store == nil {
+		return
+	}
+	raw, err := json.Marshal(detail)
+	if err != nil {
+		log.Printf("警告：任务审计事件 %s 序列化失败：%v", kind, err)
+		return
+	}
+	if err := base.Store.InsertEvent(kind, actor, string(raw), base.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+		log.Printf("警告：任务审计事件 %s 写入失败（业务已生效）：%v", kind, err)
+	}
+}
+
+// RecordTaskDeleted 写一条 task_deleted 事件。
+//
+// detail 形状统一为 {"id","title","from":原状态,"to":"deleted"}，HTTP 端点与
+// 桌面端 typed 方法共用，保证两种入口在审计日志里长得一样。
+func RecordTaskDeleted(base *apibase.Server, actor string, t *core.Task) {
+	if t == nil {
+		return
+	}
+	RecordEvent(base, KindTaskDeleted, actor, map[string]any{
+		"id":    t.ID,
+		"title": t.Title,
+		"from":  string(t.Status),
+		"to":    "deleted",
+	})
+}

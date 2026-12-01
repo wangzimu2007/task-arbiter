@@ -190,6 +190,34 @@ __HANDLERS__
     if (!Array.isArray(STATE[name])) STATE[name] = [];
     return STATE[name];
   }
+  // T33：审计日志 stub 用的小工具。
+  // localStamp 把 RFC3339 换算成本地墙上时间 "YYYY-MM-DDTHH:mm:ss"（与服务端一致：
+  // events.at 就是本地格式，字符串比较 = 时间比较）。
+  function localStamp(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' +
+      p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  // auditMatch 按 kind（精确或 "前缀*"）/ actor / since 过滤，语义对齐 GET /api/audit。
+  function auditMatch(e, kind, actor, since) {
+    e = e || {};
+    if (kind) {
+      var k = String(kind);
+      if (k.charAt(k.length - 1) === '*') {
+        if (String(e.kind || '').indexOf(k.slice(0, -1)) !== 0) return false;
+      } else if (String(e.kind || '') !== k) {
+        return false;
+      }
+    }
+    if (actor && String(e.actor || '') !== String(actor)) return false;
+    if (since) {
+      var stamp = localStamp(since);
+      if (stamp && String(e.at || '') < stamp) return false;
+    }
+    return true;
+  }
   // 默认实现：跟随 STATE 做最小增删改，让「保存 → refresh → 界面刷新」是真的
   var DEFAULTS = {
     GetState: function () { return JSON.stringify(STATE); },
@@ -240,6 +268,21 @@ __HANDLERS__
     GetHistory: function () {
       var ret = (STATE.settings && STATE.settings.historyRetentionDays) || 0;
       return JSON.stringify({ items: [], retentionDays: ret });
+    },
+    // T33：审计日志。默认从 STATE.auditEvents（场景可预置）现算服务端语义：
+    // kind/actor/since 过滤 + limit/offset 分页 + total（新的在前，由数据顺序决定）。
+    GetAuditLog: function (limit, offset, kind, actor, since) {
+      var all = (Array.isArray(STATE.auditEvents) ? STATE.auditEvents : []).filter(function (e) {
+        return auditMatch(e, kind, actor, since);
+      });
+      var lim = Number(limit) > 0 ? Math.floor(Number(limit)) : 50;
+      var off = Number(offset) > 0 ? Math.floor(Number(offset)) : 0;
+      return JSON.stringify({
+        items: all.slice(off, off + lim),
+        total: all.length,
+        limit: lim,
+        offset: off,
+      });
     },
     GetDurationStats: function () { return JSON.stringify({ items: [] }); },
     GetForeignProcesses: function () { return JSON.stringify({ items: [] }); },
