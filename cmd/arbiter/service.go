@@ -49,7 +49,7 @@ func serviceCmd(args []string) {
 
 func serviceInstall(args []string) {
 	fs := flag.NewFlagSet("service install", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "监听地址；auto=自动挑空闲端口（8787→8788→8790-8799）")
+	addr := fs.String("addr", "auto", "监听地址；默认 auto=自动挑空闲端口（生产切换时显式传 127.0.0.1:8787）")
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
 	workDir := fs.String("workdir", "", "服务的工作目录（绝对路径；空则取当前目录）")
 	doStart := fs.Bool("start", false, "安装后立刻启动（默认不启动，避免和占着端口的实例打架）")
@@ -218,7 +218,7 @@ func serviceStatus() {
 // 否则相对路径的 db 会落到 C:\Windows\System32。
 func serviceRun(args []string) {
 	fs := flag.NewFlagSet("service run", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "监听地址；auto=启动时自动挑空闲端口")
+	addr := fs.String("addr", "auto", "监听地址；默认 auto=启动时自动挑空闲端口")
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
 	workDir := fs.String("workdir", "", "工作目录（绝对路径）")
 	_ = fs.Parse(args)

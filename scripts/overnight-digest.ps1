@@ -22,6 +22,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'resolve-endpoint.ps1')
 if (-not $WrapLog) { $WrapLog = "D:\AI\task-arbiter\logs\wrap-$Date.log" }
 
 $lines = @()
@@ -79,7 +80,9 @@ $lines += ''
 $lines += '### 当前 state'
 $lines += ''
 try {
-    $s = Invoke-RestMethod 'http://127.0.0.1:8787/api/state' -TimeoutSec 8
+    $base = if ($env:ARBITER_URL) { $env:ARBITER_URL.TrimEnd('/') } else { try { Resolve-ArbiterUrl -Prefer v1 -TimeoutSec 2 } catch { '' } }
+    $s = if ($base) { Invoke-RestMethod ($base + '/api/state') -TimeoutSec 8 } else { $null }
+    if (-not $s) { throw "没有可用的 arbiter 地址" }
     $lines += ("- mode: **{0}**  week={1}  tasks={2}  leases={3}  debts={4}" -f `
         $s.mode, $s.currentWeek, @($s.tasks).Count, @($s.leases).Count, @($s.debts).Count)
     if (@($s.tasks).Count -gt 0) {

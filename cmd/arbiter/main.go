@@ -71,7 +71,7 @@ func importCmd(args []string) {
 func serveCmd(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
-	addr := fs.String("addr", "127.0.0.1:8788", "监听地址；auto=自动挑空闲端口（8787→8788→8790-8799）")
+	addr := fs.String("addr", "auto", "监听地址；默认 auto=自动挑空闲端口（8787→8788→8790-8799）")
 	importFrom := fs.String("import", "", "启动前先导入 v1 state.json")
 	probeMode := fs.String("probe", "real", "探针模式：real=真实 / fake=固定值（仅测试用，让 A/B 在同等条件比较）")
 	shadow := fs.Bool("shadow", false, "影子模式：写请求只记录不生效（切换演练用）")

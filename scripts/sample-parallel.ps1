@@ -8,10 +8,13 @@ param(
     [string]$Out = 'logs\parallel-20261130.csv',
     [string]$Until = '2026-12-01 08:30',
     [int]$IntervalSec = 600,
-    [int]$RefreshEvery = 6   # 每 N 个采样点重导一次 v1 快照（让 tasks/leases 可比）
+    [int]$RefreshEvery = 6,  # 每 N 个采样点重导一次 v1 快照（让 tasks/leases 可比）
+    [string]$v1Url = ',     # 空=自动探测
+    [string]$v2Url = '
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'resolve-endpoint.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 New-Item -ItemType Directory -Force -Path 'logs' | Out-Null
@@ -41,8 +44,11 @@ $failStreak = 0
 $n = 0
 while ((Get-Date) -lt $deadline) {
     $t = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-    $a = Get-State 'http://127.0.0.1:8787/api/state'
-    $b = Get-State 'http://127.0.0.1:8788/api/state'
+    # 端口不写死：优先环境变量/addr.txt，再按 v1→8787、v2→8788/addr 顺序探测
+    if (-not $v1Url) { $v1Url = Resolve-ArbiterUrl -Prefer v1 -TimeoutSec 2 }
+    if (-not $v2Url) { try { $v2Url = Resolve-ArbiterUrl -Prefer v2 -TimeoutSec 2 -ExcludePorts @((Get-ArbiterPort $v1Url)) } catch { $v2Url = '' } }
+    $a = if ($v1Url) { Get-State ($v1Url + '/api/state') } else { $null }
+    $b = if ($v2Url) { Get-State ($v2Url + '/api/state') } else { $null }
     $row = @(
         $t,
         (Num $a { param($s) $s.mode }), (Num $b { param($s) $s.mode }),

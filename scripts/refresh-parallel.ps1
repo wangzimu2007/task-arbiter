@@ -18,10 +18,16 @@ param(
     [switch]$DryRun,
     [string]$SrcState = 'D:\AI\task-arbiter\data\state.json',
     [string]$DB = 'data\parallel.db',
-    [string]$Addr = '127.0.0.1:8788'
+    # 空=自动探测 v2 端口
+    [string]$Addr = ''
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'resolve-endpoint.ps1')
+if (-not $Addr) {
+    try { $Addr = (Resolve-ArbiterUrl -Prefer v2 -ExcludePorts @(8787)) -replace '^http://', '' }
+    catch { $Addr = '127.0.0.1:8788' }
+}
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 

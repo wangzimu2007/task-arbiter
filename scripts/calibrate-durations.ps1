@@ -28,11 +28,13 @@ param(
     [int]$MinSamples = 3,   # 样本少于此数只给建议、不写回（试跑会污染单样本）
     [switch]$Apply,
     [string[]]$Only = @(),
-    [string]$Base = 'http://127.0.0.1:8787',
+    [string]$Base = '',   # 空=自动探测（ARBITER_URL / data\addr.txt / 8787）
     [string]$WrapDir = 'D:\AI\task-arbiter\logs'
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'resolve-endpoint.ps1')
+if (-not $Base) { $Base = Resolve-ArbiterUrl -Prefer v1 }
 $root = Split-Path -Parent $PSScriptRoot
 
 function Get-Median([double[]]$v) {
