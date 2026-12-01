@@ -35,14 +35,15 @@ func checkClock(s string, allow24 bool) bool {
 // ---------- 日历（课表块） ----------
 
 type blockReq struct {
-	ID           string         `json:"id"`
-	Title        string         `json:"title"`
-	Days         []int          `json:"days"`
-	Start        string         `json:"start"`
-	End          string         `json:"end"`
-	Weeks        core.WeekSet   `json:"weeks"`
-	BufferBefore int            `json:"bufferBefore"`
-	BufferAfter  int            `json:"bufferAfter"`
+	ID    string       `json:"id"`
+	Title string       `json:"title"`
+	Days  []int        `json:"days"`
+	Start string       `json:"start"`
+	End   string       `json:"end"`
+	Weeks core.WeekSet `json:"weeks"`
+	// 指针：区分"没传"（用 settings 默认）和"显式 0"（真的不要缓冲）
+	BufferBefore *int           `json:"bufferBefore"`
+	BufferAfter  *int           `json:"bufferAfter"`
 	Enabled      *bool          `json:"enabled"`
 	Extra        map[string]any `json:"-"`
 }
@@ -60,9 +61,11 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "时间必须是 HH:MM（calendar 不允许 24:00）"))
 		return
 	}
-	if req.BufferBefore < 0 || req.BufferAfter < 0 || req.BufferBefore > 240 || req.BufferAfter > 240 {
-		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "缓冲必须在 0..240 分钟"))
-		return
+	for _, v := range []*int{req.BufferBefore, req.BufferAfter} {
+		if v != nil && (*v < 0 || *v > 240) {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "缓冲必须在 0..240 分钟"))
+			return
+		}
 	}
 
 	s.withState(w, func(st *core.State) (int, map[string]any) {
@@ -70,10 +73,20 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		if id == "" {
 			id = "cal-" + core.NewID(8)
 		}
+		// v1 的 add_calendar：不传 buffer 时用 settings 默认值（默认 10/30 分钟），
+		// 不是 0。差这点会让课表实际生效区间短 40 分钟，正好把 12:00-12:30 判成非课表。
+		before := defaultBuffer(st.Settings.DefaultBufferBefore, 10)
+		after := defaultBuffer(st.Settings.DefaultBufferAfter, 30)
+		if req.BufferBefore != nil {
+			before = *req.BufferBefore
+		}
+		if req.BufferAfter != nil {
+			after = *req.BufferAfter
+		}
 		blk := core.Block{
 			ID: id, Days: req.Days, Start: req.Start, End: req.End,
 			Policy: core.PolicyFree, Weeks: req.Weeks,
-			Label: req.Title, BufferBefore: req.BufferBefore, BufferAfter: req.BufferAfter,
+			Label: req.Title, BufferBefore: before, BufferAfter: after,
 			Source: "manual",
 		}
 		replaced := false
@@ -292,4 +305,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		return http.StatusOK, map[string]any{"ok": true, "settings": st.Settings}
 	})
+}
+
+// defaultBuffer 取"设置里的默认缓冲"，设置没配时用 v1 的出厂默认。
+func defaultBuffer(v, fallback int) int {
+	if v <= 0 {
+		return fallback
+	}
+	return v
 }

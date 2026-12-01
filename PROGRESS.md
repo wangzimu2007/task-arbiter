@@ -938,3 +938,32 @@ python scripts\ab_compare.py        # 必须 46 项 0 差异
 | P1-1 桌面课表编辑 | 🔴 未开始 | |
 | P1-2 CI 入库 | 🔴 未开始 | 需 token 的 workflow scope |
 | P1-3 durations 汇总进 API | 🔴 未开始 | CSV 已有数据源 |
+## 12-01 12:00 窗口：验证清单 1–5 全部通过 + 修掉 3 个真问题
+
+| 步骤 | 结果 |
+|---|---|
+| 1 build/vet | ✅ build=0、vet=0（无签名错位） |
+| 2 全量测试 | ✅ 6 包全绿（新增 5 个用例：3 个 resources 兼容 + 2 个 buffer 默认值） |
+| 3 影子演练 | ✅ 6 条写请求全拦、影子日志 6 行、库 tasks 1→1 未变、读接口正常 |
+| 4 真实 wrapper 演练 | ✅ 3 条任务 `申请成功 → 拿租约 → 释放 result=ok`，tasks 1→4，无 fail-open |
+| 5 A/B 回归 | ✅ 46 项，差异 0 |
+
+### 演练暴露并修掉的 3 个真问题
+
+1. **`/api/tasks` 的 resources 只收对象，v1 的 wrap-task 发的是字符串数组**
+   → 真实任务全部 400 → fail-open。已改成两种都收（数组按每项 1 计）。
+   这个问题 A/B 永远抓不到，因为 A/B 步骤一直用对象形式——**只有真实 wrapper 演练能发现**。
+
+2. **建课表不传 buffer 时 v2 用 0，v1 用 settings 默认（10/30）**
+   → 课表生效区间短 40 分钟。在保留时段（09:00–24:00）里正好暴露：v1 判 available、v2 判 reserved。
+   已改成指针字段 + settings 默认 + 出厂 10/30 兜底。
+
+3. **`/api/state` 里 `bufferBefore/After` 为 0 时被 omitempty 省略**，v1 总是带这两个键。
+   已去掉 omitempty。
+
+### 另外修的两处工程问题
+- 影子日志句柄：既不能 defer 关闭（会失败）也不能长期持有（测试清理失败）→ 改成每次写打开/关闭
+- `rehearse-wrap.ps1` 判据太松（fail-open 也算通过）→ 收紧为「必须新增任务数 + 不许 fail-open」
+
+### 12:00 窗口结论
+**P0-2 的阶段 2/3 已真实验证通过**；阶段 4（回滚）和正式切换留到 18:00 之后，切换前会先问用户。
