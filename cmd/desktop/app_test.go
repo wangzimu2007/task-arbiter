@@ -435,3 +435,24 @@ func TestAppTimetableBindings(t *testing.T) {
 		t.Fatalf("接口调用序列不符：\n得到 %s\n期望 %s", got, strings.Join(want, ","))
 	}
 }
+
+// ---------- 安全档位预设绑定（T19）----------
+
+// TestAppSecurityPresetBindings 两个新绑定都只经由最小接口转发到 /api/security/*，
+// 参数原样落到实现上（语义/校验/审计全在服务端，桌面壳不重复实现）。
+func TestAppSecurityPresetBindings(t *testing.T) {
+	f := &fakeAPI{state: map[string]any{}}
+	a := &App{srv: f}
+
+	if res, err := a.GetSecurityPresets(); err != nil || !strings.Contains(res, `"ok":true`) {
+		t.Fatalf("GetSecurityPresets 失败：%v %s", err, res)
+	}
+	if _, err := a.ApplySecurityPreset(`{"name":"local-readonly","confirm":false}`); err != nil {
+		t.Fatalf("ApplySecurityPreset 失败：%v", err)
+	}
+
+	want := []string{"GET /api/security/presets", "POST /api/security/preset"}
+	if got := strings.Join(f.calls, ","); got != strings.Join(want, ",") {
+		t.Fatalf("接口调用序列不符：\n得到 %s\n期望 %s", got, strings.Join(want, ","))
+	}
+}

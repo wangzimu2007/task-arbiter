@@ -56,6 +56,21 @@ const (
 	// healthPath 是永远豁免令牌的探活接口（桌面端发现端口/脚本判活要用）。
 	healthPath = "/api/health"
 
+	// SecurityPresetPath 是「安全档位预设」的写接口（POST {name,confirm}）。
+	//
+	// **必须豁免 AI 访问模式**：用户把模式切成 readonly/off 之后，如果连这个接口也
+	// 被拦，本机脚本/MCP 就再也切不回来（桌面端虽然豁免，但逃生口不能只留一条路）。
+	// 只读/off 的本意是「限制代理写业务数据」，而切档位本身就是安全设置的一部分。
+	// 本机限制仍在 handler 内做（非回环 403），严格模式的令牌闸门也照旧生效。
+	SecurityPresetPath = "/api/security/preset"
+
+	// SecurityPresetsPath 是「安全档位预设」的读接口（GET 预设表 + 当前匹配档位）。
+	//
+	// 与写接口一起豁免 AI 访问模式：off 模式下如果连「有哪些档位、现在在哪一档」
+	// 都读不到，用户/MCP 就没法知道该切哪个名字回来。只返回档位表与当前三元组，
+	// 不含任何业务数据，读它不扩大暴露面（严格模式的令牌闸门照旧）。
+	SecurityPresetsPath = "/api/security/presets"
+
 	// lanTokenFileName 是令牌文件名（相对数据目录）。
 	lanTokenFileName = "lan-token.txt"
 	// lanTokenBytes 是令牌随机字节数：32 字节 → 64 个 hex 字符。
@@ -316,6 +331,8 @@ func (s *Server) settingsSnapshot() (core.Settings, bool) {
 //     /api/health 永远豁免令牌。不通过 → 403 unauthorized。
 //  2. 桌面端（X-Arbiter-Client: desktop）直接放行：readonly/off 是限制本机
 //     AI 代理/脚本的，不能把用户自己的桌面壳一起锁掉。
+//     2.5 安全档位端点（SecurityPresetPath 写 / SecurityPresetsPath 读）不受访问模式
+//     限制：它们是读/切档位的逃生口，否则 readonly/off 下本机脚本再也切不回其它档位。
 //  3. 其余请求按当前 AI 访问模式判定，403 时错误码分别是 read_only / access_off。
 func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -344,6 +361,16 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 
 		// 2) 桌面端豁免访问模式。
 		if strings.EqualFold(r.Header.Get(HeaderClient), ClientDesktop) {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// 2.5) 安全档位端点是「逃生口」：不受 AI 访问模式限制。
+		//      readonly/off 下本机脚本仍能读档位表、切回其它档位（否则只读/全禁档
+		//      永远出不去，MCP 也不知道该切哪个名字）。非本机请求在步骤 1 已被令牌
+		//      拦掉，写接口在 handler 里还会再判一次回环；读接口只返回档位元数据。
+		if (r.Method == http.MethodGet && r.URL.Path == SecurityPresetsPath) ||
+			(r.Method == http.MethodPost && r.URL.Path == SecurityPresetPath) {
 			next.ServeHTTP(w, r)
 			return
 		}

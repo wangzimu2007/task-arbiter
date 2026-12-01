@@ -1051,6 +1051,152 @@ export const scenarios = [
       check('横幅有关闭按钮', await page.evaluate(() => !!document.getElementById('updateBannerClose')));
     },
   },
+
+  // ---------- 13. T19：安全档位预设（卡片 / 二次确认 / 自定义态 / 风险说明） ----------
+  {
+    name: 't19-presets',
+    title: '安全档位：6 张卡片、当前高亮、风险说明表、二次确认分级、ApplySecurityPreset 参数、自定义态',
+    handlers: {
+      // 后端 GET /api/security/presets 的等价响应（表格与 Go 侧一致；这里只验证 UI 行为）
+      GetSecurityPresets: function () {
+        var st = (window.__stubState && window.__stubState.settings) || {};
+        return JSON.stringify({
+          presets: [
+            { name: 'local-readonly', label: '本机只读（推荐）', description: 'AI 代理只能读、不能改；本机请求免令牌；局域网关闭。', risk: '只读只防改不防看。', danger: 'low', aiAccessMode: 'readonly', localAuthRequired: false, lanAccess: false, requiresConfirm: false },
+            { name: 'local-write', label: '本机可写', description: 'AI 代理可读写本机 API；本机请求免令牌；局域网关闭。', risk: '代理能改数据。', danger: 'medium', aiAccessMode: 'readwrite', localAuthRequired: false, lanAccess: false, requiresConfirm: false },
+            { name: 'offline', label: '离线最严', description: 'AI 代理完全禁止；本机请求也要令牌（严格模式）；局域网关闭。', risk: '代理全禁。', danger: 'high', aiAccessMode: 'off', localAuthRequired: true, lanAccess: false, requiresConfirm: true },
+            { name: 'lan-readonly', label: '局域网只读共享', description: '开放局域网访问（凭令牌），AI 代理只读；本机请求也要令牌。', risk: '同网段可读。', danger: 'high', aiAccessMode: 'readonly', localAuthRequired: true, lanAccess: true, requiresConfirm: true },
+            { name: 'lan-write', label: '局域网可写共享', description: '开放局域网且代理可读写；本机请求也要令牌（严格模式）。', risk: '同网段可改。', danger: 'high', aiAccessMode: 'readwrite', localAuthRequired: true, lanAccess: true, requiresConfirm: true }
+          ],
+          custom: { name: 'custom', label: '自定义', description: '当前组合不匹配任何预设，保留手动设置。' },
+          current: 'local-readonly',
+          currentLabel: '本机只读（推荐）',
+          settings: { aiAccessMode: st.aiAccessMode, localAuthRequired: !!st.localAuthRequired, lanAccess: !!st.lanAccess, lanPort: st.lanPort || 0 }
+        });
+      },
+      // 后端 POST /api/security/preset 的等价实现：更新 stub state.settings，回 restartRequired
+      ApplySecurityPreset: function (body) {
+        var b = JSON.parse(body || '{}');
+        var table = {
+          'local-readonly': ['readonly', false, false],
+          'local-write': ['readwrite', false, false],
+          'offline': ['off', true, false],
+          'lan-readonly': ['readonly', true, true],
+          'lan-write': ['readwrite', true, true]
+        };
+        var row = table[b.name];
+        if (!row) return JSON.stringify({ error: 'invalid_param' });
+        var st = window.__stubState || {};
+        st.settings = st.settings || {};
+        var oldLan = st.settings.lanAccess === true;
+        st.settings.aiAccessMode = row[0];
+        st.settings.localAuthRequired = row[1];
+        st.settings.lanAccess = row[2];
+        return JSON.stringify({ ok: true, name: b.name, settings: st.settings, restartRequired: oldLan !== row[2] });
+      },
+    },
+    run: async (page, { check, shot }) => {
+      // 1) 打开设置抽屉 → 访问与安全 → 6 张卡片（5 档 + 自定义显示态）
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      await page.click('#setNavAccess');
+      await page.waitFor(() => document.querySelectorAll('#presetGrid .preset-card').length === 6, 6000);
+      const cards = await page.evaluate(() => ({
+        n: document.querySelectorAll('#presetGrid .preset-card').length,
+        order: [...document.querySelectorAll('#presetGrid .preset-card')].map((c) => c.dataset.preset),
+        on: [...document.querySelectorAll('#presetGrid .preset-card.on')].map((c) => c.dataset.preset),
+        tags: [...document.querySelectorAll('#presetGrid .preset-card .tag')].map((t) => t.textContent),
+      }));
+      check('6 张档位卡片（5 档 + 自定义）', cards.n === 6, cards);
+      check(
+        '卡片顺序：本机两档 / 离线 / 局域网两档 / 自定义',
+        JSON.stringify(cards.order) === JSON.stringify(['local-readonly', 'local-write', 'offline', 'lan-readonly', 'lan-write', 'custom']),
+        cards.order
+      );
+      check('当前档位「本机只读」高亮', JSON.stringify(cards.on) === JSON.stringify(['local-readonly']), cards.on);
+      check('高风险档位带 3 个「需确认」标签', cards.tags.length === 3 && cards.tags.every((t) => t === '需确认'), cards.tags);
+      const curText = await page.text('#presetCurrent');
+      check('当前档位显示中文名', /当前档位/.test(curText) && /本机只读（推荐）/.test(curText), curText);
+      await sleep(220);
+      await shot('security-presets');
+
+      // 2) 风险说明表：只读 ≠ 防外泄 / 能读就能被带走 / off 才是防看
+      const risk = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('#riskTableBody tr')];
+        return { n: rows.length, text: rows.map((r) => r.textContent).join('\n') };
+      });
+      check('风险说明表 3 行', risk.n === 3, risk.n);
+      check(
+        '风险表写明「只读不防看 / 能读就能被带走 / off 才是防看」',
+        /只读/.test(risk.text) && /不防看/.test(risk.text) && /能读就能被带走/.test(risk.text) && /off/.test(risk.text) && /防看/.test(risk.text),
+        risk.text
+      );
+
+      // 3) 普通档位：一般确认（标题不标高风险）；取消 → 不发请求
+      await page.evaluate(() => document.querySelector('#presetGrid .preset-card[data-preset="local-write"]').click());
+      await page.waitFor(() => !document.getElementById('mask').hidden, 4000);
+      const dlgLow = { title: await page.text('#dlgTitle'), body: await page.text('#dlgBody') };
+      check('普通档位也有二次确认，但不标「高风险」', /切到「本机可写」档位/.test(dlgLow.title) && !/高风险/.test(dlgLow.title), dlgLow);
+      await page.click('#dlgCancel');
+      check(
+        '取消确认后不调用 ApplySecurityPreset',
+        (await page.stubCalls('ApplySecurityPreset')).length === 0,
+        (await page.stubCalls('ApplySecurityPreset')).length
+      );
+
+      // 4) 高风险档位 offline：确认文案写清后果 → 确认后调用参数正确 → 卡片高亮切换
+      await page.evaluate(() => document.querySelector('#presetGrid .preset-card[data-preset="offline"]').click());
+      await page.waitFor(() => !document.getElementById('mask').hidden, 4000);
+      const dlgHigh = { title: await page.text('#dlgTitle'), body: await page.text('#dlgBody') };
+      check('高风险档位确认标题标「高风险档位」', /高风险档位/.test(dlgHigh.title), dlgHigh);
+      check(
+        '确认正文写清「代理完全禁止 / 本机也要令牌 / 局域网关闭」',
+        /完全禁止/.test(dlgHigh.body) && /严格模式/.test(dlgHigh.body) && /局域网保持关闭/.test(dlgHigh.body),
+        dlgHigh
+      );
+      await page.click('#dlgOk');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'ApplySecurityPreset'), 6000);
+      const calls = await page.stubCalls('ApplySecurityPreset');
+      check('确认后调用 ApplySecurityPreset 一次', calls.length === 1, calls.length);
+      const arg = JSON.parse(calls[0].args[0]);
+      check('调用参数 name=offline + confirm=true', arg.name === 'offline' && arg.confirm === true, arg);
+      await page.waitFor(() => {
+        const on = document.querySelector('#presetGrid .preset-card.on');
+        return !!on && on.dataset.preset === 'offline';
+      }, 6000);
+      check(
+        '应用后高亮切到「离线最严」',
+        (await page.evaluate(() => (document.querySelector('#presetGrid .preset-card.on') || {}).dataset.preset)) === 'offline'
+      );
+      const appliedMsg = await page.text('#presetMsg');
+      check('应用成功提示已切档位', /已切到「离线最严」/.test(appliedMsg), appliedMsg);
+      check('offline 打开严格模式 → 提示桌面端需重启令牌', /严格模式/.test(appliedMsg) && /重启/.test(appliedMsg), appliedMsg);
+      check('局域网未变动 → 不提示「局域网开关变动」', !/局域网开关变动/.test(appliedMsg), appliedMsg);
+      check('重启提示条置为可见', await page.evaluate(() => document.getElementById('setRestartHint').hidden === false));
+      const stubSet = await page.stubState();
+      check(
+        'stub 设置已按档位落地（off / 严格 / 无局域网）',
+        stubSet.settings && stubSet.settings.aiAccessMode === 'off' && stubSet.settings.localAuthRequired === true && stubSet.settings.lanAccess === false,
+        stubSet.settings
+      );
+
+      // 5) 手动改单项（AI 档位）→ 选择器自动显示「自定义（原为 离线最严）」
+      await page.setValue('#setAi', 'readwrite');
+      await page.waitFor(() => {
+        const on = document.querySelector('#presetGrid .preset-card.on');
+        return !!on && on.dataset.preset === 'custom';
+      }, 4000);
+      check(
+        '手动改单项后高亮切「自定义」',
+        (await page.evaluate(() => (document.querySelector('#presetGrid .preset-card.on') || {}).dataset.preset)) === 'custom'
+      );
+      const customText = await page.text('#presetCurrent');
+      check('自定义态注明「原为 离线最严」', /自定义/.test(customText) && /原为 离线最严/.test(customText), customText);
+      const warn = await page.text('#presetMsg');
+      check('手动改单项提示需要保存', /保存/.test(warn), warn);
+      check('「自定义」卡片不可点击应用（点它只提示）', await page.evaluate(() => document.querySelector('#presetGrid [data-preset="custom"]').tagName === 'DIV'));
+    },
+  },
 ];
 
 // 计算「前景色 vs 有效背景色」的 WCAG 对比度（无感：只读 computed style，不碰真窗口）。

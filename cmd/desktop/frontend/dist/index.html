@@ -946,6 +946,40 @@
     .set-foot .onb-msg { margin: 0; max-width: 46%; }
     .set-foot button { padding: 6px 16px; font-size: 13px; border-radius: 9px; }
 
+    /* ==========================================================================
+       设置 → 访问与安全：安全档位预设（T19）
+       6 张卡片 = 5 个可应用档位 + 「自定义」显示态；高风险档位带「需确认」标签。
+       ========================================================================== */
+    .preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .preset-card {
+      display: flex; flex-direction: column; gap: 4px; align-items: stretch;
+      padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--field); color: var(--ink); cursor: pointer; text-align: left;
+    }
+    .preset-card:hover { border-color: var(--accent); }
+    .preset-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .preset-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .preset-card .nm { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .preset-card .tag {
+      font-size: 10px; font-weight: 600; line-height: 1.6; padding: 0 5px;
+      border: 1px solid var(--busy); border-radius: 6px; color: var(--busy);
+    }
+    .preset-card .ds { font-size: 11px; line-height: 1.55; color: var(--muted); }
+    .preset-card .st { font-size: 11px; color: var(--accent); visibility: hidden; }
+    .preset-card.on .st { visibility: visible; }
+    /* 自定义是显示态不是按钮：虚边框、不可点（点击只给一条提示，见脚本） */
+    .preset-card.custom { border-style: dashed; cursor: default; }
+    .preset-card.custom:hover { border-color: var(--line); }
+    .preset-current { font-size: 12px; color: var(--muted); }
+    .preset-current b { color: var(--ink); }
+    .risk-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .risk-table th, .risk-table td {
+      text-align: left; padding: 5px 8px; border-top: 1px solid var(--line);
+      vertical-align: top; line-height: 1.6;
+    }
+    .risk-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+    .risk-table tr:first-child th, .risk-table tr:first-child td { border-top: 0; }
+
     /* 带 display 的组件（.set-field / .bg-current 等）被 JS 用 hidden 收起时必须真的隐藏 */
     [hidden] { display: none !important; }
   </style>
@@ -1412,6 +1446,15 @@
           <!-- 4 访问与安全 -->
           <section class="set-pane" id="setPaneAccess" data-pane="access">
             <h4>访问与安全</h4>
+            <div class="set-card" id="setCardPreset">
+              <h5>安全档位（一键套用）</h5>
+              <div class="preset-grid" id="presetGrid" role="radiogroup" aria-label="安全档位预设">
+                <!-- 6 张卡片由 JS 生成：5 个可应用档位 + 「自定义」显示态（当前档位高亮） -->
+              </div>
+              <p class="preset-current" id="presetCurrent">当前档位：—</p>
+              <div class="onb-msg" id="presetMsg"></div>
+              <p class="note">档位只改「AI 代理访问 / 严格模式 / 局域网访问」三项，端口等其它设置不动；高风险档位会先弹二次确认。下方单项开关仍可微调，改完点底部「保存」提交。</p>
+            </div>
             <div class="set-card">
               <h5>AI 代理访问</h5>
               <div class="set-row">
@@ -1450,6 +1493,17 @@
               <div class="onb-msg" id="setTokenMsg"></div>
               <div class="onb-warn" id="setRestartHint" hidden>局域网 / 服务端口相关设置需要重启服务才生效。</div>
               <p class="note">防火墙放行：<code>scripts\lan-firewall.ps1 -Action add -Port &lt;端口&gt;</code>（需管理员）。</p>
+            </div>
+            <div class="set-card" id="setCardRisk">
+              <h5>风险说明（先看再切）</h5>
+              <table class="risk-table">
+                <thead>
+                  <tr><th scope="col">要点</th><th scope="col">说明</th></tr>
+                </thead>
+                <tbody id="riskTableBody">
+                  <!-- 3 行静态说明由 JS 按 SECURITY_RISK_ROWS 生成 -->
+                </tbody>
+              </table>
             </div>
           </section>
 
@@ -2342,6 +2396,117 @@
     function versionIsNewer(current, latest) {
       const c = cmpVersion(current, latest);
       return c !== null && c < 0;
+    }
+
+    // ---------- T19 安全档位预设（单一事实源在后端 /api/security/presets）----------
+    // 下面这张表**只是兜底显示**：后端响应到达前 / 读取失败时先把卡片画出来，
+    // 名称与文案跟 Go 侧 internal/api/security 保持一致；真正的「档位 → 三个开关」
+    // 语义与校验/审计全在后端，前端不复制应用逻辑（只做匹配与说明文案）。
+    const SECURITY_PRESET_FALLBACK = [
+      {
+        name: "local-readonly", label: "本机只读（推荐）", danger: "low", requiresConfirm: false,
+        description: "AI 代理只能读、不能改；本机请求免令牌；局域网关闭。",
+        risk: "只读只防改不防看：代理读到的任务/日程表/设置会进入它的上下文，云端模型时等于上传。",
+        aiAccessMode: "readonly", localAuthRequired: false, lanAccess: false,
+      },
+      {
+        name: "local-write", label: "本机可写", danger: "medium", requiresConfirm: false,
+        description: "AI 代理可读写本机 API；本机请求免令牌；局域网关闭。",
+        risk: "代理能改任务、日程表与设置，误操作会直接落库；仍只在本机。",
+        aiAccessMode: "readwrite", localAuthRequired: false, lanAccess: false,
+      },
+      {
+        name: "offline", label: "离线最严", danger: "high", requiresConfirm: true,
+        description: "AI 代理完全禁止；本机请求也要令牌（严格模式）；局域网关闭。",
+        risk: "代理全禁（桌面端不受影响），忘记令牌的脚本会 403；本机也不再默认信任。",
+        aiAccessMode: "off", localAuthRequired: true, lanAccess: false,
+      },
+      {
+        name: "lan-readonly", label: "局域网只读共享", danger: "high", requiresConfirm: true,
+        description: "开放局域网访问（凭令牌），AI 代理只读；本机请求也要令牌。",
+        risk: "同网段设备凭令牌就能读到全部数据并带走；只读只防改不防看。",
+        aiAccessMode: "readonly", localAuthRequired: true, lanAccess: true,
+      },
+      {
+        name: "lan-write", label: "局域网可写共享", danger: "high", requiresConfirm: true,
+        description: "开放局域网且代理可读写；本机请求也要令牌（严格模式）。",
+        risk: "同网段拿到令牌的设备都能改任务/日程表/设置；令牌泄露等于控制权泄露。",
+        aiAccessMode: "readwrite", localAuthRequired: true, lanAccess: true,
+      },
+    ];
+    // 「自定义」不是可应用档位：只表示当前三元组不在表里。
+    const SECURITY_PRESET_CUSTOM = { name: "custom", label: "自定义", description: "当前组合不匹配任何预设，保留手动设置。" };
+    const SECURITY_PRESET_NAMES = SECURITY_PRESET_FALLBACK.map((p) => p.name);
+    // 风险说明表：静态只读文案（只读 ≠ 防外泄是这一版最重要的认知纠正）。
+    const SECURITY_RISK_ROWS = [
+      { key: "只读 ≠ 防外泄", text: "只读只防改、不防看：代理能读到的任务/日程表/设置会进入它的上下文，能读就能被带走；只有把代理设为「禁止（off）」才是防看。" },
+      { key: "严格模式 ≠ 加密", text: "本机请求也要令牌，挡的是忘关的脚本与浏览器里的跨站请求，不是同机恶意程序；数据本身仍然明文落盘。" },
+      { key: "局域网 = 同网段可达", text: "打开后同网段设备凭令牌就能访问：只读档可看全部数据，可写档还能改；切之前先确认真需要。" },
+    ];
+    // AI 访问模式归一（与后端一致）：空串/未知 = readonly。
+    const aiModeNorm = (v) => (v === "readwrite" || v === "off") ? v : "readonly";
+    // 档位表选择：后端返回的表优先，否则用兜底表。
+    function securityPresetList(list) {
+      return (Array.isArray(list) && list.length) ? list : SECURITY_PRESET_FALLBACK;
+    }
+    function securityPresetBySlug(slug, list) {
+      const want = String(slug == null ? "" : slug);
+      for (const p of securityPresetList(list)) {
+        if (p && p.name === want) return p;
+      }
+      return null;
+    }
+    // slug → 中文名（未知/自定义 → 「自定义」）。
+    function securityPresetLabel(slug, list) {
+      const p = securityPresetBySlug(slug, list);
+      return p ? String(p.label || p.name) : SECURITY_PRESET_CUSTOM.label;
+    }
+    // 当前设置 → 匹配到的档位 slug（不匹配返回 custom）。只看三个开关，lanPort 不参与。
+    function matchSecurityPreset(settings, list) {
+      const s = settings || {};
+      const mode = aiModeNorm(s.aiAccessMode);
+      const strict = s.localAuthRequired === true;
+      const lan = s.lanAccess === true;
+      for (const p of securityPresetList(list)) {
+        if (!p || p.name === "custom") continue;
+        if (aiModeNorm(p.aiAccessMode) === mode && (p.localAuthRequired === true) === strict && (p.lanAccess === true) === lan) {
+          return p.name;
+        }
+      }
+      return "custom";
+    }
+    // 手动改单项后的显示文案：有历史档位 → 自定义（原为 X）；否则 自定义（当前组合）。
+    function securityCustomNote(prevSlug) {
+      const prev = securityPresetBySlug(prevSlug, SECURITY_PRESET_FALLBACK);
+      if (prev) return "自定义（原为 " + securityPresetLabel(prevSlug) + "）";
+      return "自定义（当前组合）";
+    }
+    // 二次确认分级：高风险档位（offline / lan-*）写清后果，普通档位给一般确认。
+    // 返回 { title, body, okText, danger }；纯函数，测试与渲染共用同一份文案。
+    function securityConfirmSpec(p) {
+      if (!p) return null;
+      const mode = aiModeNorm(p.aiAccessMode);
+      const parts = [];
+      if (mode === "off") {
+        parts.push("AI 代理将完全禁止访问本机 API（桌面端不受影响）");
+      } else if (mode === "readonly") {
+        parts.push("AI 代理只能读、不能改");
+      } else {
+        parts.push("AI 代理可读写本机 API");
+      }
+      if (p.localAuthRequired) parts.push("本机请求也要令牌（严格模式）");
+      if (p.lanAccess) {
+        parts.push("局域网访问将打开：同网段设备凭令牌可用，需重启服务才生效");
+      } else {
+        parts.push("局域网保持关闭");
+      }
+      const danger = p.danger === "high" || p.requiresConfirm === true;
+      return {
+        danger: danger,
+        title: (danger ? "高风险档位：" : "") + "切到「" + String(p.label || p.name) + "」档位？",
+        body: parts.join("；") + "。",
+        okText: danger ? "确认切换" : "切换",
+      };
     }
 
     // ---------- UI 纯函数（结束）----------
@@ -4628,6 +4793,9 @@
           if (custom && document.activeElement !== $("histRetentionCustom")) $("histRetentionCustom").value = String(n);
         }
       }
+      // T19：设置变化时同步安全档位选择器（纯本地匹配，不联网；档位表在打开抽屉时拉取）。
+      // 用 window 钩子而不是直接调 script 6 的函数：脚本执行顺序不影响，且没这个 UI 时静默跳过。
+      if (typeof window.__syncSecurityPresetUI === "function") window.__syncSecurityPresetUI(s);
     }
     window.__applySettingsCard = applySettings;   // script 2 的 refresh 也要用
 
@@ -5153,6 +5321,8 @@
         if (window.__loadRuntimeInfo) window.__loadRuntimeInfo();
         if (window.__loadLanInfo) window.__loadLanInfo();
         renderRuntimeLine();
+        // T19：安全档位表 / 当前匹配（后端单一事实源；失败时前端用兜底表继续显示）
+        if (window.__loadSecurityPresets) window.__loadSecurityPresets();
       } catch (err) {
         fillBox("setMsg", "err", "读取设置失败：" + ((err && err.message) || err));
       }
@@ -5450,6 +5620,163 @@
         fillBox("setTokenMsg", "err", "轮换失败：" + esc((err && err.message) || err));
       }
     }
+
+    // ---------- T19：安全档位预设（卡片选择 + 二次确认 + 风险说明表） ----------
+    // 数据流：打开抽屉 → GET /api/security/presets（档位表 + 当前匹配）→ 画 6 张卡片；
+    // 点卡片 → 二次确认（高风险档位写清后果）→ POST /api/security/preset → 回填设置并重画。
+    // 前端不复制「档位 → 三个开关」的映射：应用语义只信后端返回的 settings/current。
+    let securityPresetTable = [];
+    let securityPresetCurrent = "custom";   // 后端当前匹配（或最近一次应用结果）
+    let securityPresetPrev = "custom";      // 手动改单项后「原为 X」里的 X
+    let securityPresetBusy = false;
+
+    function securityPresetData() {
+      return securityPresetList(securityPresetTable.length ? securityPresetTable : SECURITY_PRESET_FALLBACK);
+    }
+    // 从三个控件读当前组合（用户手动微调后的即时值）
+    function accessSettingsFromUI() {
+      return {
+        aiAccessMode: $("setAi") ? $("setAi").value : "",
+        localAuthRequired: !!($("setStrict") && $("setStrict").checked),
+        lanAccess: !!($("setLan") && $("setLan").checked),
+      };
+    }
+    function renderRiskRows() {
+      const tbody = $("riskTableBody");
+      if (!tbody || tbody.children.length) return;   // 静态文案，只画一次
+      tbody.innerHTML = SECURITY_RISK_ROWS.map((r) =>
+        '<tr><th scope="row">' + esc(r.key) + "</th><td>" + esc(r.text) + "</td></tr>").join("");
+    }
+    function renderSecurityPresets(currentSlug) {
+      const grid = $("presetGrid");
+      if (!grid) return;
+      const current = currentSlug || "custom";
+      const list = securityPresetData();
+      // 缓存 key 含 slug + 名称 + 二次确认标记：后端表（文案可能不同）到位时要重绘一次。
+      const key = list.map((p) => p.name + ":" + String(p.label || "") + ":" + (p.requiresConfirm ? "1" : "0")).join(",") +
+        "|" + current + "|" + (current === "custom" ? securityPresetPrev : "");
+      if (grid.dataset.renderKey === key && grid.children.length) return;   // 没变就不重建（避免抢焦点）
+      grid.dataset.renderKey = key;
+      let cards = list.map((p) => {
+        const on = p.name === current;
+        return '<button type="button" class="preset-card' + (on ? " on" : "") + '" data-preset="' + esc(p.name) + '"' +
+          ' role="radio" aria-checked="' + (on ? "true" : "false") + '" title="' + esc(p.risk || "") + '">' +
+          '<span class="nm">' + esc(p.label || p.name) +
+          (p.requiresConfirm ? '<span class="tag">需确认</span>' : "") + "</span>" +
+          '<span class="ds">' + esc(p.description || "") + "</span>" +
+          '<span class="st">当前档位</span>' +
+          "</button>";
+      }).join("");
+      const customOn = current === "custom";
+      cards += '<div class="preset-card custom' + (customOn ? " on" : "") + '" data-preset="custom"' +
+        ' role="radio" aria-checked="' + (customOn ? "true" : "false") + '" title="手动微调单项得到的组合">' +
+        '<span class="nm">' + esc(SECURITY_PRESET_CUSTOM.label) + "</span>" +
+        '<span class="ds">' + esc(SECURITY_PRESET_CUSTOM.description) + "</span>" +
+        '<span class="st">当前档位</span>' +
+        "</div>";
+      grid.innerHTML = cards;
+      if ($("presetCurrent")) {
+        const label = current === "custom" ? securityCustomNote(securityPresetPrev) : securityPresetLabel(current);
+        $("presetCurrent").innerHTML = "当前档位：<b>" + esc(label) + "</b>";
+      }
+      renderRiskRows();
+    }
+    // 设置值回填时（refresh / 保存后）本地重算高亮；返回匹配 slug 方便调用方判断。
+    function syncSecurityPresetUI(settings) {
+      securityPresetCurrent = matchSecurityPreset(settings || accessSettingsFromUI(), securityPresetData());
+      securityPresetPrev = securityPresetCurrent;
+      renderSecurityPresets(securityPresetCurrent);
+      return securityPresetCurrent;
+    }
+    window.__syncSecurityPresetUI = syncSecurityPresetUI;
+
+    // 打开抽屉时拉一次档位表（后端是单一事实源；失败就用兜底表继续显示，不打断使用）
+    async function loadSecurityPresets() {
+      renderRiskRows();
+      try {
+        const data = JSON.parse(await App().GetSecurityPresets() || "{}");
+        if (Array.isArray(data.presets) && data.presets.length) securityPresetTable = data.presets;
+        securityPresetCurrent = matchSecurityPreset(data.settings || accessSettingsFromUI(), securityPresetData());
+        // 后端返回的 current 优先（后端表/匹配是权威口径）
+        if (typeof data.current === "string" && data.current) securityPresetCurrent = data.current;
+        securityPresetPrev = securityPresetCurrent;
+        renderSecurityPresets(securityPresetCurrent);
+      } catch (err) {
+        // 读不到档位表：用兜底表 + 当前控件组合高亮（不弹错误，打开抽屉不该先红一片）
+        syncSecurityPresetUI(accessSettingsFromUI());
+      }
+    }
+    window.__loadSecurityPresets = loadSecurityPresets;
+
+    // 手动改单项：选择器立即显示「自定义（原为 X）」，并提示保存方式。
+    function onAccessControlChanged() {
+      const matched = matchSecurityPreset(accessSettingsFromUI(), securityPresetData());
+      if (matched === securityPresetPrev) {
+        renderSecurityPresets(matched);
+        fillBox("presetMsg", "", "");
+        return;
+      }
+      renderSecurityPresets("custom");
+      fillBox("presetMsg", "warn", "单项改动不会自动保存：点底部「保存」提交，或点上面某个档位一键套用。");
+    }
+    async function applySecurityPreset(name) {
+      const p = securityPresetBySlug(name, securityPresetData());
+      if (!p || securityPresetBusy) return;
+      const spec = securityConfirmSpec(p);
+      if (!spec) return;
+      const wasStrict = !!($("setStrict") && $("setStrict").checked);
+      const yes = await askConfirm(spec.title, spec.body, spec.okText);
+      if (!yes) return;
+      securityPresetBusy = true;
+      fillBox("presetMsg", "", "正在切换档位…");
+      try {
+        const res = JSON.parse(await App().ApplySecurityPreset(JSON.stringify({ name: p.name, confirm: true })) || "{}");
+        if (res.ok !== true) {
+          fillBox("presetMsg", "err", "切换失败：" + esc(res.detail || res.error || "未知错误"));
+          return;
+        }
+        const restart = res.restartRequired === true;
+        const strictNow = !!(res.settings && res.settings.localAuthRequired);
+        // 严格模式刚打开：桌面端令牌是启动时读的，要重启才拿得到（与「保存设置」同样的提示口径）
+        const strictJustOn = strictNow && !wasStrict;
+        if ($("setRestartHint")) $("setRestartHint").hidden = !(restart || strictJustOn);
+        fillBox("presetMsg", (restart || strictJustOn) ? "warn" : "ok",
+          "已切到「" + p.label + "」" +
+          (restart ? "· 局域网开关变动需要重启服务才生效" : "") +
+          (strictJustOn ? "· 已开启严格模式：桌面端需重启才拿得到令牌，脚本要带 X-Arbiter-Token" : ""));
+        showToast(restart || strictJustOn ? "已切换档位 · 需要重启才完全生效" : "已切换档位");
+        // 回填服务端返回的新设置（与「保存设置」后同一套回填入口），再按返回的 settings 重画高亮
+        try {
+          const st = JSON.parse(await App().GetState() || "{}");
+          if (window.__applySettingsCard) window.__applySettingsCard(st.settings || {});
+        } catch (err) { /* 拉不到状态不影响切换成功这个事实 */ }
+        if (window.__loadLanInfo) window.__loadLanInfo();
+        securityPresetCurrent = matchSecurityPreset(res.settings || accessSettingsFromUI(), securityPresetData());
+        securityPresetPrev = securityPresetCurrent;
+        renderSecurityPresets(securityPresetCurrent);
+      } catch (err) {
+        fillBox("presetMsg", "err", "切换失败：" + esc((err && err.message) || err));
+      } finally {
+        securityPresetBusy = false;
+      }
+    }
+    // 预设卡片：点档位 → 二次确认 → 应用；「自定义」只是显示态，点它给提示。
+    if ($("presetGrid")) {
+      $("presetGrid").addEventListener("click", (e) => {
+        const card = e.target.closest("[data-preset]");
+        if (!card) return;
+        const name = card.dataset.preset;
+        if (!name || name === "custom") {
+          showToast("「自定义」由下方单项开关组合而成，不能直接选择");
+          return;
+        }
+        applySecurityPreset(name);
+      });
+    }
+    // 手动微调单项 → 选择器自动切「自定义（原为 X）」。
+    ["setAi", "setStrict", "setLan"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("change", onAccessControlChanged);
+    });
 
     // ---------- 事件绑定 ----------
     if ($("settingsOpen")) $("settingsOpen").addEventListener("click", openDrawer);

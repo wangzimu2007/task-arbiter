@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -199,5 +200,60 @@ func TestImportBadJSON(t *testing.T) {
 	}
 	if _, err := ImportLegacyFile(filepath.Join(t.TempDir(), "nope.json")); err == nil {
 		t.Fatalf("不存在的文件应报错")
+	}
+}
+
+func TestInsertEventAndRecentEvents(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(filepath.Join(dir, "arb.db"))
+	if err != nil {
+		t.Fatalf("打开库失败：%v", err)
+	}
+	defer db.Close()
+
+	// Save 是「全量替换」：events 表不在删除列表里，审计事件不能被普通保存清掉。
+	if err := db.Save(&core.State{Resources: map[string]core.Resource{}}); err != nil {
+		t.Fatalf("保存失败：%v", err)
+	}
+	if err := db.InsertEvent("security_preset_applied", "api",
+		`{"preset":"offline","from":{"aiAccessMode":"readonly"},"source":"api"}`, "2026-12-01T10:00:00"); err != nil {
+		t.Fatalf("写事件失败：%v", err)
+	}
+	if err := db.Save(&core.State{Resources: map[string]core.Resource{}}); err != nil {
+		t.Fatalf("二次保存失败：%v", err)
+	}
+	if err := db.InsertEvent("security_preset_applied", "api",
+		`{"preset":"local-write","source":"api"}`, "2026-12-01T10:05:00"); err != nil {
+		t.Fatalf("写第二条事件失败：%v", err)
+	}
+
+	events, err := db.RecentEvents(10)
+	if err != nil {
+		t.Fatalf("读事件失败：%v", err)
+	}
+	if len(events) != 2 {
+		t.Fatalf("应保留 2 条事件（Save 不清 events），got %d：%+v", len(events), events)
+	}
+	// 新的在前
+	if events[0].At != "2026-12-01T10:05:00" || events[0].Kind != "security_preset_applied" {
+		t.Fatalf("最新事件不对：%+v", events[0])
+	}
+	if events[0].Actor != "api" {
+		t.Fatalf("actor 应解析出来：%q", events[0].Actor)
+	}
+	if !strings.Contains(events[0].Detail, `"preset":"local-write"`) {
+		t.Fatalf("detail 应原样带回：%q", events[0].Detail)
+	}
+	if events[1].Detail == "" || events[1].At != "2026-12-01T10:00:00" {
+		t.Fatalf("旧事件不对：%+v", events[1])
+	}
+
+	// limit 语义：<=0 当 50；1 只回最新一条
+	one, err := db.RecentEvents(1)
+	if err != nil || len(one) != 1 || one[0].At != "2026-12-01T10:05:00" {
+		t.Fatalf("limit=1 不对：%v %+v", err, one)
+	}
+	if many, err := db.RecentEvents(0); err != nil || len(many) != 2 {
+		t.Fatalf("limit<=0 应回全部（此处 2 条）：%v %d", err, len(many))
 	}
 }

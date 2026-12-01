@@ -265,6 +265,26 @@ func (a *App) SaveSettings(body string) (string, error) {
 	return a.result(out, code)
 }
 
+// ---------- 安全档位预设（T19）：直接转发 /api/security/* ----------
+//
+// 与 SaveSettings 同一条路：桌面壳只转发，语义/校验/审计全在服务端一份，
+// 前端不重复实现「切档位要改哪几个字段」。
+
+// GetSecurityPresets 取安全档位表 + 当前匹配档位（GET /api/security/presets 的 JSON）。
+func (a *App) GetSecurityPresets() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/security/presets", nil)
+	return a.result(out, code)
+}
+
+// ApplySecurityPreset 应用一个安全档位。body: {"name":"local-readonly","confirm":false}
+//
+// 二次确认由前端弹窗完成（confirm 字段随 body 一起提交）；服务端对 offline /
+// lan-readonly / lan-write 仍会强制校验 confirm=true —— 界面不是唯一入口。
+func (a *App) ApplySecurityPreset(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/security/preset", []byte(body))
+	return a.result(out, code)
+}
+
 // GetHistory 返回最近实测耗时记录（GET /api/history?limit=200 的 JSON）。
 // 走 HandleJSON，所以服务模式（8787）与本地库模式自动适配，前端逻辑只有一份。
 func (a *App) GetHistory() (string, error) {

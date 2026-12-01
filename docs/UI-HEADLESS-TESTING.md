@@ -71,10 +71,13 @@ node cmd\desktop\frontend\tools\run-scenarios.mjs --keep-screenshots --out-dir d
 | `narrow` | 窄屏 600×800：日历 7 列可横滚、议程勾选框走「选择」模式、浮动条不溢出视口 |
 | `t18-theme` | T18 主题：7 套预设与默认选中、切深色后 CSS 变量/卡片/抽屉实际背景变化、正文/表格/抽屉/弹层/议程/折叠的对比度 ≥ 4.5、自定义强调色（setProperty + removeProperty 跟随主题）、背景三模式（纹理切换、不透明度/模糊、导入/清除）、`SaveUIPrefs` 持久化 |
 | `t18-update` | T18 更新：启动检查出顶部横幅（版本号/说明/外链新窗口）、手动检查结果、未配置源提示、只提示不自动跳转/安装 |
+| `t19-presets` | T19 安全档位：6 张卡片（5 档 + 自定义显示态）、当前档位高亮、风险说明表（只读不防看/off 才防看）、二次确认分级（高风险标「高风险档位」并写清后果，普通档位一般确认、取消不发请求）、`ApplySecurityPreset` 参数（name+confirm）、应用后高亮切换、手动改单项 → 「自定义（原为 X）」 |
 
 场景数据全部由 `scenarios.mjs` 的 `baseState()` / `emptyState()` 构造（24 租约、14 待批准、
 14 今日可用时段、5 门课），日期按运行当天推算并保证周次断言确定（当前周 = 第 15 周）。
-T18 场景用 `state.deskPrefs` 预置本机 UI 偏好、用 `handlers.CheckUpdate` 模拟更新接口。
+T18 场景用 `state.deskPrefs` 预置本机 UI 偏好、用 `handlers.CheckUpdate` 模拟更新接口；
+T19 场景用 `handlers.GetSecurityPresets` / `handlers.ApplySecurityPreset` 模拟后端
+（handler 里改 `window.__stubState.settings`，页面 `GetState` 刷新后就是新设置）。
 
 场景内可以调 `await shot('theme-dark')` 留一张定点截图（写到 `out-dir/screenshot-<name>.png`），
 用于文档配图；它与失败截图（`harness-fail-*`，只做取证）是两条路径。
