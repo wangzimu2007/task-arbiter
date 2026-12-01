@@ -203,8 +203,9 @@ has('齿轮入口', /id="settingsOpen" class="gear"/);
 });
 eq('7 个分组面板齐全', ['General', 'Calendar', 'Resource', 'Access', 'Notify', 'Data', 'About'].filter((g) => drawer.includes('id="setPane' + g + '"')).length, 7);
 eq('7 个导航按钮', (drawer.match(/data-setgroup="/g) || []).length, 7);
-// 常规：主题占位 + 缩放
-hasD('主题占位文案', /主题设置在下一批接/);
+// 常规：主题选择器（T18 接入，7 套预设由 JS 渲染）+ 缩放
+hasD('主题选择器容器', /id="themeGrid" role="radiogroup"/);
+hasD('自定义强调色（color 选择器 + 恢复默认）', /id="setAccent" type="color"[\s\S]{0,300}id="setAccentReset"/);
 hasD('界面缩放仅 0.9/1/1.1/1.25', /<option value="0\.9">90%<\/option>[\s\S]{0,120}<option value="1">100%<\/option>[\s\S]{0,120}<option value="1\.1">110%<\/option>[\s\S]{0,120}<option value="1\.25">125%<\/option>/);
 has('缩放走 CSS 变量', /--ui-scale/);
 has('缩放应用在 body', /body \{ zoom: var\(--ui-scale, 1\); \}/);
@@ -232,8 +233,7 @@ hasD('令牌复制', /id="setCopyToken"/);
 hasD('令牌轮换按钮', /id="setRotateToken"/);
 hasD('防火墙脚本路径提示', /scripts\\lan-firewall\.ps1 -Action add -Port/);
 hasD('重启黄条', /id="setRestartHint" hidden/);
-// 通知
-hasD('更新检查占位开关', /id="setUpdateCheck" type="checkbox" disabled/);
+// 通知（更新检查在 T18 移到「关于与更新」，这里只留任务提示）
 hasD('任务开始提示开关', /id="setToastStart" type="checkbox"/);
 hasD('任务结束提示开关', /id="setToastEnd" type="checkbox"/);
 // 数据与历史
@@ -251,7 +251,8 @@ hasD('数据目录', /id="setDataDir"/);
 hasD('日志目录', /id="setLogDir"/);
 hasD('复制数据目录', /id="setCopyDataDir"/);
 hasD('复制日志目录', /id="setCopyLogDir"/);
-hasD('更新检查占位按钮', /id="setCheckUpdate" type="button" disabled/);
+hasD('启动时检查更新开关（T18 接入，默认关）', /id="setUpdateCheckEnabled" type="checkbox"/);
+hasD('检查更新按钮', /id="setUpdateCheckBtn"/);
 // 底部按钮
 eq('底部保存 + 关闭', /id="setDrawerCancel"[\s\S]{0,200}id="setSave"/.test(drawer), true);
 eq('设置卡已从折叠卡改为抽屉', /id="cardSettings"/.test(src), false);
@@ -327,11 +328,11 @@ has('未设置周期开始日文案', /未设置周期开始日/);
 has('锚点按周偏移', /function anchorDate\(\) \{ return addDays\(nowDate\(\), weekOffset \* 7\); \}/);
 // 5.3 搜索筛选
 has('搜索输入框', /id="calSearch" type="search"/);
-has('命中高亮样式', /\.blk\.hit \{ outline: 2px solid #c93b3b/);
+has('命中高亮样式', /\.blk\.hit \{ outline: 2px solid var\(--accent\)/);
 has('未命中降透明度样式', /\.blk\.dim \{ opacity: \.3;/);
 has('渲染时应用命中/淡化', /\(f\.active \? \(hitSet\.has\(c\.id\) \? " hit" : " dim"\) : ""\)/);
 // 5.4 拖选新建（与「拖动已有块改时间」不冲突）
-has('拖选新建用虚线预览块', /\.blk\.ghost \{ background: #fff; border: 1px dashed #c93b3b/);
+has('拖选新建用虚线预览块', /\.blk\.ghost \{ background: var\(--field\); border: 1px dashed var\(--accent\)/);
 has('ghost 只在空白列按下时创建', /if \(!blk\) \{[\s\S]{0,600}ghostDrag = \{/);
 has('已有块优先命中（先查 .blk）', /const blk = e\.target\.closest\("\.blk"\);[\s\S]{0,80}if \(!blk\)/);
 has('拖选落库走 SaveCalendar', /async function finishGhost\(\)[\s\S]{0,1400}App\.SaveCalendar/);

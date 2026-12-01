@@ -87,7 +87,8 @@ has('向导默认隐藏', /id="onbMask"[^>]*hidden/);
 // 可滚动 + position:fixed + 半透明遮罩（任务硬要求）
 has('遮罩 position:fixed', /\.onb-mask\s*\{[^}]*position:\s*fixed/);
 has('遮罩可滚动', /\.onb-mask\s*\{[^}]*overflow:\s*auto/);
-has('遮罩半透明', /\.onb-mask\s*\{[^}]*background:\s*rgba\(/);
+has('遮罩半透明', /\.onb-mask\s*\{[^}]*background:\s*var\(--mask-strong\)/);
+has('遮罩半透明 token 本身是 rgba', /--mask-strong:\s*rgba\(/);
 // localStorage key：只认这一个
 eq('localStorage key 字面量', 'arbiter.onboarded.v2', 'arbiter.onboarded.v2');
 has('ONBOARD_KEY 常量', /const ONBOARD_KEY = "arbiter\.onboarded\.v2"/);

@@ -120,8 +120,18 @@ async function preparePage(page, scenario, state, meta) {
 async function runScenario(page, scenario, options) {
   const startedAt = Date.now();
   const checks = [];
+  const screenshots = [];
   const check = (title, ok, detail) => {
     checks.push({ title, ok: !!ok, detail: ok ? undefined : detail });
+  };
+  // 场景内的定点截图（存 out-dir/screenshot-<name>.png），用于文档配图；
+  // 与失败截图分开：失败截图只是取证，这个是场景主动要求留档的。
+  const shot = async (name) => {
+    const file = path.join(options.outDir, 'screenshot-' + name + '.png');
+    await page.screenshot(file);
+    const rel = relPath(file);
+    screenshots.push(rel);
+    return rel;
   };
 
   const state = typeof scenario.state === 'function' ? scenario.state() : baseState();
@@ -129,7 +139,7 @@ async function runScenario(page, scenario, options) {
   let thrown = null;
   try {
     await preparePage(page, scenario, state, meta);
-    await scenario.run(page, { check, state, meta, page });
+    await scenario.run(page, { check, state, meta, page, shot });
   } catch (err) {
     thrown = err;
   }
@@ -139,14 +149,14 @@ async function runScenario(page, scenario, options) {
 
   const failed = checks.filter((c) => !c.ok);
   const ok = !thrown && failed.length === 0;
-  let shot = null;
+  let failShot = null;
   if (!ok) {
     try {
-      shot = await page.screenshot(path.join(options.outDir, 'harness-fail-' + scenario.name + '.png'));
+      failShot = await page.screenshot(path.join(options.outDir, 'harness-fail-' + scenario.name + '.png'));
     } catch (err) { /* 截图失败不掩盖真正的失败原因 */ }
   } else if (options.keep) {
     try {
-      shot = await page.screenshot(path.join(options.outDir, 'harness-shot-' + scenario.name + '.png'));
+      failShot = await page.screenshot(path.join(options.outDir, 'harness-shot-' + scenario.name + '.png'));
     } catch (err) { /* 同上 */ }
   }
   const elapsed = Date.now() - startedAt;
@@ -155,6 +165,7 @@ async function runScenario(page, scenario, options) {
     if (thrown) console.log('      ! ' + thrown.message);
     for (const f of failed) console.log('      ✗ ' + f.title + (f.detail === undefined ? '' : ' :: ' + safeJson(f.detail)));
   }
+  for (const s of screenshots) console.log('      📷 ' + s);
   return {
     name: scenario.name,
     title: scenario.title,
@@ -162,8 +173,9 @@ async function runScenario(page, scenario, options) {
     checks: checks.length,
     failed: failed.length,
     failures: failed.map((f) => ({ title: f.title, detail: f.detail })),
+    screenshots,
     error: thrown ? thrown.message : undefined,
-    screenshot: relPath(shot),
+    screenshot: relPath(failShot),
     ms: elapsed,
   };
 }

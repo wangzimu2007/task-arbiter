@@ -44,3 +44,7 @@ cmd/desktop/frontend/wailsjs/
 dist/
 .tmp-pkg/
 data/addr.txt
+
+# 无感 GUI 回归产物（每次运行重写；截图按需提交 docs/screenshot-*）
+docs/harness-report.json
+docs/harness-fail-*.png

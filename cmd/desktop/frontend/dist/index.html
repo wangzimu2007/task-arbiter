@@ -6,21 +6,393 @@
   <title>任务仲裁</title>
   <style>
     :root {
-      --paper: #faf7f0;
-      --ink: #1f2933;
-      --muted: #6b7280;
-      --line: #e5e0d6;
-      --free: #2f9e44;
-      --busy: #d64545;
-      --card: #ffffff;
+      /* ---------- 主题色板（T18）：切主题 = 换这一组变量，组件一律引用变量 ---------- */
+      --paper: #faf7f0;      /* 页面底色（也是背景图上的遮罩色） */
+      --card: #ffffff;       /* 卡片/弹层/表面 */
+      --ink: #1f2933;        /* 正文 */
+      --muted: #6b7280;      /* 次要文字 */
+      --line: #e5e0d6;       /* 主描边/分割线 */
+      --free: #2f9e44;       /* 可用（绿） */
+      --busy: #d64545;       /* 占用（红） */
+      --accent: var(--accent);     /* 强调色（「自定义强调色」会覆盖它） */
+      --accent-ink: #ffffff; /* 强调色上的文字 */
+      --accent-soft: #fdf3f3;/* 强调色淡底（选中行等） */\n      --mode-ink: #ffffff;   /* 状态徽标（可用/保留）上的文字色 */
+
+      /* 表面 / 交互态 */
+      --field: #ffffff;      /* 输入框、按钮、日历、编辑面板底色 */
+      --soft: #fbf8f2;       /* 表头 / 分组头 / 页脚 / 软底 */
+      --soft-2: #f8f5ee;     /* 令牌 / 小标签底 */
+      --hover: #f3efe6;      /* 按钮 / 导航 hover */
+      --hover-row: #f7f3ea;  /* 列表行 hover */
+      --row-alt: #fdfcf8;    /* 列 / 行浅 hover */
+      --line-soft: #f5f1e8;  /* 细分割线 */
+      --line-softer: #f1ece2;/* 更淡的分割线 */
+      --strong: #1f2933;     /* 主按钮 / 选中胶囊底 */
+      --strong-ink: #ffffff; /* 主按钮上的文字 */
+
+      /* 状态色 */
+      --pill-bg: #eef2f7;
+      --pill-ink: #334155;
+      --warn-bg: #fff4e5;
+      --warn-ink: #b45309;
+      --warn-line: #f2d9b3;
+      --danger-line: #f0c9c9;
+      --danger-hover-line: #eec8c8;
+      --resv-bg: #fdeeee;
+      --resv-line: #d64545;
+      --resv-ink: #7a1f1f;
+      --conflict-bg: #fff7da;
+      --conflict-line: #eccb54;
+      --blk-sub: #4b5563;
+      --toast-bg: #2b3440;
+      --toast-ink: #ffffff;
+      --bulk-bg: #1f2933;
+      --bulk-ink: #fbf8f2;
+      --bulk-line: rgba(251, 248, 242, .28);
+      --bulk-hover: rgba(251, 248, 242, .14);
+      --bulk-del-line: rgba(255, 140, 140, .6);
+      --bulk-del-ink: #ffb8b8;
+
+      /* 遮罩 / 阴影 / 高亮 */
+      --mask: rgba(31, 41, 51, .38);
+      --mask-soft: rgba(31, 41, 51, .32);
+      --mask-strong: rgba(31, 41, 51, .48);
+      --shadow: rgba(31, 41, 51, .18);
+      --shadow-soft: rgba(31, 41, 51, .14);
+      --shadow-pop: rgba(31, 41, 51, .2);
+      --shadow-strong: rgba(31, 41, 51, .24);
+      --shadow-bulk: rgba(31, 41, 51, .34);
+      --shadow-toast: rgba(0, 0, 0, .2);
+      --highlight: rgba(201, 59, 59, .26);
+      --sw-line: rgba(31, 41, 51, .16);
+
+      /* 背景层（需求二）：body::before 画图/纹理，body::after 叠半透明纸色保证可读性 */
+      --bg-image: none;
+      --bg-opacity: .35;     /* 0–100% 由 JS 换算成 0–1 */
+      --bg-blur: 0px;        /* 0–20px */
+      --bg-veil: rgba(250, 247, 240, .8);
+      --tex-ink: rgba(31, 41, 51, .34);
+      --tex-a: rgba(47, 158, 68, .22);
+      --tex-b: rgba(201, 59, 59, .18);
+      --blk-shade: transparent;
+
       /* 界面缩放：只由这一个 CSS 变量控制（设置 → 常规 → 界面缩放） */
       --ui-scale: 1;
     }
+    /* ==========================================================================
+       T18 主题预设（7 套）：切主题只换 html 上的 data-theme，组件全部引用上面的变量。
+       每套都给全「表面 / 状态 / 遮罩 / 背景」token，深色下弹层、抽屉、折叠、议程、
+       日历、表单都能靠变量自动适配，不需要逐组件写覆盖。
+       ========================================================================== */
+    /* 纸白（默认，材质同 1.x 的米白纸底） */
+    html[data-theme="paper"] {
+      --paper: #faf7f0; --card: #ffffff; --ink: #1f2933; --muted: #6b7280; --line: #e5e0d6;
+      --accent: #c93b3b; --accent-ink: #ffffff; --accent-soft: #fdf3f3;
+      --free: #2f9e44; --busy: #d64545;
+      --field: #ffffff; --soft: #fbf8f2; --soft-2: #f8f5ee; --hover: #f3efe6;
+      --hover-row: #f7f3ea; --row-alt: #fdfcf8; --line-soft: #f5f1e8; --line-softer: #f1ece2;
+      --strong: #1f2933; --strong-ink: #ffffff;
+      --pill-bg: #eef2f7; --pill-ink: #334155;
+      --warn-bg: #fff4e5; --warn-ink: #b45309; --warn-line: #f2d9b3;
+      --danger-line: #f0c9c9; --danger-hover-line: #eec8c8;
+      --resv-bg: #fdeeee; --resv-line: #d64545; --resv-ink: #7a1f1f;
+      --conflict-bg: #fff7da; --conflict-line: #eccb54; --blk-sub: #4b5563;
+      --toast-bg: #2b3440; --toast-ink: #ffffff;
+      --bulk-bg: #1f2933; --bulk-ink: #fbf8f2;
+      --bulk-line: rgba(251, 248, 242, .28); --bulk-hover: rgba(251, 248, 242, .14);
+      --bulk-del-line: rgba(255, 140, 140, .6); --bulk-del-ink: #ffb8b8;
+      --mask: rgba(31, 41, 51, .38); --mask-soft: rgba(31, 41, 51, .32); --mask-strong: rgba(31, 41, 51, .48);
+      --shadow: rgba(31, 41, 51, .18); --shadow-soft: rgba(31, 41, 51, .14);
+      --shadow-pop: rgba(31, 41, 51, .2); --shadow-strong: rgba(31, 41, 51, .24);
+      --shadow-bulk: rgba(31, 41, 51, .34); --shadow-toast: rgba(0, 0, 0, .2);
+      --highlight: rgba(201, 59, 59, .26); --sw-line: rgba(31, 41, 51, .16);
+      --bg-veil: rgba(250, 247, 240, .8);
+      --tex-ink: rgba(31, 41, 51, .34); --tex-a: rgba(47, 158, 68, .22); --tex-b: rgba(201, 59, 59, .18);
+      --blk-shade: transparent;
+    }
+
+    /* 深色：低亮蓝灰底 + 提亮的强调色；日历淡彩底由 .blk 上的压暗层处理 */
+    html[data-theme="dark"] {
+      --paper: #12161d; --card: #1a2029; --ink: #e6eaf0; --muted: #9aa4b2; --line: #2c343f;
+      --accent: #e05a5a; --accent-ink: #ffffff; --accent-soft: #3a2429; --mode-ink: #12161d;
+      --free: #3ecf7a; --busy: #f07167;
+      --field: #1c232c; --soft: #1d242e; --soft-2: #222a35; --hover: #232c37;
+      --hover-row: #202832; --row-alt: #1b222b; --line-soft: #262e39; --line-softer: #242c36;
+      --strong: #e6eaf0; --strong-ink: #12161d;
+      --pill-bg: #232d3a; --pill-ink: #cbd5e1;
+      --warn-bg: #3a2d1a; --warn-ink: #f0b35b; --warn-line: #5a4420;
+      --danger-line: #6a3434; --danger-hover-line: #7a3c3c;
+      --resv-bg: #3a2429; --resv-line: #d64545; --resv-ink: #ffc9c9;
+      --conflict-bg: #3a3418; --conflict-line: #a58a2a; --blk-sub: #b6c0cc;
+      --toast-bg: #e6eaf0; --toast-ink: #12161d;
+      --bulk-bg: #e6eaf0; --bulk-ink: #12161d;
+      --bulk-line: rgba(18, 22, 29, .28); --bulk-hover: rgba(18, 22, 29, .12);
+      --bulk-del-line: rgba(180, 40, 40, .5); --bulk-del-ink: #a32020;
+      --mask: rgba(0, 0, 0, .6); --mask-soft: rgba(0, 0, 0, .5); --mask-strong: rgba(0, 0, 0, .68);
+      --shadow: rgba(0, 0, 0, .45); --shadow-soft: rgba(0, 0, 0, .35);
+      --shadow-pop: rgba(0, 0, 0, .5); --shadow-strong: rgba(0, 0, 0, .55);
+      --shadow-bulk: rgba(0, 0, 0, .6); --shadow-toast: rgba(0, 0, 0, .4);
+      --highlight: rgba(224, 90, 90, .3); --sw-line: rgba(230, 234, 240, .16);
+      --bg-veil: rgba(18, 22, 29, .82);
+      --tex-ink: rgba(230, 234, 240, .22); --tex-a: rgba(62, 207, 122, .18); --tex-b: rgba(224, 90, 90, .16);
+      --blk-shade: rgba(10, 13, 18, .62);
+    }
+
+    /* 莫兰迪：低饱和灰米底 + 陶土粉强调 */
+    html[data-theme="morandi"] {
+      --paper: #f0eee9; --card: #f8f7f3; --ink: #3d4247; --muted: #62676c; --line: #d9d5cc;
+      --accent: #9b7d72; --accent-ink: #ffffff; --accent-soft: #efe6e2;
+      --free: #6f8f6a; --busy: #b5736b;
+      --field: #fbfaf7; --soft: #eae7e0; --soft-2: #eeebe5; --hover: #e3dfd6;
+      --hover-row: #e8e4dc; --row-alt: #f5f3ee; --line-soft: #e0dcd3; --line-softer: #e5e1d9;
+      --strong: #4a5158; --strong-ink: #f8f7f3;
+      --pill-bg: #e3e7e2; --pill-ink: #4c5450;
+      --warn-bg: #f3e9da; --warn-ink: #8a6a3a; --warn-line: #e2d4bf;
+      --danger-line: #dcc4c0; --danger-hover-line: #d4b8b4;
+      --resv-bg: #f0e5e1; --resv-line: #b5736b; --resv-ink: #6d4038;
+      --conflict-bg: #f3ecd7; --conflict-line: #cbb97d; --blk-sub: #5c6369;
+      --toast-bg: #4a5158; --toast-ink: #f8f7f3;
+      --bulk-bg: #4a5158; --bulk-ink: #f8f7f3;
+      --bulk-line: rgba(248, 247, 243, .28); --bulk-hover: rgba(248, 247, 243, .14);
+      --bulk-del-line: rgba(255, 170, 160, .6); --bulk-del-ink: #ffc4bc;
+      --mask: rgba(61, 66, 71, .4); --mask-soft: rgba(61, 66, 71, .32); --mask-strong: rgba(61, 66, 71, .5);
+      --shadow: rgba(61, 66, 71, .18); --shadow-soft: rgba(61, 66, 71, .14);
+      --shadow-pop: rgba(61, 66, 71, .2); --shadow-strong: rgba(61, 66, 71, .24);
+      --shadow-bulk: rgba(61, 66, 71, .34); --shadow-toast: rgba(0, 0, 0, .2);
+      --highlight: rgba(155, 125, 114, .28); --sw-line: rgba(61, 66, 71, .16);
+      --bg-veil: rgba(240, 238, 233, .8);
+      --tex-ink: rgba(61, 66, 71, .34); --tex-a: rgba(111, 143, 106, .22); --tex-b: rgba(155, 125, 114, .18);
+      --blk-shade: transparent;
+    }
+
+    /* 靛蓝：冷蓝纸底 + 靛蓝强调 */
+    html[data-theme="indigo"] {
+      --paper: #eef1fa; --card: #f8f9ff; --ink: #232a44; --muted: #5c6484; --line: #d5daf0;
+      --accent: #3b5bdb; --accent-ink: #ffffff; --accent-soft: #e3e9fd;
+      --free: #2f9e44; --busy: #d64545;
+      --field: #fdfdff; --soft: #e9edfa; --soft-2: #edf0fc; --hover: #e2e7f9;
+      --hover-row: #e7ebfa; --row-alt: #f3f5fd; --line-soft: #e1e6f7; --line-softer: #e6eaf9;
+      --strong: #2b3566; --strong-ink: #f8f9ff;
+      --pill-bg: #dee5fb; --pill-ink: #2b3566;
+      --warn-bg: #fff4e5; --warn-ink: #b45309; --warn-line: #f2d9b3;
+      --danger-line: #f0c9c9; --danger-hover-line: #eec8c8;
+      --resv-bg: #fdeeee; --resv-line: #d64545; --resv-ink: #7a1f1f;
+      --conflict-bg: #fff7da; --conflict-line: #eccb54; --blk-sub: #4a5578;
+      --toast-bg: #2b3566; --toast-ink: #f8f9ff;
+      --bulk-bg: #2b3566; --bulk-ink: #f8f9ff;
+      --bulk-line: rgba(248, 249, 255, .28); --bulk-hover: rgba(248, 249, 255, .14);
+      --bulk-del-line: rgba(255, 140, 140, .6); --bulk-del-ink: #ffb8b8;
+      --mask: rgba(35, 42, 68, .4); --mask-soft: rgba(35, 42, 68, .32); --mask-strong: rgba(35, 42, 68, .5);
+      --shadow: rgba(35, 42, 68, .18); --shadow-soft: rgba(35, 42, 68, .14);
+      --shadow-pop: rgba(35, 42, 68, .2); --shadow-strong: rgba(35, 42, 68, .24);
+      --shadow-bulk: rgba(35, 42, 68, .34); --shadow-toast: rgba(0, 0, 0, .2);
+      --highlight: rgba(59, 91, 219, .28); --sw-line: rgba(35, 42, 68, .16);
+      --bg-veil: rgba(238, 241, 250, .8);
+      --tex-ink: rgba(35, 42, 68, .34); --tex-a: rgba(59, 91, 219, .2); --tex-b: rgba(47, 158, 68, .18);
+      --blk-shade: transparent;
+    }
+
+    /* 森绿：浅绿纸底 + 深绿强调 */
+    html[data-theme="forest"] {
+      --paper: #eef4ee; --card: #f7fbf7; --ink: #1f2d25; --muted: #56655b; --line: #d4e2d6;
+      --accent: #2f7d4f; --accent-ink: #ffffff; --accent-soft: #e2f0e7;
+      --free: #2f9e44; --busy: #c0453f;
+      --field: #fbfdfb; --soft: #e8f1e9; --soft-2: #ecf4ed; --hover: #e0ece2;
+      --hover-row: #e6f0e8; --row-alt: #f2f8f3; --line-soft: #dfece1; --line-softer: #e4efe6;
+      --strong: #234a33; --strong-ink: #f7fbf7;
+      --pill-bg: #dcebe1; --pill-ink: #2a4a37;
+      --warn-bg: #fff4e5; --warn-ink: #b45309; --warn-line: #f2d9b3;
+      --danger-line: #eed2ce; --danger-hover-line: #e6c3be;
+      --resv-bg: #fdeeee; --resv-line: #c0453f; --resv-ink: #7a1f1f;
+      --conflict-bg: #fff7da; --conflict-line: #eccb54; --blk-sub: #4b5f52;
+      --toast-bg: #234a33; --toast-ink: #f7fbf7;
+      --bulk-bg: #234a33; --bulk-ink: #f7fbf7;
+      --bulk-line: rgba(247, 251, 247, .28); --bulk-hover: rgba(247, 251, 247, .14);
+      --bulk-del-line: rgba(255, 140, 140, .6); --bulk-del-ink: #ffb8b8;
+      --mask: rgba(31, 45, 37, .4); --mask-soft: rgba(31, 45, 37, .32); --mask-strong: rgba(31, 45, 37, .5);
+      --shadow: rgba(31, 45, 37, .18); --shadow-soft: rgba(31, 45, 37, .14);
+      --shadow-pop: rgba(31, 45, 37, .2); --shadow-strong: rgba(31, 45, 37, .24);
+      --shadow-bulk: rgba(31, 45, 37, .34); --shadow-toast: rgba(0, 0, 0, .2);
+      --highlight: rgba(47, 125, 79, .28); --sw-line: rgba(31, 45, 37, .16);
+      --bg-veil: rgba(238, 244, 238, .8);
+      --tex-ink: rgba(31, 45, 37, .34); --tex-a: rgba(47, 158, 68, .21); --tex-b: rgba(47, 125, 79, .18);
+      --blk-shade: transparent;
+    }
+
+    /* 暖橙：暖米纸底 + 陶橙强调 */
+    html[data-theme="amber"] {
+      --paper: #fdf5ec; --card: #fffaf3; --ink: #33261a; --muted: #7d6349; --line: #efdfcb;
+      --accent: #c2571c; --accent-ink: #ffffff; --accent-soft: #fbe6d6;
+      --free: #2f9e44; --busy: #d64545;
+      --field: #fffdf9; --soft: #f9ecdc; --soft-2: #fbf0e2; --hover: #f6e6d2;
+      --hover-row: #f9ecdb; --row-alt: #fdf7ee; --line-soft: #f2e4d2; --line-softer: #f5e9da;
+      --strong: #5a3d22; --strong-ink: #fffaf3;
+      --pill-bg: #f6e8d8; --pill-ink: #6b4a2b;
+      --warn-bg: #fff4e5; --warn-ink: #a8500a; --warn-line: #f2d9b3;
+      --danger-line: #f0c9c9; --danger-hover-line: #eec8c8;
+      --resv-bg: #fdeeee; --resv-line: #d64545; --resv-ink: #7a1f1f;
+      --conflict-bg: #fff7da; --conflict-line: #eccb54; --blk-sub: #6b543d;
+      --toast-bg: #5a3d22; --toast-ink: #fffaf3;
+      --bulk-bg: #5a3d22; --bulk-ink: #fffaf3;
+      --bulk-line: rgba(255, 250, 243, .28); --bulk-hover: rgba(255, 250, 243, .14);
+      --bulk-del-line: rgba(255, 140, 140, .6); --bulk-del-ink: #ffb8b8;
+      --mask: rgba(51, 38, 26, .4); --mask-soft: rgba(51, 38, 26, .32); --mask-strong: rgba(51, 38, 26, .5);
+      --shadow: rgba(51, 38, 26, .18); --shadow-soft: rgba(51, 38, 26, .14);
+      --shadow-pop: rgba(51, 38, 26, .2); --shadow-strong: rgba(51, 38, 26, .24);
+      --shadow-bulk: rgba(51, 38, 26, .34); --shadow-toast: rgba(0, 0, 0, .2);
+      --highlight: rgba(194, 87, 28, .28); --sw-line: rgba(51, 38, 26, .16);
+      --bg-veil: rgba(253, 245, 236, .8);
+      --tex-ink: rgba(51, 38, 26, .34); --tex-a: rgba(194, 87, 28, .19); --tex-b: rgba(207, 138, 60, .18);
+      --blk-shade: transparent;
+    }
+
+    /* 极简黑白：纯灰阶 + 黑强调（强调色也能被自定义覆盖） */
+    html[data-theme="mono"] {
+      --paper: #f5f5f5; --card: #ffffff; --ink: #111111; --muted: #666666; --line: #d9d9d9;
+      --accent: #111111; --accent-ink: #ffffff; --accent-soft: #ebebeb;
+      --free: #1a7f37; --busy: #cf222e;
+      --field: #ffffff; --soft: #efefef; --soft-2: #f2f2f2; --hover: #e7e7e7;
+      --hover-row: #eaeaea; --row-alt: #fafafa; --line-soft: #ececec; --line-softer: #f0f0f0;
+      --strong: #111111; --strong-ink: #ffffff;
+      --pill-bg: #eaeaea; --pill-ink: #333333;
+      --warn-bg: #fff4e5; --warn-ink: #b45309; --warn-line: #f2d9b3;
+      --danger-line: #e6c4c4; --danger-hover-line: #dfbcbc;
+      --resv-bg: #fdeeee; --resv-line: #cf222e; --resv-ink: #7a1f1f;
+      --conflict-bg: #fff7da; --conflict-line: #eccb54; --blk-sub: #555555;
+      --toast-bg: #111111; --toast-ink: #ffffff;
+      --bulk-bg: #111111; --bulk-ink: #ffffff;
+      --bulk-line: rgba(255, 255, 255, .28); --bulk-hover: rgba(255, 255, 255, .14);
+      --bulk-del-line: rgba(255, 140, 140, .6); --bulk-del-ink: #ffb8b8;
+      --mask: rgba(17, 17, 17, .4); --mask-soft: rgba(17, 17, 17, .32); --mask-strong: rgba(17, 17, 17, .52);
+      --shadow: rgba(0, 0, 0, .18); --shadow-soft: rgba(0, 0, 0, .12);
+      --shadow-pop: rgba(0, 0, 0, .2); --shadow-strong: rgba(0, 0, 0, .24);
+      --shadow-bulk: rgba(0, 0, 0, .34); --shadow-toast: rgba(0, 0, 0, .2);
+      --highlight: rgba(17, 17, 17, .24); --sw-line: rgba(17, 17, 17, .16);
+      --bg-veil: rgba(245, 245, 245, .8);
+      --tex-ink: rgba(17, 17, 17, .34); --tex-a: rgba(17, 17, 17, .14); --tex-b: rgba(17, 17, 17, .1);
+      --blk-shade: transparent;
+    }
+
+    /* 深色主题下日程块的淡彩底会跟浅色文字打架：在色底上叠一层深色压暗
+       （保留左侧色条与淡淡色相，文字用 --ink 保持高对比；.resv-blk 用自己那套深色 token） */
+    html[data-theme="dark"] .blk {
+      background-image: linear-gradient(var(--blk-shade), var(--blk-shade));
+      border-color: var(--line);
+    }
+    html[data-theme="dark"] .blk .s { color: var(--blk-sub); }
+    html[data-theme="dark"] .resv-blk {
+      background: var(--resv-bg); color: var(--resv-ink);
+      border-color: var(--resv-line); box-shadow: inset 3px 0 0 var(--resv-line);
+      background-image: none;
+    }
+
+    /* ==========================================================================
+       背景层（需求二）：最底层 = 图片/内置纹理 + 半透明纸色遮罩
+       用 body 的两个伪元素实现（不增加 DOM、不挡点击）；模式由 html 的 data-bgmode
+       切换，具体图案/尺寸由 JS 写进 --bg-image / --bg-size / --bg-repeat。
+       ========================================================================== */
+    html { background: var(--paper); }
+    html[data-bgmode="none"] body::before,
+    html[data-bgmode="none"] body::after { display: none; }
+    body::before {
+      content: ""; position: fixed; inset: -6vmax; z-index: -2; pointer-events: none;
+      background-image: var(--bg-image, none);
+      background-position: center;
+      background-size: var(--bg-size, cover);
+      background-repeat: var(--bg-repeat, no-repeat);
+      opacity: var(--bg-opacity, .35);
+      filter: blur(var(--bg-blur, 0px));
+    }
+    /* 半透明纸色遮罩：保证任何背景/纹理下正文都可读（需求硬约束） */
+    body::after {
+      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background: var(--bg-veil);
+    }
+
+    /* ==========================================================================
+       设置 → 常规：主题选择器 / 自定义强调色 / 背景设置
+       ========================================================================== */
+    .theme-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .theme-card {
+      display: flex; flex-direction: column; gap: 6px; align-items: stretch;
+      padding: 7px; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--field); color: var(--ink); cursor: pointer; text-align: left;
+    }
+    .theme-card:hover { border-color: var(--accent); }
+    .theme-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .theme-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .theme-card .swatch {
+      display: grid; grid-template-columns: repeat(3, 1fr); height: 30px;
+      border-radius: 6px; overflow: hidden; border: 1px solid var(--line);
+    }
+    .theme-card .swatch i { display: block; }
+    .theme-card .nm { font-size: 12px; font-weight: 600; }
+    .theme-card .st { font-size: 11px; color: var(--accent); visibility: hidden; }
+    .theme-card.on .st { visibility: visible; }
+    .accent-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .accent-row input[type=color] {
+      width: 44px; height: 30px; padding: 0; border: 1px solid var(--line);
+      border-radius: 8px; background: var(--field); cursor: pointer;
+    }
+    .accent-hex { font-family: Consolas, "Courier New", monospace; font-size: 12px; color: var(--muted); }
+    .bg-modes { display: flex; gap: 6px; flex-wrap: wrap; }
+    .bg-modes label {
+      display: inline-flex; align-items: center; gap: 5px; margin: 0;
+      font-size: 12px; padding: 5px 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: var(--field); cursor: pointer;
+    }
+    .bg-modes label.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .bg-modes label input { margin: 0; accent-color: var(--accent); }
+    .tex-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .tex-card {
+      display: grid; gap: 4px; padding: 5px; border: 1px solid var(--line);
+      border-radius: 8px; background: var(--field); cursor: pointer;
+    }
+    .tex-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .tex-card .tex {
+      height: 34px; border-radius: 6px; border: 1px solid var(--line);
+      background-color: var(--paper);
+    }
+    .tex-card .nm { font-size: 11px; color: var(--muted); text-align: center; }
+    .bg-slider { display: grid; grid-template-columns: 92px 1fr 48px; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+    .bg-slider input[type=range] { width: 100%; accent-color: var(--accent); }
+    .bg-slider .val { font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; }
+    .bg-current { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+    .bg-current .name { color: var(--ink); font-family: Consolas, "Courier New", monospace; }
+    .bg-preview {
+      height: 54px; border-radius: 8px; border: 1px solid var(--line);
+      background-color: var(--paper); background-size: cover; background-position: center;
+    }
+
+    /* ==========================================================================
+       更新横幅（需求四）：只在「检查到新版本」时出现；只提示 + 外链，绝不自动下载/安装
+       ========================================================================== */
+    .update-banner {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      margin: 12px 22px 0; padding: 10px 14px;
+      border: 1px solid var(--accent); border-radius: 10px;
+      background: var(--accent-soft); color: var(--ink); font-size: 13px;
+    }
+    .update-banner[hidden] { display: none; }
+    .update-banner .u-msg { flex: 1; min-width: 220px; }
+    .update-banner .u-notes {
+      display: block; color: var(--muted); font-size: 12px; margin-top: 2px;
+      white-space: pre-wrap; max-height: 3.6em; overflow: hidden;
+    }
+    .update-banner a.u-dl { color: var(--accent); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--accent); }
+    .update-banner button { background: transparent; border-color: var(--accent); color: var(--accent); }
+    .set-update-result { font-size: 12px; line-height: 1.6; color: var(--muted); min-height: 18px; }
+    .set-update-result:empty { display: none; }
+    .set-update-notes {
+      white-space: pre-wrap; font-size: 12px; line-height: 1.6; color: var(--muted);
+      max-height: 130px; overflow: auto; border-left: 2px solid var(--line); padding-left: 8px;
+    }
+
     /* 缩放靠 body 的 zoom：WebView2 是 Chromium，zoom 会连布局一起缩，不用改任何尺寸变量 */
     body { zoom: var(--ui-scale, 1); }
     * { box-sizing: border-box; }
     body {
-      margin: 0; background: var(--paper); color: var(--ink);
+      margin: 0; background: transparent; color: var(--ink);
       font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
       font-size: 14px;
     }
@@ -33,11 +405,11 @@
     .brand { font-size: 16px; font-weight: 600; letter-spacing: .5px; }
     .mode {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 6px 14px; border-radius: 999px; font-weight: 600; color: #fff;
+      padding: 6px 14px; border-radius: 999px; font-weight: 600; color: var(--mode-ink, #ffffff);
     }
     .mode.free { background: var(--free); }
     .mode.busy { background: var(--busy); }
-    .mode .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; opacity: .9; }
+    .mode .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--field); opacity: .9; }
     main { padding: 18px 22px 28px; display: grid; gap: 16px; }
     .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     .card {
@@ -55,44 +427,44 @@
     th { color: var(--muted); font-weight: 500; font-size: 12px; }
     tr:last-child td { border-bottom: none; }
     .empty { color: var(--muted); padding: 14px 12px; }
-    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #eef2f7; color: #334155; }
-    .pill.pending { background: #fff4e5; color: #b45309; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--pill-bg); color: var(--pill-ink); }
+    .pill.pending { background: var(--warn-bg); color: var(--warn-ink); }
     button {
       font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px;
-      border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+      border: 1px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer;
     }
-    button:hover { background: #f3efe6; }
-    button:focus-visible { outline: 2px solid #c93b3b; outline-offset: 2px; }
-    button.danger { border-color: #f0c9c9; color: var(--busy); }
-    button.primary { background: #1f2933; border-color: #1f2933; color: #fff; }
+    button:hover { background: var(--hover); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.danger { border-color: var(--danger-line); color: var(--busy); }
+    button.primary { background: var(--strong); border-color: var(--strong); color: var(--strong-ink); }
     button.primary:hover { filter: brightness(1.12); }
     footer { color: var(--muted); font-size: 12px; padding: 0 22px 20px; }
 
     /* 应用内确认框（不用原生 confirm，保持视觉统一） */
     .mask {
-      position: fixed; inset: 0; background: rgba(31, 41, 51, .38);
+      position: fixed; inset: 0; background: var(--mask);
       display: flex; align-items: center; justify-content: center; z-index: 50;
     }
     .mask[hidden] { display: none; }
     .dialog {
       width: 360px; background: var(--card); border: 1px solid var(--line);
       border-radius: 14px; padding: 20px 22px 18px;
-      box-shadow: 0 18px 48px rgba(31, 41, 51, .18);
+      box-shadow: 0 18px 48px var(--shadow);
     }
     .dialog h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
     .dialog p { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
     .dialog .actions { display: flex; justify-content: flex-end; gap: 10px; }
     .dialog button { padding: 7px 16px; border-radius: 9px; font-size: 13px; }
     .dialog button.primary-danger {
-      background: #c93b3b; border-color: #c93b3b; color: #fff;
+      background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
     }
     .dialog button.primary-danger:hover { filter: brightness(.94); }
 
     /* 轻量提示，替代 alert */
     .toast {
       position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
-      background: #2b3440; color: #fff; font-size: 13px; padding: 10px 18px;
-      border-radius: 10px; max-width: 70%; box-shadow: 0 8px 24px rgba(0,0,0,.2);
+      background: var(--toast-bg); color: var(--toast-ink); font-size: 13px; padding: 10px 18px;
+      border-radius: 10px; max-width: 70%; box-shadow: 0 8px 24px var(--shadow-toast);
       opacity: 0; transition: opacity .18s ease; pointer-events: none; z-index: 60;
     }
     .toast.show { opacity: 1; }
@@ -103,7 +475,7 @@
     .pop {
       position: absolute; z-index: 45; width: 248px;
       background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-      box-shadow: 0 14px 40px rgba(31, 41, 51, .2);
+      box-shadow: 0 14px 40px var(--shadow-pop);
       padding: 12px 14px 10px;
     }
     .pop[hidden] { display: none; }
@@ -112,7 +484,7 @@
     .pop-field span { display: block; margin-bottom: 3px; }
     .pop-field input {
       width: 100%; font: inherit; font-size: 13px; padding: 5px 8px;
-      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+      border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink);
     }
     .pop-times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .pop-msg { min-height: 16px; margin: 2px 0 6px; }
@@ -126,17 +498,17 @@
     .resv-manage .hint { flex: 1; }
     .resv-row {
       display: flex; align-items: center; gap: 10px; padding: 6px 8px;
-      border: 1px solid var(--line); border-radius: 9px; background: #fff;
+      border: 1px solid var(--line); border-radius: 9px; background: var(--field);
       margin-bottom: 6px; cursor: pointer;
     }
-    .resv-row:hover { background: #f7f3ea; }
+    .resv-row:hover { background: var(--hover-row); }
     .resv-row .resv-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .resv-row .resv-time { color: var(--muted); font-variant-numeric: tabular-nums; }
     .resv-row button { flex: none; }
     /* 空态也能新增（需求里的「空白处」入口）：点这块空白直接弹「新增保留段」 */
     .resv-empty {
       width: 100%; padding: 10px; border-style: dashed; color: var(--muted);
-      background: #fbf8f2; cursor: pointer;
+      background: var(--soft); cursor: pointer;
     }
 
     /* ---------- 日程表：周/日视图网格 ---------- */
@@ -146,20 +518,20 @@
     }
     .hint { color: var(--muted); font-size: 12px; }
     .cal-scroll {
-      border: 1px solid var(--line); border-radius: 12px; background: #fff;
+      border: 1px solid var(--line); border-radius: 12px; background: var(--field);
       max-height: 560px; overflow: auto;
     }
     .cal-grid { min-width: 820px; }
     .cal-head {
       position: sticky; top: 0; z-index: 5;
       display: grid; grid-template-columns: 56px 1fr;
-      background: #fbf8f2; border-bottom: 1px solid var(--line);
+      background: var(--soft); border-bottom: 1px solid var(--line);
     }
     .cal-head .th { font-size: 11px; color: var(--muted); text-align: center; padding: 7px 0; }
     .cal-head .days { display: grid; grid-template-columns: repeat(7, 1fr); }
     .cal-head .days div {
       font-size: 12px; color: var(--muted); text-align: center; padding: 7px 0;
-      border-left: 1px solid #f1ece2;
+      border-left: 1px solid var(--line-softer);
     }
     .cal-body { display: grid; grid-template-columns: 56px 1fr; }
     .cal-times { position: relative; border-right: 1px solid var(--line); }
@@ -169,9 +541,9 @@
     }
     .cal-times span.first { transform: none; }
     .cal-cols { display: grid; grid-template-columns: repeat(7, 1fr); position: relative; }
-    .cal-col { position: relative; border-left: 1px solid #f5f1e8; }
-    .cal-col:hover { background: #fdfcf8; }
-    .cal-col .hl { position: absolute; left: 0; right: 0; border-top: 1px solid #f3efe6; pointer-events: none; }
+    .cal-col { position: relative; border-left: 1px solid var(--line-soft); }
+    .cal-col:hover { background: var(--row-alt); }
+    .cal-col .hl { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line-soft); pointer-events: none; }
     .blk {
       position: absolute; left: 3px; right: 3px; overflow: hidden;
       border-radius: 8px; padding: 3px 6px 3px 9px; cursor: grab;
@@ -181,28 +553,28 @@
     }
     .blk:hover { filter: brightness(.985); }
     .blk .t { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .blk .s { display: block; color: #4b5563; white-space: nowrap; }
-    .blk.sel { outline: 2px solid #c93b3b; outline-offset: -1px; }
-    .blk.dragging { cursor: grabbing; opacity: .9; box-shadow: 0 6px 18px rgba(31,41,51,.18); z-index: 4; }
-    .blk.conflict { background: #fff7da; border-color: #eccb54; }
+    .blk .s { display: block; color: var(--blk-sub); white-space: nowrap; }
+    .blk.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
+    .blk.dragging { cursor: grabbing; opacity: .9; box-shadow: 0 6px 18px var(--shadow); z-index: 4; }
+    .blk.conflict { background: var(--conflict-bg); border-color: var(--conflict-line); }
     .blk .warn {
       position: absolute; top: 2px; right: 4px; font-size: 10px;
-      color: #b45309; background: #fff; border-radius: 6px; padding: 0 3px;
+      color: var(--warn-ink); background: var(--field); border-radius: 6px; padding: 0 3px;
     }
     .blk .rh { position: absolute; left: 0; right: 0; height: 6px; cursor: ns-resize; }
     .blk .rh.top { top: 0; }
     .blk .rh.bot { bottom: 0; }
     /* 周视图里的保留段块：点击在它旁边弹小编辑层（不参与日程拖拽/重叠检测） */
     .resv-blk {
-      cursor: pointer; background: #fdeeee; border: 1px dashed #d64545;
-      box-shadow: inset 3px 0 0 #d64545; color: #7a1f1f;
+      cursor: pointer; background: var(--resv-bg); border: 1px dashed var(--resv-line);
+      box-shadow: inset 3px 0 0 var(--resv-line); color: var(--resv-ink);
     }
     .resv-blk:hover { filter: brightness(.985); }
-    .resv-blk.sel { outline: 2px solid #c93b3b; outline-offset: -1px; }
+    .resv-blk.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
 
     /* ---------- 日程表：编辑面板 ---------- */
     .cal-editor {
-      border: 1px solid var(--line); border-radius: 12px; background: #fff;
+      border: 1px solid var(--line); border-radius: 12px; background: var(--field);
       padding: 12px 14px; margin-top: 10px; display: grid; gap: 10px;
     }
     .cal-editor[hidden] { display: none; }
@@ -210,12 +582,12 @@
     .cal-editor label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
     .cal-editor input[type=text], .cal-editor input[type=time], .cal-editor input[type=number] {
       width: 100%; font: inherit; font-size: 13px; padding: 5px 8px;
-      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+      border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink);
     }
     .cal-editor .days { display: flex; gap: 4px; flex-wrap: wrap; padding-top: 3px; }
     .cal-editor .days label {
       display: inline-flex; align-items: center; gap: 3px; margin: 0;
-      font-size: 12px; color: var(--ink); background: #f8f5ee;
+      font-size: 12px; color: var(--ink); background: var(--soft-2);
       border: 1px solid var(--line); border-radius: 7px; padding: 3px 7px; cursor: pointer;
     }
     .cal-editor .days input { margin: 0; }
@@ -226,17 +598,17 @@
     .colors { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 3px; }
     .colors .sw {
       width: 22px; height: 22px; border-radius: 7px; cursor: pointer; padding: 0;
-      border: 1px solid rgba(31,41,51,.16); background: #fff;
+      border: 1px solid var(--sw-line); background: var(--field);
     }
-    .colors .sw.on { outline: 2px solid #1f2933; outline-offset: 1px; }
+    .colors .sw.on { outline: 2px solid var(--strong); outline-offset: 1px; }
     .colors .auto {
       width: auto; padding: 3px 9px; height: 22px; font-size: 11px; border-radius: 7px;
-      border: 1px dashed var(--line); background: #fbf8f2; color: var(--muted); cursor: pointer;
+      border: 1px dashed var(--line); background: var(--soft); color: var(--muted); cursor: pointer;
     }
-    .colors .auto.on { outline: 2px solid #1f2933; outline-offset: 1px; color: var(--ink); }
+    .colors .auto.on { outline: 2px solid var(--strong); outline-offset: 1px; color: var(--ink); }
     .colors input[type=color] {
       width: 26px; height: 22px; padding: 0; border: 1px solid var(--line);
-      border-radius: 7px; background: #fff; cursor: pointer;
+      border-radius: 7px; background: var(--field); cursor: pointer;
     }
     .cards { display: grid; gap: 10px; padding: 0 22px 28px; }
     details summary {
@@ -257,7 +629,7 @@
       max-height: 420px; overflow: auto;
     }
     .hist-scroll table { border: none; border-radius: 0; }
-    .hist-scroll thead th { position: sticky; top: 0; background: #fbf8f2; z-index: 1; }
+    .hist-scroll thead th { position: sticky; top: 0; background: var(--soft); z-index: 1; }
     .tabular { font-variant-numeric: tabular-nums; }
     #setRetention { min-width: 0; max-width: 100%; }
 
@@ -270,17 +642,17 @@
       color: var(--muted); letter-spacing: .4px; list-style: none;
     }
     .fold > summary.fold-head::-webkit-details-marker { display: none; }
-    .fold > summary.fold-head:hover { background: #f7f3ea; border-radius: 12px; }
+    .fold > summary.fold-head:hover { background: var(--hover-row); border-radius: 12px; }
     .fold-arrow { display: inline-block; transition: transform .15s ease; }
     .fold[open] .fold-arrow { transform: rotate(90deg); }
     .fold-body { max-height: 320px; overflow-y: auto; padding: 0 10px 10px; }
     .fold-body table { border-radius: 10px; }
-    .fold-body thead th { position: sticky; top: 0; background: #fbf8f2; z-index: 1; }
+    .fold-body thead th { position: sticky; top: 0; background: var(--soft); z-index: 1; }
 
     /* ---------- 首次使用向导：一次性卡片浮层（可滚动、半透明遮罩） ---------- */
     .onb-mask {
       position: fixed; inset: 0; z-index: 70;
-      background: rgba(31, 41, 51, .48);
+      background: var(--mask-strong);
       display: flex; align-items: flex-start; justify-content: center;
       overflow: auto; padding: 32px 16px;
     }
@@ -288,7 +660,7 @@
     .onb-card {
       width: 100%; max-width: 720px; background: var(--card);
       border: 1px solid var(--line); border-radius: 16px;
-      box-shadow: 0 24px 64px rgba(31, 41, 51, .24);
+      box-shadow: 0 24px 64px var(--shadow-strong);
       padding: 22px 26px 18px; margin-bottom: 32px;
     }
     .onb-card h1 { margin: 0 0 10px; font-size: 20px; font-weight: 600; letter-spacing: .3px; }
@@ -301,19 +673,19 @@
     .onb-sec label.f { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     .onb-sec input[type=date], .onb-sec input[type=number], .onb-sec select {
       font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line);
-      border-radius: 8px; background: #fff; color: var(--ink); max-width: 100%;
+      border-radius: 8px; background: var(--field); color: var(--ink); max-width: 100%;
     }
     .cards input[type=number], .cards select,
     .hist-head select, .hist-head input[type=number] {
       font: inherit; font-size: 12px; padding: 4px 7px; border: 1px solid var(--line);
-      border-radius: 7px; background: #fff; color: var(--ink); max-width: 100%;
+      border-radius: 7px; background: var(--field); color: var(--ink); max-width: 100%;
     }
     .onb-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
     .token-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .token {
       font-family: Consolas, "Courier New", monospace; font-size: 12px;
-      background: #f8f5ee; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--soft-2); border: 1px solid var(--line); border-radius: 8px;
       padding: 4px 8px; word-break: break-all; flex: 1; min-width: 200px; max-width: 100%;
     }
     .onb-urls { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; word-break: break-all; }
@@ -321,11 +693,11 @@
     .onb-msg:empty { margin: 0; }
     .onb-msg.err { color: var(--busy); }
     .onb-msg.ok { color: var(--free); }
-    .onb-msg.warn { color: #b45309; }
+    .onb-msg.warn { color: var(--warn-ink); }
     .onb-msg ul { margin: 4px 0 0; padding-left: 20px; }
     .onb-warn {
-      font-size: 12px; line-height: 1.6; color: #b45309;
-      background: #fff4e5; border: 1px solid #f2d9b3; border-radius: 8px;
+      font-size: 12px; line-height: 1.6; color: var(--warn-ink);
+      background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px;
       padding: 8px 10px; margin: 10px 0 0;
     }
     .onb-warn[hidden] { display: none; }
@@ -339,7 +711,7 @@
     .onb-tips { margin: 0; padding-left: 20px; font-size: 12px; color: var(--muted); line-height: 1.7; }
     .onb-tips li { margin: 3px 0; }
     .cards .row2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-    .cards .row2 .switch { background: #fbf8f2; border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; }
+    .cards .row2 .switch { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; }
 
     /* ---------- 顶部：徽标（可点，直接看/改保留段）+ 齿轮 ---------- */
     header .tools { display: inline-flex; align-items: center; gap: 10px; }
@@ -348,26 +720,26 @@
       transition: filter .16s ease, box-shadow .16s ease;
     }
     .mode:hover { filter: brightness(1.06); }
-    .mode:focus-visible { outline: 2px solid #c93b3b; outline-offset: 3px; }
+    .mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .mode .time { font-weight: 500; opacity: .92; font-variant-numeric: tabular-nums; }
     .gear {
       width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
       border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
       cursor: pointer; transition: background .16s ease, transform .16s ease;
     }
-    .gear:hover { background: #f3efe6; }
+    .gear:hover { background: var(--hover); }
     .gear:active { transform: scale(.96); }
-    .gear:focus-visible { outline: 2px solid #c93b3b; outline-offset: 2px; }
+    .gear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     /* 徽标点完闪一下被展开的卡片，明确「是把你带到这里」 */
     .flash { animation: flash 1.1s ease; }
     @keyframes flash {
       0%, 100% { box-shadow: none; }
-      28% { box-shadow: 0 0 0 3px rgba(201, 59, 59, .26); }
+      28% { box-shadow: 0 0 0 3px var(--highlight); }
     }
 
     /* ---------- 日程表：视图 tabs / 导航条 / 搜索 / 导出 ---------- */
     .cal-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 6px; }
-    .cal-tabs { display: inline-flex; gap: 2px; padding: 2px; background: #f3efe6; border-radius: 10px; }
+    .cal-tabs { display: inline-flex; gap: 2px; padding: 2px; background: var(--hover); border-radius: 10px; }
     .cal-tabs button {
       border: 1px solid transparent; background: transparent; border-radius: 8px;
       padding: 4px 13px; font-size: 12px; color: var(--muted); cursor: pointer;
@@ -380,21 +752,21 @@
     .cal-tools { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
     .cal-tools input[type=search] {
       font: inherit; font-size: 12px; padding: 5px 9px; border: 1px solid var(--line);
-      border-radius: 8px; background: #fff; color: var(--ink); width: 156px;
+      border-radius: 8px; background: var(--field); color: var(--ink); width: 156px;
     }
     .cal-hint { margin: 0 0 8px; }
     /* 搜索命中高亮、其余降透明度 */
-    .blk.hit { outline: 2px solid #c93b3b; outline-offset: -1px; }
+    .blk.hit { outline: 2px solid var(--accent); outline-offset: -1px; }
     .blk.dim { opacity: .3; }
     /* 选中（Delete 删除的前提）——与编辑态 .sel 分开，两者可同时存在 */
-    .blk.selected { box-shadow: inset 0 0 0 2px #1f2933, 0 2px 8px rgba(31, 41, 51, .14); }
+    .blk.selected { box-shadow: inset 0 0 0 2px var(--strong), 0 2px 8px var(--shadow-soft); }
     .blk.selected::after {
       content: "选中"; position: absolute; right: 3px; bottom: 2px; font-size: 9px;
-      color: #fff; background: #1f2933; border-radius: 4px; padding: 0 3px;
+      color: var(--strong-ink); background: var(--strong); border-radius: 4px; padding: 0 3px;
     }
     /* 拖选新建时的虚线预览块 */
-    .blk.ghost { background: #fff; border: 1px dashed #c93b3b; box-shadow: none; z-index: 3; }
-    .blk.ghost .t { color: #c93b3b; }
+    .blk.ghost { background: var(--field); border: 1px dashed var(--accent); box-shadow: none; z-index: 3; }
+    .blk.ghost .t { color: var(--accent); }
     /* 日视图列更宽，块的文字不会挤成一条 */
     .cal-cols.one-day .blk { left: 8px; right: 8px; }
     /* 日视图列头：7 个可点的星期胶囊（周视图里是静态列名） */
@@ -404,34 +776,34 @@
       border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer;
       transition: background .16s ease, color .16s ease;
     }
-    .cal-head .days.chips .daypick:hover { background: #f3efe6; color: var(--ink); }
-    .cal-head .days.chips .daypick.on { background: #fff; border-color: var(--line); color: var(--ink); font-weight: 600; }
+    .cal-head .days.chips .daypick:hover { background: var(--hover); color: var(--ink); }
+    .cal-head .days.chips .daypick.on { background: var(--field); border-color: var(--line); color: var(--ink); font-weight: 600; }
 
     /* ---------- 日程表：议程（列表）视图 ---------- */
     .cal-agenda { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
     .ag-day {
       padding: 9px 14px 5px; font-size: 12px; font-weight: 600; color: var(--muted);
-      background: #fbf8f2; border-top: 1px solid var(--line); letter-spacing: .3px;
+      background: var(--soft); border-top: 1px solid var(--line); letter-spacing: .3px;
     }
     .ag-day:first-child { border-top: none; }
     .ag-row {
       display: flex; align-items: center; gap: 10px; padding: 8px 14px;
-      border-top: 1px solid #f5f1e8; font-size: 13px;
+      border-top: 1px solid var(--line-soft); font-size: 13px;
     }
     .ag-row .tm { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; min-width: 92px; }
     .ag-bar { width: 3px; height: 18px; border-radius: 2px; background: var(--bar, var(--line)); flex: none; }
     .ag-row .tt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ag-row .tag { font-size: 11px; color: var(--muted); }
     .ag-row.dim { opacity: .3; }
-    .ag-row.selected { background: #fdf3f3; box-shadow: inset 0 0 0 2px #c93b3b; }
-    .ag-row:hover { background: #fdfcf8; }
+    .ag-row.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+    .ag-row:hover { background: var(--row-alt); }
     .ag-empty { padding: 20px 14px; color: var(--muted); }
 
     /* ---------- 议程行内操作：勾选框 + hover 出现的 + / × / ⋯ ---------- */
     .ag-row { position: relative; }
     .ag-row .ag-check {
       flex: none; width: 15px; height: 15px; margin: 0 2px 0 0; cursor: pointer;
-      accent-color: #c93b3b;
+      accent-color: var(--accent);
     }
     .ag-acts { display: flex; gap: 2px; flex: none; opacity: 0; transition: opacity .12s ease; }
     .ag-row:hover .ag-acts, .ag-row:focus-within .ag-acts, .ag-row.menu-open .ag-acts { opacity: 1; }
@@ -440,21 +812,21 @@
       font-size: 14px; border: 1px solid transparent; background: transparent;
       color: var(--muted); cursor: pointer;
     }
-    .ag-acts button:hover { background: #f3efe6; border-color: var(--line); color: var(--ink); }
-    .ag-acts button.ag-del:hover { color: var(--busy); border-color: #eec8c8; }
-    .ag-acts button.ag-more.on { background: #f3efe6; border-color: var(--line); color: var(--ink); }
+    .ag-acts button:hover { background: var(--hover); border-color: var(--line); color: var(--ink); }
+    .ag-acts button.ag-del:hover { color: var(--busy); border-color: var(--danger-hover-line); }
+    .ag-acts button.ag-more.on { background: var(--hover); border-color: var(--line); color: var(--ink); }
     .ag-menu {
       position: absolute; right: 12px; top: calc(100% - 2px); z-index: 7;
       min-width: 104px; display: grid; gap: 2px; padding: 4px;
       background: var(--card); border: 1px solid var(--line); border-radius: 9px;
-      box-shadow: 0 10px 26px rgba(31, 41, 51, .18);
+      box-shadow: 0 10px 26px var(--shadow);
     }
     .ag-menu[hidden] { display: none; }
     .ag-menu button {
       text-align: left; font-size: 12px; padding: 5px 10px; border-radius: 7px;
       border: 1px solid transparent; background: transparent; cursor: pointer;
     }
-    .ag-menu button:hover { background: #f3efe6; }
+    .ag-menu button:hover { background: var(--hover); }
     /* 窄屏：勾选框默认隐藏，「选择」按钮进入选择模式后才显示 */
     @media (max-width: 719px) {
       .ag-row .ag-check { display: none; }
@@ -465,29 +837,29 @@
       position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 62;
       display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
       max-width: calc(100vw - 28px); padding: 8px 12px;
-      background: #1f2933; color: #fbf8f2; border-radius: 12px;
-      box-shadow: 0 16px 40px rgba(31, 41, 51, .34);
+      background: var(--bulk-bg); color: var(--bulk-ink); border-radius: 12px;
+      box-shadow: 0 16px 40px var(--shadow-bulk);
     }
     .ag-bulk[hidden] { display: none; }
     .ag-bulk .ag-bulk-n { font-size: 12px; font-variant-numeric: tabular-nums; padding: 0 4px; }
     .ag-bulk button {
       font-size: 12px; padding: 5px 10px; border-radius: 8px; cursor: pointer;
-      border: 1px solid rgba(251, 248, 242, .28); background: transparent; color: #fbf8f2;
+      border: 1px solid var(--bulk-line); background: transparent; color: var(--bulk-ink);
     }
-    .ag-bulk button:hover { background: rgba(251, 248, 242, .14); }
+    .ag-bulk button:hover { background: var(--bulk-hover); }
     .ag-bulk button:disabled { opacity: .45; cursor: default; }
-    .ag-bulk button.ag-bulk-del { border-color: rgba(255, 140, 140, .6); color: #ffb8b8; }
+    .ag-bulk button.ag-bulk-del { border-color: var(--bulk-del-line); color: var(--bulk-del-ink); }
     .ag-bulk button.ag-bulk-cancel { border-color: transparent; }
     /* 选择模式按钮（进入后高亮） */
-    #calSelectBtn.on { background: #1f2933; border-color: #1f2933; color: #fbf8f2; }
+    #calSelectBtn.on { background: var(--strong); border-color: var(--strong); color: var(--strong-ink); }
     /* 周次网格（编辑面板「自定义周次」与批量改周次共用同一套纯函数） */
     .week-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
     .week-grid label.wk {
       display: inline-flex; align-items: center; justify-content: center; gap: 2px;
       font-size: 11px; padding: 3px 0; border: 1px solid var(--line); border-radius: 6px;
-      background: #fbf8f2; cursor: pointer; user-select: none;
+      background: var(--soft); cursor: pointer; user-select: none;
     }
-    .week-grid label.wk.on { background: #1f2933; border-color: #1f2933; color: #fbf8f2; }
+    .week-grid label.wk.on { background: var(--strong); border-color: var(--strong); color: var(--strong-ink); }
     .week-grid label.wk input { margin: 0; width: 11px; height: 11px; }
     .wk-quick { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; }
     .wk-quick button { font-size: 11px; padding: 3px 8px; border-radius: 7px; }
@@ -495,10 +867,10 @@
     .scope-opts { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 3px; }
     .scope-opts label {
       display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px;
-      color: var(--ink); background: #f8f5ee; border: 1px solid var(--line);
+      color: var(--ink); background: var(--soft-2); border: 1px solid var(--line);
       border-radius: 7px; padding: 3px 8px; cursor: pointer;
     }
-    .scope-opts label.on { outline: 2px solid #1f2933; outline-offset: 1px; }
+    .scope-opts label.on { outline: 2px solid var(--strong); outline-offset: 1px; }
     .scope-opts input { margin: 0; }
     /* 居中浮层：批量改周次 / 批量移动到某天（fixed 定位，Esc / 取消关闭） */
     .wk-pop {
@@ -511,13 +883,13 @@
 
     /* ---------- 设置抽屉：右侧滑入，左分组导航 + 右内容区 ---------- */
     .set-mask {
-      position: fixed; inset: 0; z-index: 66; background: rgba(31, 41, 51, .32);
+      position: fixed; inset: 0; z-index: 66; background: var(--mask-soft);
       display: flex; justify-content: flex-end;
     }
     .set-mask[hidden] { display: none; }
     .set-drawer {
       width: min(960px, 94vw); height: 100%; background: var(--paper);
-      border-left: 1px solid var(--line); box-shadow: -20px 0 56px rgba(31, 41, 51, .18);
+      border-left: 1px solid var(--line); box-shadow: -20px 0 56px var(--shadow);
       display: flex; flex-direction: column; animation: setIn .18s ease;
     }
     @keyframes setIn {
@@ -541,11 +913,11 @@
       border-radius: 9px; padding: 8px 12px; font-size: 13px; color: var(--ink);
       cursor: pointer; transition: background .16s ease;
     }
-    .set-nav button:hover { background: #f3efe6; }
+    .set-nav button:hover { background: var(--hover); }
     .set-nav button.on { background: var(--card); border-color: var(--line); font-weight: 600; }
     .set-nav button.on::before {
       content: ""; position: absolute; left: 4px; top: 9px; bottom: 9px;
-      width: 3px; border-radius: 2px; background: #c93b3b;
+      width: 3px; border-radius: 2px; background: var(--accent);
     }
     .set-panes { overflow: auto; padding: 16px 22px 26px; }
     .set-pane { display: none; }
@@ -562,17 +934,20 @@
     .set-field > label { font-size: 12px; color: var(--muted); }
     .set-field input[type=text], .set-field input[type=date], .set-field input[type=number], .set-field select {
       font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line);
-      border-radius: 8px; background: #fff; color: var(--ink); max-width: 100%;
+      border-radius: 8px; background: var(--field); color: var(--ink); max-width: 100%;
     }
     .set-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .set-ro { color: var(--muted); font-size: 12px; line-height: 1.6; }
     .set-foot {
       display: flex; align-items: center; gap: 10px;
-      padding: 12px 20px; border-top: 1px solid var(--line); background: #fbf8f2;
+      padding: 12px 20px; border-top: 1px solid var(--line); background: var(--soft);
     }
     .set-foot .hint { flex: 1; }
     .set-foot .onb-msg { margin: 0; max-width: 46%; }
     .set-foot button { padding: 6px 16px; font-size: 13px; border-radius: 9px; }
+
+    /* 带 display 的组件（.set-field / .bg-current 等）被 JS 用 hidden 收起时必须真的隐藏 */
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -591,6 +966,16 @@
       </button>
     </div>
   </header>
+
+  <!-- 更新提示横幅（需求四）：只提示 + 外链，绝不自动下载/安装 -->
+  <div id="updateBanner" class="update-banner" hidden>
+    <span class="u-msg">
+      <b id="updateBannerText">发现新版本</b>
+      <span class="u-notes" id="updateBannerNotes"></span>
+    </span>
+    <a id="updateBannerLink" class="u-dl" href="#" target="_blank" rel="noopener noreferrer" hidden>去下载</a>
+    <button id="updateBannerClose" type="button">知道了</button>
+  </div>
 
   <main>
     <div class="row">
@@ -885,7 +1270,7 @@
     <aside id="settingsDrawer" class="set-drawer" role="dialog" aria-modal="true" aria-labelledby="setDrawerTitle">
       <div class="set-head">
         <h3 id="setDrawerTitle">设置</h3>
-        <span class="hint" id="setDrawerHint">改完点「保存」提交；带 * 的项下一批接入</span>
+        <span class="hint" id="setDrawerHint">主题 / 背景 / 更新源即时保存；其余改完点「保存」提交</span>
         <button id="setDrawerClose" class="set-close" type="button" title="关闭（Esc）">✕</button>
       </div>
       <div class="set-body">
@@ -902,11 +1287,17 @@
           <!-- 1 常规 -->
           <section class="set-pane on" id="setPaneGeneral" data-pane="general">
             <h4>常规</h4>
-            <div class="set-card">
-              <h5>外观</h5>
-              <div class="set-row">
-                <span class="set-ro">主题：浅色（米白纸底）</span>
-                <span class="hint">* 主题设置在下一批接</span>
+            <div class="set-card" id="setAppearanceCard">
+              <h5>主题</h5>
+              <div class="theme-grid" id="themeGrid" role="radiogroup" aria-label="主题预设">
+                <!-- 7 张色块卡片由 JS 按 THEME_PRESETS 生成（含当前选中态） -->
+              </div>
+              <div class="accent-row">
+                <label class="switch" for="setAccent" style="font-size:12px">自定义强调色</label>
+                <input id="setAccent" type="color" value="#c93b3b" aria-label="自定义强调色" />
+                <span class="accent-hex" id="setAccentHex">#c93b3b</span>
+                <button id="setAccentReset" type="button">恢复默认</button>
+                <span class="hint">强调色覆盖主题自带的强调色（焦点框 / 选中描边 / 高亮）</span>
               </div>
               <div class="set-field" style="max-width:200px">
                 <label for="setScale">界面缩放</label>
@@ -917,6 +1308,35 @@
                   <option value="1.25">125%</option>
                 </select>
               </div>
+            </div>
+            <div class="set-card" id="setBackgroundCard">
+              <h5>背景</h5>
+              <div class="bg-modes" id="bgModes" role="radiogroup" aria-label="背景模式">
+                <label><input type="radio" name="bgMode" value="none" checked />无</label>
+                <label><input type="radio" name="bgMode" value="texture" />内置纹理</label>
+                <label><input type="radio" name="bgMode" value="image" />自定义图片</label>
+              </div>
+              <div id="bgTextureWrap">
+                <div class="tex-grid" id="bgTexGrid" role="radiogroup" aria-label="内置纹理"></div>
+              </div>
+              <div class="bg-current" id="bgImageWrap">
+                <span>当前图片：</span><span class="name" id="bgImageName">未导入</span>
+                <button id="bgImportBtn" type="button">导入图片…</button>
+                <button id="bgClearBtn" type="button">清除背景</button>
+              </div>
+              <div class="onb-msg" id="bgMsg"></div>
+              <div class="bg-slider">
+                <label for="bgOpacity">不透明度</label>
+                <input id="bgOpacity" type="range" min="0" max="100" step="1" value="35" />
+                <span class="val" id="bgOpacityVal">35%</span>
+              </div>
+              <div class="bg-slider">
+                <label for="bgBlur">模糊</label>
+                <input id="bgBlur" type="range" min="0" max="20" step="1" value="0" />
+                <span class="val" id="bgBlurVal">0px</span>
+              </div>
+              <div class="bg-preview" id="bgPreview" aria-hidden="true"></div>
+              <p class="note">图片导入后拷贝到 %LOCALAPPDATA%\arbiter\backgrounds（不引用原路径）；支持 png / jpg / jpeg / webp / bmp，≤ 20 MB。背景始终在最底层，并叠一层半透明纸色保证可读；内置纹理与自定义图片互斥。</p>
             </div>
             <div class="set-card">
               <h5>关闭窗口</h5>
@@ -1037,15 +1457,10 @@
           <section class="set-pane" id="setPaneNotify" data-pane="notify">
             <h4>通知</h4>
             <div class="set-card">
-              <h5>更新检查</h5>
-              <label class="switch"><input id="setUpdateCheck" type="checkbox" disabled />启动时检查更新</label>
-              <p class="note">* 更新检查下一批接，当前为占位（不联网）。</p>
-            </div>
-            <div class="set-card">
               <h5>任务提示</h5>
               <label class="switch"><input id="setToastStart" type="checkbox" />任务开始提示</label>
               <label class="switch"><input id="setToastEnd" type="checkbox" />任务结束提示</label>
-              <p class="note">只在本机弹一条轻提示，不影响调度；偏好存在本机（localStorage）。</p>
+              <p class="note">只在本机弹一条轻提示，不影响调度；偏好存在本机（localStorage）。更新检查已移到「关于与更新」。</p>
             </div>
           </section>
 
@@ -1085,7 +1500,7 @@
               <h5>版本</h5>
               <div class="set-row">
                 <code class="token" id="setVersion" style="min-width:120px">—</code>
-                <span class="hint">任务仲裁 · task-arbiter（纯本地运行，不联网、不注册账号）</span>
+                <span class="hint">任务仲裁 · task-arbiter（纯本地运行、不注册账号；只有「检查更新」这一处会联网）</span>
               </div>
             </div>
             <div class="set-card">
@@ -1124,12 +1539,43 @@
               </div>
               <p class="note">只读展示，避免误删；要换位置用环境变量 ARBITER_DB。</p>
             </div>
-            <div class="set-card">
+            <div class="set-card" id="setUpdateCard">
               <h5>更新</h5>
-              <div class="set-row">
-                <button id="setCheckUpdate" type="button" disabled>检查更新</button>
-                <span class="hint">* 更新检查下一批接（当前为占位按钮）</span>
+              <div class="set-grid">
+                <div class="set-field">
+                  <label for="setUpdateSource">更新源</label>
+                  <select id="setUpdateSource" title="未配置 = 不检查；GitHub = 查 releases/latest；自定义 = 查你自己的 manifest JSON">
+                    <option value="none">未配置</option>
+                    <option value="github">GitHub Release</option>
+                    <option value="custom">自定义 manifest URL</option>
+                  </select>
+                </div>
+                <div class="set-field">
+                  <label>&nbsp;</label>
+                  <label class="switch"><input id="setUpdateCheckEnabled" type="checkbox" />启动时检查更新（默认关）</label>
+                </div>
               </div>
+              <div class="set-grid" id="setGithubWrap">
+                <div class="set-field">
+                  <label for="setGhOwner">GitHub owner</label>
+                  <input id="setGhOwner" type="text" placeholder="如 wangzimu2007" size="24" />
+                </div>
+                <div class="set-field">
+                  <label for="setGhRepo">GitHub repo</label>
+                  <input id="setGhRepo" type="text" placeholder="如 task-arbiter" size="24" />
+                </div>
+              </div>
+              <div class="set-field" id="setManifestWrap">
+                <label for="setManifestURL">自定义 manifest URL</label>
+                <input id="setManifestURL" type="text" placeholder="https://example.com/arbiter-update.json" size="52"
+                  title="该 URL 返回 JSON：{version:'1.2.3', url:'https://…', notes:'…'}" />
+              </div>
+              <div class="set-row">
+                <button id="setUpdateCheckBtn" type="button">检查更新</button>
+                <span class="hint">只查询并提示，<b>绝不自动下载 / 安装</b>；安装请点提示里的链接自行操作。</span>
+              </div>
+              <div class="set-update-result" id="setUpdateResult"></div>
+              <div class="set-update-notes" id="setUpdateNotes" hidden></div>
             </div>
           </section>
         </div>
@@ -1785,6 +2231,119 @@
         note: arr && arr.length ? "整块删除（" + arr.length + " 周）" : "整块删除（每周重复）",
       };
     }
+    // ---------- T18 外观 / 更新纯函数（theme.test.js 抽取）----------
+    // 7 套主题预设。id = CSS 的 html[data-theme]；vars 是画色块预览用的 8 个核心色
+    // （真正渲染以 CSS 里的同名变量为准，这里只用于选择器预览 + 测试完整性校验）。
+    const THEME_PRESETS = [
+      { id: "paper", label: "纸白", vars: { paper: "#faf7f0", card: "#ffffff", ink: "#1f2933", muted: "#6b7280", line: "#e5e0d6", accent: "#c93b3b", free: "#2f9e44", busy: "#d64545" } },
+      { id: "dark", label: "深色", vars: { paper: "#12161d", card: "#1a2029", ink: "#e6eaf0", muted: "#9aa4b2", line: "#2c343f", accent: "#e05a5a", free: "#3ecf7a", busy: "#f07167" } },
+      { id: "morandi", label: "莫兰迪", vars: { paper: "#f0eee9", card: "#f8f7f3", ink: "#3d4247", muted: "#62676c", line: "#d9d5cc", accent: "#9b7d72", free: "#6f8f6a", busy: "#b5736b" } },
+      { id: "indigo", label: "靛蓝", vars: { paper: "#eef1fa", card: "#f8f9ff", ink: "#232a44", muted: "#5c6484", line: "#d5daf0", accent: "#3b5bdb", free: "#2f9e44", busy: "#d64545" } },
+      { id: "forest", label: "森绿", vars: { paper: "#eef4ee", card: "#f7fbf7", ink: "#1f2d25", muted: "#56655b", line: "#d4e2d6", accent: "#2f7d4f", free: "#2f9e44", busy: "#c0453f" } },
+      { id: "amber", label: "暖橙", vars: { paper: "#fdf5ec", card: "#fffaf3", ink: "#33261a", muted: "#7d6349", line: "#efdfcb", accent: "#c2571c", free: "#2f9e44", busy: "#d64545" } },
+      { id: "mono", label: "极简黑白", vars: { paper: "#f5f5f5", card: "#ffffff", ink: "#111111", muted: "#666666", line: "#d9d9d9", accent: "#111111", free: "#1a7f37", busy: "#cf222e" } },
+    ];
+    const THEME_IDS = THEME_PRESETS.map((t) => t.id);
+    const DEFAULT_THEME = "paper";
+    const DEFAULT_ACCENT = "#c93b3b";
+    const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+    // 内置纹理（纯 CSS 渐变，零外部图片文件）；size/repeat 给背景层用，css 给预览块用。
+    const BG_TEXTURES = [
+      { id: "dots", label: "点阵", size: "18px 18px", repeat: "repeat", css: "radial-gradient(var(--tex-ink) 1.2px, transparent 1.3px)" },
+      { id: "grid", label: "方格", size: "24px 24px", repeat: "repeat", css: "linear-gradient(var(--tex-ink) 1px, transparent 1px), linear-gradient(90deg, var(--tex-ink) 1px, transparent 1px)" },
+      { id: "diagonal", label: "斜纹", size: "auto", repeat: "repeat", css: "repeating-linear-gradient(45deg, var(--tex-ink) 0 2px, transparent 2px 11px)" },
+      { id: "aurora", label: "极光", size: "cover", repeat: "no-repeat", css: "radial-gradient(60% 80% at 18% 22%, var(--tex-a), transparent 60%), radial-gradient(50% 70% at 82% 30%, var(--tex-b), transparent 62%), radial-gradient(70% 90% at 50% 92%, var(--tex-a), transparent 60%)" },
+    ];
+    const BG_TEXTURE_IDS = BG_TEXTURES.map((t) => t.id);
+    const BG_MODES = ["none", "texture", "image"];
+    const UPDATE_SOURCES = ["none", "github", "custom"];
+    const DESK_BG_DEFAULT_TEXTURE = "dots";
+    const clampInt = (v, lo, hi) => { const n = Math.round(Number(v)); if (!Number.isFinite(n)) return lo; return Math.max(lo, Math.min(hi, n)); };
+    // 需求硬约束：不透明度 0–100（默认 35）、模糊 0–20（默认 0）——读入/拖动都走这两个 clamp。
+    const clampOpacity = (v) => clampInt(v, 0, 100);
+    const clampBlur = (v) => clampInt(v, 0, 20);
+    const isHexColor = (v) => HEX_COLOR.test(String(v == null ? "" : v).trim());
+    // #rgb → #rrggbb；非法返回 ""（强调色统一小写 6 位，方便写 CSS 变量与比较）。
+    function normalizeAccent(v) {
+      const s = String(v == null ? "" : v).trim().toLowerCase();
+      if (!HEX_COLOR.test(s)) return "";
+      if (s.length === 4) return "#" + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+      return s;
+    }
+    function hexToRgb(hex) {
+      const s = normalizeAccent(hex);
+      if (!s) return null;
+      const n = parseInt(s.slice(1), 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+    // 强调色 → rgba()：派生 --accent-soft（淡底）与 --highlight（闪一下）用。
+    function rgbaFromHex(hex, alpha) {
+      const c = hexToRgb(hex);
+      if (!c) return "";
+      const a = Math.max(0, Math.min(1, Number(alpha)));
+      return "rgba(" + c.r + ", " + c.g + ", " + c.b + ", " + (Math.round(a * 100) / 100) + ")";
+    }
+    // 强调色上的文字色：深底白字、浅底近黑字（简单相对亮度阈值，保证按钮/选中条可读）。
+    function accentInk(hex) {
+      const c = hexToRgb(hex);
+      if (!c) return "#ffffff";
+      const lum = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+      return lum > 0.6 ? "#12161d" : "#ffffff";
+    }
+    // 读到的偏好规整（与 Go 的 normalizeUIPrefs 同规则：非法回默认、越界 clamp、纹理/图片互斥）。
+    function normalizeDeskPrefs(raw) {
+      const r = (raw && typeof raw === "object") ? raw : {};
+      const theme = THEME_IDS.indexOf(String(r.theme || "")) >= 0 ? String(r.theme) : DEFAULT_THEME;
+      const accent = normalizeAccent(r.accent) || DEFAULT_ACCENT;
+      const mode = BG_MODES.indexOf(String(r.backgroundMode || "")) >= 0 ? String(r.backgroundMode) : "none";
+      const texture = BG_TEXTURE_IDS.indexOf(String(r.backgroundTexture || "")) >= 0 ? String(r.backgroundTexture) : DESK_BG_DEFAULT_TEXTURE;
+      const image = (mode === "image" && typeof r.backgroundImage === "string") ? r.backgroundImage : "";
+      const source = UPDATE_SOURCES.indexOf(String(r.updateSource || "")) >= 0 ? String(r.updateSource) : "none";
+      return {
+        theme: theme, accent: accent,
+        backgroundMode: mode, backgroundTexture: texture, backgroundImage: image,
+        // 需求默认不透明度 35%：字段缺失/空串时用 35，而不是把 undefined clamp 成 0。
+        backgroundOpacity: (r.backgroundOpacity === undefined || r.backgroundOpacity === null || r.backgroundOpacity === "") ? 35 : clampOpacity(r.backgroundOpacity),
+        backgroundBlur: clampBlur(r.backgroundBlur),
+        language: typeof r.language === "string" ? r.language : "",
+        updateCheckEnabled: !!r.updateCheckEnabled,
+        updateSource: source,
+        updateManifestURL: String(r.updateManifestURL || ""),
+        githubOwner: String(r.githubOwner || ""),
+        githubRepo: String(r.githubRepo || ""),
+      };
+    }
+    // 版本比较（与 Go 的 compareVersions 同一规则）：去 v 前缀 / 去 -预发布后缀 / 去 +构建元数据，
+    // 按数字段从左到右比较（缺段补 0）；非法版本返回 null → 调用方不提示更新（宁可漏报不误报）。
+    function parseVersionParts(v) {
+      let s = String(v == null ? "" : v).trim();
+      if (s[0] === "v" || s[0] === "V") s = s.slice(1);
+      const plus = s.indexOf("+");
+      if (plus >= 0) s = s.slice(0, plus);
+      const dash = s.indexOf("-");
+      if (dash >= 0) s = s.slice(0, dash);
+      if (!s) return null;
+      const parts = s.split(".");
+      if (parts.length === 0 || parts.length > 4) return null;
+      for (const p of parts) { if (!/^\d+$/.test(p)) return null; }
+      return parts.map(Number);
+    }
+    function cmpVersion(a, b) {
+      const pa = parseVersionParts(a), pb = parseVersionParts(b);
+      if (!pa || !pb) return null;
+      const n = Math.max(pa.length, pb.length);
+      for (let i = 0; i < n; i++) {
+        const x = pa[i] || 0, y = pb[i] || 0;
+        if (x < y) return -1;
+        if (x > y) return 1;
+      }
+      return 0;
+    }
+    function versionIsNewer(current, latest) {
+      const c = cmpVersion(current, latest);
+      return c !== null && c < 0;
+    }
+
     // ---------- UI 纯函数（结束）----------
 
     // ---------- 本机界面偏好（localStorage；设置抽屉 → 常规 / 日程表 / 通知）----------
@@ -1816,6 +2375,156 @@
       return uiPrefCache;
     }
     applyUiScale(uiPrefs());
+
+    // ---------- T18 外观偏好：主题 / 强调色 / 背景（存 desktop.json，经 Go 绑定）----------
+    // 为什么不用 localStorage：主题与背景要跨「删缓存 / 重装桌面端」保留，自定义背景图要真落盘，
+    // 所以统一由 Go 侧读写 %LOCALAPPDATA%\arbiter\desktop.json（见 cmd/desktop/ui_prefs.go）。
+    // 这里只负责：读一次 → 把值应用到 html[data-*] 与 CSS 变量 → 改动时即时生效并异步保存。
+    const AppBridge = () => (window.go && window.go.main && window.go.main.App) || null;
+    let deskPrefs = normalizeDeskPrefs({});
+    let deskPrefsSaveTimer = null;
+    let bgImageURL = "";
+
+    // 主题 = data-theme（CSS 里 7 套变量）；自定义强调色覆盖 --accent 并派生淡底/高亮/前景。
+    // 约定：accent 等于默认值（#c93b3b）时视为「跟随主题」，不写内联变量 —— 这样切
+    // 靛蓝/森绿等主题能看到各自的强调色；只有真正自定义过才覆盖。
+    function syncThemeClass(p) {
+      const root = document.documentElement;
+      root.dataset.theme = p.theme;
+      if (p.accent && p.accent !== DEFAULT_ACCENT) {
+        root.style.setProperty("--accent", p.accent);
+        root.style.setProperty("--accent-ink", accentInk(p.accent));
+        root.style.setProperty("--accent-soft", rgbaFromHex(p.accent, 0.1));
+        root.style.setProperty("--highlight", rgbaFromHex(p.accent, 0.3));
+      } else {
+        root.style.removeProperty("--accent");
+        root.style.removeProperty("--accent-ink");
+        root.style.removeProperty("--accent-soft");
+        root.style.removeProperty("--highlight");
+      }
+    }
+    // 背景三模式：none（隐藏两层）/ texture（用 BG_TEXTURES 里的 CSS 渐变）/ image（data URL，cover）。
+    // 不透明度与模糊是变量，拖动滑块即时变化，不用重绘。
+    function applyBackground(p) {
+      const root = document.documentElement;
+      root.dataset.bgmode = p.backgroundMode;
+      root.style.setProperty("--bg-opacity", String(clampOpacity(p.backgroundOpacity) / 100));
+      root.style.setProperty("--bg-blur", clampBlur(p.backgroundBlur) + "px");
+      if (p.backgroundMode === "texture") {
+        const tex = BG_TEXTURES.find((t) => t.id === p.backgroundTexture) || BG_TEXTURES[0];
+        root.style.setProperty("--bg-image", tex.css);
+        root.style.setProperty("--bg-size", tex.size);
+        root.style.setProperty("--bg-repeat", tex.repeat);
+      } else if (p.backgroundMode === "image") {
+        root.style.setProperty("--bg-image", bgImageURL ? 'url("' + bgImageURL + '")' : "none");
+        root.style.setProperty("--bg-size", "cover");
+        root.style.setProperty("--bg-repeat", "no-repeat");
+      } else {
+        root.style.removeProperty("--bg-image");
+        root.style.removeProperty("--bg-size");
+        root.style.removeProperty("--bg-repeat");
+      }
+    }
+    // 自定义背景：向 Go 要 base64 data URL（file:// / WebView2 两条路径行为一致）。
+    async function loadBackgroundImageData(p) {
+      if (p.backgroundMode !== "image" || !p.backgroundImage || !AppBridge()) { bgImageURL = ""; return; }
+      try {
+        const url = await AppBridge().GetBackgroundImageDataURL();
+        bgImageURL = (typeof url === "string" && url.indexOf("data:image/") === 0) ? url : "";
+      } catch (err) { bgImageURL = ""; }
+    }
+    function applyDeskPrefs(p) {
+      deskPrefs = normalizeDeskPrefs(p || deskPrefs);
+      syncThemeClass(deskPrefs);
+      applyBackground(deskPrefs);
+      return deskPrefs;
+    }
+    // 启动顺序：先落默认主题（避免未着色闪一下）→ 读 desktop.json → 应用 → 需要时加载背景图。
+    async function initDeskPrefs() {
+      applyDeskPrefs(deskPrefs);
+      if (!AppBridge()) return deskPrefs;
+      try {
+        const raw = await AppBridge().GetUIPrefs();
+        deskPrefs = normalizeDeskPrefs(JSON.parse(raw || "{}"));
+      } catch (err) {
+        deskPrefs = normalizeDeskPrefs({});
+      }
+      syncThemeClass(deskPrefs);
+      await loadBackgroundImageData(deskPrefs);
+      applyBackground(deskPrefs);
+      return deskPrefs;
+    }
+    // 合并式保存（180ms 去抖，滑块拖动不会打爆 IPC）；失败不挡界面，下次改动再试。
+    function persistDeskPrefs(immediate) {
+      if (!AppBridge()) return;
+      const save = () => {
+        deskPrefsSaveTimer = null;
+        try {
+          const res = AppBridge().SaveUIPrefs(JSON.stringify(deskPrefs));
+          if (res && typeof res.catch === "function") res.catch(() => {});
+        } catch (err) { /* 保存失败不挡界面 */ }
+      };
+      if (deskPrefsSaveTimer) { clearTimeout(deskPrefsSaveTimer); deskPrefsSaveTimer = null; }
+      if (immediate) { save(); return; }
+      deskPrefsSaveTimer = setTimeout(save, 180);
+    }
+    function updateDeskPrefs(patch, opts) {
+      const next = applyDeskPrefs(Object.assign({}, deskPrefs, patch || {}));
+      persistDeskPrefs(!!(opts && opts.immediate));
+      return next;
+    }
+
+    // ---------- T18 更新检查：只提示，不下载/安装 ----------
+    // Go 的 CheckUpdate 负责联网与版本比较（8 秒超时、GitHub/自定义双源），这里只渲染结果：
+    //   · 有新版本 → 顶部横幅（外链 target=_blank，用户自己点）；
+    //   · 已是最新 → 设置抽屉里一行「已是最新」；
+    //   · 未配置   → 提示去「关于与更新」配置，不报错；
+    //   · 网络失败 → 显示可读原因，绝不弹崩溃。
+    function hideUpdateBanner() {
+      const el = $("updateBanner");
+      if (el) el.hidden = true;
+    }
+    function renderUpdateBanner(res) {
+      const el = $("updateBanner");
+      if (!el) return;
+      if (!res || !res.configured || !res.hasUpdate) { el.hidden = true; return; }
+      const text = $("updateBannerText");
+      if (text) text.textContent = "发现新版本 v" + String(res.latestVersion || "");
+      const notes = $("updateBannerNotes");
+      if (notes) notes.textContent = String(res.notes || "");
+      const link = $("updateBannerLink");
+      if (link) {
+        const url = String(res.url || "");
+        // 只接受 http(s)；其它一律不渲染链接（Go 侧已校验，这里再兜一层）
+        if (/^https?:\/\//i.test(url)) {
+          link.href = url;
+          link.hidden = false;
+        } else {
+          link.removeAttribute("href");
+          link.hidden = true;
+        }
+      }
+      el.hidden = false;
+    }
+    // silent=true 用于「启动时检查」：失败不打扰用户；silent=false 用于设置里手动点检查。
+    async function runUpdateCheck(silent) {
+      if (!AppBridge()) return { configured: false, hasUpdate: false };
+      try {
+        const raw = await AppBridge().CheckUpdate();
+        const res = JSON.parse(raw || "{}");
+        renderUpdateBanner(res);
+        return res;
+      } catch (err) {
+        if (!silent) showToast("检查更新失败：" + ((err && err.message) || err));
+        return { configured: false, hasUpdate: false, error: String((err && err.message) || err) };
+      }
+    }
+    if ($("updateBannerClose")) $("updateBannerClose").addEventListener("click", hideUpdateBanner);
+    // 启动时检查（默认关，只有用户开了才会联网）；等偏好读回来再决定，避免用默认值误判。
+    const deskPrefsReady = initDeskPrefs().then((p) => {
+      if (p && p.updateCheckEnabled) runUpdateCheck(true);
+      return p;
+    });
 
     // ---------- 设置项共享换算（向导 / 设置卡 / 历史区共用；纯函数，onboarding.test.js 抽出来测）----------
     // 留存天数：0 = 永久；30/90/180/365 是下拉便利档位；其它值走「自定义」。
@@ -4389,6 +5098,7 @@
       syncPrefsToUI();
       fillStatic();
       loadServerSide();
+      if (typeof refreshDeskPrefs === "function") refreshDeskPrefs();   // 外观偏好重新从 desktop.json 拉一次
       const first = document.querySelector("#setNav button");
       if (first) first.focus();
     }
@@ -4475,11 +5185,224 @@
       if ($("setColorMode")) $("setColorMode").value = u.colorMode === "fixed" ? "fixed" : "auto";
       if ($("setToastStart")) $("setToastStart").checked = u.notifyStart !== false;
       if ($("setToastEnd")) $("setToastEnd").checked = u.notifyEnd !== false;
+      syncDeskPrefsToUI();
     }
     // 改一个偏好立即生效（写 localStorage 并广播给日程表）
     function savePref(patch) {
       uiLocal = setUiPrefs(patch || {});
       return uiLocal;
+    }
+
+    // ---------- T18：主题 / 强调色 / 背景 / 更新控件 ----------
+    // 主题色块由 THEME_PRESETS 生成（7 套），每张卡直接读 css 变量预览真主题色。
+    function buildThemeGrid() {
+      const grid = $("themeGrid");
+      if (!grid) return;
+      grid.innerHTML = "";
+      THEME_PRESETS.forEach((t) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "theme-card";
+        b.dataset.theme = t.id;
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-label", "主题 " + t.label);
+        b.innerHTML =
+          '<span class="swatch" aria-hidden="true">' +
+          '<i style="background:' + esc(t.vars.card) + '"></i>' +
+          '<i style="background:' + esc(t.vars.paper) + '"></i>' +
+          '<i style="background:' + esc(t.vars.accent) + '"></i>' +
+          '<i style="background:' + esc(t.vars.ink) + '"></i>' +
+          '<i style="background:' + esc(t.vars.muted) + '"></i>' +
+          '<i style="background:' + esc(t.vars.free) + '"></i>' +
+          '</span>' +
+          '<span class="nm">' + esc(t.label) + '</span>' +
+          '<span class="st">当前</span>';
+        b.addEventListener("click", () => {
+          updateDeskPrefs({ theme: t.id }, { immediate: true });
+          syncDeskPrefsToUI();
+        });
+        grid.appendChild(b);
+      });
+    }
+    // 内置纹理缩略图（4 种纯 CSS 图案）——点一下切到「内置纹理」并选中该纹理。
+    function buildTextureGrid() {
+      const grid = $("bgTexGrid");
+      if (!grid) return;
+      grid.innerHTML = "";
+      BG_TEXTURES.forEach((t) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "tex-card";
+        b.dataset.tex = t.id;
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-label", "内置纹理 " + t.label);
+        b.innerHTML =
+          '<span class="tex" style="background-image:' + esc(t.css) + '"></span>' +
+          '<span class="nm">' + esc(t.label) + '</span>';
+        b.addEventListener("click", () => {
+          updateDeskPrefs({ backgroundMode: "texture", backgroundTexture: t.id }, { immediate: true });
+          syncDeskPrefsToUI();
+        });
+        grid.appendChild(b);
+      });
+    }
+    // 当前「更新源」决定哪些输入可见；未配置时检查按钮禁用（点了只会得到未配置）。
+    function syncUpdateVisibility() {
+      const src = $("setUpdateSource") ? $("setUpdateSource").value : "none";
+      if ($("setGithubWrap")) $("setGithubWrap").hidden = src !== "github";
+      if ($("setManifestWrap")) $("setManifestWrap").hidden = src !== "custom";
+      if ($("setUpdateCheckBtn")) $("setUpdateCheckBtn").disabled = src === "none";
+    }
+    function renderUpdateResult(res) {
+      const box = $("setUpdateResult");
+      const notes = $("setUpdateNotes");
+      if (!box) return;
+      box.className = "set-update-result";
+      if (notes) { notes.hidden = true; notes.textContent = ""; }
+      if (!res) { box.textContent = ""; return; }
+      if (res.error) {
+        box.classList.add("err");
+        box.textContent = "检查失败：" + String(res.error);
+        return;
+      }
+      if (!res.configured) {
+        box.textContent = "未配置更新源（在「关于与更新」里选 GitHub Release 或自定义 manifest）。";
+        return;
+      }
+      if (res.hasUpdate) {
+        box.classList.add("ok");
+        const url = String(res.url || "");
+        // 动态文本一律 escHtml；链接只接受 http(s)（Go 侧也校验过一次，这里再兜一层）
+        let html = "发现新版本 <b>v" + esc(res.latestVersion) + "</b>（当前 v" + esc(res.currentVersion) + "）";
+        if (/^https?:\/\//i.test(url)) {
+          html += ' · <a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">去下载</a>';
+        }
+        box.innerHTML = html;
+        if (notes && res.notes) { notes.hidden = false; notes.textContent = String(res.notes); }
+        return;
+      }
+      box.classList.add("ok");
+      box.textContent = "已是最新（v" + String(res.currentVersion || "") + "）";
+    }
+    // 把偏好同步到设置抽屉的所有控件（打开抽屉 / 每次改动后都调一次，状态永远来自 deskPrefs）。
+    function syncDeskPrefsToUI() {
+      const p = deskPrefs;
+      document.querySelectorAll("#themeGrid .theme-card").forEach((b) => {
+        const on = b.dataset.theme === p.theme;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      if ($("setAccent")) $("setAccent").value = p.accent;
+      if ($("setAccentHex")) $("setAccentHex").textContent = p.accent;
+      document.querySelectorAll('#bgModes input[name="bgMode"]').forEach((r) => { r.checked = r.value === p.backgroundMode; });
+      document.querySelectorAll("#bgModes label").forEach((l) => {
+        const r = l.querySelector('input');
+        l.classList.toggle("on", !!r && r.checked);
+      });
+      if ($("bgTextureWrap")) $("bgTextureWrap").hidden = p.backgroundMode === "none";
+      document.querySelectorAll("#bgTexGrid .tex-card").forEach((b) => {
+        const on = b.dataset.tex === p.backgroundTexture;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+        b.style.opacity = p.backgroundMode === "texture" ? "1" : ".55";
+      });
+      if ($("bgOpacity")) $("bgOpacity").value = String(p.backgroundOpacity);
+      if ($("bgOpacityVal")) $("bgOpacityVal").textContent = p.backgroundOpacity + "%";
+      if ($("bgBlur")) $("bgBlur").value = String(p.backgroundBlur);
+      if ($("bgBlurVal")) $("bgBlurVal").textContent = p.backgroundBlur + "px";
+      if ($("bgImageName")) $("bgImageName").textContent = p.backgroundImage || "未导入";
+      const prev = $("bgPreview");
+      if (prev) {
+        prev.style.opacity = String(clampOpacity(p.backgroundOpacity) / 100);
+        prev.style.filter = "blur(" + clampBlur(p.backgroundBlur) + "px)";
+        if (p.backgroundMode === "image" && bgImageURL) {
+          prev.style.backgroundImage = 'url("' + bgImageURL + '")';
+          prev.style.backgroundSize = "cover";
+          prev.style.backgroundRepeat = "no-repeat";
+        } else if (p.backgroundMode === "texture") {
+          const tex = BG_TEXTURES.find((t) => t.id === p.backgroundTexture) || BG_TEXTURES[0];
+          prev.style.backgroundImage = tex.css;
+          prev.style.backgroundSize = tex.size;
+          prev.style.backgroundRepeat = tex.repeat;
+        } else {
+          prev.style.backgroundImage = "none";
+        }
+      }
+      if ($("setUpdateSource")) $("setUpdateSource").value = p.updateSource;
+      if ($("setUpdateCheckEnabled")) $("setUpdateCheckEnabled").checked = !!p.updateCheckEnabled;
+      if ($("setGhOwner")) $("setGhOwner").value = p.githubOwner;
+      if ($("setGhRepo")) $("setGhRepo").value = p.githubRepo;
+      if ($("setManifestURL")) $("setManifestURL").value = p.updateManifestURL;
+      syncUpdateVisibility();
+    }
+    // 打开抽屉时重新读一次 desktop.json（文件可能被手改过 / 另一处改过），失败就用手里的值。
+    async function refreshDeskPrefs() {
+      if (AppBridge()) {
+        try {
+          const raw = await AppBridge().GetUIPrefs();
+          deskPrefs = normalizeDeskPrefs(JSON.parse(raw || "{}"));
+          await loadBackgroundImageData(deskPrefs);
+          applyDeskPrefs(deskPrefs);
+        } catch (err) { /* 保持内存值 */ }
+      }
+      syncDeskPrefsToUI();
+    }
+    function readUpdateControls() {
+      return {
+        updateSource: $("setUpdateSource") ? $("setUpdateSource").value : "none",
+        updateCheckEnabled: !!($("setUpdateCheckEnabled") && $("setUpdateCheckEnabled").checked),
+        githubOwner: $("setGhOwner") ? $("setGhOwner").value.trim() : "",
+        githubRepo: $("setGhRepo") ? $("setGhRepo").value.trim() : "",
+        updateManifestURL: $("setManifestURL") ? $("setManifestURL").value.trim() : "",
+      };
+    }
+    // 手动检查：先把控件里的更新源存进 desktop.json（校验不过就当场报错），再让 Go 去请求。
+    async function checkUpdateNow() {
+      const merged = applyDeskPrefs(Object.assign({}, deskPrefs, readUpdateControls()));
+      syncDeskPrefsToUI();
+      if (!AppBridge()) { renderUpdateResult({ error: "桌面桥不可用" }); return; }
+      try {
+        await AppBridge().SaveUIPrefs(JSON.stringify(merged));
+      } catch (err) {
+        renderUpdateResult({ error: String((err && err.message) || err || "更新源配置不完整") });
+        return;
+      }
+      if ($("setUpdateResult")) {
+        $("setUpdateResult").className = "set-update-result";
+        $("setUpdateResult").textContent = "正在检查…";
+      }
+      const res = await runUpdateCheck(false);
+      renderUpdateResult(res);
+    }
+    // 导入背景：系统文件对话框由 Go 弹（Wails runtime），这里只接结果；取消不算错误。
+    async function importBackground() {
+      if (!AppBridge()) { fillBox("bgMsg", "err", "桌面桥不可用"); return; }
+      fillBox("bgMsg", "", "正在打开文件对话框…");
+      try {
+        const name = await AppBridge().ImportBackgroundImage();
+        if (!name) { fillBox("bgMsg", "", "已取消导入"); return; }
+        updateDeskPrefs({ backgroundMode: "image", backgroundImage: name }, { immediate: true });
+        await loadBackgroundImageData(deskPrefs);
+        applyBackground(deskPrefs);
+        syncDeskPrefsToUI();
+        fillBox("bgMsg", "ok", "已导入：" + name);
+        showToast("背景图片已导入");
+      } catch (err) {
+        fillBox("bgMsg", "err", "导入失败：" + String((err && err.message) || err || "未知错误"));
+      }
+    }
+    async function clearBackground() {
+      if (!AppBridge()) return;
+      try {
+        await AppBridge().ClearBackgroundImage();
+        bgImageURL = "";
+        updateDeskPrefs({ backgroundMode: "none", backgroundImage: "" }, { immediate: true });
+        syncDeskPrefsToUI();
+        fillBox("bgMsg", "ok", "背景已清除");
+        showToast("背景已清除");
+      } catch (err) {
+        fillBox("bgMsg", "err", "清除失败：" + String((err && err.message) || err));
+      }
     }
 
     // ---------- 剪贴板：Wails → navigator.clipboard → execCommand 三级兜底 ----------
@@ -4580,6 +5503,69 @@
     if ($("setCopyDataDir")) $("setCopyDataDir").addEventListener("click", () => copyText($("setDataDir").textContent, "数据目录已复制"));
     if ($("setCopyLogDir")) $("setCopyLogDir").addEventListener("click", () => copyText($("setLogDir").textContent, "日志目录已复制"));
     if ($("setRotateToken")) $("setRotateToken").addEventListener("click", rotateToken);
+
+    // ---------- T18：主题 / 强调色 / 背景 / 更新 事件绑定 ----------
+    buildThemeGrid();
+    buildTextureGrid();
+    syncDeskPrefsToUI();
+
+    if ($("setAccent")) {
+      const accentInput = $("setAccent");
+      // input：拖动选色时即时生效；change：松手后立刻落盘（不打断拖动的连续预览）
+      accentInput.addEventListener("input", () => { updateDeskPrefs({ accent: accentInput.value }); syncDeskPrefsToUI(); });
+      accentInput.addEventListener("change", () => { updateDeskPrefs({ accent: accentInput.value }, { immediate: true }); syncDeskPrefsToUI(); });
+    }
+    if ($("setAccentReset")) {
+      $("setAccentReset").addEventListener("click", () => {
+        updateDeskPrefs({ accent: DEFAULT_ACCENT }, { immediate: true });
+        syncDeskPrefsToUI();
+      });
+    }
+    document.querySelectorAll('#bgModes input[name="bgMode"]').forEach((r) => {
+      r.addEventListener("change", () => {
+        if (!r.checked) return;
+        if (r.value === "image" && !deskPrefs.backgroundImage) { importBackground(); return; } // 先导入再切
+        updateDeskPrefs({ backgroundMode: r.value }, { immediate: true });
+        syncDeskPrefsToUI();
+      });
+    });
+    if ($("bgOpacity")) {
+      $("bgOpacity").addEventListener("input", () => {
+        updateDeskPrefs({ backgroundOpacity: clampOpacity($("bgOpacity").value) });
+        syncDeskPrefsToUI();
+      });
+    }
+    if ($("bgBlur")) {
+      $("bgBlur").addEventListener("input", () => {
+        updateDeskPrefs({ backgroundBlur: clampBlur($("bgBlur").value) });
+        syncDeskPrefsToUI();
+      });
+    }
+    if ($("bgImportBtn")) $("bgImportBtn").addEventListener("click", importBackground);
+    if ($("bgClearBtn")) $("bgClearBtn").addEventListener("click", clearBackground);
+    if ($("setUpdateSource")) {
+      $("setUpdateSource").addEventListener("change", () => {
+        const src = $("setUpdateSource").value;
+        updateDeskPrefs({ updateSource: src }, { immediate: true });
+        syncUpdateVisibility();
+        renderUpdateResult(src === "none" ? { configured: false } : null);
+      });
+    }
+    if ($("setUpdateCheckEnabled")) {
+      $("setUpdateCheckEnabled").addEventListener("change", () => {
+        updateDeskPrefs({ updateCheckEnabled: !!$("setUpdateCheckEnabled").checked }, { immediate: true });
+      });
+    }
+    [["setGhOwner", "githubOwner"], ["setGhRepo", "githubRepo"], ["setManifestURL", "updateManifestURL"]].forEach((pair) => {
+      const el = $(pair[0]);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        const patch = {};
+        patch[pair[1]] = el.value.trim();
+        updateDeskPrefs(patch, { immediate: true });
+      });
+    });
+    if ($("setUpdateCheckBtn")) $("setUpdateCheckBtn").addEventListener("click", checkUpdateNow);
   })();
   </script>
 </body>

@@ -245,7 +245,7 @@ has('行内 + 按钮（新建单周日程）', /data-agadd="/);
 has('行内 × 按钮（删除这一条）', /data-agdel="/);
 has('行内 ⋯ 按钮（更多操作）', /data-agmore="/);
 has('⋯ 菜单三项 编辑/加一周/减一周', /data-agmenu="edit"[\s\S]{0,400}data-agmenu="addweek"[\s\S]{0,400}data-agmenu="subweek"/);
-has('✓ 选中态（.selected 高亮边框）', /\.ag-row\.selected \{ background: #fdf3f3; box-shadow: inset 0 0 0 2px #c93b3b; \}/);
+has('✓ 选中态（.selected 高亮边框）', /\.ag-row\.selected \{ background: var\(--accent-soft\); box-shadow: inset 0 0 0 2px var\(--accent\); \}/);
 has('行内操作 hover 才显示', /\.ag-row:hover \.ag-acts/);
 has('"+ 单周日程" 语义：days=[该天] + weeks=[该周]', /function agAddFromRow\(key\)[\s\S]{0,900}weeks: wk > 0 \? \[wk\] : null/);
 has('新增预填该日期所在周次', /data-agweek=/);
@@ -317,7 +317,7 @@ has('确认框 Esc 不再连带关下层（stopImmediatePropagation）', /e\.sto
 // ---------- 6) 不破坏既有（T17/T28）----------
 has('周/日/议程三视图仍在', /data-calview="week"[\s\S]{0,200}data-calview="day"[\s\S]{0,200}data-calview="agenda"/);
 has('议程 14 天窗口仍在', /for \(let i = 0; i < 14; i\+\+\)/);
-has('拖选新建仍在', /\.blk\.ghost \{ background: #fff; border: 1px dashed #c93b3b/);
+has('拖选新建仍在', /\.blk\.ghost \{ background: var\(--field\); border: 1px dashed var\(--accent\)/);
 has('保留段弹层仍在', /function openResvPop\(anchor, rec\)/);
 has('设置抽屉仍在', /id="settingsMask"/);
 has('全局 escHtml 仍在', /const escHtml = \(s\) =>/);
