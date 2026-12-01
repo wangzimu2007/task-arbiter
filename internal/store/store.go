@@ -96,6 +96,14 @@ CREATE TABLE IF NOT EXISTS signin_log (
   PRIMARY KEY (date, window_id)
 );
 
+-- T24 规则引擎：一条规则一行的完整 JSON（与 tasks 同一套「关键列 + data JSON」形状）。
+-- CREATE TABLE IF NOT EXISTS 在每次 Open 都跑，已部署的旧库打开即自动补表，无需迁移。
+CREATE TABLE IF NOT EXISTS rules (
+  id      TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL,
+  data    TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS events (
   id   INTEGER PRIMARY KEY AUTOINCREMENT,
   at   TEXT,
@@ -177,7 +185,7 @@ func (d *DB) Save(st *core.State) error {
 	}
 	defer tx.Rollback()
 
-	for _, t := range []string{"settings", "resources", "blocks", "registry", "protected", "windows", "tasks", "leases", "debts", "signin_log"} {
+	for _, t := range []string{"settings", "resources", "blocks", "registry", "protected", "windows", "tasks", "leases", "debts", "signin_log", "rules"} {
 		if _, err := tx.Exec("DELETE FROM " + t); err != nil {
 			return err
 		}
@@ -257,6 +265,12 @@ func (d *DB) Save(st *core.State) error {
 	for _, dbt := range st.Debts {
 		if _, err := tx.Exec(`INSERT INTO debts(id,holder,state,data) VALUES(?,?,?,?)`,
 			dbt.ID, dbt.Holder, string(dbt.State), mustJSON(dbt)); err != nil {
+			return err
+		}
+	}
+	for _, r := range st.Rules {
+		if _, err := tx.Exec(`INSERT INTO rules(id,enabled,data) VALUES(?,?,?)`,
+			r.ID, boolInt(r.Enabled), mustJSON(r)); err != nil {
 			return err
 		}
 	}
@@ -383,6 +397,16 @@ func (d *DB) Load() (*core.State, error) {
 			return err
 		}
 		st.Debts = append(st.Debts, dbt)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if err := d.each(`SELECT id, data FROM rules`, func(key string, raw []byte) error {
+		var r core.Rule
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return err
+		}
+		st.Rules = append(st.Rules, r)
 		return nil
 	}); err != nil {
 		return nil, err
@@ -596,4 +620,17 @@ func scanEvents(rows *sql.Rows) ([]Event, error) {
 func (d *DB) Healthy() error {
 	var one int
 	return d.sql.QueryRow(`SELECT 1`).Scan(&one)
+}
+
+// HasEnabledRules 只查 rules 表判断有没有启用规则（不 Load 整库）。
+//
+// 给 cmd/arbiter 的 60s ticker 用：没有启用规则时不必采样探针（Windows 上要查
+// 真实 GPU/内存/进程），也不必进规则推进分支。读失败按「没有」处理并返回 false：
+// 下一轮再试，不能因为规则表查询失败把租约/抢占清理一起卡住。
+func (d *DB) HasEnabledRules() bool {
+	var n int
+	if err := d.sql.QueryRow(`SELECT COUNT(*) FROM rules WHERE enabled=1`).Scan(&n); err != nil {
+		return false
+	}
+	return n > 0
 }

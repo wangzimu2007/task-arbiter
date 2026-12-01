@@ -190,6 +190,7 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 | `priority` | 否 | `P0`–`P3`，默认 `P2`；影响让路判定 |
 | `preapproved` | 否 | 预批准（**只对后台任务有效**，前台任务在保留时段仍需批准） |
 | `vramGB` / `ramGB` | 否 | 显式覆盖 `kind` 的默认预算 |
+| `dependsOn` / `maxAttempts` / `retryDelaySec` | 否 | T24 任务队列 DAG：依赖/重试策略，见 §11 |
 
 返回：`{"ok":true,"task":{...}}`，`task.status` 为 `approved` 或 `pending`，`task.reason` 说明原因。
 
@@ -326,6 +327,13 @@ T21 追加：`deadline`（宽限期截止，可能缺省）/ `retryAfterSec`（�
 `yieldRequested`（不写 `task_yield_timeout`，不把持有者标 `needsManual`）。
 因此 acquire 收到 409 后放弃的客户端不会误伤持有者。
 
+### T24 任务队列 DAG 闸门
+
+acquire 在「状态 approved」之后、签到/保留时段判定之前，还会依次检查：
+失败重试冷却（409 `retry_pending`）→ 依赖是否全部完成（409 `dependency_blocked`）
+→ 全局并发上限（409 `concurrency_limit`，按租约数）。语义与响应字段见 §11。
+未使用 DAG 字段的任务（不传 `dependsOn`、`maxAttempts<=1`）行为与加此功能前完全一致。
+
 ### `POST /api/tasks/resume`　`{"id":"task-xxx"}`
 
 人工恢复（T21）：
@@ -427,7 +435,122 @@ POST /api/registry
 
 ---
 
-## 10. 兼容性承诺
+## 10. 规则引擎（T24）
+
+> 条件-动作规则：探针 / 时间 / 事件触发 → 建任务入队 / 发通知 / 暂停规则 / 恢复规则 /
+> 请求让路。**没有**执行 shell 或任意命令行的动作 —— 动作 kind 是枚举，
+> 未知取值在写入口直接 400，模型里也不存在这种能力。
+>
+> 引擎是纯函数（`internal/ruleengine`）：不读时钟、不写库，时间/探针由调用方注入；
+> 推进点 = 60s 全局 ticker（`cmd/arbiter` 的 `startExpiryLoop`，探针/时间规则）/ 每次成功
+> `acquire` / `release`（含让路，携带事件）/ `POST /api/rules/run`（手动/脚本立即评估）。
+
+### 规则模型（落库，重启保留）
+
+```json
+{
+  "id": "rule-ab12cd34", "name": "显存不足时建清理任务", "enabled": true,
+  "trigger":   {"kind": "probe", "probe": "vramFreeGB", "op": "lt", "value": 5},
+  "condition": {"kind": "mode", "metric": "available"},
+  "action":    {"kind": "queue_task", "taskTitle": "清理显存", "resources": {"cpu": 1},
+                "durationMin": 10, "priority": "P2"},
+  "cooldownSeconds": 300, "priority": 0,
+  "createdAt": "...", "updatedAt": "...", "lastFiredAt": "...", "fireCount": 3
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `trigger.kind` | `probe` / `time` / `event`（必填，只能这三种） |
+| `trigger`（probe） | `probe` = `vramFreeGB`/`vramUsedGB`/`vramUtilPct`/`ramFreeGB`/`ramLoadPct`/`cpuPct`/`foregroundBusy`/`leaseCount`；`op` = `lt/lte/gt/gte/eq`；`value` 阈值。探针不可用时 **fail-closed**（不触发） |
+| `trigger`（time） | `at`（每天 `HH:MM`）/ `cron`（cron-lite：`分 时 * * 星期`，分时支持 `*`、`*/N`、`a,b`、`a-b`，星期 1=周一…7=周日）/ `everyMin`（每 N 分钟）**三选一**；`days` 限定星期 |
+| `trigger`（event） | `event` = `acquire` / `release` / `task_done` / `task_failed` / `preempt` / `task_retry` |
+| `condition` / `conditions` | 可选，0..8 条 AND：`probe`（同探针指标比较）、`time`（`from`/`to` 窗口 + `days`）、`mode`（`available`/`reserved`）、`taskCount`（`metric`=任务状态或 `all`）、`leaseCount` |
+| `action.kind` | `queue_task` / `notify` / `pause_rules` / `resume_rules` / `yield` |
+| `cooldownSeconds` | 两条触发的最小间隔；不传默认 300。显式 0 = **分钟级去抖**：同一分钟最多触发一次（所有触发类型都适用，不是「每次推进都触发」；推进点一分钟内可能被调用多次） |
+| `priority` | -100..100，越大越先评估（同轮多规则命中时决定动作顺序） |
+
+动作参数：
+
+| action | 参数 | 语义 |
+|---|---|---|
+| `queue_task` | `taskTitle` / `taskKind` / `resources` / `durationMin` / `priority` | 创建任务进既有队列；批准规则与 `POST /api/tasks` **完全一致**（空闲时段 approved、保留时段 pending），规则不拥有绕过批准的权限。`Task.origin="rule:<id>"`；同源已有排队/运行任务时不重复创建 |
+| `notify` | `message`（≤500 字符） | 写 `events` 表 `kind=rule_notify`（T35 通知中心的数据源之一） |
+| `pause_rules` / `resume_rules` | `ruleIds`（空或 `["*"]` = 全部） | 停用/启用规则；可暂停自己 |
+| `yield` | `taskId`（空 = 自动挑运行中「可让路且优先级最低」的任务） | 复用 T21 让路语义：只请求、不杀进程。请求方是 `rule:<id>`：**规则存在且启用时请求才有效**；规则停用/删除后，下一次 sweep（acquire 顺带/ticker）按孤儿清掉该请求，不产生超时、不把持有者标 `needsManual` |
+
+### 端点
+
+| 端点 | 请求 | 说明 |
+|---|---|---|
+| `GET /api/rules` | — | `{rules,count,now,meta}`；`meta` 是允许的 kind/op/事件与上限（界面渲染表单用） |
+| `POST /api/rules` | 规则 JSON；无 `id` = 新建（自动 `rule-` + 8 位），有 `id` = 更新 | 成功 `{ok,created,rule}`；校验失败 400 `invalid_param`；更新不存在 404 `rule_not_found`；超过 200 条 400 `too_many_rules` |
+| `POST /api/rules/delete` | `{id}` | 成功 `{ok,deleted}`；不存在 404 |
+| `POST /api/rules/toggle` | `{id,enabled?}` | 启停；`enabled` 不传 = 翻转。成功 `{ok,changed,rule}`，已处于目标状态时 `changed:false`（幂等） |
+| `POST /api/rules/run` | — | 立即推进一轮（探针/时间规则），返回 `{ok,changed,fired,rules}` |
+
+**权限**：规则写接口（POST / delete / toggle / run）**不在** readonly 档的调度脚本白名单里——
+本机 AI 代理在只读档下 403 `read_only`，桌面端（`X-Arbiter-Client: desktop`）照常可用。
+GET 始终可读。
+
+## 11. 任务队列 DAG（T24）
+
+### 任务字段（`POST /api/tasks` 可选传，`omitempty` 不传行为不变）
+
+| 字段 | 说明 |
+|---|---|
+| `dependsOn` | 前驱任务 id 数组（≤32）：**全部 `done`** 才允许 acquire；前驱 `failed` → 本任务级联 `failed`；未知依赖/重复/成环在写入口 400 |
+| `maxAttempts` | 含首次的尝试次数 0..20：0/1 = 不重试（v1 语义），>1 = 失败自动重排，用尽转 `failed` |
+| `retryDelaySec` | 失败后重排延迟秒数 0..86400（0 = 默认 60） |
+
+任务新增只读/运行时字段：`attempts`、`nextRetryAt`、`failureReason`、`origin`；
+新状态 `failed`（只在声明了重试策略并耗尽、或依赖失败级联时出现）。
+
+### `POST /api/tasks/deps`　`{"id":"task-xxx","dependsOn":["task-a","task-b"]}`
+
+修改已有任务的依赖（建任务时新节点不可能成环，防环校验在这里）：
+只能改 `pending`/`approved` 的任务（其它状态 409 `bad_state`）；
+未知依赖/自依赖/重复/成环 → 400 `invalid_param`（成环 `detail` 说明路径）。
+
+### acquire 的 DAG 闸门（顺序：状态 → 重试冷却 → 依赖 → 并发 → 签到/保留 → 资源）
+
+| 错误码 | 状态码 | 含义 |
+|---|---|---|
+| `retry_pending` | 409 | 失败重试冷却未到；带 `retryAfterSec` / `nextRetryAt` / `attempts` / `maxAttempts` |
+| `dependency_blocked` | 409 | 前驱未完成；带 `waitingOn` / `failed` / `missing` |
+| `concurrency_limit` | 409 | 同时运行任务数 ≥ `settings.maxConcurrentTasks`（按租约数）；带 `limit` / `running` / `retryAfterSec` |
+
+### 失败 / 重试 / 放弃（`POST /api/release`）
+
+- `result` 为 `failed` / `fail` / `error` 且任务 `maxAttempts>1`：
+  - 还有次数 → `attempts+1`、状态回 `approved`、`nextRetryAt=now+retryDelaySec`；
+    响应追加 `retryScheduled:true` / `attempts` / `nextRetryAt`；
+  - 用尽 → 状态 `failed`，响应追加 `retryScheduled:false` / `exhausted:true` /
+    `failureReason` / `failedDependents`（被级联放弃的后继）；
+- **没声明重试策略的任务保持 v1 语义**：release 一律 `done`，响应字节不变；
+- 审计事件：`task_retry_scheduled` / `task_failed` / `task_dep_failed`（actor=`arbiter`）。
+
+### `GET /api/dag`
+
+返回 `{now,concurrencyLimited,nodes,edges,order,running,maxConcurrent,cycles,failed}`：
+
+- `nodes[]`：`id,title,status,kind,dependsOn,waitingOn,failedDeps,ready,state,attempts,maxAttempts,nextRetryAt`；
+  `ready` **只在「依赖全部满足 + 状态 approved」时为 true**（pending 等批准、running、done、preempted 都不算）；
+  `state` = `ready`/`waiting`/`pending`/`running`/`done`/`preempted`/`failed`/`retry_wait`/`expired`；
+- `edges[]`：`{from:前驱,to:后继}`；
+- `order`：稳定拓扑序（前驱在前）；`cycles`：脏数据环（正常为空）；
+- `running` 按租约数计；`maxConcurrent` 取 `settings.maxConcurrentTasks`（0=不限）。
+
+设置：`POST /api/settings {"maxConcurrentTasks":1}`（0..64，0=不限，默认 0 = 与加字段前一致）。
+
+### `/api/state` 新增（只增字段）
+
+- `rules`：规则数组（含 `lastFiredAt` / `fireCount` 运行时事实）；
+- `dag`：`{order,running,maxConcurrent,cycles,failed}` 摘要（完整节点图在 `GET /api/dag`）。
+
+---
+
+## 12. 兼容性承诺
 
 - v1 路径与字段**只增不改**
 - 新增字段客户端应忽略

@@ -24,6 +24,11 @@ import (
 const (
 	KindTaskApproved = "task_approved"
 	KindTaskDeleted  = "task_deleted"
+	// T24 任务队列 DAG 的状态机事件。
+	KindTaskRetryScheduled = "task_retry_scheduled" // 失败后重新排队
+	KindTaskFailed         = "task_failed"          // 重试用尽/放弃
+	KindTaskDepFailed      = "task_dep_failed"      // 依赖失败被级联放弃
+	KindTaskDepsUpdated    = "task_deps_updated"    // 依赖关系被修改
 )
 
 // ActorOfRequest 标记事件是谁触发的：桌面端 / 本机 HTTP 客户端。

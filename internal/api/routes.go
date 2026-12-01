@@ -6,6 +6,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/api/admin"
 	"github.com/wangzimu2007/task-arbiter/internal/api/calendar"
 	"github.com/wangzimu2007/task-arbiter/internal/api/debts"
+	rulesapi "github.com/wangzimu2007/task-arbiter/internal/api/rules"
 	"github.com/wangzimu2007/task-arbiter/internal/api/security"
 	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
@@ -42,6 +43,9 @@ func (s *Server) Handler() http.Handler {
 	debts.Register(mux, &s.Server)
 	// 安全域（安全档位预设）：2 条路由（GET 预设表 / POST 应用档位）。
 	security.Register(mux, &s.Server)
+	// 规则引擎 + 任务队列 DAG 域（T24）：rules / rules/delete / rules/toggle /
+	// rules/run / dag 共 5 条路由（只增端点，不改既有路由与响应）。
+	rulesapi.Register(mux, &s.Server)
 
 	// ---------- 兜底 404（v1 行为：JSON 错误体）----------
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

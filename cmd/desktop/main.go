@@ -554,6 +554,71 @@ func (a *App) ResumeTask(id string) (string, error) {
 	return a.result(out, code)
 }
 
+// ---------- T24：规则引擎 + 任务队列 DAG ----------
+//
+// 与 HTTP 层同一套路由与校验：桌面端只做转发（服务模式/本地库模式共用）。
+// 动作语义见 docs/API-v1.md「规则引擎」——只有建任务/通知/暂停/恢复/请求让路五种，
+// 没有任何执行命令行的能力。
+
+// ListRules 列出全部规则（GET /api/rules）：rules / count / meta。
+func (a *App) ListRules() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/rules", nil)
+	return a.result(out, code)
+}
+
+// SaveRule 新增（body 无 id）或更新（body 带 id）一条规则（POST /api/rules）。
+// body 与 HTTP 请求体一致：name / enabled / trigger / condition(s) / action /
+// cooldownSeconds / priority。
+func (a *App) SaveRule(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/rules", []byte(body))
+	return a.result(out, code)
+}
+
+// DeleteRule 删除规则（POST /api/rules/delete {"id":"rule-xxx"}）。
+func (a *App) DeleteRule(id string) (string, error) {
+	body, err := json.Marshal(map[string]string{"id": id})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/rules/delete", body)
+	return a.result(out, code)
+}
+
+// ToggleRule 启停规则（POST /api/rules/toggle {"id":...,"enabled":...}）。
+func (a *App) ToggleRule(id string, enabled bool) (string, error) {
+	body, err := json.Marshal(map[string]any{"id": id, "enabled": enabled})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/rules/toggle", body)
+	return a.result(out, code)
+}
+
+// RunRules 立即推进一轮规则引擎（POST /api/rules/run），返回 fired/changed/rules。
+func (a *App) RunRules() (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/rules/run", nil)
+	return a.result(out, code)
+}
+
+// GetDAG 取任务队列 DAG 状态快照（GET /api/dag）：
+// nodes / edges / order / running / maxConcurrent / cycles / failed。
+func (a *App) GetDAG() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/dag", nil)
+	return a.result(out, code)
+}
+
+// SetTaskDeps 修改任务依赖（POST /api/tasks/deps）。
+//
+// dependsOn 是前驱任务 id 数组；成环/未知依赖/自依赖由服务端 400 拒绝。
+func (a *App) SetTaskDeps(id string, dependsOn []string) (string, error) {
+	body, err := json.Marshal(map[string]any{"id": id, "dependsOn": dependsOn})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/tasks/deps", body)
+	return a.result(out, code)
+}
+
 var (
 	appCtx    context.Context
 	quitting  atomic.Bool

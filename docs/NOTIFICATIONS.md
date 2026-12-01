@@ -34,13 +34,16 @@
 | `task_deleted` | 审计 | 任务被删除 | warn | ❌ 只进列表 |
 | `task_priority_pinned` | 审计 | 优先级钉住/清除 | info | ❌ 静默（只进列表） |
 | `settings_updated` | 审计 | 设置被修改（含通知设置本身） | info | ❌ 静默（只进列表） |
+| `rule_notify` | 审计（T24 规则引擎 `notify` 动作） | 规则命中并执行 notify，正文来自 `action.message`（详情含 `ruleId`/`ruleName`） | info | ❌ 只进列表（规则默认不弹 toast/微信，避免每轮触发打扰；要外部通道把 kind 加进 `NOTIFY_IMPORTANT_KINDS`） |
 
 「重要」= 待批准 / 让路请求 / 备份恢复 / 安全档位变更 / 外来自动化检测（需求里列的五类）。
 只有重要类型才允许弹系统 toast 或发微信；`settings_updated`、`task_priority_pinned`、`mode` 是静默类型，
 只进列表、不打扰。
 
 审计事件里**未知 kind 不生成通知**（避免以后新增事件时突然刷屏）；要支持新类型，在
-`dist/index.html` 的 `NOTIFY_AUDIT_KEYS` 里加一行映射 + 中英文案。
+`dist/index.html` 的 `NOTIFY_AUDIT_KEYS` 里加一行映射 + 中英文案（`notify.test.js` 的 `AUDIT_CASES`/`ZH` 也要补一条，否则回归测试会漏）。
+
+> T24 的 `rule_notify` 已接入（映射 + 中英文案 + 测试）；规则动作 `notify` 的语义见 `docs/API-v1.md` §10。
 
 ## 2. 轮询与去重
 

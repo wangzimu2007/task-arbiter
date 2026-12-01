@@ -11,6 +11,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
+	"github.com/wangzimu2007/task-arbiter/internal/taskqueue"
 )
 
 // Server = 领域处理器 + 共享基座。
@@ -123,6 +124,10 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"maxPreempts":       preempt.MaxPreemptsBeforeManual,
 	}
 
+	// T24：规则列表（含运行时事实 LastFiredAt/FireCount）与任务队列 DAG 摘要。
+	// dag 只给「顺序/运行数/上限/环/失败」摘要，完整节点图在 GET /api/dag。
+	dagSnap := taskqueue.Snapshot(st)
+
 	return map[string]any{
 		"schemaVersion":   st.SchemaVersion,
 		"now":             core.TimeOf(now),
@@ -154,5 +159,14 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"timetable":       map[string]any{"defaultPolicy": st.Timetable.DefaultPolicy, "termStart": st.Timetable.TermStart, "blocks": apibase.OrEmpty(st.Timetable.Blocks)},
 		"policy":          policyOut,
 		"reservedLegacy":  resv,
+		// T24（只增字段）：规则与 DAG 摘要；rules 里带 cooldown/lastFiredAt/fireCount。
+		"rules": apibase.OrEmpty(st.Rules),
+		"dag": map[string]any{
+			"order":         apibase.OrEmpty(dagSnap.Order),
+			"running":       dagSnap.Running,
+			"maxConcurrent": dagSnap.MaxConcurrent,
+			"cycles":        apibase.OrEmpty(dagSnap.Cycles),
+			"failed":        apibase.OrEmpty(dagSnap.Failed),
+		},
 	}, nil
 }
