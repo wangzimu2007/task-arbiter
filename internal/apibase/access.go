@@ -77,6 +77,56 @@ const (
 	lanTokenBytes = 32
 )
 
+// 403 结构化提示：给 AI 代理 / MCP 插件一个「可执行的下一步」，而不只是一个错误码。
+//
+// 为什么需要：只回 {"error":"read_only"} 时，调用方（MCP 客户端、DSH）只能把错误原样
+// 丢给用户，既不知道「是权限不是故障」，也不知道「切哪一档能解决」。加上 hint /
+// suggested_preset / can_switch 后，上层可以据此弹一次审批，用户同意后调
+// POST /api/security/preset 切档并重试原操作（闭环见 docs/MCP-SERVER.md）。
+//
+// 约束（v1 兼容）：**只增字段**，error 字段的取值与状态码一律不变，老客户端读到多余
+// 字段会忽略。这几个字段只在「权限闸门」的 403 上出现，业务错误体（ErrBody）不动。
+
+// readOnlyForbiddenBody 是 readonly 档拦截写操作的响应体。
+//
+// suggested_preset 指向 local-write：这是「本机 AI 可写」的最小放宽档；不指向 lan-*
+// 是故意的 —— 切档建议不应该顺手把局域网打开。
+func readOnlyForbiddenBody() map[string]any {
+	return map[string]any{
+		"error":            "read_only",
+		"hint":             "当前为只读档，写操作被拦截",
+		"suggested_preset": "local-write",
+		"can_switch":       true,
+	}
+}
+
+// accessOffForbiddenBody 是 off 档（AI 访问完全关闭）的响应体。
+//
+// suggested_preset 指向 local-readonly：先把「读」放开一档，写仍然是用户下一步的选择。
+func accessOffForbiddenBody() map[string]any {
+	return map[string]any{
+		"error":            "access_off",
+		"hint":             "AI 访问已关闭",
+		"suggested_preset": "local-readonly",
+		"can_switch":       true,
+	}
+}
+
+// tokenRequiredBody 是令牌闸门的响应体（局域网请求没带令牌，或严格模式下本机没带）。
+//
+// needs_token=true 告诉调用方「去读令牌文件再重试」，而不是「去切档位」——
+// 所以这里没有 suggested_preset/can_switch：令牌缺失切档也解决不了。
+//
+// 注意：本函数只给中间件的令牌闸门用。handler 里「非本机调用 → 403 unauthorized」
+// 是另一层语义（本机专属接口），不能加 needs_token，保持原样 `{"error":"unauthorized"}`。
+func tokenRequiredBody() map[string]any {
+	return map[string]any{
+		"error":       "unauthorized",
+		"hint":        "需要令牌（严格模式或局域网）",
+		"needs_token": true,
+	}
+}
+
 // readonlyPostPaths 是 readonly 模式下仍放行的 POST 接口。
 //
 // 为什么放行：调度脚本（wrap-task.ps1）只靠这几条 + GET /api/state
@@ -333,7 +383,9 @@ func (s *Server) settingsSnapshot() (core.Settings, bool) {
 //     AI 代理/脚本的，不能把用户自己的桌面壳一起锁掉。
 //     2.5 安全档位端点（SecurityPresetPath 写 / SecurityPresetsPath 读）不受访问模式
 //     限制：它们是读/切档位的逃生口，否则 readonly/off 下本机脚本再也切不回其它档位。
-//  3. 其余请求按当前 AI 访问模式判定，403 时错误码分别是 read_only / access_off。
+//  3. 其余请求按当前 AI 访问模式判定，403 时错误码分别是 read_only / access_off，
+//     并附结构化提示字段（hint / suggested_preset / can_switch，见 readOnlyForbiddenBody）；
+//     令牌闸门的 403 unauthorized 附 hint / needs_token（见 tokenRequiredBody）。
 func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 每请求读一次设置：lanAccess（Host 白名单）、localAuthRequired（严格模式）、
@@ -354,7 +406,7 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 		if r.URL.Path != healthPath {
 			needToken := !IsLoopback(r.RemoteAddr) || settings.LocalAuthRequired
 			if needToken && !s.tokenMatches(r.Header.Get(HeaderLANToken)) {
-				WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+				WriteJSON(w, http.StatusForbidden, tokenRequiredBody())
 				return
 			}
 		}
@@ -383,12 +435,12 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 		switch mode {
 		case AccessModeOff:
 			if !allowedWhenOff(r) {
-				WriteJSON(w, http.StatusForbidden, map[string]any{"error": "access_off"})
+				WriteJSON(w, http.StatusForbidden, accessOffForbiddenBody())
 				return
 			}
 		case AccessModeReadOnly:
 			if !allowedWhenReadOnly(r) {
-				WriteJSON(w, http.StatusForbidden, map[string]any{"error": "read_only"})
+				WriteJSON(w, http.StatusForbidden, readOnlyForbiddenBody())
 				return
 			}
 		}
