@@ -313,6 +313,21 @@ type Settings struct {
 	// LANAccess=true 时绑 0.0.0.0:<ServicePort>，否则绑 127.0.0.1:<ServicePort>。
 	// 绑定类设置：改动需要重启服务才生效（POST /api/settings 会回 restartRequired）。
 	ServicePort int `json:"servicePort,omitempty"`
+
+	// ForeignScanEnabled 是否启用「外部占用检测」（GET /api/foreign-processes）。
+	//
+	// 用 *bool 而不是 bool：功能默认是**开启**，而 bool + omitempty 表达不了三种状态
+	// （没设置过=默认开 / 显式关 / 显式开）——false 会被 omitempty 吞掉，用户关掉也存不住。
+	// nil = 默认开启；false = 用户显式关闭；true = 用户显式开启。
+	ForeignScanEnabled *bool `json:"foreignScanEnabled,omitempty"`
+
+	// ForeignScanUnknown 是否同时列出「高占用/前台」的未知进程（默认 false）。
+	// 默认只列命中签名的已知自动化，避免把用户自己的普通程序也报出来。
+	ForeignScanUnknown bool `json:"foreignScanUnknown,omitempty"`
+
+	// IgnoredProcesses 是被用户「永久忽略」的进程名（存储时统一小写、去重，最多 200 条）。
+	// 会话级忽略（仅本次）只在内存里，不进这里。
+	IgnoredProcesses []string `json:"ignoredProcesses,omitempty"`
 }
 
 // SigninLogEntry 记录"某个签到窗口在某天已完成"，之后当天不再拦别人。

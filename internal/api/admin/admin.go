@@ -39,6 +39,10 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	// 新增：课表多格式导入 + 模板下载（v1 没有这两个端点，只增不改）
 	mux.HandleFunc("/api/timetable/import", s.handleTimetableImport)
 	mux.HandleFunc("/api/timetable/template", s.handleTimetableTemplate)
+	// 新增：外部（未登记）自动化进程检测 —— 只提示，不会结束任何进程（v1 没有，只增不改）
+	mux.HandleFunc("/api/foreign-processes", s.handleForeignProcesses)
+	mux.HandleFunc("/api/foreign-processes/register", s.handleForeignRegister)
+	mux.HandleFunc("/api/foreign-processes/ignore", s.handleForeignIgnore)
 }
 
 // writeJSON / errBody 是基座同名函数的包内薄别名：让搬过来的 handler 正文

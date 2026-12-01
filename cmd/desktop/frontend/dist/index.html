@@ -189,6 +189,9 @@
       padding: 8px 0;
     }
     .muted { color: var(--muted); }
+    /* 外部占用检测的状态色：已登记=绿（已纳入登记表）、未登记=红（等用户决定） */
+    .foreign-ok { color: var(--free); }
+    .foreign-warn { color: var(--busy); }
 
     /* ---------- 历史（实测耗时）卡片 ---------- */
     .hist-head { display: flex; align-items: center; gap: 12px; margin: 6px 0 8px; }
@@ -319,6 +322,24 @@
       <table>
         <thead><tr><th>时段</th><th>标题</th></tr></thead>
         <tbody id="away"><tr><td colspan="2" class="empty">今天没有课表</td></tr></tbody>
+      </table>
+    </section>
+
+    <section id="foreignSection">
+      <div class="hist-head">
+        <h2>外部占用检测</h2>
+        <!-- 忽略方式：仅本次 = 重启后重新提示；永久 = 写进设置（≤200 条） -->
+        <select id="foreignIgnoreMode" title="忽略方式：仅本次=重启后重新提示；永久=写进设置">
+          <option value="session">忽略：仅本次</option>
+          <option value="permanent">忽略：永久</option>
+        </select>
+        <button id="foreignRefresh">刷新</button>
+        <span class="hint" id="foreignStatus">检测中…</span>
+      </div>
+      <div class="hist-sub">启发式识别：只提示、不会结束任何进程；点「登记」可把它写进任务登记表</div>
+      <table>
+        <thead><tr><th>进程</th><th>类别</th><th>已运行</th><th>内存</th><th>前台</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="foreignRows"><tr><td colspan="7" class="empty">检测中…</td></tr></tbody>
       </table>
     </section>
 
@@ -472,6 +493,8 @@
           </select>
         </label>
         <label class="switch"><input id="setLan" type="checkbox" />局域网访问</label>
+        <label class="switch" title="外部占用检测只提示疑似自动化进程，不会结束任何进程"><input id="setForeignScan" type="checkbox" />启用外部占用检测</label>
+        <label class="switch" title="也列出内存 ≥ 512MB 或正在前台、但没命中已知签名的进程"><input id="setForeignUnknown" type="checkbox" />同时显示高占用未知进程</label>
         <input id="setLanPort" type="number" min="0" max="65535" step="1" placeholder="端口 0=跟随服务端口" size="14" title="0 = 跟随服务端口；改端口需要重启服务才生效" />
         <code class="token" id="setToken" style="min-width:160px">—</code>
         <button id="setCopyToken">复制令牌</button>
@@ -1849,6 +1872,177 @@
       }
     }
     setTimeout(boot, 400);   // 等壳的第一次 GetState 落地，别和 script 1/2 抢同一个初始请求
+  })();
+  </script>
+
+  <script>
+  // ---------- 外部占用检测：未登记的外部自动化（只提示，不结束任何进程）----------
+  //
+  // 数据链：GET /api/foreign-processes → 后端枚举进程 + 签名识别 + 登记/忽略/保护标记。
+  // 前端只负责展示和两个用户主动动作（登记 / 忽略）；本段没有任何结束进程的动作。
+  // 约定：所有来自后端或进程名的动态文本插进 innerHTML 前一律过 escHtml()。
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const esc = escHtml;   // 复用 script 1 的全局转义，别维护两份
+    const App = () => window.go.main.App;
+    // 页面可见时的自动刷新间隔（10 秒）。进程枚举在后端有 3 秒缓存，不会打满 CPU。
+    const FOREIGN_REFRESH_MS = 10000;
+    const CATEGORY_LABELS = {
+      bettergi: "BetterGI", m7a: "三月七小助手", emulator: "模拟器",
+      game: "游戏", script: "脚本",
+    };
+    let foreignScanEnabled = true;   // 与设置卡复选框同步：缺省视为开启
+    let foreignScanUnknown = false;
+
+    const fmtRun = (min) => {
+      const n = Number(min) || 0;
+      if (n <= 0) return "不到 1 分钟";
+      if (n < 60) return n + " 分钟";
+      return Math.floor(n / 60) + " 小时 " + (n % 60) + " 分";
+    };
+    const fmtMem = (mb) => {
+      const n = Number(mb) || 0;
+      return n >= 1024 ? (n / 1024).toFixed(1) + " GB" : Math.round(n) + " MB";
+    };
+    const categoryLabel = (cat) => CATEGORY_LABELS[cat] || "未知";
+    // 状态优先级：受保护 > 已登记 > 已忽略 > 未登记
+    const statusOf = (p) => {
+      if (p.protected) return { text: "受保护", cls: "muted" };
+      if (p.registered) return { text: "已登记" + (p.registryName ? "：" + p.registryName : ""), cls: "foreign-ok" };
+      if (p.ignored) return { text: "已忽略", cls: "muted" };
+      return { text: "未登记", cls: "foreign-warn" };
+    };
+
+    function renderForeign(data) {
+      const tbody = $("foreignRows");
+      if (!tbody) return;
+      const items = (data && data.items) || [];
+      const pending = items.filter((p) => !p.registered && !p.protected && !p.ignored).length;
+      const status = $("foreignStatus");
+      if (status) {
+        status.textContent = !foreignScanEnabled
+          ? "已关闭（可在设置卡打开）"
+          : (pending > 0 ? "检测到 " + pending + " 个未登记自动化" : "未发现");
+      }
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">' +
+          (foreignScanEnabled ? "未发现外部自动化" : "外部占用检测已关闭") + "</td></tr>";
+        return;
+      }
+      tbody.innerHTML = items.map((p) => {
+        const st = statusOf(p);
+        const actions = [];
+        if (!p.registered && !p.protected) {
+          actions.push('<button data-freg="' + esc(String(p.pid)) + '">登记</button>');
+        }
+        if (!p.ignored && !p.protected) {
+          actions.push('<button data-fign="' + esc(p.name) + '">忽略</button>');
+        }
+        return "<tr>" +
+          '<td title="' + esc(p.image) + '">' + esc(p.name) + "</td>" +
+          "<td>" + esc(categoryLabel(p.category)) + "</td>" +
+          "<td>" + esc(fmtRun(p.runningMin)) + "</td>" +
+          "<td>" + esc(fmtMem(p.workingSetMB)) + "</td>" +
+          "<td>" + (p.foreground ? "是" : "—") + "</td>" +
+          '<td class="' + st.cls + '">' + esc(st.text) + "</td>" +
+          "<td>" + (actions.join(" ") || "—") + "</td>" +
+          "</tr>";
+      }).join("");
+    }
+
+    async function refreshForeign() {
+      try {
+        const raw = await App().GetForeignProcesses();
+        renderForeign(JSON.parse(raw));
+      } catch (err) {
+        const status = $("foreignStatus");
+        if (status) status.textContent = "读取失败";
+        showToast("外部占用检测读取失败：" + ((err && err.message) || err));
+      }
+    }
+
+    async function saveForeignSettings() {
+      const body = {
+        foreignScanEnabled: !!($("setForeignScan") && $("setForeignScan").checked),
+        foreignScanUnknown: !!($("setForeignUnknown") && $("setForeignUnknown").checked),
+      };
+      try {
+        await saveSettingsRequest(body);   // script 1 的全局函数：整份校验 + 错误文本
+        foreignScanEnabled = body.foreignScanEnabled;
+        foreignScanUnknown = body.foreignScanUnknown;
+        showToast("外部占用检测设置已保存");
+        await refreshForeign();
+      } catch (err) {
+        showToast("保存失败：" + ((err && err.message) || err));
+      }
+    }
+
+    async function registerProcess(pid) {
+      try {
+        const raw = await App().RegisterForeignProcess(pid);
+        const res = JSON.parse(raw);
+        if (!res || res.ok !== true) {
+          showToast("登记失败：" + ((res && (res.detail || res.error)) || raw));
+          return;
+        }
+        showToast("已登记 " + ((res.entry && res.entry.title) || pid));
+        await refreshForeign();
+        if (window.__calRefresh) window.__calRefresh();   // 登记表变了，状态卡片顺手刷新
+      } catch (err) {
+        showToast("登记失败：" + ((err && err.message) || err));
+      }
+    }
+
+    async function ignoreProcess(name) {
+      const permanent = (($("foreignIgnoreMode") || {}).value || "session") === "permanent";
+      try {
+        const raw = await App().IgnoreForeignProcess(name, permanent);
+        const res = JSON.parse(raw);
+        if (!res || res.ok !== true) {
+          showToast("忽略失败：" + ((res && (res.detail || res.error)) || raw));
+          return;
+        }
+        showToast(permanent ? "已永久忽略 " + name : "本次已忽略 " + name);
+        await refreshForeign();
+      } catch (err) {
+        showToast("忽略失败：" + ((err && err.message) || err));
+      }
+    }
+
+    // 表格里的按钮是动态生成的，用事件委托接（避免每次重建后重复绑监听）
+    document.addEventListener("click", (e) => {
+      const t = e.target;
+      if (!t || !t.dataset) return;
+      if (t.dataset.freg) registerProcess(Number(t.dataset.freg));
+      else if (t.dataset.fign) ignoreProcess(t.dataset.fign);
+      else if (t.id === "foreignRefresh") refreshForeign();
+    });
+    if ($("setForeignScan")) $("setForeignScan").addEventListener("change", saveForeignSettings);
+    if ($("setForeignUnknown")) $("setForeignUnknown").addEventListener("change", saveForeignSettings);
+
+    // 从 /api/state 读设置回填复选框（foreignScanEnabled 三态：缺省 = 默认开启）
+    async function initForeign() {
+      try {
+        const raw = await App().GetState();
+        const s = (JSON.parse(raw) || {}).settings || {};
+        foreignScanEnabled = s.foreignScanEnabled !== false;
+        foreignScanUnknown = s.foreignScanUnknown === true;
+        if ($("setForeignScan")) $("setForeignScan").checked = foreignScanEnabled;
+        if ($("setForeignUnknown")) $("setForeignUnknown").checked = foreignScanUnknown;
+      } catch (e) { /* 读不到状态就按默认（开启）展示，不阻塞检测 */ }
+      await refreshForeign();
+    }
+
+    // 等壳的第一次 GetState 落地再开工（与其它 script 的 300–400ms 启动节奏一致）
+    setTimeout(initForeign, 400);
+    // 页面可见时每 10 秒刷新一次；从后台切回来立即刷一次
+    setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      refreshForeign();
+    }, FOREIGN_REFRESH_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshForeign();
+    });
   })();
   </script>
 </body>
