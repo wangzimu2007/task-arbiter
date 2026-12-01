@@ -54,3 +54,28 @@ T3  doing  owner=lead  lease_until=18:57:34
 - `data\arbiter.db` 是生产库 → 测试一律副本
 - 安装包：新版装在 `C:\Program Files\wangzimu2007\arbiter`（0.0.1），旧的已清干净
 - 定时：谷时开工/切换提醒/非谷时轻检查三条已暂停；课表两条（2027）保留；通宵 tick 投递到已有会话
+
+---
+
+## 更新 · 18:14（T3 已完成，T5 已合并，T4 进行中）
+
+```text
+planctl counts = {"done":5, "doing":1, "todo":5}
+done  = T1(基线) / T2(便携包) / T3(取色器) / T5(desktop 接口化) / T11(NSIS)
+doing = T4（worker-t4，worktree D:\AI\overnight-dev\.overnight\worktrees\T4-w4）
+todo  = T6(脚本 psd1) / T7(文档) / T8(noon) / T9(终验) / T10(条件,被 T9 挡)
+
+T3 结论（已独立复核，不是 worker 自述）：
+  周一高等代数 cal-8905af47 days=[1] 10:40-12:15 color='#123456'；周四同名块 color=None；
+  全库仅此 1 块有色；截图 docs/screenshot-desktop-colorpicker.png（已提交 5ab1752）。
+  取色器 = WebView2 in-window Chromium 弹窗（独立顶层窗、失焦即关、只有 RGB 无 hex）。
+T5 已合并：main = 59ec288（arbiterAPI 五方法；internal/ 零改动；Lead 复跑 build/vet/6包/AB 全绿）。
+读库注意：**别拷 .db 就开**（会撞撕裂副本/JSON 错）；要么开读写连接先 PRAGMA wal_checkpoint(TRUNCATE)，
+要么 db+wal+shm 一起拷且源进程已退出。逐行 try/except 解码可定位坏行。
+
+T4 在做什么：真机测「拖到一半 ALT+TAB / 失焦」是否让 drag 粘住；若粘，加**仅 drag 非空才生效**的
+blur 兜底，并必须真机回归一次正常拖拽（上次无条件 blur 把拖拽弄坏过，§9.8）。它还要把取色器限制补进 DESKTOP §5。
+
+恢复后第一件事：`cd D:\AI\overnight-dev; .\tools\planctl.cmd status`，看 T4 是 doing/done；
+若 doing 且 worker 已死：`planctl recover --task T4` 再重新派单。
+```
