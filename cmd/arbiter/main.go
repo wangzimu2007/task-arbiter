@@ -21,7 +21,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|import|verify|version>\n", core.Version)
+		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|addr|import|verify|version>\n", core.Version)
 		return
 	}
 	switch os.Args[1] {
@@ -35,6 +35,8 @@ func main() {
 		serveCmd(os.Args[2:])
 	case "service":
 		serviceCmd(os.Args[2:])
+	case "addr":
+		addrCmd(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "未知命令：%s\n", os.Args[1])
 		os.Exit(2)
@@ -69,10 +71,17 @@ func importCmd(args []string) {
 func serveCmd(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
-	addr := fs.String("addr", "127.0.0.1:8788", "监听地址（v2 默认 8788，不和 v1 的 8787 抢）")
+	addr := fs.String("addr", "127.0.0.1:8788", "监听地址；auto=自动挑空闲端口（8787→8788→8790-8799）")
 	importFrom := fs.String("import", "", "启动前先导入 v1 state.json")
 	probeMode := fs.String("probe", "real", "探针模式：real=真实 / fake=固定值（仅测试用，让 A/B 在同等条件比较）")
 	_ = fs.Parse(args)
+
+	// 支持 -addr auto：挑一个没被占的端口，并把结果写进 data/addr.txt
+	resolved, err := resolveAddr(*addr)
+	if err != nil {
+		log.Fatalf("自动选端口失败：%v", err)
+	}
+	*addr = resolved
 
 	db, err := store.Open(*dbPath)
 	if err != nil {
@@ -218,4 +227,74 @@ func listenOn(addr string) (net.Listener, error) {
 		return nil, err
 	}
 	return ln, nil
+}
+
+// addrFile 记录实际监听的地址，供 wrap-task / 桌面壳 / 其他脚本查询。
+func addrFile() string {
+	return filepath.Join("data", "addr.txt")
+}
+
+// pickFreeAddr 从候选端口里挑第一个能绑定的；都失败就退到系统分配的临时端口。
+// 用于 "-addr auto"：换一台机器时 8787/8788 可能被别人的程序占着。
+func pickFreeAddr(candidates []string) (string, error) {
+	for _, addr := range candidates {
+		ln, err := listenOn(addr)
+		if err == nil {
+			_ = ln.Close()
+			return addr, nil
+		}
+	}
+	ln, err := listenOn("127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	defer ln.Close()
+	return ln.Addr().String(), nil
+}
+
+// defaultCandidates 是自动选端口时的优先顺序：先给 v1 的老端口，再往后排。
+func defaultCandidates() []string {
+	out := []string{"127.0.0.1:8787", "127.0.0.1:8788"}
+	for p := 8790; p <= 8799; p++ {
+		out = append(out, fmt.Sprintf("127.0.0.1:%d", p))
+	}
+	return out
+}
+
+// resolveAddr 把 "-addr auto" 变成具体地址，并把结果写进 data/addr.txt。
+func resolveAddr(addr string) (string, error) {
+	if addr != "auto" {
+		if err := writeAddrFile(addr); err != nil {
+			log.Printf("警告：写 %s 失败：%v", addrFile(), err)
+		}
+		return addr, nil
+	}
+	picked, err := pickFreeAddr(defaultCandidates())
+	if err != nil {
+		return "", err
+	}
+	log.Printf("自动选择监听地址：%s（候选：%v）", picked, defaultCandidates())
+	if err := writeAddrFile(picked); err != nil {
+		log.Printf("警告：写 %s 失败：%v", addrFile(), err)
+	}
+	return picked, nil
+}
+
+func writeAddrFile(addr string) error {
+	if err := os.MkdirAll(filepath.Dir(addrFile()), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(addrFile(), []byte(addr+"\n"), 0o644)
+}
+
+// addrCmd 打印当前记录的监听地址（脚本/桌面壳用它，避免硬编码端口）。
+func addrCmd(args []string) {
+	fs := flag.NewFlagSet("addr", flag.ExitOnError)
+	_ = fs.Parse(args)
+	b, err := os.ReadFile(addrFile())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "没有找到 %s（服务还没启动过，或用了固定地址但没写文件）\n", addrFile())
+		os.Exit(1)
+	}
+	fmt.Print(string(b))
 }

@@ -43,3 +43,4 @@ cmd/desktop/build/bin/
 cmd/desktop/frontend/wailsjs/
 dist/
 .tmp-pkg/
+data/addr.txt

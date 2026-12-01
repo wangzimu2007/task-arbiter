@@ -49,12 +49,19 @@ func serviceCmd(args []string) {
 
 func serviceInstall(args []string) {
 	fs := flag.NewFlagSet("service install", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "监听地址（切换后应指向 v1 用的 8787）")
+	addr := fs.String("addr", "127.0.0.1:8787", "监听地址；auto=自动挑空闲端口（8787→8788→8790-8799）")
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
 	workDir := fs.String("workdir", "", "服务的工作目录（绝对路径；空则取当前目录）")
 	doStart := fs.Bool("start", false, "安装后立刻启动（默认不启动，避免和占着端口的实例打架）")
 	force := fs.Bool("force", false, "端口被占用时仍然安装（默认拒绝，避免装完起不来）")
 	_ = fs.Parse(args)
+
+	// 先把 "-addr auto" 解析成具体地址并落盘（data/addr.txt），服务启动时就不用再猜。
+	resolved, rerr := resolveAddr(*addr)
+	if rerr != nil {
+		log.Fatalf("自动选端口失败：%v", rerr)
+	}
+	*addr = resolved
 
 	// 预检端口：换台机器时 8788/8787 很可能被别人的程序占着，
 	// 与其装完在 SCM 里反复重启，不如现在就说清楚。
@@ -211,7 +218,7 @@ func serviceStatus() {
 // 否则相对路径的 db 会落到 C:\Windows\System32。
 func serviceRun(args []string) {
 	fs := flag.NewFlagSet("service run", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "监听地址")
+	addr := fs.String("addr", "127.0.0.1:8787", "监听地址；auto=启动时自动挑空闲端口")
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
 	workDir := fs.String("workdir", "", "工作目录（绝对路径）")
 	_ = fs.Parse(args)
@@ -225,6 +232,12 @@ func serviceRun(args []string) {
 	if err := initServiceLog(); err != nil {
 		fmt.Fprintf(os.Stderr, "初始化服务日志失败：%v\n", err)
 	}
+
+	resolved, rerr := resolveAddr(*addr)
+	if rerr != nil {
+		log.Fatalf("自动选端口失败：%v", rerr)
+	}
+	*addr = resolved
 
 	log.Printf("task-arbiter %s 以服务方式启动 addr=%s db=%s cwd=%s", core.Version, *addr, *dbPath, *workDir)
 	if err := svc.Run(serviceName, &arbiterService{addr: *addr, dbPath: *dbPath}); err != nil {
