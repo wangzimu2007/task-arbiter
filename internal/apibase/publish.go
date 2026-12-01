@@ -60,7 +60,7 @@ func AppDataDir() string {
 
 // ProgramDataDir 返回机器级配置目录 %PROGRAMDATA%\arbiter；PROGRAMDATA 为空时返回 ""。
 //
-// 服务以 LocalSystem 运行时 %LOCALAPPDATA% 指向系统 profile（C:\Windows\system32\
+// 服务以 LocalSystem 运行时 %LOCALAPPDATA% 指向系统 profile（%SystemRoot%\system32\
 // config\systemprofile\AppData\Local），登录用户根本读不到；ProgramData 是两边都能
 // 读到的共享位置，所以公布文件与令牌副本都优先放这里。
 func ProgramDataDir() string {
