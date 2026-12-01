@@ -1259,3 +1259,51 @@ reviewer 两轮都点到它（`8e86838` 引入、非分支 B）。已修：scrip
 
 结论：机器上**只剩 1 份安装**（0.0.1）；此前「设置→应用」里显示两个是僵尸注册表项造成的假象。
 回收站里仍有一个名为 `arbiter` 的项（旧目录，约 16MB），未动——清空回收站不可逆，等用户自己决定。
+
+## 2026-12-01 夜间（18:00–）切换后首夜：11 任务计划，T1–T7/T11 落地
+
+> 15:18 正式切换后的第一夜。开发按 `D:\AI\overnight-dev\plan.json`（11 任务，窗口 18:00–09:00）推进；
+> 本节只写**已发生且有证据**的项，未验证与遗留单列。数字以 `.overnight/ledger.jsonl` 与当场命令输出为准。
+
+### 今晚完成（逐任务）
+
+| 任务 | 做了什么 | 证据（commit / 命令数字） |
+|---|---|---|
+| T1 基线 | 开工前全量闸门 | HEAD `9e574f5`；`go vet`=0、`go test -p 1 ./...` 6 包全 ok（8s）、`ab_compare` 46 项 **0 差异**、`calmath.test.js` PASS=60 FAIL=0；8787 = v2 `0.0.1-dev`（pid 61728） |
+| T2 便携包 | 以 `703591d` 重打 + 冒烟 | `dist\arbiter-0.0.1-dev-703591d-win64.zip` **6,850,580 B**（18:01:09）；解压即跑：进程存活 / 窗口标题 `任务仲裁 · task-arbiter` / `data`+`logs` 自动建；证据 `.overnight/T2-evidence.md` |
+| T3 取色器 | 真机验证原生取色器并落库 | 形态 = **WebView2 in-window Chromium 弹窗**（独立顶层窗 350×377，失焦即关、只有 RGB 无 hex）；实选 `RGB=18/52/86` → 库内周一 `高等代数 10:40-12:15 color='#123456'`，周四同名块 `color=None` 未牵连，全库仅 1 块有色；截图 `docs/screenshot-desktop-colorpicker.png`（3840×2160） |
+| T4 指针异常路径 | **真机复现** ALT+TAB 拖拽粘住 → 修 → 回归 | 复现：按下拖 60px 正常、ALT+TAB 切回后不按键移动块仍跟手（y `992→1066`）、松手库仍 `10:40-12:15`；修法 `blur` 仅 `drag` 非空 + **700ms** + `document.hasFocus()` 才 abort，`pointermove` 里 `e.buttons===0` 收尾（`pointercancel` 保留）；回归：正常拖拽 3 次落库一致（`11:30-13:05`）、**572ms** 抢前台期间慢拖 6.5s 仍落库；`calmath.test.js` 改 `__dirname`、断言 **60→68**；合并 `233824d`（worker 提交 `c8588f2`） |
+| T5 模块化批次 1 | `cmd/desktop` 依赖最小接口 | `arbiterAPI` 五方法（StateSnapshot/ApproveTask/DeleteTask/ReleaseTask/HandleJSON），`internal/` **零改动**；Lead 门禁 build=0 vet=0 6 包 ok AB 46/0 gofmt 干净；合并 `59ec288` |
+| T6 模块化批次 3 | 脚本抽 `.psm1/.psd1` | 新增 `scripts/ArbiterTools.psm1/.psd1`，`arbiter-paths.ps1` / `resolve-endpoint.ps1` 保留为 `Import-Module` 兼容 shim，**8 个调用方零改动**；`check-bom` OK、`rollback` 干跑 **exit 0**（打印 3 步）、`cutover` 干跑 **exit 0**（认出 8787=v2 pid 61728）、`migrate -DryRun` exit 0；worker 复核 9 条干跑输出与改前逐字节相同、PS 5.1 下 8/8 dot-source 通过；合并 `846e1c2`（worker 提交 `483f94a`） |
+| T11 NSIS | 安装包产出 + 用户实装验收 | `cmd\desktop\build\bin\arbiter-amd64-installer.exe` **8,628,151 B**，`FileVersion=0.0.1`、`FileDescription=arbiter Installer`，**未签名**；用户实装 `C:\Program Files\wangzimu2007\arbiter`：快捷方式/实跑/卸载项均验过；旧 1.0.0 残骸（空目录 + 僵尸卸载项）已提权清理 |
+| T7 文档 | 本节 + 验收报告/PENDING-FIXES/HANDOFF 同步 | 只改 `PROGRESS.md` / `docs/V2-COMPLETE-REPORT.md` / `docs/PENDING-FIXES.md` / `HANDOFF.md` / `.handoff/`，无代码改动 |
+
+### 切换后首夜的环境事实（本文写作时复核）
+
+- 8787 生产：`GET /api/health` → `version=0.0.1-dev`；`TaskArbiterV2` Running/Automatic；监听 pid 61728。
+  **数字会动**：15:18 切换时是 44 任务 / 0 租约 / 16 登记；18:3x 复核已是 **46 任务 / 1 租约 / 16 登记**（生产在跑，引用需带时间）。
+- 快照 `D:\AI\task-arbiter\data\state.json.bak-20261201-151841`（31,834 B）存在；回滚脚本 `scripts\rollback-to-v1.ps1 -Confirm` 在，<60s 可用。
+- `bin\arbiter.exe` 被服务占用 → 今晚验证一律 `go build ./...` / `go vet` / `go test`，**不重建**；生产库只读/副本，测试走 `ARBITER_DB`。
+- 8788 当前**无监听**（`Get-NetTCPConnection -LocalPort 8788` 计数 0）→ 依赖它的 `rehearse-wrap` 干跑 exit 1 属环境缺实例，不是回归。
+
+### 今晚抓到的坑（已逐条写进 `docs/PENDING-FIXES.md`）
+
+1. **桌面壳每 5 秒自己抢前台**：`tick()` → `GetState` → 进程探测拉 `nvidia-smi` / `tasklist`，父进程是 GUI、子进程不隐藏，每次抢前台 **477–582ms**（25 秒内 5 个 episode）。这既是 `DESKTOP.md` §9.8「blur 每次抢焦点」的真凶，也是 T4 必须用「700ms 延迟 + hasFocus」而非立即 abort 的原因；修法在 `internal/adapters`（`HideWindow`），超出 T4 可改文件范围。
+2. `scripts\rehearse-wrap.ps1` 干跑 exit 1 系 **8788 演练实例没起**（改前基线同样 exit 1，非回归）。
+3. `scripts\check-bom.ps1:17` 只 `-Filter '*.ps1'`，**不覆盖**今晚新增的 `.psm1/.psd1`；建议扩到三种扩展名。
+4. `cmd\desktop\build\bin\arbiter.exe` 自身**无版本资源**（`VersionInfo.FileVersion` 为空），版本只有安装包有 → 用户看 exe 属性看不到 0.0.1。
+
+### 未验证（别当成全绿）
+
+| # | 未验证项 | 现状 / 证据 | 下一步 |
+|---|---|---|---|
+| V1 | 合并后未重跑一轮**统一全量闸门** | 逐任务门禁各自跑过（T1 基线、T5 合并门禁、T4 vet/test/calmath 68、T6 脚本干跑）；T4/T6 合并（`233824d`/`846e1c2`）后没再统一跑 `ab_compare` + 6 包 | T9 终验统一跑：build / vet / `go test -p 1 ./...` / `ab_compare` 46/0 / calmath 68 |
+| V2 | T4 只测 ALT+TAB；**远端桌面抢鼠标**未真机测 | 复现与回归只覆盖 ALT+TAB 与壳自抢前台（572ms） | 有条件时用 ToDesk/RustDesk 再测一次失焦路径 |
+| V3 | `rehearse-wrap.ps1` 真跑未验收 | 8788 无监听 → 干跑 exit 1；T6 只验到「非回归」 | 起 8788 演练实例后跑一次 |
+| V4 | T3 取色器只有 RGB、无 hex 输入 | WebView2 弹窗形态如此；本次用 `RGB=18/52/86` = `#123456` 落库验证 | 若要精确输入，改自绘取色器（另立任务） |
+
+### 下一步
+
+- 今晚剩余：T8（中午窗口，按计划不提前）/ T9 终验 / T10（被 T9 挡的条件任务）。
+- 明天：模块化**批次 2**（`internal/api` 按领域拆子包，风险与判据见 `docs/PLAN-MODULARIZATION.md`）、CI 入库（需 token `workflow` scope）、PENDING-FIXES 第 1 条（壳抢前台，改 `internal/adapters`）。
+- 用户侧：安装包已实装可用；安装版默认是**自己的空库**（`%LOCALAPPDATA%\arbiter`），要看 8787 生产数据需 `set ARBITER_DB=E:\task-arbiter-v2\data\arbiter.db`。
