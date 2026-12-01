@@ -1,4 +1,4 @@
-package api
+package admin
 
 import (
 	"net/http"
@@ -6,6 +6,8 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
+
+// ---------- 登记表 ----------
 
 // handleRegistry 新增/更新登记项（v1 语义：按 name 覆盖并追加到末尾）。
 func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,43 @@
+// Package admin 是「管理域」的 HTTP 处理器：设置（settings）、保护名单（protected）、
+// 登记表（registry）与签到窗口（signin）。
+//
+// 从 internal/api/mutate2.go、mutate3.go、mutate4.go、mutate6.go 原样搬来：路由路径、
+// HTTP 方法、状态码与响应体全部保持不变（v1 契约逐字节兼容，见 docs/API-v1.md）。
+//
+// 依赖边界：只 import internal/apibase、internal/core、兄弟领域包
+// internal/api/calendar（签到窗口与课表共用同一套 Block 校验）与标准库；
+// **不得** import internal/api（否则成环）。签到窗口的「当前窗口判定 / 标记完成」
+// 逻辑在 apibase（state 快照、任务准入、签到动作三处共用），本包只做 HTTP 层。
+package admin
+
+import (
+	"net/http"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+)
+
+// Server = 管理域的处理器 + 共享基座（依赖容器与 WithState/Decode 等事务设施）。
+type Server struct {
+	*apibase.Server
+}
+
+// Register 把管理域路由挂到 mux 上（路径与拆分前完全一致）。
+func Register(mux *http.ServeMux, base *apibase.Server) {
+	s := &Server{Server: base}
+	mux.HandleFunc("/api/settings", s.handleSettings)
+	mux.HandleFunc("/api/registry", s.handleRegistry)
+	mux.HandleFunc("/api/registry/delete", s.handleRegistryDelete)
+	mux.HandleFunc("/api/protected", s.handleProtected)
+	mux.HandleFunc("/api/protected/delete", s.handleProtectedDelete)
+	mux.HandleFunc("/api/protected/defaults", s.handleProtectedDefaults)
+	mux.HandleFunc("/api/signin", s.handleSignin)
+	mux.HandleFunc("/api/signin/delete", s.handleSigninDelete)
+	mux.HandleFunc("/api/signin/done", s.handleSigninDone)
+	mux.HandleFunc("/api/signin/reset", s.handleSigninReset)
+}
+
+// writeJSON / errBody 是基座同名函数的包内薄别名：让搬过来的 handler 正文
+// 与 internal/api 里逐字一致，响应字节不变。
+func writeJSON(w http.ResponseWriter, status int, v any) { apibase.WriteJSON(w, status, v) }
+
+func errBody(code string, detail string) map[string]any { return apibase.ErrBody(code, detail) }

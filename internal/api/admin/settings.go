@@ -1,4 +1,4 @@
-package api
+package admin
 
 import (
 	"net/http"
@@ -7,10 +7,6 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
-
-// 本文件原先还放着课表（calendar）与保留段（reserved）的处理器、请求体与校验，
-// 已整体迁到 internal/api/calendar 子包（见该包 Register）；让路查询（/api/yield）
-// 属任务域，已随任务域迁到 internal/api/tasks。剩下的是设置（settings）。
 
 // ---------- 设置 ----------
 

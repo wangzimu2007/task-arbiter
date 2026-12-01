@@ -6,7 +6,9 @@ import (
 	"os"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/api/admin"
 	"github.com/wangzimu2007/task-arbiter/internal/api/calendar"
+	"github.com/wangzimu2007/task-arbiter/internal/api/debts"
 	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -39,24 +41,11 @@ func (s *Server) Handler() http.Handler {
 	tasks.Register(mux, &s.Server)
 	// 课表（calendar + reserved）领域已迁到独立子包，4 条路由在该包里原样注册。
 	calendar.Register(mux, &s.Server)
-	mux.HandleFunc("/api/settings", s.handleSettings)
-	mux.HandleFunc("/api/registry", s.handleRegistry)
-	mux.HandleFunc("/api/registry/delete", s.handleRegistryDelete)
-	mux.HandleFunc("/api/protected", s.handleProtected)
-	mux.HandleFunc("/api/protected/delete", s.handleProtectedDelete)
-	mux.HandleFunc("/api/protected/defaults", s.handleProtectedDefaults)
-	mux.HandleFunc("/api/signin", s.handleSignin)
-	mux.HandleFunc("/api/signin/delete", s.handleSigninDelete)
-	mux.HandleFunc("/api/signin/done", s.handleSigninDone)
-	mux.HandleFunc("/api/signin/reset", s.handleSigninReset)
-	mux.HandleFunc("/api/debts", s.handleDebtCreate)
-	mux.HandleFunc("/api/debts/done", s.handleDebtDone)
-	mux.HandleFunc("/api/debts/delete", s.handleDebtDelete)
-	mux.HandleFunc("/api/debts/due", s.handleDebtDue)
-	mux.HandleFunc("/api/debts/take", s.handleDebtTake)
-	mux.HandleFunc("/api/debts/repay-start", s.handleDebtRepayStart)
-	mux.HandleFunc("/api/debts/request-repay", s.handleDebtRequestRepay)
-	mux.HandleFunc("/api/free-slots", s.handleFreeSlots)
+	// 管理域（settings / protected / registry / signin）已迁到独立子包，
+	// 10 条路由在该包里原样注册。
+	admin.Register(mux, &s.Server)
+	// 令牌（债务）域（debts / free-slots）已迁到独立子包，8 条路由在该包里原样注册。
+	debts.Register(mux, &s.Server)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
 	})
@@ -122,9 +111,9 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"needDefaultsGB":      needDefaults,
 		"expiredGraceMin":     60,
 		"maxOverrunMin":       180,
-		"restoreFloorVramGB":  restoreFloorVramGB,
-		"restoreFloorRamGB":   restoreFloorRamGB,
-		"restoreLeaseMin":     restoreLeaseMin,
+		"restoreFloorVramGB":  apibase.RestoreFloorVramGB,
+		"restoreFloorRamGB":   apibase.RestoreFloorRamGB,
+		"restoreLeaseMin":     apibase.RestoreLeaseMin,
 		"foregroundProcesses": []string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"},
 	}
 
@@ -146,11 +135,11 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"calendar":        apibase.OrEmpty(cal),
 		"reserved":        apibase.OrEmpty(st.Reserved),
 		"signinWindows":   apibase.OrEmpty(st.SigninWindows),
-		"signinDone":      signinDoneToday(st, now),
+		"signinDone":      apibase.SigninDoneToday(st, now),
 		"currentSignin":   apibase.CurrentSignin(st, now),
 		"currentAway":     apibase.CurrentBlockInfo(st, now, core.PolicyFree),
 		"currentReserved": apibase.CurrentBlockInfo(st, now, core.PolicyBusy),
-		"awayWindows":     awayWindows(st, now),
+		"awayWindows":     apibase.AwayWindows(st, now),
 		"pending":         apibase.OrEmpty(pendingTasks(st)),
 		"expiredLeases":   apibase.OrEmpty(expiredLeases(st)),
 		"timetable":       map[string]any{"defaultPolicy": st.Timetable.DefaultPolicy, "termStart": st.Timetable.TermStart, "blocks": apibase.OrEmpty(st.Timetable.Blocks)},

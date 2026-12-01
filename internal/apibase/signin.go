@@ -116,6 +116,22 @@ func doneSet(st *core.State) map[string]bool {
 	return set
 }
 
+// SigninDoneToday 返回当天已记录的签到条目（给 /api/state 的 signinDone 字段）。
+//
+// 为什么放在基座：它和 CurrentSignin / MarkSigninDone 是同一条签到链路的
+// 「读侧派生」——state 快照与签到域都按同一天、同一个日期格式解释签到日志，
+// 日期格式换一处漏一处就会让 signinDone 静默变空。
+func SigninDoneToday(st *core.State, now time.Time) []core.SigninLogEntry {
+	today := now.Format("2006-01-02")
+	out := []core.SigninLogEntry{}
+	for _, e := range st.SigninLog {
+		if e.Date == today {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // windowDaysMatch 判断窗口的星期是否包含 day。
 func windowDaysMatch(w *core.Window, day time.Time) bool {
 	d := int(day.Weekday()+6)%7 + 1
