@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 
 ####
 ## Please note: Template replacements don't work in this file. They are provided with default defines like
@@ -32,6 +32,10 @@ Unicode true
 ####
 ## Include the wails tools
 ####
+## 按用户安装（2026-12-01）：装到 %LOCALAPPDATA%\Programs\arbiter，不需要管理员权限。
+## Wails 模板已支持该分支（见 InstallDir 的 !ifdef WAILS_INSTALL_SCOPE），这里显式启用。
+!define WAILS_INSTALL_SCOPE "user"
+!define REQUEST_EXECUTION_LEVEL "user"
 !include "wails_tools.nsh"
 
 # The version information for this two must consist of 4 parts
@@ -58,6 +62,8 @@ ManifestDPIAware true
 
 !insertmacro MUI_PAGE_WELCOME # Welcome to the installer page.
 # !insertmacro MUI_PAGE_LICENSE "resources\eula.txt" # Adds a EULA page to the installer
+## 目录页顶部说明（2026-12-01）：允许用户自选目录，并提前说清权限边界。
+!define MUI_DIRECTORYPAGE_TEXT_TOP "安装位置可以自己选。$\r$\n默认装到当前用户目录 %LOCALAPPDATA%\Programs\arbiter，不需要管理员权限。$\r$\n选 Program Files 这类受保护目录时会因权限不足失败，安装器会当场提示。"
 !insertmacro MUI_PAGE_DIRECTORY # In which folder install page.
 !insertmacro MUI_PAGE_INSTFILES # Installing page.
 !insertmacro MUI_PAGE_FINISH # Finished installation page.
@@ -83,6 +89,23 @@ OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the inst
 !endif # Default installing folder ($PROGRAMFILES is Program Files folder).
 ShowInstDetails show # This will always show the installation details.
 
+## 目录校验（2026-12-01）：用户改安装目录时真实探测一次可写性。
+## 不预提权（RequestExecutionLevel user），所以选到 Program Files 这类目录会写失败；
+## 这里在点「下一步」时就提示，而不是装到一半报错。
+Var PermProbe
+
+Function .onVerifyInstDir
+  ClearErrors
+  CreateDirectory "$INSTDIR"
+  FileOpen $PermProbe "$INSTDIR\.wails-perm-test" w
+  IfErrors 0 permOk
+    MessageBox MB_ICONEXCLAMATION|MB_OK "这个目录当前用户没有写权限（例如 Program Files 等受保护目录）。$\r$\n$\r$\n请点「浏览」换一个自己能写的目录（例如 D:\Apps\arbiter），$\r$\n或者直接点「下一步」使用默认的用户目录。"
+    Goto permDone
+  permOk:
+    FileClose $PermProbe
+    Delete "$INSTDIR\.wails-perm-test"
+  permDone:
+FunctionEnd
 Function .onInit
    !insertmacro wails.checkArchitecture
 FunctionEnd
