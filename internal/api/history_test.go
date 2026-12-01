@@ -3,6 +3,7 @@ package api
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -49,38 +50,49 @@ func TestHistoryEndpoint(t *testing.T) {
 	}
 }
 
-// 历史留存白名单：45 天必须 400 且不落库；30 天要 200，且后续 GET 能读回 30。
+// 历史留存是「任意天数」而不是固定档位：0..3650 全合法，越界 400 且不落库。
+// 30/90/180/365 只是前端下拉的便利档位，后端不再只认它们（7、45 这类随机天数也要能存）。
 func TestSettingsHistoryRetention(t *testing.T) {
 	writeHistoryCSV(t, "at,title,taskId,startedAt,endedAt,actualMin,result\n")
 	s := newTestServer(t, nil, core.ProbeResult{})
 
-	code, body := post(t, s, "/api/settings", map[string]any{"historyRetentionDays": 45})
-	if code != 400 {
-		t.Fatalf("45 天应 400，实际 %d %v", code, body)
-	}
-	if body["error"] != "invalid_param" {
-		t.Fatalf("错误码应为 invalid_param，实际 %v", body["error"])
-	}
-	// 400 不能落库
-	if _, got := get(t, s, "/api/history?limit=5"); got["retentionDays"] != float64(0) {
-		t.Fatalf("非法值不应写进设置，retentionDays=%v", got["retentionDays"])
-	}
-
-	code, body = post(t, s, "/api/settings", map[string]any{"historyRetentionDays": 30})
-	if code != 200 {
-		t.Fatalf("30 天应 200，实际 %d %v", code, body)
-	}
-	settings, _ := body["settings"].(map[string]any)
-	if settings["historyRetentionDays"] != float64(30) {
-		t.Fatalf("响应设置里应回显 30，实际 %v", settings["historyRetentionDays"])
+	// 任意天数：必须接受并原样读回（旧的固定白名单会把 7/45 拒成 400）
+	for _, days := range []int{7, 45, 3650} {
+		code, body := post(t, s, "/api/settings", map[string]any{"historyRetentionDays": days})
+		if code != 200 {
+			t.Fatalf("%d 天应 200，实际 %d %v", days, code, body)
+		}
+		settings, _ := body["settings"].(map[string]any)
+		if settings["historyRetentionDays"] != float64(days) {
+			t.Fatalf("响应设置里应回显 %d，实际 %v", days, settings["historyRetentionDays"])
+		}
+		if _, got := get(t, s, "/api/history?limit=5"); got["retentionDays"] != float64(days) {
+			t.Fatalf("GET /api/history 应读回 %d 天，实际 %v", days, got["retentionDays"])
+		}
 	}
 
-	code, body = get(t, s, "/api/history?limit=5")
-	if code != 200 {
-		t.Fatalf("设置后 GET /api/history 应 200，实际 %d %v", code, body)
+	// 越界：3651 与 -1 都要 400 invalid_param，提示写清 0..3650，且不落库
+	// （上一次成功值是 3650，非法请求后必须仍是 3650）。
+	for _, days := range []int{3651, -1} {
+		code, body := post(t, s, "/api/settings", map[string]any{"historyRetentionDays": days})
+		if code != 400 {
+			t.Fatalf("%d 天应 400，实际 %d %v", days, code, body)
+		}
+		if body["error"] != "invalid_param" {
+			t.Fatalf("错误码应为 invalid_param，实际 %v", body["error"])
+		}
+		detail, _ := body["detail"].(string)
+		if !strings.Contains(detail, "0..3650") {
+			t.Fatalf("%d 天的提示应说明 0..3650，实际 %q", days, detail)
+		}
+		if _, got := get(t, s, "/api/history?limit=5"); got["retentionDays"] != float64(3650) {
+			t.Fatalf("非法值不应写进设置，retentionDays=%v", got["retentionDays"])
+		}
 	}
-	if body["retentionDays"] != float64(30) {
-		t.Fatalf("应读回留存 30 天，实际 %v", body["retentionDays"])
+
+	// 0 = 一直留存，也必须照常接受
+	if code, body := post(t, s, "/api/settings", map[string]any{"historyRetentionDays": 0}); code != 200 {
+		t.Fatalf("0 天（一直留存）应 200，实际 %d %v", code, body)
 	}
 }
 

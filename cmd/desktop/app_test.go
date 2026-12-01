@@ -31,7 +31,8 @@ func goodProbe() core.ProbeResult {
 // newTestApp 建一个用临时库的 App（不启动窗口）。
 func newTestApp(t *testing.T) (*App, *api.Server) {
 	t.Helper()
-	db, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	dbFile := filepath.Join(t.TempDir(), "t.db")
+	db, err := store.Open(dbFile)
 	if err != nil {
 		t.Fatalf("打开库失败：%v", err)
 	}
@@ -48,7 +49,7 @@ func newTestApp(t *testing.T) (*App, *api.Server) {
 	}
 	srv := api.New(db, fakeProbes{goodProbe()})
 	srv.Now = func() time.Time { return time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local) }
-	return &App{srv: srv, db: db}, srv
+	return &App{srv: srv, db: db, dbPath: dbFile}, srv
 }
 
 // createPending 通过 HTTP 建一个待批准任务，拿回 id。
@@ -140,6 +141,80 @@ func TestAppGetStateJSON(t *testing.T) {
 		if _, ok := st[k]; !ok {
 			t.Fatalf("状态缺字段 %s", k)
 		}
+	}
+}
+
+// parseRuntimeInfo 解析 GetRuntimeInfo 的 JSON，并断言 7 个契约字段都在。
+func parseRuntimeInfo(t *testing.T, a *App) map[string]any {
+	t.Helper()
+	raw, err := a.GetRuntimeInfo()
+	if err != nil {
+		t.Fatalf("GetRuntimeInfo 失败：%v", err)
+	}
+	var info map[string]any
+	if err := json.Unmarshal([]byte(raw), &info); err != nil {
+		t.Fatalf("GetRuntimeInfo 不是合法 JSON：%v（%s）", err, raw)
+	}
+	for _, k := range []string{"version", "dataSource", "baseUrl", "addrSource", "pureLocal", "dbPath", "serviceReachable"} {
+		if _, ok := info[k]; !ok {
+			t.Fatalf("运行信息缺字段 %s：%s", k, raw)
+		}
+	}
+	return info
+}
+
+// TestAppGetRuntimeInfoLocal 本地库模式：pureLocal=true、dbPath 是本地库、baseUrl/addrSource 为空。
+func TestAppGetRuntimeInfoLocal(t *testing.T) {
+	a, _ := newTestApp(t)
+	info := parseRuntimeInfo(t, a)
+
+	if info["version"] != core.Version {
+		t.Fatalf("version 应为 %s，实际 %v", core.Version, info["version"])
+	}
+	if info["dataSource"] != "local" {
+		t.Fatalf("本地库模式 dataSource 应为 local，实际 %v", info["dataSource"])
+	}
+	if info["pureLocal"] != true {
+		t.Fatalf("本地库模式 pureLocal 应为 true，实际 %v", info["pureLocal"])
+	}
+	if info["baseUrl"] != "" || info["addrSource"] != "" {
+		t.Fatalf("本地库模式 baseUrl/addrSource 应为空：base=%v src=%v", info["baseUrl"], info["addrSource"])
+	}
+	if info["dbPath"] != a.dbPath || a.dbPath == "" {
+		t.Fatalf("本地库模式 dbPath 应为本地库路径，实际 %v（App.dbPath=%q）", info["dbPath"], a.dbPath)
+	}
+	if info["serviceReachable"] != false {
+		t.Fatalf("本地库模式 serviceReachable 应为 false，实际 %v", info["serviceReachable"])
+	}
+}
+
+// TestAppGetRuntimeInfoService 服务模式：带 baseUrl/addrSource，不带 dbPath。
+func TestAppGetRuntimeInfoService(t *testing.T) {
+	a := &App{
+		srv:        &fakeAPI{},
+		src:        "本机服务",
+		baseURL:    "http://127.0.0.1:8787/", // 末尾斜杠要规整掉
+		addrSource: addrSourceProbe,
+	}
+	info := parseRuntimeInfo(t, a)
+
+	if info["dataSource"] != "service" {
+		t.Fatalf("服务模式 dataSource 应为 service，实际 %v", info["dataSource"])
+	}
+	if info["baseUrl"] != "http://127.0.0.1:8787" {
+		t.Fatalf("baseUrl 应去掉末尾斜杠，实际 %v", info["baseUrl"])
+	}
+	if info["addrSource"] != "probe" {
+		t.Fatalf("addrSource 应为 probe，实际 %v", info["addrSource"])
+	}
+	if info["pureLocal"] != false {
+		t.Fatalf("服务模式 pureLocal 应为 false，实际 %v", info["pureLocal"])
+	}
+	if info["dbPath"] != "" {
+		t.Fatalf("服务模式 dbPath 应为空，实际 %v", info["dbPath"])
+	}
+	if info["serviceReachable"] != true {
+		t.Fatalf("服务模式 serviceReachable 应为 true，实际 %v", info["serviceReachable"])
 	}
 }
 

@@ -9,9 +9,15 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// 历史留存允许值：0=一直留存，其余为天数。写死白名单，避免用户输入乱数导致
-// 启动裁剪把历史一次删光（例如误填 1 天）。
-var allowedHistoryRetention = map[int]bool{0: true, 30: true, 90: true, 180: true, 365: true}
+// 历史留存的可设范围：0=一直留存，其余为任意天数。
+//
+// 不再写死白名单 —— 30/90/180/365 只是前端下拉的便利档位，不是唯一合法值；
+// 但也不能完全不设防（误填 1 天会让启动裁剪把历史一次删光），所以留一个
+// 够宽的上限 3650 天（10 年）挡住手滑输入的离谱大数。
+const (
+	historyRetentionMin = 0
+	historyRetentionMax = 3650
+)
 
 // ---------- 设置 ----------
 
@@ -40,8 +46,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "defaultBufferAfter 必须在 0..240"))
 		return
 	}
-	if req.HistoryRetentionDays != nil && !allowedHistoryRetention[*req.HistoryRetentionDays] {
-		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "historyRetentionDays 只能是 0/30/90/180/365（0=一直留存）"))
+	if req.HistoryRetentionDays != nil && (*req.HistoryRetentionDays < historyRetentionMin || *req.HistoryRetentionDays > historyRetentionMax) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "historyRetentionDays 必须在 0..3650（0=一直留存）"))
 		return
 	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
