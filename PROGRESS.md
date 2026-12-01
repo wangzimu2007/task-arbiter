@@ -1472,3 +1472,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - MCP：`bin\arbiter-mcp.exe` 9.64 MB 构建完成
 - 夜间总门禁：347 个 Go 测试全绿、A/B 46/0、10 套 JS 全过、harness 14/14、hardcodes/BOM 0
 - planctl：done 24 / blocked 2 / todo 5（T21 抢占阶段1、T22 阶段2、T23 P0 四项、T24 规则引擎、T25 PWA/ICS/自动排期）
+
+## 01:0x 补做 P0 子项（拆分自 T23）
+
+- 新增 T32 备份与恢复（`f80230d`）：VACUUM INTO 快照、滚动保留（默认 7 份/24h）、恢复前自动备份 + ATTACH 事务回滚、导出 zip、4 端点 + 事件、桌面「数据与历史」卡片与双重确认；372 测试、harness 15 场景
+- 新增 T33 审计日志（`3aff122`）：`GET /api/audit`（分页/类型/操作者/时间过滤）、补审 task_approved/task_deleted/settings_updated、历史页「审计」tab（类型本地化/详情/分页/i18n）；389 测试、harness 16 场景
+- planctl 拆分：T23 → T32/T33（已完成）+ T34 仪表盘趋势 / T35 通知提醒（待做）；T23 标记 blocked（已拆分）
+- 部署：等待空闲闸（01:1x 用户仍在使用电脑，不强行部署）
