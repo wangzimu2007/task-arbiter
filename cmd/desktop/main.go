@@ -36,9 +36,23 @@ var iconFree []byte
 //go:embed build/tray-busy.ico
 var iconBusy []byte
 
+// arbiterAPI 是桌面外壳用到的最小 API 面。
+// 只列 App 真正调用的 5 个方法，不把具体的 *api.Server 写进 App 的字段类型，
+// 这样桌面层可以在测试里换成替身，不需要为了验证 UI 逻辑起真库/真服务。
+type arbiterAPI interface {
+	StateSnapshot() (map[string]any, error)
+	ApproveTask(id string) (map[string]any, int)
+	DeleteTask(id string) (map[string]any, int)
+	ReleaseTask(id string) (map[string]any, int)
+	HandleJSON(method, path string, body []byte) (map[string]any, int)
+}
+
+// 编译期确认真正的实现满足这个最小面：api 一旦改签名，这里先炸，不用等运行时。
+var _ arbiterAPI = (*api.Server)(nil)
+
 // App 暴露给前端的方法（wails bind）。
 type App struct {
-	srv *api.Server
+	srv arbiterAPI
 	db  *store.DB
 }
 
