@@ -20,27 +20,28 @@ const serviceName = "TaskArbiterV2"
 
 // serviceCmd 处理 `arbiter service <install|uninstall|run|status>`。
 //
-// 为什么要有它：v2 之前只能手动 `arbiter serve`，机器重启或进程被杀就没人拉起，
+// 为什么需要它：v2 之前只能手动 `arbiter serve`，机器重启或进程被杀就没人拉起，
 // 13 个计划任务会全部连不上。装成 Windows 服务后由 SCM 负责开机启动与崩溃重启。
 func serviceCmd(args []string) {
 	if len(args) == 0 {
-		fmt.Println("用法: arbiter service <install|uninstall|run|status> [-addr 127.0.0.1:8787] [-db data/arbiter.db]")
+		fmt.Println("用法: arbiter service <install|uninstall|run|status>")
+		fmt.Println("  install   -addr 127.0.0.1:8787 [-db data/arbiter.db] [-workdir <绝对路径>] [-start]")
+		fmt.Println("  uninstall")
+		fmt.Println("  run       -addr ... -db ... [-workdir ...]   （由 SCM 调用，别手工跑）")
+		fmt.Println("  status")
 		return
 	}
-	sub := args[0]
-	rest := args[1:]
-
-	switch sub {
+	switch args[0] {
 	case "install":
-		serviceInstall(rest)
+		serviceInstall(args[1:])
 	case "uninstall":
-		serviceUninstall(rest)
+		serviceUninstall(args[1:])
 	case "run":
-		serviceRun(rest)
+		serviceRun(args[1:])
 	case "status":
 		serviceStatus()
 	default:
-		fmt.Fprintf(os.Stderr, "未知 service 子命令：%s\n", sub)
+		fmt.Fprintf(os.Stderr, "未知 service 子命令：%s\n", args[0])
 		os.Exit(2)
 	}
 }
@@ -48,7 +49,9 @@ func serviceCmd(args []string) {
 func serviceInstall(args []string) {
 	fs := flag.NewFlagSet("service install", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:8787", "监听地址（切换后应指向 v1 用的 8787）")
-	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对路径按服务的工作目录解析）")
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
+	workDir := fs.String("workdir", "", "服务的工作目录（绝对路径；空则取当前目录）")
+	doStart := fs.Bool("start", false, "安装后立刻启动（默认不启动，避免和占着端口的实例打架）")
 	_ = fs.Parse(args)
 
 	exe, err := os.Executable()
@@ -56,7 +59,20 @@ func serviceInstall(args []string) {
 		log.Fatalf("取可执行文件路径失败：%v", err)
 	}
 	exe, _ = filepath.Abs(exe)
-	workDir, _ := os.Getwd()
+
+	// 服务以 LocalSystem 运行时 CWD 是 C:\Windows\System32。
+	// 不显式指定 workdir 的话，相对路径（data/arbiter.db、logs/）会落到 System32 里——踩过一次。
+	wd := *workDir
+	if wd == "" {
+		wd, _ = os.Getwd()
+	}
+	wd, err = filepath.Abs(wd)
+	if err != nil {
+		log.Fatalf("解析工作目录失败：%v", err)
+	}
+	if st, serr := os.Stat(wd); serr != nil || !st.IsDir() {
+		log.Fatalf("工作目录不存在：%s", wd)
+	}
 
 	m, err := mgr.Connect()
 	if err != nil {
@@ -64,9 +80,13 @@ func serviceInstall(args []string) {
 	}
 	defer m.Disconnect()
 
-	// 已存在就先删掉，避免"配置没更新却以为装好了"
+	// 已存在就先停掉再删，避免"配置没更新却以为装好了"
 	if s, err := m.OpenService(serviceName); err == nil {
-		_ = s.Delete()
+		_, _ = s.Control(svc.Stop)
+		waitStopped(s, 10*time.Second)
+		if derr := s.Delete(); derr != nil {
+			log.Printf("警告：删除旧服务失败（可能仍在停止）：%v", derr)
+		}
 		s.Close()
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -76,7 +96,7 @@ func serviceInstall(args []string) {
 		Description:  "任务占用调度器（v2，替代 D:\\AI\\task-arbiter 的 Python 版）",
 		StartType:    mgr.StartAutomatic,
 		ErrorControl: 1, // SERVICE_ERROR_NORMAL：出错只记事件日志，不自动弹窗
-	}, "service", "run", "-addr", *addr, "-db", *dbPath)
+	}, "service", "run", "-addr", *addr, "-db", *dbPath, "-workdir", wd)
 	if err != nil {
 		log.Fatalf("创建服务失败：%v", err)
 	}
@@ -92,14 +112,20 @@ func serviceInstall(args []string) {
 		log.Printf("警告：设置崩溃重启策略失败（服务仍可手动启动）：%v", err)
 	}
 
-	if err := s.Start(); err != nil {
-		log.Printf("警告：服务已安装但启动失败：%v（可稍后 `sc start %s`）", err, serviceName)
-	} else {
-		fmt.Printf("已安装并启动服务 %s\n", serviceName)
-	}
+	fmt.Printf("已安装服务 %s（未启动）\n", serviceName)
 	fmt.Printf("  可执行文件：%s\n  工作目录：%s\n  监听：%s\n  数据库：%s\n",
-		exe, workDir, *addr, *dbPath)
-	fmt.Printf("  日志：%s\n", filepath.Join(workDir, "logs", "service.log"))
+		exe, wd, *addr, *dbPath)
+	fmt.Printf("  日志：%s\n", filepath.Join(wd, "logs", "service.log"))
+
+	if !*doStart {
+		fmt.Printf("  下一步：sc start %s（或加 -start 重装）\n", serviceName)
+		return
+	}
+	if err := s.Start(); err != nil {
+		log.Printf("警告：启动失败：%v（多半是端口被占，或 db 路径不对）", err)
+		return
+	}
+	fmt.Printf("已启动；10 秒后查状态：arbiter service status\n")
 }
 
 func serviceUninstall(args []string) {
@@ -116,13 +142,30 @@ func serviceUninstall(args []string) {
 	}
 	defer s.Close()
 
-	// 先尝试优雅停止，再删
 	_, _ = s.Control(svc.Stop)
-	time.Sleep(2 * time.Second)
+	if !waitStopped(s, 15*time.Second) {
+		log.Printf("警告：服务 15 秒内没停下，仍尝试删除")
+	}
 	if err := s.Delete(); err != nil {
 		log.Fatalf("删除服务失败：%v", err)
 	}
 	fmt.Printf("已卸载服务 %s\n", serviceName)
+}
+
+// waitStopped 轮询到服务进入 Stopped 或超时。
+func waitStopped(s *mgr.Service, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		st, err := s.Query()
+		if err != nil {
+			return false
+		}
+		if st.State == svc.Stopped {
+			return true
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return false
 }
 
 func serviceStatus() {
@@ -145,29 +188,37 @@ func serviceStatus() {
 	fmt.Printf("服务 %s：state=%v\n", serviceName, st.State)
 	if cfg, err := s.Config(); err == nil {
 		fmt.Printf("  启动类型=%v  显示名=%s\n", cfg.StartType, cfg.DisplayName)
+		fmt.Printf("  命令行=%s\n", cfg.BinaryPathName)
 	}
 }
 
 // serviceRun 是 SCM 调用的入口（`arbiter service run`）。
-// 注意：服务没有控制台，日志必须自己写文件。
+// 注意：服务没有控制台，日志必须自己写文件；且必须先切到 workdir，
+// 否则相对路径的 db 会落到 C:\Windows\System32。
 func serviceRun(args []string) {
 	fs := flag.NewFlagSet("service run", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:8787", "监听地址")
-	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
+	workDir := fs.String("workdir", "", "工作目录（绝对路径）")
 	_ = fs.Parse(args)
 
+	if *workDir != "" {
+		if err := os.Chdir(*workDir); err != nil {
+			fmt.Fprintf(os.Stderr, "切换工作目录失败：%v\n", err)
+			os.Exit(1)
+		}
+	}
 	if err := initServiceLog(); err != nil {
-		// 日志起不来也要继续跑，但先在 stderr 说一声
 		fmt.Fprintf(os.Stderr, "初始化服务日志失败：%v\n", err)
 	}
 
-	log.Printf("task-arbiter %s 以服务方式启动", core.Version)
+	log.Printf("task-arbiter %s 以服务方式启动 addr=%s db=%s cwd=%s", core.Version, *addr, *dbPath, *workDir)
 	if err := svc.Run(serviceName, &arbiterService{addr: *addr, dbPath: *dbPath}); err != nil {
 		log.Fatalf("服务运行失败：%v", err)
 	}
 }
 
-// initServiceLog 把全局 log 输出重定向到 logs/service.log（按天不切分，追加写）。
+// initServiceLog 把全局 log 输出重定向到 logs/service.log（追加写）。
 func initServiceLog() error {
 	dir := filepath.Join("logs")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -179,7 +230,7 @@ func initServiceLog() error {
 	}
 	log.SetOutput(f)
 	log.SetFlags(log.LstdFlags)
-	log.Printf("---- service 启动 pid=%d ----", os.Getpid())
+	log.Printf("---- service 进程启动 pid=%d ----", os.Getpid())
 	return nil
 }
 
