@@ -58,6 +58,8 @@
     button:hover { background: #f3efe6; }
     button:focus-visible { outline: 2px solid #c93b3b; outline-offset: 2px; }
     button.danger { border-color: #f0c9c9; color: var(--busy); }
+    button.primary { background: #1f2933; border-color: #1f2933; color: #fff; }
+    button.primary:hover { filter: brightness(1.12); }
     footer { color: var(--muted); font-size: 12px; padding: 0 22px 20px; }
 
     /* 应用内确认框（不用原生 confirm，保持视觉统一） */
@@ -88,6 +90,88 @@
       opacity: 0; transition: opacity .18s ease; pointer-events: none; z-index: 60;
     }
     .toast.show { opacity: 1; }
+
+    /* ---------- 课表：周视图网格 ---------- */
+    .cal-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin: 10px 0 8px;
+    }
+    .hint { color: var(--muted); font-size: 12px; }
+    .cal-scroll {
+      border: 1px solid var(--line); border-radius: 12px; background: #fff;
+      max-height: 560px; overflow: auto;
+    }
+    .cal-grid { min-width: 820px; }
+    .cal-head {
+      position: sticky; top: 0; z-index: 5;
+      display: grid; grid-template-columns: 56px 1fr;
+      background: #fbf8f2; border-bottom: 1px solid var(--line);
+    }
+    .cal-head .th { font-size: 11px; color: var(--muted); text-align: center; padding: 7px 0; }
+    .cal-head .days { display: grid; grid-template-columns: repeat(7, 1fr); }
+    .cal-head .days div {
+      font-size: 12px; color: var(--muted); text-align: center; padding: 7px 0;
+      border-left: 1px solid #f1ece2;
+    }
+    .cal-body { display: grid; grid-template-columns: 56px 1fr; }
+    .cal-times { position: relative; border-right: 1px solid var(--line); }
+    .cal-times span {
+      position: absolute; right: 6px; transform: translateY(-50%);
+      font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .cal-times span.first { transform: none; }
+    .cal-cols { display: grid; grid-template-columns: repeat(7, 1fr); position: relative; }
+    .cal-col { position: relative; border-left: 1px solid #f5f1e8; }
+    .cal-col:hover { background: #fdfcf8; }
+    .cal-col .hl { position: absolute; left: 0; right: 0; border-top: 1px solid #f3efe6; pointer-events: none; }
+    .blk {
+      position: absolute; left: 3px; right: 3px; overflow: hidden;
+      border-radius: 8px; padding: 3px 6px; cursor: grab;
+      background: var(--bg, #e9f4ec); border: 1px solid var(--bd, #cbe2d4);
+      color: var(--ink); font-size: 11px; line-height: 1.35; user-select: none;
+    }
+    .blk:hover { filter: brightness(.985); }
+    .blk .t { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .blk .s { display: block; color: #4b5563; white-space: nowrap; }
+    .blk.sel { outline: 2px solid #c93b3b; outline-offset: -1px; }
+    .blk.dragging { cursor: grabbing; opacity: .9; box-shadow: 0 6px 18px rgba(31,41,51,.18); z-index: 4; }
+    .blk.conflict { background: #fff7da; border-color: #eccb54; }
+    .blk .warn {
+      position: absolute; top: 2px; right: 4px; font-size: 10px;
+      color: #b45309; background: #fff; border-radius: 6px; padding: 0 3px;
+    }
+    .blk .rh { position: absolute; left: 0; right: 0; height: 6px; cursor: ns-resize; }
+    .blk .rh.top { top: 0; }
+    .blk .rh.bot { bottom: 0; }
+
+    /* ---------- 课表：编辑面板 ---------- */
+    .cal-editor {
+      border: 1px solid var(--line); border-radius: 12px; background: #fff;
+      padding: 12px 14px; margin-top: 10px; display: grid; gap: 10px;
+    }
+    .cal-editor[hidden] { display: none; }
+    .cal-editor .r { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .cal-editor label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .cal-editor input[type=text], .cal-editor input[type=time], .cal-editor input[type=number] {
+      width: 100%; font: inherit; font-size: 13px; padding: 5px 8px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+    }
+    .cal-editor .days { display: flex; gap: 4px; flex-wrap: wrap; padding-top: 3px; }
+    .cal-editor .days label {
+      display: inline-flex; align-items: center; gap: 3px; margin: 0;
+      font-size: 12px; color: var(--ink); background: #f8f5ee;
+      border: 1px solid var(--line); border-radius: 7px; padding: 3px 7px; cursor: pointer;
+    }
+    .cal-editor .days input { margin: 0; }
+    .cal-editor .actions { display: flex; align-items: center; gap: 8px; }
+    .cal-editor .actions .hint { flex: 1; }
+    .cal-editor .actions button { padding: 6px 14px; font-size: 13px; }
+    .cards { display: grid; gap: 10px; padding: 0 22px 28px; }
+    details summary {
+      cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 600;
+      padding: 8px 0;
+    }
+    .muted { color: var(--muted); }
   </style>
 </head>
 <body>
@@ -125,7 +209,7 @@
       <h2>租约</h2>
       <table>
         <thead><tr><th>任务</th><th>资源</th><th>到期</th><th>状态</th><th>操作</th></tr></thead>
-        <tbody id="leases"><tr><td colspan="4" class="empty">暂无租约</td></tr></tbody>
+        <tbody id="leases"><tr><td colspan="3" class="empty">暂无租约</td></tr></tbody>
       </table>
     </section>
 
@@ -158,37 +242,91 @@
       </div>
     </div>
   </div>
+
   <div class="cards" id="manageCards">
-  <details id="cardCalendar"><summary>课表（点击展开编辑）</summary>
-    <div id="calList" class="muted">加载中…</div>
-    <div class="row">
-      <input id="calTitle" placeholder="课程名" />
-      <input id="calDays" placeholder="星期(1-7)" value="2" size="8" />
-      <input id="calStart" placeholder="开始 08:00" value="08:00" size="8" />
-      <input id="calEnd" placeholder="结束 09:00" value="09:00" size="8" />
-      <input id="calWeeks" placeholder="周次(可空)" size="10" />
-      <button id="calAdd">添加</button>
-    </div>
-  </details>
-  <details id="cardReserved"><summary>保留段（点击展开编辑）</summary>
-    <div id="resvList" class="muted">加载中…</div>
-    <div class="row">
-      <input id="resvTitle" placeholder="名称" />
-      <input id="resvStart" placeholder="开始 19:00" value="19:00" size="8" />
-      <input id="resvEnd" placeholder="结束 24:00" value="24:00" size="8" />
-      <button id="resvAdd">添加</button>
-    </div>
-  </details>
-  <details id="cardSettings"><summary>设置（点击展开编辑）</summary>
-    <div class="row">
-      <input id="setTerm" placeholder="学期开始 2026-08-24" size="14" />
-      <input id="setBefore" placeholder="前缓冲 10" size="8" />
-      <input id="setAfter" placeholder="后缓冲 30" size="8" />
-      <button id="setSave">保存</button>
-    </div>
-  </details>
-</div>
-<div id="toast" class="toast"></div>
+    <details id="cardCalendar">
+      <summary>课表（点击展开编辑）</summary>
+      <div class="cal-toolbar">
+        <span class="hint">拖拽色块移动 · 拉上/下边改时长 · 点色块编辑 · 点空白格新增</span>
+        <button id="calNewBtn">新增课程</button>
+      </div>
+      <div class="cal-scroll">
+        <div class="cal-grid">
+          <div class="cal-head">
+            <div class="th">时间</div>
+            <div class="days" id="calHeadDays"></div>
+          </div>
+          <div class="cal-body">
+            <div class="cal-times" id="calTimes"></div>
+            <div class="cal-cols" id="calCols"></div>
+          </div>
+        </div>
+      </div>
+      <div class="cal-editor" id="calEditor" hidden>
+        <div class="r">
+          <div>
+            <label>课程名</label>
+            <input id="ceTitle" type="text" placeholder="例如 高等代数" />
+          </div>
+          <div>
+            <label>开始</label>
+            <input id="ceStart" type="time" step="300" />
+          </div>
+          <div>
+            <label>结束</label>
+            <input id="ceEnd" type="time" step="300" />
+          </div>
+          <div>
+            <label>周次（留空=每周）</label>
+            <input id="ceWeeks" type="text" placeholder="1-16 / 单周 / 留空" />
+          </div>
+        </div>
+        <div class="r">
+          <div>
+            <label>前缓冲（分钟）</label>
+            <input id="ceBefore" type="number" min="0" max="240" step="5" />
+          </div>
+          <div>
+            <label>后缓冲（分钟）</label>
+            <input id="ceAfter" type="number" min="0" max="240" step="5" />
+          </div>
+          <div style="grid-column: span 2">
+            <label>星期（可多选）</label>
+            <div class="days" id="ceDays"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <span class="hint" id="ceMsg"></span>
+          <button id="ceCancel">取消</button>
+          <button id="ceDelete" class="danger">删除</button>
+          <button id="ceSave" class="primary">保存</button>
+        </div>
+      </div>
+    </details>
+
+    <details id="cardReserved">
+      <summary>保留段（点击展开编辑）</summary>
+      <div id="resvList" class="muted">加载中…</div>
+      <div class="row">
+        <input id="resvTitle" placeholder="名称" />
+        <input id="resvStart" placeholder="开始 19:00" value="19:00" size="8" />
+        <input id="resvEnd" placeholder="结束 24:00" value="24:00" size="8" />
+        <button id="resvAdd">添加</button>
+      </div>
+    </details>
+
+    <details id="cardSettings">
+      <summary>设置（点击展开编辑）</summary>
+      <div class="row">
+        <input id="setTerm" placeholder="学期开始 2026-08-24" size="14" />
+        <input id="setBefore" placeholder="前缓冲 10" size="8" />
+        <input id="setAfter" placeholder="后缓冲 30" size="8" />
+        <button id="setSave">保存</button>
+      </div>
+    </details>
+  </div>
+
+  <div id="toast" class="toast"></div>
 
   <script>
     const $ = (id) => document.getElementById(id);
@@ -348,28 +486,361 @@
     tick();
     setInterval(tick, 5000);
   </script>
-<script>
-(function(){
-  const $=id=>document.getElementById(id);
-  const call=async(fn,body)=>{ const r=await window.go.main.App[fn](body||'{}'); if(r.indexOf('"ok":true')<0) showToast(r); return r; };
-  const refresh=async()=>{
-    const raw=await window.go.main.App.GetState(); const s=JSON.parse(raw);
-    if($('calList')) $('calList').innerHTML=(s.calendar||[]).map(c=>`<div class="row"><span>${c.title} 周${(c.days||[]).join('')} ${c.start}-${c.end} 缓冲${c.bufferBefore}/${c.bufferAfter}</span><button data-delcal="${c.id}">删除</button></div>`).join('')||'<span class="muted">暂无课表</span>';
-    if($('resvList')) $('resvList').innerHTML=(s.reserved||[]).map(r=>`<div class="row"><span>${r.title} ${r.start}-${r.end} ${r.enabled===false?'(已停用)':''}</span><button data-delresv="${r.id}">删除</button><button data-togresv="${r.id}">${r.enabled===false?'启用':'停用'}</button></div>`).join('')||'<span class="muted">暂无保留段</span>';
-    if($('setTerm')&&s.settings){ $('setTerm').value=s.settings.termStart||''; }
-  };
-  const num=v=>v&&!isNaN(+v)?+v:undefined;
-  document.addEventListener('click',async e=>{
-    const t=e.target;
-    if(t.id==='calAdd'){ await call('SaveCalendar',JSON.stringify({title:$('calTitle').value,days:[+$('calDays').value||1],start:$('calStart').value,end:$('calEnd').value,weeks:$('calWeeks').value||null})); refresh(); }
-    else if(t.id==='resvAdd'){ await call('SaveReserved',JSON.stringify({title:$('resvTitle').value,days:[1,2,3,4,5,6,7],start:$('resvStart').value,end:$('resvEnd').value})); refresh(); }
-    else if(t.id==='setSave'){ await call('SaveSettings',JSON.stringify({termStart:$('setTerm').value,defaultBufferBefore:num($('setBefore').value),defaultBufferAfter:num($('setAfter').value)})); refresh(); }
-    else if(t.dataset.delcal){ await call('DeleteCalendar',JSON.stringify({id:t.dataset.delcal})); refresh(); }
-    else if(t.dataset.delresv){ await call('DeleteReserved',JSON.stringify({id:t.dataset.delresv})); refresh(); }
-    else if(t.dataset.togresv){ const raw=await window.go.main.App.GetState(); const s=JSON.parse(raw); const r=(s.reserved||[]).find(x=>x.id===t.dataset.togresv); if(r){ await call('SaveReserved',JSON.stringify({id:r.id,title:r.title,days:r.days,start:r.start,end:r.end,enabled:r.enabled===false})); refresh(); } }
-  });
-  setTimeout(refresh,500);
-})();
-</script>
+
+  <script>
+  // ---------- 课表周视图 + 保留段 + 设置 ----------
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    const H0 = 7, H1 = 24;          // 纵轴 07:00–24:00
+    const PXH = 46;                  // 每小时像素
+    const SNAP = 5;                  // 5 分钟吸附
+    const LAST = H1 * 60 - 5;        // calendar 不允许 24:00，最后一格 23:55
+    // 同一门课固定同一种柔和底色（按标题哈希，好看且稳定）
+    const PALETTE = [
+      { bg: "#e9f4ec", bd: "#cbe2d4" },
+      { bg: "#eef1fb", bd: "#d4dbf3" },
+      { bg: "#fdf4e5", bd: "#f0dfc2" },
+      { bg: "#e8f5f7", bd: "#cbe6ea" },
+      { bg: "#f6eefb", bd: "#e3d4f0" },
+      { bg: "#fdeef0", bd: "#f2d5d9" }
+    ];
+    function hueFor(title) {
+      let h = 0;
+      const s = String(title || "");
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 997;
+      return PALETTE[h % PALETTE.length];
+    }
+
+    let state = null;
+    let editing = null;              // 当前编辑的块（copy）
+    let isNew = false;
+    let drag = null;
+
+    const pad = (n) => String(n).padStart(2, "0");
+    const toMin = (s) => { const [h, m] = String(s || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+    const toHHMM = (m) => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+    const snapTo = (m) => Math.round(m / SNAP) * SNAP;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    // weeks 可能是 null / 数组 / "1-16" 字符串
+    function weeksToText(w) {
+      if (w == null) return "";
+      if (Array.isArray(w)) return w.join(",");
+      return String(w);
+    }
+    function textToWeeks(t) {
+      t = String(t || "").trim();
+      if (!t) return null;
+      if (/^\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*$/.test(t)) {
+        const out = [];
+        t.split(",").forEach((part) => {
+          part = part.trim();
+          if (!part) return;
+          if (part.includes("-")) {
+            const [a, b] = part.split("-").map(Number);
+            for (let i = a; i <= b; i++) out.push(i);
+          } else out.push(Number(part));
+        });
+        return out.length ? out : null;
+      }
+      return t;   // 交给后端解析（单周/双周等）
+    }
+
+    // ---------- 骨架 ----------
+    function buildSkeleton() {
+      $("calHeadDays").innerHTML = DAYS.map((d) => `<div>${d}</div>`).join("");
+      const total = (H1 - H0) * PXH;
+      let times = "";
+      for (let h = H0; h <= H1; h++) times += `<span class="${h === H0 ? "first" : ""}" style="top:${(h - H0) * PXH + (h === H0 ? 2 : 0)}px">${pad(h)}:00</span>`;
+      $("calTimes").style.height = total + "px";
+      $("calTimes").innerHTML = times;
+
+      let cols = "";
+      for (let d = 1; d <= 7; d++) {
+        let hl = "";
+        for (let h = H0; h <= H1; h++) hl += `<div class="hl" style="top:${(h - H0) * PXH}px"></div>`;
+        cols += `<div class="cal-col" data-day="${d}" style="height:${total}px">${hl}</div>`;
+      }
+      $("calCols").innerHTML = cols;
+    }
+
+    // ---------- 渲染 ----------
+    function renderCal(st) {
+      state = st;
+      const cols = $("calCols");
+      if (!cols.children.length) buildSkeleton();
+      cols.querySelectorAll(".blk").forEach((n) => n.remove());
+
+      const items = (st.calendar || []).slice();
+      const byDay = {};
+      items.forEach((c) => {
+        const days = (c.days && c.days.length) ? c.days : [1];
+        days.forEach((d) => { (byDay[d] = byDay[d] || []).push(c); });
+      });
+
+      // 同一天内时间重叠 → 双方都标黄
+      const conflict = new Set();
+      Object.keys(byDay).forEach((d) => {
+        const list = byDay[d].slice().sort((a, b) => toMin(a.start) - toMin(b.start));
+        for (let i = 1; i < list.length; i++) {
+          if (toMin(list[i].start) < toMin(list[i - 1].end)) {
+            conflict.add(list[i].id);
+            conflict.add(list[i - 1].id);
+          }
+        }
+      });
+
+      items.forEach((c) => {
+        const days = (c.days && c.days.length) ? c.days : [1];
+        const start = toMin(c.start), end = toMin(c.end);
+        if (!(end > start)) return;
+        const top = (clamp(start, H0 * 60, LAST) - H0 * 60) / 60 * PXH;
+        const h = Math.max(18, (end - start) / 60 * PXH);
+        days.forEach((d) => {
+          const col = cols.querySelector(`.cal-col[data-day="${d}"]`);
+          if (!col) return;
+          const el = document.createElement("div");
+          el.className = "blk" + (conflict.has(c.id) ? " conflict" : "") + (editing && editing.id === c.id ? " sel" : "");
+          el.dataset.id = c.id;
+          el.dataset.day = d;
+          el.style.top = top + "px";
+          el.style.height = h + "px";
+          const hue = hueFor(c.title);
+          el.style.setProperty("--bg", hue.bg);
+          el.style.setProperty("--bd", hue.bd);
+          el.innerHTML =
+            `<span class="rh top"></span>` +
+            `<span class="t">${esc(c.title)}</span>` +
+            `<span class="s">${esc(c.start)}-${esc(c.end)}</span>` +
+            (conflict.has(c.id) ? `<span class="warn" title="与同一天其它课程时间重叠">重叠</span>` : "") +
+            `<span class="rh bot"></span>`;
+          col.appendChild(el);
+        });
+      });
+    }
+
+    // ---------- 编辑面板 ----------
+    function fillEditor(c) {
+      editing = c;
+      isNew = !c.id;
+      $("ceTitle").value = c.title || "";
+      $("ceStart").value = c.start || "08:00";
+      $("ceEnd").value = c.end || "09:40";
+      $("ceWeeks").value = weeksToText(c.weeks);
+      $("ceBefore").value = c.bufferBefore == null ? 10 : c.bufferBefore;
+      $("ceAfter").value = c.bufferAfter == null ? 30 : c.bufferAfter;
+      const days = c.days && c.days.length ? c.days : [1];
+      $("ceDays").innerHTML = DAYS.map((name, i) => {
+        const d = i + 1;
+        return `<label><input type="checkbox" value="${d}" ${days.includes(d) ? "checked" : ""}>${name}</label>`;
+      }).join("");
+      $("ceMsg").textContent = isNew ? "新增课程" : "编辑中";
+      $("ceDelete").hidden = isNew;
+      $("calEditor").hidden = false;
+      if (state) renderCal(state);
+      $("ceTitle").focus();
+    }
+    function closeEditor() {
+      editing = null;
+      $("calEditor").hidden = true;
+      if (state) renderCal(state);
+    }
+    function readEditor() {
+      const days = [...$("ceDays").querySelectorAll("input:checked")].map((n) => Number(n.value));
+      const title = $("ceTitle").value.trim();
+      const start = $("ceStart").value || "08:00";
+      const end = $("ceEnd").value || "09:40";
+      const before = $("ceBefore").value === "" ? 10 : Number($("ceBefore").value);
+      const after = $("ceAfter").value === "" ? 30 : Number($("ceAfter").value);
+      if (!title) return { err: "课程名必填" };
+      if (!days.length) return { err: "至少选一个星期" };
+      if (!(toMin(end) > toMin(start))) return { err: "结束时间必须晚于开始时间" };
+      if (end === "24:00") return { err: "课表不允许结束时间 24:00（最晚 23:55）" };
+      if (before < 0 || before > 240 || after < 0 || after > 240) return { err: "缓冲必须在 0–240 分钟" };
+      const body = { title, days, start, end, weeks: textToWeeks($("ceWeeks").value), bufferBefore: before, bufferAfter: after };
+      if (editing && editing.id) body.id = editing.id;
+      return { body };
+    }
+    async function saveEditor() {
+      const r = readEditor();
+      if (r.err) { $("ceMsg").textContent = r.err; return; }
+      const res = await window.go.main.App.SaveCalendar(JSON.stringify(r.body));
+      if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "保存失败：" + res; return; }
+      showToast(editing && editing.id ? "已保存" : "已新增");
+      const keep = editing;
+      closeEditor();
+      await refresh();
+      return keep;
+    }
+    async function deleteEditing() {
+      if (!editing || !editing.id) return;
+      const yes = await askConfirm(`删除「${editing.title}」？`, "这一节课程会从课表里移除，无法撤销。", "删除");
+      if (!yes) return;
+      const res = await window.go.main.App.DeleteCalendar(JSON.stringify({ id: editing.id }));
+      if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = "删除失败：" + res; return; }
+      showToast("已删除");
+      closeEditor();
+      await refresh();
+    }
+
+    $("calNewBtn").addEventListener("click", () => fillEditor({
+      title: "", days: [1], start: "08:00", end: "09:40", weeks: null, bufferBefore: 10, bufferAfter: 30
+    }));
+    $("ceSave").addEventListener("click", saveEditor);
+    $("ceCancel").addEventListener("click", closeEditor);
+    $("ceDelete").addEventListener("click", deleteEditing);
+
+    // ---------- 拖拽 / 拉伸 ----------
+    function colDayAt(x) {
+      const cols = [...$("calCols").querySelectorAll(".cal-col")];
+      for (const c of cols) {
+        const r = c.getBoundingClientRect();
+        if (x >= r.left && x <= r.right) return { day: Number(c.dataset.day), rect: r };
+      }
+      return null;
+    }
+
+    $("calCols").addEventListener("pointerdown", (e) => {
+      const blk = e.target.closest(".blk");
+      if (!blk) {
+        // 点空白 → 以该起点新增
+        const col = e.target.closest(".cal-col");
+        if (!col) return;
+        const r = col.getBoundingClientRect();
+        const start = clamp(snapTo(H0 * 60 + (e.clientY - r.top) / PXH * 60), H0 * 60, LAST - 60);
+        fillEditor({
+          title: "", days: [Number(col.dataset.day)],
+          start: toHHMM(start), end: toHHMM(start + 60),
+          weeks: null, bufferBefore: 10, bufferAfter: 30
+        });
+        return;
+      }
+      const id = blk.dataset.id;
+      const cur = (state?.calendar || []).find((c) => c.id === id);
+      if (!cur) return;
+      const mode = e.target.classList.contains("rh") ? (e.target.classList.contains("top") ? "top" : "bot") : "move";
+      const start = toMin(cur.start), end = toMin(cur.end);
+      drag = {
+        id, mode, day: Number(blk.dataset.day), el: blk,
+        y0: e.clientY, x0: e.clientX,
+        orig: { start, end, days: (cur.days || [1]).slice(), title: cur.title, weeks: cur.weeks,
+                bufferBefore: cur.bufferBefore, bufferAfter: cur.bufferAfter },
+        moved: false, start, end, days: (cur.days || [1]).slice()
+      };
+      blk.classList.add("dragging");
+      blk.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dy = e.clientY - drag.y0;
+      const dMin = snapTo(dy / PXH * 60);
+      const dur = drag.orig.end - drag.orig.start;
+      let s = drag.orig.start, en = drag.orig.end;
+      if (drag.mode === "move") {
+        s = clamp(drag.orig.start + dMin, H0 * 60, LAST - dur);
+        en = s + dur;
+        const hit = colDayAt(e.clientX);
+        if (hit && hit.day !== drag.day) {
+          // 只改"这一列"对应的那一天，其它天保留
+          const next = drag.orig.days.filter((d) => d !== drag.day);
+          if (!next.includes(hit.day)) next.push(hit.day);
+          drag.days = next.sort((a, b) => a - b);
+          drag.day = hit.day;
+        }
+      } else if (drag.mode === "bot") {
+        en = clamp(drag.orig.end + dMin, drag.orig.start + SNAP, LAST);
+      } else {
+        s = clamp(drag.orig.start + dMin, H0 * 60, drag.orig.end - SNAP);
+      }
+      if (Math.abs(dy) > 3 || Math.abs(e.clientX - drag.x0) > 3) drag.moved = true;
+      drag.start = s; drag.end = en;
+      drag.el.style.top = ((s - H0 * 60) / 60 * PXH) + "px";
+      drag.el.style.height = Math.max(18, (en - s) / 60 * PXH) + "px";
+      drag.el.querySelector(".s").textContent = toHHMM(s) + "-" + toHHMM(en);
+    });
+
+    window.addEventListener("pointerup", async () => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      d.el.classList.remove("dragging");
+      if (!d.moved) {
+        const cur = (state?.calendar || []).find((c) => c.id === d.id);
+        if (cur) fillEditor({ ...cur });
+        return;
+      }
+      if (d.start === d.orig.start && d.end === d.orig.end && String(d.days) === String(d.orig.days)) return;
+      const body = {
+        id: d.id, title: d.orig.title,
+        days: d.days, start: toHHMM(d.start), end: toHHMM(d.end),
+        weeks: d.orig.weeks, bufferBefore: d.orig.bufferBefore, bufferAfter: d.orig.bufferAfter
+      };
+      const res = await window.go.main.App.SaveCalendar(JSON.stringify(body));
+      if (String(res).indexOf('"ok":true') < 0) showToast("保存失败：" + res);
+      else showToast("已调整：" + body.start + "-" + body.end);
+      await refresh();
+    });
+
+    // ---------- 保留段 / 设置 ----------
+    const call = async (fn, body) => {
+      const r = await window.go.main.App[fn](body ? JSON.stringify(body) : "{}");
+      if (String(r).indexOf('"ok":true') < 0) showToast(r);
+      return r;
+    };
+
+    async function refresh() {
+      const raw = await window.go.main.App.GetState();
+      const s = JSON.parse(raw);
+      renderCal(s);
+      if ($("resvList")) {
+        $("resvList").innerHTML = (s.reserved || []).map((r) =>
+          `<div class="row"><span>${esc(r.title)} ${esc(r.start)}-${esc(r.end)} ${r.enabled === false ? "(已停用)" : ""}</span>` +
+          `<button data-togresv="${r.id}">${r.enabled === false ? "启用" : "停用"}</button>` +
+          `<button data-delresv="${r.id}" class="danger">删除</button></div>`
+        ).join("") || '<span class="muted">暂无保留段</span>';
+      }
+      if ($("setTerm") && s.settings) {
+        $("setTerm").value = s.settings.termStart || "";
+        if ($("setBefore").value === "") $("setBefore").value = s.settings.defaultBufferBefore ?? "";
+        if ($("setAfter").value === "") $("setAfter").value = s.settings.defaultBufferAfter ?? "";
+      }
+    }
+
+    const num = (v) => (v && !isNaN(+v)) ? +v : undefined;
+    document.addEventListener("click", async (e) => {
+      const t = e.target;
+      if (t.id === "resvAdd") {
+        await call("SaveReserved", { title: $("resvTitle").value, days: [1, 2, 3, 4, 5, 6, 7], start: $("resvStart").value, end: $("resvEnd").value });
+        await refresh();
+      } else if (t.id === "setSave") {
+        const body = { termStart: $("setTerm").value };
+        const b = num($("setBefore").value), a = num($("setAfter").value);
+        if (b !== undefined) body.defaultBufferBefore = b;
+        if (a !== undefined) body.defaultBufferAfter = a;
+        await call("SaveSettings", body);
+        await refresh();
+      } else if (t.dataset.delresv) {
+        await call("DeleteReserved", { id: t.dataset.delresv });
+        await refresh();
+      } else if (t.dataset.togresv) {
+        const raw = await window.go.main.App.GetState();
+        const s = JSON.parse(raw);
+        const r = (s.reserved || []).find((x) => x.id === t.dataset.togresv);
+        if (r) {
+          await call("SaveReserved", { id: r.id, title: r.title, days: r.days, start: r.start, end: r.end, enabled: r.enabled === false });
+          await refresh();
+        }
+      }
+    });
+
+    buildSkeleton();
+    setTimeout(refresh, 300);
+    setInterval(() => { if (!$("calEditor").hidden) return; refresh(); }, 15000);
+  })();
+  </script>
 </body>
 </html>
