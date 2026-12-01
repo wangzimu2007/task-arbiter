@@ -97,6 +97,48 @@
     }
     .toast.show { opacity: 1; }
 
+    /* ---------- 保留段弹层（点击周视图保留段块 / 管理列表条目时出现在旁边） ---------- */
+    /* absolute 定位：跟着页面内容走，滚动时仍贴着被编辑的块；位置由 placePopover() 算，
+       靠近块、自动避让视口边缘（下方放不下翻到上方，左右越界就贴边）。 */
+    .pop {
+      position: absolute; z-index: 45; width: 248px;
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 14px 40px rgba(31, 41, 51, .2);
+      padding: 12px 14px 10px;
+    }
+    .pop[hidden] { display: none; }
+    .pop-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+    .pop-field { display: block; font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+    .pop-field span { display: block; margin-bottom: 3px; }
+    .pop-field input {
+      width: 100%; font: inherit; font-size: 13px; padding: 5px 8px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+    }
+    .pop-times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .pop-msg { min-height: 16px; margin: 2px 0 6px; }
+    .pop-msg:not(:empty) { color: var(--busy); }
+    .pop-actions { display: flex; align-items: center; gap: 6px; }
+    .pop-actions .grow { flex: 1; }
+    .pop-actions button { padding: 5px 12px; font-size: 12px; }
+
+    /* ---------- 保留段管理列表（底部卡片保留为管理列表，点条目在它旁边弹层） ---------- */
+    .resv-manage { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; }
+    .resv-manage .hint { flex: 1; }
+    .resv-row {
+      display: flex; align-items: center; gap: 10px; padding: 6px 8px;
+      border: 1px solid var(--line); border-radius: 9px; background: #fff;
+      margin-bottom: 6px; cursor: pointer;
+    }
+    .resv-row:hover { background: #f7f3ea; }
+    .resv-row .resv-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .resv-row .resv-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .resv-row button { flex: none; }
+    /* 空态也能新增（需求里的「空白处」入口）：点这块空白直接弹「新增保留段」 */
+    .resv-empty {
+      width: 100%; padding: 10px; border-style: dashed; color: var(--muted);
+      background: #fbf8f2; cursor: pointer;
+    }
+
     /* ---------- 日程表：周/日视图网格 ---------- */
     .cal-toolbar {
       display: flex; align-items: center; justify-content: space-between;
@@ -150,6 +192,13 @@
     .blk .rh { position: absolute; left: 0; right: 0; height: 6px; cursor: ns-resize; }
     .blk .rh.top { top: 0; }
     .blk .rh.bot { bottom: 0; }
+    /* 周视图里的保留段块：点击在它旁边弹小编辑层（不参与日程拖拽/重叠检测） */
+    .resv-blk {
+      cursor: pointer; background: #fdeeee; border: 1px dashed #d64545;
+      box-shadow: inset 3px 0 0 #d64545; color: #7a1f1f;
+    }
+    .resv-blk:hover { filter: brightness(.985); }
+    .resv-blk.sel { outline: 2px solid #c93b3b; outline-offset: -1px; }
 
     /* ---------- 日程表：编辑面板 ---------- */
     .cal-editor {
@@ -211,6 +260,22 @@
     .hist-scroll thead th { position: sticky; top: 0; background: #fbf8f2; z-index: 1; }
     .tabular { font-variant-numeric: tabular-nums; }
     #setRetention { min-width: 0; max-width: 100%; }
+
+    /* ---------- 小栏目：可折叠 + 内容区固定高度滚动 ---------- */
+    /* 标题行可点（箭头 + 数量）；展开后内容区最高 320px、右侧纵向滚动，页面不再被列表撑长 */
+    .fold { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+    .fold > summary.fold-head {
+      display: flex; align-items: center; gap: 8px; cursor: pointer;
+      padding: 10px 14px; font-size: 13px; font-weight: 600;
+      color: var(--muted); letter-spacing: .4px; list-style: none;
+    }
+    .fold > summary.fold-head::-webkit-details-marker { display: none; }
+    .fold > summary.fold-head:hover { background: #f7f3ea; border-radius: 12px; }
+    .fold-arrow { display: inline-block; transition: transform .15s ease; }
+    .fold[open] .fold-arrow { transform: rotate(90deg); }
+    .fold-body { max-height: 320px; overflow-y: auto; padding: 0 10px 10px; }
+    .fold-body table { border-radius: 10px; }
+    .fold-body thead th { position: sticky; top: 0; background: #fbf8f2; z-index: 1; }
 
     /* ---------- 首次使用向导：一次性卡片浮层（可滚动、半透明遮罩） ---------- */
     .onb-mask {
@@ -470,29 +535,36 @@
       </div>
     </div>
 
-    <section>
-      <h2>租约</h2>
-      <table>
-        <thead><tr><th>任务</th><th>资源</th><th>到期</th><th>状态</th><th>操作</th></tr></thead>
-        <tbody id="leases"><tr><td colspan="3" class="empty">暂无租约</td></tr></tbody>
-      </table>
-    </section>
+    <!-- 小栏目：标题行可折叠（箭头 + 数量）；展开后内容区固定最大高度、内部滚动，页面不被列表撑长 -->
+    <details class="fold" id="foldLeases" data-fold="leases" open>
+      <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldLeasesTitle" data-foldlabel="租约">租约（0）</span></summary>
+      <div class="fold-body" id="foldLeasesBody">
+        <table>
+          <thead><tr><th>任务</th><th>资源</th><th>到期</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="leases"><tr><td colspan="3" class="empty">暂无租约</td></tr></tbody>
+        </table>
+      </div>
+    </details>
 
-    <section>
-      <h2>待批准</h2>
-      <table>
-        <thead><tr><th>任务</th><th>原因</th><th>资源</th><th>操作</th></tr></thead>
-        <tbody id="pending"><tr><td colspan="3" class="empty">没有待批准任务</td></tr></tbody>
-      </table>
-    </section>
+    <details class="fold" id="foldPending" data-fold="pending" open>
+      <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldPendingTitle" data-foldlabel="待批准">待批准（0）</span></summary>
+      <div class="fold-body" id="foldPendingBody">
+        <table>
+          <thead><tr><th>任务</th><th>原因</th><th>资源</th><th>操作</th></tr></thead>
+          <tbody id="pending"><tr><td colspan="3" class="empty">没有待批准任务</td></tr></tbody>
+        </table>
+      </div>
+    </details>
 
-    <section>
-      <h2>今日可用时段</h2>
-      <table>
-        <thead><tr><th>时段</th><th>标题</th></tr></thead>
-        <tbody id="away"><tr><td colspan="2" class="empty">今天没有日程</td></tr></tbody>
-      </table>
-    </section>
+    <details class="fold" id="foldAway" data-fold="away" open>
+      <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldAwayTitle" data-foldlabel="今日可用时段">今日可用时段（0）</span></summary>
+      <div class="fold-body" id="foldAwayBody">
+        <table>
+          <thead><tr><th>时段</th><th>标题</th></tr></thead>
+          <tbody id="away"><tr><td colspan="2" class="empty">今天没有日程</td></tr></tbody>
+        </table>
+      </div>
+    </details>
 
     <section id="foreignSection">
       <div class="hist-head">
@@ -555,6 +627,26 @@
         <button id="dlgOk" class="primary-danger">确定</button>
       </div>
     </div>
+  </div>
+
+  <!-- 保留段弹层：点周视图里的保留段块 / 管理列表条目时出现在被点元素旁边（absolute 定位，自动避让视口）；
+       点弹层外 / Esc / 取消 关闭；删除先走二次确认。新增保留段也复用这一层（标题「新增保留段」）。 -->
+  <div id="resvPop" class="pop" role="dialog" aria-modal="false" aria-labelledby="resvPopTitle" hidden>
+    <div class="pop-title" id="resvPopTitle">编辑保留段</div>
+    <form id="resvForm" class="pop-form" novalidate>
+      <label class="pop-field"><span>名称</span><input id="rpTitle" type="text" placeholder="例如 保留时段" autocomplete="off" /></label>
+      <div class="pop-times">
+        <label class="pop-field"><span>开始</span><input id="rpStart" type="time" step="300" /></label>
+        <label class="pop-field"><span>结束</span><input id="rpEnd" type="time" step="300" /></label>
+      </div>
+      <div class="pop-msg hint" id="rpMsg" role="status"></div>
+      <div class="pop-actions">
+        <button id="rpDelete" type="button" class="danger" hidden>删除</button>
+        <span class="grow"></span>
+        <button id="rpCancel" type="button">取消</button>
+        <button id="rpSave" type="submit" class="primary">保存</button>
+      </div>
+    </form>
   </div>
 
   <div class="cards" id="manageCards">
@@ -641,16 +733,15 @@
     </details>
 
     <details id="cardReserved">
-      <summary>保留段（点击展开编辑）</summary>
+      <summary>保留段（管理列表）</summary>
       <!-- 徽标点进来但当前没有保留段时，靠这条提示说清「该在这里加」 -->
-      <div class="hint" id="resvHint" hidden>当前没有保留段。在下面填名称与起止时间后点「添加」即可（例如 19:00–24:00）。</div>
-      <div id="resvList" class="muted">加载中…</div>
-      <div class="row">
-        <input id="resvTitle" placeholder="名称" />
-        <input id="resvStart" placeholder="开始 19:00" value="19:00" size="8" />
-        <input id="resvEnd" placeholder="结束 24:00" value="24:00" size="8" />
-        <button id="resvAdd">添加</button>
+      <div class="hint" id="resvHint" hidden>当前没有保留段，可在展开的卡片里添加（点「新增保留段」打开弹层，例如 19:00–24:00）。</div>
+      <!-- 管理列表：点某一条会在它旁边弹出小编辑层（不再滚动到这里），删除也先在弹层里二次确认 -->
+      <div class="resv-manage">
+        <span class="hint">点某一条可在它旁边改名称和起止时间；删除会先二次确认。</span>
+        <button id="resvNewBtn" type="button">新增保留段</button>
       </div>
+      <div id="resvList" class="muted">加载中…</div>
     </details>
 
   </div>
@@ -1213,6 +1304,84 @@
       });
       return { query, active: query !== "", hits, misses };
     }
+    // ---------- 保留段弹层 + 小栏目折叠（也是纯函数，popover.test.js 抽取）----------
+    // 折叠标题统一文案：租约（0）/ 待批准（0）/ 今日可用时段（3）。数量随数据实时更新。
+    function foldTitle(label, n) {
+      const v = Number(n);
+      return String(label == null ? "" : label) + "（" + (isFinite(v) ? Math.max(0, Math.floor(v)) : 0) + "）";
+    }
+    // 保留段默认每周 1..7 全天（新建时写全周；后端 days 非空才合法）
+    const RESV_DAYS = [1, 2, 3, 4, 5, 6, 7];
+    // input[type=time] 不接受 24:00（保留段后端允许）：结束 24:00 显示成 23:59，
+    // 提交时若用户没动这一格，由 resvEndForSubmit 还原成 24:00。
+    function resvInputValue(v, isEnd) {
+      const m = /(\d{1,2}):(\d{2})/.exec(String(v == null ? "" : v).trim());
+      if (!m) return "";
+      const h = Number(m[1]), mi = Number(m[2]);
+      if (h === 24 && mi === 0) return isEnd ? "23:59" : "";
+      if (h > 23 || mi > 59) return "";
+      return pad2(h) + ":" + pad2(mi);
+    }
+    // 结束时间提交值：只有「原本就是 24:00 且用户没改」才还原成 24:00
+    function resvEndForSubmit(value, original) {
+      const v = String(value == null ? "" : value).trim();
+      const o = String(original == null ? "" : original).trim();
+      return (v === "23:59" && o === "24:00") ? "24:00" : v;
+    }
+    // 弹层校验：空串 = 可提交；非空 = 弹层里的错误文案（非法输入绝不会发 SaveReserved）
+    function resvPopError(title, start, end) {
+      if (!String(title == null ? "" : title).trim()) return "名称必填";
+      const s = String(start == null ? "" : start).trim();
+      const e = String(end == null ? "" : end).trim();
+      if (!/^\d{2}:\d{2}$/.test(s) || !/^\d{2}:\d{2}$/.test(e)) return "开始/结束时间必填（HH:MM）";
+      if (!(minsOf(e) > minsOf(s))) return "结束时间必须晚于开始时间";
+      return "";
+    }
+    // 弹层 → SaveReserved 请求体：新建默认全周生效；编辑带上 id / enabled，不碰其它字段
+    function resvPayload(rec, title, start, end) {
+      const body = {
+        title: String(title == null ? "" : title).trim(),
+        days: RESV_DAYS.slice(),
+        start: String(start == null ? "" : start).trim(),
+        end: String(end == null ? "" : end).trim(),
+      };
+      if (rec && rec.id) {
+        body.id = String(rec.id);
+        body.enabled = rec.enabled !== false;
+      }
+      return body;
+    }
+    // 弹层定位（纯函数，视口坐标）：优先贴锚点下方；下方放不下翻上方；两侧都放不下
+    // 取空间大的一侧并夹进视口 —— 移动端/窄窗口也不会遮住被编辑的块。
+    // anchor/pop 都是 {top,left,width,height}；返回 {top,left,side,align}。
+    function placePopover(anchor, pop, view, margin) {
+      const m = margin == null ? 8 : margin;
+      const a = anchor || {}, p = pop || {}, v = view || {};
+      const aw = Number(a.width) || 0, ah = Number(a.height) || 0;
+      const pw = Number(p.width) || 0, ph = Number(p.height) || 0;
+      const vw = Number(v.width) || 0, vh = Number(v.height) || 0;
+      const anchorLeft = Number(a.left) || 0, anchorTop = Number(a.top) || 0;
+      const maxLeft = Math.max(m, vw - pw - m);
+      let left = anchorLeft;
+      if (left > maxLeft) left = maxLeft;
+      if (left < m) left = m;
+      left = Math.round(left);
+      const align = left === Math.round(anchorLeft) ? "start" : (left < anchorLeft ? "shift-left" : "shift-right");
+      const below = anchorTop + ah + m;
+      const above = anchorTop - ph - m;
+      let top, side;
+      if (below + ph <= vh - m) { top = below; side = "bottom"; }
+      else if (above >= m) { top = above; side = "top"; }
+      else {
+        // 上下都放不下：翻到空间大的一侧，再夹进视口（宁可压住一点也不能跑出屏幕）
+        side = (vh - (anchorTop + ah + m)) >= (anchorTop - m) ? "bottom" : "top";
+        top = side === "bottom" ? below : above;
+        const maxTop = Math.max(m, vh - ph - m);
+        if (top > maxTop) top = maxTop;
+        if (top < m) top = m;
+      }
+      return { top: Math.round(top), left, side, align };
+    }
     // ---------- UI 纯函数（结束）----------
 
     // ---------- 本机界面偏好（localStorage；设置抽屉 → 常规 / 日程表 / 通知）----------
@@ -1338,6 +1507,13 @@
       return hit ? (hit.title || hit.taskId || id) : id;
     };
 
+    // 小栏目折叠标题带数量：租约（0）/ 待批准（0）/ 今日可用时段（3），数量随数据实时更新。
+    // 定义在 script 1（render 在这里），数量格式化复用 UI 纯函数 foldTitle（script 2 的折叠逻辑也用它）。
+    function setFoldCount(id, label, n) {
+      const el = $(id);
+      if (el) el.textContent = foldTitle(label, n);
+    }
+
     function render(st) {
       lastState = st;
       setMode(st);
@@ -1389,6 +1565,10 @@
       }).join("") : '<tr><td colspan="2" class="empty">今天没有日程</td></tr>';
 
       $("footer").textContent = `更新于 ${(st.now || "").slice(11, 19)} · ${leases.length} 条租约 · ${pending.length} 条待批准`;
+      // 小栏目折叠标题带数量，数量随数据实时更新（租约（0）/ 待批准（0）/ 今日可用时段（3））
+      setFoldCount("foldLeasesTitle", "租约", leases.length);
+      setFoldCount("foldPendingTitle", "待批准", pending.length);
+      setFoldCount("foldAwayTitle", "今日可用时段", today.length);
       notifyLeaseChanges(st);
     }
 
@@ -1589,6 +1769,38 @@
     let searchQuery = "";            // 搜索框内容（命中高亮 / 其余淡化）
     let ghostDrag = null;            // 拖选新建的进行中状态
     let skelSig = "";                // 骨架签名：视图/时段/周起始日变了才重建
+
+    // 保留段弹层状态：锚点元素（关闭后焦点还回去）、正在编辑的保留段（null = 新增）、
+    // 提交中标记（拦重复 Enter / 双击）、结束时间的原始值（23:59 ↔ 24:00 还原用）
+    let popAnchor = null;
+    let popEditing = null;
+    let popBusy = false;
+    let popEndOriginal = "";
+
+    // ---------- 小栏目折叠：折叠状态记本机（localStorage；存不进也不挡用）----------
+    const FOLD_KEY = "arbiter.desk.folds.v1";
+    // 数量格式化走 UI 纯函数 foldTitle（setFoldCount 定义在 script 1 的 render 旁边）
+    function foldPrefs() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(FOLD_KEY) || "{}");
+        return (raw && typeof raw === "object") ? raw : {};
+      } catch (e) { return {}; }
+    }
+    function saveFoldPref(name, open) {
+      try {
+        const p = foldPrefs();
+        p[name] = !!open;
+        localStorage.setItem(FOLD_KEY, JSON.stringify(p));
+      } catch (e) { /* 存不进也不影响折叠功能 */ }
+    }
+    function initFolds() {
+      const p = foldPrefs();
+      document.querySelectorAll("details.fold[data-fold]").forEach((d) => {
+        const v = p[d.dataset.fold];
+        if (typeof v === "boolean") d.open = v;   // 记忆的折叠状态（默认展开）
+        d.addEventListener("toggle", () => saveFoldPref(d.dataset.fold, d.open));
+      });
+    }
 
     const ui = () => (typeof uiPrefs === "function" ? uiPrefs()
       : { weekStart: 1, hourFrom: 7, hourTo: 24, colorMode: "auto", lastColor: "" });
@@ -1822,10 +2034,19 @@
       const t = e.target;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
       if (e.key === "Escape") {
+        // 保留段弹层优先关（确认框开着时让确认框自己处理，避免一次 Esc 关两层）
+        if (popOpen() && $("mask").hidden) { e.preventDefault(); closeResvPop(true); return; }
         if (ghostDrag) { cancelGhost(); return; }
         if (drag) { abortDrag(); return; }
         if (editing) { closeEditor(); return; }
         if (selectedId) { selectBlock(null); return; }
+        return;
+      }
+      // 管理列表条目的键盘激活（div role=button）：Enter / 空格打开弹层
+      const resvRow = e.target.closest && e.target.closest("[data-resvrow]");
+      if (resvRow && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        openResvRow(resvRow);
         return;
       }
       if (typing) return;
@@ -1843,8 +2064,18 @@
       }
     });
 
-    // ---------- 工具栏 / 视图 tabs / 议程行 的点击 ----------
+    // ---------- 工具栏 / 视图 tabs / 议程行 / 保留段 的点击 ----------
     document.addEventListener("click", (e) => {
+      // 保留段块：点它在块旁弹小编辑层（不再滚动到底部 #cardReserved）
+      const rb = e.target.closest(".resv-blk");
+      if (rb) { openResvBlock(rb); return; }
+      // 管理列表条目：点行打开弹层；行内「启用/停用」按钮交给下面的保留段脚本
+      const row = e.target.closest("[data-resvrow]");
+      if (row) { if (!e.target.closest("[data-togresv]")) openResvRow(row); return; }
+      if (e.target.id === "resvNewBtn") { openResvPop(e.target, null); return; }
+      // 空态「暂无保留段 · 点这里新增」= 需求里的空白处入口
+      const resvEmpty = e.target.closest("[data-resvnew]");
+      if (resvEmpty) { openResvPop(resvEmpty, null); return; }
       const tab = e.target.closest("[data-calview]");
       if (tab) { setView(tab.dataset.calview); return; }
       const pick = e.target.closest(".daypick");
@@ -1908,6 +2139,33 @@
             }
           }
         }
+      });
+
+      // 保留段块：先画（铺在每一天的列上，默认周一到周日全周生效），日程块后画盖在它上面 ——
+      // 保留段是「不可排期窗口」，不能把同时间的日程块挡住（挡住就点不到了）。
+      // 点它在块旁弹小编辑层；不参与日程拖拽 / 重叠检测（pointerdown 里已排除 .resv-blk）。
+      const resvList = (st.reserved || []).filter((r) => r && r.enabled !== false && r.start && r.end);
+      resvList.forEach((r) => {
+        const rStart = toMin(r.start), rEnd = toMin(r.end);
+        if (!(rEnd > rStart)) return;
+        const top = (clamp(rStart, H0 * 60, LAST) - H0 * 60) / 60 * PXH;
+        const h = Math.max(18, (rEnd - rStart) / 60 * PXH);
+        const days = (Array.isArray(r.days) && r.days.length) ? r.days : RESV_DAYS;
+        days.forEach((d) => {
+          if (order.indexOf(d) < 0) return;
+          const col = cols.querySelector(`.cal-col[data-day="${d}"]`);
+          if (!col) return;
+          const el = document.createElement("div");
+          el.className = "blk resv-blk" + (popEditing && popEditing.id === r.id ? " sel" : "");
+          el.dataset.resvid = r.id;
+          el.dataset.day = d;
+          el.title = "点击编辑保留段";
+          el.style.top = top + "px";
+          el.style.height = h + "px";
+          el.innerHTML = `<span class="t">${esc(r.title || "保留段")}</span>` +
+            `<span class="s">${esc(String(r.start))}-${esc(String(r.end))}</span>`;
+          col.appendChild(el);
+        });
       });
 
       const f = filterBlocks(items, searchQuery);
@@ -2086,6 +2344,8 @@
 
     $("calCols").addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;   // 只认左键：右键/中键不进拖拽
+      // 保留段块：点击走弹层，不参与日程拖拽 / 空白处拖选新建
+      if (e.target.closest(".resv-blk")) return;
       const blk = e.target.closest(".blk");
       if (!blk) {
         // 空白处按下：先起一个虚线预览块。拖动 = 拖选新建；原地松手 = 打开编辑面板（原行为）
@@ -2247,17 +2507,142 @@
       }
     };
 
+    // ---------- 保留段弹层：块旁小编辑层（名称 / 开始 / 结束 / 保存 / 取消 / 删除）----------
+    const RESV_POP_MARGIN = 8;
+    function popOpen() { return $("resvPop") ? !$("resvPop").hidden : false; }
+    // 找保留段：state 是 renderCal 缓存的最新一份（refresh 先 renderCal 再渲染列表）
+    function findResv(id) {
+      return ((state && state.reserved) || []).find((x) => x && x.id === id);
+    }
+    // 点周视图里的保留段块：高亮它再开弹层（不重画，重画会把锚点元素换掉）
+    function openResvBlock(blk) {
+      const r = findResv(blk && blk.dataset ? blk.dataset.resvid : "");
+      if (!r) return false;
+      document.querySelectorAll(".resv-blk.sel").forEach((n) => n.classList.remove("sel"));
+      blk.classList.add("sel");
+      openResvPop(blk, r);
+      return true;
+    }
+    // 点管理列表条目：弹层挂在这一条旁边
+    function openResvRow(row) {
+      const r = findResv(row && row.dataset ? row.dataset.resvrow : "");
+      if (!r) return false;
+      openResvPop(row, r);
+      return true;
+    }
+    // 弹层位置：视口坐标 → 页面坐标（absolute 定位，页面滚动时跟着内容一起走）
+    function placeResvPop(anchor) {
+      const pop = $("resvPop");
+      if (!pop || !anchor) return;
+      const ar = anchor.getBoundingClientRect();
+      const pr = pop.getBoundingClientRect();
+      const at = placePopover(
+        { top: ar.top, left: ar.left, width: ar.width, height: ar.height },
+        { width: pr.width || pop.offsetWidth, height: pr.height || pop.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+        RESV_POP_MARGIN
+      );
+      pop.style.left = (at.left + window.scrollX) + "px";
+      pop.style.top = (at.top + window.scrollY) + "px";
+      pop.dataset.side = at.side;     // bottom / top：弹层在锚点下方还是上方（测试与调试用）
+      pop.dataset.align = at.align;   // start / shift-left / shift-right
+    }
+    function openResvPop(anchor, rec) {
+      popEditing = rec ? { ...rec } : null;
+      popEndOriginal = rec ? String(rec.end || "") : "24:00";   // 新增默认 19:00–24:00
+      $("resvPopTitle").textContent = rec ? "编辑保留段" : "新增保留段";
+      $("rpTitle").value = rec ? String(rec.title || "") : "";
+      $("rpStart").value = resvInputValue(rec ? rec.start : "19:00", false) || "19:00";
+      $("rpEnd").value = resvInputValue(rec ? rec.end : popEndOriginal, true) || "23:59";
+      $("rpDelete").hidden = !rec;
+      $("rpMsg").textContent = "";
+      $("rpSave").disabled = false;
+      popBusy = false;
+      $("resvPop").hidden = false;
+      popAnchor = anchor || null;
+      placeResvPop(anchor);
+      // 键盘可达：打开把焦点放到名称；Tab 依次 名称→开始→结束→保存；Enter 提交见 form submit
+      $("rpTitle").focus({ preventScroll: true });
+      if ($("rpTitle").select) $("rpTitle").select();
+    }
+    function closeResvPop(restoreFocus) {
+      if (!popOpen()) return;
+      $("resvPop").hidden = true;
+      popEditing = null;
+      popBusy = false;
+      document.querySelectorAll(".resv-blk.sel").forEach((n) => n.classList.remove("sel"));
+      const a = popAnchor;
+      popAnchor = null;
+      if (restoreFocus !== false && a && a.focus) {
+        try { a.focus({ preventScroll: true }); } catch (e) { /* 锚点可能已被重画换掉 */ }
+      }
+    }
+    async function saveResvPop() {
+      if (popBusy) return;                        // 提交中：拦重复 Enter / 双击（表单禁用时也不提交）
+      const end = resvEndForSubmit($("rpEnd").value, popEndOriginal);
+      const err = resvPopError($("rpTitle").value, $("rpStart").value, end);
+      if (err) { $("rpMsg").textContent = err; return; }   // 校验不过 → 不发 SaveReserved
+      const editingRec = popEditing;
+      const body = resvPayload(editingRec, $("rpTitle").value, $("rpStart").value, end);
+      popBusy = true;
+      $("rpSave").disabled = true;
+      const res = await call("SaveReserved", body);        // 复用现有 SaveReserved（含错误提示）
+      popBusy = false;
+      $("rpSave").disabled = false;
+      if (res == null) return;
+      if (String(res).indexOf('"ok":true') < 0) { $("rpMsg").textContent = "保存失败：" + res; return; }
+      closeResvPop(true);
+      showToast(editingRec && editingRec.id ? "已保存保留段" : "已新增保留段");
+      await refresh();                                    // 周视图/列表立即刷新（复用现有 refresh）
+    }
+    async function deleteResvPop() {
+      if (popBusy || !popEditing || !popEditing.id) return;
+      const rec = popEditing;
+      // 二次确认：文案固定「确定删除该保留段？」，确认后才真正删除
+      const yes = await askConfirm("确定删除该保留段？", `「${rec.title || "保留段"}」删除后，周视图和列表里都不会再有它。`, "删除");
+      if (!yes) return;
+      popBusy = true;
+      const res = await call("DeleteReserved", { id: rec.id });   // 复用现有 DeleteReserved
+      popBusy = false;
+      if (res == null) return;
+      if (String(res).indexOf('"ok":true') < 0) { $("rpMsg").textContent = "删除失败：" + res; return; }
+      closeResvPop(true);
+      showToast("已删除保留段");
+      await refresh();
+    }
+    // 弹层事件：Enter 提交（form submit）/ 取消 / 删除 / 点外部关闭
+    $("resvForm").addEventListener("submit", (e) => {
+      e.preventDefault();                                 // 不刷新页面，走 SaveReserved
+      saveResvPop();
+    });
+    $("rpCancel").addEventListener("click", () => closeResvPop(true));
+    $("rpDelete").addEventListener("click", deleteResvPop);
+    document.addEventListener("pointerdown", (e) => {
+      if (!popOpen()) return;
+      if (e.target.closest("#resvPop")) return;                      // 点自己不算外部
+      if (e.target.closest("#mask") || e.target.closest("#settingsMask") || e.target.closest("#onbMask")) return;
+      if (e.target.closest(".resv-blk") || e.target.closest("[data-resvrow]") || e.target.id === "resvNewBtn") return;
+      closeResvPop(false);                                           // 点外部关闭（不抢焦点）
+    }, true);
+    // 周视图内部滚动 / 窗口缩放：弹层还贴着锚点，关掉避免错位
+    if ($("calScroll")) $("calScroll").addEventListener("scroll", () => { if (popOpen()) closeResvPop(false); });
+    window.addEventListener("resize", () => { if (popOpen()) placeResvPop(popAnchor); });
+
     async function refresh() {
       const raw = await window.go.main.App.GetState();
       const s = JSON.parse(raw);
       applyHours();                 // 偏好里的时段范围变了要先把 H0/H1/LAST 追上
       renderCal(s);
       if ($("resvList")) {
+        // 管理列表：点某一条在它旁边弹小编辑层（删除在弹层里，带二次确认）
         $("resvList").innerHTML = (s.reserved || []).map((r) =>
-          `<div class="row"><span>${esc(r.title)} ${esc(r.start)}-${esc(r.end)} ${r.enabled === false ? "(已停用)" : ""}</span>` +
-          `<button data-togresv="${esc(r.id)}">${r.enabled === false ? "启用" : "停用"}</button>` +
-          `<button data-delresv="${esc(r.id)}" class="danger">删除</button></div>`
-        ).join("") || '<span class="muted">暂无保留段</span>';
+          `<div class="resv-row" data-resvrow="${esc(r.id)}" role="button" tabindex="0" title="点击编辑这个保留段">` +
+          `<span class="resv-name">${esc(r.title)}</span>` +
+          `<span class="resv-time">${esc(r.start)}-${esc(r.end)}</span>` +
+          (r.enabled === false ? '<span class="pill pending">已停用</span>' : "") +
+          `<button type="button" data-togresv="${esc(r.id)}">${r.enabled === false ? "启用" : "停用"}</button>` +
+          `</div>`
+        ).join("") || '<button type="button" class="resv-empty" data-resvnew="1">暂无保留段 · 点这里新增</button>';
       }
       if ($("resvHint")) $("resvHint").hidden = ((s.reserved || []).length > 0);
       if ($("setTerm") && s.settings) {
@@ -2330,14 +2715,9 @@
 
     document.addEventListener("click", async (e) => {
       const t = e.target;
-      if (t.id === "resvAdd") {
-        await call("SaveReserved", { title: $("resvTitle").value, days: [1, 2, 3, 4, 5, 6, 7], start: $("resvStart").value, end: $("resvEnd").value });
-        await refresh();
-      } else if (t.id === "setSave" || t.id === "setSvcPortSave") {
+      // 保留段的新增/编辑/删除都走块旁弹层（见上面的 popover 区块），这里只留启用/停用
+      if (t.id === "setSave" || t.id === "setSvcPortSave") {
         await saveSettingsCard();
-      } else if (t.dataset.delresv) {
-        await call("DeleteReserved", { id: t.dataset.delresv });
-        await refresh();
       } else if (t.dataset.togresv) {
         const raw = await window.go.main.App.GetState();
         const s = JSON.parse(raw);
@@ -2349,6 +2729,7 @@
       }
     });
 
+    initFolds();          // 三个小栏目的折叠状态（localStorage 里存过就还原）
     buildSkeleton();
     setTimeout(refresh, 300);
     setInterval(() => {
