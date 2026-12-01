@@ -77,6 +77,7 @@ powershell -NoProfile -File scripts\check-bom.ps1
 | 自己写测试自己打分 | 自证清白 | 测试也算分支产物，进 review 范围 |
 | review 期间别人提交 | reviewer 在脏工作区跑出假结论 | reviewer 用 `git archive <commit>` 导出干净副本 |
 | 引入 vet 能抓的错 | `x = x`、变量未使用 | 合并门禁必须跑 `go vet` |
+| **多会话同一仓库** | `git add -A` 会把另一个会话未提交的改动扫进你的提交，内容不丢但提交信息失真 | commit 用**显式路径**：`git add docs/某文件.md`；提交前先 `git status` 看清自己改了什么 |
 | 打包脚本坏了没人发现 | `package.ps1` 里 `Join-Path $PSScriptRoot` 被展开成空，dist 里一直是旧包 | 产物本身要进验收（比对 zip 里的版本号） |
 
 ## 八、一个分支算完工的标准
