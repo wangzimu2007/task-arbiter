@@ -60,7 +60,9 @@ function Test-Excluded([string]$rel) {
     foreach ($frag in $excludeFragments) {
         if ($norm.Contains($frag)) { return $true }
     }
-    if ($rel -like '*.test.js') { return $true }
+    # 部署/测试运行产物（每次重写，且已在 .gitignore）：不是源码里的写死路径
+  if ($rel -match 'scripts[\\/](deploy-result|deploy-request)\.json$') { return $true }
+  if ($rel -like '*.test.js') { return $true }
     if (-not $IncludeTests -and $rel -like '*_test.go') { return $true }
     return $false
 }

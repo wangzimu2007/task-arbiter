@@ -1,8 +1,7 @@
-# check-hardcodes.ps1 白名单：每行一个正则（# 开头是注释，空行忽略）
+﻿# check-hardcodes.ps1 白名单：每行一个正则（# 开头是注释，空行忽略）
 #
 # 只放「确实是给用户看的示例文案」这类既不该改、也没法在同一行加 HARDCODE-OK 注释的行。
 # 一般情况优先用行内注释：写死项所在行末尾加 HARDCODE-OK 即可（任意注释形式）。
 #
 # NSIS 安装器 UI 里的示例安装目录：提示用户「自己能写的目录」长什么样，不是脚本执行路径。
 D:\\Apps\\arbiter
-scripts[\\/]+deploy-(result|request)\.json
