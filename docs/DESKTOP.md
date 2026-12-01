@@ -323,10 +323,14 @@ review #2 的第 2 条要求加 `pointercancel` / `lostpointercapture` / `blur` 
 - 新增 5 条源码断言钉住兜底写法（blur 存在 / 仅 `drag` 非空 / 延迟 + `document.hasFocus()` /
   pointermove 无键收尾）；断言总数 60 → **68 条**。
 
-**遗留（未在本任务修，超出可改文件范围）**：壳每 5 秒拉 `nvidia-smi`/`tasklist` 时弹控制台窗并抢走
-前台约 0.5 秒。这既是 §9.8 的根因，也是真实使用中"打字/拖拽每隔几秒被打断"的原因。
-修法：给 `internal/adapters/probes_windows.go:122`（nvidia-smi）和 `:180`（tasklist）的
-`exec.CommandContext` 加 `SysProcAttr: &syscall.SysProcAttr{HideWindow: true}`（或 `CREATE_NO_WINDOW`）。
+**已修（2026-12-01 19:0x，FIX1）**：壳每 5 秒拉 `nvidia-smi`/`tasklist` 弹控制台窗抢前台的问题已消除。
+`internal/adapters/probes_windows.go` 抽了 `runHidden(ctx, name, args...)` 给两处共用，给 `exec.Cmd` 设
+`SysProcAttr: &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}`（SW_HIDE + 让子进程根本不分配控制台）。
+真机 A/B（同一脚本、22s、每 50ms 采样前台窗口 + `ConsoleWindowClass`）：
+- **改前**（临时去掉隐藏重建的对照 exe）：17 次前台切换 / 48 个控制台窗口采样，严格 5 秒周期
+  （t≈0.46 与 5.18 是 `tasklist`、10.29 `nvidia-smi` + 10.41 `tasklist` …，每次约 0.5s，与之前 477–582ms 吻合）；
+- **改后**：22s 内只有启动时 2 次切换（DSH→壳窗口），控制台窗口采样 **0 次**。
+前端那段 700ms `blur` 延迟**保留**——真实 ALT+TAB 失焦仍需要它。
 
 ### 9.4 真机手势验证记录（2026-12-01 13:12，150% DPI）
 
@@ -415,16 +419,23 @@ Start-Process cmd\desktop\build\bin\arbiter.exe -WorkingDirectory E:\task-arbite
 | 怎么用 | 解压到任意目录，双击 `arbiter.exe`；数据落在同目录 `data\`、日志 `logs\` | 双击 → 向导 → 装到 **`C:\Program Files\wangzimu2007\arbiter`**（NSIS 用 `info.companyName` 建目录）→ 开始菜单快捷方式 + 控制面板卸载项 |
 | 数据目录 | 同目录 `data\`、`logs\` | Program Files 不可写 → 自动退到 **`%LOCALAPPDATA%\arbiter\data`** 与 `%LOCALAPPDATA%\arbiter\logs`（2026-12-01 修复，见下行注意） |
 | 适合 | 自己临时跑、换机器、不想留痕迹、要指定数据目录（配 `ARBITER_DB`） | 长期装在一台机器上、要快捷方式和正规卸载 |
-| 注意 | 解压即用，无注册表、无快捷方式 | **未签名**：首次运行会弹 SmartScreen「未知发布者」，需点「更多信息→仍要运行」；安装包 `FileVersion=0.0.1`（已与 wails.json 对齐），`arbiter --version` 报的是 `0.0.1-dev` |
+| 注意 | 解压即用，无注册表、无快捷方式 | **未签名**：首次运行会弹 SmartScreen「未知发布者」，需点「更多信息→仍要运行」；安装包 `FileVersion=0.0.1`（已与 wails.json 对齐；2026-12-01 起 **exe 自身**也带版本资源，见下行注 1），`arbiter --version` 报的是 `0.0.1-dev` |
 
 > **2026-12-01 踩过的坑**：安装版最初装到 Program Files 后双击 **exit 1**（无权限建 `data\`）。
 > 已修：`dbPath()` 会探测可写性，前两档写不了就退到 `%LOCALAPPDATA%\arbiter\data`。
 > 已实测通过（从安装目录启动 → 进程存活、窗口正常、库/日志落在 `%LOCALAPPDATA%\arbiter\`）。
 >
-> 两个仍然要知道的点：
-> 1. **`arbiter.exe` 自己没有版本资源**（Wails 只给安装包戳 `FileVersion`），别拿 exe 属性页判断版本。
+> 三个仍然要知道的点：
+> 1. **`arbiter.exe` 现在自带版本资源**（2026-12-01 19:0x 修复）：exe 属性「详细信息」能看到
+>    `FileVersion=0.0.1` / `ProductVersion=0.0.1` / `ProductName=arbiter` / `FileDescription=arbiter`
+>    / 公司 `wangzimu2007` / 版权 `MIT`。之前为空的原因是 `cmd/desktop/build/windows/info.json` 模板不完整：
+>    只有 `fixed.file_version`，缺 `fixed.product_version` 和 `FileVersion` / `ProductVersion` 两个字符串键
+>    （`wails build` 会把这个模板编译成 `arbiter-res.syso` 再链接进 exe；模板缺键，exe 里就没有这两项）。
 > 2. 安装版的库是**它自己的空库**（`%LOCALAPPDATA%\arbiter\data\arbiter.db`），看不到 8787 服务的生产数据。
 >    要在桌面壳里看生产数据：`set ARBITER_DB=E:\task-arbiter-v2\data\arbiter.db` 再启动（服务在跑时别同时写这个库）。
+> 3. 回退到 `%LOCALAPPDATA%\arbiter\data` 时，壳会在启动日志里打一行提示（`log.Printf`，GUI 双击时同时写
+>    `desktop.log`，落点见 `logTray`）：数据目录在哪、想看 8787 生产库该设什么、同一时刻别让服务和桌面壳
+>    同时写同一库。**默认行为不变**：不会自动连生产库。
 
 重新出包：
 

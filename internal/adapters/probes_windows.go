@@ -116,12 +116,35 @@ func (p *Probes) Snapshot() core.ProbeResult {
 	return r
 }
 
+// runHidden 执行控制台子程序并隐藏其窗口。
+//
+// 桌面壳是 GUI 进程（wails 以 -H windowsgui 链接，自身没有控制台）。对这种父进程
+// 直接 exec 控制台程序（nvidia-smi / tasklist）时，CreateProcess 会为子进程新建一个
+// 控制台窗口，并把它显示到前台——每 5 秒一次的探针刷新会持续打断用户的拖拽/打字
+// （2026-12-01 实测每次抢前台 477–582ms）。
+//
+// 两道闸一起上：
+//   - HideWindow: true → STARTF_USESHOWWINDOW + SW_HIDE，标准隐藏做法；
+//   - CreationFlags: CREATE_NO_WINDOW → 让子进程根本不分配控制台（比 SW_HIDE 更彻底，
+//     避免窗口先创建再隐藏的那一下）。
+//
+// SysProcAttr 只在 Windows 可用，所以 helper 放在本文件（带 windows build tag）。
+// 注意：exec.Cmd.Output() 与 SysProcAttr 可共存，这里不接管 stdout，只改进程创建参数。
+func runHidden(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: windows.CREATE_NO_WINDOW,
+	}
+	return cmd.Output()
+}
+
 func (p *Probes) queryGPU() (float64, float64, int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "nvidia-smi",
+	out, err := runHidden(ctx, "nvidia-smi",
 		"--query-gpu=memory.total,memory.used,utilization.gpu",
-		"--format=csv,noheader,nounits").Output()
+		"--format=csv,noheader,nounits")
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -177,7 +200,7 @@ func queryRAM() (totalGB, freeGB float64, loadPct int, ok bool) {
 func listProcesses() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "tasklist", "/fo", "csv", "/nh").Output()
+	out, err := runHidden(ctx, "tasklist", "/fo", "csv", "/nh")
 	if err != nil {
 		return nil
 	}

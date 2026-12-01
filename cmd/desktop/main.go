@@ -8,6 +8,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -165,21 +166,50 @@ func userDataDir() string {
 // dbPath 选库位置：ARBITER_DB > exe 同目录 data\（便携）> CWD data\ > %LOCALAPPDATA%\arbiter\data。
 // 最后那档是给 NSIS 安装版用的——装到 Program Files 时前两档都不可写，
 // 之前没有这档，装完双击直接 store.Open 失败、进程 exit 1（2026-12-01 实测）。
-func dbPath() string {
+//
+// 返回值第二项是来源标记（env/exe/cwd/user），main 用它决定要不要打「空库」启动提示；
+// dbPath() 保持单值签名，既有测试不用改。
+func dbPathSource() (string, string) {
 	if v := os.Getenv("ARBITER_DB"); v != "" {
-		return v
+		return v, "env"
 	}
 	var cands []string
+	var srcs []string
 	if exe, err := os.Executable(); err == nil {
 		cands = append(cands, filepath.Join(filepath.Dir(exe), "data", "arbiter.db"))
+		srcs = append(srcs, "exe")
 	}
 	cands = append(cands, filepath.Join("data", "arbiter.db"))
-	for _, c := range cands {
+	srcs = append(srcs, "cwd")
+	for i, c := range cands {
 		if dirWritable(filepath.Dir(c)) {
-			return c
+			return c, srcs[i]
 		}
 	}
-	return filepath.Join(userDataDir(), "arbiter.db")
+	return filepath.Join(userDataDir(), "arbiter.db"), "user"
+}
+
+func dbPath() string {
+	p, _ := dbPathSource()
+	return p
+}
+
+// logFallbackDataDir 在数据目录回退到 %LOCALAPPDATA%\arbiter\data 时提示一次。
+//
+// 安装版（Program Files）必然走到这一档：库是它自己的空库，用户打开看到 0 任务/空课表，
+// 会以为「数据没了」。这里不自动连生产库（服务在跑时两个进程同时写 SQLite 会锁库/写坏），
+// 只把「库在哪、想看生产库该怎么设」打出来。
+//
+// 同时写 log.Printf（带 -windowsconsole 调试构建或从控制台启动时可读）和 desktop.log
+// （GUI 双击启动时 stderr 没有落点，用户只能查 %LOCALAPPDATA%\arbiter\logs\desktop.log）。
+func logFallbackDataDir(dbFile string) {
+	msg := fmt.Sprintf(
+		"数据目录回退到 %s（exe 同目录与 CWD 均不可写，这是安装版自己的空库）。"+
+			"若想看 8787 生产库的数据：先设 ARBITER_DB=E:\\task-arbiter-v2\\data\\arbiter.db 再启动；"+
+			"注意同一时刻别让服务和桌面壳同时写同一个库。",
+		filepath.Dir(dbFile))
+	log.Print(msg)
+	logTray(msg)
 }
 
 // startTray 起托盘：图标颜色跟 mode 走，菜单能显示窗口/退出。
@@ -239,11 +269,16 @@ func startTray(app *App) {
 }
 
 func main() {
-	db, err := store.Open(dbPath())
+	dbFile, dbSource := dbPathSource()
+	db, err := store.Open(dbFile)
 	if err != nil {
 		log.Fatalf("打开库失败：%v", err)
 	}
 	defer db.Close()
+
+	if dbSource == "user" {
+		logFallbackDataDir(dbFile)
+	}
 
 	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
 	app := &App{srv: api.New(db, probes), db: db}
