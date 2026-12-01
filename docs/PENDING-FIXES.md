@@ -71,15 +71,50 @@
   见 `docs/API-v1.md:248`）而非保留段失效；8787/8788 `leases=0/expired=0/pending=0`，
   8788 影子存活且 `shadow-writes.log` 仍 999B、`service.log` 无「监听失败」，wrapper 12:27 后无新申请。
 
-### 2026-12-01 14:00（谷时收工，转非谷时）
+### 2026-12-01 14:00（谷时收工，转非谷时）— 18:3x 已全部核销
 
-- [ ] P2 `dist\arbiter-0.0.1-dev-cd6af8a-win64.zip` — 便携包停在 `cd6af8a`（构建 13:05:50），
+- [x] P2 `dist\arbiter-0.0.1-dev-cd6af8a-win64.zip` — 便携包停在 `cd6af8a`（构建 13:05:50），
   落后当前 HEAD 9 个提交，缺 16 色配色（`f7b2fcb` 13:15）、`escHtml` 修复（`7896a4e`）、
-  指针兜底回退（`0c02b35` 13:44）、重叠标黄 — 证据：包 mtime `13:05:50`，源码
-  `cmd\desktop\frontend\dist\index.html` mtime `13:43:34`；包内仅 `arbiter.exe`（16.1 MB，
-  前端内嵌）+ `README.txt`。下一步：谷时重打 + 解压冒烟（进程存活 / 窗口标题 / `data`+`logs` 自动建）。
-- [ ] P2 `cmd\desktop\frontend\dist\index.html` — 指针兜底只剩 `pointercancel`（`lostpointercapture`/
-  `blur` 因会误杀正常拖拽被删，见 `docs/DESKTOP.md` §9.8）；ALT+TAB、远端桌面抢鼠标、窗口失焦时
-  `drag` 可能粘住（块跟手、松手不落库）— 证据：13:45 只回归了正常拖拽，异常路径未测。
-  下一步：真机异常路径回归一次，必要时补「**仅 `drag` 非空才生效**的 `blur`」。
-- 另：原生取色器 `<input type=color>` 的真机验证（U1）属验证任务非缺陷，清单见 `PROGRESS.md` 14:00 段。
+  指针兜底回退（`0c02b35` 13:44）、重叠标黄 — **18:01 已重打并冒烟（T2）**：
+  `dist\arbiter-0.0.1-dev-703591d-win64.zip` 6,850,580 B（18:01:09）、HEAD=`703591d`；
+  解压即跑：进程存活 / 窗口标题 `任务仲裁 · task-arbiter` / `data`+`logs` 自动建；
+  审计 `git status` 仅 `.overnight/`、`.tmp-gui/`、`.tmp-task.txt` 未跟踪，无源码改动；
+  证据 `.overnight/T2-evidence.md`、`PROGRESS.md` 夜间节。
+- [x] P2 `cmd\desktop\frontend\dist\index.html` — 指针兜底只剩 `pointercancel`；ALT+TAB、远端桌面抢鼠标、
+  窗口失焦时 `drag` 可能粘住（块跟手、松手不落库）— **18:2x 已真机复现并修复（T4）**：
+  复现坐实（切回后不按键移动块仍跟手、松手库不变）；修法 `blur` 仅 `drag` 非空 + 700ms +
+  `document.hasFocus()` 才 abort、`pointermove` 里 `e.buttons===0` 收尾、`pointercancel` 保留；
+  回归：正常拖拽 3 次落库一致、572ms 抢前台期间慢拖 6.5s 仍落库；`calmath.test.js` 断言 60→68；
+  合并 `233824d`，详见 `docs/DESKTOP.md` §9.10。**未测**：远端桌面（ToDesk/RustDesk）抢鼠标路径。
+- [x] **U1 原生取色器真机验证**（原记为验证任务非缺陷）— **18:0x 已核销（T3）**：
+  形态 = WebView2 in-window Chromium 弹窗（独立顶层窗 350×377、失焦即关、只有 RGB 无 hex）；
+  实选 `RGB=18/52/86` → 库内周一 `高等代数 10:40-12:15 color='#123456'`，周四同名块 `color=None`
+  未牵连，全库仅 1 块有色；截图 `docs/screenshot-desktop-colorpicker.png`（311,580 B，3840×2160）。
+  仍未支持：直接输入 hex（弹窗无输入框）。
+
+### 2026-12-01 18:35（通宵收尾：切换后首夜新发现）
+
+来源：T3/T4/T6/T11 与首夜复核；均为「记下不当天修」或超出该任务可改文件范围。核销时保留本条并改 `[x]`。
+
+- [ ] P1 `internal/adapters/probes_windows.go:122`（nvidia-smi）、`:180`（tasklist）— 桌面壳 `tick()`
+  每 5 秒拉这两个控制台子进程，父进程是 GUI、子进程不隐藏 → **每次都弹窗并抢前台 477–582ms**
+  （25 秒内 5 个 episode，t≈2.8/8.1/13.1/18.1/23.0s）— 证据：`docs/DESKTOP.md` §9.10 实测表；
+  影响所有 GUI 自动化（拖拽/打字每隔几秒被打断），T4 的「700ms 延迟」就是为绕它。
+  修法：`exec.CommandContext` 加 `SysProcAttr: &syscall.SysProcAttr{HideWindow: true}`
+  （或 `CREATE_NO_WINDOW`）；改后需回归拖拽与 `StateSnapshot` 进程探测。**T4 不可改 internal/**。
+- [ ] P2 `scripts\rehearse-wrap.ps1` — 干跑 exit 1 的原因是 **8788 演练实例没起**（当前 8788 无监听）；
+  T6 复核改前基线同样 exit 1 → 非回归 — 证据：T6 ledger「已知 NIT」；本夜 `Get-NetTCPConnection -LocalPort 8788` 计数 0。
+  下一步：起 8788 演练实例后跑一次，把「需 8788」写进脚本头注释/`docs/DEV-WORKFLOW.md`。
+- [ ] P2 `scripts\check-bom.ps1:17` — `Get-ChildItem -Filter '*.ps1'` 只扫 `.ps1`，**不覆盖**今晚新增的
+  `scripts\ArbiterTools.psm1/.psd1`（两者实际带 BOM，本次 check-bom 输出 OK 并不代表查过它们）
+  — 证据：脚本第 17 行 + 本夜字节复核（两文件首字节均为 `EF BB BF`）。
+  建议扩成 `*.ps1,*.psm1,*.psd1`（保持输出兼容），并补一条自测。
+- [ ] P2 `cmd\desktop\build\bin\arbiter.exe` — 可执行文件**自身无版本资源**
+  （`(Get-Item).VersionInfo.FileVersion` 为空），`FileVersion=0.0.1` 只存在于安装包；
+  用户实装后看 exe 属性「详细信息」看不到版本 — 证据：本夜复核输出 + NSIS 安装包
+  `FileDescription=arbiter Installer / FileVersion=0.0.1`。修法：Wails 构建加 versioninfo
+  （`build/windows` 资源模板 / `wails.json`），或至少在分发说明里注明。
+- [ ] P2 安装版默认是**自己的空库** — 安装版数据落 `%LOCALAPPDATA%\arbiter\data\arbiter.db`，
+  看不到 8787 生产库（44→46 任务、16 块课表），用户打开会误以为「数据没了」— 证据：
+  `PROGRESS.md` 17:5x 段、T11 实装验收。当前规避：`set ARBITER_DB=E:\task-arbiter-v2\data\arbiter.db`
+  （只读查看场景）；产品侧可加「连接现有库」设置或启动提示。
