@@ -10,12 +10,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -87,7 +89,7 @@ func importCmd(args []string) {
 func serveCmd(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
-	addr := fs.String("addr", "auto", "监听地址；默认 auto=自动挑空闲端口（8787→8788→8790-8799）")
+	addr := fs.String("addr", "auto", "监听地址；默认 auto=自动挑空闲端口（8787→8788→8790-8850）")
 	importFrom := fs.String("import", "", "启动前先导入 v1 state.json")
 	probeMode := fs.String("probe", "real", "探针模式：real=真实 / fake=固定值（仅测试用，让 A/B 在同等条件比较）")
 	shadow := fs.Bool("shadow", false, "影子模式：写请求只记录不生效（切换演练用）")
@@ -108,7 +110,8 @@ func serveCmd(args []string) {
 	}
 
 	// 支持 -addr auto：挑一个没被占的端口，并把结果写进 data/addr.txt
-	// serve 是临时/观测实例，不写 addr.txt（那个文件只表示"对外服务地址"，由 service 写）
+	// serve 是临时/观测实例，不写 addr.txt（那个文件只表示"对外服务地址"，由 service 写）；
+	// 但两条入口都会公布 %LOCALAPPDATA%\arbiter\service-addr.json（见 runServeWithDB）。
 	resolved, err := resolveListenAddr(*addr, settings, serveCandidates(), false)
 	if err != nil {
 		log.Fatalf("自动选端口失败：%v", err)
@@ -171,6 +174,9 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	if err != nil {
 		return nil, fmt.Errorf("监听 %s 失败：%w", addr, err)
 	}
+	// 监听成功 → 公布地址：桌面端优先读这个文件，不必扫端口（serve 与 service run
+	// 都走这里，所以两个入口都覆盖）。公布的是 listener 真实地址，不是命令行参数。
+	publishServiceAddr(ln.Addr().String())
 
 	go startExpiryLoop(db)
 
@@ -218,6 +224,8 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 			log.Printf("优雅退出超时：%v", err)
 		}
+		// 服务已经不再监听：删掉公布文件，桌面端不用等 /api/health 超时才发现是陈旧地址。
+		unpublishServiceAddr()
 		db.Close()
 	}, nil
 }
@@ -340,28 +348,69 @@ func pickFreeAddr(candidates []string) (string, error) {
 	return ln.Addr().String(), nil
 }
 
-// serviceCandidates 是服务模式的候选顺序：8787 优先（wrap-task 写死这个端口）。
-func serviceCandidates() []string {
-	out := []string{"127.0.0.1:8787", "127.0.0.1:8788"}
-	for p := 8790; p <= 8799; p++ {
+// candidateLoopbackPorts 是 -addr auto（仅本机）的端口顺序，两个入口共用：
+// 8787 优先（wrap-task 写死它）、8788 次之（历史备用），然后 8790..8850 动态段。
+//
+// 为什么从 10 个（旧 8790..8799）加宽到 61 个：用户反馈「端口别写死」，而临时实例
+// 多开几个就会把 8790..8799 占满、随后回落到系统临时端口——那个端口既不该被脚本
+// 知道、也无法用固定候选找到。加宽后自动分配基本总能在可预测段内落到一个端口。
+//
+// 8789 故意跳过：沿用既有候选（早期约定的保留端口），避免行为变化。
+func candidateLoopbackPorts() []int {
+	out := make([]int, 0, 2+61)
+	out = append(out, 8787, 8788)
+	for p := 8790; p <= 8850; p++ {
+		out = append(out, p)
+	}
+	return out
+}
+
+// loopbackCandidates 把端口列表拼成 127.0.0.1:<port> 候选。
+func loopbackCandidates(ports []int) []string {
+	out := make([]string, 0, len(ports))
+	for _, p := range ports {
 		out = append(out, fmt.Sprintf("127.0.0.1:%d", p))
 	}
 	return out
 }
 
+// serviceCandidates 是服务模式的候选顺序：8787 优先（wrap-task 写死这个端口）。
+func serviceCandidates() []string {
+	return loopbackCandidates(candidateLoopbackPorts())
+}
+
 // serveCandidates 是临时/观测实例的候选顺序：从 8788 起，绝不动生产端口 8787。
 func serveCandidates() []string {
-	out := []string{"127.0.0.1:8788"}
-	for p := 8790; p <= 8799; p++ {
-		out = append(out, fmt.Sprintf("127.0.0.1:%d", p))
+	ports := candidateLoopbackPorts()
+	return loopbackCandidates(ports[1:]) // 去掉 8787
+}
+
+// publishServiceAddr 把实际监听地址公布到 %LOCALAPPDATA%\arbiter\service-addr.json。
+//
+// 传进来的是 listener 的真实地址（不是命令行参数）：-addr auto 可能回落到系统
+// 临时端口（127.0.0.1:0），也可能绑定 0.0.0.0；公布的是「本机可拨地址」。
+// 失败只记日志、不影响服务启动：桌面端还有并行探测兜底。
+func publishServiceAddr(addr string) {
+	base := "http://" + addrForFile(addr)
+	if err := apibase.PublishServiceAddr(base, os.Getpid()); err != nil {
+		log.Printf("警告：公布服务地址失败（桌面端会退回端口探测）：%v", err)
+		return
 	}
-	return out
+	log.Printf("已公布服务地址 → %s", apibase.ServiceAddrPath())
+}
+
+// unpublishServiceAddr 优雅停止时删掉自己公布的地址（只删 pid 匹配的那份）。
+func unpublishServiceAddr() {
+	if err := apibase.UnpublishServiceAddrPID(os.Getpid()); err != nil {
+		log.Printf("警告：删除已公布的服务地址失败（桌面端会靠 /api/health 复核判陈旧）：%v", err)
+	}
 }
 
 // resolveListenAddr 把 "-addr auto" 变成具体监听地址。
 //
 // addr 不是 "auto" 时原样返回：显式覆盖优先，`-addr 127.0.0.1:8787` 照旧只绑本机。
 // addr == "auto" 时看库里的设置：
+//   - ServicePort>0：先试该端口（LAN 开启时 0.0.0.0，否则 127.0.0.1），被占记日志回退候选；
 //   - LANAccess=false（默认）：维持现状，绑 127.0.0.1 + 候选端口；
 //   - LANAccess=true：绑 0.0.0.0:<lanPort 或 8787>，端口被占就在候选序列里往后找。
 //
@@ -382,19 +431,31 @@ func resolveListenAddr(addr string, settings core.Settings, candidates []string,
 
 	var picked string
 	var err error
-	if settings.LANAccess {
-		lanCandidates := lanCandidatesFor(settings.LANPort, candidates)
-		picked, err = pickFreeLANAddr(lanCandidates)
-		if err != nil {
-			return "", fmt.Errorf("局域网模式（lanPort=%d）没有可用端口：%w", settings.LANPort, err)
+	// 首选端口（设置里的 servicePort）：用户显式指定了端口就先试它；被占时明确记一条
+	// 日志再回退候选序列 —— 既不能静默换端口，也不能因为首选被占就直接起不来。
+	if pref := preferredServiceAddr(settings); pref != "" {
+		if tryListen(pref) {
+			picked = pref
+			log.Printf("按设置使用首选服务端口：%s", pref)
+		} else {
+			log.Printf("首选端口 %d 被占用，回退候选", settings.ServicePort)
 		}
-		log.Printf("局域网访问已开启：选择监听 %s（候选：%v）", picked, lanCandidates)
-	} else {
-		picked, err = pickFreeAddr(candidates)
-		if err != nil {
-			return "", err
+	}
+	if picked == "" {
+		if settings.LANAccess {
+			lanCandidates := lanCandidatesFor(settings.LANPort, candidates)
+			picked, err = pickFreeLANAddr(lanCandidates)
+			if err != nil {
+				return "", fmt.Errorf("局域网模式（lanPort=%d）没有可用端口：%w", settings.LANPort, err)
+			}
+			log.Printf("局域网访问已开启：选择监听 %s（候选：%v）", picked, lanCandidates)
+		} else {
+			picked, err = pickFreeAddr(candidates)
+			if err != nil {
+				return "", err
+			}
+			log.Printf("自动选择监听地址：%s（候选：%v）", picked, candidates)
 		}
-		log.Printf("自动选择监听地址：%s（候选：%v）", picked, candidates)
 	}
 	if record {
 		if err := writeAddrFile(picked); err != nil {
@@ -402,6 +463,30 @@ func resolveListenAddr(addr string, settings core.Settings, candidates []string,
 		}
 	}
 	return picked, nil
+}
+
+// preferredServiceAddr 把设置里的「首选服务端口」变成监听地址；0 = 没设首选。
+//
+// LAN 开启时绑所有网卡（否则局域网里连不上），否则只绑本机回环。
+func preferredServiceAddr(settings core.Settings) string {
+	if settings.ServicePort <= 0 {
+		return ""
+	}
+	host := "127.0.0.1"
+	if settings.LANAccess {
+		host = "0.0.0.0"
+	}
+	return net.JoinHostPort(host, strconv.Itoa(settings.ServicePort))
+}
+
+// tryListen 试绑一个地址，成功立刻释放；只用来判断「现在能不能绑」。
+func tryListen(addr string) bool {
+	ln, err := listenOn(addr)
+	if err != nil {
+		return false
+	}
+	_ = ln.Close()
+	return true
 }
 
 // lanCandidatesFor 把"仅本机"候选改写成"所有网卡"候选。

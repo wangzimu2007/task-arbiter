@@ -478,9 +478,27 @@
         <button id="setImportBtn">导入时间表</button>
         <button id="setReopenOnb">重新打开向导</button>
       </div>
+      <div class="hist-sub">服务地址</div>
+      <div class="row2">
+        <span class="hint">当前连接：</span>
+        <code class="token" id="setSvcAddr" style="min-width:200px">—</code>
+        <span class="hint" id="setSvcFrom">来源：—</span>
+      </div>
+      <div class="row2">
+        <input id="setSvcInput" placeholder="手动指定服务地址，如 http://127.0.0.1:9000（留空 = 自动发现）" size="46" title="写进 %LOCALAPPDATA%\arbiter\desktop.json；保存后重启桌面端生效" />
+        <button id="setSvcSave">保存</button>
+        <button id="setSvcClear">清除覆盖</button>
+      </div>
+      <div class="row2">
+        <span class="hint">服务端口（0 = 自动）：</span>
+        <input id="setSvcPort" type="number" min="0" max="65535" step="1" placeholder="0 = 自动，如 8787" size="10" title="0 = 自动从候选端口挑；>0 = 首选该端口（被占时自动回退候选）。保存后需要重启服务生效" />
+        <button id="setSvcPortSave">保存端口</button>
+      </div>
+      <div class="onb-msg" id="setSvcMsg"></div>
+      <div class="onb-msg" id="setSvcPortMsg"></div>
       <div class="onb-msg" id="setImportMsg"></div>
       <div class="onb-urls" id="setUrls"></div>
-      <div class="onb-warn" id="setRestartHint" hidden>局域网相关设置需要重启服务才生效。</div>
+      <div class="onb-warn" id="setRestartHint" hidden>局域网 / 服务端口相关设置需要重启服务才生效。</div>
     </details>
   </div>
 
@@ -621,6 +639,8 @@
       if (!Number.isFinite(n) || Math.round(n) !== n || n < 0 || n > 65535) return null;
       return n;
     };
+    // 服务端口（设置卡「服务地址」小节）与局域网端口是同一套 0..65535 规则
+    const servicePortFrom = lanPortFrom;
     // 统一提交设置：解析 SaveSettings 响应（{ok,settings,restartRequired}），失败抛错给调用方展示
     async function saveSettingsRequest(body) {
       const raw = await window.go.main.App.SaveSettings(JSON.stringify(body));
@@ -1268,43 +1288,52 @@
     window.__calRefresh = refresh;
 
     const num = (v) => (v && !isNaN(+v)) ? +v : undefined;
+
+    // 设置卡「保存」与「服务地址 → 保存端口」共用：整份提交设置，只带真正填了的项。
+    async function saveSettingsCard() {
+      // 只提交真正填了的字段：termStart 空着就**不要**发（服务端会 400）
+      const body = {};
+      const term = $("setTerm").value.trim();
+      if (term) body.termStart = term;
+      const b = num($("setBefore").value), a = num($("setAfter").value);
+      if (b !== undefined) body.defaultBufferBefore = b;
+      if (a !== undefined) body.defaultBufferAfter = a;
+      // 留存 / AI 代理访问 / 局域网 / 服务端口：整份带当前值提交（服务端用指针字段区分
+      // 「没传」和「传了 0/false」，只发改动项会把别的字段误会成清空）。
+      const ret = retentionDaysFrom($("setRetention"), $("setRetentionCustom"));
+      if (ret === null) { showToast("自定义留存天数必须在 0–3650"); return; }
+      const port = lanPortFrom($("setLanPort"));
+      if (port === null) { showToast("局域网端口必须在 0–65535"); return; }
+      const svcPort = servicePortFrom($("setSvcPort"));
+      if (svcPort === null) { showToast("服务端口必须在 0–65535（0 = 自动）"); return; }
+      body.historyRetentionDays = ret;
+      body.aiAccessMode = $("setAi") ? $("setAi").value : "";
+      body.lanAccess = !!($("setLan") && $("setLan").checked);
+      body.lanPort = port;
+      body.servicePort = svcPort;
+      let restartRequired = false;
+      try {
+        const res = await saveSettingsRequest(body);
+        restartRequired = res.restartRequired === true;
+      } catch (err) {
+        showToast("保存失败：" + ((err && err.message) || err));
+        return;
+      }
+      // 监听地址是启动时定的：改了局域网/服务端口必须重启服务才生效，明确提示别让人以为开关坏了
+      if ($("setRestartHint")) $("setRestartHint").hidden = !restartRequired;
+      showToast(restartRequired ? "已保存 · 需要重启服务生效" : "已保存");
+      await refresh();
+      // 保存会按新留存立即裁一次历史，裁完立刻刷新历史卡片
+      if (window.__histRefresh) window.__histRefresh();
+    }
+
     document.addEventListener("click", async (e) => {
       const t = e.target;
       if (t.id === "resvAdd") {
         await call("SaveReserved", { title: $("resvTitle").value, days: [1, 2, 3, 4, 5, 6, 7], start: $("resvStart").value, end: $("resvEnd").value });
         await refresh();
-      } else if (t.id === "setSave") {
-        // 只提交真正填了的字段：termStart 空着就**不要**发（服务端会 400）
-        const body = {};
-        const term = $("setTerm").value.trim();
-        if (term) body.termStart = term;
-        const b = num($("setBefore").value), a = num($("setAfter").value);
-        if (b !== undefined) body.defaultBufferBefore = b;
-        if (a !== undefined) body.defaultBufferAfter = a;
-        // 留存 / AI 代理访问 / 局域网：整份带当前值提交（服务端用指针字段区分
-        // 「没传」和「传了 0/false」，只发改动项会把别的字段误会成清空）。
-        const ret = retentionDaysFrom($("setRetention"), $("setRetentionCustom"));
-        if (ret === null) { showToast("自定义留存天数必须在 0–3650"); return; }
-        const port = lanPortFrom($("setLanPort"));
-        if (port === null) { showToast("局域网端口必须在 0–65535"); return; }
-        body.historyRetentionDays = ret;
-        body.aiAccessMode = $("setAi") ? $("setAi").value : "";
-        body.lanAccess = !!($("setLan") && $("setLan").checked);
-        body.lanPort = port;
-        let restartRequired = false;
-        try {
-          const res = await saveSettingsRequest(body);
-          restartRequired = res.restartRequired === true;
-        } catch (err) {
-          showToast("保存失败：" + ((err && err.message) || err));
-          return;
-        }
-        // 监听地址是启动时定的：改了局域网开关/端口必须重启服务才生效，明确提示别让人以为开关坏了
-        if ($("setRestartHint")) $("setRestartHint").hidden = !restartRequired;
-        showToast(restartRequired ? "已保存 · 局域网设置需要重启服务才生效" : "已保存");
-        await refresh();
-        // 保存会按新留存立即裁一次历史，裁完立刻刷新历史卡片
-        if (window.__histRefresh) window.__histRefresh();
+      } else if (t.id === "setSave" || t.id === "setSvcPortSave") {
+        await saveSettingsCard();
       } else if (t.dataset.delresv) {
         await call("DeleteReserved", { id: t.dataset.delresv });
         await refresh();
@@ -1444,6 +1473,17 @@
     }
 
     // ---------- 运行信息：数据源（service/local + baseUrl/来源 或 dbPath） ----------
+    // 服务地址来源的中文名（后端取值见 cmd/desktop/discover.go 的 addrSource* 常量）。
+    // 向导「数据源」行与设置卡「服务地址」小节共用这一份，避免两处标签漂移。
+    const SOURCE_LABELS = {
+      env: "环境变量",
+      config: "手动指定",
+      "addr.txt": "addr.txt 文件",
+      published: "服务公布",
+      probe: "自动探测",
+    };
+    const sourceLabel = (src) => SOURCE_LABELS[src] || "未知";
+
     function renderRuntime(info) {
       const el = $("onbRuntime");
       if (!el) return;
@@ -1453,11 +1493,40 @@
         // 库路径是本机外部值，插进 innerHTML 前必须 escHtml
         parts.push("库文件 " + esc(info.dbPath || "（未知）"));
       } else {
-        const from = { env: "环境变量", "addr.txt": "addr.txt", probe: "自动探测" }[info.addrSource] || "未知";
+        // 来源文案与地址都是外部输入，插进 innerHTML 前统一转义
+        const from = sourceLabel(info.addrSource);
         parts.push(esc(info.baseUrl || "（未知地址）") + "（来源：" + esc(from) + "）");
       }
       if (info.version) parts.push("版本 v" + esc(info.version));
       el.innerHTML = parts.join(" · ");
+    }
+
+    // 设置卡 → 服务地址：只读展示当前实际连接（后端 GetRuntimeInfo），
+    // 输入框是「手动覆盖」；后端没暴露 desktop.json 原文，所以只在来源是 config 时回填。
+    function renderServiceAddr(info) {
+      info = info || {};
+      const local = info.dataSource === "local";
+      const addrEl = $("setSvcAddr"), fromEl = $("setSvcFrom");
+      if (addrEl) addrEl.textContent = local ? "本地库（未连本机服务）" : String(info.baseUrl || "（未知地址）");
+      if (fromEl) fromEl.textContent = "来源：" + (local ? "本地库" : sourceLabel(info.addrSource));
+      const input = $("setSvcInput");
+      if (input && document.activeElement !== input) {
+        input.value = info.addrSource === "config" ? String(info.baseUrl || "") : "";
+      }
+    }
+
+    // 读一次运行信息，同时刷新向导与设置卡（数据源 + 服务地址）。
+    async function loadRuntimeInfo() {
+      let info = {};
+      try {
+        info = JSON.parse(await App().GetRuntimeInfo() || "{}");
+      } catch (err) {
+        // 读不到运行信息也不挡向导：错误文本转义后再插
+        if ($("onbRuntime")) $("onbRuntime").innerHTML = "运行信息读取失败：" + esc(err);
+        return;
+      }
+      renderRuntime(info);
+      renderServiceAddr(info);
     }
 
     // ---------- 局域网信息：向导与设置卡共用（令牌 / 局域网 URL） ----------
@@ -1489,6 +1558,9 @@
       if ($("setLan")) $("setLan").checked = s.lanAccess === true;
       if ($("setLanPort") && document.activeElement !== $("setLanPort")) {
         $("setLanPort").value = s.lanPort ? String(s.lanPort) : "";
+      }
+      if ($("setSvcPort") && document.activeElement !== $("setSvcPort")) {
+        $("setSvcPort").value = s.servicePort ? String(s.servicePort) : "";
       }
       const n = clampRetention(s.historyRetentionDays);
       const custom = !RETENTION_PRESETS.includes(n);
@@ -1533,7 +1605,7 @@
       try {
         const s = JSON.parse(await App().GetState() || "{}");
         applyOnboarding(s.settings || {});
-        renderRuntime(JSON.parse(await App().GetRuntimeInfo() || "{}"));
+        await loadRuntimeInfo();
       } catch (err) {
         // 读不到运行信息也不挡向导：错误文本转义后再插
         $("onbRuntime").innerHTML = "运行信息读取失败：" + esc(err);
@@ -1581,7 +1653,7 @@
         try { localStorage.setItem(ONBOARD_KEY, "1"); } catch (e) { /* 写不进去也不挡正常使用 */ }
         closeOnboarding();
         showRestartHint(res.restartRequired === true);
-        showToast(res.restartRequired === true ? "已保存 · 局域网设置需要重启服务才生效" : "已保存，开始使用");
+        showToast(res.restartRequired === true ? "已保存 · 需要重启服务生效" : "已保存，开始使用");
         await refreshAfterSettings();
       } catch (err) {
         // 错误文本用 escHtml 转义后插进 innerHTML（后端 detail 也是外部输入）
@@ -1700,6 +1772,29 @@
     });
     if ($("onbImportBtn")) $("onbImportBtn").addEventListener("click", () => { importTarget = "onb"; $("ttFile").click(); });
     if ($("setImportBtn")) $("setImportBtn").addEventListener("click", () => { importTarget = "set"; $("ttFile").click(); });
+    // 服务地址：保存手动覆盖 / 清除覆盖（都只影响下次启动）
+    if ($("setSvcSave")) $("setSvcSave").addEventListener("click", async () => {
+      const box = $("setSvcMsg");
+      const val = String($("setSvcInput") ? $("setSvcInput").value : "").trim();
+      fillBox(box, "", "保存中…");
+      try {
+        const res = JSON.parse(await App().SaveServiceURL(val) || "{}");
+        fillBox(box, "ok", "已保存 " + esc(res.serviceUrl || val) + "，重启桌面端后生效");
+      } catch (err) {
+        fillBox(box, "err", "保存失败：" + esc((err && err.message) || err));
+      }
+    });
+    if ($("setSvcClear")) $("setSvcClear").addEventListener("click", async () => {
+      const box = $("setSvcMsg");
+      fillBox(box, "", "正在清除…");
+      try {
+        await App().ClearServiceURL();
+        fillBox(box, "ok", "已清除手动覆盖，重启桌面端后按自动发现连接");
+        if ($("setSvcInput")) $("setSvcInput").value = "";
+      } catch (err) {
+        fillBox(box, "err", "清除失败：" + esc((err && err.message) || err));
+      }
+    });
     if ($("onbTplCsv")) $("onbTplCsv").addEventListener("click", () => downloadTemplate("csv"));
     if ($("onbTplXlsx")) $("onbTplXlsx").addEventListener("click", () => downloadTemplate("xlsx"));
     if ($("ttFile")) $("ttFile").addEventListener("change", async (e) => {
@@ -1725,7 +1820,7 @@
       if (ret === null) { showToast("自定义留存天数必须在 0–3650"); return; }
       try {
         const res = await saveSettingsRequest({ historyRetentionDays: ret });
-        showToast(res.restartRequired ? "已保存 · 局域网设置需要重启服务才生效" : "留存已保存");
+        showToast(res.restartRequired ? "已保存 · 需要重启服务生效" : "留存已保存");
         await refreshAfterSettings();
       } catch (err) {
         showToast("保存失败：" + ((err && err.message) || err));
@@ -1742,6 +1837,8 @@
     }
     function boot() {
       loadLanInfo();
+      // 设置卡的「服务地址」小节每次启动都要回填（不依赖向导是否打过标记）
+      loadRuntimeInfo();
       if (onboarded()) {
         // 已向导过：只同步设置卡 / 历史区的下拉，不弹窗
         App().GetState().then((raw) => {

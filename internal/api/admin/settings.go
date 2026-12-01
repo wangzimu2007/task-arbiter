@@ -34,6 +34,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// 局域网访问：绑定相关，改动需要重启服务才生效（响应里回 restartRequired）。
 		LANAccess *bool `json:"lanAccess"`
 		LANPort   *int  `json:"lanPort"`
+		// 首选服务端口：0=自动（候选序列），>0=先试这个端口；同样需要重启才生效。
+		ServicePort *int `json:"servicePort"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -65,9 +67,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "lanPort 必须在 0..65535（0=跟随服务端口）"))
 		return
 	}
+	if req.ServicePort != nil && (*req.ServicePort < 0 || *req.ServicePort > 65535) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "servicePort 必须在 0..65535（0=自动挑选）"))
+		return
+	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
-		// 记下旧的绑定设置：只有这两项真的变了才提示重启（AI 访问模式不用重启）。
-		oldLANAccess, oldLANPort := st.Settings.LANAccess, st.Settings.LANPort
+		// 记下旧的绑定设置：只有这些真的变了才提示重启（AI 访问模式不用重启）。
+		oldLANAccess, oldLANPort, oldServicePort := st.Settings.LANAccess, st.Settings.LANPort, st.Settings.ServicePort
 
 		if req.TermStart != nil {
 			st.Settings.TermStart = strings.TrimSpace(*req.TermStart)
@@ -91,6 +97,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if req.LANPort != nil {
 			st.Settings.LANPort = *req.LANPort
 		}
+		if req.ServicePort != nil {
+			st.Settings.ServicePort = *req.ServicePort
+		}
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
@@ -101,9 +110,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		} else if n > 0 {
 			log.Printf("按新留存设置裁剪历史：删除 %d 条", n)
 		}
-		// restartRequired：监听地址（lanAccess/lanPort）在启动时定，改完得重启；
+		// restartRequired：监听地址（lanAccess/lanPort/servicePort）在启动时定，改完得重启；
 		// 没变就不吓唬用户（前端每次都回传整份设置，比较值而不是传没传）。
-		restartRequired := st.Settings.LANAccess != oldLANAccess || st.Settings.LANPort != oldLANPort
+		restartRequired := st.Settings.LANAccess != oldLANAccess ||
+			st.Settings.LANPort != oldLANPort ||
+			st.Settings.ServicePort != oldServicePort
 		return http.StatusOK, map[string]any{
 			"ok":              true,
 			"settings":        st.Settings,
