@@ -123,9 +123,22 @@ func (a *App) DeleteReserved(body string) (string, error) {
 	return a.result(out, code)
 }
 
-// SaveSettings 改设置（学期开始 / 默认缓冲）。body 与 POST /api/settings 一致。
+// SaveSettings 改设置（学期开始 / 默认缓冲 / 历史留存）。body 与 POST /api/settings 一致。
 func (a *App) SaveSettings(body string) (string, error) {
 	out, code := a.srv.HandleJSON("POST", "/api/settings", []byte(body))
+	return a.result(out, code)
+}
+
+// GetHistory 返回最近实测耗时记录（GET /api/history?limit=200 的 JSON）。
+// 走 HandleJSON，所以服务模式（8787）与本地库模式自动适配，前端逻辑只有一份。
+func (a *App) GetHistory() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/history?limit=200", nil)
+	return a.result(out, code)
+}
+
+// GetDurationStats 返回按任务聚合的耗时统计（GET /api/duration-stats 的 JSON）。
+func (a *App) GetDurationStats() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/duration-stats", nil)
 	return a.result(out, code)
 }
 
@@ -308,9 +321,10 @@ func main() {
 		db     *store.DB
 		source string
 	)
-	if probeRemote(defaultRemoteBase) {
-		app = &App{srv: newRemoteAPI(defaultRemoteBase), src: "本机服务"}
-		source = "数据源=本机服务 " + defaultRemoteBase
+	base := remoteBase()
+	if probeRemote(base) {
+		app = &App{srv: newRemoteAPI(base), src: "本机服务"}
+		source = "数据源=本机服务 " + base
 	} else {
 		var dbFile string
 		app, db, dbFile = newLocalApp()

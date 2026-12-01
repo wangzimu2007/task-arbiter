@@ -25,6 +25,8 @@ type Server struct {
 func Register(mux *http.ServeMux, base *apibase.Server) {
 	s := &Server{Server: base}
 	mux.HandleFunc("/api/settings", s.handleSettings)
+	// 新增：实测耗时历史（v1 没有这个端点，只增不改）
+	mux.HandleFunc("/api/history", s.handleHistory)
 	mux.HandleFunc("/api/registry", s.handleRegistry)
 	mux.HandleFunc("/api/registry/delete", s.handleRegistryDelete)
 	mux.HandleFunc("/api/protected", s.handleProtected)

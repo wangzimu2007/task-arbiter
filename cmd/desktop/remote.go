@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -159,3 +160,15 @@ func probeRemote(base string) bool {
 
 // 生产调度器的固定地址（本机）。测试里通过传参覆盖，不依赖这个常量。
 const defaultRemoteBase = "http://127.0.0.1:8787"
+
+// remoteBase 返回本机服务地址，允许用 ARBITER_REMOTE_BASE 覆盖。
+//
+// 默认必须是 8787（生产调度器），这个环境变量只给演练/冒烟测试用：
+// 8787 被生产服务占着时，没法验证「探活失败 → 回退本地库」这条路径。
+// 正常使用不要设置它；它只影响桌面壳去连哪个本机端口，不影响服务端。
+func remoteBase() string {
+	if v := strings.TrimSpace(os.Getenv("ARBITER_REMOTE_BASE")); v != "" {
+		return v
+	}
+	return defaultRemoteBase
+}

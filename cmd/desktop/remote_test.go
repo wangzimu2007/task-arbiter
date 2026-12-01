@@ -217,3 +217,16 @@ func TestTrayTooltip(t *testing.T) {
 		t.Fatalf("服务模式应加后缀：%q", got)
 	}
 }
+
+// TestRemoteBaseEnvOverride 服务地址要能用环境变量指走：冒烟/演练时 8787 被生产服务占着，
+// 没法验证「探活失败 → 回退本地库」这条路径。默认值必须保持 8787（正常使用不受影响）。
+func TestRemoteBaseEnvOverride(t *testing.T) {
+	t.Setenv("ARBITER_REMOTE_BASE", "http://127.0.0.1:18999")
+	if got := remoteBase(); got != "http://127.0.0.1:18999" {
+		t.Fatalf("设置了 ARBITER_REMOTE_BASE 时应覆盖默认地址，实际 %q", got)
+	}
+	t.Setenv("ARBITER_REMOTE_BASE", "")
+	if got := remoteBase(); got != defaultRemoteBase {
+		t.Fatalf("未设置时应回到默认 8787，实际 %q", got)
+	}
+}

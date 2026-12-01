@@ -289,6 +289,9 @@ type Settings struct {
 	TermStart           string `json:"termStart,omitempty"`
 	DefaultBufferBefore int    `json:"defaultBufferBefore,omitempty"`
 	DefaultBufferAfter  int    `json:"defaultBufferAfter,omitempty"`
+	// HistoryRetentionDays 是「实测耗时历史」的留存天数；0 = 一直留存。
+	// 允许值只有 0/30/90/180/365（POST /api/settings 校验），由 apibase.PruneDurations 执行裁剪。
+	HistoryRetentionDays int `json:"historyRetentionDays,omitempty"`
 }
 
 // SigninLogEntry 记录"某个签到窗口在某天已完成"，之后当天不再拦别人。

@@ -1,12 +1,17 @@
 package admin
 
 import (
+	"log"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
+
+// 历史留存允许值：0=一直留存，其余为天数。写死白名单，避免用户输入乱数导致
+// 启动裁剪把历史一次删光（例如误填 1 天）。
+var allowedHistoryRetention = map[int]bool{0: true, 30: true, 90: true, 180: true, 365: true}
 
 // ---------- 设置 ----------
 
@@ -15,6 +20,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		TermStart           *string `json:"termStart"`
 		DefaultBufferBefore *int    `json:"defaultBufferBefore"`
 		DefaultBufferAfter  *int    `json:"defaultBufferAfter"`
+		// 历史留存天数：0=一直留存。用指针才能区分「没传」和「传了 0」。
+		HistoryRetentionDays *int `json:"historyRetentionDays"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -33,6 +40,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "defaultBufferAfter 必须在 0..240"))
 		return
 	}
+	if req.HistoryRetentionDays != nil && !allowedHistoryRetention[*req.HistoryRetentionDays] {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "historyRetentionDays 只能是 0/30/90/180/365（0=一直留存）"))
+		return
+	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		if req.TermStart != nil {
 			st.Settings.TermStart = strings.TrimSpace(*req.TermStart)
@@ -44,8 +55,18 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if req.DefaultBufferAfter != nil {
 			st.Settings.DefaultBufferAfter = *req.DefaultBufferAfter
 		}
+		if req.HistoryRetentionDays != nil {
+			st.Settings.HistoryRetentionDays = *req.HistoryRetentionDays
+		}
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
+		}
+		// 保存成功后立刻按新设置裁一次：用户把「一直留存」改成 30 天时，
+		// 不该等下次重启才生效。失败只记日志，不影响保存结果。
+		if n, err := s.PruneDurations(st.Settings.HistoryRetentionDays, s.CurTime()); err != nil {
+			log.Printf("按新留存设置裁剪历史失败：%v", err)
+		} else if n > 0 {
+			log.Printf("按新留存设置裁剪历史：删除 %d 条", n)
 		}
 		return http.StatusOK, map[string]any{"ok": true, "settings": st.Settings}
 	})
