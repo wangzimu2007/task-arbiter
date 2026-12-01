@@ -4,9 +4,9 @@
   用途：隔夜报告第 2 节（六条夜间任务结果）不用手抄，直接跑这个脚本贴过去。
 
   数据源（只读）：
-    - D:\AI\task-arbiter\logs\wrap-YYYYMMDD.log   任务申请/租约/释放
-    - GET 127.0.0.1:8787/api/state                任务状态与租约
-    - D:\AI\task-arbiter\logs\deferred\*.json     延期记录（若存在）
+    - <v1 目录>\logs\wrap-YYYYMMDD.log    任务申请/租约/释放（v1 目录由 ArbiterTools.Get-V1Dir 解析）
+    - GET 127.0.0.1:8787/api/state        任务状态与租约（端口可用 ARBITER_URL 覆盖）
+    - <v1 目录>\deferred\*.json           延期记录（若存在）
 
   用法：
       .\scripts\overnight-digest.ps1                 # 今天
@@ -106,8 +106,8 @@ try {
     $lines += "（v1 查询失败：$($_.Exception.Message)）"
 }
 
-# 3) 延期记录
-$deferred = 'D:\AI\task-arbiter\deferred'
+# 3) 延期记录（v1 目录由 Get-V1Dir 解析，环境变量 ARBITER_V1_DIR 可覆盖）
+$deferred = Join-Path (Get-V1Dir) 'deferred'
 if (Test-Path $deferred) {
     $files = @(Get-ChildItem $deferred -Filter '*.json' -ErrorAction SilentlyContinue)
     $lines += ''

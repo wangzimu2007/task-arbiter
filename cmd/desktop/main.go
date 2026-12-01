@@ -375,7 +375,7 @@ func dbPath() string {
 func logFallbackDataDir(dbFile string) {
 	msg := fmt.Sprintf(
 		"数据目录回退到 %s（exe 同目录与 CWD 均不可写，这是安装版自己的空库）。"+
-			"若想看 8787 生产库的数据：先设 ARBITER_DB=E:\\task-arbiter-v2\\data\\arbiter.db 再启动；"+
+			"若想看 8787 生产库的数据：先设 ARBITER_DB=<生产数据目录>\\arbiter.db 再启动；"+
 			"注意同一时刻别让服务和桌面壳同时写同一个库。",
 		filepath.Dir(dbFile))
 	// 同样只写文件：GUI 双击启动时 stderr 无落点，且不应污染 `wails build` 的 stderr。
