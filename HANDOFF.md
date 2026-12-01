@@ -85,6 +85,7 @@ cd D:\AI\overnight-dev
 
 9. **T27 DSH 插件入口（MCP server）**：暴露全量工具，档位只由后端拦截；**权限不足闭环**：后端 403 返回结构化提示（`hint`/`suggested_preset`/`can_switch`）→ DSH 弹审批询问用户 → 允许后 agent 调 `arbiter_preset_apply` 切档（写审计）→ 重试原操作一次；拒绝则停止、不自动降级。MCP 自身不弹窗（审批交给 DSH）；不带桌面头，普通工具受档位约束；严格模式自动读 `%PROGRAMDATA%\arbiter\lan-token.txt`。
 10. **T28 T17 追加需求**（交接卡 `.handoff/20261201-2210-ui-reserved-popover-and-sections.md`）：保留段改为块旁弹层（名称/开始/结束/保存/取消/删除，新增复用同弹层，点外部或 Esc 关闭、键盘可达）；租约/待批准/今日可用时段可折叠，展开后内容区固定高度 + 右侧滚动条，标题带数量。弹层时间字段用 `input[type=time]`，**删除需二次确认**。只改前端、等 T17 合并后做。
+11. **T29 无感 GUI 测试 harness**：`msedge --headless` + CDP + stub Wails 桥做真实 DOM 行为断言与离屏截图；真实 Wails 模式用 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` + `SetWindowPos` 移屏外；**禁止**再使用真实鼠标/前台聚焦做 GUI 验证（AGENTS §6 已加红线）。
 ## 回滚命令（随时可用）
 
 ```powershell
