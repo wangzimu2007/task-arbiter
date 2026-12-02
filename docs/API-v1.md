@@ -1,6 +1,7 @@
 # task-arbiter API v1 契约
 
-> 冻结于 2026-11-30。**v2 实现必须逐字节兼容本文档**，因为现有 `wrap-task.ps1` 和 13 条 Windows 计划任务都按这套调用。
+> 冻结于 2026-11-30。**v2 实现必须兼容本文档描述的响应形状与语义**，因为现有 `wrap-task.ps1` 和 13 条 Windows 计划任务都按这套调用。
+> 验收口径：关键端点由 `scripts/ab_compare.py` **逐字段比对**（不是只比长度，也不是逐字节）。v1(Python)/v2(Go) 的 JSON 对象键序、随机 id、时间戳本来就不可能逐字节相同；允许只增字段，删字段或改语义会红（T82 起另加 v2 单边字段断言）。
 > 破坏性变更只能新增 `/api/v2/*`，不得改动 v1 语义。
 
 ## 0. 通用约定
@@ -190,6 +191,20 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 - `freeRealGB = 总量 − 已用 − 借出未还`（已扣除恢复令牌）
 - **不包含** headroom；准入时由服务端加 `headroomGB`（2GB）
 - `degraded=true` 时所有数值为 `null`，**客户端必须当作不可用（fail-closed）**
+- `ledger.vram` / `ledger.ram` 都带 `error` 键（正常时 `null`）；v2 兼容层固定输出 `null`，
+  degraded 的具体错误文本看探针日志（T82 说明，见 §9）。
+
+**`debts[]` 元素（T82 补齐）**：每个元素 = 令牌原始对象
+（`id/holder/holderName/chain/resource/snapshot/state/createdAt/staleAfterMin/repayRequested/tries`，
+可能带 `restoreLeaseId`）+ 三个**读时计算**字段：
+
+| 字段 | 含义 |
+|---|---|
+| `repayable` | 现在能不能还（`bool`） |
+| `repayHint` | 为什么能/不能还（中文提示，与 `GET /api/debts` 的 `check[].hint` 同源） |
+| `freeRealGB` | 按「装得下」口径算出的可用量（GB，两位小数；探针 degraded 时为 `null`） |
+
+v2 曾经只输出 `core.Debt` 原始结构（缺这三个字段），消费方据此判断「现在能不能还」会静默失效。
 
 **T45：CPU 槽位 vs 利用率（只增字段，老客户端忽略即可）**
 
@@ -825,7 +840,8 @@ POST /api/registry
 
 | 端点 | 请求 | 说明 |
 |---|---|---|
-| `POST /api/debts` | `{resource:{kind,amountGB,backend,model,port,label},snapshot,holder?,staleAfterMin?}` | 关闭资源时建令牌 |
+| `GET /api/debts` | — | **令牌列表（T82 补回）**：`{debts,ledger,check}`，**是对象不是数组** |
+| `POST /api/debts` | `{resource:{kind,amountGB,backend,model,port,label},snapshot,holder?,staleAfterMin?}` | 关闭资源时建令牌；`snapshot` 原样落库 |
 | `POST /api/debts/take` | `{taskId,taskName}` | 把 arbiter 代持的令牌转给任务 |
 | `POST /api/debts/repay-start` | `{id}` | 试还；成功则拿 5 分钟还原租约 |
 | `POST /api/debts/done` | `{id,ok}` | 还原完成/失败 |
@@ -833,6 +849,83 @@ POST /api/registry
 | `POST /api/debts/delete` | `{id}` | 人工清除 |
 
 语义：`used → reserved`（关）→ `reserved → used`（还）。归还判定用「装得下 + 小余量」，**不是**准入的 2GB。
+
+### `GET /api/debts`
+
+v1 `server.py` 的实现是 `{"debts": 原始数组, "ledger": 账本, "check": 逐令牌可还判定}`；
+v2 拆分时只在同一路径注册了 POST，GET 落到建令牌逻辑返回 405/400 —— v1 消费方
+`_debt.ps1::Get-ArbiterDebts` 读 `$r.debts` 直接失效（审计 P0，T82 补回）。
+
+```json
+{
+  "debts": [
+    {"id":"debt-ab12cd34","holder":"arbiter","holderName":"vram-prep",
+     "chain":[{"at":"2026-12-02T18:40:00","who":"vram-prep","action":"created"}],
+     "resource":{"kind":"vram","amountGB":19.5,"backend":"chat","model":"strata:iq3_s","port":0,"label":""},
+     "snapshot":{"backends":[{"kind":"chat","model":"strata:iq3_s"}]},
+     "state":"open","createdAt":"2026-12-02T18:40:00","staleAfterMin":240,
+     "repayRequested":false,"tries":0}
+  ],
+  "ledger": { "...": "与 /api/state.ledger 同一份" },
+  "check": {"debt-ab12cd34": {"repayable":true,
+            "hint":"装得下：可用 20.0 GB，装完剩 15.0 GB（下限 0.5）","freeRealGB":20.0}}
+}
+```
+
+- `debts[]` 是**原始令牌对象**，固定键集见上（可能多 `restoreLeaseId`）；空列表是 `[]`。
+- `check[id]` 键固定为 `repayable` / `hint` / `freeRealGB`（**是 `hint`，不是 `repayHint`**）。
+- 无快照时 `snapshot` 是 `{}`（v1 的 `p.get('snapshot') or {}` 语义），不是 `null`。
+- 消费方：`_debt.ps1::Get-ArbiterDebts`。
+
+### `GET /api/debts/due`
+
+后台执行器轮询「现在能还的令牌」。v1 元素字段与 v2 新字段**并存**（只增，不替换）：
+
+```json
+{
+  "ok": true,
+  "due": [
+    {"id":"debt-ab12cd34",
+     "resource":{"kind":"vram","amountGB":5,"backend":"chat","model":"strata:iq3_s","port":18081,"label":"聊天"},
+     "snapshot":{"backends":[{"kind":"chat","model":"strata:iq3_s"}]},
+     "hint":"装得下：可用 20.0 GB，装完剩 15.0 GB（下限 0.5）",
+     "debt": { "...": "v2 原始令牌对象" },
+     "freeRealGB": 20.0}
+  ],
+  "ledger": { "...": "与 /api/state.ledger 同一份" }
+}
+```
+
+- **v1 字段 `id` / `resource` / `snapshot` / `hint` 必须保留**：`arbiter-executor.ps1`
+  读 `$d.id` 与 `$d.snapshot.backends`；少了不会报错，只会走「令牌没有后端快照 →
+  留给人工」，显存自动恢复链静默失效。
+- v2 的 `debt`（完整对象）与 `freeRealGB` 只增，不替换 v1 字段。
+- 只列 `state ∈ {open, repaying}` 且现在装得下的令牌。
+
+### 兼容层实现与已知差异（T82）
+
+**兼容口径**：下面三个令牌端点是**关键端点，字段级兼容**（由
+`scripts/ab_compare.py` 逐字段比对 + v2 单边断言）。JSON 键序、随机 id、时间戳
+不要求逐字节一致；同域其它端点的差异见最后一行的 TODO。
+
+| 项 | v1 行为 | v2 兼容层 |
+|---|---|---|
+| `GET /api/debts` | 200 + `{debts,ledger,check}` | 同一 handler 按方法分派，形状对齐 |
+| `snapshot` | `p.get('snapshot') or {}`：缺省与 falsy（`null/false/0/""/[]`）都落 `{}` | `apibase.NormalizeSnapshot` 同一语义；视图输出 `{}` |
+| `staleAfterMin` | 缺省 / `0` → 240；负数原样保留；非整数 `int()` 截断 | 0/负数已按 v1 处理；非整数入参 v2 返回 400（边界差异，正常调用不会出现） |
+| `resource` 空字段 | 五个键都在（空串 / 0） | 兼容视图补回全部键（内部存储仍 omitempty） |
+| `ledger.vram/ram.error` | 有该键（正常 null） | 补回键并固定 null；degraded 的文本看探针日志 |
+| `ledger.foreground.detected` | 空检测恒 `[]` | `OrEmpty` 输出 `[]`（A/B 按真值比较，不做归一化） |
+| `hint` / `repayHint` 文案 | `装得下：可用 x GB，装完剩 y GB（下限 z）` | 逐字对齐（`apibase.CanRepay`） |
+| JSON 键序 / id / 时间戳 | — | 不保证逐字节一致；A/B 只做逐字段比较 |
+| **同域其它端点（TODO）** | `done` 回 `{ok,restored}`、`take` 回 `{ok,took}`、`request-repay` 回 `{ok,repayable,detail,freeRealGB}` | 仍非 v1 逐字段（现有消费方都不读这些响应体）；后续按需统一，不在本次 P0 范围 |
+
+实现集中在 `internal/apibase/debtview.go`（`CanRepay` / `NormalizeSnapshot` /
+`DebtView` / `DebtCheckView` / `DebtStatusView` / `DebtViews`），三个关键端点共用，
+避免各写一份形状漂移。
+`scripts/ab_compare.py` 对这三个端点逐字段比对，并对 v2 单独断言
+「v1 字段还在 + v2 新字段还在」（删字段立刻红）；另可用
+`scripts/smoke-debt-compat.ps1` 用真二进制模拟 v1 消费方冒烟。
 
 ---
 

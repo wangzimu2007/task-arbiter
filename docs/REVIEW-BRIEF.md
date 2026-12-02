@@ -15,7 +15,7 @@ $env:GOCACHE='E:\Go\cache'; $env:GOMODCACHE='E:\Go\mod'
 go build -p 2 ./...
 go vet ./...
 go test -p 1 -count=1 ./...
-python scripts\ab_compare.py     # 必须「共 46 项，差异 0 项」
+python scripts\ab_compare.py     # 必须「共 49 项，差异 0 项」（T82 起含令牌端点逐字段断言）
 powershell -NoProfile -File scripts\check-bom.ps1   # 改过 .ps1 才跑
 ```
 
@@ -60,7 +60,7 @@ PASS / PASS-WITH-NITS / FAIL
 go build: PASS
 go vet: PASS
 go test: PASS (92 tests)
-ab_compare: 46/46, diffs 0
+ab_compare: 49/49, diffs 0
 ```
 
 ## 边界

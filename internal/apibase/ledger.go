@@ -22,6 +22,10 @@ func (s *Server) Ledger(st *core.State, p core.ProbeResult) map[string]any {
 		"totalGB": nil, "usedGB": nil, "reservedGB": round(reservedVram),
 		"freeNowGB": nil, "freeRealGB": nil, "utilPct": nil,
 		"ok": p.VramOK, "degraded": !p.VramOK,
+		// v1 的 ledger.vram 一直带 error 键（正常时 null，degraded 时是探针错误文本）。
+		// v2 的 ProbeResult 不带错误文本，这里补回键并固定 null：契约形状对齐 v1；
+		// degraded 的具体原因看探针日志（docs/API-v1.md §9 兼容说明）。
+		"error": nil,
 	}
 	if p.VramOK {
 		vram["totalGB"] = round(p.VramTotalGB)
@@ -35,6 +39,8 @@ func (s *Server) Ledger(st *core.State, p core.ProbeResult) map[string]any {
 		"totalGB": nil, "usedGB": nil, "reservedGB": round(reservedRam),
 		"freeNowGB": nil, "freeRealGB": nil, "loadPct": nil,
 		"ok": p.RamOK, "degraded": !p.RamOK,
+		// 同上：v1 契约里 ram 也有 error 键。
+		"error": nil,
 	}
 	if p.RamOK {
 		ram["totalGB"] = round(p.RamTotalGB)
@@ -73,7 +79,9 @@ func (s *Server) Ledger(st *core.State, p core.ProbeResult) map[string]any {
 		// T49（只增字段）：每卡显存/槽位账本（与 /api/state.gpuCards 同源）。
 		// 聚合 vram 字段保持原语义（v1 兼容）；多卡机器要按卡看就取这里。
 		"vramCards": s.GPUCardsView(st, p),
-		"foreground": map[string]any{"ok": p.ForegroundOK, "detected": p.Foreground,
+		// T82 复审：v1 的 probe_foreground 空检测恒为 []（Python 列表），不是 null；
+		// 用 OrEmpty 让 v2 也输出 []，A/B 就能按真值比较、不必再靠 null→[] 归一化。
+		"foreground": map[string]any{"ok": p.ForegroundOK, "detected": OrEmpty(p.Foreground),
 			"busy": len(p.Foreground) > 0},
 		"openDebts": len(st.Debts),
 	}

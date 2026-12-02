@@ -13,7 +13,7 @@ import (
 //   - total：CSV 里的有效记录总数（不受 limit 影响）
 //   - retentionDays：当前留存设置，0=一直留存（前端用它显示标题行）
 //
-// 这是新增端点，v1 没有；不影响任何既有响应（A/B 46 步不包含它）。
+// 这是新增端点，v1 没有；不影响任何既有响应（A/B 49 步不包含它）。
 func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))

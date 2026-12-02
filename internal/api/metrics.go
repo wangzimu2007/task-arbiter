@@ -20,7 +20,7 @@ import (
 //   - 没有数据（文件不存在 / 时间窗内没有采样）返回 200 + 空数组 points:[]；
 //   - 非法参数返回 400 {"error":"invalid_param","detail":...}。
 //
-// 这是**新增**端点，v1 没有；不影响任何既有响应（A/B 46 步不包含它）。
+// 这是**新增**端点，v1 没有；不影响任何既有响应（A/B 49 步不包含它）。
 // 只读档下 GET 天然放行（AccessMiddleware 只拦写方法），桌面端与脚本都能读。
 func (s *Server) handleMetricsHistory(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {

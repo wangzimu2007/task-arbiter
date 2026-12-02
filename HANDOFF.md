@@ -38,7 +38,8 @@ Get-Service TaskArbiterV2
 go build ./... ; go vet ./... ; go test -p 1 -count=1 ./...
 powershell -File scripts\check-bom.ps1
 powershell -File scripts\check-hardcodes.ps1        # 写死路径检查（0 处才过）
-$env:ARBITER_V2_EXE='<新构建 exe>'; python scripts\ab_compare.py   # 46 项 0 差异
+$env:ARBITER_V2_EXE='<新构建 exe>'; python scripts\ab_compare.py   # 49 项 0 差异（T82 起逐字段）
+powershell -File scripts\smoke-debt-compat.ps1                   # 令牌兼容冒烟（模拟 v1 消费方，临时库+随机端口）
 node cmd\desktop\frontend\calmath.test.js          # 68
 node cmd\desktop\frontend\onboarding.test.js       # 138
 node cmd\desktop\frontend\foreign.test.js          # 40

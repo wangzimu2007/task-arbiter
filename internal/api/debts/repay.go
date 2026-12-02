@@ -8,75 +8,6 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// canRepay 判断令牌现在能不能还。
-// 归还只是 reserved→used，不新增占用，所以看「装得下吗」而不是「装完剩多少」。
-func canRepay(st *core.State, d *core.Debt, p core.ProbeResult) (bool, float64, string) {
-	kind := d.Resource.Kind
-	if kind == "" {
-		kind = "vram"
-	}
-	if kind != "vram" && kind != "ram" {
-		return true, 0, "服务类无需计量"
-	}
-	amount := d.Resource.AmountGB
-	var avail, floor float64
-	if kind == "vram" {
-		if !p.VramOK {
-			return false, 0, "GPU 探针不可用（degraded），拒绝归还（fail-closed）"
-		}
-		avail = p.VramTotalGB - p.VramUsedGB
-		floor = apibase.RestoreFloorVramGB
-	} else {
-		if !p.RamOK {
-			return false, 0, "内存探针不可用（degraded），拒绝归还（fail-closed）"
-		}
-		avail = p.RamFreeGB
-		floor = apibase.RestoreFloorRamGB
-	}
-	// 扣掉别的令牌（自己这条不算）
-	var other float64
-	for _, x := range st.Debts {
-		if x.ID == d.ID || (x.State != core.DebtOpen && x.State != core.DebtRepaying) {
-			continue
-		}
-		if x.Resource.Kind == kind {
-			other += x.Resource.AmountGB
-		}
-	}
-	avail -= other
-	if avail >= amount+floor {
-		return true, avail, "装得下：" + "可用 " + f1(avail) + "GB"
-	}
-	return false, avail, "装不下：可用 " + f1(avail) + "GB，需要 " + f1(amount+floor) + "GB"
-}
-
-func f1(v float64) string {
-	neg := ""
-	if v < 0 {
-		neg = "-"
-		v = -v
-	}
-	whole := int(v)
-	frac := int((v-float64(whole))*10 + 0.5)
-	if frac == 10 {
-		whole++
-		frac = 0
-	}
-	return neg + itoa(whole) + "." + itoa(frac)
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	digits := []byte{}
-	for n > 0 {
-		digits = append([]byte{byte('0' + n%10)}, digits...)
-		n /= 10
-	}
-	return string(digits)
-}
-
 func (s *Server) probe() core.ProbeResult {
 	if s.Probes == nil {
 		return core.ProbeResult{}
@@ -85,6 +16,13 @@ func (s *Server) probe() core.ProbeResult {
 }
 
 // handleDebtDue 给后台执行器轮询：现在能还的令牌。
+//
+// T82 兼容契约（审计 P0）：
+//   - v1 元素字段 id / resource / snapshot / hint 必须保留 —— 后台执行器
+//     `arbiter-executor.ps1` 读的正是 $d.id 与 $d.snapshot；v2 曾经只返回
+//     {debt,freeRealGB,hint}，执行器两个字段都拿不到 → 显存自动恢复链断。
+//   - v2 新字段 debt / freeRealGB 继续保留（不替换，只叠加）。
+//   - 顶层补回 v1 也有的 ledger（v2 原来只有 ok/due；只增字段，不删不改）。
 func (s *Server) handleDebtDue(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
@@ -98,14 +36,33 @@ func (s *Server) handleDebtDue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.probe()
-	due := []map[string]any{}
+	due := make([]map[string]any, 0, len(st.Debts))
 	for i := range st.Debts {
 		d := &st.Debts[i]
-		if ok, avail, why := canRepay(st, d, p); ok {
-			due = append(due, map[string]any{"debt": d, "freeRealGB": avail, "hint": why})
+		// v1 只把 open/repaying 的令牌列入可还列表。
+		if d.State != core.DebtOpen && d.State != core.DebtRepaying {
+			continue
 		}
+		ok, avail, why := apibase.CanRepay(st, d, p)
+		if !ok {
+			continue
+		}
+		due = append(due, map[string]any{
+			// ---- v1 字段（执行器依赖 id/snapshot）----
+			"id":       d.ID,
+			"resource": apibase.DebtResourceView(d.Resource),
+			"snapshot": apibase.DebtSnapshotView(d.Snapshot),
+			"hint":     why,
+			// ---- v2 字段（只增，不替换）----
+			"debt":       d,
+			"freeRealGB": apibase.FreeRealVal(d.Resource.Kind, avail, p),
+		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "due": due})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":     true,
+		"due":    due,
+		"ledger": s.Ledger(st, p),
+	})
 }
 
 // handleDebtTake 把 arbiter 代持的令牌转给某个任务。
@@ -168,11 +125,12 @@ func (s *Server) handleDebtRepayStart(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		if ok, avail, why := canRepay(st, d, p); !ok {
+		if ok, avail, why := apibase.CanRepay(st, d, p); !ok {
 			d.RepayRequested = true
 			return http.StatusConflict, map[string]any{
 				"error": "not_repayable", "detail": why,
-				"freeRealGB": avail, "repayRequested": true,
+				"freeRealGB":     apibase.FreeRealVal(d.Resource.Kind, avail, p),
+				"repayRequested": true,
 			}
 		}
 		capacity := map[string]int{}

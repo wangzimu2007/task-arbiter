@@ -1,9 +1,11 @@
 package debts
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
@@ -21,7 +23,11 @@ func (s *Server) handleDebtCreate(w http.ResponseWriter, r *http.Request) {
 			Port     int     `json:"port"`
 			Label    string  `json:"label"`
 		} `json:"resource"`
-		StaleAfterMin int `json:"staleAfterMin"`
+		// T82：v1 建令牌时会带 snapshot（_debt.ps1 的 New-ArbiterDebt 就传了），
+		// 它是后台 executor 自动恢复显存的唯一依据。拆分时漏了解析，导致令牌
+		// 落库后 snapshot 永远是空的 → executor 判「没有快照，留给人工」。
+		Snapshot      json.RawMessage `json:"snapshot"`
+		StaleAfterMin int             `json:"staleAfterMin"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -39,21 +45,34 @@ func (s *Server) handleDebtCreate(w http.ResponseWriter, r *http.Request) {
 		if holder == "" {
 			holder = "arbiter"
 		}
+		// v1：holderName 缺省等于 holder；chain 的 who 用 holderName（没有才用 holder）。
+		holderName := req.HolderName
+		if holderName == "" {
+			holderName = holder
+		}
+		stale := req.StaleAfterMin
+		if stale == 0 {
+			stale = 240 // v1: int(p.get('staleAfterMin') or 240)，0 视为缺省；负数 v1 原样保留
+		}
 		d := core.Debt{
 			ID:         "debt-" + core.NewID(8),
 			Holder:     holder,
-			HolderName: req.HolderName,
+			HolderName: holderName,
 			Resource: core.DebtResource{Kind: req.Resource.Kind, AmountGB: req.Resource.AmountGB,
 				Backend: req.Resource.Backend, Model: req.Resource.Model,
 				Port: req.Resource.Port, Label: req.Resource.Label},
-			State:     core.DebtOpen,
-			CreatedAt: core.TimeOf(time.Now()),
+			// snapshot 按 v1 的 `or {}` 语义落库：falsy 值存成空快照，其余原样。
+			Snapshot:      apibase.NormalizeSnapshot(req.Snapshot),
+			State:         core.DebtOpen,
+			CreatedAt:     core.TimeOf(time.Now()),
+			StaleAfterMin: stale,
 			Chain: []core.DebtEvent{{
-				At: core.TimeOf(time.Now()), Who: holder, Action: "created",
+				At: core.TimeOf(time.Now()), Who: holderName, Action: "created",
 			}},
 		}
 		st.Debts = append(st.Debts, d)
-		return http.StatusOK, map[string]any{"ok": true, "debt": d}
+		// 响应按 v1 的原始 debt 形状输出（含 snapshot/staleAfterMin/空 resource 字段）。
+		return http.StatusOK, map[string]any{"ok": true, "debt": apibase.DebtView(d)}
 	})
 }
 
