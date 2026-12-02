@@ -25,6 +25,7 @@ $script:LogRotation = Get-LogRotationLimits
 Rotate-LogFile -Path $logFile -MaxBytes $script:LogRotation.MaxBytes -Keep $script:LogRotation.Keep
 
 $steps = New-Object System.Collections.ArrayList
+$svc = 'TaskArbiterV2'   # 服务名：pin reload 等步骤在 -SkipServiceRebuild 时也要用
 function Log([string]$msg) {
   # 每次写前按大小判定：长时间部署中途也能轮转（失败不影响追加）。
   Rotate-LogFile -Path $logFile -MaxBytes $script:LogRotation.MaxBytes -Keep $script:LogRotation.Keep
