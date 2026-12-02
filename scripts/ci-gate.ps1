@@ -56,7 +56,7 @@ try {
     Check 'go test' { & go test -p 1 -count=1 ./... }
   }
   Check 'coverage gate (>=50%)' {
-    & go test -p 1 -count=1 -covermode=atomic -coverprofile=coverage.out ./... | Out-Null
+    & go test -p 1 -count=1 "-covermode=atomic" "-coverprofile=coverage.out" ./... | Out-Null
     $line = (& go tool cover -func=coverage.out | Select-String 'total:')
     if (-not $line) { throw 'coverage total 未找到' }
     $pct = [double](($line -replace '.*total:\s*', '') -replace '%.*', '')
