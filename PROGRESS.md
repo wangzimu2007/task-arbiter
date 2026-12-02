@@ -1699,3 +1699,21 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 | T54 扩展 | soak 之外增加：外部渠道真机验证、PWA/手机、生产 restore 演练、新机引导/旧库升级、睡眠/时钟/磁盘满边界 | 多项 |
 
 计划：**59 任务，done 44 / todo 15**（T8、T50-T63）。全部按用户要求等谷时（18:00 后）开工。
+
+## 2026-12-02 16:0x 对标安全软件批次入计划（T64-T74）+ 今晚并行方案
+
+用户确认：今晚做推荐 10 项（并询问并行）；对标 M+S 全部加入计划。
+
+**新增 T64-T74（11 项）**：
+- M 必补：T64 CI/质量门（race/gosec/govulncheck/secret 扫描/fuzz/覆盖率）、T65 代码签名（Authenticode+时间戳+发布集成）、T66 专用服务账号最小权限（替代 LocalSystem）、T67 DPAPI/CNG 密钥保护、T68 SECURITY.md/威胁模型/runbook/ADR
+- S 应补：T69 发布工程（semver/changelog/SBOM/DB 迁移框架/升级回滚）、T70 可观测性（结构化日志+request id+/metrics+health/ready+自监控）、T71 备份 3-2-1+restore 演练+审计外部锚、T72 故障注入（磁盘满/DB 损坏/WAL/进程被杀一致性）、T73 WebView2 硬化+CSP、T74 边界（RDP/多会话/睡眠时钟跳变/时区）
+- T63 拆分：先做失败重跑端点（不依赖 T56）；MCP 补工具并入 T56。
+
+**计划：70 任务，done 44 / todo 26（T8,T50-T74）。**
+
+**今晚并行方案（18:00 起）**：
+- 4-5 个 worker 并行、文件所有权不重叠；每分支合并前先 merge main、独立复审后才合并（复审串行）。
+- Batch1：W1=T57（强杀可达）；W2=T60+T61+T62（ACL/日志轮转/单实例）；W3=T58+T59（通知接线+自动备份）；W4=T51（审计链收尾）；W5=T8（打包收尾）。
+- Batch2（Batch1 合并后）：T63、T50、T55、T56。
+- 同时启动 T54 soak 观察（每小时记录内存/句柄/DB/日志/metrics）。
+- 预估：今晚 10 项左右；T52/T53/T64+ 顺延下一谷时。
