@@ -102,11 +102,11 @@ func TestAdmit(t *testing.T) {
 		reason string // 期望 reason 包含
 	}{
 		{"正常放行", baseState(), task("file", map[string]int{"gpu": 1}), goodProbe, true, ""},
-		{"槽位已满", func() *State {
+		{"槽位不足", func() *State {
 			s := baseState()
 			s.Leases = []Lease{{ID: "l", Resources: map[string]int{"gpu": 1}}}
 			return s
-		}(), task("file", map[string]int{"gpu": 1}), goodProbe, false, "gpu 已满"},
+		}(), task("file", map[string]int{"gpu": 1}), goodProbe, false, "GPU 槽位不足"},
 		{"前台被游戏占用", baseState(), task("game", map[string]int{"foreground": 1}),
 			func() ProbeResult { p := goodProbe; p.Foreground = []string{"yuanshen.exe"}; return p }(),
 			false, "前台被占用"},
@@ -141,7 +141,7 @@ func TestAdmit(t *testing.T) {
 			false, "内存不足"},
 		{"CPU 满载拒绝", baseState(), task("file", map[string]int{"cpu": 1}),
 			func() ProbeResult { p := goodProbe; p.CPUUtilPct = 99; return p }(),
-			false, "CPU 占用"},
+			false, "CPU 利用率"},
 	}
 	for _, c := range cases {
 		ok, why := Admit(c.st, c.task, c.probe, cfg)

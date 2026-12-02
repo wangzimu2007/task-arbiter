@@ -16,13 +16,74 @@ func Usage(leases []Lease) map[string]int {
 	return u
 }
 
-// Allocate 检查槽位是否够用；不够时返回原因（与 v1 的 "xxx 已满 a/b" 对齐）。
+// SlotInfo 是某类资源的槽位概况（capacity / used / free）。
+//
+// 它是 /api/state 的派生字段（顶层 cpuSlots 与 ledger.cpu.slotsFree），
+// 与「利用率」是两件事：槽位是租约占用的名额，利用率是探针量到的 CPU 忙碌程度。
+type SlotInfo struct {
+	Capacity int `json:"capacity"`
+	Used     int `json:"used"`
+	Free     int `json:"free"`
+}
+
+// SlotsOf 计算某类资源的槽位概况：free = capacity − used，clamp ≥ 0。
+//
+// 借出/超租时 used 可能超过 capacity（历史数据/手工改库），界面不该显示负数。
+func SlotsOf(leases []Lease, capacity map[string]int, res string) SlotInfo {
+	used := Usage(leases)[res]
+	cap := capacity[res]
+	free := cap - used
+	if free < 0 {
+		free = 0
+	}
+	return SlotInfo{Capacity: cap, Used: used, Free: free}
+}
+
+// CapacityOf 把 State.Resources 转成 Allocate / SlotsOf 需要的容量表。
+func CapacityOf(st *State) map[string]int {
+	if st == nil {
+		return map[string]int{}
+	}
+	cap := make(map[string]int, len(st.Resources))
+	for k, v := range st.Resources {
+		cap[k] = v.Capacity
+	}
+	return cap
+}
+
+// resDisplay 是资源在给人看的文案里的显示名：CPU/GPU/VRAM/RAM 用大写缩写，其余原样。
+//
+// 这条只影响文案：以前把「使用中的槽位数」写成「CPU 1/1 满」，会让人误以为
+// 一个核心被占满、不能调度前台任务（2026-12-02 实测误报），所以统一改成
+// 「槽位不足：可用 free/cap」——槽位是名额，不是 CPU 占用率。
+func resDisplay(res string) string {
+	switch res {
+	case "cpu":
+		return "CPU"
+	case "gpu":
+		return "GPU"
+	case "vram":
+		return "VRAM"
+	case "ram":
+		return "RAM"
+	}
+	return res
+}
+
+// Allocate 检查槽位是否够用；不够时返回「槽位不足：可用 free/cap」。
+//
+// 注意措辞：这里说的是**槽位/名额**，不是 CPU 利用率或满载；CPU 利用率门限
+// 由 Admit 的第 4 步单独判定（见 policy.go），两者不能混为一谈。
 func Allocate(leases []Lease, need map[string]int, capacity map[string]int) (bool, string) {
 	u := Usage(leases)
 	for res, n := range need {
 		cap := capacity[res]
 		if u[res]+n > cap {
-			return false, fmt.Sprintf("%s 已满 %d/%d", res, u[res], cap)
+			free := cap - u[res]
+			if free < 0 {
+				free = 0
+			}
+			return false, fmt.Sprintf("%s 槽位不足：可用 %d/%d", resDisplay(res), free, cap)
 		}
 	}
 	return true, ""

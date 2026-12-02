@@ -26,6 +26,15 @@ type ProbeResult struct {
 	CPUUtilPct int
 	CPUOK      bool
 
+	// CPUPerCorePct 是每个逻辑核的利用率（同一次采样窗口内相邻样本 delta 的平均）。
+	// 非 Windows（或 NtQuerySystemInformation 取不到数据）时为 nil —— 客户端必须能容忍缺失。
+	CPUPerCorePct []int
+	// CPUMaxCorePct 是所有逻辑核里最高的利用率（0 = 没有单核数据）。
+	//
+	// 它**不参与** CPU 门限判定：门限看的是总体 CPUUtilPct。单核峰值只用于解释
+	// 「为什么某台机器看起来有个核心很忙、但总体占用很低」，不构成拒绝准入的理由。
+	CPUMaxCorePct int
+
 	// 检测到的游戏进程（前台被占用）。空表示空闲。
 	Foreground   []string
 	ForegroundOK bool
@@ -101,6 +110,30 @@ func reservedAmount(st *State, kind string) float64 {
 	return sum
 }
 
+// CPU 可调度判定的唯一口径（/api/state 的 ledger.cpu.verdict 与 schedulable 都从这来）。
+//
+//	slotsFree <= 0          → slots_exhausted（槽位名额用完了，与 CPU 忙不忙无关）
+//	utilPct >= gatePct      → util_gate      （总体 CPU 利用率到门限）
+//	否则                     → ok
+//
+// 注意顺序：槽位耗尽优先于利用率门限；两者都不能被「单核峰值」替代。
+const (
+	CPUOKVerdict      = "ok"
+	CPUSlotsExhausted = "slots_exhausted"
+	CPUUtilGate       = "util_gate"
+)
+
+// CPUVerdictOf 返回 CPU 判定。schedulable = (verdict == CPUOKVerdict)。
+func CPUVerdictOf(slotsFree, utilPct, gatePct int) string {
+	if slotsFree <= 0 {
+		return CPUSlotsExhausted
+	}
+	if utilPct >= gatePct {
+		return CPUUtilGate
+	}
+	return CPUOKVerdict
+}
+
 // Admit 判定任务现在能不能启动。返回 (ok, reason)：
 //
 //	ok=false 时 reason 是给人看的中文原因（与 v1 对齐）。
@@ -110,7 +143,7 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 	}
 
 	// 1) 槽位
-	if ok, why := Allocate(st.Leases, t.Resources, capacityOf(st)); !ok {
+	if ok, why := Allocate(st.Leases, t.Resources, CapacityOf(st)); !ok {
 		return false, why
 	}
 
@@ -152,20 +185,14 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 			return false, fmt.Sprintf("内存不足：真可用 %.1fGB < 需 %.1f+%.1fGB",
 				realRam, need.RamGB, cfg.RamHeadroomGB)
 		}
+		// CPU 门限只看总体利用率（CPUUtilPct）；单核峰值 CPUMaxCorePct 不参与判定，
+		// 免得把「某个核心忙」误读成「CPU 占满、不能调度」。
 		if p.CPUOK && p.CPUUtilPct >= cfg.CPUGatePct {
-			return false, fmt.Sprintf("CPU 占用 %d%% ≥ %d%%，拒绝准入", p.CPUUtilPct, cfg.CPUGatePct)
+			return false, fmt.Sprintf("CPU 利用率 %d%% ≥ 门限 %d%%，拒绝准入", p.CPUUtilPct, cfg.CPUGatePct)
 		}
 	}
 
 	return true, ""
-}
-
-func capacityOf(st *State) map[string]int {
-	cap := make(map[string]int, len(st.Resources))
-	for k, v := range st.Resources {
-		cap[k] = v.Capacity
-	}
-	return cap
 }
 
 // ---------- 优先级与让路 ----------

@@ -16,7 +16,7 @@ func TestAllocate(t *testing.T) {
 	}
 	ok, why = Allocate(leases, map[string]int{"gpu": 1}, cap)
 	if ok || why == "" {
-		t.Fatalf("gpu 已满应拒绝并给原因，got ok=%v why=%q", ok, why)
+		t.Fatalf("gpu 槽位不足应拒绝并给原因，got ok=%v why=%q", ok, why)
 	}
 	ok, _ = Allocate(leases, map[string]int{"cpu": 2}, cap)
 	if !ok {

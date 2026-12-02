@@ -117,6 +117,7 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
   "debts": [...],
   "ledger": {...},
   "usage": {"foreground":0,"gpu":0,"cpu":0,"network":0},
+  "cpuSlots": {"capacity":2,"used":0,"free":2},
   "resources": {...},
   "settings": {...},
   "awayWindows": [...],
@@ -154,6 +155,53 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 - `freeRealGB = 总量 − 已用 − 借出未还`（已扣除恢复令牌）
 - **不包含** headroom；准入时由服务端加 `headroomGB`（2GB）
 - `degraded=true` 时所有数值为 `null`，**客户端必须当作不可用（fail-closed）**
+
+**T45：CPU 槽位 vs 利用率（只增字段，老客户端忽略即可）**
+
+`usage.cpu` / `cpuSlots` 是**租约槽位（名额）**，不是 CPU 占用率；CPU 占用率看 `ledger.cpu.utilTotalPct`。
+2026-12-02 实测误报：机器 24 逻辑核、总 CPU 12.6%、单核 core12 88%，arbiter 账面
+`resources.cpu.capacity=2`、`usage.cpu=1`，旧文案把它写成「CPU 已满 1/2」，被读成「CPU 1/1 满 /
+一个核心占满」，于是误判不能调度前台任务——实际 CPU 槽位还剩 1 个、总体利用率 13% 远低于门限 95%。
+
+```json
+{
+  "cpuSlots": {"capacity": 2, "used": 1, "free": 1},
+  "ledger": {
+    "cpu": {
+      "ok": true,
+      "utilPct": 13,
+      "utilTotalPct": 13,
+      "utilMaxCorePct": 88,
+      "slotsFree": 1,
+      "gatePct": 95,
+      "verdict": "ok",
+      "schedulable": true
+    }
+  }
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `usage.cpu` / `cpuSlots.used` | 当前租约占用的 CPU 槽位数（名额） |
+| `cpuSlots.capacity` / `cpuSlots.free` | CPU 槽位总量 / 剩余（`free = capacity − used`，clamp ≥ 0；与 `ledger.cpu.slotsFree` 同源） |
+| `ledger.cpu.utilPct` | 兼容字段，**等于** `utilTotalPct`（保留给老客户端） |
+| `ledger.cpu.utilTotalPct` | 总体 CPU 利用率（0–100）：探针取 3 个约 100ms 样本、相邻 delta 求平均；不是单核数据 |
+| `ledger.cpu.utilMaxCorePct` | 单核峰值（0–100）；无单核数据（非 Windows / `NtQuerySystemInformation` 失败）时为 `null`。**只做解释，不参与准入** |
+| `ledger.cpu.slotsFree` | CPU 槽位剩余，与 `cpuSlots.free` 同源 |
+| `ledger.cpu.gatePct` | 当前 CPU 门限，与 `policy.cpuGatePct` 同源（默认 95） |
+| `ledger.cpu.verdict` | 唯一判定口径：`slots_exhausted` / `util_gate` / `ok` |
+| `ledger.cpu.schedulable` | `verdict == "ok"`（只由槽位与总体利用率决定） |
+
+**判定顺序（唯一口径）**：`slotsFree <= 0` → `slots_exhausted`；否则 `utilTotalPct >= gatePct` →
+`util_gate`；否则 `ok`。槽位不足与利用率门限是两件事，不能互相替代；单核峰值不参与判定。
+
+**拒绝文案（`acquire` 的 `detail`，T45 起统一）**：
+
+- 槽位不足：`CPU 槽位不足：可用 0/2`（其它资源同理：`GPU 槽位不足：可用 0/1`、`network 槽位不足：可用 0/1`）
+- 利用率门限：`CPU 利用率 99% ≥ 门限 95%，拒绝准入`
+- 禁止再把「使用中的槽位数」写成「CPU 已满 / 占满 / 1/1 满」。服务端没有单独的 acquire/deny
+  日志行（拒绝原因只经 HTTP `detail` 返回、再由桌面端展示），所以没有第二套日志措辞需要对齐。
 
 **T21 抢占阶段 1 的新增读字段**（只增不改，老客户端忽略即可）：
 
