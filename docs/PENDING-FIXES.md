@@ -287,3 +287,25 @@
   只做了「合并 main、解 5 处冲突」，未跑门禁、P1 也没修。等会话提交后再按 review 清单验收。
 - 观察：`git rev-list --count origin/main..main` = **0**（`origin/main` 与 `main` 同为 `064f933`），
   `HANDOFF.md` 08:50 段「102 个提交未 push」已过时，本轮已就地更正。
+
+## 2026-12-02 09:1x T22 修复版独立 review：REJECT（仍未合并）
+
+修复版分支 `overnight/T22-fix`（未提交工作区）经独立 review 复核：
+
+**P1-1 已关闭**：CAS 判据（同 leaseId + status=running）、同一把状态锁内 Load→CAS→迁移→Save→重读、release 同锁插入时判 Superseded、失败路径同样 CAS、幂等。剩余 P2/P3：Duplicate 响应把「此前失败」也返回 ok:true/alreadyKilled:true（语义误导）；重复请求每次写一条 duplicate 审计；清 NeedsManual 未核对原因归属；缺杀进程期间任务被删除的边角测试。
+
+**P1-2 未关闭（核心安全目标未达成）**：
+- 实测：readonly 档 POST /api/processes 403，但**加伪造 `X-Arbiter-Client: desktop` 头即 200**，可把与租约无关的临时进程写成该租约的 `processReport(source=server)`。header 无认证，只是名义边界。
+- `/api/processes` 无「调用方↔租约」绑定：无 per-lease nonce，任何人可覆盖他人租约报告；`GET /api/state` 即可拿到 taskId/leaseId。
+- `holderPid` 是死代码（acquire 不记录、脚本不上报），`PlanForceKill(wrapperPID=0)` 时 `isDescendantOf` 恒真。
+- 自助链（实测）：readonly 白名单放行 `POST /api/tasks` 可建 `priority=P-1`、`POST /api/tasks/priority` 可把任务钉成 P-1；P-1 触发 yield → 180s 后伪造 desktop 头 `POST /api/preempt/force-kill` → 强杀伪造 root 的整棵子树。**任意本机程序 ≈3–4 分钟可强杀某 running 租约开始后启动的任意进程树**（仅保护名单/系统进程可挡）。
+
+**必须修复项（reviewer 给出）**：
+1. per-lease `reportToken`（32B random，服务端只存 hash，acquire 时下发，上报必须携带且只能用于该 lease）
+2. root 归属可验证：acquire 记录调用方 PID（`GetExtendedTcpTable` 反查），`/api/processes` 与 `PlanForceKill` 要求 `wrapperPID>0` 且 root 是其本身/后代
+3. 桌面豁免改为不可伪造 capability（桌面壳启动生成随机头值，仅内存、不落盘）
+4. P-1 不能自助：`POST /api/tasks` 的 `priority=P-1` 与 `POST /api/tasks/priority` 的 `pinned=P-1` 移出 readonly 白名单/要求桌面 actor
+5. Duplicate 响应区分「此前成功/此前失败」，失败重复返回 `ok:false/needsManual:true`，补 API 级测试
+6. 文档纠正：PENDING-FIXES 的「P1-2 已修」名实不符；API-v1/PRIORITY 补 root 由调用方指定 + 时间窗的实际威胁模型与 holderPid 休眠说明
+
+结论：**T22 阶段 2（强制终止）不得上线**；分支 `overnight/T22-fix` 保留（未提交工作区），或按上述 6 项加固后重审。阶段 1（让路/宽限/快照/恢复）已在主树，不受影响。
