@@ -214,6 +214,22 @@ curl.exe -s "http://127.0.0.1:8787/api/audit?since=2026-12-02T00:00:00%2B08:00&l
 - 局域网访问开启时，审计查询同样受访问控制保护（`GET /api/audit` 需要合法令牌 /
   本机来源，与其它 GET 一致）。
 
+### 6.1 影子日志的脱敏（T78）
+
+影子模式（`serve -shadow`）的 `logs/shadow-writes.log` **不是** events 表的一部分，
+但它同样是"落盘日志"，所以有独立的脱敏规则（与审计 detail 的 `RedactAuditDetail`
+同一套思路，实现在 `internal/core/redact.go`）：
+
+- body 只对 JSON 做**字段级**脱敏：`password` / `token` / `secret` / `config` /
+  `sendkey` / `appsecret` / `devicetoken` / `notifyWechatURL` 等键的值替换成
+  `[REDACTED]`；**非 JSON body 不记原文**，只记长度与 SHA-256 摘要；
+- query 里的 `token=` / `key=` / `secret=` 等参数值替换成 `[REDACTED]`，其余参数保留；
+- 因此 `/api/preempt/guard/enable` 的密码、`/api/notify/channels` 的渠道密钥、
+  `/api/ics?token=` 的订阅令牌都不会出现在影子日志里。
+
+完整规则与字段清单见 [SHADOW-MODE.md](SHADOW-MODE.md) 第 3 节；
+端到端断言在 `internal/api/shadow_test.go`。
+
 ## 7. 实现与测试
 
 | 层 | 位置 |
