@@ -22,6 +22,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -50,6 +53,8 @@ func auditMain(args []string) int {
 	switch args[0] {
 	case "verify":
 		return auditVerifyCmd(args[1:])
+	case "anchor":
+		return auditAnchorCmd(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "未知的 audit 子命令：%s\n%s", args[0], auditUsage)
 		return 2
@@ -107,4 +112,93 @@ func runAuditVerify(dbPath string) (store.AuditVerifyResult, error) {
 	}
 	defer db.Close()
 	return db.VerifyAuditChain()
+}
+
+// auditAnchorCmd 把审计链头追加到库外锚文件（T71）。
+//
+// 硬约束：
+//   - 先 VerifyAuditChain，链不完整就拒绝写锚（不把损坏的链头当事实）；
+//   - 只读打开 DB（OpenAuditReadOnly），不建表/不迁移/不写库；
+//   - 锚文件只追加（JSONL），每次执行一行，保留历史；文件权限 0600。
+func auditAnchorCmd(args []string) int {
+	fs := flag.NewFlagSet("audit anchor", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
+	outPath := fs.String("out", "", "库外锚文件（JSONL，追加写；必须提供）")
+	jsonOut := fs.Bool("json", false, "以 JSON 输出本次锚")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 || strings.TrimSpace(*outPath) == "" {
+		fmt.Fprint(os.Stderr, auditUsage)
+		return 2
+	}
+
+	res, err := runAuditVerify(*dbPath)
+	if err != nil {
+		fmt.Printf("FAIL 读取失败：%v\n", err)
+		return 1
+	}
+	if !res.OK {
+		fmt.Printf("FAIL 审计链不完整，拒绝写库外锚：第 %d 条 %s\n", res.BadIndex, res.Reason)
+		return 1
+	}
+
+	db, err := store.OpenAuditReadOnly(*dbPath)
+	if err != nil {
+		fmt.Printf("FAIL 读取链头失败：%v\n", err)
+		return 1
+	}
+	head, err := db.AuditChainHead()
+	_ = db.Close()
+	if err != nil {
+		fmt.Printf("FAIL 读取链头失败：%v\n", err)
+		return 1
+	}
+
+	line := map[string]any{
+		"anchoredAt":  time.Now().Format(time.RFC3339),
+		"source":      "arbiter-audit-anchor-v1",
+		"total":       head.Total,
+		"lastId":      head.LastID,
+		"lastHash":    head.LastHash,
+		"lastAt":      head.LastAt,
+		"initialized": head.Initialized,
+	}
+	b, err := json.Marshal(line)
+	if err != nil {
+		fmt.Printf("FAIL 序列化锚失败：%v\n", err)
+		return 1
+	}
+	if err := appendAnchorLine(*outPath, append(b, '\n')); err != nil {
+		fmt.Printf("FAIL 写库外锚失败：%v\n", err)
+		return 1
+	}
+	if *jsonOut {
+		fmt.Println(string(b))
+	} else {
+		fmt.Printf("OK 已追加库外锚：total=%d lastId=%d lastHash=%s（%s）\n",
+			head.Total, head.LastID, head.LastHash, *outPath)
+	}
+	return 0
+}
+
+// appendAnchorLine 追加一行到锚文件（自动建父目录；O_APPEND 单次写入 + fsync）。
+func appendAnchorLine(path string, line []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(line); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }

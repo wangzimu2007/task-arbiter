@@ -355,6 +355,39 @@ type AuditVerifyResult struct {
 	Reason   string
 }
 
+// AuditAnchor 是审计哈希链的「链头」事实（T71 库外锚）。
+//
+// 外部锚的用途：哈希链本身检不出「删链尾 / 删光全部事件 / 有写权限者整链重算」；
+// 定期把这个链头（条数 + 最后一条 eventHash + 时间）写到库外文件，事后比对即可发现
+// 以上三类篡改。字段都是公开事实，不含事件内容。
+type AuditAnchor struct {
+	Total       int    `json:"total"`
+	LastID      int64  `json:"lastId"`
+	LastHash    string `json:"lastHash"`
+	LastAt      string `json:"lastAt"`
+	Initialized bool   `json:"initialized"`
+}
+
+// AuditChainHead 只读返回当前链头（不校验整条链；调用方应先 VerifyAuditChain）。
+func (d *DB) AuditChainHead() (AuditAnchor, error) {
+	rows, err := d.readAuditRows()
+	if err != nil {
+		return AuditAnchor{}, err
+	}
+	initialized, _, err := d.auditChainInitialized(rows)
+	if err != nil {
+		return AuditAnchor{}, err
+	}
+	out := AuditAnchor{Total: len(rows), Initialized: initialized}
+	if len(rows) > 0 {
+		last := rows[len(rows)-1]
+		out.LastID = last.id
+		out.LastHash = last.eventHash
+		out.LastAt = last.at
+	}
+	return out, nil
+}
+
 // VerifyAuditChain 从创世事件开始逐条校验整条哈希链（只读，不修复任何数据）。
 //
 // 能检出：改 detail/at/kind/actor/id、删中间事件、交换两条事件的内容、

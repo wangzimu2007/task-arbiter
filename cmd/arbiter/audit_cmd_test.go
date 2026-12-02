@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/wangzimu2007/task-arbiter/internal/store"
@@ -195,5 +196,72 @@ func TestAuditVerifyCmdReadOnlyAndExitCodes(t *testing.T) {
 	}
 	if code := auditMain([]string{"nope"}); code != 2 {
 		t.Fatalf("未知子命令应退出码 2，实际 %d", code)
+	}
+}
+
+// TestAuditAnchorCmd：库外锚（T71）——链完整才写、每次追加一行、篡改后拒绝写。
+func TestAuditAnchorCmd(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "audit.db")
+	db, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("建库失败：%v", err)
+	}
+	for i := 0; i < 3; i++ {
+		if err := db.AppendEvent("test_event", "test", `{"i":`+string(rune('0'+i))+`}`, "2026-12-02T10:00:00"); err != nil {
+			t.Fatalf("追加事件失败：%v", err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("关闭失败：%v", err)
+	}
+	out := filepath.Join(t.TempDir(), "anchors", "audit-anchor.jsonl")
+	readAnchor := func() []map[string]any {
+		raw, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatalf("读锚文件失败：%v", err)
+		}
+		var rows []map[string]any
+		for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			var m map[string]any
+			if err := json.Unmarshal([]byte(line), &m); err != nil {
+				t.Fatalf("锚行不是合法 JSON：%q err=%v", line, err)
+			}
+			rows = append(rows, m)
+		}
+		return rows
+	}
+
+	code, stdout := captureStdout(t, func() int {
+		return auditMain([]string{"anchor", "-db", dbPath, "-out", out})
+	})
+	if code != 0 {
+		t.Fatalf("首次 anchor 应退出码 0，实际 %d（stdout=%q）", code, stdout)
+	}
+	rows := readAnchor()
+	if len(rows) != 1 || rows[0]["total"] != float64(3) || rows[0]["lastHash"] == "" || rows[0]["anchoredAt"] == "" {
+		t.Fatalf("锚内容不对：%+v", rows)
+	}
+	if code := auditMain([]string{"anchor", "-db", dbPath, "-out", out}); code != 0 {
+		t.Fatalf("第二次 anchor 应退出码 0，实际 %d", code)
+	}
+	if rows := readAnchor(); len(rows) != 2 {
+		t.Fatalf("第二次应追加一行，实际 %d 行", len(rows))
+	}
+
+	// 篡改链：拒绝追加锚（锚文件行数不变）。
+	execAuditSQL(t, dbPath, `UPDATE events SET data=? WHERE id=2`, `{"tampered":true}`)
+	before, _ := os.ReadFile(out)
+	if code := auditMain([]string{"anchor", "-db", dbPath, "-out", out}); code != 1 {
+		t.Fatalf("链被篡改时 anchor 应退出码 1，实际 %d", code)
+	}
+	after, _ := os.ReadFile(out)
+	if string(before) != string(after) {
+		t.Fatalf("链不完整时不应写锚：before=%q after=%q", before, after)
+	}
+
+	// 缺 -out → 用法错误 2。
+	if code := auditMain([]string{"anchor", "-db", dbPath}); code != 2 {
+		t.Fatalf("缺 -out 应退出码 2，实际 %d", code)
 	}
 }

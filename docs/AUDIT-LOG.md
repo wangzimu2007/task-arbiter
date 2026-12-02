@@ -412,3 +412,23 @@ arbiter audit verify -db <path> [-json]
 **一次性闸门回归（补链后清空后缀哈希再重启 → verify 必须失败、不得重新盖章）**、
 8 并发 append 链不断、只读 opens（不存在路径/坏库/未迁移旧库/正常库）不新建文件、
 写者在线时只读可见、HTTP 端点 ok/badIndex/405/只读档/HEAD。
+
+---
+
+## 库外锚（T71，已实现）
+
+哈希链检不出「删链尾 / 删光全部事件 / 有写权限者整链重算」；用 `arbiter audit anchor`
+定期把链头导出到库外即可发现这三类篡改：
+
+```powershell
+# 链不完整时拒绝写锚；只读打开 DB，不重启服务
+arbiter audit anchor -db E:\task-arbiter-v2\data\arbiter.db -out E:\arbiter-anchors\audit-anchor.jsonl
+```
+
+- 输出 JSONL：`anchoredAt / total / lastId / lastHash / lastAt / initialized`；
+- 每次追加一行（0600），保留历史；建议放在独立磁盘/备份目录，并异地保留；
+- 核对：把锚里的 `lastHash` 与 `arbiter audit verify` 当前链的 `lastHash`/条数对比；
+  若库被删尾/清空/整链重算，锚与库会对不上；
+- 建议调度：每日一次（与自动备份同窗口），失败就告警（锚文件写不进去 = 审计保护降级）。
+
+本文件前面「外部锚」段落描述的设计已由该命令落实；服务端无需新增 endpoint。
