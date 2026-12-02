@@ -197,3 +197,9 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - main 含 T36/T37 + T45 + T46 + T47 + T48；720 Go 测试、18+1 套 JS、harness 23/23、A/B 46/0
 - T48：GPU 列表（核显/独显/多卡）、磁盘、电源、网络、会话、虚拟化、Defender/WU、音频（不可用）；14 类警告但**不参与准入**
 - T49（多卡按卡分配）待 T22 合并后可开工；T22 正在合并最新 main（含 T48）解决冲突
+
+## 2026-12-02 14:0x T22 已合并，进入迁移部署
+
+- main = `301e0d4`：T36/T37 + T45 + T46 + T47 + T48 + T22（七轮复审）
+- 814 Go 测试、19+1 套 JS、harness 25/25、A/B 46/0
+- 部署：`%ProgramFiles%\arbiter` 迁移 + pin + ACL（空闲门控后台执行）；部署后验证：桌面从新路径运行、pin 存在、harden -VerifyOnly exit 0、`/api/state` 含 cpuSlots/cpuTopology/devices、guard 身份链、微信推送

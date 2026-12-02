@@ -1601,3 +1601,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **只展示+警告，不改准入**：14 类警告（磁盘低/电池/计量/锁屏/RDP/GPU 温度/Defender 扫描等）；`TestAdmissionUnaffectedByDevices` 断言准入完全不受影响。
 - 真机：RTX 5090 Laptop 独显 23.6GB + Intel 核显 + Basic Render；C/D/E/F 磁盘；电池 79% AC；8 个网络接口（有线/WSL/VPN/计量）；Defender 实时扫描被抓到并告警。
 - 前端设备卡 + i18n 113 key + `devices.test.js` 121 断言；harness 23/23（新增 `t48-devices`）；主树 720 Go 测试全绿、A/B 46/0、18+1 套 JS。
+
+## 2026-12-02 13:5x T22 身份加固合并进 main（`301e0d4`）
+
+- T22 抢占阶段 2 经**七轮独立复审**：伪造 desktop 头→reportToken/holderPID/P-1 闸门 + 密码/功能开关；测试污染→TestMain 隔离；规则造 P-1→400；cap 可读→统一 cap；ChangeTime 可伪造→**取消缓存每次同句柄重哈希**；祖先目录可写→**安装迁 Program Files + 整条祖先链自检 + refuse 硬链接/reparse**；部署 fail-safe（ACL→校验→写 pin）。
+- 集成：与 T36/T37/T45/T46/T47/T48 的 9 个冲突全部合并（settings 脱敏+cpuSlots+cpuTopology+devices 并存、前端 cpuCard/devicesCard/guard/强杀密码弹窗共存、部署脚本 Program Files+ACL 基线检查）。
+- 主树：**814 Go 测试**、A/B 46/0、19+1 套 JS、harness 25/25、BOM/hardcodes OK。
+- 部署：启动提权迁移（LOCALAPPDATA → `%ProgramFiles%\arbiter`、备份旧目录、更新快捷方式、收紧并校验 ACL、写 `desktop-exe.json` pin），由空闲门控执行。
