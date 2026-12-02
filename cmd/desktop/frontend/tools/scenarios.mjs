@@ -2846,7 +2846,28 @@ export const scenarios = [
     },
   },
 
-  // ---------- 17.3. T73 WebView 硬化（CSP / 外链 / 拖放）----------
+  // ---------- 17.2. T4 页面自检（JS 错误环形缓冲 + 诊断面板）----------
+{
+  name: 't4-diagnostics',
+  title: '页面自检：error 进环形缓冲、诊断面板显示 URL/CSP、刷新按钮可用',
+  run: async (page, { check }) => {
+    const out = await page.evaluate(() => {
+      window.dispatchEvent(new ErrorEvent('error', { message: 'harness-diag-error', filename: 'harness.js', lineno: 7 }));
+      const btn = document.getElementById('diagRefresh');
+      if (btn) btn.click();
+      return {
+        details: String((document.getElementById('diagDetails') || {}).textContent || ''),
+        errors: String((document.getElementById('diagErrors') || {}).textContent || ''),
+        n: window.__diag && window.__diag.errors ? window.__diag.errors.length : -1,
+      };
+    });
+    check('window.__diag 环形缓冲可用', out.n >= 1, out.n);
+    check('诊断面板显示 URL/CSP', out.details.indexOf('URL:') >= 0 && out.details.indexOf('CSP:') >= 0, out.details.slice(0, 120));
+    check('错误进入面板', out.errors.indexOf('harness-diag-error') >= 0, out.errors.slice(0, 120));
+    check('页面 0 未捕获异常（诊断本身不制造错误）', page.errors.filter((e) => String(e).indexOf('harness-diag-error') < 0).length === 0, page.errors.slice(0, 3));
+  },
+},
+// ---------- 17.3. T73 WebView 硬化（CSP / 外链 / 拖放）----------
 {
   name: 't73-security',
   title: 'WebView 硬化：CSP 元标签、外链交给系统浏览器、内部链接不拦截、拖放事件被阻止',
