@@ -361,6 +361,10 @@ type notifySendRequest struct {
 	Body      string `json:"body"`
 	Event     string `json:"event"`
 	DedupeKey string `json:"dedupeKey"`
+	// P2：来源/关联（可选）。source 为空 = notify_send；规则/备份等自动来源可被静音。
+	Source string `json:"source"`
+	TaskID string `json:"taskId"`
+	RuleID string `json:"ruleId"`
 }
 
 // ServeNotifySend 处理 POST /api/notify/send：按渠道策略分发一条通知。
@@ -391,14 +395,20 @@ func (s *Server) ServeNotifySend(w http.ResponseWriter, r *http.Request) {
 	}
 	started := time.Now()
 	callerPID, callerProc := s.CallerInfo(r)
+	source := strings.TrimSpace(req.Source)
+	if source == "" {
+		source = "notify_send"
+	}
 	cw := &captureResponseWriter{ResponseWriter: w}
 	w = cw
+	recordErr := ""
 	defer func() {
 		s.RecordNotification(r, notifylog.Record{
-			Source: "notify_send", Title: req.Title,
+			Source: source, ErrorCode: recordErr, Title: req.Title,
 			BodyHash: notifylog.HashBody(req.Title, req.Body), BodyLen: len([]rune(req.Body)),
 			CallerPID: callerPID, CallerProcess: callerProc,
 			Status: inferNotifyStatus(cw), Channel: "dispatch",
+			TaskID: strings.TrimSpace(req.TaskID), RuleID: strings.TrimSpace(req.RuleID),
 			LatencyMS: time.Since(started).Milliseconds(),
 		})
 	}()
@@ -409,12 +419,19 @@ func (s *Server) ServeNotifySend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	enabled := settings.NotifyEnabled == nil || *settings.NotifyEnabled
+	// P2：自动来源静音；手动 notify_send/test 不受影响。
+	if source != "notify_send" && source != "test" && containsString(settings.NotifyMutedSources, source) {
+		recordErr = "muted_source"
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": false, "skipped": true, "reason": "来源已静音：" + source})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), notify.DefaultDispatchTimeout)
 	defer cancel()
 	report := s.notifyManager().Dispatch(ctx, notify.Message{
 		Severity: req.Severity, Title: req.Title, Body: req.Body, Event: req.Event,
-		DedupeKey: req.DedupeKey, Source: "notify_send",
+		DedupeKey: req.DedupeKey, Source: source,
 		CallerPID: callerPID, CallerProcess: callerProc,
+		TaskID: strings.TrimSpace(req.TaskID), RuleID: strings.TrimSpace(req.RuleID),
 	}, notify.Policy{
 		Enabled:      enabled,
 		QuietFrom:    settings.QuietFrom,
@@ -532,4 +549,14 @@ func (s *Server) insertNotifyAudit(r *http.Request, kind string, ch notify.Chann
 		s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：通知渠道审计写入失败：%v", err)
 	}
+}
+
+// containsString 判断字符串切片是否包含目标（来源静音用）。
+func containsString(xs []string, v string) bool {
+	for _, x := range xs {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }

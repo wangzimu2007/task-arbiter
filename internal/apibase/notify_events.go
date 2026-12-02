@@ -20,9 +20,11 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/notify"
+	"github.com/wangzimu2007/task-arbiter/internal/notifylog"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/safego"
 )
@@ -136,6 +138,15 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 		log.Printf("通知事件 %s 跳过：读取设置失败：%v", ev.Event, err)
 		return
 	}
+	if containsString(settings.NotifyMutedSources, "rule") {
+		s.RecordNotification(nil, notifylog.Record{
+			Source: "rule", Title: ev.Title, Status: "skipped", ErrorCode: "muted_source",
+			BodyHash: notifylog.HashBody(ev.Title, ev.Body), BodyLen: len([]rune(ev.Body)),
+		})
+		log.Printf("通知事件 %s 已按来源 rule 静音", ev.Event)
+		return
+	}
+	started := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), notify.DefaultDispatchTimeout)
 	defer cancel()
 	report := s.notifyManager().Dispatch(ctx, notify.Message{
@@ -144,6 +155,7 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 		Body:      ev.Body,
 		Event:     ev.Event,
 		DedupeKey: ev.DedupeKey,
+		Source:    "rule",
 	}, notify.Policy{
 		Enabled:      settings.EffectiveNotifyEnabled(),
 		QuietFrom:    settings.QuietFrom,
@@ -158,6 +170,17 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 	if report.Failed > 0 && notify.SeverityRank(ev.Severity) >= notify.SeverityRank(notify.SeverityWarn) {
 		s.recordNotifyFailureEvent(ev.Title, ev.Event, ev.Severity, report)
 	}
+	status := "skipped"
+	if report.Sent > 0 {
+		status = "sent"
+	} else if report.Failed > 0 {
+		status = "failed"
+	}
+	s.RecordNotification(nil, notifylog.Record{
+		Source: "rule", Title: ev.Title, Status: status,
+		BodyHash: notifylog.HashBody(ev.Title, ev.Body), BodyLen: len([]rune(ev.Body)),
+		LatencyMS: time.Since(started).Milliseconds(),
+	})
 }
 
 // ---- 业务事件便捷构造（severity/去重键集中在这里，业务代码不重复拼）----

@@ -685,3 +685,14 @@ curl http://127.0.0.1:8787/api/notify/deliveries?limit=20
 ```
 
 看到 `source=wechat_compat` + `callerPid` 就能定位是哪个进程发的；`deduped` 表示被折叠。
+
+## 通知历史/来源静音/关联（P1/P2，2026-12-03）
+
+- 设置页「通知」新增「静音规则/自动化通知」开关（`notifyMutedSources:["rule"]`）；
+  手动发送 `notify_send` 与测试 `test` 不受影响。
+- `POST /api/notify/send` 支持可选 `source`、`taskId`、`ruleId`；来源命中静音时返回
+  200 skipped（`muted_source`），不投递。
+- 规则/自动事件统一以 `source=rule` 记录；持久化记录带 `taskId/ruleId`。
+- 桌面端「通知渠道 → 发送记录」升级为持久化历史：时间/来源/状态/标题/调用方/错误，
+  支持按来源、状态过滤；不再是仅内存 20 条。
+- `/api/notify/deliveries` 响应：`deliveries`（渠道内存记录）+ `records`（持久化历史）。

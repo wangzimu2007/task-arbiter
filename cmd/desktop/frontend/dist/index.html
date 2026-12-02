@@ -1,7 +1,10 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8" />
+        const res = notifyChParse(await app.ListNotifyDeliveries(DELIV_LIMIT));
+        notifyMutedSources: ($("setMuteRule") && $("setMuteRule").checked) ? ["rule"] : [],
+        deliveries = Array.isArray(res.deliveries) ? res.deliveries : [];
+        notifyRecords = Array.isArray(res.records) ? res.records : [];
+        latest = notifyChLatestByChannel(deliveries);
+        syncDelivSourceOptions();
+        renderDeliveries();
   <!-- T73 WebView 硬化：CSP 限制资源来源；仍保留 unsafe-inline/eval 因为整个界面是内联脚本，
        且 Wails 运行时/绑定依赖 eval。connect-src 只允许本机服务（含自动选端口 8788+ 与 PWA 同源）。
        外链由脚本统一交给系统浏览器（见 body 末尾 t73 处理），不允许 WebView 内导航到外部站点。 -->
@@ -1411,7 +1414,7 @@
     .nch-deliv-actions button { padding: 3px 10px; font-size: 12px; border-radius: 8px; }
     .nch-deliv-list { overflow-x: auto; }
     .nch-deliv-row {
-      display: grid; grid-template-columns: 108px 148px 66px 88px 44px minmax(180px, 1fr);
+      display: grid; grid-template-columns: 100px 130px 86px minmax(170px, 1.3fr) 120px minmax(150px, 1fr);
       gap: 8px; padding: 4px 6px; border-top: 1px solid var(--line-softer);
       font-size: 11.5px; color: var(--ink); align-items: baseline; min-width: 640px;
     }
@@ -3108,6 +3111,7 @@
               <h5 data-i18n="settings.notifyCenter">应用内通知中心</h5>
               <label data-i18n-title="settings.notifyCenterTitle" class="switch" title="关掉后不再生成新通知（顶栏铃铛与未读徽标也不再变化）"><input id="setNotifyEnabled" type="checkbox" /><span data-i18n="settings.notifyEnabled">启用应用内通知</span></label>
               <p data-i18n="settings.notifyCenterNote" class="note">待批准 / 让路请求 / 备份恢复 / 安全档位变更等事件会记进铃铛里的通知中心（最多保留 100 条，存在本机 localStorage）。关掉后不再生成新通知。</p>
+              <label data-i18n-title="settings.notifyMuteRuleTitle" class="switch" title="只静音规则/自动化触发的通知；手动测试与立即发送不受影响"><input id="setMuteRule" type="checkbox" /><span data-i18n="settings.notifyMuteRule">静音规则/自动化通知</span></label>
             </div>
             <!-- T43：通知渠道（多渠道）。列表 / 启停 / 测试 / 发送记录都在这一张卡里；
                  legacy 微信卡片保留下方（只加「已迁移为渠道」说明）。 -->
@@ -3130,6 +3134,17 @@
                 <summary data-i18n="notifyCh.delivTitle">发送记录（最近 20 条）</summary>
                 <div class="nch-deliv-actions">
                   <button data-i18n="notifyCh.delivRefresh" id="notifyChDelivRefresh" type="button">刷新</button>
+                  <label class="nch-deliv-filter"><span data-i18n="notifyCh.filterSource">来源</span>
+                    <select id="notifyChDelivSource"><option value="" data-i18n="notifyCh.filterAll">全部</option></select></label>
+                  <label class="nch-deliv-filter"><span data-i18n="notifyCh.filterStatus">状态</span>
+                    <select id="notifyChDelivStatus">
+                      <option value="" data-i18n="notifyCh.filterAll">全部</option>
+                      <option value="sent" data-i18n="notifyCh.statusSent">已发送</option>
+                      <option value="skipped" data-i18n="notifyCh.statusSkipped">已跳过</option>
+                      <option value="deduped" data-i18n="notifyCh.statusDeduped">已折叠</option>
+                      <option value="failed" data-i18n="notifyCh.statusFailed">失败</option>
+                      <option value="rate_limited" data-i18n="notifyCh.statusRateLimited">限流</option>
+                    </select></label>
                   <span class="onb-msg" id="notifyChDelivMsg" role="status"></span>
                 </div>
                 <div class="nch-deliv-list" id="notifyChDelivList"></div>
@@ -4382,6 +4397,8 @@ const I18N = {
     "settings.notifyNote": "只在本机弹一条轻提示，不影响调度；偏好存在本机（localStorage）。更新检查已移到「关于与更新」。",
     "settings.notifyCenter": "应用内通知中心",
     "settings.notifyCenterNote": "待批准 / 让路请求 / 备份恢复 / 安全档位变更等事件会记进铃铛里的通知中心（最多保留 100 条，存在本机 localStorage）。关掉后不再生成新通知。",
+    "settings.notifyMuteRule": "静音规则/自动化通知",
+    "settings.notifyMuteRuleTitle": "只静音规则/自动化触发的通知；手动测试与立即发送不受影响",
     "settings.notifyCenterTitle": "关掉后不再生成新通知（顶栏铃铛与未读徽标也不再变化）",
     "settings.notifyEnabled": "启用应用内通知",
     "settings.notifyInvalid": "通知设置不合法：{detail}",
@@ -4426,6 +4443,14 @@ const I18N = {
     "notifyCh.loadFailed": "读取渠道列表失败：{detail}",
     "notifyCh.delivLoadFailed": "读取发送记录失败：{detail}",
     "notifyCh.delivTitle": "发送记录（最近 20 条）",
+    "notifyCh.filterSource": "来源",
+    "notifyCh.filterStatus": "状态",
+    "notifyCh.filterAll": "全部",
+    "notifyCh.colSource": "来源 / 渠道",
+    "notifyCh.colTitle": "标题",
+    "notifyCh.colCaller": "调用方",
+    "notifyCh.statusSkipped": "已跳过",
+    "notifyCh.statusDeduped": "已折叠",
     "notifyCh.delivRefresh": "刷新",
     "notifyCh.delivEmpty": "还没有发送记录。",
     "notifyCh.delivEmptyHint": "渠道发出一条通知（或点「发送测试」）后，这里会显示结果。",
@@ -6203,6 +6228,8 @@ const I18N = {
     "settings.notifyNote": "Only shows a lightweight local toast; scheduling is unaffected. The preference is stored locally (localStorage). Update checks moved to \"About & updates\".",
     "settings.notifyCenter": "In-app notification center",
     "settings.notifyCenterNote": "Approvals, yield requests, backup restores, security preset changes and similar events are recorded in the bell panel (up to 100 items, stored in local localStorage). Turning this off stops new notifications.",
+    "settings.notifyMuteRule": "Mute rule/automation notifications",
+    "settings.notifyMuteRuleTitle": "Only mutes rule/automation notifications; manual test/send is unaffected",
     "settings.notifyCenterTitle": "Turning this off stops new notifications (the bell and unread badge also stop updating)",
     "settings.notifyEnabled": "Enable in-app notifications",
     "settings.notifyInvalid": "Invalid notification settings: {detail}",
@@ -6247,6 +6274,14 @@ const I18N = {
     "notifyCh.loadFailed": "Failed to load channels: {detail}",
     "notifyCh.delivLoadFailed": "Failed to load delivery history: {detail}",
     "notifyCh.delivTitle": "Delivery history (latest 20)",
+    "notifyCh.filterSource": "Source",
+    "notifyCh.filterStatus": "Status",
+    "notifyCh.filterAll": "All",
+    "notifyCh.colSource": "Source / channel",
+    "notifyCh.colTitle": "Title",
+    "notifyCh.colCaller": "Caller",
+    "notifyCh.statusSkipped": "skipped",
+    "notifyCh.statusDeduped": "deduped",
     "notifyCh.delivRefresh": "Refresh",
     "notifyCh.delivEmpty": "No deliveries yet.",
     "notifyCh.delivEmptyHint": "Once a channel sends a notification (or you click \"Send test\"), results appear here.",
@@ -15757,6 +15792,7 @@ function auditCategoryLabel(cat, tf) {
       const setChecked = (id, v) => { if ($(id) && document.activeElement !== $(id)) $(id).checked = !!v; };
       const setValue = (id, v) => { if ($(id) && document.activeElement !== $(id)) $(id).value = v; };
       setChecked("setNotifyEnabled", nsettings.enabled);
+      if ($("setMuteRule")) $("setMuteRule").checked = Array.isArray(s.notifyMutedSources) && s.notifyMutedSources.indexOf("rule") >= 0;
       setChecked("setNotifyToast", nsettings.toast);
       setChecked("setQuietMuteAll", nsettings.quietMuteAll);
       // 密钥框：读回值不回填；只保留用户尚未提交的输入。
@@ -16019,6 +16055,7 @@ function auditCategoryLabel(cat, tf) {
 
     let channels = [];
     let deliveries = [];
+    let notifyRecords = [];   // P0/P2: persisted delivery records (source/caller)
     let latest = {};         // channelId → 最近一条发送记录
     let editingChannel = null;
     let loading = false;
@@ -16106,38 +16143,62 @@ function auditCategoryLabel(cat, tf) {
       const d = (rec && typeof rec === "object") ? rec : {};
       const ch = channelById(d.channelId);
       const tone = notifyChStatusIsFailure(d.status) ? "err" : (String(d.status) === "sent" ? "ok" : "warn");
+      const src = String(d.source || (ch ? channelName(ch) : (d.channelId || "—")));
+      const title = String(d.title || "");
+      const caller = [d.callerPid ? ("pid " + d.callerPid) : "", d.callerProcess || ""].filter(Boolean).join(" · ");
+      const detail = [String(d.errorCode || d.lastError || ""), d.taskId ? ("task " + d.taskId) : "", d.ruleId ? ("rule " + d.ruleId) : ""]
+        .filter(Boolean).join(" · ");
       return '<div class="nch-deliv-row">' +
         '<span class="nch-d-at">' + esc(notifyChAtText(d.at, new Date()) || String(d.at || "")) + "</span>" +
-        '<span class="nch-d-ch" title="' + esc(String(d.channelId || "")) + '">' + esc(ch ? channelName(ch) : String(d.channelId || "—")) + "</span>" +
-        '<span class="nch-d-sev">' + esc(String(d.severity || "")) + "</span>" +
+        '<span class="nch-d-ch" title="' + esc(String(d.channel || d.channelId || "")) + '">' + esc(src) + "</span>" +
         '<span class="nch-tag ' + tone + '">' + esc(t(notifyChStatusKey(d.status), { status: String(d.status || "") })) + "</span>" +
-        '<span class="nch-d-try">' + esc(d.attempts == null ? "" : String(d.attempts)) + "</span>" +
-        '<span class="nch-d-err">' + esc(String(d.lastError || "")) + "</span>" +
-      "</div>";
+        '<span class="nch-d-title" title="' + esc(title) + '">' + esc(title) + "</span>" +
+        '<span class="nch-d-caller">' + esc(caller) + "</span>" +
+        '<span class="nch-d-err">' + esc(detail) + "</span>" +
+        "</div>";
+    }
+    function notifyRecordCandidates() {
+      // Prefer server-side persisted records (source/caller/correlation); fall back to in-memory deliveries.
+      return (notifyRecords.length ? notifyRecords : deliveries).slice();
     }
     function renderDeliveries() {
       const list = $("notifyChDelivList");
+      const src = $("notifyChDelivSource") ? String($("notifyChDelivSource").value || "") : "";
+      const st = $("notifyChDelivStatus") ? String($("notifyChDelivStatus").value || "") : "";
+      const rows = notifyRecordCandidates().filter((d) => {
+        if (src && String(d.source || "") !== src) return false;
+        if (st && String(d.status || "") !== st) return false;
+        return true;
+      });
       if (list) {
-        if (!deliveries.length) {
+        if (!rows.length) {
           list.innerHTML = "";
         } else {
           const head = '<div class="nch-deliv-row nch-deliv-head">' +
             "<span>" + esc(t("notifyCh.colAt")) + "</span>" +
-            "<span>" + esc(t("notifyCh.colChannel")) + "</span>" +
-            "<span>" + esc(t("notifyCh.colSeverity")) + "</span>" +
+            "<span>" + esc(t("notifyCh.colSource")) + "</span>" +
             "<span>" + esc(t("notifyCh.colStatus")) + "</span>" +
-            "<span>" + esc(t("notifyCh.colAttempts")) + "</span>" +
+            "<span>" + esc(t("notifyCh.colTitle")) + "</span>" +
+            "<span>" + esc(t("notifyCh.colCaller")) + "</span>" +
             "<span>" + esc(t("notifyCh.colError")) + "</span>" +
-          "</div>";
-          list.innerHTML = head + deliveries.map(deliveryRowHTML).join("");
+            "</div>";
+          list.innerHTML = head + rows.map(deliveryRowHTML).join("");
         }
       }
       if ($("notifyChDelivEmpty")) {
-        $("notifyChDelivEmpty").hidden = deliveries.length > 0;
-        $("notifyChDelivEmpty").textContent = deliveries.length ? "" : t("notifyCh.delivEmpty");
+        $("notifyChDelivEmpty").hidden = rows.length > 0;
+        $("notifyChDelivEmpty").textContent = rows.length ? "" : t("notifyCh.delivEmpty");
       }
     }
-
+    function syncDelivSourceOptions() {
+      const sel = $("notifyChDelivSource");
+      if (!sel) return;
+      const cur = String(sel.value || "");
+      const sources = Array.from(new Set(notifyRecordCandidates().map((d) => String(d.source || "")).filter(Boolean))).sort();
+      sel.innerHTML = '<option value="">' + esc(t("notifyCh.filterAll")) + "</option>" +
+        sources.map((s) => '<option value="' + esc(s) + '">' + esc(s) + "</option>").join("");
+      if (sources.indexOf(cur) >= 0) sel.value = cur;
+    }
     // ---------- 读取 ----------
     async function loadDeliveries(showError) {
       const app = App();
@@ -16537,6 +16598,8 @@ function auditCategoryLabel(cat, tf) {
         await loadDeliveries(true);
       });
     }
+    if ($("notifyChDelivSource")) $("notifyChDelivSource").addEventListener("change", renderDeliveries);
+    if ($("notifyChDelivStatus")) $("notifyChDelivStatus").addEventListener("change", renderDeliveries);
     if ($("notifyChDelivWrap")) {
       $("notifyChDelivWrap").addEventListener("toggle", () => {
         if ($("notifyChDelivWrap").open) loadDeliveries(false);

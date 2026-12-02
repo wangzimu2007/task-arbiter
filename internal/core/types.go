@@ -655,6 +655,10 @@ type Settings struct {
 	// ADBSerial 是目标设备序列号（adb devices 里的第一列）；空 = 自动选第一个在线设备。
 	// MuMu 多开时通常形如 127.0.0.1:16384 / 16386 …
 	ADBSerial string `json:"adbSerial,omitempty"`
+
+	// NotifyMutedSources 是通知来源静音列表（P2）：命中时跳过自动通知。
+	// 手动发送（source=notify_send/test）不受影响；规则/备份/安全等自动来源可分别静音。
+	NotifyMutedSources []string `json:"notifyMutedSources,omitempty"`
 }
 
 // 通知设置的默认值（T35）：校验与前端都从这里取事实来源。

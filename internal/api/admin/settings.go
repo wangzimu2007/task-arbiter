@@ -106,6 +106,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		ADBForegroundEnabled *bool   `json:"adbForegroundEnabled"`
 		ADBPath              *string `json:"adbPath"`
 		ADBSerial            *string `json:"adbSerial"`
+		// P2：通知来源静音列表（rule/backup/security/foreign/...）；手动发送不受影响。
+		NotifyMutedSources *[]string `json:"notifyMutedSources"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -233,6 +235,26 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if req.QuietTo != nil {
 		quietTo = strings.TrimSpace(*req.QuietTo)
 	}
+	// P2：通知来源静音列表：trim/去重/限长；不允许空串；最多 20 个来源。
+	var mutedSources []string
+	if req.NotifyMutedSources != nil {
+		seen := map[string]bool{}
+		for _, src := range *req.NotifyMutedSources {
+			s := strings.TrimSpace(src)
+			if s == "" || len(s) > 64 || strings.ContainsAny(s, "\r\n") {
+				writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "notifyMutedSources 含非法来源"))
+				return
+			}
+			if !seen[s] {
+				seen[s] = true
+				mutedSources = append(mutedSources, s)
+			}
+		}
+		if len(mutedSources) > 20 {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "notifyMutedSources 最多 20 个"))
+			return
+		}
+	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		// 旧设置值拷贝：保存成功后用它算「哪些字段从→到」（settings_updated 审计事件）。
 		// 值拷贝够用：本处理器只整字段赋新值/新切片，不会原地改旧对象指向的内容。
@@ -351,6 +373,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.ADBSerial != nil {
 			st.Settings.ADBSerial = adbSerial
+		}
+		if req.NotifyMutedSources != nil {
+			st.Settings.NotifyMutedSources = mutedSources
 		}
 		// 预留核校验：编号必须存在/在范围内；按物理核展开后不能把可用核全部预留
 		// （至少留 1 个）。只有本次真的改了预留核或线程语义才校验，避免历史脏数据

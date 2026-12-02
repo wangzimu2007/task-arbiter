@@ -3503,8 +3503,8 @@ export const scenarios = [
       const delivCalls = await page.stubCalls('ListNotifyDeliveries');
       check('发送记录请求带上 limit=20', delivCalls.some((c) => Number(c.args[0]) === 20), delivCalls.map((c) => c.args));
       const delivText = await page.text('#notifyChDelivList');
-      check('发送记录表头齐全（时间/渠道/级别/状态/尝试/错误）',
-        ['时间', '渠道', '级别', '状态', '尝试', '错误摘要'].every((s) => delivText.indexOf(s) >= 0), delivText.slice(0, 200));
+      check('发送记录表头齐全（时间/来源/状态/标题/调用方/错误）',
+        ['时间', '来源', '状态', '标题', '调用方', '错误摘要'].every((s) => delivText.indexOf(s) >= 0), delivText.slice(0, 200));
       check('发送记录渲染失败状态与脱敏错误摘要', delivText.indexOf('失败') >= 0 && delivText.indexOf('SMTP 连接失败') >= 0);
       check('发送记录空态在有条目时隐藏',
         await page.evaluate(() => document.getElementById('notifyChDelivEmpty').hidden === true));
