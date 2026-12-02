@@ -1,7 +1,7 @@
 package main
 
 // 工具层测试：清单完整性、描述里的 3 条安全约束、输入 schema、参数校验、
-// 以及每个工具 → HTTP 端点/请求体的映射（全量 14 个）。
+// 以及每个工具 → HTTP 端点/请求体的映射（全量 15 个）。
 
 import (
 	"encoding/json"
@@ -20,6 +20,7 @@ var wantTools = []string{
 	"arbiter_acquire",
 	"arbiter_release",
 	"arbiter_approve",
+	"arbiter_reset_task",
 	"arbiter_history",
 	"arbiter_foreign_list",
 	"arbiter_foreign_register",
@@ -30,7 +31,7 @@ var wantTools = []string{
 	"arbiter_preset_apply",
 }
 
-// TestToolNamesComplete：全量 14 个工具、不多不少、顺序稳定。
+// TestToolNamesComplete：全量 15 个工具、不多不少、顺序稳定。
 func TestToolNamesComplete(t *testing.T) {
 	if len(tools) != len(wantTools) {
 		t.Fatalf("工具数应为 %d，实际 %d", len(wantTools), len(tools))
@@ -129,6 +130,9 @@ func TestValidateArgs(t *testing.T) {
 		{"preset 合法", preset, map[string]any{"name": "local-write", "confirm": true}, false},
 		{"preset 缺 confirm", preset, map[string]any{"name": "local-write"}, true},
 		{"preset 非法档位", preset, map[string]any{"name": "custom", "confirm": true}, true},
+		{"reset_task 合法", mustTool(t, "arbiter_reset_task"), map[string]any{"id": "task-1"}, false},
+		{"reset_task 缺 id", mustTool(t, "arbiter_reset_task"), map[string]any{}, true},
+		{"reset_task id 类型错", mustTool(t, "arbiter_reset_task"), map[string]any{"id": 1}, true},
 		{"tasks 合法", tasks, map[string]any{"title": "T", "resources": []any{"cpu"}}, false},
 		{"tasks resources 元素类型错", tasks, map[string]any{"title": "T", "resources": []any{1}}, true},
 		{"tasks 缺 title", tasks, map[string]any{"resources": []any{"cpu"}}, true},
@@ -225,6 +229,8 @@ func TestToolRouting(t *testing.T) {
 			http.MethodPost, "/api/release", "", []string{`"taskId":"task-1"`, `"result":"ok"`}},
 		{"arbiter_approve", `{"id":"task-1"}`,
 			http.MethodPost, "/api/approve", "", []string{`"id":"task-1"`}},
+		{"arbiter_reset_task", `{"id":"task-1"}`,
+			http.MethodPost, "/api/tasks/task-1/reset", "", nil},
 		{"arbiter_history", `{"limit":5}`, http.MethodGet, "/api/history", "limit=5", nil},
 		{"arbiter_foreign_list", `{}`, http.MethodGet, "/api/foreign-processes", "", nil},
 		{"arbiter_foreign_register", `{"pid":4242}`,

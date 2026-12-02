@@ -10,7 +10,7 @@
   「把结果释放掉」。
 - **权限不足可闭环**：写操作被当前安全档位拦下时，返回结构化 403；客户端可以把
   「要不要临时切到可写档」交给用户决定，而不是只报一句错误。
-- **全量工具、不隐藏**：14 个工具全部暴露。档位只由后端拦截——隐藏工具会让模型误以为
+- **全量工具、不隐藏**：15 个工具全部暴露。档位只由后端拦截——隐藏工具会让模型误以为
   能力不存在，而真正该做的决定（要不要切档）应该在用户那一侧。
 
 ## 2. 架构
@@ -36,7 +36,7 @@
 - **不暴露新的网络入口**：MCP server 自己不开端口，arbiter 服务仍按原来的绑定策略监听。
 - 服务地址不写死：`-url` > `ARBITER_URL` > 公布文件 > `data\addr.txt`（见 §6）。
 
-## 3. 工具清单（全量 14 个）
+## 3. 工具清单（全量 15 个）
 
 读工具只读；写工具受当前档位限制。
 
@@ -53,6 +53,7 @@
 | `arbiter_acquire` | 写 | `POST /api/acquire` | 拿租约；409 是确定性拒绝，不要循环重试 |
 | `arbiter_release` | 写 | `POST /api/release` | 释放租约（结束必放，比预估早跑完也要立刻放） |
 | `arbiter_approve` | 写 | `POST /api/approve` | 批准待批准任务 |
+| `arbiter_reset_task` | 写 | `POST /api/tasks/{id}/reset` | 把 `failed` 任务重置回队列（重新过批准规则、清失败痕迹）；只在用户明确要求重跑时调 |
 | `arbiter_foreign_register` | 写 | `POST /api/foreign-processes/register` | 把正在跑的外部进程登记进登记表 |
 | `arbiter_settings_set` | 写 | `POST /api/settings` | 改设置（只改传入字段；绑定类改动需重启） |
 | `arbiter_preset_apply` | 写（预设） | `POST /api/security/preset` | 切安全档位；`name` 5 档之一 + `confirm` 必填 |
@@ -68,7 +69,8 @@
 因此只读档下：
 
 - `arbiter_tasks_create`、`arbiter_acquire`、`arbiter_release` **可以成功**（这是既有调度语义，不是 bug）；
-- `arbiter_approve`、`arbiter_settings_set`、`arbiter_foreign_register` 会 **403 read_only**；
+- `arbiter_approve`、`arbiter_reset_task`、`arbiter_settings_set`、`arbiter_foreign_register`
+  会 **403 read_only**；
 - `arbiter_preset_apply` 不受档位限制（它是逃生口）。
 
 ## 4. 安全模型
@@ -265,7 +267,7 @@ DSH 通过 `@deepseek-ai/dsh-mcp-client` 接 MCP；stdio 传输用 `transport: s
 
 - Go 单元测试：`go test ./cmd/arbiter-mcp/`
   - 协议：initialize / 通知不响应 / ping / tools.list / tools.call / -32601 / -32602 / -32700；
-  - 工具：14 个工具名与顺序、描述含 3 条安全约束、schema 完整性、参数校验；
+  - 工具：15 个工具名与顺序、描述含 3 条安全约束、schema 完整性、参数校验；
   - 客户端：令牌头、**不发**桌面头、非 2xx 原样透传、settings 提取、连接失败文案；
   - 发现：公布文件优先级、健康复核跳过陈旧地址、addr.txt 兜底、令牌读取。
 - 后端 403 结构化字段：`go test ./internal/apibase/`（`access_hints_test.go`）。

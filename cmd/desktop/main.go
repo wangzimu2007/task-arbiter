@@ -596,6 +596,17 @@ func (a *App) ResumeTask(id string) (string, error) {
 	return a.result(out, code)
 }
 
+// ResetTask 把 failed 任务重置回排队（T63）。
+//
+// 转发 POST /api/tasks/{id}/reset：服务端重新过批准规则（manual/签到/预批准/
+// 非保留时段 → approved；保留时段 → pending），并清空失败原因/重试计数/需人工标记。
+// 只有 failed 能重置（其它状态 400 invalid_param），不存在 404。写 task_reset 审计。
+func (a *App) ResetTask(id string) (string, error) {
+	path := "/api/tasks/" + url.PathEscape(strings.TrimSpace(id)) + "/reset"
+	out, code := a.srv.HandleJSON("POST", path, nil)
+	return a.result(out, code)
+}
+
 // ForceKillTask 强制执行「宽限期后强制终止」（T22 抢占阶段 2 + 加固第二轮）。
 //
 // 只在调用方（P-1 任务）已经显式确认时由前端调用：桌面端先弹**二次确认 + 密码**，
