@@ -46,8 +46,29 @@ v2 的 `serve` / `service run` 启动前会抢 `<库路径>.lock`（操作系统
 | `logs\health.log` | 看护脚本的探活记录 |
 | `logs\guard.log` | 保护名单拦截记录（不该有人被误杀） |
 | `logs\debt.log` | 令牌创建/归还 |
-| `logs\desktop.log` | 桌面壳托盘就绪等 |
+| `logs\service.log`（+ `.1`…`.5`） | 服务进程日志（service / deploy 场景）；T61 起按大小轮转 |
+| `logs\deploy-elevated.log`（+ `.1`…`.5`） | 提权部署日志（ArbiterDeploy）；T61 起按大小轮转 |
+| `logs\desktop.log`（+ `.1`…`.5`） | 桌面壳托盘/数据源日志；T61 起按大小轮转 |
 | `logs\parallel-YYYYMMDD.csv` | v1/v2 逐列对比（`parallel-report.ps1` 出小结） |
+
+**日志轮转（T61）**：`service.log` / `desktop.log` / `deploy-elevated.log` 按「大小 × 份数」
+轮转，默认 **10 MB × 5 份**：主文件写满后改成 `.1`（旧的依次后移 `.2`…`.5`，最旧的删除）。
+环境变量覆盖（Go 服务/桌面与 PowerShell 部署脚本读同一组）：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `ARBITER_LOG_MAX_MB` | `10` | 单文件上限（MB）；`0` = 关闭轮转 |
+| `ARBITER_LOG_KEEP` | `5` | 保留旧文件份数；`0` = 关闭轮转 |
+
+实现：Go 侧 `internal/logrotate`（标准库，Writer 内部互斥，并发写不丢行/不截断；
+轮转/重开失败会返回错误并**在下一次写自动重试重开**，权限恢复后继续写——极端情况下重开持续失败时**当前那条**日志可能丢失，但 Writer 不永久失效）；PowerShell 侧 `scripts\log-rotate.ps1`（部署日志：轮转失败只告警，调用方继续追加）。
+服务/桌面启动日志里会打印当前策略（如 `日志轮转=10MiB×5份`）。
+metrics CSV（`metrics.csv`）另有 **7 天裁剪**：`internal/metrics` 的 `RetentionDays=7`，
+采样循环每轮调用 `Prune`（按 `at` 列删旧行，表头保留）。
+
+**T60 数据读权限**：普通用户不再能读 `data\arbiter.db`、`notify-channels.json`、凭据文件与
+`data\backups`（详见 `docs/BACKUP.md` §7）；排查库/渠道配置需提权，或把数据复制到
+`ARBITER_DATA_DIR` 指向的用户目录。`data\logs` / `logs\` 下的日志仍可直接读（不含密钥）。
 
 ## 4. 常见故障
 

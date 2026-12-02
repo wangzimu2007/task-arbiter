@@ -314,7 +314,8 @@ func (s *Server) LANTokenPath() string {
 //
 // 首次调用时读 <数据目录>/lan-token.txt；没有或内容不合法就生成一份并持久化（0600）。
 // 生成后缓存在内存里：同一进程内不会因为文件被删而换令牌。
-// 读到/生成后各做两件事：收紧数据目录那份的 ACL（4 条 ACE），再同步一份到
+// 读到/生成后各做两件事：收紧数据目录那份的 ACL（T60 基线：无继承 +
+// SYSTEM/Administrators/当前进程用户，不给 BUILTIN\Users 读），再同步一份到
 // %PROGRAMDATA%\arbiter\lan-token.txt（3 条 ACE，交互用户可读）。
 func (s *Server) LANToken() string {
 	s.tokenMu.Lock()

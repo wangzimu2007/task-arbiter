@@ -13,18 +13,25 @@ import (
 // 秘密文件/共享目录的 ACL 规则：全部按**运行身份 + Windows 内置 SID** 动态派生，
 // 不写死用户名/机器名（换机器、换服务账号、换登录用户都自洽）。
 //
-// 1) 数据目录里的令牌 <数据目录>\lan-token.txt —— 4 条 ACE、无继承：
+// 1) 数据目录里的秘密/凭据文件 <数据目录>\lan-token.txt、force-kill-auth.json、
+//    notify-channels.json 等 —— T60 起无继承、**不给 BUILTIN\Users**：
 //
 //	SYSTEM(F)                    —— 服务以 LocalSystem 运行时自己读写
 //	BUILTIN\Administrators(F)    —— 管理员可修复/轮换
-//	BUILTIN\Users(R)             —— 机器上任何交互用户都能读（严格模式下桌面端/脚本要用）
-//	当前进程用户(R)              —— 跑服务/桌面端的那个账号；与前面重复时去重
+//	当前进程用户(R)              —— 以普通用户跑 serve/桌面本地库时自己读（与 SYSTEM 重复时去重）
+//
+//    T60 前这里有第四条第 BUILTIN\Users(R)：交互用户能读数据目录里的令牌。T60 收紧
+//    读权限后普通用户不再能读 data 下的任何秘密文件；需要令牌的交互程序/脚本改读
+//    %PROGRAMDATA%\arbiter\lan-token.txt 那份机器级只读副本（见下）。
 //
 // 2) %PROGRAMDATA%\arbiter 下的机器级共享副本 —— 3 条 ACE、无继承：
 //
 //	service-addr.json / lan-token.txt：SYSTEM(F) + Administrators(F) + Users(R)
 //	目录：                            SYSTEM(F) + Administrators(F) + Users(RX)
 //	                                  （Users 要能进入/列出目录，缺 traverse 会"文件存在但读不到"）
+//
+// 3) capability 落在非 ProgramData 位置时也按秘密文件规则收紧（SYSTEM/Administrators
+//    + 当前进程用户只读）。
 //
 // 失败只返回 error，由调用方记日志——ACL 收紧失败不该让令牌功能（本运行内仍可用）跟着坏。
 
@@ -52,23 +59,23 @@ type aclGrant struct {
 	mask windows.ACCESS_MASK
 }
 
-// hardenSecretFile 把文件 ACL 收紧为「无继承 + 4 条 ACE」：
-// SYSTEM(F) / BUILTIN\Administrators(F) / BUILTIN\Users(R) / 当前进程用户(R)。
+// hardenSecretFile 把数据目录里的秘密/凭据文件 ACL 收紧为「无继承 + 最多 3 条 ACE」：
+// SYSTEM(F) / BUILTIN\Administrators(F) / 当前进程用户(R)。
 //
-// 为什么加 Users(R)：服务以 LocalSystem 运行时「当前进程用户」就是 SYSTEM，
-// 升级前只有 SYSTEM/Administrators/当前用户三条 —— 交互用户读不到令牌，
-// 严格模式和桌面端服务模式全废。加一条 Users(R) 让机器上任何登录用户都能读
-// （令牌本来就发给局域网客户端，本机用户读到不扩大攻击面；写权限仍然没有）。
+// 为什么不给 BUILTIN\Users(R)（T60）：数据目录里的 lan-token.txt / force-kill-auth.json
+// 等同密码，普通交互用户不应读到；模拟「服务以 LocalSystem 运行」时这里就是
+// SYSTEM(F) + Administrators(F) 两条，正好和 scripts\check-data-acl.ps1 的 T60 基线一致。
+// 交互程序需要令牌时读 %PROGRAMDATA%\arbiter\lan-token.txt 那份（hardenSharedFile 保留
+// Users R）。当前进程用户 ACE 只在非 SYSTEM 服务/用户模式 serve 时出现，属预期。
 // 文件不存在、读当前用户 SID 失败等情况下返回 error，不做任何兜底授权。
 func hardenSecretFile(path string) error {
-	systemSID, adminSID, usersSID, userSID, err := secretSIDs()
+	systemSID, adminSID, userSID, err := secretSIDs()
 	if err != nil {
 		return err
 	}
 	grants := []aclGrant{
 		{systemSID, windows.TRUSTEE_IS_USER, fileAllAccess},
 		{adminSID, windows.TRUSTEE_IS_GROUP, fileAllAccess},
-		{usersSID, windows.TRUSTEE_IS_GROUP, windows.FILE_GENERIC_READ},
 		{userSID, windows.TRUSTEE_IS_USER, windows.FILE_GENERIC_READ},
 	}
 	err = applyProtectedDACL(path, grants)
@@ -76,7 +83,6 @@ func hardenSecretFile(path string) error {
 	// 避免编译器把 SID 变量的生命周期提前收掉。
 	runtime.KeepAlive(systemSID)
 	runtime.KeepAlive(adminSID)
-	runtime.KeepAlive(usersSID)
 	runtime.KeepAlive(userSID)
 	return err
 }
@@ -125,17 +131,20 @@ func hardenSharedDir(dir string) error {
 	return err
 }
 
-// secretSIDs 返回秘密文件需要的四个 SID（SYSTEM / Administrators / Users / 当前进程用户）。
-func secretSIDs() (system, admins, users, current *windows.SID, err error) {
-	system, admins, users, err = sharedSIDs()
+// secretSIDs 返回秘密文件需要的三个 SID（SYSTEM / Administrators / 当前进程用户）。
+//
+// T60 起**不再包含 BUILTIN\Users**：数据目录里的秘密文件对普通交互用户不可读；
+// 需要令牌的交互程序走 ProgramData 的共享副本（hardenSharedFile，仍保留 Users R）。
+func secretSIDs() (system, admins, current *windows.SID, err error) {
+	system, admins, _, err = sharedSIDs()
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, err
 	}
 	current, err = currentProcessUserSID()
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, err
 	}
-	return system, admins, users, current, nil
+	return system, admins, current, nil
 }
 
 // sharedSIDs 返回机器级共享副本需要的三个 Windows 内置 SID。

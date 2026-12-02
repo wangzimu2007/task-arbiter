@@ -60,12 +60,13 @@ func readBackDACL(t *testing.T, path string) (sids []string, protected bool) {
 	return sids, protected
 }
 
-// wantHardenSIDs 返回按 hardenSecretFile 的规则推出的期望 SID 集合。
+// wantSecretSIDs 返回按 hardenSecretFile 的规则推出的期望 SID 集合（T60）。
 //
 // 期望值全部来自"运行身份 + Windows 内置 SID"，函数里没有任何写死的用户名：
 // 这正是本任务要保证的性质（换机器/换用户后测试照常通过）。
-// 4 条 ACE：SYSTEM / Administrators / Users / 当前进程用户（与前面重复则去重）。
-func wantHardenSIDs(t *testing.T) map[string]bool {
+// 3 条 ACE：SYSTEM / Administrators / 当前进程用户（与前面重复则去重）；
+// T60 起**不含 BUILTIN\Users**（数据目录秘密文件对普通用户不可读）。
+func wantSecretSIDs(t *testing.T) map[string]bool {
 	t.Helper()
 
 	userSID, err := currentProcessUserSID()
@@ -80,24 +81,24 @@ func wantHardenSIDs(t *testing.T) map[string]bool {
 	if err != nil {
 		t.Fatalf("生成 Administrators SID 失败：%v", err)
 	}
-	usersSID, err := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
-	if err != nil {
-		t.Fatalf("生成 Users SID 失败：%v", err)
-	}
 	return map[string]bool{
 		userSID.String():   true,
 		systemSID.String(): true,
 		adminSID.String():  true,
-		usersSID.String():  true,
 	}
 }
 
 // wantSharedSIDs 返回机器级共享副本（ProgramData 下）的期望 SID 集合：
-// SYSTEM / Administrators / Users 三条（不含当前进程用户）。
+// SYSTEM / Administrators / Users 三条（不含当前进程用户；共享副本交互用户要能读）。
 func wantSharedSIDs(t *testing.T) map[string]bool {
 	t.Helper()
-	want := wantHardenSIDs(t)
+	want := wantSecretSIDs(t)
 	delete(want, mustCurrentUserSID(t))
+	usersSID, err := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
+	if err != nil {
+		t.Fatalf("生成 Users SID 失败：%v", err)
+	}
+	want[usersSID.String()] = true
 	return want
 }
 
@@ -132,13 +133,15 @@ func assertHardenedACL(t *testing.T, path string, want map[string]bool) {
 	}
 }
 
-// wantSecretACL 是数据目录令牌文件的期望集合（4 条，LocalSystem 下去重成 3）。
+// wantSecretACL 是数据目录秘密文件的期望集合（T60：不含 BUILTIN\Users；
+// 以 LocalSystem 运行时当前用户与 SYSTEM 去重成 2 条）。
 func wantSecretACL(t *testing.T) map[string]bool {
 	t.Helper()
-	return wantHardenSIDs(t)
+	return wantSecretSIDs(t)
 }
 
-// TestHardenSecretFile：普通文件经 hardenSecretFile 后应无继承、恰好三条 ACE。
+// TestHardenSecretFile：普通文件经 hardenSecretFile 后应无继承、且恰好是
+// SYSTEM / Administrators / 当前用户（去重后 2 或 3 条），**不能有 BUILTIN\Users**。
 func TestHardenSecretFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), lanTokenFileName)
 	if err := os.WriteFile(path, []byte("deadbeef\n"), 0o600); err != nil {

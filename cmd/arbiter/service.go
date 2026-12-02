@@ -15,6 +15,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
+	"github.com/wangzimu2007/task-arbiter/internal/logrotate"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -299,19 +300,24 @@ func listenHint(origAddr, resolved string) string {
 	return resolved
 }
 
-// initServiceLog 把全局 log 输出重定向到 logs/service.log（追加写）。
+// initServiceLog 把全局 log 输出重定向到 logs/service.log（按大小×份数轮转）。
+//
+// T61：日志不再无限增长——默认 10 MiB × 5 份（可用 ARBITER_LOG_MAX_MB /
+// ARBITER_LOG_KEEP 覆盖，0 = 关闭轮转）。轮转由 internal/logrotate 实现，
+// 只有本进程写 service.log，Writer 内部互斥保证多 goroutine 并发写不交错。
 func initServiceLog() error {
 	dir := logDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "service.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	cfg := logrotate.FromEnv()
+	w, err := logrotate.New(filepath.Join(dir, "service.log"), cfg)
 	if err != nil {
 		return err
 	}
-	log.SetOutput(f)
+	log.SetOutput(w)
 	log.SetFlags(log.LstdFlags)
-	log.Printf("---- service 进程启动 pid=%d ----", os.Getpid())
+	log.Printf("---- service 进程启动 pid=%d 日志轮转=%s ----", os.Getpid(), cfg.String())
 	return nil
 }
 

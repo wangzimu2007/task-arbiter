@@ -208,7 +208,7 @@
 
 ## 2026-12-02 02:0x 夜间新增
 
-- **桌面端缺单实例锁**：手动启动 + 部署自动拉起会产生两个桌面实例/两个托盘图标（本次夜间部署后出现）。建议加单实例互斥（命名 Mutex 或 CreateMutex），第二个实例唤醒已有窗口后退出。
+- **桌面端缺单实例锁**：手动启动 + 部署自动拉起会产生两个桌面实例/两个托盘图标（本次夜间部署后出现）。建议加单实例互斥（命名 Mutex 或 CreateMutex），第二个实例唤醒已有窗口后退出。**已修（T62，2026-12-02 19:2x）**：命名 Mutex + 唤醒事件，见本文末尾条目与 `docs/DESKTOP.md` §19。
 - `docs/screenshot-*.png` 多为 harness 重新生成；提交时已还原旧图避免无意义二进制 diff，后续可考虑把截图产物加入 .gitignore 或改为按需生成。
 
 ### 2026-12-02 02:5x（T21 抢占阶段 1 落地，遗留观察）
@@ -772,6 +772,11 @@ commit/push；worker 不执行 git 操作）。加固后强杀默认**关闭**�
   exit 0、`-DataDir` 指向文件 exit 2、不存在目录 exit 0。文档：docs/BACKUP.md §7。
   **生产目录本轮未实际收紧**（等 Lead 复核后提权跑）。
 
+  > **T60 更新（2026-12-02 19:2x，见本文末尾）**：本节是 T37 的历史记录。T60 起
+  > 「凭据文件 Users R」与「目录 Users RX 可读」的基线已被收紧：敏感文件只留
+  > SYSTEM/Administrators；`data` 根 Users RX 不带 OI/CI；`data\backups` 无 Users；
+  > `notify-channels.json`/`arbiter.db` 对 Users 不可读。以 `docs/BACKUP.md` §7 为准。
+
 - [x] **P0-3 局域网令牌默认回读已收紧（T36）**
   原问题：`GET /api/lan-info` 对任何本机读请求返回令牌明文（MCP `arbiter_lan_info`
   也会把它带进模型上下文）。
@@ -891,3 +896,67 @@ arbiter 账面 `resources.cpu.capacity=2`、`usage.cpu=1`、`ledger.cpu.utilPct=
   2. 移除忽略后 push **仍被拒**：`refusing to allow a Personal Access Token to create or update workflow ... without 'workflow' scope` → token 确实缺 workflow scope。用户新建 `task-arbiter-ci-v2`（repo + workflow）后推送成功。
 - 结论：**「token 缺 scope 是误判」这一条不成立**；真因是两个独立阻塞叠加（gitignore + token scope）。已按「审计不成立要记录」要求写此条，不悄悄改口径。
 - 附带修复：GCM 会优先使用 GitHub CLI 的旧 token（`gh:github.com:`），导致新 token 不生效；已改用本机 DPAPI 保护的 Git 凭据 helper（`scripts/git-credential-arbiter.ps1` + `%LOCALAPPDATA%\arbiter\git-token.dpapi`），仓库级配置覆盖 GCM。
+
+## 2026-12-02 19:2x T60 + T61 + T62 收尾（ACL 读权限 / 日志轮转 / 桌面单实例）
+
+分支 `overnight/ops-hardening`（基于 main `2da5d9b`）；只改脚本/Go/文档，不碰生产 data、
+不重建生产 `bin\arbiter.exe`。
+
+- [x] **T60 敏感数据读权限收紧**
+  - `scripts/harden-data-acl.ps1`：`$secretFileNames` 补 `notify-channels.json`（含 Server酱
+    SendKey）与未来 `backup-key.bin`；新增敏感数据库文件 `arbiter.db`/`-wal`/`-shm`/`-journal`。
+    文件级基线从「SYSTEM F + Administrators F + Users R」改为**只 SYSTEM F + Administrators F**
+    （Users 不可读）；授权前先 `/remove:g` 清基线主体旧 ACE（`icacls /grant:r` 对同 SID
+    不同继承标记的旧 ACE 会残留，实测 `Users:(OI)(CI)(M)` + `Users:(RX)` 并存）。
+  - 目录基线：`data` 根 = SYSTEM/Administrators F + Users RX（**不带 OI/CI**：可进入/列出、
+    读不到文件，新建 WAL/渠道文件不继承 Users 读权限）；`data\backups` = 无 Users
+    （整库副本）；`data\logs`/`data\exports` 仍 Users (OI)(CI)RX（不含密钥的排查材料）。
+  - `scripts/check-data-acl.ps1`：按同一基线**读权限也检查**；宽泛主体（Users /
+    Authenticated Users / Everyone / INTERACTIVE 等）对敏感文件有任何 Allow ACE 都违规；
+    data 根 Users ACE 必须无 OI/CI；其它主体只读 ACE 记 INFO（非 SYSTEM 服务账号场景）。
+  - `harden-data-acl.ps1` 新增 `-VerifyOnly`（只读验收，转调 check 并透传退出码；
+    与 `-DryRun` 互斥）—— 修掉 PROGRESS/HANDOFF 里 `harden-data-acl.ps1 -VerifyOnly`
+    这个此前不存在的验收命令。
+  - 运行时 ACL 同步：`internal/apibase/token_acl_windows.go` 的 `hardenSecretFile` 去掉
+    `BUILTIN\Users(R)`（数据目录令牌/凭据对普通用户不可读；ProgramData 共享副本仍
+    SYSTEM/Administrators/Users）；`scripts/fix-token-acl.ps1` 同步（旧机器残留 Users ACE 清掉）。
+  - 测试：`scripts/test-data-acl.ps1` 在临时目录（**不碰生产 data**）验证不安全基线
+    exit 1 / DryRun 不改 ACL / 收紧后 check 与 `-VerifyOnly` exit 0 且幂等 / 把
+    `notify-channels.json` 改回 Users 可读后 check exit 1 / 敏感文件内容不可读 /
+    data 根 Users ACE 无 OI/CI。`go test ./internal/apibase` 全绿（令牌 ACL 断言已更新）。
+  - 文档：`docs/BACKUP.md` §7（基线表 + 影响/例外）、`docs/OPERATIONS.md` §3（本机排查需
+    提权/ARBITER_DATA_DIR）、`docs/DESKTOP.md`（T37/T60 ACL 与令牌 ACL 更新）。
+  - 生产 `E:\task-arbiter-v2\data` 仍**未执行** T60 收紧（等 Lead 复核后提权跑）。
+
+- [x] **T61 日志轮转**
+  - 新增 `internal/logrotate`（标准库，无第三方）：按大小×份数轮转（默认 10 MiB × 5，
+    `.1`…`.5` 命名，最旧删除）；Writer 内部互斥，多 goroutine 并发写不丢行/不截断；
+    轮转/重开失败会返回错误并在下次写自动重试重开（权限恢复后继续写；极端情况下重开持续失败时**当前那条**可能丢失，Writer 不永久失效）；`ARBITER_LOG_MAX_MB` /
+    `ARBITER_LOG_KEEP` 可配（0 = 关闭）。
+  - 接线：`cmd/arbiter/service.go` 的 `initServiceLog` 写 `logs/service.log` 走轮转；
+    `cmd/desktop/main.go` 的 `logTray` 改为惰性初始化的轮转 Writer（`logs/desktop.log`，
+    CWD 不可写回落 `%LOCALAPPDATA%\arbiter\logs`）。
+  - `scripts/log-rotate.ps1`（部署日志公共函数）+ `scripts/deploy-elevated.ps1` 接入：
+    部署日志 `logs/deploy-elevated.log` 启动时与每次写前按大小轮转，失败只告警继续追加。
+  - metrics CSV 的 7 天裁剪复核：`internal/metrics` 的 `RetentionDays=7`，`Sampler.Start`
+    每轮采样前调用 `Prune`（按 `at` 列删旧行、保留表头、原子替换），已有单测覆盖。
+  - 测试：`go test ./internal/logrotate`（14 个：阈值触发、.N 轮转与旧文件删除、并发写
+    不丢行不交错、关闭轮转、空文件超大单行不轮转、启动时已有大文件、Close 幂等、reopen 失败后条件恢复、旧句柄关闭报错后恢复、显式 Close 不重开、
+    环境变量解析/回落、目录自动创建、新旧顺序）；`scripts/test-log-rotate.ps1`（17 项，
+    临时目录，含并发追加后无半行）。
+
+- [x] **T62 桌面单实例锁**
+  - `cmd/desktop/singleinstance*.go`：命名 Mutex（`Local\` = 按用户会话）+ 自动重置命名
+    事件；第二实例不建窗口/托盘，发唤醒信号后退出；第一实例收到信号
+    `WindowShow + WindowUnminimise`，启动竞态用 `pendingActivate` 兜住；锁不可用 fail-open。
+  - `wails build` 会执行带 `bindings` 标签的临时二进制：真实实现用
+    `windows && !bindings`，bindings 构建为空实现，避免构建期弹出用户桌面窗口；
+    `!windows` 空实现作为跨平台兜底。
+  - 测试：`cmd/desktop/singleinstance_test.go` 7 个（第二个实例被拒、释放后可重拿、
+    Release 幂等/nil 安全、监听收到唤醒、监听前信号不丢、16 并发恰好 1 赢家、
+    无实例时信号报错）；`go test ./cmd/desktop` 全绿。
+  - 文档：`docs/DESKTOP.md` §19（机制、构建期隔离、手工验证）。
+
+**门禁**：gofmt / `go build ./...` / `go vet ./...` / `go test -p 1 -count=1 ./...` /
+A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails build -s`
+（结果见合并前复验记录）。
