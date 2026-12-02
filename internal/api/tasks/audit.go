@@ -16,6 +16,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/obslog"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 )
 
@@ -41,6 +42,22 @@ func ActorOfRequest(r *http.Request) string {
 		return "desktop"
 	}
 	return "api"
+}
+
+// WithRequestID 在审计 detail 里补一个 requestId 字段（T70，HTTP 入口用）。
+//
+// 目的：把「一次 HTTP 请求」的结构化日志（含 requestId）与它产生的审计事件对上：
+// 两者都带同一个 requestId，排障时按 id 一搜就能把请求、日志、审计串起来。
+// 只增一个字段、不改既有字段；桌面绑定/后台循环没有 request id 时原样返回，
+// 既有事件形状不变。
+func WithRequestID(r *http.Request, detail map[string]any) map[string]any {
+	if detail == nil || r == nil {
+		return detail
+	}
+	if id := obslog.RequestID(r); id != "" {
+		detail["requestId"] = id
+	}
+	return detail
 }
 
 // RecordEvent 写一条任务审计事件；失败只记日志（业务已经成功，不能因审计写不进去变 500）。
@@ -78,11 +95,12 @@ func (s *Server) recordPreemptEvents(events []preempt.Event, actor string) {
 // detail 形状：{"id","title","from":"failed","to":"<新状态>","attempts":重置前失败次数,
 // "failureReason":重置前失败原因}。from/to 让审计能回答「这次重置把它放回了 approved
 // 还是 pending」；attempts/failureReason 是重置前的现场（重置后这两个字段会被清空）。
-func RecordTaskReset(base *apibase.Server, actor string, before, after *core.Task) {
+// requestID（可选，T70）来自发起请求，写进 detail 便于与结构化日志关联。
+func RecordTaskReset(base *apibase.Server, actor string, before, after *core.Task, requestID ...string) {
 	if before == nil || after == nil {
 		return
 	}
-	RecordEvent(base, KindTaskReset, actor, map[string]any{
+	detail := map[string]any{
 		"id":    after.ID,
 		"title": after.Title,
 		"from":  string(before.Status),
@@ -90,21 +108,36 @@ func RecordTaskReset(base *apibase.Server, actor string, before, after *core.Tas
 		// 重置前的现场（after 已被清零，必须从 before 取）。
 		"attempts":      before.Attempts,
 		"failureReason": before.FailureReason,
-	})
+	}
+	addRequestID(detail, requestID...)
+	RecordEvent(base, KindTaskReset, actor, detail)
 }
 
 // RecordTaskDeleted 写一条 task_deleted 事件。
 //
 // detail 形状统一为 {"id","title","from":原状态,"to":"deleted"}，HTTP 端点与
 // 桌面端 typed 方法共用，保证两种入口在审计日志里长得一样。
-func RecordTaskDeleted(base *apibase.Server, actor string, t *core.Task) {
+// requestID（可选，T70）来自发起请求，写进 detail 便于与结构化日志关联。
+func RecordTaskDeleted(base *apibase.Server, actor string, t *core.Task, requestID ...string) {
 	if t == nil {
 		return
 	}
-	RecordEvent(base, KindTaskDeleted, actor, map[string]any{
+	detail := map[string]any{
 		"id":    t.ID,
 		"title": t.Title,
 		"from":  string(t.Status),
 		"to":    "deleted",
-	})
+	}
+	addRequestID(detail, requestID...)
+	RecordEvent(base, KindTaskDeleted, actor, detail)
+}
+
+// addRequestID 在 detail 里补可选 requestId（空串不写；保持既有事件形状不变）。
+func addRequestID(detail map[string]any, requestID ...string) {
+	if detail == nil || len(requestID) == 0 {
+		return
+	}
+	if id := strings.TrimSpace(requestID[0]); id != "" {
+		detail["requestId"] = id
+	}
 }

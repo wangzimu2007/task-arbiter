@@ -8,6 +8,16 @@
 
 ### Added
 
+- 运维级可观测性（T70）：结构化日志（`-log-format json` / `ARBITER_LOG_FORMAT`，每行一个
+  JSON 对象；固定 `ts`/`level`/`msg` + `requestId`/`taskId`/`leaseId` 等上下文字段；标准库
+  旧日志桥接成 JSON 行，默认 `text` 行为不变；轮转/落点沿用 T61）；HTTP 请求中间件生成/沿用
+  `X-Request-Id` 并回写，请求日志按「非 GET 或 status>=400」记录以免轮询刷屏；
+  `GET /metrics` Prometheus 文本 exposition（请求计数/时延直方图/租约/任务/备份/通知/探针/
+  DB 大小/goroutine/uptime/build info，`arbiter_*` 命名，与 `/api/metrics` JSON 并存、访问控制
+  同 `/api/state`）；`GET /api/ready` 就绪探针（DB 可读 / 写者锁在握 / 必要目录可写，未就绪
+  503 + 原因码，与 `/api/health` 存活探针分工）；`scripts/watchdog.ps1` 外部自监控
+  （`-Once`/周期、异常写轮转日志、仅显式配置 `-NotifyCommand` 时通知、状态去重与恢复通知）；
+  `docs/OBSERVABILITY.md` 扩展指标表/告警建议/日志字段/ready 语义/自监控部署。
 - 发布工程（T69）：在 T71 已提供的 `internal/buildinfo`（Version/Commit/BuildTime、
   `-ldflags` 注入、`arbiter status` 使用）之上补齐发布链路——`scripts/package.ps1`
   构建前自验注入并写 `<zip>.sha256`；`scripts/release-notes.ps1` 从 git log 生成 Markdown

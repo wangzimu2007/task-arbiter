@@ -1233,6 +1233,12 @@ v2 拆分时只在同一路径注册了 POST，GET 落到建令牌逻辑返回 4
   `POST /api/notify/wechat` 的请求/响应语义保持 T36 契约不变
   （内部改为「serverchan 渠道优先、legacy URL 兜底」，调用方无感）；
   legacy `settings.notifyWechatURL` 字段保留。
+- **T70（只增）**：新增 `GET /metrics`（Prometheus 文本）与 `GET /api/ready`
+  （就绪探针）端点（访问控制同 `/api/state`）；`GET /api/health`、`GET /api/metrics`
+  响应不变；所有 HTTP 响应新增 `X-Request-Id` 头（调用方可不理会）；
+  HTTP 入口产生的审计事件 detail 新增可选 `requestId` 字段（桌面绑定/后台循环路径
+  不写，既有字段形状不变）；`-log-format` / `ARBITER_LOG_FORMAT` 只改变日志格式，
+  不改变任何 API 行为。
 - 数值型资源字段保持 GB（浮点，两位小数）
 - 时间格式保持 naive 本地时间；**不要**给客户端发带时区的时间戳
 - 迁移期（v1 Python → v2 Go）两版可并行，端口不同即可；`state.json` 提供导入命令

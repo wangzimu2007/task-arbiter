@@ -75,6 +75,13 @@ func (d *DB) Close() error { return d.sql.Close() }
 // Path 返回数据库路径。
 func (d *DB) Path() string { return d.path }
 
+// ReadOnly 报告本连接是否只读（OpenReadOnly / verify 专用）。
+//
+// T70：GET /api/ready 用它区分「写者实例」（必须持有库写锁）与「只读实例」
+// （桌面壳本地只读回退，不要求锁）。读写实例拿不到写锁时不是就绪状态 —— 那正是
+// 单写者保证被破坏的信号（见 docs/SINGLE-WRITER.md）。
+func (d *DB) ReadOnly() bool { return d != nil && d.readonly }
+
 // StoredSchemaVersion 返回库里记录的 schema 版本（未写入时为 0）。
 func (d *DB) StoredSchemaVersion() (int, error) {
 	v, err := d.meta("schemaVersion")

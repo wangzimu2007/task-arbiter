@@ -58,6 +58,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/cpu/placement", s.handleCPUPlacement)
 	// 新增（T48）：设备事实（只读；展示 + 告警，不参与准入）。
 	mux.HandleFunc("/api/devices", s.handleDevices)
+	// 新增（T70）：Prometheus 文本格式抓取端点（与 /api/metrics 的 JSON 快照并存）。
+	// 只读；访问控制与 /api/state 完全一致（同一 AccessMiddleware，不做令牌豁免）。
+	mux.HandleFunc("/metrics", s.handlePrometheus)
+	// 新增（T70）：就绪探针（DB 可读 / 写者锁 / 必要目录可写；未就绪 503 + 原因码）。
+	// 与 /api/health（存活）区分；访问控制与 /api/state 一致。
+	mux.HandleFunc("/api/ready", s.handleReady)
 	mux.HandleFunc("/api/state", s.handleState)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------
@@ -85,5 +91,8 @@ func (s *Server) Handler() http.Handler {
 	// 写一行审计，绝不让一次 handler panic 崩掉 LocalSystem 服务进程。
 	// T53：限流放在访问控制**外面**（recover 里面）：先按 IP+令牌扣桶，洪水请求在
 	// 鉴权/审计之前就被 429 挡掉；非白名单端点（绝大多数）完全不受影响。
-	return s.RecoverMiddleware(s.RateLimitMiddleware(s.AccessMiddleware(mux)))
+	// T70：请求观测（requestId / 计数 / 时延直方图 / 请求日志）再包最外层 —— 429/401/500
+	// 这些在鉴权与限流层就返回的响应也要被计数与记录；panic 由内层 Recover 转成 500，
+	// 请求中间件的 defer 仍能拿到正确状态码。
+	return s.RequestMiddleware(mux, s.RecoverMiddleware(s.RateLimitMiddleware(s.AccessMiddleware(mux))))
 }

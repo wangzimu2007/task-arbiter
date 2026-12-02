@@ -98,6 +98,20 @@ func LockPath(dbPath string) string {
 	return dbPath + LockSuffix
 }
 
+// ReadLockInfo 只读地读取 dbPath 的锁文件诊断元数据（不抢锁、不建文件、不写文件）。
+//
+// 用途：GET /api/ready（T70）判断「本进程是否还持有写者锁」。**只用于诊断**：
+// 锁的裁决永远由操作系统句柄/文件锁完成（见本文件头注释）；这里读到的内容可能是
+// 上一个持有者留下的陈旧元数据，所以调用方必须自己用 PID 等事实交叉判断。
+// ok=false 表示文件不存在/读不到/内容不是合法元数据。
+func ReadLockInfo(dbPath string) (LockInfo, bool) {
+	info, err := readLockInfo(LockPath(dbPath))
+	if err != nil || info.PID <= 0 {
+		return LockInfo{}, false
+	}
+	return info, true
+}
+
 // LockHeldError 表示库写锁已被另一个活着的进程持有（操作系统拒绝了写句柄）。
 //
 // 调用方（serve / service run，以及 T75-B 的桌面壳可写模式）必须把它当成

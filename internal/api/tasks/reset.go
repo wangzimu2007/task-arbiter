@@ -23,6 +23,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/obslog"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 )
 
@@ -85,7 +86,10 @@ func (s *Server) handleTaskReset(w http.ResponseWriter, r *http.Request) {
 	}
 	// 审计事件旁路写（与 task_approved/task_deleted 同一套语义：写失败只记日志）。
 	if code == http.StatusOK && reseted != nil {
-		RecordTaskReset(s.Server, ActorOfRequest(r), &before, reseted)
+		RecordTaskReset(s.Server, ActorOfRequest(r), &before, reseted, obslog.RequestID(r))
 	}
 	writeJSON(w, code, body)
+	if code == http.StatusOK && reseted != nil {
+		logTaskEvent(r, "task reset", reseted.ID, "", "from", string(core.TaskFailed), "to", string(reseted.Status))
+	}
 }

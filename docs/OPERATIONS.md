@@ -363,7 +363,7 @@ ACL（T37/T60）保护——理由见 `docs/SECURITY.md` §10.2（令牌要交�
 
 | 项 | 值 |
 |---|---|
-| 受限端点 | `GET /api/health`、`GET /api/state`、`GET /api/audit`、`GET /api/audit/verify`、`GET /api/metrics`（T71 只读抓取点） |
+| 受限端点 | `GET /api/health`、`GET /api/state`、`GET /api/audit`、`GET /api/audit/verify`、`GET /api/metrics`（T71 只读抓取点）、`GET /metrics`、`GET /api/ready`（T70 监控/就绪抓取点） |
 | 桶 | 每个来源 IP 一个；带 `X-Arbiter-Token` 时该令牌再一个（同一令牌换 IP 也受限）；任一耗尽即 429 |
 | 默认 | **1200 次/分钟，突发 200**（桌面 1 次/秒轮询、watchdog 3 分钟一次，远低于阈值） |
 | 关闭 | `ARBITER_RATE_LIMIT_PER_MIN=0` |
