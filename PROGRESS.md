@@ -1783,3 +1783,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **T57 已应用生产**（用户批准）：`D:\AI\task-arbiter\wrap-task.ps1` 更新（sha 92A24951…），新增 `scripts/report-process-tree.ps1`；备份 `wrap-task.ps1.bak-20261202-192620`；BOM/语法 OK；回滚一条命令已记录。**待硬验收**：下一次真实任务观测 `/api/processes` 200。
 - 其余进行中：T51 补链闸门修复、T58+T59 复审、T60+T61+T62 worker。
 - 新增 T88（未来排期后端预测）/T89（未来排期 UI）待当前批次后排期。
+
+## 2026-12-02 19:5x 已合并 T51/T58/T59 + 各线收尾中
+
+- **T51 审计哈希链**（`7790b1e`）：prev/event_hash 链、AppendEvent 唯一入口、旧库一次性补链闸门（清空哈希重启不重盖章）、`GET /api/audit/verify` + CLI 只读；28 个新测试。
+- **T58 通知事件接线 + T59 自动备份调度**（`7e916a4`）：12 类事件接真实路径（severity/去重/异步不阻塞/失败 rule_notify）、自动备份启动+每小时+可注入时钟+失败审计/通知、备份错误路径脱敏；复审 APPROVE-WITH-NITS 后 NIT 闭环。
+- **T77+T78**（参数校验/影子日志脱敏）：worker PASS；**T79+T84**（HTTP 加固/verify 只读真实）：worker PASS；**T60+T61+T62**（数据读权限/日志轮转/单实例）：T60/T62 复审通过、T61 失败路径已修。三条分支正在合最新 main 解冲突。
+- **T88 未来排期后端**（两层模型）进行中。
+- CI：run #15/#16 连续 success（quality/security/secret-scan）。
+- 生产服务 pid 55176 未动；T57 wrapper 补丁已应用，待真实任务验证。
