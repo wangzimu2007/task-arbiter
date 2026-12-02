@@ -2318,6 +2318,296 @@ export const scenarios = [
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
+
+  // ---------- 17. T47 CPU 拓扑与预留核心 ----------
+  // 覆盖：按物理核分组（SMT 同组）/ P-E 标签 / 可用·预留·亲和性排除三态 / 热力着色 /
+  // 点击预留（默认物理核粒度、高级单线程、服务端 400 回滚）/ 放置建议 + 理由 + 置信度 /
+  // 策略下拉与自动绑定开关（含警告）/ 重新计算。
+  {
+    name: 't47-cpu-topology',
+    title: 'CPU 拓扑：物理核分组 / P-E / 三态着色 / 点击预留（物理核粒度·单线程·400 回滚）/ 建议 / 策略·自动绑定',
+    state: () => {
+      const s = baseState();
+      s.settings = Object.assign({}, s.settings, {
+        cpuReservedCores: [4],
+        cpuReservedThreads: false,
+        cpuPlacementStrategy: '',
+        cpuAffinityAuto: false,
+      });
+      // 4 个物理核（P/P/E/E 各一对 SMT 兄弟）+ 1 个亲和性之外的核（8 号）：
+      //   0/1 = P 物理核 0；2/3 = P 物理核 1；4/5 = E 物理核 2（用户预留）；
+      //   6/7 = E 物理核 3（7 号近 30s 96% 高占用）；8 号无兄弟且 usable=false。
+      s.cpuTopology = {
+        logicalCores: 9,
+        physicalCores: 5,
+        groupCount: 1,
+        groups: [{ index: 0, logicalCores: 9, usableCores: 8 }],
+        hasSmt: true,
+        hasEfficiencyClasses: true,
+        allowedMask: '0x1ff',
+        detectedBy: 'GetLogicalProcessorInformationEx (headless fixture)',
+        strategy: 'balanced-stagger',
+        reservedCores: [4, 5],
+        reservedThreads: false,
+        affinityAuto: false,
+        utilSource: 'avg30s',
+        cores: [
+          { index: 0, group: 0, physId: 0, coreId: 0, class: 'P', siblings: [1], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 12 },
+          { index: 1, group: 0, physId: 0, coreId: 0, class: 'P', siblings: [0], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 20 },
+          { index: 2, group: 0, physId: 1, coreId: 1, class: 'P', siblings: [3], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 66 },
+          { index: 3, group: 0, physId: 1, coreId: 1, class: 'P', siblings: [2], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 72 },
+          { index: 4, group: 0, physId: 2, coreId: 2, class: 'E', siblings: [5], usable: true, reserved: true, excludedReason: 'reserved', utilPctAvg30s: 5 },
+          { index: 5, group: 0, physId: 2, coreId: 2, class: 'E', siblings: [4], usable: true, reserved: true, excludedReason: 'reserved', utilPctAvg30s: 9 },
+          { index: 6, group: 0, physId: 3, coreId: 3, class: 'E', siblings: [7], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 30 },
+          { index: 7, group: 0, physId: 3, coreId: 3, class: 'E', siblings: [6], usable: true, reserved: false, excludedReason: 'busy', utilPctAvg30s: 96 },
+          { index: 8, group: 0, physId: 4, coreId: 4, class: 'unknown', siblings: [], usable: false, reserved: false, excludedReason: 'affinity', utilPctAvg30s: null },
+        ],
+        placement: {
+          strategy: 'balanced-stagger',
+          suggestedCores: [0],
+          mask: '0x1',
+          reasons: [
+            '策略=balanced-stagger（默认）：空闲度优先，再按物理核错开',
+            '核0 近30s 平均12% 且独占物理核 0',
+            '用户预留核 4/5（永不参与放置）',
+          ],
+          confidence: 1,
+        },
+      };
+      return s;
+    },
+    handlers: {
+      // 模拟服务端：成功时把设置与展开后的拓扑写回 stub state；
+      // 预留「全部可用核」时 400 invalid_param（至少保留 1 个可用核）。
+      SaveSettings: function (body) {
+        var b = JSON.parse(body);
+        var st = window.__stubState;
+        var topo = st.cpuTopology;
+        if (Array.isArray(b.cpuReservedCores) && topo) {
+          var usable = topo.cores.filter(function (c) { return c.usable; }).length;
+          if (b.cpuReservedCores.length >= usable) {
+            return JSON.stringify({
+              error: 'invalid_param',
+              detail: '不能预留全部可用核（至少保留 1 个可用核给调度）',
+            });
+          }
+        }
+        var next = Object.assign({}, st.settings || {});
+        Object.keys(b).forEach(function (k) { next[k] = b[k]; });
+        st.settings = next;
+        if (topo) {
+          var byIdx = {};
+          topo.cores.forEach(function (c) { byIdx[c.index] = c; });
+          if (Array.isArray(b.cpuReservedCores)) {
+            var sel = {};
+            b.cpuReservedCores.forEach(function (n) {
+              var c = byIdx[n];
+              if (!c) return;
+              sel[n] = true;
+              if (b.cpuReservedThreads === true) return;
+              (c.siblings || []).forEach(function (sib) { if (byIdx[sib]) sel[sib] = true; });
+            });
+            topo.reservedCores = Object.keys(sel).map(Number).sort(function (a, b2) { return a - b2; });
+            topo.cores.forEach(function (c) { c.reserved = !!sel[c.index]; });
+          }
+          if (typeof b.cpuReservedThreads === 'boolean') topo.reservedThreads = b.cpuReservedThreads;
+          if (typeof b.cpuAffinityAuto === 'boolean') topo.affinityAuto = b.cpuAffinityAuto;
+          if (typeof b.cpuPlacementStrategy === 'string') topo.strategy = b.cpuPlacementStrategy || 'balanced-stagger';
+        }
+        return JSON.stringify({ ok: true, restartRequired: false, settings: next });
+      },
+    },
+    run: async (page, { check }) => {
+      // 1) 卡片位置：资源趋势卡之后、排期建议之前（资源状态区）
+      check('CPU 拓扑卡在资源状态区内（趋势卡之后、排期建议之前）', await page.evaluate(() => {
+        const card = document.getElementById('cpuCard');
+        const trend = document.getElementById('trendCard');
+        const fold = document.getElementById('foldSuggest');
+        if (!card || !trend || !fold) return false;
+        const afterTrend = !!(trend.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const beforeFold = !!(card.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return afterTrend && beforeFold && card.dataset.state === 'ready';
+      }));
+      check('卡片标题', (await page.text('#cpuCard .cpu-title')) === 'CPU 拓扑与预留核心');
+
+      // 2) 按物理核分组：SMT 兄弟同组并标注「同物理核」
+      check('物理核分组数 = 5', (await page.count('#cpuTopoRows .cpu-phys')) === 5);
+      check('SMT 兄弟在同一组（物理核 0 有 0/1 两个逻辑核）',
+        (await page.count('#cpuTopoRows .cpu-phys[data-phys="0"] .cpu-core')) === 2);
+      check('组头标注「同物理核」',
+        (await page.text('#cpuTopoRows .cpu-phys[data-phys="0"] .cpu-phys-head')).indexOf('同物理核') >= 0);
+      check('单逻辑核物理核不标注「同物理核」',
+        (await page.text('#cpuTopoRows .cpu-phys[data-phys="4"] .cpu-phys-head')).indexOf('同物理核') < 0);
+
+      // 3) P/E 标签 + 占用热力（低 / 中 / 高）
+      const cls = await page.evaluate(() => {
+        const q = (i, sel) => {
+          const el = document.querySelector('[data-cpu-index="' + i + '"]' + (sel || ''));
+          return el ? el.textContent : '';
+        };
+        return {
+          p: q(0, ' .cpu-cls'), e: q(4, ' .cpu-cls'),
+          low: document.querySelector('[data-cpu-index="0"]').className,
+          mid: document.querySelector('[data-cpu-index="2"]').className,
+          high: document.querySelector('[data-cpu-index="7"]').className,
+        };
+      });
+      check('P 核类型标签', cls.p === 'P 核', cls.p);
+      check('E 核类型标签', cls.e === 'E 核', cls.e);
+      check('占用热力低/中/高三档（12% / 66% / 96%）',
+        /heat-low/.test(cls.low) && /heat-mid/.test(cls.mid) && /heat-high/.test(cls.high), cls);
+
+      // 4) 三种状态：可用 / 用户预留（斜纹+边框）/ 亲和性排除（灰化+原因）
+      const states = await page.evaluate(() => {
+        const get = (i) => {
+          const el = document.querySelector('[data-cpu-index="' + i + '"]');
+          return el ? { cls: el.className, res: el.dataset.reserved, dis: el.disabled, title: el.getAttribute('title') || '' } : null;
+        };
+        return { c0: get(0), c4: get(4), c5: get(5), c7: get(7), c8: get(8) };
+      });
+      check('可用核：未预留、可点击', states.c0 && states.c0.res === '0' && states.c0.dis === false, states.c0);
+      check('用户预留核：data-reserved=1 且有斜纹样式', states.c4 && states.c4.res === '1' && /reserved/.test(states.c4.cls), states.c4);
+      check('预留回显按物理核成对（4/5 都预留）', states.c5 && states.c5.res === '1', states.c5);
+      check('预留核 tooltip 写明自动化不会使用',
+        states.c4 && states.c4.title.indexOf('预留') >= 0 && states.c4.title.indexOf('自动化') >= 0, states.c4 && states.c4.title);
+      check('亲和性排除核：灰化 + disabled + 原因 tooltip',
+        states.c8 && /excluded/.test(states.c8.cls) && states.c8.dis === true && states.c8.title.indexOf('亲和性') >= 0, states.c8);
+      check('高占用核仍可用但 tooltip 建议避开',
+        states.c7 && states.c7.dis === false && states.c7.title.indexOf('避开') >= 0, states.c7);
+
+      // 5) 图例：P/E、可用/预留/排除、占用色阶
+      const legend = await page.text('#cpuLegend');
+      check('图例含 P/E/可用/预留/排除/占用色阶',
+        ['P 核', 'E 核', '可用', '已预留', '亲和性排除', '占用', '低', '中', '高'].every((x) => legend.indexOf(x) >= 0), legend);
+      check('有 P/E 差异时显示 P/E 图例、隐藏「同质核」图例', await page.evaluate(() =>
+        document.getElementById('cpuLegendPE').hidden === false &&
+        document.getElementById('cpuLegendHomogeneous').hidden === true));
+
+      // 6) 已有预留核在页面加载时回显
+      const summary = await page.text('#cpuResvSummary');
+      check('加载时回显已有预留（2 个逻辑核 / 1 个物理核）',
+        summary.indexOf('2 个逻辑核') >= 0 && summary.indexOf('1 个物理核') >= 0, summary);
+      check('默认语义提示按物理核', (await page.text('#cpuResvHint')).indexOf('物理核') >= 0);
+
+      // 7) 点击 2 号 P 核：默认按物理核粒度（连带 SMT 兄弟 3）提交 cpuReservedCores
+      await page.clearStubCalls();
+      await page.click('#cpuTopoRows [data-cpu-index="2"]');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'SaveSettings'), 4000);
+      let calls = await page.stubCalls('SaveSettings');
+      let body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('点 P 核按物理核粒度提交（2 连带兄弟 3）',
+        JSON.stringify(body.cpuReservedCores) === JSON.stringify([2, 3, 4, 5]), body);
+      check('同时提交 cpuReservedThreads=false', body.cpuReservedThreads === false, body);
+      check('保存成功提示「已保存，自动化不会使用这些核」',
+        (await page.text('#toast')).indexOf('已保存') >= 0, await page.text('#toast'));
+      check('成功后 2/3 号核立即显示已预留', await page.evaluate(() =>
+        document.querySelector('[data-cpu-index="2"]').dataset.reserved === '1' &&
+        document.querySelector('[data-cpu-index="3"]').dataset.reserved === '1'));
+
+      // 8) 再点同一个核 = 取消预留（物理核整对移除）
+      await page.clearStubCalls();
+      await page.click('#cpuTopoRows [data-cpu-index="2"]');
+      await sleep(250);
+      calls = await page.stubCalls('SaveSettings');
+      body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('再点同一个核取消预留（物理核整对移除）',
+        JSON.stringify(body.cpuReservedCores) === JSON.stringify([4, 5]), body);
+
+      // 9) 服务端 400：预留全部可用核 → 中文 toast + 回滚本次点击
+      await page.clearStubCalls();
+      await page.click('#cpuTopoRows [data-cpu-index="0"]');   // 物理核 0（0/1）
+      await sleep(220);
+      await page.click('#cpuTopoRows [data-cpu-index="2"]');   // 物理核 1（2/3）
+      await sleep(220);
+      await page.click('#cpuTopoRows [data-cpu-index="7"]');   // 物理核 3（6/7）→ 全部 8 个可用核
+      await sleep(350);
+      check('预留全部可用核：服务端拒绝并透传中文原因',
+        (await page.text('#toast')).indexOf('不能预留全部可用核') >= 0, await page.text('#toast'));
+      const after400 = await page.evaluate(() => ({
+        c7: document.querySelector('[data-cpu-index="7"]').dataset.reserved,
+        c0: document.querySelector('[data-cpu-index="0"]').dataset.reserved,
+        c4: document.querySelector('[data-cpu-index="4"]').dataset.reserved,
+      }));
+      check('400 后回滚本次点击（7 号未变成已预留）', after400.c7 === '0', after400);
+      check('400 后保留之前已保存的预留（0/4 号仍预留）', after400.c0 === '1' && after400.c4 === '1', after400);
+
+      // 10) 高级选项：只预留单逻辑线程
+      await page.clearStubCalls();
+      await page.click('#cpuResvThreads');
+      await sleep(300);
+      calls = await page.stubCalls('SaveSettings');
+      body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('勾选「只预留单逻辑线程」提交 cpuReservedThreads=true', body.cpuReservedThreads === true, body);
+      check('勾选后提示切换为高级模式文案',
+        (await page.text('#cpuResvHint')).indexOf('高级模式') >= 0, await page.text('#cpuResvHint'));
+
+      // 11) 策略下拉 → 提交 cpuPlacementStrategy
+      await page.clearStubCalls();
+      await page.setValue('#cpuStrategy', 'background-aware');
+      await sleep(300);
+      calls = await page.stubCalls('SaveSettings');
+      body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('策略下拉提交 cpuPlacementStrategy=background-aware', body.cpuPlacementStrategy === 'background-aware', body);
+      check('策略下拉保留选中值',
+        (await page.evaluate(() => document.getElementById('cpuStrategy').value)) === 'background-aware');
+
+      // 12) 自动绑定开关：默认关；打开显示醒目警告（含跳过项与审计）
+      check('自动绑定默认关', await page.evaluate(() => document.getElementById('cpuAffinityAuto').checked === false));
+      await page.clearStubCalls();
+      await page.click('#cpuAffinityAuto');
+      await sleep(300);
+      calls = await page.stubCalls('SaveSettings');
+      body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('打开自动绑定提交 cpuAffinityAuto=true', body.cpuAffinityAuto === true, body);
+      const warn = await page.evaluate(() => {
+        const el = document.getElementById('cpuAffinityWarn');
+        return { hidden: el.hidden, text: el.textContent || '' };
+      });
+      check('打开后显示警告（仅启动时一次 / 前台 / 保护名单 / 预留核 / 审计）',
+        warn.hidden === false && ['一次', '前台', '保护名单', '预留核', '审计'].every((x) => warn.text.indexOf(x) >= 0), warn);
+
+      // 13) 放置建议：建议核组 chip + 理由（可折叠）+ 置信度
+      check('建议核组 chip 显示「核 0」', (await page.text('#cpuPlacementCores')) === '核 0', await page.text('#cpuPlacementCores'));
+      const placeMeta = await page.text('#cpuPlacementMeta');
+      check('放置建议说明示例参数（1 槽位 / 30 分钟）',
+        placeMeta.indexOf('1 个 CPU 槽位') >= 0 && placeMeta.indexOf('30 分钟') >= 0, placeMeta);
+      check('理由列表 3 条且默认折叠', (await page.count('#cpuPlacementReasonsList li')) === 3 &&
+        (await page.evaluate(() => document.getElementById('cpuPlacementReasons').open === false)));
+      await page.click('#cpuPlacementReasons summary');
+      check('展开理由显示具体核号与数字',
+        (await page.text('#cpuPlacementReasonsList')).indexOf('核0 近30s 平均12%') >= 0,
+        await page.text('#cpuPlacementReasonsList'));
+      const conf = await page.text('#cpuPlacementConfidence');
+      check('置信度显示 100%（高）', conf.indexOf('100%') >= 0 && conf.indexOf('高') >= 0, conf);
+
+      // 14) 重新计算建议：重拉 state（桌面壳没有 /api/cpu/placement 绑定）
+      await page.clearStubCalls();
+      await page.click('#cpuTopoRefresh');
+      await sleep(300);
+      check('点「重新计算建议」重拉 GetState', (await page.stubCalls('GetState')).length >= 1);
+      check('重新计算后有提示', (await page.text('#toast')).indexOf('重新计算') >= 0, await page.text('#toast'));
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
+  // ---------- 18. T47 CPU 拓扑降级（老服务端 / 探针不提供拓扑）----------
+  {
+    name: 't47-cpu-degraded',
+    title: 'CPU 拓扑降级：state 无 cpuTopology 时显示「拓扑不可用」，隐藏主体、不影响其它卡片',
+    run: async (page, { check }) => {
+      check('无拓扑数据时显示「拓扑不可用」', (await page.text('#cpuTopoEmpty')).indexOf('拓扑不可用') >= 0,
+        await page.text('#cpuTopoEmpty'));
+      check('空态隐藏拓扑主体', await page.evaluate(() => document.getElementById('cpuTopoBody').hidden === true));
+      check('卡片标记为空态（不撑坏布局）', await page.evaluate(() => {
+        const card = document.getElementById('cpuCard');
+        return !!card && card.dataset.state === 'empty';
+      }));
+      check('四张状态卡仍正常渲染（不互相影响）', await page.evaluate(() => ['vramFree', 'ramFree', 'cpu', 'week']
+        .every((id) => { const el = document.getElementById(id); return !!el && !!el.textContent && el.textContent !== '—'; })));
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
 ];
 // 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
 async function contrastOf(page, selector) {

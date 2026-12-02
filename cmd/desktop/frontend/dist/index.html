@@ -482,6 +482,90 @@
       white-space: nowrap; box-shadow: 0 2px 8px var(--shadow-soft); transform: translateX(-50%);
     }
     .trend-tip b { font-weight: 600; }
+    /* ---------- T47 CPU 拓扑卡（按物理核分组 + 预留核 + 放置建议 / 策略）----------
+       颜色全部引用主题 token（7 套主题 + 深色都有定义），不写死颜色：
+       可用/预留/亲和性排除/占用热力分别用 --free/--busy/--warn-*/--resv-*/--soft/--field/--ink。 */
+    .cpu-card { padding: 14px 16px 12px; }
+    .cpu-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .cpu-title { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .4px; }
+    .cpu-meta { color: var(--muted); font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .cpu-meta b { color: var(--ink); font-weight: 600; }
+    .cpu-empty { color: var(--muted); font-size: 12px; padding: 16px 0 6px; }
+    .cpu-legend { display: flex; gap: 14px; margin: 10px 0 2px; font-size: 12px; color: var(--muted); flex-wrap: wrap; align-items: center; }
+    .cpu-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .cpu-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); background: var(--field); }
+    .cpu-swatch.p { background: var(--accent-soft); border-color: var(--accent); }
+    .cpu-swatch.e { background: var(--soft-2); border-color: var(--muted); }
+    .cpu-swatch.homogeneous { background: var(--soft-2); border-color: var(--muted); }
+    .cpu-swatch.usable { background: var(--free); border-color: var(--free); }
+    .cpu-swatch.reserved { background: repeating-linear-gradient(45deg, var(--resv-line) 0 2px, transparent 2px 6px); border-color: var(--resv-line); }
+    .cpu-swatch.excluded { background: var(--soft); border-style: dashed; border-color: var(--muted); }
+    .cpu-heat { width: 12px; height: 6px; border-radius: 2px; display: inline-block; }
+    .cpu-heat.low { background: var(--field); border: 1px solid var(--line); }
+    .cpu-heat.mid { background: var(--warn-bg); border: 1px solid var(--warn-line); }
+    .cpu-heat.high { background: var(--resv-bg); border: 1px solid var(--resv-line); }
+    .cpu-rows { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .cpu-phys { border: 1px solid var(--line); border-radius: 10px; background: var(--soft); padding: 7px 8px 8px; }
+    .cpu-phys-head { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .cpu-phys-head .cpu-smt { color: var(--accent); }
+    .cpu-cores { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cpu-core {
+      font: inherit; font-size: 11px; line-height: 1.4; text-align: left;
+      min-width: 62px; padding: 4px 6px 5px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--field); color: var(--ink);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .cpu-core:hover { background: var(--hover); }
+    .cpu-core:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .cpu-core .cpu-core-id { font-weight: 600; display: flex; align-items: center; gap: 4px; }
+    .cpu-core .cpu-cls { font-size: 10px; border-radius: 999px; padding: 0 4px; background: var(--soft-2); color: var(--muted); font-weight: 400; }
+    .cpu-core .cpu-cls.p { background: var(--accent-soft); color: var(--accent); }
+    .cpu-core .cpu-cls.e { background: var(--soft-2); color: var(--muted); }
+    .cpu-core .cpu-util { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .cpu-core .cpu-util-bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+    .cpu-core .cpu-util-bar > i { display: block; height: 100%; background: var(--free); }
+    .cpu-core.heat-mid { background: var(--warn-bg); }
+    .cpu-core.heat-mid .cpu-util-bar > i { background: var(--warn-ink); }
+    .cpu-core.heat-high { background: var(--resv-bg); }
+    .cpu-core.heat-high .cpu-util-bar > i { background: var(--busy); }
+    .cpu-core.reserved {
+      border: 2px solid var(--resv-line);
+      background-color: var(--resv-bg);
+      background-image: repeating-linear-gradient(45deg, var(--resv-line) 0 2px, transparent 2px 7px);
+      color: var(--resv-ink);
+    }
+    .cpu-core.reserved .cpu-util, .cpu-core.reserved .cpu-cls { color: var(--resv-ink); }
+    .cpu-core.excluded {
+      background: var(--soft); color: var(--muted); border-style: dashed; opacity: .62;
+      cursor: not-allowed;
+    }
+    .cpu-core.excluded .cpu-util-bar > i { background: var(--muted); }
+    .cpu-core[disabled] { cursor: not-allowed; }
+    .cpu-core.busy-hint { border-color: var(--warn-line); }
+    .cpu-resv { margin-top: 12px; border-top: 1px solid var(--line-soft); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+    .cpu-resv-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+    .cpu-resv-summary { font-size: 12px; color: var(--ink); }
+    .cpu-resv-summary.none { color: var(--muted); }
+    .cpu-placement { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .cpu-place-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .cpu-sec-title { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .4px; }
+    .cpu-sec-meta { font-size: 11px; color: var(--muted); }
+    .cpu-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cpu-chip { border: 1px solid var(--line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 1px 8px; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .cpu-chip.empty { color: var(--muted); }
+    .cpu-conf { font-size: 12px; color: var(--muted); }
+    .cpu-conf b { color: var(--ink); font-weight: 600; }
+    .cpu-reasons { font-size: 12px; color: var(--muted); }
+    .cpu-reasons summary { cursor: pointer; color: var(--muted); }
+    .cpu-reasons ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.65; }
+    .cpu-policy { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 10px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .cpu-policy-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .cpu-policy select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); color: var(--ink); }
+    .cpu-warn {
+      margin-top: 8px; font-size: 12px; line-height: 1.6; color: var(--warn-ink);
+      background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 7px 10px;
+    }
+    .cpu-warn[hidden] { display: none; }
     section h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; letter-spacing: .4px; }
     table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
     th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
@@ -1385,6 +1469,81 @@
       <div class="trend-chart" id="trendChart"></div>
       <div class="trend-state" id="trendState" hidden></div>
     </div>
+
+    <!-- T47 CPU 拓扑与预留核心：放在资源状态区（状态卡 / 资源趋势）之后。
+         按物理核分组显示逻辑核（SMT 兄弟同组并标注）；点击核心切换预留（默认按物理核，
+         高级选项「只预留单逻辑线程」后按单线程）；下方是放置建议 + 策略 / 自动绑定设置。
+         数据来自 /api/state.cpuTopology，老服务端没有该字段时显示「拓扑不可用」。 -->
+    <section class="card cpu-card" id="cpuCard" data-state="empty">
+      <div class="cpu-head">
+        <div class="cpu-title-wrap">
+          <div class="cpu-title" data-i18n="cpuTopo.title">CPU 拓扑与预留核心</div>
+          <div class="cpu-meta" id="cpuTopoMeta"></div>
+        </div>
+        <button id="cpuTopoRefresh" type="button" data-i18n="cpuPlacement.refresh" data-i18n-title="cpuPlacement.refreshTitle" title="重新计算放置建议（只读，不会改动任何数据）">重新计算建议</button>
+      </div>
+      <div class="cpu-empty" id="cpuTopoEmpty" data-i18n="cpuTopo.unavailable">拓扑不可用</div>
+      <div id="cpuTopoBody" hidden>
+        <div class="cpu-legend" id="cpuLegend">
+          <span class="cpu-legend-item" id="cpuLegendPE" hidden>
+            <i class="cpu-swatch p"></i><span data-i18n="cpuTopo.classP">P 核</span>
+            <i class="cpu-swatch e"></i><span data-i18n="cpuTopo.classE">E 核</span>
+          </span>
+          <span class="cpu-legend-item" id="cpuLegendHomogeneous" hidden>
+            <i class="cpu-swatch homogeneous"></i><span data-i18n="cpuTopo.classUnknown">同质核</span>
+          </span>
+          <span class="cpu-legend-item"><i class="cpu-swatch usable"></i><span data-i18n="cpuTopo.legendUsable">可用</span></span>
+          <span class="cpu-legend-item"><i class="cpu-swatch reserved"></i><span data-i18n="cpuTopo.legendReserved">已预留</span></span>
+          <span class="cpu-legend-item"><i class="cpu-swatch excluded"></i><span data-i18n="cpuTopo.legendExcluded">亲和性排除</span></span>
+          <span class="cpu-legend-item">
+            <span data-i18n="cpuTopo.legendHeat">占用</span>
+            <i class="cpu-heat low"></i><span data-i18n="cpuTopo.heatLow">低</span>
+            <i class="cpu-heat mid"></i><span data-i18n="cpuTopo.heatMid">中</span>
+            <i class="cpu-heat high"></i><span data-i18n="cpuTopo.heatHigh">高</span>
+          </span>
+        </div>
+        <div class="cpu-rows" id="cpuTopoRows"></div>
+        <div class="cpu-resv">
+          <div class="cpu-resv-head">
+            <span class="cpu-resv-summary none" id="cpuResvSummary"></span>
+            <label class="switch cpu-resv-threads" data-i18n-title="cpuReserved.threadsTitle" title="高级：打开后点核心只预留被点的那一个逻辑线程（默认按物理核连带 SMT 兄弟）">
+              <input id="cpuResvThreads" type="checkbox" />
+              <span data-i18n="cpuReserved.threadsOnly">只预留单逻辑线程</span>
+            </label>
+          </div>
+          <div class="hint" id="cpuResvHint"></div>
+        </div>
+        <div class="cpu-placement">
+          <div class="cpu-place-head">
+            <span class="cpu-sec-title" data-i18n="cpuPlacement.title">放置建议</span>
+            <span class="cpu-sec-meta" id="cpuPlacementMeta"></span>
+          </div>
+          <div class="cpu-chips" id="cpuPlacementCores"></div>
+          <div class="cpu-conf" id="cpuPlacementConfidence"></div>
+          <details class="cpu-reasons" id="cpuPlacementReasons">
+            <summary id="cpuPlacementReasonsTitle"></summary>
+            <ul id="cpuPlacementReasonsList"></ul>
+          </details>
+        </div>
+        <div class="cpu-policy">
+          <label class="cpu-policy-item">
+            <span data-i18n="cpuStrategy.label">放置策略</span>
+            <select id="cpuStrategy" data-i18n-aria-label="cpuStrategy.aria" aria-label="CPU 放置策略">
+              <option value="balanced-stagger" data-i18n="cpuStrategy.balanced">均衡错开（默认）</option>
+              <option value="prefer-p" data-i18n="cpuStrategy.preferP">优先 P 核</option>
+              <option value="background-aware" data-i18n="cpuStrategy.backgroundAware">按任务类型</option>
+              <option value="off" data-i18n="cpuStrategy.off">关闭（只给拓扑事实）</option>
+            </select>
+          </label>
+          <label class="switch cpu-policy-item">
+            <input id="cpuAffinityAuto" type="checkbox" />
+            <span data-i18n="cpuAffinityAuto.label">启动时自动绑定亲和性</span>
+          </label>
+        </div>
+        <div class="cpu-warn" id="cpuAffinityWarn" hidden data-i18n="cpuAffinityAuto.warning">仅对 arbiter 管理的任务在启动时设置一次亲和性；前台 / 保护名单 / 预留核会被跳过；可在审计查看。</div>
+        <div class="cpu-warn" id="cpuAffinityOffWarn" hidden data-i18n="cpuAffinityAuto.strategyOff">当前放置策略为 off，自动绑定不会生效。</div>
+      </div>
+    </section>
 
     <!-- T25 自动排期建议：基于 logs/durations.csv 的实测耗时；只给建议、不自动排期。
          每条带样本数/置信度/预计耗时/建议时间窗；没样本时明确「样本不足」。 -->
@@ -3346,6 +3505,70 @@ const I18N = {
     "weekday.thu": "周四",
     "weekday.tue": "周二",
     "weekday.wed": "周三",
+    // ---------- T47 CPU 拓扑与预留核心 ----------
+    "cpuTopo.title": "CPU 拓扑与预留核心",
+    "cpuTopo.meta": "逻辑核 {logical} · 物理核 {physical} · 超线程 {smt} · 占用来源 {util}",
+    "cpuTopo.smtOn": "开",
+    "cpuTopo.smtOff": "关",
+    "cpuTopo.utilAvg30s": "近 30 秒平均",
+    "cpuTopo.utilInstant": "单次采样",
+    "cpuTopo.utilNone": "无数据",
+    "cpuTopo.source": "探测：{source}",
+    "cpuTopo.unavailable": "拓扑不可用（老服务端或非 Windows 后端没有 cpuTopology 数据）",
+    "cpuTopo.physGroup": "物理核 {n}",
+    "cpuTopo.samePhys": "同物理核",
+    "cpuTopo.classP": "P 核",
+    "cpuTopo.classE": "E 核",
+    "cpuTopo.classUnknown": "同质核",
+    "cpuTopo.legendUsable": "可用",
+    "cpuTopo.legendReserved": "已预留",
+    "cpuTopo.legendExcluded": "亲和性排除",
+    "cpuTopo.legendHeat": "占用",
+    "cpuTopo.heatLow": "低",
+    "cpuTopo.heatMid": "中",
+    "cpuTopo.heatHigh": "高",
+    "cpuTopo.tipReserved": "已预留：自动化不会使用这个核",
+    "cpuTopo.tipAffinity": "进程亲和性之外，永远不会被分配",
+    "cpuTopo.tipBusy": "近 30 秒平均占用较高，建议避开",
+    "cpuTopo.tipCore": "#{index} 号核 · {cls}",
+    "cpuTopo.utilText": "占用 {pct}",
+    "cpuTopo.utilUnknown": "占用 —",
+    "cpuReserved.summary": "已预留 {n} 个逻辑核（{phys} 个物理核）",
+    "cpuReserved.none": "还没有预留核心；点上面的核心即可预留（自动化不会使用它们）。",
+    "cpuReserved.threadsOnly": "只预留单逻辑线程",
+    "cpuReserved.threadsTitle": "高级：打开后点核心只预留被点的那一个逻辑线程（默认按物理核连带 SMT 兄弟）",
+    "cpuReserved.threadsHintOn": "高级模式：点核心只预留单个逻辑线程；同一物理核的另一个线程仍可被调度。",
+    "cpuReserved.threadsHintOff": "默认按物理核预留：点一个核心会连带同一物理核的 SMT 兄弟一起预留。",
+    "cpuReserved.saved": "已保存，自动化不会使用这些核",
+    "cpuReserved.saveFailed": "预留设置保存失败：{detail}",
+    "cpuReserved.threadsSaved": "已保存预留语义，自动化不会使用这些核",
+    "cpuReserved.threadsFailed": "预留语义保存失败：{detail}",
+    "cpuPlacement.title": "放置建议",
+    "cpuPlacement.refresh": "重新计算建议",
+    "cpuPlacement.refreshTitle": "重新计算放置建议（只读，不会改动任何数据）",
+    "cpuPlacement.recalculated": "已按当前拓扑与预留核重新计算建议",
+    "cpuPlacement.refreshFailed": "重新计算失败：{detail}",
+    "cpuPlacement.reasons": "理由（{n} 条）",
+    "cpuPlacement.empty": "当前没有可用核（检查亲和性或预留设置）",
+    "cpuPlacement.confidence": "置信度 {pct}%（{level}）",
+    "cpuPlacement.confHigh": "高",
+    "cpuPlacement.confMid": "中",
+    "cpuPlacement.confLow": "低",
+    "cpuPlacement.coreChip": "核 {n}",
+    "cpuPlacement.slotsHint": "示例：后台任务 · {slots} 个 CPU 槽位 · {minutes} 分钟",
+    "cpuStrategy.label": "放置策略",
+    "cpuStrategy.aria": "CPU 放置策略",
+    "cpuStrategy.balanced": "均衡错开（默认）",
+    "cpuStrategy.preferP": "优先 P 核",
+    "cpuStrategy.backgroundAware": "按任务类型",
+    "cpuStrategy.off": "关闭（只给拓扑事实）",
+    "cpuStrategy.saved": "放置策略已保存",
+    "cpuStrategy.saveFailed": "放置策略保存失败：{detail}",
+    "cpuAffinityAuto.label": "启动时自动绑定亲和性",
+    "cpuAffinityAuto.warning": "仅对 arbiter 管理的任务在启动时设置一次亲和性；前台 / 保护名单 / 预留核会被跳过；可在审计查看。",
+    "cpuAffinityAuto.strategyOff": "当前放置策略为 off，自动绑定不会生效。",
+    "cpuAffinityAuto.saved": "已保存：新启动的 arbiter 任务会尝试绑定建议核",
+    "cpuAffinityAuto.saveFailed": "自动绑定设置保存失败：{detail}",
   },
   en: {
     // ---------- T25 mobile & external ecosystem (PWA / calendar subscription / scheduling) ----------
@@ -4386,6 +4609,70 @@ const I18N = {
     "weekday.thu": "Thu",
     "weekday.tue": "Tue",
     "weekday.wed": "Wed",
+    // ---------- T47 CPU topology & reserved cores ----------
+    "cpuTopo.title": "CPU topology & reserved cores",
+    "cpuTopo.meta": "Logical cores {logical} · physical cores {physical} · SMT {smt} · usage source {util}",
+    "cpuTopo.smtOn": "on",
+    "cpuTopo.smtOff": "off",
+    "cpuTopo.utilAvg30s": "30s average",
+    "cpuTopo.utilInstant": "single sample",
+    "cpuTopo.utilNone": "no data",
+    "cpuTopo.source": "Detected by: {source}",
+    "cpuTopo.unavailable": "Topology unavailable (the service is old or the backend is not Windows and provides no cpuTopology data)",
+    "cpuTopo.physGroup": "Physical core {n}",
+    "cpuTopo.samePhys": "same physical core",
+    "cpuTopo.classP": "P-core",
+    "cpuTopo.classE": "E-core",
+    "cpuTopo.classUnknown": "homogeneous",
+    "cpuTopo.legendUsable": "Usable",
+    "cpuTopo.legendReserved": "Reserved",
+    "cpuTopo.legendExcluded": "Excluded by affinity",
+    "cpuTopo.legendHeat": "Usage",
+    "cpuTopo.heatLow": "low",
+    "cpuTopo.heatMid": "mid",
+    "cpuTopo.heatHigh": "high",
+    "cpuTopo.tipReserved": "Reserved: automation will not use this core",
+    "cpuTopo.tipAffinity": "Outside this process's affinity mask; never assigned",
+    "cpuTopo.tipBusy": "High 30s average usage; the placement will try to avoid it",
+    "cpuTopo.tipCore": "#{index} · {cls}",
+    "cpuTopo.utilText": "usage {pct}",
+    "cpuTopo.utilUnknown": "usage —",
+    "cpuReserved.summary": "{n} logical core(s) reserved ({phys} physical core(s))",
+    "cpuReserved.none": "No reserved cores yet; click a core above to reserve it (automation will not use it).",
+    "cpuReserved.threadsOnly": "Reserve a single logical thread",
+    "cpuReserved.threadsTitle": "Advanced: only reserve the clicked logical thread (default reserves the whole physical core incl. SMT siblings)",
+    "cpuReserved.threadsHintOn": "Advanced mode: clicking a core reserves only that logical thread; the other thread of the same physical core stays schedulable.",
+    "cpuReserved.threadsHintOff": "Default: clicking a core also reserves its SMT siblings on the same physical core.",
+    "cpuReserved.saved": "Saved; automation will not use these cores",
+    "cpuReserved.saveFailed": "Failed to save reserved cores: {detail}",
+    "cpuReserved.threadsSaved": "Reservation semantics saved; automation will not use these cores",
+    "cpuReserved.threadsFailed": "Failed to save reservation semantics: {detail}",
+    "cpuPlacement.title": "Placement suggestion",
+    "cpuPlacement.refresh": "Recalculate",
+    "cpuPlacement.refreshTitle": "Recalculate the placement suggestion (read-only)",
+    "cpuPlacement.recalculated": "Suggestion recalculated from the current topology and reserved cores",
+    "cpuPlacement.refreshFailed": "Recalculation failed: {detail}",
+    "cpuPlacement.reasons": "Reasons ({n})",
+    "cpuPlacement.empty": "No usable cores right now (check affinity or reserved cores)",
+    "cpuPlacement.confidence": "Confidence {pct}% ({level})",
+    "cpuPlacement.confHigh": "high",
+    "cpuPlacement.confMid": "medium",
+    "cpuPlacement.confLow": "low",
+    "cpuPlacement.coreChip": "core {n}",
+    "cpuPlacement.slotsHint": "Example: background task · {slots} CPU slot(s) · {minutes} min",
+    "cpuStrategy.label": "Placement strategy",
+    "cpuStrategy.aria": "CPU placement strategy",
+    "cpuStrategy.balanced": "Balanced stagger (default)",
+    "cpuStrategy.preferP": "Prefer P-cores",
+    "cpuStrategy.backgroundAware": "By task class",
+    "cpuStrategy.off": "Off (topology facts only)",
+    "cpuStrategy.saved": "Placement strategy saved",
+    "cpuStrategy.saveFailed": "Failed to save placement strategy: {detail}",
+    "cpuAffinityAuto.label": "Bind affinity at task start",
+    "cpuAffinityAuto.warning": "Only for tasks managed by the arbiter, set once when they start; foreground tasks, protected entries and reserved cores are skipped; see the audit log.",
+    "cpuAffinityAuto.strategyOff": "The placement strategy is off, so automatic binding will not take effect.",
+    "cpuAffinityAuto.saved": "Saved: newly started arbiter tasks will try to bind the suggested cores",
+    "cpuAffinityAuto.saveFailed": "Failed to save automatic binding: {detail}",
   },
 };
 const I18N_ERR_CODE_KEYS = {
@@ -5758,6 +6045,153 @@ function watchSystemLang() {
       return `<div class="prio"><div class="prio-row">${badge}${pin}</div>${prioSelectHTML(task)}${box}</div>`;
     }
 
+    // ---------- T47 CPU 拓扑（纯函数）----------
+    // 拓扑分组 / 预留核展开与切换 / 热力分级 / 建议核与置信度展示。不碰 DOM，
+    // cpui.test.js 抽取同一段源码在 vm 里跑（测得就是界面用的那份实现）。
+    const CPU_STRATEGY_DEFAULT = "balanced-stagger";
+    const CPU_STRATEGY_IDS = ["balanced-stagger", "prefer-p", "background-aware", "off"];
+    const CPU_HEAT_MID_PCT = 40;   // ≥40% = 中热
+    const CPU_HEAT_HIGH_PCT = 80;  // ≥80% = 高（与服务端放置器的 DefaultBusyThresholdPct 一致）
+    function cpuNormalizeStrategy(v) {
+      const s = String(v == null ? "" : v).trim().toLowerCase();
+      return CPU_STRATEGY_IDS.indexOf(s) >= 0 ? s : CPU_STRATEGY_DEFAULT;
+    }
+    function cpuStrategyKey(v) {
+      switch (cpuNormalizeStrategy(v)) {
+        case "prefer-p": return "cpuStrategy.preferP";
+        case "background-aware": return "cpuStrategy.backgroundAware";
+        case "off": return "cpuStrategy.off";
+        default: return "cpuStrategy.balanced";
+      }
+    }
+    // 拓扑分组：按 physId 分组（保持 cores 原顺序），SMT 兄弟落在同一组里。
+    function cpuGroupByPhys(cores) {
+      const list = Array.isArray(cores) ? cores : [];
+      const groups = [];
+      const byPhys = {};
+      list.forEach((c) => {
+        const key = String(c && c.physId != null ? c.physId : "");
+        let g = byPhys[key];
+        if (!g) { g = { physId: c && c.physId, cores: [] }; byPhys[key] = g; groups.push(g); }
+        g.cores.push(c);
+      });
+      return groups;
+    }
+    // 预留核展开：settings.cpuReservedCores 是**逻辑核编号**；默认语义按物理核连带
+    // 同一物理核的 SMT 兄弟；cpuReservedThreads=true 时只留勾选的那一个逻辑线程。
+    function cpuExpandReserved(raw, cores, threadsOnly) {
+      const list = Array.isArray(raw) ? raw : [];
+      const byIndex = {};
+      (Array.isArray(cores) ? cores : []).forEach((c) => { if (c && c.index != null) byIndex[c.index] = c; });
+      const out = {};
+      list.forEach((n) => {
+        const idx = Number(n);
+        if (!Number.isFinite(idx) || !byIndex[idx]) return;
+        out[idx] = true;
+        if (!threadsOnly) {
+          (byIndex[idx].siblings || []).forEach((s) => {
+            const si = Number(s);
+            if (Number.isFinite(si) && byIndex[si]) out[si] = true;
+          });
+        }
+      });
+      return Object.keys(out).map(Number).sort((a, b) => a - b);
+    }
+    // 状态里的原始预留列表：优先 settings（保存后的真实值），老服务端退回展开后的 reservedCores。
+    function cpuStoredReserved(settings, topology) {
+      const s = settings || {};
+      const norm = (arr) => (Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isFinite(n)).sort((a, b) => a - b) : []);
+      if (Array.isArray(s.cpuReservedCores)) return norm(s.cpuReservedCores);
+      const topo = topology || {};
+      return Array.isArray(topo.reservedCores) ? norm(topo.reservedCores) : [];
+    }
+    function cpuThreadsOnlyFromState(settings, topology) {
+      const s = settings || {};
+      if (typeof s.cpuReservedThreads === "boolean") return s.cpuReservedThreads;
+      return !!(topology && topology.reservedThreads);
+    }
+    // 点一个核 = 切换它（默认连带同物理核 SMT 兄弟）的预留状态；返回新的逻辑核列表（升序）。
+    function cpuToggleReserved(current, cores, index, threadsOnly) {
+      const list = Array.isArray(cores) ? cores : [];
+      const byIndex = {};
+      list.forEach((c) => { if (c && c.index != null) byIndex[c.index] = c; });
+      const target = byIndex[index];
+      const norm = (arr) => (Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isFinite(n)) : []);
+      if (!target) return norm(current).sort((a, b) => a - b);
+      const group = [index];
+      if (!threadsOnly) {
+        (target.siblings || []).forEach((s) => {
+          const si = Number(s);
+          if (Number.isFinite(si) && byIndex[si] && group.indexOf(si) < 0) group.push(si);
+        });
+      }
+      const has = new Set(norm(current));
+      const allOn = group.every((n) => has.has(n));
+      group.forEach((n) => { if (allOn) has.delete(n); else has.add(n); });
+      return Array.from(has).sort((a, b) => a - b);
+    }
+    // 预留核覆盖了几个物理核（摘要文案用）。
+    function cpuReservedPhysCount(reserved, cores) {
+      const byIndex = {};
+      (Array.isArray(cores) ? cores : []).forEach((c) => { if (c && c.index != null) byIndex[c.index] = c; });
+      const phys = new Set();
+      (Array.isArray(reserved) ? reserved : []).forEach((n) => {
+        const c = byIndex[n];
+        if (c) phys.add(String(c.physId));
+      });
+      return phys.size;
+    }
+    // 占用热力分级：无数据 → none；低 / 中 / 高（阈值与 CSS 的 .heat-* 一致）。
+    function cpuHeatLevel(pct) {
+      if (pct === null || pct === undefined || pct === "") return "none";
+      const n = Number(pct);
+      if (!Number.isFinite(n)) return "none";
+      if (n >= CPU_HEAT_HIGH_PCT) return "high";
+      if (n >= CPU_HEAT_MID_PCT) return "mid";
+      return "low";
+    }
+    function cpuUtilPct(pct) {
+      if (pct === null || pct === undefined || pct === "") return null;
+      const n = Number(pct);
+      if (!Number.isFinite(n)) return null;
+      return Math.max(0, Math.min(100, Math.round(n)));
+    }
+    // P/E 标签只在探测到 P/E 差异时显示；AMD / 同质机器返回空串（只显示核心编号与占用）。
+    function cpuClassKey(cls, hasEfficiencyClasses) {
+      if (!hasEfficiencyClasses) return "";
+      if (cls === "P") return "cpuTopo.classP";
+      if (cls === "E") return "cpuTopo.classE";
+      return "cpuTopo.classUnknown";
+    }
+    function cpuConfidenceLevel(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return "low";
+      if (n >= 0.9) return "high";
+      if (n >= 0.6) return "mid";
+      return "low";
+    }
+    function cpuConfidenceKey(v) {
+      const lv = cpuConfidenceLevel(v);
+      return lv === "high" ? "cpuPlacement.confHigh" : lv === "mid" ? "cpuPlacement.confMid" : "cpuPlacement.confLow";
+    }
+    function cpuUtilSourceKey(src) {
+      if (src === "avg30s") return "cpuTopo.utilAvg30s";
+      if (src === "instant") return "cpuTopo.utilInstant";
+      return "cpuTopo.utilNone";
+    }
+    // 把 state.cpuTopology.placement 归一成界面要的三个值（缺字段时全部降级，不伪造）。
+    function cpuPlacementSummary(placement, topology) {
+      const p = placement || {};
+      const topo = topology || {};
+      return {
+        strategy: cpuNormalizeStrategy(p.strategy || topo.strategy),
+        cores: Array.isArray(p.suggestedCores) ? p.suggestedCores.map(Number).filter((n) => Number.isFinite(n)) : [],
+        reasons: Array.isArray(p.reasons) ? p.reasons.map(String) : [],
+        confidence: Number.isFinite(Number(p.confidence)) ? Number(p.confidence) : 0,
+      };
+    }
+    // ---------- T47 CPU 拓扑（纯函数结束）----------
+
     function render(st) {
       lastState = st;
       setMode(st);
@@ -5820,7 +6254,266 @@ function watchSystemLang() {
       setFoldCount("foldPendingTitle", t("fold.pending"), pending.length);
       setFoldCount("foldAwayTitle", t("fold.away"), today.length);
       notifyLeaseChanges(st);
+      renderCPUTopology(st);
     }
+
+    // ---------- T47 CPU 拓扑卡：渲染 + 交互（全部写入走 App.SaveSettings → POST /api/settings）----------
+    // 预留核交互原则：
+    //   · 默认按物理核粒度：点一个核会连带它的 SMT 兄弟；勾「只预留单逻辑线程」后按单线程；
+    //   · 点击先乐观上屏，保存失败（如「不能预留全部可用核」400）→ 中文 toast + 回滚；
+    //   · 服务端 state 是事实源：5 秒 tick 会按 settings + 拓扑重新展开回显。
+    let cpuResvSel = null;         // 当前展示为「已预留」的逻辑核集合 Set<number>
+    let cpuResvOverride = null;    // 保存成功后的乐观覆盖，下一次 tick 按服务端 state 归位
+    let cpuResvSaving = false;     // 保存进行中：期间不让 5 秒 tick 把勾选状态冲掉
+    let cpuAffinitySaving = false;
+
+    // 从 state 算「展示用预留集合」：settings.cpuReservedCores + 拓扑展开。
+    function cpuCurrentReservedSet(st) {
+      if (cpuResvSaving && cpuResvSel) return cpuResvSel;
+      if (cpuResvOverride) {
+        cpuResvSel = new Set(cpuResvOverride);
+        cpuResvOverride = null;
+        return cpuResvSel;
+      }
+      const topo = (st && st.cpuTopology) || {};
+      const settings = (st && st.settings) || {};
+      const threads = cpuThreadsOnlyFromState(settings, topo);
+      cpuResvSel = new Set(cpuExpandReserved(cpuStoredReserved(settings, topo), topo.cores || [], threads));
+      return cpuResvSel;
+    }
+
+    // 单核 tooltip：编号 / 类型 / 占用 / 状态（预留 / 亲和性排除 / 高占用建议避开）。
+    function cpuCoreTitle(core, topo, tr, reserved) {
+      const clsKey = cpuClassKey(core.class, !!(topo && topo.hasEfficiencyClasses));
+      const cls = clsKey ? tr(clsKey) : tr("cpuTopo.classUnknown");
+      let text = tr("cpuTopo.tipCore", { index: core.index, cls: cls });
+      const pct = cpuUtilPct(core.utilPctAvg30s);
+      text += " · " + (pct == null ? tr("cpuTopo.utilUnknown") : tr("cpuTopo.utilText", { pct: pct + "%" }));
+      if (!core.usable) text += " · " + tr("cpuTopo.tipAffinity");
+      else if (reserved) text += " · " + tr("cpuTopo.tipReserved");
+      else if (core.excludedReason === "busy") text += " · " + tr("cpuTopo.tipBusy");
+      return text;
+    }
+
+    function cpuCoreHTML(core, topo, tr, reserved) {
+      const pct = cpuUtilPct(core.utilPctAvg30s);
+      const heat = cpuHeatLevel(core.utilPctAvg30s);
+      const clsKey = cpuClassKey(core.class, !!(topo && topo.hasEfficiencyClasses));
+      const classes = ["cpu-core", "heat-" + heat];
+      if (reserved) classes.push("reserved");
+      if (!core.usable) classes.push("excluded");
+      else if (core.excludedReason === "busy") classes.push("busy-hint");
+      const clsName = core.class === "P" ? "p" : core.class === "E" ? "e" : "";
+      const clsTag = clsKey ? `<span class="cpu-cls ${clsName}">${escHtml(tr(clsKey))}</span>` : "";
+      const utilText = pct == null ? "—" : pct + "%";
+      const bar = pct == null ? "" : `<span class="cpu-util-bar"><i style="width:${pct}%"></i></span>`;
+      return `<button type="button" class="${classes.join(" ")}" data-cpu-index="${core.index}"` +
+        ` data-util="${pct == null ? "" : pct}" data-reserved="${reserved ? "1" : "0"}"` +
+        ` data-class="${escHtml(String(core.class || "unknown"))}"` +
+        (core.usable ? "" : " disabled") +
+        ` aria-pressed="${reserved ? "true" : "false"}"` +
+        ` title="${escHtml(cpuCoreTitle(core, topo, tr, reserved))}">` +
+        `<span class="cpu-core-id">#${core.index}${clsTag}</span>` +
+        `<span class="cpu-util">${escHtml(tr("cpuTopo.utilText", { pct: utilText }))}</span>` +
+        bar +
+        `</button>`;
+    }
+
+    function cpuGroupHTML(group, topo, tr, reservedSet) {
+      const smt = Array.isArray(group.cores) && group.cores.length > 1;
+      const head = escHtml(tr("cpuTopo.physGroup", { n: group.physId })) +
+        (smt ? ` · <span class="cpu-smt">${escHtml(tr("cpuTopo.samePhys"))}</span>` : "");
+      return `<div class="cpu-phys" data-phys="${escHtml(String(group.physId))}">` +
+        `<div class="cpu-phys-head">${head}</div>` +
+        `<div class="cpu-cores">${group.cores.map((c) => cpuCoreHTML(c, topo, tr, reservedSet.has(c.index))).join("")}</div>` +
+        `</div>`;
+    }
+
+    function cpuMetaText(topo, tr) {
+      let text = tr("cpuTopo.meta", {
+        logical: topo.logicalCores != null ? topo.logicalCores : (topo.cores || []).length,
+        physical: topo.physicalCores != null ? topo.physicalCores : cpuGroupByPhys(topo.cores).length,
+        smt: topo.hasSmt ? tr("cpuTopo.smtOn") : tr("cpuTopo.smtOff"),
+        util: tr(cpuUtilSourceKey(topo.utilSource)),
+      });
+      if (topo.detectedBy) text += " · " + tr("cpuTopo.source", { source: String(topo.detectedBy) });
+      return text;
+    }
+
+    function renderCPUPlacement(topo, tr) {
+      const p = cpuPlacementSummary(topo && topo.placement, topo);
+      const chips = $("cpuPlacementCores");
+      chips.innerHTML = p.cores.length
+        ? p.cores.map((n) => `<span class="cpu-chip" data-core="${n}">${escHtml(tr("cpuPlacement.coreChip", { n: n }))}</span>`).join("")
+        : `<span class="cpu-chip empty" data-core="">${escHtml(tr("cpuPlacement.empty"))}</span>`;
+      const pct = Math.round(p.confidence * 100);
+      $("cpuPlacementConfidence").textContent =
+        tr("cpuPlacement.confidence", { pct: pct, level: tr(cpuConfidenceKey(p.confidence)) });
+      $("cpuPlacementMeta").textContent = tr(cpuStrategyKey(p.strategy)) + " · " +
+        tr("cpuPlacement.slotsHint", { slots: 1, minutes: 30 });
+      $("cpuPlacementReasonsTitle").textContent = tr("cpuPlacement.reasons", { n: p.reasons.length });
+      $("cpuPlacementReasonsList").innerHTML = p.reasons.map((r) => `<li>${escHtml(r)}</li>`).join("");
+      $("cpuPlacementReasons").hidden = p.reasons.length === 0;
+    }
+
+    // 主渲染：每次 /api/state 更新都重画（也由语言切换触发）。
+    // 没有 cpuTopology（老服务端 / 非 Windows 且探针不支持）→ 只显示「拓扑不可用」。
+    function renderCPUTopology(st) {
+      const card = $("cpuCard");
+      if (!card) return;
+      const topo = st && st.cpuTopology;
+      const ready = !!(topo && Array.isArray(topo.cores) && topo.cores.length);
+      card.dataset.state = ready ? "ready" : "empty";
+      $("cpuTopoEmpty").hidden = ready;
+      $("cpuTopoBody").hidden = !ready;
+      if (!ready) return;
+      $("cpuTopoMeta").textContent = cpuMetaText(topo, t);
+      const reserved = cpuCurrentReservedSet(st);
+      $("cpuTopoRows").innerHTML = cpuGroupByPhys(topo.cores)
+        .map((g) => cpuGroupHTML(g, topo, t, reserved)).join("");
+      $("cpuLegendPE").hidden = !topo.hasEfficiencyClasses;
+      $("cpuLegendHomogeneous").hidden = !!topo.hasEfficiencyClasses;
+      const threads = cpuThreadsOnlyFromState((st && st.settings) || {}, topo);
+      $("cpuResvThreads").checked = threads;
+      $("cpuResvHint").textContent = threads ? t("cpuReserved.threadsHintOn") : t("cpuReserved.threadsHintOff");
+      const list = Array.from(reserved).sort((a, b) => a - b);
+      const summary = $("cpuResvSummary");
+      if (list.length) {
+        summary.textContent = t("cpuReserved.summary", { n: list.length, phys: cpuReservedPhysCount(list, topo.cores) });
+        summary.className = "cpu-resv-summary";
+      } else {
+        summary.textContent = t("cpuReserved.none");
+        summary.className = "cpu-resv-summary none";
+      }
+      renderCPUPlacement(topo, t);
+      const strategy = cpuNormalizeStrategy(topo.strategy);
+      $("cpuStrategy").value = strategy;
+      const auto = !!topo.affinityAuto;
+      $("cpuAffinityAuto").checked = auto;
+      $("cpuAffinityWarn").hidden = !auto;
+      $("cpuAffinityWarn").textContent = t("cpuAffinityAuto.warning");
+      $("cpuAffinityOffWarn").hidden = !(auto && strategy === "off");
+    }
+
+    // 预留核保存：乐观上屏 → 失败回滚到**本次点击前**的已保存集合 + 中文 toast
+    // （detail 由服务端原样透传）。成功后把新值回填进 lastState，让同一会话内的
+    // 后续渲染（策略/自动绑定/语言切换）拿到一致数据；5 秒 tick 会再按服务端 state 校准。
+    async function cpuSaveReserved(next, prev, threadsOnly) {
+      cpuResvSaving = true;
+      try {
+        await saveSettingsRequest({ cpuReservedCores: next, cpuReservedThreads: !!threadsOnly });
+        cpuResvOverride = next;
+        if (lastState) {
+          if (!lastState.settings) lastState.settings = {};
+          lastState.settings.cpuReservedCores = next.slice();
+          if (lastState.cpuTopology) lastState.cpuTopology.reservedCores = next.slice();
+        }
+        showToast(t("cpuReserved.saved"));
+        return true;
+      } catch (err) {
+        cpuResvOverride = Array.isArray(prev) ? prev.slice() : null;
+        showToast(t("cpuReserved.saveFailed", { detail: String((err && err.message) || err) }));
+        return false;
+      } finally {
+        cpuResvSaving = false;
+        renderCPUTopology(lastState);
+      }
+    }
+
+    $("cpuTopoRows").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cpu-index]");
+      if (!btn || btn.disabled || cpuResvSaving) return;
+      const index = Number(btn.dataset.cpuIndex);
+      const topo = lastState && lastState.cpuTopology;
+      if (!Number.isFinite(index) || !topo || !Array.isArray(topo.cores)) return;
+      const threads = !!$("cpuResvThreads").checked;
+      const prev = cpuResvSel ? Array.from(cpuResvSel) : [];
+      const next = cpuToggleReserved(prev, topo.cores, index, threads);
+      cpuResvSel = new Set(next);
+      renderCPUTopology(lastState);   // 立即反馈（保存失败会回滚到 prev）
+      cpuSaveReserved(next, prev, threads);
+    });
+
+    // 高级语义开关：只预留单逻辑线程（partial update，不动已保存的核列表）。
+    $("cpuResvThreads").addEventListener("change", async (e) => {
+      const want = !!e.target.checked;
+      const prev = !want;
+      try {
+        await saveSettingsRequest({ cpuReservedThreads: want });
+        if (lastState) {
+          if (lastState.settings) lastState.settings.cpuReservedThreads = want;
+          if (lastState.cpuTopology) lastState.cpuTopology.reservedThreads = want;
+        }
+        showToast(t("cpuReserved.threadsSaved"));
+      } catch (err) {
+        e.target.checked = prev;
+        showToast(t("cpuReserved.threadsFailed", { detail: String((err && err.message) || err) }));
+      }
+      renderCPUTopology(lastState);
+    });
+
+    // 放置策略：4 种枚举（balanced-stagger / prefer-p / background-aware / off）。
+    $("cpuStrategy").addEventListener("change", async (e) => {
+      const want = cpuNormalizeStrategy(e.target.value);
+      const prev = e.target.value;
+      e.target.value = want;
+      try {
+        await saveSettingsRequest({ cpuPlacementStrategy: want });
+        if (lastState) {
+          if (lastState.settings) lastState.settings.cpuPlacementStrategy = want;
+          if (lastState.cpuTopology) lastState.cpuTopology.strategy = want;
+        }
+        showToast(t("cpuStrategy.saved"));
+      } catch (err) {
+        e.target.value = prev;
+        showToast(t("cpuStrategy.saveFailed", { detail: String((err && err.message) || err) }));
+      }
+      renderCPUTopology(lastState);
+    });
+
+    // 自动绑定总开关（默认关）：打开时立刻显示醒目警告。
+    if ($("cpuAffinityAuto")) $("cpuAffinityAuto").addEventListener("change", async (e) => {
+      if (cpuAffinitySaving) return;
+      const want = !!e.target.checked;
+      cpuAffinitySaving = true;
+      $("cpuAffinityWarn").hidden = !want;
+      try {
+        await saveSettingsRequest({ cpuAffinityAuto: want });
+        if (lastState) {
+          if (lastState.settings) lastState.settings.cpuAffinityAuto = want;
+          if (lastState.cpuTopology) lastState.cpuTopology.affinityAuto = want;
+        }
+        showToast(t("cpuAffinityAuto.saved"));
+      } catch (err) {
+        e.target.checked = !want;
+        $("cpuAffinityWarn").hidden = true;
+        showToast(t("cpuAffinityAuto.saveFailed", { detail: String((err && err.message) || err) }));
+      } finally {
+        cpuAffinitySaving = false;
+      }
+      renderCPUTopology(lastState);
+    });
+
+    // 重新计算放置建议：桌面壳没有 /api/cpu/placement 绑定，这里重拉 state
+    // （state.cpuTopology.placement 就是 slots=1 / durationMin=30 / manual=false 的同一份建议）。
+    $("cpuTopoRefresh").addEventListener("click", async () => {
+      const btn = $("cpuTopoRefresh");
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const raw = await window.go.main.App.GetState();
+        const st = JSON.parse(raw);
+        lastState = st;
+        render(st);
+        showToast(t("cpuPlacement.recalculated"));
+      } catch (err) {
+        showToast(t("cpuPlacement.refreshFailed", { detail: String((err && err.message) || err) }));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    onLangChange(() => { renderCPUTopology(lastState || {}); });
 
     // 应用内确认框：替代原生 confirm（原生弹窗和这套米色风格不搭）
     const mask = $("mask"), dlgTitle = $("dlgTitle"), dlgBody = $("dlgBody");
