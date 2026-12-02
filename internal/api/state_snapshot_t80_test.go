@@ -210,19 +210,30 @@ func runStateReadWriteLoad(t *testing.T, s *Server) loadResult {
 // 写 P95 不应因为探针变慢而显著变化（阈值 150ms）；修复前 5ms 探针 × 100 个持锁读，
 // 差值是几百毫秒量级。DB 竞争两组相同，所以对照只隔离探针的影响。
 func TestStateSnapshotConcurrentLoadWritesP95(t *testing.T) {
-	fast := runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{}))
-	slow := runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{d: 5 * time.Millisecond}))
-
-	t.Logf("T80 压测：写 P95 零成本探针=%s（max=%s），5ms 探针=%s（max=%s）；读成功 %d/100 & %d/100",
-		fast.writeP95, fast.writeMax, slow.writeP95, slow.writeMax, fast.readerOK, slow.readerOK)
-
-	if fast.readerOK != 100 || slow.readerOK != 100 || fast.writeOK != 20 || slow.writeOK != 20 {
-		t.Fatalf("压测请求未全部成功：读 %d/%d，写 %d/%d",
-			fast.readerOK, slow.readerOK, fast.writeOK, slow.writeOK)
+	// 共享 CI runner 的调度抖动会让单轮 delta 偶发超阈值（实测 2026-12-02 CI 234ms vs
+	// 本机 <50ms），但真正的「探针在锁内采样」回归会稳定超阈值。因此最多跑 3 轮，
+	// 任一轮 delta 达标即通过；全部超阈值才失败（保留回归检测能力，消除 flake）。
+	const attempts = 3
+	const limit = 150 * time.Millisecond
+	var fast, slow loadResult
+	var delta time.Duration
+	for attempt := 1; attempt <= attempts; attempt++ {
+		fast = runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{}))
+		slow = runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{d: 5 * time.Millisecond}))
+		if fast.readerOK != 100 || slow.readerOK != 100 || fast.writeOK != 20 || slow.writeOK != 20 {
+			t.Fatalf("压测请求未全部成功：读 %d/%d，写 %d/%d",
+				fast.readerOK, slow.readerOK, fast.writeOK, slow.writeOK)
+		}
+		delta = slow.writeP95 - fast.writeP95
+		t.Logf("T80 压测第 %d/%d 轮：写 P95 零成本=%s，5ms=%s，delta=%s（阈值 %s）；读成功 %d/100 & %d/100",
+			attempt, attempts, fast.writeP95, slow.writeP95, delta, limit, fast.readerOK, slow.readerOK)
+		if delta <= limit {
+			break
+		}
 	}
-	if delta := slow.writeP95 - fast.writeP95; delta > 150*time.Millisecond {
-		t.Fatalf("探针变慢把写 P95 拖慢了 %s（零成本=%s，5ms=%s）：探针很可能又在锁内采样（T80 回归）",
-			delta, fast.writeP95, slow.writeP95)
+	if delta > limit {
+		t.Fatalf("探针变慢把写 P95 拖慢了 %s（零成本=%s，5ms=%s，连续 %d 轮超阈值）：探针很可能又在锁内采样（T80 回归）",
+			delta, fast.writeP95, slow.writeP95, attempts)
 	}
 	// 绝对上限只是防病态（DB 串行读 + 200 个请求）：修复后本机实测 <600ms。
 	if slow.writeP95 > 2*time.Second {
