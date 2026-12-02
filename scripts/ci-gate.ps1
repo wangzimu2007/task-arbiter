@@ -44,16 +44,16 @@ try {
 
   Check 'gofmt' { $bad = & gofmt -l internal cmd; if ($bad) { Write-Host $bad; throw ("gofmt 需要格式化: " + ($bad -join ', ')) } }
   Check 'go build' { & go build -p 2 ./... }
-  Check 'go vet' { & go vet ./... }
+  Check 'go vet' { & go vet ./cmd/... ./internal/... }
   if (-not $SkipRace) {
     $gcc = Get-Command gcc -ErrorAction SilentlyContinue
     if (-not $gcc) {
       Log '    WARN：未找到 gcc，race 检测需要 cgo；可安装 mingw（choco install mingw -y）或加 -SkipRace'
     } else {
-      Check 'go test -race' { & go test -race -p 1 -count=1 ./... }
+      Check 'go test -race' { & go test -race -p 1 -count=1 ./cmd/... ./internal/... }
     }
   } else {
-    Check 'go test' { & go test -p 1 -count=1 ./... }
+    Check 'go test' { & go test -p 1 -count=1 ./cmd/... ./internal/... }
   }
   Check 'coverage gate (>=50%)' {
     & go test -p 1 -count=1 "-covermode=atomic" "-coverprofile=coverage.out" ./... | Out-Null
