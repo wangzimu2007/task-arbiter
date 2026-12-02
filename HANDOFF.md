@@ -357,3 +357,9 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 数据：GetState.devices（实时）+ 最新 metrics 采样点（60s）；明细失败不影响设备卡。
 - 部署：desktop sha E8FCDCFC；harness t48 扩到 31 断言、全量 31/31。
 - 注意：插入 CSS 需检查换行（曾因缺换行吞掉后续样式）。
+
+## 2026-12-03 00:4x 设备明细并入对应模块
+
+- 设备页布局：GPU/磁盘/内存/电源/网络的「说明 + 可视化明细」合并到同一模块内，不再有独立明细大区。
+- deploy-elevated 预检前新增 harden-data-acl（解决 WAL/SHM 重建导致的 ACL 预检误报）。
+- 部署：desktop sha 226DE2EC；harness t48 33 断言、全量 31/31。
