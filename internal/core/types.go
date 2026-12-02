@@ -254,6 +254,17 @@ type Task struct {
 	FailureReason string `json:"failureReason,omitempty"`
 	// Origin 标记任务来源：空 = 人工/脚本创建；"rule:<规则id>" = 规则动作建的任务。
 	Origin string `json:"origin,omitempty"`
+
+	// ---- T49 多 GPU 按卡分配 ----
+	//
+	// GPUCard 是 acquire 时实际落到的那张卡的资源键（gpu / gpu:1 / igpu），
+	// GPUCardName 是同一张卡的人话名称（"NVIDIA GeForce RTX 5090"）。
+	//
+	// 全部 omitempty：单卡机器/无设备事实时为空，响应字节与加字段前一致。
+	// 任务上记录的是「最近一次运行用的卡」，用于界面/审计解释；真正的占用以
+	// Lease 上的同名字段为准（重试可能换卡）。
+	GPUCard     string `json:"gpuCard,omitempty"`
+	GPUCardName string `json:"gpuCardName,omitempty"`
 }
 
 // YieldRequest 记录"谁在请你让路"。
@@ -409,6 +420,16 @@ type Lease struct {
 	// 成功时写入；之后的放置建议会避开这些核（「当前租约已占核」）。
 	// omitempty：未启用自动绑定时响应/落库字节与加字段前完全一致（A/B 契约）。
 	SuggestedCores []int `json:"suggestedCores,omitempty"`
+
+	// ---- T49 多 GPU 按卡分配 ----
+	//
+	// GPUCard 是这条租约实际占用的卡资源键（gpu / gpu:1 / igpu），GPUCardName 是
+	// 同一张卡的人话名称。租约的 Resources 里也带同一个卡键（数量 1），所以
+	// usage/resources 的卡键与 gpuCard 始终一致。
+	//
+	// omitempty：单卡机器与无设备事实时为空（旧客户端读到的字节不变）。
+	GPUCard     string `json:"gpuCard,omitempty"`
+	GPUCardName string `json:"gpuCardName,omitempty"`
 }
 
 // DebtState 是恢复令牌的状态。

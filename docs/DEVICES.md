@@ -23,6 +23,11 @@ T48 的目标是**先把事实摆出来并提示风险**，为 T49「多卡按�
 **硬约束**：`Admit` / `Allocate` / `acquire` 完全不读本层数据。注入或不注入设备数据，准入结果
 必须逐字节一致（`internal/api/devices_test.go::TestAdmissionUnaffectedByDevices` 断言）。
 
+> **T49 更新（2026-12-02）**：这条硬约束在 T49 起有**明确例外**——多卡 / 只有核显的机器上，
+> 同一份 `GPUs[]` 会参与「按卡准入」（`internal/gpucards`，见 `docs/GPU-CARDS.md`）。
+> 单卡机器、`-probe fake`（设备层禁用）与非 Windows 仍走旧的聚合路径，准入结果不变——
+> 上面的断言对这些路径继续成立。
+
 ---
 
 ## 2. 数据形状

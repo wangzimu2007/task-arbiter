@@ -30,10 +30,12 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
-		// 资源名必须存在，过滤后为空就退回 cpu（v1 行为）
+		// 资源名必须存在，过滤后为空就退回 cpu（v1 行为）。
+		// T49：资源视图里多卡机器会带 GPU 卡键（gpu:1/igpu），登记表可直接登记到某张卡。
+		resources := s.StateResourceView(st)
 		res := []string{}
 		for _, x := range req.Resources {
-			if _, ok := st.Resources[x]; ok {
+			if _, ok := resources[x]; ok {
 				res = append(res, x)
 			}
 		}

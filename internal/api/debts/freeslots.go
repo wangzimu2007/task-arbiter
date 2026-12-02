@@ -23,7 +23,9 @@ func (s *Server) handleFreeSlots(w http.ResponseWriter, r *http.Request) {
 	}
 	usage := core.Usage(st.Leases)
 	slots := map[string]any{}
-	for name, res := range st.Resources {
+	// T49：资源视图会额外带上 GPU 卡键（多卡机器 gpu:1/igpu 每卡 capacity=1）；
+	// legacy 模式下与存储里的资源表完全一致（旧响应不变）。
+	for name, res := range s.StateResourceView(st) {
 		slots[name] = map[string]any{
 			"capacity": res.Capacity,
 			"used":     usage[name],

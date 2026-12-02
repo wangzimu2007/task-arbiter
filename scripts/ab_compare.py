@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import socket
 import subprocess
 import sys
@@ -18,6 +19,50 @@ import time
 import urllib.error
 import urllib.request
 import datetime
+
+# ---- T49 多 GPU 按卡分配：契约归一化范围（**只**忽略有意扩展的卡字段）----
+#
+# v1 没有多卡资源模型：它的 resources/usage 里只有聚合的 "gpu"。v2 在「多卡机器 /
+# 只有核显」时会有意扩展出 gpu:1 / gpu:2 … / igpu 卡键，并新增 gpuCards / vramCards
+# 字段（详见 docs/GPU-CARDS.md）。所以对拍时**只**把这些卡键和卡字段归一化忽略；
+# 其它键照常比较，不得借机放宽契约。单卡机器 / -probe fake（设备层禁用）时 v2 不会
+# 新增任何卡键，两个归一化函数等价于恒等变换。
+GPU_CARD_KEY_RE = re.compile(r"^(gpu:\d+|igpu(:\d+)?)$")
+GPU_CARD_EXTRA_STATE_KEYS = ("gpuCards",)
+
+
+def norm_resource_keys(mapping):
+    """去掉 per-card 资源键（gpu:N / igpu），保留 v1 也有的聚合键。"""
+    if not isinstance(mapping, dict):
+        return {}
+    return {k: v for k, v in mapping.items() if not GPU_CARD_KEY_RE.match(k)}
+
+
+def norm_usage(mapping):
+    """usage 归一化：丢卡键 + 丢 0 值。
+
+    0 值这条不是 T49 引入的：v1 的 usage 会用「全部资源模板」把没占用的资源写成 0
+    （gpu: 0、network: 0），v2 只列真正占用的键——这是 v2 迁移以来就存在的表示差异，
+    以前 A/B 没比较 usage 所以没暴露。T49 把 usage 纳入比较后，必须把「0 = 没占用」
+    与「键不存在」视为同一语义，否则会为了对拍去改 v2 的既有响应形状（超范围）。
+    卡键（gpu:N / igpu）的忽略理由同上：v1 没有多卡模型。
+    """
+    if not isinstance(mapping, dict):
+        return {}
+    return {k: v for k, v in norm_resource_keys(mapping).items() if v}
+
+
+def norm_card_field(mapping):
+    """去掉 v2 有意新增的卡字段（gpuCards / vramCards），其余字段原样保留。"""
+    if not isinstance(mapping, dict):
+        return mapping
+    return {k: v for k, v in mapping.items() if k not in GPU_CARD_EXTRA_STATE_KEYS}
+
+
+def stable_json(value):
+    """把归一化后的结构压成稳定字符串（dict 顺序不影响比较）。"""
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
 
 def _resolve_v1_root():
     """v1 根目录：ARBITER_V1_DIR 环境变量 > 常见候选（必须含 server.py）> None。"""
@@ -279,9 +324,13 @@ def norm(path, body):
     if path == "/api/debts/done":
         return "ok=" + str(body.get("ok"))
     if path == "/api/state":
-        led = (body.get("ledger") or {}).get("vram") or {}
+        # ledger.vram 聚合字段（v1 兼容）照常比；ledger.vramCards（T49 只增字段）先归一化掉。
+        led = (norm_card_field(body.get("ledger") or {})).get("vram") or {}
         away = body.get("currentAway") or {}
         resv = body.get("currentReserved") or {}
+        # T49：resources/usage 里 v2 有意扩展的卡键归一化忽略，其它资源键逐项比较。
+        res = norm_resource_keys(body.get("resources"))
+        use = norm_usage(body.get("usage"))
         return (f'mode={body.get("mode")} tasks={len(body.get("tasks") or [])} '
                 f'leases={len(body.get("leases") or [])} debts={len(body.get("debts") or [])} '
                 f'resv={float(led.get("reservedGB") or 0):.1f} '
@@ -289,7 +338,8 @@ def norm(path, body):
                 f'signin={bool(body.get("currentSignin"))} week={body.get("currentWeek")} '
                 f'away={len(body.get("awayWindows") or [])} '
                 f'pending={len(body.get("pending") or [])} '
-                f'expired={len(body.get("expiredLeases") or [])}')
+                f'expired={len(body.get("expiredLeases") or [])} '
+                f'res={stable_json(res)} usage={stable_json(use)}')
     if path == "/api/free-slots":
         return f'mode={body.get("mode")} away={len(body.get("awayWindows") or [])}'
     if path == "/api/signin/done":
