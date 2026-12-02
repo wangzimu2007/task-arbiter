@@ -3199,6 +3199,13 @@ const I18N = {
     "settings.weekStart": "周起始日",
     "stats.away": "上课：{title} {range}",
     "stats.cpu": "CPU / 前台",
+    "stats.cpuMaxCore": "（单核峰值 {pct}%）",
+    "stats.cpuSep": "，",
+    "stats.cpuSlots": "CPU 槽位 可用 {free}/{cap}",
+    "stats.cpuUtil": "利用率 {pct}%",
+    "stats.cpuVerdictOk": "可调度",
+    "stats.cpuVerdictSlots": "槽位不足",
+    "stats.cpuVerdictUtil": "利用率过高",
     "stats.foregroundBusy": "前台被占：{names}",
     "stats.foregroundFree": "前台空闲",
     "stats.free": "自由时段",
@@ -4232,6 +4239,13 @@ const I18N = {
     "settings.weekStart": "Week starts on",
     "stats.away": "Class: {title} {range}",
     "stats.cpu": "CPU / foreground",
+    "stats.cpuMaxCore": " (max core {pct}%)",
+    "stats.cpuSep": ", ",
+    "stats.cpuSlots": "CPU slots free {free}/{cap}",
+    "stats.cpuUtil": "utilization {pct}%",
+    "stats.cpuVerdictOk": "schedulable",
+    "stats.cpuVerdictSlots": "slots exhausted",
+    "stats.cpuVerdictUtil": "utilization too high",
     "stats.foregroundBusy": "Foreground busy: {names}",
     "stats.foregroundFree": "Foreground free",
     "stats.free": "Free time",
@@ -5308,6 +5322,31 @@ function watchSystemLang() {
       };
     }
 
+    // CPU 状态卡文案（T45）：槽位（租约名额）与利用率（探针）分开说，
+    // 永不出现「已满 x/y」这类把槽位数说成 CPU 满载的措辞。
+    // cpu = /api/state 的 ledger.cpu；slots = 顶层 cpuSlots；tr 传 t()（本区块不依赖全局 t）。
+    function cpuCardText(cpu, slots, tr) {
+      if (!cpu || !cpu.ok) return tr("stats.probeUnavailable");
+      const util = cpu.utilTotalPct != null ? cpu.utilTotalPct : cpu.utilPct;
+      const free = slots && slots.free != null ? slots.free : cpu.slotsFree;
+      const cap = slots && slots.capacity != null ? slots.capacity : null;
+      // 老服务端没有 cpuSlots 时退化为「只看利用率」；绝不拼出「已满」。
+      if (free == null || cap == null) return util == null ? "—" : tr("stats.cpuUtil", { pct: util });
+      // 判定口径与服务端 core.CPUVerdictOf 一致：槽位耗尽优先，其次利用率门限（>=）。
+      const gate = cpu.gatePct;
+      const verdict = cpu.verdict ||
+        (free <= 0 ? "slots_exhausted" : (util != null && gate != null && util >= gate ? "util_gate" : "ok"));
+      const vkey = verdict === "slots_exhausted" ? "stats.cpuVerdictSlots"
+        : verdict === "util_gate" ? "stats.cpuVerdictUtil"
+          : "stats.cpuVerdictOk";
+      let out = tr("stats.cpuSlots", { free: free, cap: cap });
+      if (util != null) out += tr("stats.cpuSep") + tr("stats.cpuUtil", { pct: util });
+      out += tr("stats.cpuSep") + tr(vkey);
+      // 单核峰值只做解释（某核很忙 ≠ CPU 满载），不参与可调度判定。
+      if (cpu.utilMaxCorePct != null) out += tr("stats.cpuMaxCore", { pct: cpu.utilMaxCorePct });
+      return out;
+    }
+
     // ---------- UI 纯函数（结束）----------
 
     // ---------- T20 任务优先级（纯函数）----------
@@ -5736,7 +5775,8 @@ function watchSystemLang() {
       $("ramFree").textContent = fmtGB(r.freeRealGB);
       $("ramSub").textContent = r.ok ? t("stats.ramSub", { total: fmtGB(r.totalGB), pct: r.loadPct ?? "—" }) : t("stats.probeUnavailable");
 
-      $("cpu").textContent = c.ok ? `${c.utilPct}%` : "—";
+      // T45：CPU 卡统一显示「槽位 + 利用率 + 判定」，不再只说 utilization。
+      $("cpu").textContent = cpuCardText(c, st.cpuSlots, t);
       $("fg").textContent = fg.busy ? t("stats.foregroundBusy", { names: (fg.detected || []).join(t("week.join")) }) : t("stats.foregroundFree");
 
       $("week").textContent = st.currentWeek ? t("stats.week", { n: st.currentWeek }) : "—";

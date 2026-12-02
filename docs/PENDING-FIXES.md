@@ -405,3 +405,52 @@
 - [x] 陈旧文案清理：DESKTOP「提交空串」→ `notifyWechatClear:true`；UI 文案
   「桌面端直接 POST」→「本机服务代发（桌面端只转发）」中英同步；NOTIFICATIONS 补
   服务端链路/限流/远程/混版本。
+## 2026-12-02 T45 CPU 语义与报告修复（分支 `overnight/cpu-semantics`，已修）
+
+**实测背景**：机器 24 逻辑核、总 CPU 12.6%；单核 core12 88%、core15 64%，其余 0–17%。
+arbiter 账面 `resources.cpu.capacity=2`、`usage.cpu=1`、`ledger.cpu.utilPct=13`、`policy.cpuGatePct=95`；
+当时租约 `崩铁-每日一条龙 resources={cpu:1, network:1}`、`foreground.busy=false`。
+旧实现把 `usage.cpu=1` 说成「CPU 已满 1/2」，被读成「CPU 1/1 满 / 一个核心占满」，
+于是误以为不能调度前台任务——实际 CPU 槽位还剩 1 个、总体利用率 13% 远低于门限。
+
+**修了什么**（不改业务规则 / 容量默认值 / 门限；只增字段、改文案、修采样）：
+- `internal/core/lease.go`：`Allocate` 拒绝文案改为 `<资源> 槽位不足：可用 free/cap`
+  （free = cap−used，clamp ≥0；CPU/GPU/VRAM/RAM 大写缩写），不再输出「已满 x/y」；
+  新增 `SlotInfo` / `SlotsOf` / `CapacityOf`。
+- `internal/core/policy.go`：`Admit` 的 CPU 门限文案改为 `CPU 利用率 z% ≥ 门限 g%，拒绝准入`；
+  新增判定唯一口径 `CPUVerdictOf`（`slots_exhausted` 优先，其次 `util_gate`，否则 `ok`）；
+  `ProbeResult` 增加 `CPUPerCorePct` / `CPUMaxCorePct`（单核峰值不参与门限）。
+- `internal/api/server.go` + `internal/apibase/ledger.go`：`/api/state` 只增派生字段——
+  顶层 `cpuSlots{capacity,used,free}`；`ledger.cpu` 增加 `slotsFree/gatePct/utilTotalPct/
+  utilMaxCorePct/verdict/schedulable`（`utilPct` 保留兼容）。
+- `internal/adapters/probes_windows.go`：`queryCPU` 改为 3 个约 100ms 样本相邻 delta 求平均
+  （1s 缓存，避免每请求付 200ms）；Windows 用 `NtQuerySystemInformation(SystemProcessorPerformance-
+  Information=8)` 取每核 idle/total 并暴露 `CPUPerCorePct` / `CPUMaxCorePct`；非 Windows 或失败时
+  nil/0（单核数据缺失不影响整体判定）。
+- 前台语义：确认批准链只由「手动 / 签到 / 预批准 / 保留时段 / 签到窗口」决定，`Admit` 的前台占用
+  只看 `p.Foreground`；cpu/network 租约不影响前台批准与准入——未发现需修的 bug，已加测试锁定。
+- 桌面 `cmd/desktop/frontend/dist/index.html`：状态卡 CPU 值统一为
+  `CPU 槽位 可用 1/2，利用率 13%，可调度（单核峰值 88%）`；i18n 新增
+  `stats.cpuSlots/cpuUtil/cpuSep/cpuVerdictOk|Slots|Util/cpuMaxCore`（zh/en）。
+- 服务端没有单独的 acquire/deny 日志行（拒绝原因只经 HTTP `detail` 返回），因此没有第二套
+  日志措辞需要对齐；`detail` 的文案就是上面两条。
+
+**测试**：
+- `internal/core/cpu_semantics_test.go`：`TestAdmitCPUSlotsVsUtilization`（cap2/used1/util13 放行、
+  used2 槽位不足文案、util99 与 util95 边界门限、单核 88 不影响、探针不可用不触发门限、
+  槽位耗尽优先）、`TestAllocateSlotMessages`、`TestSlotsOf`、`TestCPUVerdictOf`、
+  `TestAdmitForegroundIgnoresCPUNetworkLeases`。
+- `internal/api/cpu_semantics_test.go`：`TestStateCPUSlotsAndVerdict`（state 派生字段 5 组）、
+  `TestForegroundApprovalIgnoresCPUNetworkLeases`（有租约时手动前台仍 approved+acquire；
+  保留时段 pending 规则不变）。
+- `internal/adapters/cpu_windows_test.go`：`TestDeltaPct` / `TestAvgPct` / `TestPerCorePct` /
+  `TestMaxPct` 纯函数 + `TestSampleCPURealSmoke` / `TestQueryCPURealSmoke` 真机 smoke
+  （ok 且 0..100，不要求具体数值）。
+- 前端：`ui.test.js` 增 `cpuCardText` 断言（含「槽位」「可调度」、不含「已满」）；
+  `tools/scenarios.mjs` boot 场景断言状态卡文案；`i18n.test.js` 白名单加 `stats.cpuSep`。
+
+**A/B**：`scripts/ab_compare.py` 46 项、差异 0。拒绝文案在 `detail` 里，`norm()` 只比较 `error`，
+因此无需对 v1↔v2 拒绝消息做语义归一化（未改 `ab_compare.py`）。
+
+**已知边界**：`ledger.cpu.schedulable` 只回答「CPU 资源维度能否再放一个 cpu 任务」，
+不等于任意任务可调度（gpu/ram/前台/保留时段仍各自有闸）。

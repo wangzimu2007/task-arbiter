@@ -128,6 +128,10 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 	// dag 只给「顺序/运行数/上限/环/失败」摘要，完整节点图在 GET /api/dag。
 	dagSnap := taskqueue.Snapshot(st)
 
+	// T45（只增字段）：CPU 槽位概况。槽位是「租约名额」，不是 CPU 利用率——
+	// 以前把 usage.cpu=1 说成「CPU 1/1 满」，会让人误以为一个核心占满、不能调度前台任务。
+	cpuSlots := core.SlotsOf(st.Leases, core.CapacityOf(st), "cpu")
+
 	return map[string]any{
 		"schemaVersion": st.SchemaVersion,
 		"now":           core.TimeOf(now),
@@ -139,6 +143,7 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"settings":        core.RedactSettings(st.Settings),
 		"resources":       st.Resources,
 		"usage":           usage,
+		"cpuSlots":        cpuSlots,
 		"ledger":          s.Ledger(st, p),
 		"tasks":           apibase.OrEmpty(st.Tasks),
 		"tasksByPriority": tasksByPriority,

@@ -44,10 +44,32 @@ func (s *Server) Ledger(st *core.State, p core.ProbeResult) map[string]any {
 		ram["loadPct"] = p.RamLoadPct
 	}
 
+	// CPU 账本（T45，只增字段）：把「槽位」与「利用率」分开写清楚，并给唯一判定口径。
+	//   - slotsFree：CPU 槽位剩余名额（capacity − 租约占用的槽位数），与 CPU 忙不忙无关；
+	//   - utilPct：历史字段（= utilTotalPct），保留兼容；
+	//   - utilTotalPct：总体 CPU 利用率（探针 2–3 次短间隔采样的平均值）；
+	//   - utilMaxCorePct：单核峰值，只用于解释「某核很忙」，不参与门限判定；无数据时 null；
+	//   - gatePct：当前 CPU 门限（policy.cpuGatePct 同源）；
+	//   - verdict / schedulable：slotsFree<=0 → slots_exhausted；否则 utilPct>=gatePct →
+	//     util_gate；否则 ok。schedulable = (verdict == ok)。
+	cpuSlots := core.SlotsOf(st.Leases, core.CapacityOf(st), "cpu")
+	cpuGate := s.Policy.CPUGatePct
+	verdict := core.CPUVerdictOf(cpuSlots.Free, p.CPUUtilPct, cpuGate)
+	cpu := map[string]any{
+		"ok": p.CPUOK, "utilPct": p.CPUUtilPct, "utilTotalPct": p.CPUUtilPct,
+		"slotsFree": cpuSlots.Free, "gatePct": cpuGate,
+		"verdict": verdict, "schedulable": verdict == core.CPUOKVerdict,
+		// 单核数据拿不到时明确给 null（客户端要能区分「没采到」与「真的是 0%」）。
+		"utilMaxCorePct": nil,
+	}
+	if len(p.CPUPerCorePct) > 0 {
+		cpu["utilMaxCorePct"] = p.CPUMaxCorePct
+	}
+
 	return map[string]any{
 		"vram": vram,
 		"ram":  ram,
-		"cpu":  map[string]any{"ok": p.CPUOK, "utilPct": p.CPUUtilPct},
+		"cpu":  cpu,
 		"foreground": map[string]any{"ok": p.ForegroundOK, "detected": p.Foreground,
 			"busy": len(p.Foreground) > 0},
 		"openDebts": len(st.Debts),

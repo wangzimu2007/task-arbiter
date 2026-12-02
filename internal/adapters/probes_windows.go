@@ -16,9 +16,11 @@ import (
 )
 
 var (
-	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
-	procGetSystemTimes       = kernel32.NewProc("GetSystemTimes")
-	procGlobalMemoryStatusEx = kernel32.NewProc("GlobalMemoryStatusEx")
+	kernel32                     = syscall.NewLazyDLL("kernel32.dll")
+	ntdll                        = syscall.NewLazyDLL("ntdll.dll")
+	procGetSystemTimes           = kernel32.NewProc("GetSystemTimes")
+	procGlobalMemoryStatusEx     = kernel32.NewProc("GlobalMemoryStatusEx")
+	procNtQuerySystemInformation = ntdll.NewProc("NtQuerySystemInformation")
 )
 
 // filetime 与 Windows FILETIME 布局一致（100ns 为单位）。
@@ -64,11 +66,16 @@ type gpuSample struct {
 	ok              bool
 }
 
+// cpuSample 是最近一次 CPU 采样的缓存。
+//
+// 采样本身取 3 个点、间隔约 100ms 求平均（见 sampleCPU），1 秒内的重复调用直接复用，
+// 避免 UI 每次拉状态都付一遍约 200ms 的采样开销。
 type cpuSample struct {
-	prevIdle, prevKernel, prevUser int64
-	prevAt                         time.Time
-	pct                            int
-	ok                             bool
+	pct     int
+	perCore []int
+	maxCore int
+	ok      bool
+	at      time.Time
 }
 
 // New 创建探针。
@@ -79,7 +86,13 @@ func New(foregroundPatterns []string) *Probes {
 const (
 	gpuCacheTTL  = 2 * time.Second
 	procCacheTTL = 3 * time.Second
-	cpuMinDelta  = 1 * time.Second
+	// cpuMinDelta 是 CPU 采样缓存的有效期：1 秒内重复调用直接返回上次结果。
+	cpuMinDelta = 1 * time.Second
+	// cpuSampleCount / cpuSampleInterval：每次采样取 3 个点、间隔约 100ms 再平均。
+	// 单点采样会把单核瞬时尖峰揉进总体占用（2026-12-02 实测误报成「CPU 满」），
+	// 短窗口多点平均更稳，也比原来 1 秒单窗口更快给出可用读数。
+	cpuSampleCount    = 3
+	cpuSampleInterval = 100 * time.Millisecond
 )
 
 // Snapshot 采样一次，返回给 core 判定。
@@ -103,7 +116,7 @@ func (p *Probes) Snapshot() core.ProbeResult {
 		r.RamTotalGB, r.RamFreeGB, r.RamLoadPct, r.RamOK = total, free, load, true
 	}
 
-	r.CPUUtilPct, r.CPUOK = p.queryCPU()
+	r.CPUUtilPct, r.CPUPerCorePct, r.CPUMaxCorePct, r.CPUOK = p.queryCPU()
 
 	if p.procAt.IsZero() || time.Since(p.procAt) >= procCacheTTL {
 		p.procAt = time.Now()
@@ -151,39 +164,227 @@ func (p *Probes) queryGPU() (float64, float64, int, error) {
 	return ParseNvidiaSMI(string(out))
 }
 
-func (p *Probes) queryCPU() (int, bool) {
+// ---------- CPU 采样（T45：2–3 次短间隔平均 + 总体/单核区分）----------
+
+// cpuTimes 是一次 CPU 计数快照：idle 与 total（kernel+user，含 idle）。
+//
+// 单位只影响绝对数值、不影响相邻两次的 delta 比值，所以总体（GetSystemTimes 的
+// FILETIME 折算微秒）与单核（NtQuerySystemInformation 的 100ns 原值）可以共用。
+type cpuTimes struct {
+	idle  int64
+	total int64
+}
+
+// corePerfInfo 与 SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION 布局一致（64 位下 48 字节）。
+type corePerfInfo struct {
+	IdleTime       int64
+	KernelTime     int64
+	UserTime       int64
+	DpcTime        int64
+	InterruptTime  int64
+	InterruptCount uint32
+	_              uint32 // 对齐填充
+}
+
+const (
+	// SystemProcessorPerformanceInformation = 8（每核 idle/kernel/user 计数）。
+	systemProcessorPerformanceInformation = 8
+	// STATUS_INFO_LENGTH_MISMATCH：缓冲区不够，ReturnLength 会给出需要的字节数。
+	statusInfoLengthMismatch = 0xC0000004
+)
+
+// cpuSampleRaw 是一次采样的结果：总体 + 每核（单核取不到时 perCore 为 nil）。
+type cpuSampleRaw struct {
+	overall cpuTimes
+	perCore []cpuTimes
+}
+
+// deltaPct 用相邻两次计数算占用率（0..100）；delta 非正时返回 ok=false。
+func deltaPct(prev, cur cpuTimes) (pct int, ok bool) {
+	dIdle := cur.idle - prev.idle
+	dTotal := cur.total - prev.total
+	if dTotal <= 0 {
+		return 0, false
+	}
+	pct = int(100 * (dTotal - dIdle) / dTotal)
+	return clampPct(pct), true
+}
+
+func clampPct(p int) int {
+	if p < 0 {
+		return 0
+	}
+	if p > 100 {
+		return 100
+	}
+	return p
+}
+
+// avgPct 对相邻样本两两求 delta 占用率再取平均（四舍五入到整数）。
+//
+// 这就是「2–3 次短间隔平均」的核心：单个采样点遇到单核瞬时尖峰时会被平均稀释，
+// 不再把一次短窗口的尖峰当成总体占用率。
+// 样本不足 2 个或所有 delta 都非正时返回 ok=false（调用方保留上一次结果）。
+func avgPct(samples []cpuTimes) (int, bool) {
+	sum, n := 0, 0
+	for i := 1; i < len(samples); i++ {
+		if pct, ok := deltaPct(samples[i-1], samples[i]); ok {
+			sum += pct
+			n++
+		}
+	}
+	if n == 0 {
+		return 0, false
+	}
+	return (sum + n/2) / n, true
+}
+
+// perCorePct 对每个逻辑核做与 avgPct 相同的相邻 delta 平均。
+//
+// 样本不足 2 个、每核数量不一致或没有单核数据时返回 nil（上层按「无单核数据」回退）；
+// 某核的 delta 全非正时该位置保留 0。
+func perCorePct(samples [][]cpuTimes) []int {
+	if len(samples) < 2 || len(samples[0]) == 0 {
+		return nil
+	}
+	n := len(samples[0])
+	for _, s := range samples {
+		if len(s) != n {
+			return nil
+		}
+	}
+	out := make([]int, n)
+	for c := 0; c < n; c++ {
+		sum, cnt := 0, 0
+		for i := 1; i < len(samples); i++ {
+			if pct, ok := deltaPct(samples[i-1][c], samples[i][c]); ok {
+				sum += pct
+				cnt++
+			}
+		}
+		if cnt > 0 {
+			out[c] = (sum + cnt/2) / cnt
+		}
+	}
+	return out
+}
+
+// maxPct 返回切片里的最大值（空切片/全 0 返回 0）。
+func maxPct(xs []int) int {
+	m := 0
+	for _, x := range xs {
+		if x > m {
+			m = x
+		}
+	}
+	return m
+}
+
+// readCPUTimes 读一次总体计数（GetSystemTimes）与每核计数（NtQuerySystemInformation）。
+func readCPUTimes() (cpuSampleRaw, bool) {
 	var idle, kern, user filetime
-	ok, _, _ := procGetSystemTimes.Call(
+	ret, _, _ := procGetSystemTimes.Call(
 		uintptr(unsafe.Pointer(&idle)),
 		uintptr(unsafe.Pointer(&kern)),
 		uintptr(unsafe.Pointer(&user)),
 	)
-	if ok == 0 {
-		return 0, false
+	if ret == 0 {
+		return cpuSampleRaw{}, false
 	}
-	now := time.Now()
-	ci, ck, cu := idle.units(), kern.units(), user.units()
-	defer func() {
-		p.cpu.prevIdle, p.cpu.prevKernel, p.cpu.prevUser = ci, ck, cu
-		p.cpu.prevAt = now
-	}()
-	if p.cpu.prevAt.IsZero() || now.Sub(p.cpu.prevAt) < cpuMinDelta {
-		return p.cpu.pct, p.cpu.ok
+	// kernel 时间包含 idle，所以 total = kernel + user，busy = total − idle。
+	out := cpuSampleRaw{overall: cpuTimes{idle: idle.units(), total: kern.units() + user.units()}}
+	if per, ok := queryPerCoreTimes(); ok {
+		out.perCore = per
 	}
-	dIdle := ci - p.cpu.prevIdle
-	dTotal := (ck - p.cpu.prevKernel) + (cu - p.cpu.prevUser)
-	if dTotal <= 0 {
-		return p.cpu.pct, p.cpu.ok
+	return out, true
+}
+
+// queryPerCoreTimes 通过 NtQuerySystemInformation(SystemProcessorPerformanceInformation)
+// 取每个逻辑核的 idle/total 计数；失败返回 ok=false（上层按「无单核数据」回退）。
+func queryPerCoreTimes() ([]cpuTimes, bool) {
+	structSize := int(unsafe.Sizeof(corePerfInfo{}))
+	n := 64 // 先按 64 核申请；不够时系统回填所需长度，按需扩一次
+	for attempt := 0; attempt < 3; attempt++ {
+		buf := make([]corePerfInfo, n)
+		var retLen uint32
+		status, _, _ := procNtQuerySystemInformation.Call(
+			uintptr(systemProcessorPerformanceInformation),
+			uintptr(unsafe.Pointer(&buf[0])),
+			uintptr(n*structSize),
+			uintptr(unsafe.Pointer(&retLen)),
+		)
+		if status == 0 {
+			count := int(retLen) / structSize
+			if count <= 0 || count > n {
+				count = n
+			}
+			out := make([]cpuTimes, count)
+			for i := 0; i < count; i++ {
+				b := buf[i]
+				out[i] = cpuTimes{idle: b.IdleTime, total: b.KernelTime + b.UserTime}
+			}
+			return out, true
+		}
+		if uint32(status) != statusInfoLengthMismatch {
+			return nil, false
+		}
+		need := (int(retLen) + structSize - 1) / structSize
+		if need <= n {
+			return nil, false
+		}
+		n = need
 	}
-	pct := int(100 * (dTotal - dIdle) / dTotal)
-	if pct < 0 {
-		pct = 0
+	return nil, false
+}
+
+// sampleCPU 连续取 count 个样本（相邻间隔 interval），供 avgPct / perCorePct 求平均。
+func sampleCPU(count int, interval time.Duration) ([]cpuSampleRaw, bool) {
+	if count < 2 {
+		count = 2
 	}
-	if pct > 100 {
-		pct = 100
+	out := make([]cpuSampleRaw, 0, count)
+	for i := 0; i < count; i++ {
+		if i > 0 {
+			time.Sleep(interval)
+		}
+		s, ok := readCPUTimes()
+		if !ok {
+			return nil, false
+		}
+		out = append(out, s)
+	}
+	return out, true
+}
+
+// queryCPU 采样总体与单核占用率。1 秒内重复调用复用上次结果（UI 每 10 秒拉一次状态，
+// 但 acquire / 规则引擎等路径也会触发 Snapshot，采样本身约 200ms，不该每请求付一遍）。
+func (p *Probes) queryCPU() (total int, perCore []int, maxCore int, ok bool) {
+	if !p.cpu.at.IsZero() && time.Since(p.cpu.at) < cpuMinDelta {
+		return p.cpu.pct, p.cpu.perCore, p.cpu.maxCore, p.cpu.ok
+	}
+	samples, sampled := sampleCPU(cpuSampleCount, cpuSampleInterval)
+	p.cpu.at = time.Now()
+	if !sampled {
+		// 采样失败：保留上一次成功的结果（与旧实现一致）；从没成功过则不可用。
+		return p.cpu.pct, p.cpu.perCore, p.cpu.maxCore, p.cpu.ok
+	}
+	overall := make([]cpuTimes, len(samples))
+	perCoreSamples := make([][]cpuTimes, len(samples))
+	for i, s := range samples {
+		overall[i] = s.overall
+		perCoreSamples[i] = s.perCore
+	}
+	pct, pctOK := avgPct(overall)
+	if !pctOK {
+		return p.cpu.pct, p.cpu.perCore, p.cpu.maxCore, p.cpu.ok
 	}
 	p.cpu.pct, p.cpu.ok = pct, true
-	return pct, true
+	if per := perCorePct(perCoreSamples); len(per) > 0 {
+		p.cpu.perCore, p.cpu.maxCore = per, maxPct(per)
+	} else {
+		p.cpu.perCore, p.cpu.maxCore = nil, 0
+	}
+	return p.cpu.pct, p.cpu.perCore, p.cpu.maxCore, p.cpu.ok
 }
 
 func queryRAM() (totalGB, freeGB float64, loadPct int, ok bool) {
