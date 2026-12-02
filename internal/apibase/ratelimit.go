@@ -54,12 +54,17 @@ const (
 // 约束，不在这一层加限流以免误伤调度脚本）。
 //
 // T71 之后 /api/metrics 也是排障/监控的只读抓取点，一并纳入（同属"关键只读端点"）。
+// T70 的 /metrics（Prometheus 抓取）与 /api/ready（就绪探针）同样是高频只读端点：
+// 前者每次抓取要跑审计校验 + 探针，后者要做目录写探测，失控轮询会把 CPU/磁盘打满，
+// 所以一并纳入同一套令牌桶（默认阈值远高于正常抓取频率，Prometheus/watchdog 不受影响）。
 var rateLimitedPaths = map[string]bool{
 	"/api/health":       true,
 	"/api/state":        true,
 	"/api/audit":        true,
 	"/api/audit/verify": true,
 	"/api/metrics":      true,
+	"/metrics":          true,
+	"/api/ready":        true,
 }
 
 // rateLimitConfig 是一次启动时生效的限流配置（disabled=true 表示关闭）。

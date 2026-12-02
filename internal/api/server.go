@@ -4,6 +4,8 @@ package api
 import (
 	"net/http"
 	"os"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
@@ -13,6 +15,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/procctl"
+	"github.com/wangzimu2007/task-arbiter/internal/prom"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 	"github.com/wangzimu2007/task-arbiter/internal/taskqueue"
 )
@@ -24,6 +27,24 @@ import (
 // s.WithState(...) 等旧写法继续可用。领域处理器（handleXxx）留在本包。
 type Server struct {
 	apibase.Server
+
+	// ---- T70 可观测性 ----
+	// httpMetrics 是进程内 Prometheus 指标注册表（请求计数/时延直方图），
+	// 懒初始化：零值 Server（极少数测试）也能安全使用；生产走 New 后第一次请求建表。
+	httpOnce    sync.Once
+	httpMetrics *prom.Registry
+	// inFlight 是在途 HTTP 请求数（/metrics 的 gauge）。
+	inFlight atomic.Int64
+}
+
+// httpMetricsRegistry 返回（必要时初始化）指标注册表。
+func (s *Server) httpMetricsRegistry() *prom.Registry {
+	s.httpOnce.Do(func() {
+		if s.httpMetrics == nil {
+			s.httpMetrics = prom.NewRegistry()
+		}
+	})
+	return s.httpMetrics
 }
 
 // New 创建 Server。

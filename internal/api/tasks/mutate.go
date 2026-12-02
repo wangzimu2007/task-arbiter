@@ -11,6 +11,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/gpucards"
+	"github.com/wangzimu2007/task-arbiter/internal/obslog"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/ruleengine"
@@ -241,8 +242,12 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	// 实现与 Wails 桌面壳共用（api.Server.ApproveTask 只做转发），避免两套逻辑漂移。
 	// actor 用来区分「用户点批准」与「本机 AI 代理调接口」——审计日志要能看出来。
-	body, code := ApproveTaskAs(s.Server, req.ID, ActorOfRequest(r))
+	// T70：requestId 同时写进审计 detail 与结构化日志，便于把请求/日志/审计串起来。
+	body, code := ApproveTaskAs(s.Server, req.ID, ActorOfRequest(r), obslog.RequestID(r))
 	writeJSON(w, code, body)
+	if code == http.StatusOK {
+		logTaskEvent(r, "task approved", req.ID, "")
+	}
 }
 func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	// T53 优雅停止：停止流程开始后不再签发新租约（已运行任务的 release/renew 不受影响）。
@@ -265,6 +270,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "pid 必须是非负整数"))
 		return
 	}
+	// T70：成功签发租约后补一条结构化日志（taskId/leaseId/requestId 可关联审计与排障）。
+	var acquiredTaskID, acquiredLeaseID string
 	s.WithStatePersist(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
 		// T21：先把抢占状态机推进一步 —— 让路宽限期已过 → 持有者转「需人工处理」；
@@ -602,8 +609,12 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		//   holderPid   —— 本次租约记录的调用方 PID（0 = 反查失败，后续上报会被拒）。
 		body["reportToken"] = reportToken
 		body["holderPid"] = holderPID
+		acquiredTaskID, acquiredLeaseID = leaseOut.TaskID, leaseOut.ID
 		return http.StatusOK, body
 	})
+	if acquiredLeaseID != "" {
+		logTaskEvent(r, "task acquired", acquiredTaskID, acquiredLeaseID)
+	}
 }
 
 // replaceCardKey 把任务 resources 里的 GPU 卡键替换成实际落到的卡键
@@ -681,6 +692,8 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	if !s.Decode(w, r, &req) {
 		return
 	}
+	// T70：成功释放租约后补一条结构化日志（taskId/leaseId/result/requestId）。
+	var logTaskID, logLeaseID, logResult string
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
 		idx := -1
@@ -719,6 +732,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 				}
 				s.recordPreemptEvents(events, ActorOfRequest(r))
 				s.RecordRuleEvents(ruleEvents, "arbiter")
+				logTaskID, logLeaseID, logResult = taskID, lease.ID, "preempted"
 				body := map[string]any{
 					"ok": true, "released": taskID, "result": req.Result,
 					"preempted": true, "task": t,
@@ -732,6 +746,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			// 任务记录已不在：退回「只释放租约」，不造快照。
 			st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
 			s.ForgetLeaseReportToken(lease.ID)
+			logTaskID, logLeaseID = taskID, lease.ID
 			return http.StatusOK, map[string]any{"ok": true, "released": taskID}
 		}
 
@@ -742,6 +757,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
 		s.ForgetLeaseReportToken(lease.ID)
+		logTaskID, logLeaseID, logResult = taskID, lease.ID, req.Result
 		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result)
 
 		// T24 任务队列 DAG 的状态机（失败 → 重试/放弃 → 级联依赖失败）：
@@ -835,6 +851,9 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		return http.StatusOK, body
 	})
+	if logLeaseID != "" {
+		logTaskEvent(r, "lease released", logTaskID, logLeaseID, "result", logResult)
+	}
 }
 
 // isFailureResult 判断 release 的 result 是否是「执行失败」。
@@ -909,6 +928,7 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 	if !s.Decode(w, r, &req) {
 		return
 	}
+	var deletedID string
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		idx := -1
 		for i := range st.Tasks {
@@ -937,9 +957,13 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
 		// 审计事件旁路写：失败只记日志，删除结果照旧成功。
-		RecordTaskDeleted(s.Server, ActorOfRequest(r), deleted)
+		RecordTaskDeleted(s.Server, ActorOfRequest(r), deleted, obslog.RequestID(r))
+		deletedID = deleted.ID
 		return http.StatusOK, map[string]any{"ok": true, "returnedDebts": []string{}}
 	})
+	if deletedID != "" {
+		logTaskEvent(r, "task deleted", deletedID, "")
+	}
 }
 
 // ---------- 让路查询 / 主动让路 / preempted 恢复（T21） ----------

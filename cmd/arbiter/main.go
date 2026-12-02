@@ -26,6 +26,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
+	"github.com/wangzimu2007/task-arbiter/internal/obslog"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/ruleengine"
 	"github.com/wangzimu2007/task-arbiter/internal/safego"
@@ -142,9 +143,22 @@ func serveCmd(args []string) {
 	importFrom := fs.String("import", "", "启动前先导入 v1 state.json")
 	probeMode := fs.String("probe", "real", "探针模式：real=真实 / fake=固定值（仅测试用，让 A/B 在同等条件比较）")
 	shadow := fs.Bool("shadow", false, "影子模式：写请求只记录不生效（切换演练用）")
+	// T70：结构化日志开关。默认 text 保持旧行为（现有脚本用 grep 看日志）；
+	// json 时每行一个 JSON 对象，标准库 log 的旧行也会被桥接成 JSON。
+	// 空串 = 读环境变量 ARBITER_LOG_FORMAT，再缺省 text。
+	logFormat := fs.String("log-format", "", "日志格式：text（默认，保持旧行为）/ json（每行一个 JSON 对象）")
 	// T52：可选 LAN TLS（默认关；两个参数都不给时行为与之前完全一致）。
 	tlsOpts := addTLSFlags(fs)
 	_ = fs.Parse(args)
+
+	// T70：日志格式先解析（非法值直接拒绝启动，不静默回退成 text——否则用户以为开了 JSON）。
+	format, fmtErr := obslog.ResolveFormat(*logFormat)
+	if fmtErr != nil {
+		log.Fatalf("日志格式无效：%v", fmtErr)
+	}
+	if initErr := obslog.Init(format, os.Stderr); initErr != nil {
+		log.Fatalf("初始化结构化日志失败：%v", initErr)
+	}
 
 	// TLS 参数先验一遍：证书读不出来/只有一个参数就拒绝启动（不静默降级成 HTTP）。
 	tlsCfg, tlsFingerprint, tlsErr := tlsOpts.Validate()

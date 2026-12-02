@@ -20,7 +20,8 @@ func ApproveTask(base *apibase.Server, id string) (map[string]any, int) {
 //
 // HTTP 处理器用 ActorOfRequest(r) 区分桌面端/本机 API；桌面壳仍走 ApproveTask
 // （actor=desktop）。审计事件在保存成功之后写，不影响响应体与状态码（v1 契约不变）。
-func ApproveTaskAs(base *apibase.Server, id, actor string) (map[string]any, int) {
+// requestID（可选，T70）来自发起请求，写进审计 detail 便于与结构化日志关联。
+func ApproveTaskAs(base *apibase.Server, id, actor string, requestID ...string) (map[string]any, int) {
 	var body map[string]any
 	code := http.StatusOK
 	var approved *core.Task
@@ -48,12 +49,14 @@ func ApproveTaskAs(base *apibase.Server, id, actor string) (map[string]any, int)
 		return errBody("internal_error", err.Error()), http.StatusInternalServerError
 	}
 	if code == http.StatusOK && approved != nil {
-		RecordEvent(base, KindTaskApproved, actor, map[string]any{
+		detail := map[string]any{
 			"id":    approved.ID,
 			"title": approved.Title,
 			"from":  string(core.TaskPending),
 			"to":    string(core.TaskApproved),
-		})
+		}
+		addRequestID(detail, requestID...)
+		RecordEvent(base, KindTaskApproved, actor, detail)
 	}
 	return body, code
 }

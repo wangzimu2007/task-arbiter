@@ -52,9 +52,9 @@ func (s *Server) handleTaskDeps(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
-		RecordEvent(s.Server, KindTaskDepsUpdated, ActorOfRequest(r), map[string]any{
+		RecordEvent(s.Server, KindTaskDepsUpdated, ActorOfRequest(r), WithRequestID(r, map[string]any{
 			"id": t.ID, "title": t.Title, "dependsOn": deps,
-		})
+		}))
 		cp := *t
 		return http.StatusOK, map[string]any{
 			"ok":   true,

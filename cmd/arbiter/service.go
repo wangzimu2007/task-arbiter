@@ -20,6 +20,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/logrotate"
+	"github.com/wangzimu2007/task-arbiter/internal/obslog"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -444,9 +445,17 @@ func serviceRun(args []string) {
 	addr := fs.String("addr", "auto", "监听地址；默认 auto=启动时自动挑空闲端口")
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
 	workDir := fs.String("workdir", "", "工作目录（绝对路径）")
+	// T70：结构化日志开关（默认空 = 读 ARBITER_LOG_FORMAT，再缺省 text）。
+	logFormat := fs.String("log-format", "", "日志格式：text（默认）/ json；空则读 ARBITER_LOG_FORMAT")
 	// T52：可选 LAN TLS（安装时写入服务命令行；这里只负责加载和传给 HTTP 服务）。
 	tlsOpts := addTLSFlags(fs)
 	_ = fs.Parse(args)
+
+	// T70：日志格式先解析（非法值直接拒绝启动，让 SCM 的恢复策略看到明确失败）。
+	format, fmtErr := obslog.ResolveFormat(*logFormat)
+	if fmtErr != nil {
+		log.Fatalf("日志格式无效：%v", fmtErr)
+	}
 
 	// 先验 TLS：证书坏掉时让 SCM 的恢复策略看到明确失败，而不是悄悄跑成 HTTP。
 	tlsCfg, tlsFingerprint, tlsErr := tlsOpts.Validate()
@@ -468,7 +477,7 @@ func serviceRun(args []string) {
 			os.Exit(1)
 		}
 	}
-	if err := initServiceLog(); err != nil {
+	if err := initServiceLog(format); err != nil {
 		fmt.Fprintf(os.Stderr, "初始化服务日志失败：%v\n", err)
 	}
 
@@ -523,12 +532,16 @@ func listenHint(origAddr, resolved string) string {
 	return resolved
 }
 
-// initServiceLog 把全局 log 输出重定向到 logs/service.log（按大小×份数轮转）。
+// initServiceLog 把全局 log 输出重定向到 logs/service.log（按大小×份数轮转），
+// 并按 format 初始化结构化日志（T70）。
 //
 // T61：日志不再无限增长——默认 10 MiB × 5 份（可用 ARBITER_LOG_MAX_MB /
 // ARBITER_LOG_KEEP 覆盖，0 = 关闭轮转）。轮转由 internal/logrotate 实现，
 // 只有本进程写 service.log，Writer 内部互斥保证多 goroutine 并发写不交错。
-func initServiceLog() error {
+//
+// T70：format=json 时标准库 log 的旧行也会被桥接成 JSON 行（同一个文件里每行都
+// 是合法 JSON）；text 时保持旧行为（LstdFlags 前缀、原有落点）。
+func initServiceLog(format string) error {
 	dir := logDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -540,7 +553,10 @@ func initServiceLog() error {
 	}
 	log.SetOutput(w)
 	log.SetFlags(log.LstdFlags)
-	log.Printf("---- service 进程启动 pid=%d 日志轮转=%s ----", os.Getpid(), cfg.String())
+	if err := obslog.Init(format, w); err != nil {
+		return err
+	}
+	log.Printf("---- service 进程启动 pid=%d 日志轮转=%s 日志格式=%s ----", os.Getpid(), cfg.String(), format)
 	return nil
 }
 
