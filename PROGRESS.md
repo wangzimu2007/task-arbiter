@@ -1645,3 +1645,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 真机：RTX 5090 Laptop + Intel 核显并行租约；同卡 409；`gpu:9` 400 列出可用卡；核显超预算拒绝文案正确；修正了 Basic Render Driver 被误当独显的 bug。
 - 主树：**843 Go 测试**、A/B 46/0（归一化仅限新增卡字段）、19 套 JS、harness 25/25、BOM/hardcodes OK。
 - 部署：迁移部署仍在空闲门控队列（会把 T45-T49 全部带上）。
+
+## 2026-12-02 14:3x T42 通知渠道框架（已合并 `63b4e72`）
+
+- `internal/notify`：渠道模型 + `data\notify-channels.json` 原子存储（密钥只落文件、0600）；8 provider（通用 Webhook + 企微/钉钉/飞书/Slack/Discord 预设、Server酱、SMTP、PushPlus、ntfy、Gotify、Bark、Telegram），全部标准库。
+- 分发：notifyEnabled → 全局免打扰 → 渠道级启用/最低级别/免打扰 → 去重（5 分钟窗）→ 全局限流（10 条/分钟）→ 重试（超时/5xx/429 退避 3 次；4xx 不重试；401/403 记 auth_failed 不自动禁用）→ 发送记录（最近 100 条）。
+- API：渠道 CRUD/test、`/api/notify/deliveries`、`/api/notify/send`（桌面身份 + cap）；`/api/notify/wechat` 保持兼容（渠道优先/legacy 回退）；审计 `notify_channel_*`。
+- legacy 迁移：启动时 `notifyWechatURL` 非空且无渠道文件 → 自动建「微信（Server酱）」渠道，幂等。
+- 主树：**888 Go 测试**、A/B 46/0、19 套 JS、harness 25/25；桌面绑定已加（List/Save/Delete/Test/ListDeliveries）。
+- T43 通知渠道 UI 进行中；T44（华为 Push Kit）可选待定。

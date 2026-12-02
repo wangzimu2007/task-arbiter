@@ -222,3 +222,9 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - GPU 资源键 gpu/gpu:N/igpu、核显共享预算、按卡准入、state.gpuCards；单卡机器行为不变
 - 剩余任务：T42/T43（通知渠道框架）、T44（可选华为 Push Kit）
 - 部署：迁移部署空闲门控中（会带全部已合并功能）
+
+## 2026-12-02 14:3x T42 通知渠道框架已合并
+
+- main = `63b4e72`：888 Go 测试、19 套 JS、harness 25/25、A/B 46/0
+- 8 provider + 渠道存储/分发/发送记录/API/迁移；T43 UI 进行中；T44 可选
+- 部署：仍按用户选择「等空闲自动部署」（后台进程在等键鼠空闲）
