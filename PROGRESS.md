@@ -1594,3 +1594,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **T46（`0e949ca`）/T47（`4241f20`）已合并**：CPU 拓扑/预留核/SMT 映射/放置建议 + `#cpuCard` UI（物理核分组、热力、三态、预留点选、建议理由、策略、自动绑定开关）；677 Go 测试、17+1 套 JS、harness 22/22、A/B 46/0。
 - **部署**：原排队的 T45/T46/T47 部署已取消（避免与 T22 Program Files 迁移混跑）；等 T22 合并后一次性提权迁移部署。
 - **T48 设备事实层**进行中（devices-facts worker）：GPU 列表/磁盘/电源/网络/会话/温度/虚拟化/Defender/音频，只展示+警告不改准入。
+
+## 2026-12-02 13:0x T48 设备事实层（已合并 `633586c`）
+
+- `internal/devices`：DXGI GPU 列表（核显/独显/多卡/LUID）+ nvidia-smi 补温度/功耗/编码解码、磁盘卷、电源/电池、网络接口/计量/VPN、会话锁屏/RDP/空闲、虚拟化（VT/Hyper-V/WHPX/WSL）、Defender/WU、音频显式 unavailable；分项并发+超时+8s 缓存 SWR。
+- **只展示+警告，不改准入**：14 类警告（磁盘低/电池/计量/锁屏/RDP/GPU 温度/Defender 扫描等）；`TestAdmissionUnaffectedByDevices` 断言准入完全不受影响。
+- 真机：RTX 5090 Laptop 独显 23.6GB + Intel 核显 + Basic Render；C/D/E/F 磁盘；电池 79% AC；8 个网络接口（有线/WSL/VPN/计量）；Defender 实时扫描被抓到并告警。
+- 前端设备卡 + i18n 113 key + `devices.test.js` 121 断言；harness 23/23（新增 `t48-devices`）；主树 720 Go 测试全绿、A/B 46/0、18+1 套 JS。
