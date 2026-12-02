@@ -273,4 +273,5 @@ func TestSamplerStartSamplesImmediately(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	cancel()
+	s.Wait() // 等采样 goroutine 退出，避免 TempDir cleanup 与写 CSV 竞态（CI flake）
 }

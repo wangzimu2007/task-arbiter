@@ -316,7 +316,14 @@ type Sampler struct {
 	Now       func() time.Time // 测试注入点；nil 用 time.Now
 	Interval  time.Duration    // 0 用 SampleInterval
 	Retention int              // 0 用 RetentionDays
+
+	// wg 让测试在 cancel 后等待采样 goroutine 真正退出（否则 TempDir cleanup
+	// 可能撞上还在写 CSV 的 goroutine：CI 上出现过 "directory is not empty"）。
+	wg sync.WaitGroup
 }
+
+// Wait 等待 Start 启动的采样循环退出（调用方需先 cancel ctx）。
+func (s *Sampler) Wait() { s.wg.Wait() }
 
 // NewSampler 创建采样器。
 func NewSampler(path string, probes core.Probes) *Sampler {
@@ -360,7 +367,9 @@ func (s *Sampler) SampleOnce() error {
 // T76：单轮 panic 只记日志、不终止循环（趋势采样是旁路，不能让一次 CSV 写失败
 // 停掉整条曲线；更不能把常驻服务带崩）。
 func (s *Sampler) Start(ctx context.Context) {
+	s.wg.Add(1)
 	safego.Go("metrics-sampler", func() {
+		defer s.wg.Done()
 		safego.Do("metrics-sample", func() {
 			s.prune()
 			if err := s.SampleOnce(); err != nil {
