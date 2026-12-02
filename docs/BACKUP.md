@@ -161,6 +161,13 @@ T59 起 `/api/backup`、`/api/export` 响应与 `/api/backups` 列表项都带 `
 数据，属于危险操作）；桌面端带 `X-Arbiter-Client: desktop` 豁免。要允许本机代理做，先把
 访问模式切到 `readwrite`（或套用 `local-write` 档位）。
 
+**仅本机（T52 复审修复）**：`/api/backup`、`/api/restore`、`/api/export` 在 handler 里
+再加一层「非回环 → 403 `unauthorized`」闸（`RequireLoopback`）。备份写主机磁盘、恢复覆盖
+本机整库、导出把全量数据落到主机 —— 局域网设备（含 `lan-write` 档拿到令牌的设备）没有
+合法用途；此前 lan-write 下 backup/export 会直接 200、restore 能进 handler。
+本机桌面端与本地脚本都在回环，行为不变。`GET /api/backups` 只列名字/大小（无绝对路径），
+仍按 AI 访问模式放行读。
+
 ## 6. 故障排查
 
 ### 库损坏 / 服务起不来，怎么用备份恢复？

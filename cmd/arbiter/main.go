@@ -795,10 +795,13 @@ func newHTTPServer(handler http.Handler) *http.Server {
 // listenOn 绑定地址；失败直接返回错误（调用方据此 fail-fast）。
 // 单独抽出来是为了能单测"端口被占时返回错误"。
 //
+// 写成 var 是为了让「TLS 双监听 wiring」集成测试能注入假绑定（测试不真绑 0.0.0.0，
+// 否则 Windows 会弹防火墙授权窗；wiring 仍按通配地址走 LAN/TLS 分支）。
+//
 // 0.0.0.0 显式用 tcp4：Go 的 "tcp" + 0.0.0.0 在 Windows 上会建双栈 socket，
 // Get-NetTCPConnection 显示 "::"，跟设置里"绑 0.0.0.0"对不上，也容易让排障的人困惑。
 // 这里按语义只绑 IPv4（局域网客户端基本都是 IPv4）。
-func listenOn(addr string) (net.Listener, error) {
+var listenOn = func(addr string) (net.Listener, error) {
 	network := "tcp"
 	if host, _, err := net.SplitHostPort(addr); err == nil && host == "0.0.0.0" {
 		network = "tcp4"

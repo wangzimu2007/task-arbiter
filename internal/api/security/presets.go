@@ -152,23 +152,31 @@ func Lookup(name string) (Preset, bool) {
 //   - 关掉严格模式（localAuthRequired true→false）—— 本机令牌闸门消失。
 //
 // 当前设置按归一后的三元组比较（空串=readonly，与 Match/中间件同规则）。
+//
+// T52 复审修复（P0）：旧实现在「关 LAN」时无条件 return false，把 AI 访问模式
+// 变宽的判定一起跳过了 —— lan-readonly（readonly+严格模式+LAN）下，本机任意进程
+// 只要带上可读的令牌（严格模式的本机令牌）就能 POST local-write，落库成
+// readwrite + 免令牌，桌面前提完全绕过。关 LAN 只抵消「局域网暴露」这一项，
+// **不能抵消** AI 写权限提升。
 func WidensExposure(current core.Settings, target Preset) bool {
-	// 关掉局域网是净收紧：即使同时关掉严格模式，也不会再有外部设备能连上来，
-	// 不能因为「顺带放开了本机令牌」就要求桌面身份（否则 lan-* → local-* 这种
-	// 最常见的收尾动作都要桌面端，反而诱导用户一直开着 LAN）。
-	if current.LANAccess && !target.LANAccess {
-		return false
-	}
+	// 先算与 LAN 无关的两项放宽：AI 访问模式变宽 / 严格模式被关掉。
+	aiWidens := apibase.AccessModeRank(target.AIAccessMode) > apibase.AccessModeRank(current.AIAccessMode)
+	strictLoosens := current.LocalAuthRequired && !target.LocalAuthRequired
+
+	// 打开局域网：整机暴露面扩大，无条件算放宽（与其它项无关）。
 	if target.LANAccess && !current.LANAccess {
 		return true
 	}
-	if apibase.AccessModeRank(target.AIAccessMode) > apibase.AccessModeRank(current.AIAccessMode) {
-		return true
+	// 关闭局域网：只有「AI 访问模式不变宽」时才算净收紧。
+	//
+	// 严格模式顺带关闭不算放宽：LAN 关掉后没有外部设备能连进来，而本机令牌文件
+	// 对同用户进程可读，严格模式挡不住本机进程 —— 所以 lan-* → local-* 这种
+	// 最常见收尾动作不该被要求桌面身份（否则会诱导用户一直开着 LAN）。
+	// 但 AI 模式从 readonly 提到 readwrite 是实打实的权限扩大，必须要求桌面身份。
+	if current.LANAccess && !target.LANAccess {
+		return aiWidens
 	}
-	if current.LocalAuthRequired && !target.LocalAuthRequired {
-		return true
-	}
-	return false
+	return aiWidens || strictLoosens
 }
 
 // Apply 把档位写进设置：只动三个访问控制字段，lanPort 等其它字段原样保留。

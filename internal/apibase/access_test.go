@@ -885,12 +885,19 @@ func TestRotateLANTokenTTLExpiry(t *testing.T) {
 // TestRotateLANTokenTTLValidation：非法 TTL 一律 400 invalid_param，令牌不变。
 func TestRotateLANTokenTTLValidation(t *testing.T) {
 	s := newAccessServer(t, core.Settings{})
+	// 边界：上限正好 10 年（315360000 秒）必须合法；这是一个真实可用的最大值。
+	if rec := rotateReq(t, s, `{"ttlSeconds":315360000}`, desktopHeadersFor(s)); rec.Code != http.StatusOK {
+		t.Fatalf("ttlSeconds=315360000（上限）应 200：%d %s", rec.Code, rec.Body.String())
+	}
 	old := s.LANToken()
 	for _, body := range []string{
 		`{"ttl":"-1h"}`,
 		`{"ttl":"abc"}`,
 		`{"ttlSeconds":-5}`,
 		`{"ttl":"1000000h"}`,
+		// T52 复审 NIT：超上限 1 秒与 MaxInt64 必须 400（此前溢出会变 500）。
+		`{"ttlSeconds":315360001}`,
+		`{"ttlSeconds":9223372036854775807}`,
 		`{"ttl":`,
 	} {
 		rec := rotateReq(t, s, body, desktopHeadersFor(s))
