@@ -319,3 +319,98 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-data-acl.ps1
 > `-DryRun` 不改 ACL；收紧后 check/`-VerifyOnly` exit 0 且幂等；把
 > `notify-channels.json` 改回 Users 可读后 check 立即 exit 1（读权限也检查）；敏感文件
 > 内容确认不可读；data 根 Users ACE 无 OI/CI（新文件不会继承读权限）。
+
+---
+
+## 8. 3-2-1 备份策略（T72）
+
+**3-2-1 = 至少 3 份数据、2 种介质、1 份异地/离线。** 本项目的落法：
+
+| 份数 | 介质 | 位置 | 由谁产生 | 说明 |
+| --- | --- | --- | --- | --- |
+| 第 1 份 | 本机磁盘 | `<数据目录>\backups\arbiter-YYYYMMDD-HHmmss.db` | 服务自动（`backupIntervalHours`，默认 24h）+ 手动 `POST /api/backup` | 已有能力，见 §1/§4；VACUUM INTO 一致性快照，滚动保留默认 7 份 |
+| 第 2 份 | 第二块介质 | 网盘同步目录 / 移动硬盘 / UNC | `scripts\backup-offsite.ps1 -Destination <目录>` | 复制最新快照 → SHA256 校验 → 按份数滚动清理；见 §8.1 |
+| 第 3 份 | 离线/异地 | 拔下来的移动硬盘 / 另一台机器 / 云盘历史版本 | 人定期把第 2 份再拷走（或网盘版本历史） | 防勒索软件加密同步目录：离线副本不常连 |
+
+> 只有第 1 份时，**盘坏/误删/勒索**三者任一都会让备份和主库一起消失 —— 那不是备份，
+> 只是「同一块盘上的另一个文件」。
+
+### 8.1 第二副本：`scripts\backup-offsite.ps1`
+
+```powershell
+# 复制最新备份到网盘目录（保留 30 份）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-offsite.ps1 -Destination '<网盘同步目录>'
+
+# 指定数据目录/指定文件（默认 ARBITER_DATA_DIR\backups，再默认 <仓库根>\data\backups）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-offsite.ps1 `
+    -Source '<数据目录>\backups' -Destination '<移动硬盘盘符>\arbiter-backups' -Keep 60
+
+# 换介质前先预览（不复制、不删除）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-offsite.ps1 -Destination '<目录>' -DryRun
+```
+
+行为与约束：
+
+- 默认取源目录里**最新**的 `arbiter-*-.db`；`-File` 可指定某一份；
+- 先写 `<目标>.partial` → 校验 SHA256 一致 → 改名成正式文件（断电不会留半截「看起来是
+  备份」的文件）；目标已有同内容副本时跳过覆盖；
+- `-Keep N` 只清理**目标目录里本功能命名**的旧副本（`arbiter-<时间戳>.db`），用户自己
+  放的文件不删；`-Keep 0` = 不清理；
+- 目标目录不能等于源目录（同一位置不算第二副本），脚本直接拒绝并退出 1；
+- 退出码：`0` 成功且哈希一致；`1` 任何失败（源不存在/不可写/哈希不符/清理失败）。
+
+### 8.2 离线/异地
+
+- **网盘同步目录**：脚本把文件放进同步目录即可；注意「网盘删除会同步删除」—— 离线副本
+  仍要靠 §8.3 定期拷走，或开启网盘「历史版本/回收站保留」。
+- **移动硬盘**：每月至少接上跑一次 `backup-offsite.ps1 -Keep 60`，拔下离线保存；
+  勒索软件运行期间硬盘不在线，这是 3-2-1 里「1 份离线」的价值。
+- **另一台机器（UNC）**：目标写 `\\host\share\arbiter-backups`；跨机器时注意 ACL：
+  目标目录只给运行备份的账号写权限。
+
+### 8.3 恢复演练（必须有，且要定时做）
+
+备份不演练 = 不知道能不能恢复。演练脚本：`scripts\test-restore-drill.ps1`。
+
+```powershell
+# 用最新本地备份演练（没有现成备份时会现场造一份样本，仍然完整走 备份→恢复→verify）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-restore-drill.ps1
+
+# 指定要演练的备份文件 / 指定可执行文件
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-restore-drill.ps1 `
+    -SourceBackup '<backups目录>\arbiter-20261202-010203.db' -Exe '<arbiter.exe 路径>'
+```
+
+脚本做什么（全程隔离，不碰生产）：
+
+1. 建临时目录 + 临时库 + 临时端口；`PROGRAMDATA`/`LOCALAPPDATA` 也指到临时目录；
+2. `ARBITER_NOTIFY_DISABLED=1`，绝不对外发通知；
+3. 用 `arbiter import` 写入一个 `aiAccessMode=readwrite` 的种子库（恢复端点要写权限，
+   只影响临时库）；
+4. 起临时实例 → `POST /api/restore` 恢复备份 → 检查 `/api/health`、`/api/state`、
+   `/api/metrics`；
+5. 停进程 → `arbiter verify` 必须退出码 0（顺便验证非优雅退出后库仍可读）；
+6. 清理临时目录（`-KeepTemp` 可保留排障）。
+
+**频率建议**：每月 1 次恢复演练；每次升级/改备份逻辑后加跑 1 次；换机器/迁移后必须跑。
+演练失败按「备份不可用」处理，先修链路再谈其它。
+
+### 8.4 演练记录
+
+| 日期 | 命令 | 结果 |
+| --- | --- | --- |
+| 2026-12-02 | `.\scripts\test-restore-drill.ps1`（无现成备份 → 现场造样本） | **PASS**：备份成功 → 恢复成功（`restoredFrom`/`preRestoreBackup` 正常）→ `state.tasks=1`、`metrics.dbHealthy=true` → 停进程后 `arbiter verify` 退出码 **0**（`schema=1 tables=13/13 integrity=ok tasks=1`） |
+| 2026-12-02 | `.\scripts\backup-offsite.ps1 -Source <tmp>\backups -Destination <tmp>\offsite -Keep 2` | **PASS**：复制 1 份并 SHA256 一致；目标预置 4 份 → 清理到 2 份（只删 `arbiter-*`，`user-note.txt` 保留）；重复跑命中「同内容跳过」；`-DryRun` 不写盘；同目录/源不存在均退出 1 |
+| 2026-12-02 | 故障注入里的备份失败场景（`docs/FAULT-INJECTION.md` S3） | **PASS**：备份目录不可写 → 审计 `backup_auto_failed` + `state.backupAuto.lastRunOK=false`，服务不崩 |
+
+> 演练记录按次追加；至少保留最近 6 个月。失败记录也要写（写明根因与修复），
+> 不能只在成功时记录。
+
+### 8.5 与 §1–§7 的衔接
+
+- 第 1 份的生成/保留/恢复语义**不变**（§1/§2/§4）；3-2-1 只是在外层加「第二副本」与
+  「离线/异地」两项；
+- 加密备份（T50）仍预留：当前明文备份，异地副本要按**机密数据**保护（网盘加密目录/
+  加密移动硬盘），`encrypted` 字段接入后本策略不变；
+- 可观测性：备份成功/失败计数见 `GET /api/metrics.counters.backup`，失败原因见
+  `state.backupAuto.lastError` 与审计 `backup_auto_failed`（`docs/OBSERVABILITY.md`）。

@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
+	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/logrotate"
@@ -445,7 +446,7 @@ func serviceRun(args []string) {
 	}
 	*addr = resolved
 
-	log.Printf("task-arbiter %s 以服务方式启动 addr=%s db=%s cwd=%s", core.Version, *addr, *dbPath, *workDir)
+	log.Printf("task-arbiter %s 以服务方式启动 addr=%s db=%s cwd=%s", buildinfo.Snapshot().Version, *addr, *dbPath, *workDir)
 	if err := svc.Run(serviceName, &arbiterService{addr: *addr, dbPath: *dbPath}); err != nil {
 		log.Fatalf("服务运行失败：%v", err)
 	}

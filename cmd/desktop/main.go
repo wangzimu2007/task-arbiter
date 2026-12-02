@@ -30,7 +30,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
-	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/logrotate"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
@@ -90,7 +90,7 @@ type App struct {
 // pureLocal=true 表示本地库模式（没有连任何服务）；serviceReachable 只在服务模式为 true。
 func (a *App) GetRuntimeInfo() (string, error) {
 	info := runtimeInfo{
-		Version:          core.Version,
+		Version:          buildinfo.Snapshot().Version,
 		DataSource:       "service",
 		BaseURL:          strings.TrimRight(a.baseURL, "/"),
 		AddrSource:       a.addrSource,
@@ -281,7 +281,7 @@ func (a *App) GetState() (string, error) {
 }
 
 // Version 给前端显示。
-func (a *App) Version() string { return core.Version }
+func (a *App) Version() string { return buildinfo.Snapshot().Version }
 
 func (a *App) result(body map[string]any, code int) (string, error) {
 	b, _ := json.Marshal(body)
