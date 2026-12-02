@@ -1,11 +1,15 @@
-// Package schedule 根据「实测耗时历史」给出可解释的排期建议。
+// Package schedule 在「实测耗时历史」之上提供只读的排期计算，包含两部分：
 //
-// 定位：**只算建议，绝不写状态**。它不创建任务、不改课表、不动租约，只回答
-// 「这些任务大概要跑多久？接下来哪里有空窗？建议放在哪个时间窗？」
-// HTTP 层（internal/api 的 GET /api/schedule/suggestions 与 /api/ics）负责读数据、
-// 组装响应；这里保持纯函数，便于把样本不足 / 置信度 / 冲突避让这些边界钉死。
+//   - Build（T25）：每个候选任务的耗时估算与「接下来哪段空窗可用」的排期建议；
+//   - BuildForecast（T88，见 forecast.go）：两层时间预测——fixed[] 精确层（保留段/
+//     签到窗口/课表块/规则下次触发）与 projected[] 推算层（按优先级 + DAG 拓扑 +
+//     资源槽位 + 可用窗口推演预计起止、置信度与阻塞原因）。
 //
-// 算法（可解释）：
+// 定位：**只算建议/预测，绝不写状态**。不创建任务、不改课表、不动租约；HTTP 层
+// （internal/api 的 GET /api/schedule/suggestions、/api/schedule/forecast 与 /api/ics）
+// 负责读数据、组装响应；这里保持纯函数，便于把样本不足 / 置信度 / 冲突避让这些边界钉死。
+//
+// Build 的算法（可解释）：
 //  1. 候选 = 启用的登记表任务 + 队列里 pending/approved 的任务（同一标题去重，
 //     正在跑/已结束的不再建议）。
 //  2. 预计耗时取自 durations.csv 聚合：estimate = max(1, ceil(历史最长 × 1.2))，
