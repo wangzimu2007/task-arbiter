@@ -42,7 +42,7 @@ jobs:
       - name: coverage gate (>= 50%)
         run: |
           go tool cover "-func=coverage.out" | Select-Object -Last 1
-          $line = (go tool cover "-func=coverage.out" | Select-String 'total:')
+          $line = (go tool cover "-func=coverage.out" | Select-String 'total:').Line
           if (-not $line) { Write-Error 'coverage total 未找到'; exit 1 }
           $pct = [double](($line -replace '.*total:\s*', '') -replace '%.*', '')
           Write-Host "total coverage = $pct%"
