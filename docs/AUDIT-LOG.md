@@ -1,16 +1,19 @@
-# 审计日志（T33）
+# 审计日志（T33 / T51）
 
 > 一句话：数据库里本来就有 `events` 表在记录关键操作；T33 把"只写不读"变成
 > **可查的分页查询接口（`GET /api/audit`）+ 桌面端「历史 → 审计日志」页**，
-> 并补齐了批准 / 删除 / 改设置三类缺失的事件。
+> 并补齐了批准 / 删除 / 改设置三类缺失的事件。T51 再给每条事件加**防篡改哈希链**
+> （`prev_hash`/`event_hash`，SHA-256），提供只读校验端点 `GET /api/audit/verify`
+> 与离线命令 `arbiter audit verify`（详见第 8 节）。
 >
-> 本功能**不改变数据库表结构**（`events` 表仍是 `id / at / kind / data` 四列，
-> `actor` 与 `detail` 存在 `data` 列的 JSON 里），老库直接可用，不需要迁移。
+> T33 本身**不改变数据库表结构**（`events` 原本是 `id / at / kind / data` 四列，
+> `actor` 与 `detail` 存在 `data` 列的 JSON 里），老库直接可用；T51 在此基础上
+> **只新增两列**，旧库由启动迁移一次性补链。
 
 ## 1. 事件从哪来（events 表）
 
-- 表结构（早已存在，T33 未改）：
-  `events(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, kind TEXT, data TEXT)`；
+- 表结构（T33 未改；T51 只追加两列，见第 8 节）：
+  `events(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, kind TEXT, data TEXT, prev_hash TEXT, event_hash TEXT)`；
 - `at` 是**本地墙上时间** `YYYY-MM-DDTHH:MM:SS`（与 `core.Time.Format` 一致）；
 - `data` 是 JSON：`{"actor":"desktop","detail":"{\"id\":\"t1\",...}"}` ——
   `detail` 本身又是一段 JSON 字符串（便于事后解析旧值→新值）；
@@ -63,6 +66,7 @@
 | `rule_notify` | 规则 `notify` 动作的通知正文（T35 通知中心的数据源之一，T24） | `{"message","at","ruleId","ruleName"}` | `internal/ruleengine/actions.go` |
 | `rule_paused` / `rule_resumed` | 规则 `pause_rules` / `resume_rules` 动作（T24） | `{"ruleIds":[...],"all":bool,"ruleId","ruleName"}` | 同上 |
 | `rules_run` | 手动/脚本调用 `POST /api/rules/run` 推进一轮（T24） | `{"fired","changed"}` | `internal/api/rules/handlers.go` |
+| `audit_chain_backfilled` | 启动时把无哈希的历史事件补链后（T51，一次性迁移；actor=`system`） | `{"count","firstId","lastId"}` | `internal/store/audit_chain.go` |
 
 补充说明：
 
@@ -218,3 +222,169 @@ curl.exe -s "http://127.0.0.1:8787/api/audit?since=2026-12-02T00:00:00%2B08:00&l
 | 桌面绑定 | `cmd/desktop/main.go`（`GetAuditLog`）、`cmd/desktop/audit_binding_test.go` |
 | 前端 | `cmd/desktop/frontend/dist/index.html`（tabs / 表格 / 过滤 / 分页 + `audit.*` i18n）；`audit.test.js` |
 | 无感回归 | `cmd/desktop/frontend/tools/scenarios.mjs` 的 `t33-audit` 场景（headless Edge） |
+| 哈希链（T51） | `internal/core/audit_chain.go`、`internal/store/audit_chain.go`、`internal/api/admin/audit_verify.go`、`cmd/arbiter/audit_cmd.go`；详见第 8.8 节 |
+
+## 8. 防篡改哈希链（T51）
+
+> 一句话：每条审计事件多带两个哈希（`prev_hash` / `event_hash`），
+> `eventHash = SHA-256(canonical JSON)`，`prev_hash` 接上一条的 `eventHash`；
+> 改一条 / 删中间一条都会在后继链接上留下断点。旧事件由启动迁移一次性补链；
+> 校验本身**只读、不修复**。
+
+### 8.1 表结构变化（只增不改）
+
+`events` 表在 T51 之后是六列：
+
+```sql
+events(
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,  -- v1 原有：进哈希
+  at         TEXT,                               -- v1 原有：进哈希
+  kind       TEXT,                               -- v1 原有：进哈希
+  data       TEXT,                               -- v1 原有：{"actor","detail"} JSON；解出的语义字段进哈希
+  prev_hash  TEXT NOT NULL DEFAULT '',           -- T51 新增：上一条的 event_hash（创世为空串）
+  event_hash TEXT NOT NULL DEFAULT ''            -- T51 新增：本条哈希（小写 hex，64 字符）
+);
+```
+
+- 前四列的名字/顺序/语义完全不变；`/api/audit`、导出 zip 的 `events.json`、备份快照
+  与 v1 契约都不受影响（`Event` 的 JSON 只是多了可省略的 `prevHash`/`eventHash`）。
+- 两列用 `ALTER TABLE ... ADD COLUMN ... DEFAULT ''` 补齐，**不重建表**（避免丢历史数据）。
+- 补链/校验实现在 `internal/store/audit_chain.go`；算法/字段/编码只在
+  `internal/core/audit_chain.go` 定义一处，存储层、HTTP 端点、离线命令共用，禁止复制。
+
+### 8.2 算法与 canonical JSON
+
+```
+eventHash = SHA-256( canonicalJSON{ id, at, kind, actor, detail, prevHash } )
+prevHash  = 上一条事件的 eventHash；链首（创世）为空串 ""
+```
+
+canonical JSON 规则（与 `core.AuditCanonicalPayload` 逐字节一致）：
+
+- 字段顺序固定：`id, at, kind, actor, detail, prevHash`（结构体声明顺序；
+  **重排 = 换链**，所有历史事件都会验不过，属破坏性变更，必须同步升格式版本）；
+- `encoding/json` 紧凑输出：无空格/换行、UTF-8；字符串按 JSON 标准转义
+  （`<`、`>`、`&` 固定转成 `\u003c`/`\u003e`/`\u0026`，不依赖调用方）；
+- `id` 是整数；`at` 是本地墙上时间 `YYYY-MM-DDTHH:MM:SS`；
+- `actor`/`detail` 是 `data` 列 JSON **解码后的字符串**，不是 `data` 原始字节
+  —— 两段字段相同、字节不同的 JSON 会得到同一个哈希（规范化确定性来自这里）；
+- `eventHash` 本身**不进哈希**；`id` 进哈希，所以改写 id / 删中间事件都会破坏后继链接；
+- 输出小写十六进制（64 字符）。
+
+### 8.3 写入：唯一入口 `AppendEvent`
+
+- T51 起所有审计写入走 `store.AppendEvent(kind, actor, detail, at)`；
+  `InsertEvent` 保留为兼容别名，语义完全相同（不存在「走旧名就不进链」的旁路）。
+- 实现：`auditMu` 把「读上一条 eventHash → 插入占位行 → 回填本条哈希」串行化。
+  id 由 AUTOINCREMENT 生成又是哈希输入，所以在同一事务里先插入拿 id、再回填哈希；
+  commit 之后对外可见的每一行都是完整的链节点。并发 append 不会分叉（有回归测试）。
+- 写事件失败仍只打日志、不影响业务结果（与 T33 约定一致；本仓库既有约定：
+  审计是旁路，不把 200 变 500）。
+
+### 8.4 校验：HTTP 端点
+
+`GET /api/audit/verify`（只读，只接受 GET/HEAD；访问控制与 `/api/audit` 一致：
+只读档下天然放行，**不需要桌面身份/capability**）。
+
+| 情况 | 响应 |
+|---|---|
+| 链完整 | `200 {"ok":true,"total":N}` |
+| 链被破坏 | `200 {"ok":false,"badIndex":i,"reason":"中文原因"}` |
+| 读库失败 | `500 {"error":"io_error","detail":"..."}` |
+
+`badIndex` 是**链序下标**（0 起、按 id 升序）的第一条坏节点。`ok=false` 是校验结论
+而不是请求错误，所以仍返回 200；CLI 侧用退出码表达失败。
+
+`reason` 是稳定可 grep 的中文原因，已知取值：`eventHash 不匹配（事件内容被篡改）`、
+`prevHash 不匹配（中间事件被删除或替换）`、`empty_hash_after_backfill：…`
+（一次性初始化后事件哈希被清空/链被替换）、`事件缺少 eventHash（历史事件尚未补链）`。
+
+响应**不含事件内容与哈希原值**：verify 只回答「链是否完整、第一条坏在哪」；
+读审计内容走 `/api/audit`（那条路径做 T36 脱敏），避免开第二条读取旁路。
+
+```powershell
+curl.exe -s http://127.0.0.1:8787/api/audit/verify
+```
+
+### 8.5 校验：离线命令
+
+```powershell
+arbiter audit verify -db <path> [-json]
+```
+
+- SQLite `mode=ro` 只读打开；库旁边没有 `-wal` 时再加 `immutable=1`，
+  **不建表、不补列、不补链、不写任何文件**（跑完目标目录零新增文件，有测试钉住）；
+- 路径不存在 → 退出码 1，且不会顺手创建空库；
+- 不是 SQLite / 缺 `events` 表 → 退出码 1；
+- 未迁移旧库（缺 `prev_hash`/`event_hash` 列）→ 退出码 1 并提示先用服务/桌面端
+  正常打开一次完成迁移 —— **verify 不自行补链**；
+- 链完整 → 0；链被破坏 → 1；用法错误 → 2；
+- `-json` 输出 `{"ok":true,"total":N}` 或 `{"ok":false,"badIndex":i,"reason":"..."}`
+  （读库失败时是 `{"ok":false,"error":"..."}`）。
+
+典型用途是校验**备份文件 / 导出快照**（服务已停、库在别的目录）。
+
+### 8.6 旧库迁移语义
+
+- 迁移在 `store.Open` 里做（服务 / 桌面端 / import 都会经过）：先用
+  `PRAGMA table_info` 判断缺哪列，再 `ALTER TABLE` 补列（幂等）。
+- **一次性补链闸门（T51 复审 P1 修复）**：本库第一次被带 T51 的代码打开时，按
+  **id 升序** 给 `event_hash` 为空的历史事件补链（链从创世空串开始）；补完写一条
+  `audit_chain_backfilled` 事件（actor=`system`，detail `{"count","firstId","lastId"}`，
+  本身也进链，是「这批历史事件是补出来的」的唯一证据），**最后**在 `meta` 表写下
+  `audit_chain.initializedAt`。闸门落下后：正常 Open **零写入**；若再发现
+  `event_hash` 为空的行，一律判**链损坏** —— 只打 ERROR 日志、不补链、不拒绝启动
+  （服务可用性优先），并让 verify 报 `ok=false` +
+  `reason="empty_hash_after_backfill"`。
+  顺序刻意如此：先补链再落闸门，补链中途崩溃下次还能继续；反过来会留下
+  「闸门已开 + 空哈希」的永久损坏态。本闸门落地前补过链的库没有 meta 标志，
+  以 `audit_chain_backfilled` 事件为兼容证据，并在下次 Open 补写标志。
+- **链的可信起点从补链那一刻开始**：补链前的历史只能保证「补链后不再被悄悄改动」，
+  不能证明补链前的内容没被改过。
+- **不存在「清空哈希 → 重启自动重新盖章」的自我修复路径**：一次性初始化后，
+  空哈希只可能是被清空 / 链被替换，verify 会报 `empty_hash_after_backfill`；
+  store 回归测试直接复现「旧库补链后改 detail + 清空后缀哈希 + 重启」并断言
+  verify 失败、事件行不被改写。
+- 已有哈希的行一律不动（信任既有链，是否正确交给 verify）；迁移只在 `Open`
+  （可写打开）时发生；`arbiter audit verify` / `OpenReadOnly` 永远不迁移、不修复。
+
+### 8.7 能检出 / 检不出（边界）
+
+**能检出**（verify 报 `ok=false` + `badIndex`）：
+
+- 改任意一条事件的 `detail` / `at` / `kind` / `actor`（data 里的字段）或 `id`；
+- 删中间事件、删创世事件（后继的 `prevHash` 对不上）；
+- 交换两条事件的内容/顺序（链序被破坏）；
+- **一次性初始化后清空事件哈希**（`event_hash=''`）：报
+  `empty_hash_after_backfill`，且重启**不会**重新盖章（T51 复审 P1 回归测试）。
+
+**检不出**（哈希链不是签名，没有密钥）：
+
+- **删链尾事件**：没有后继可对拍，剩余前缀仍然自洽；
+- **删光全部事件**：`total=0` 时没有任何「链存在」的锚，verify 会报
+  `ok=true total=0` —— **需要人工警惕**：生产库出现空审计链本身就该当异常信号，
+  应结合外部锚/条数记录（见下）判断，不要让 `ok=true` 掩盖「事件被整体清空」；
+- **有数据库写权限的管理员**：可以按新内容把整条链从头重算（包括补链标记事件），
+  让 verify 报 ok。这是哈希链的固有边界，不是实现缺陷；
+- **恢复旧备份**：events 随数据库一起回到快照时刻，verify 校验的是**快照当时**的链。
+  如果担心「先改库、再恢复旧快照掩盖篡改」，同样需要外部锚。
+
+要跨越这条边界必须引入**库外锚**：定期把最新 `event_hash`（连同条数/时间）导出到
+库外（另一台机器、只追加文件、外部日志系统、或打印留存），事后拿锚点与库内哈希
+比对，才能发现「整链重算」和「删链尾」。本任务只交付链与校验，**不实现外部锚**。
+
+### 8.8 实现与测试
+
+| 层 | 位置 |
+|---|---|
+| 算法/字段/canonical JSON | `internal/core/audit_chain.go`、`internal/core/audit_chain_test.go` |
+| 补链/追加/校验/只读打开 | `internal/store/audit_chain.go`、`internal/store/audit_chain_test.go` |
+| HTTP 校验端点 | `internal/api/admin/audit_verify.go` + `admin/admin.go` 注册；`internal/api/audit_verify_test.go` |
+| 离线命令 | `cmd/arbiter/audit_cmd.go`；`cmd/arbiter/audit_cmd_test.go` |
+| 兼容入口 | `store.InsertEvent` 是 `AppendEvent` 的别名（T33/T36 调用点零改动） |
+
+测试覆盖：canonical JSON 固定形状与哈希黄金值、连续 append 后逐条验证、
+改 detail/at/kind、删中间/创世、交换两条、删链尾的已知边界、旧库迁移与二次打开幂等、
+**一次性闸门回归（补链后清空后缀哈希再重启 → verify 必须失败、不得重新盖章）**、
+8 并发 append 链不断、只读 opens（不存在路径/坏库/未迁移旧库/正常库）不新建文件、
+写者在线时只读可见、HTTP 端点 ok/badIndex/405/只读档/HEAD。

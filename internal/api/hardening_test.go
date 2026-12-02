@@ -582,7 +582,7 @@ func TestDesktopClaimRequiresCapabilityEverywhereAPI(t *testing.T) {
 			t.Fatalf("伪造桌面头（无 capability）POST %s 应 403：%d %v", path, code, body)
 		}
 	}
-	reads := []string{"/api/rules", "/api/state", "/api/audit", "/api/protected", "/api/restore"}
+	reads := []string{"/api/rules", "/api/state", "/api/audit", "/api/audit/verify", "/api/protected", "/api/restore"}
 	for _, path := range reads {
 		if code, body := getWithHeaders(t, s, path, forged); code != 403 ||
 			body["error"] != "desktop_capability_required" {

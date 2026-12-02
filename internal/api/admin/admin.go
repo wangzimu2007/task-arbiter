@@ -29,6 +29,9 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/history", s.handleHistory)
 	// 新增：审计日志查询（T33，v1 没有这个端点，只增不改）。GET 只读，只读档天然放行。
 	mux.HandleFunc("/api/audit", s.handleAudit)
+	// 新增：审计哈希链校验（T51，v1 没有这个端点，只增不改）。与 /api/audit 一样是
+	// 只读 GET，**不需要桌面身份/capability**：只读档下访问控制中间件只拦写请求。
+	mux.HandleFunc("/api/audit/verify", s.handleAuditVerify)
 	mux.HandleFunc("/api/registry", s.handleRegistry)
 	mux.HandleFunc("/api/registry/delete", s.handleRegistryDelete)
 	mux.HandleFunc("/api/protected", s.handleProtected)
