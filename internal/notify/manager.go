@@ -90,6 +90,8 @@ type Delivery struct {
 	TaskID        string `json:"taskId,omitempty"`
 	RuleID        string `json:"ruleId,omitempty"`
 	LatencyMS     int64  `json:"latencyMs,omitempty"`
+	// DeadLetter 表示重试耗尽/永久失败后的最终失败（不再重试，供告警/排障）。
+	DeadLetter bool `json:"deadLetter,omitempty"`
 }
 
 // DispatchReport 是一次分发的结果汇总。
@@ -469,18 +471,21 @@ func (m *Manager) sendOne(ctx context.Context, ch Channel, provider Provider, ms
 		d.LastError = clipRunes(err.Error(), 300)
 		if IsCredentialError(err) {
 			d.Status = DeliveryAuthFailed
+			d.DeadLetter = true
 			d.At = m.now().Format(time.RFC3339)
 			d.LatencyMS = time.Since(started).Milliseconds()
 			return d
 		}
 		if !IsRetryable(err) || attempt == m.maxAttempts {
 			d.Status = DeliveryFailed
+			d.DeadLetter = true
 			d.At = m.now().Format(time.RFC3339)
 			d.LatencyMS = time.Since(started).Milliseconds()
 			return d
 		}
-		// 指数退避：200ms、400ms……等待可被 ctx 取消。
+		// 指数退避 + 小幅确定性抖动（避免多通道同时重试对齐；等待可被 ctx 取消）。
 		wait := m.retryBase * time.Duration(1<<uint(attempt-1))
+		wait += time.Duration(attempt*17) * time.Millisecond
 		if !sleepCtx(callCtx, wait, m.sleep) {
 			d.Status = DeliveryFailed
 			d.At = m.now().Format(time.RFC3339)

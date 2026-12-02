@@ -2,9 +2,11 @@
         notifyMutedSources: ($("setMuteRule") && $("setMuteRule").checked) ? ["rule"] : [],
         deliveries = Array.isArray(res.deliveries) ? res.deliveries : [];
         notifyRecords = Array.isArray(res.records) ? res.records : [];
+        health = Array.isArray(res.health) ? res.health : [];
         latest = notifyChLatestByChannel(deliveries);
         syncDelivSourceOptions();
         renderDeliveries();
+        renderHealth();
   <!-- T73 WebView 硬化：CSP 限制资源来源；仍保留 unsafe-inline/eval 因为整个界面是内联脚本，
        且 Wails 运行时/绑定依赖 eval。connect-src 只允许本机服务（含自动选端口 8788+ 与 PWA 同源）。
        外链由脚本统一交给系统浏览器（见 body 末尾 t73 处理），不允许 WebView 内导航到外部站点。 -->
@@ -1836,6 +1838,49 @@
   </style>
 </head>
 <body>
+<script>
+// T4 页面自检：JS 错误 / unhandled rejection / CSP violation 环形缓冲（最多 50 条）。
+// 只保存在页面内存与诊断面板里；不上传、不新增网络端点。
+(function () {
+  var MAX = 50;
+  var errors = [];
+  function add(kind, msg, detail) {
+    errors.push({ at: new Date().toISOString(), kind: String(kind || "error"), msg: String(msg || ""), detail: String(detail || "") });
+    if (errors.length > MAX) errors.splice(0, errors.length - MAX);
+  }
+  window.__diag = {
+    errors: errors,
+    add: add,
+    snapshot: function () {
+      var csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+      return {
+        at: new Date().toISOString(),
+        url: String(location.href || ""),
+        ua: String(navigator.userAgent || ""),
+        csp: csp ? csp.getAttribute("content") : "",
+        webview: !!(window.chrome && window.chrome.webview),
+        runtime: !!(window.runtime),
+        errors: errors.slice()
+      };
+    }
+  };
+  window.addEventListener("error", function (ev) {
+    if (ev && ev.target && ev.target !== window && ev.target.tagName) {
+      add("resource", "资源加载失败：" + String(ev.target.tagName), String(ev.target.src || ev.target.href || ""));
+      return;
+    }
+    add("error", String((ev && ev.message) || "unknown error"), String((ev && ev.filename) || "") + ":" + String((ev && ev.lineno) || 0));
+  }, true);
+  window.addEventListener("unhandledrejection", function (ev) {
+    var r = ev && ev.reason;
+    add("unhandledrejection", String((r && (r.message || r)) || "unknown rejection"), "");
+  });
+  document.addEventListener("securitypolicyviolation", function (ev) {
+    add("csp", String((ev && ev.effectiveDirective) || "csp violation"),
+      "blocked=" + String((ev && ev.blockedURI) || "") + " source=" + String((ev && ev.sourceFile) || "") + ":" + String((ev && ev.lineNo) || 0));
+  });
+})();
+</script>
   <header>
     <div data-i18n="app.brand" class="brand">任务仲裁 · task-arbiter</div>
     <div class="tools">
@@ -3142,6 +3187,7 @@
                 <button data-i18n="notifyCh.add" id="notifyChAdd" type="button" class="primary">添加渠道</button>
               </div>
               <div class="onb-msg" id="notifyChMsg" role="status"></div>
+              <p class="note" id="notifyChHealth" aria-live="polite"></p>
               <p class="note" id="notifyChLegacyHint" data-i18n="notifyCh.legacyHint" hidden>已从旧版微信设置迁移为渠道「serverchan-legacy」，可在下方编辑或删除。</p>
               <div class="nch-list" id="notifyChList"></div>
               <div class="nch-empty" id="notifyChEmpty" hidden>
@@ -3291,6 +3337,16 @@
           <!-- 7 关于与更新 -->
           <section class="set-pane" id="setPaneAbout" data-pane="about">
             <h4 data-i18n="settings.navAbout" >关于与更新</h4>
+        <div class="set-card" id="setCardDiagnostics">
+          <h5 data-i18n="settings.diagTitle">页面自检（WebView）</h5>
+          <p class="note" data-i18n="settings.diagNote">查看 WebView 版本/URL/CSP 与最近 JS 错误；数据只在本页面内存，不上传。</p>
+          <div class="set-notify-row">
+            <button id="diagRefresh" type="button" data-i18n="settings.diagRefresh">刷新自检</button>
+            <span class="onb-msg" id="diagMsg"></span>
+          </div>
+          <pre id="diagDetails" style="white-space:pre-wrap;font-size:12px;line-height:1.5;max-height:220px;overflow:auto;color:var(--muted);"></pre>
+          <div id="diagErrors" style="font-size:12px;line-height:1.5;max-height:180px;overflow:auto;"></div>
+        </div>
             <div class="set-card">
               <h5 data-i18n="settings.version" >版本</h5>
               <div class="set-row">
@@ -4399,6 +4455,12 @@ const I18N = {
     "settings.manifestTitle": "该 URL 返回 JSON：{version:'1.2.3', url:'https://…', notes:'…'}",
     "settings.monday": "周一",
     "settings.navAbout": "关于与更新",
+    "settings.diagTitle": "页面自检（WebView）",
+    "settings.diagNote": "查看 WebView 版本/URL/CSP 与最近 JS 错误；数据只在本页面内存，不上传。",
+    "settings.diagRefresh": "刷新自检",
+    "settings.diagNoErrors": "没有记录到 JS/CSP 错误。",
+    "settings.diagErrorLine": "{kind} · {msg}",
+    "settings.diagCheckedAt": "自检时间：{at}",
     "settings.navAccess": "访问与安全",
     "settings.navAria": "设置分组",
     "settings.navAriaAbout": "设置分组 关于与更新",
@@ -4474,6 +4536,10 @@ const I18N = {
     "notifyCh.legacyWechatNote": "该旧入口已迁移到上方的「通知渠道」；新配置建议直接在渠道里管理，清空这里的地址不会删除已迁移的渠道。",
     "notifyCh.loadFailed": "读取渠道列表失败：{detail}",
     "notifyCh.delivLoadFailed": "读取发送记录失败：{detail}",
+    "notifyCh.healthTitle": "渠道健康：",
+    "notifyCh.healthItem": "{channel} · {status} · 成功 {sent} / 失败 {failed}{streak}{latency}",
+    "notifyCh.healthStreak": " · 连续失败 {n}",
+    "notifyCh.healthLatency": " · {ms}ms",
     "notifyCh.delivTitle": "发送记录（最近 20 条）",
     "notifyCh.filterSource": "来源",
     "notifyCh.filterStatus": "状态",
@@ -6242,6 +6308,12 @@ const I18N = {
     "settings.manifestTitle": "That URL returns JSON: {version:'1.2.3', url:'https://…', notes:'…'}",
     "settings.monday": "Monday",
     "settings.navAbout": "About & updates",
+    "settings.diagTitle": "Page self-check (WebView)",
+    "settings.diagNote": "Inspect WebView version/URL/CSP and recent JS errors; data stays in this page's memory and is never uploaded.",
+    "settings.diagRefresh": "Refresh self-check",
+    "settings.diagNoErrors": "No JS/CSP errors recorded.",
+    "settings.diagErrorLine": "{kind} · {msg}",
+    "settings.diagCheckedAt": "Checked at: {at}",
     "settings.navAccess": "Access & security",
     "settings.navAria": "Settings sections",
     "settings.navAriaAbout": "Settings section About",
@@ -6317,6 +6389,10 @@ const I18N = {
     "notifyCh.legacyWechatNote": "This legacy entry has been migrated to \"Notification channels\" above; manage new configuration there. Clearing the address here does not delete the migrated channel.",
     "notifyCh.loadFailed": "Failed to load channels: {detail}",
     "notifyCh.delivLoadFailed": "Failed to load delivery history: {detail}",
+    "notifyCh.healthTitle": "Channel health:",
+    "notifyCh.healthItem": "{channel} · {status} · sent {sent} / failed {failed}{streak}{latency}",
+    "notifyCh.healthStreak": " · consecutive failures {n}",
+    "notifyCh.healthLatency": " · {ms}ms",
     "notifyCh.delivTitle": "Delivery history (latest 20)",
     "notifyCh.filterSource": "Source",
     "notifyCh.filterStatus": "Status",
@@ -16151,6 +16227,7 @@ function auditCategoryLabel(cat, tf) {
     let channels = [];
     let deliveries = [];
     let notifyRecords = [];   // P0/P2: persisted delivery records (source/caller)
+    let health = [];          // 渠道健康汇总
     let latest = {};         // channelId → 最近一条发送记录
     let editingChannel = null;
     let loading = false;
@@ -16241,7 +16318,7 @@ function auditCategoryLabel(cat, tf) {
       const src = String(d.source || (ch ? channelName(ch) : (d.channelId || "—")));
       const title = String(d.title || "");
       const caller = [d.callerPid ? ("pid " + d.callerPid) : "", d.callerProcess || ""].filter(Boolean).join(" · ");
-      const detail = [String(d.errorCode || d.lastError || ""), d.taskId ? ("task " + d.taskId) : "", d.ruleId ? ("rule " + d.ruleId) : ""]
+      const detail = [String(d.errorCode || d.lastError || ""), d.deadLetter ? "dead-letter" : "", d.taskId ? ("task " + d.taskId) : "", d.ruleId ? ("rule " + d.ruleId) : ""]
         .filter(Boolean).join(" · ");
       return '<div class="nch-deliv-row">' +
         '<span class="nch-d-at">' + esc(notifyChAtText(d.at, new Date()) || String(d.at || "")) + "</span>" +
@@ -16251,6 +16328,20 @@ function auditCategoryLabel(cat, tf) {
         '<span class="nch-d-caller">' + esc(caller) + "</span>" +
         '<span class="nch-d-err">' + esc(detail) + "</span>" +
         "</div>";
+    }
+    function renderHealth() {
+      const box = $("notifyChHealth");
+      if (!box) return;
+      if (!health.length) { box.textContent = ""; return; }
+      const parts = health.map((h) => {
+        const streak = Number(h.consecutiveFailures || 0) > 0 ? t("notifyCh.healthStreak", { n: h.consecutiveFailures }) : "";
+        const latency = Number(h.lastLatencyMs || 0) > 0 ? t("notifyCh.healthLatency", { ms: h.lastLatencyMs }) : "";
+        return t("notifyCh.healthItem", {
+          channel: String(h.channelId || "—"), status: String(h.lastStatus || "—"),
+          sent: Number(h.sent || 0), failed: Number(h.failed || 0), streak: streak, latency: latency,
+        });
+      });
+      box.textContent = t("notifyCh.healthTitle") + " " + parts.join("；");
     }
     function notifyRecordCandidates() {
       // Prefer server-side persisted records (source/caller/correlation); fall back to in-memory deliveries.
@@ -18856,6 +18947,51 @@ function auditCategoryLabel(cat, tf) {
   // 阻止拖入文件在 WebView 里打开（应用不支持文件拖放）。
   window.addEventListener("dragover", function (ev) { ev.preventDefault(); }, false);
   window.addEventListener("drop", function (ev) { ev.preventDefault(); }, false);
+})();
+</script>
+<script>
+// T4：诊断面板渲染（仅读 window.__diag；不新增网络请求）。
+(function () {
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; }); }
+  function tr(key, params) {
+    if (typeof t === "function") return t(key, params);
+    return String(key);
+  }
+  function renderDiag() {
+    var d = window.__diag;
+    var details = document.getElementById("diagDetails");
+    var list = document.getElementById("diagErrors");
+    var msg = document.getElementById("diagMsg");
+    if (!d) {
+      if (details) details.textContent = "diagnostics unavailable";
+      return;
+    }
+    var snap = d.snapshot();
+    if (details) {
+      details.textContent = [
+        "URL: " + snap.url,
+        "UA: " + snap.ua,
+        "CSP: " + (snap.csp ? snap.csp.slice(0, 400) : "(none)"),
+        "WebView: " + (snap.webview ? "yes" : "no") + " / runtime: " + (snap.runtime ? "yes" : "no"),
+        tr("settings.diagCheckedAt", { at: snap.at })
+      ].join("\n");
+    }
+    if (list) {
+      if (!snap.errors.length) {
+        list.textContent = tr("settings.diagNoErrors");
+      } else {
+        list.innerHTML = snap.errors.slice(-20).map(function (e) {
+          return '<div>[' + esc(e.at) + '] ' + esc(tr("settings.diagErrorLine", { kind: e.kind, msg: e.msg })) +
+            (e.detail ? '<span style="color:var(--muted)"> · ' + esc(e.detail) + "</span>" : "") + "</div>";
+        }).join("");
+      }
+    }
+    if (msg) msg.textContent = "";
+  }
+  var btn = document.getElementById("diagRefresh");
+  if (btn) btn.addEventListener("click", renderDiag);
+  document.addEventListener("DOMContentLoaded", renderDiag);
+  if (document.readyState !== "loading") renderDiag();
 })();
 </script>
 </body>

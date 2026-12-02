@@ -348,9 +348,11 @@ func (s *Server) ServeNotifyDeliveries(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
+	deliveries := s.notifyManager().Deliveries(limit)
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"deliveries": s.notifyManager().Deliveries(limit),
+		"deliveries": deliveries,
 		"records":    s.NotifyRecords(limit),
+		"health":     notifyChannelHealth(deliveries),
 	})
 }
 
@@ -559,4 +561,54 @@ func containsString(xs []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// notifyChannelHealth 从最近投递记录汇总每渠道健康（新→旧）：最近成功/失败、连续失败、
+// 最近延迟、发送/失败计数。只读内存记录，不主动发测试消息。
+func notifyChannelHealth(deliveries []notify.Delivery) []map[string]any {
+	type agg struct {
+		id, typ, lastAt, lastStatus string
+		lastLatency                 int64
+		sent, failed, streak        int
+		seenFirst                   bool
+		streakBroken                bool
+	}
+	order := make([]string, 0, 4)
+	byID := map[string]*agg{}
+	for _, d := range deliveries {
+		if strings.TrimSpace(d.ChannelID) == "" {
+			continue
+		}
+		a := byID[d.ChannelID]
+		if a == nil {
+			a = &agg{id: d.ChannelID, typ: d.Type}
+			byID[d.ChannelID] = a
+			order = append(order, d.ChannelID)
+		}
+		if !a.seenFirst {
+			a.seenFirst, a.lastAt, a.lastStatus, a.lastLatency = true, d.At, d.Status, d.LatencyMS
+		}
+		if d.Status == notify.DeliverySent {
+			a.sent++
+		} else if d.Status == notify.DeliveryFailed || d.Status == notify.DeliveryAuthFailed || d.Status == notify.DeliveryInvalidConfig {
+			a.failed++
+		}
+		if !a.streakBroken {
+			if d.Status == notify.DeliverySent {
+				a.streakBroken = true
+			} else if d.Status == notify.DeliveryFailed || d.Status == notify.DeliveryAuthFailed || d.Status == notify.DeliveryInvalidConfig {
+				a.streak++
+			}
+		}
+	}
+	out := make([]map[string]any, 0, len(order))
+	for _, id := range order {
+		a := byID[id]
+		out = append(out, map[string]any{
+			"channelId": id, "type": a.typ, "lastAt": a.lastAt, "lastStatus": a.lastStatus,
+			"lastLatencyMs": a.lastLatency, "consecutiveFailures": a.streak,
+			"sent": a.sent, "failed": a.failed,
+		})
+	}
+	return out
 }

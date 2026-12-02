@@ -190,6 +190,29 @@ func TestDispatchRetryClassification(t *testing.T) {
 			t.Fatalf("400 不应重试：failed=%d calls=%d", report.Failed, calls.Load())
 		}
 	})
+	t.Run("5xx 重试耗尽记 dead-letter", func(t *testing.T) {
+		h := newDispatchHarness(t, nil)
+		h.handler = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusInternalServerError) }
+		h.addWebhook("ch-a", nil)
+		report := h.mgr.Dispatch(t.Context(), h.message(), h.policy())
+		if report.Failed != 1 || len(report.Deliveries) != 1 {
+			t.Fatalf("应失败 1 条：%+v", report)
+		}
+		d := report.Deliveries[0]
+		if d.Attempts != 3 || !d.DeadLetter {
+			t.Fatalf("重试耗尽应 Attempts=3 且 DeadLetter=true：%+v", d)
+		}
+	})
+	t.Run("400 永久失败也记 dead-letter 且不重试", func(t *testing.T) {
+		h := newDispatchHarness(t, nil)
+		h.handler = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadRequest) }
+		h.addWebhook("ch-a", nil)
+		report := h.mgr.Dispatch(t.Context(), h.message(), h.policy())
+		d := report.Deliveries[0]
+		if d.Attempts != 1 || !d.DeadLetter {
+			t.Fatalf("400 应只尝试 1 次且 DeadLetter=true：%+v", d)
+		}
+	})
 	t.Run("401 记凭据失败且不禁用渠道", func(t *testing.T) {
 		h := newDispatchHarness(t, nil)
 		h.handler = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
