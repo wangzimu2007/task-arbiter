@@ -329,3 +329,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 回滚：`deploy-artifacts/deploy-20261202-221743`（old-service/old-desktop/pin/data）。
 - 后续：CI 等 latest green；T57 下一次真实任务 `/api/processes` 200；T54 soak 继续到明早；PENDING-FIXES「部署后待办」。
 - 注意：`-IncludeRepoRoot` 会把仓库变只读（已恢复并改手册）；本地 gate 用 `./cmd/... ./internal/...`（data 收紧后 `./...` 不可遍历）。
+
+## 2026-12-02 22:5x CPU 卡修订 + 部署链修复
+
+- CPU 卡：主行「可调度 · 利用率」，次行「调度槽位 · 单核峰值 · 本机逻辑核 · 前台」+ 槽位 tooltip；JS 22 套 + harness 29/29 绿。
+- 快捷方式只保留 task-arbiter；deploy 两个 bug 已修：pin reload 校验 PID 真变化、wails build 需提权（T60 后 data 不可遍历）。
+- 服务 pid 11216（新 pin f8464e61）；桌面 pid 69708；CI #55–#58 success。
+- 仍待：T57 下一次真实任务 `/api/processes` 200；T54 soak 继续；deploy ldflags/自动备份等 PENDING。

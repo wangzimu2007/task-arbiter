@@ -1831,3 +1831,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 验证：`/api/health` ok、`/api/ready` ok、`/api/metrics` ok、`/api/schedule/forecast` ok（fixed=7/projected=7）、`/api/audit/verify` ok；DB `schemaVersion=2`、integrity=ok、tasks=90；服务 pid 10900；桌面已启动并连接。
 - 注意：`-IncludeRepoRoot` 曾把仓库根/scripts 变只读（破坏 git/部署链），已恢复并改手册；deploy-elevated 构建未注入 ldflags（version commit=unknown，以 release.json 追溯）。
 - 后续：T57 真实任务 `/api/processes` 硬验收；T54 soak 监控继续；CI 等 green。
+
+## 2026-12-02 22:5x CPU 卡可读性修订 + 部署链修复
+
+- **CPU 卡**：主行 `可调度 · 利用率 12%`；次行 `调度槽位 2/2 · 单核峰值 40% · 本机 24 逻辑核 · 前台空闲`；槽位 tooltip 说明「并发名额，非物理核」。测试：22 套 JS + harness 29/29 全绿。
+- **桌面重复快捷方式**：deploy-elevated 原逻辑「确保两个名字都存在」导致每次部署补 `arbiter.lnk`；已修成只保留一个（优先沿用已有 task-arbiter.lnk）。桌面现只剩 task-arbiter。
+- **部署链两个真 bug（已修）**：
+  1. deploy「service-reload-pin」只调 sc stop/start 不做 PID 校验，sc 失败时健康检查仍返回旧进程 → 误报重启成功、服务继续用旧 pin，新桌面敏感操作 403。现改为等待 STOPPED + 校验 health pid 变化，失败即标记该 step false。
+  2. wails build 在 T60 收紧 data 后非管理员会因 `go list all` 遍历 `data\backups` 失败；已改为提权构建（文档/流程记录）。
+- 现场已手动重启服务（pid 11216，pin f8464e61 已加载）+ 重开桌面（pid 69708），`/api/state` 200 正常、无新身份失败；CI #55-#58 连续 success。
