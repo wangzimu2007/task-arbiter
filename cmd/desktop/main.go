@@ -28,10 +28,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/wangzimu2007/task-arbiter/internal/api"
-	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
-	"github.com/wangzimu2007/task-arbiter/internal/devices"
-	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/logrotate"
 	"github.com/wangzimu2007/task-arbiter/internal/safego"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
