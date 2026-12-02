@@ -422,6 +422,66 @@ __HANDLERS__
     // T35：通知（系统 toast / 微信推送）。默认成功；未开启/失败路径由场景 handlers 覆盖。
     Notify: function () { return null; },
     WechatPush: function () { return JSON.stringify({ ok: true }); },
+    // T43：通知渠道（T42 的桌面绑定）。默认读写 STATE.notifyChannels / STATE.notifyDeliveries，
+    // 场景既可以只摆数据、也可以从 __stubCalls 捕获调用参数；失败路径由场景 handlers 覆盖。
+    ListNotifyChannels: function () {
+      return JSON.stringify({
+        channels: Array.isArray(STATE.notifyChannels) ? STATE.notifyChannels : [],
+        types: ['webhook', 'wecom', 'dingtalk', 'feishu', 'slack', 'discord', 'serverchan', 'smtp', 'pushplus', 'ntfy', 'gotify', 'bark', 'telegram'],
+      });
+    },
+    SaveNotifyChannel: function (body) {
+      var b = parseBody(body);
+      if (!b) return JSON.stringify({ error: 'invalid_json', detail: 'bad json' });
+      var list = ensureList('notifyChannels');
+      var ch = b.id ? findById(list, b.id) : null;
+      if (!ch) {
+        ch = {
+          id: String(b.id || nextId('ch')),
+          type: String(b.type || 'webhook'),
+          name: String(b.name || ''),
+          enabled: b.enabled !== false,
+          minSeverity: String(b.minSeverity || 'info'),
+          quietHours: b.quietHours || { from: '', to: '', muteAll: false },
+          configured: true,
+          hint: '…stub',
+        };
+        list.push(ch);
+      } else {
+        if (b.type) ch.type = String(b.type);
+        if (b.name != null) ch.name = String(b.name);
+        if (b.enabled != null) ch.enabled = b.enabled !== false;
+        if (b.minSeverity) ch.minSeverity = String(b.minSeverity);
+        if (b.quietHours) ch.quietHours = b.quietHours;
+        ch.configured = true;
+      }
+      // 摘要里不暴露配置值（与后端 ChannelSummary 同一安全约定）；只记键名供场景核对。
+      if (b.config && typeof b.config === 'object') {
+        ch.configKeys = Object.keys(b.config);
+        ch.hint = '…stub';
+      }
+      return JSON.stringify({ channel: ch });
+    },
+    DeleteNotifyChannel: function (id) {
+      STATE.notifyChannels = ensureList('notifyChannels').filter(function (c) { return String(c.id) !== String(id); });
+      return OK;
+    },
+    TestNotifyChannel: function (id) {
+      var ch = findById(STATE.notifyChannels, String(id));
+      if (!ch) return JSON.stringify({ ok: false, error: 'notify_channel_not_found', detail: '渠道不存在' });
+      var delivery = {
+        channelId: String(id), type: String(ch.type || ''), severity: 'info',
+        status: 'sent', attempts: 1, at: '2026-12-02T10:00:00',
+      };
+      if (!Array.isArray(STATE.notifyDeliveries)) STATE.notifyDeliveries = [];
+      STATE.notifyDeliveries.unshift(delivery);
+      return JSON.stringify({ ok: true, delivery: delivery });
+    },
+    ListNotifyDeliveries: function (limit) {
+      var n = Number(limit) > 0 ? Number(limit) : 50;
+      var list = Array.isArray(STATE.notifyDeliveries) ? STATE.notifyDeliveries : [];
+      return JSON.stringify({ deliveries: list.slice(0, n) });
+    },
     // T32：备份与恢复（固定返回值；失败/取消路径由场景的 handlers 覆盖）。
     // 备份列表故意给两条，覆盖"列表渲染 + 大小/时间格式化 + 恢复按钮"。
     BackupNow: function () {

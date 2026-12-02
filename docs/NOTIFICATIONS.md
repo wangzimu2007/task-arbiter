@@ -148,7 +148,7 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
   （受渠道免打扰/最低级别限制），没有渠道时回退 legacy URL（T36 行为不变）。
   每分钟 6 条限流与「仅本机 + 桌面身份」门禁保持不变。
 - 已知限制（T43 UI 之前）：迁移后如果用户在「设置 → 通知」里改 legacy 微信 URL，
-  已存在的渠道不会自动同步；请以渠道管理为准（T43 会提供渠道 UI）。
+  已存在的渠道不会自动同步；请以渠道管理为准（T43 已提供渠道 UI）。
   删除 `serverchan-legacy` 渠道后，因渠道文件仍存在，不会再次自动迁移。
 
 ### 0.6 与桌面 toast / 通知中心的关系
@@ -161,6 +161,42 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 
 渠道分发**不会**触发 Windows toast；toast 仍由桌面前端按既有规则调用。
 反过来，渠道失败产生的 `rule_notify` 事件会出现在应用内通知中心（列表级）。
+
+### 0.7 桌面端渠道 UI（T43）
+
+入口：`设置 → 通知 → 通知渠道`（同一卡片里还有「发送记录」折叠区）。
+旧「微信推送」卡片保留，并在卡片里注明「已迁移到上方的通知渠道」。
+
+- 列表每行显示：类型图标 / 名称 / 类型名 / 配置是否完整 / 最低级别 / 免打扰时段 /
+  启用状态 / 最近一次发送结果（来自 `/api/notify/deliveries`）；
+- **启用开关即时保存**（`App.SaveNotifyChannel({id,enabled})`，无需点保存）；
+- **添加渠道**：弹窗先在 8 种类型里选一个（webhook / Server酱 / SMTP / PushPlus /
+  ntfy / Gotify / Bark / Telegram），再按类型渲染字段表单；必填项在客户端先校验
+  （URL 必须是 https，ntfy/gotify/bark 允许本机/私网 http；SMTP 端口 1–65535；
+  填了用户名必须填密码；免打扰两端必须同时填或同时空）；
+  webhook 类型可选预设（企业微信 / 钉钉 / 飞书 / Slack / Discord），选中后自动填
+  正文模板与 `Content-Type` 请求头，也允许自定义；
+- **密钥字段一律 `type=password` 且不回显**：列表/摘要只有 `configured` 与 `hint`
+  （如 `sctapi.ftqq.com…abcd`）。编辑时**所有配置字段留空 = 保持原值**（服务端
+  `PUT` 的 `config` 按键合并语义），所以前端永远不需要、也拿不到配置原值；
+- **编辑**：类型创建后锁定（换类型请删除重建），名称 / 级别 / 免打扰 / 启用可改，
+  配置字段填了才覆盖；
+- **删除**：二次确认后 `DELETE`，密钥随渠道文件一起删除；
+- **发送测试**：每行「发送测试」→ `POST .../test`，成功显示渠道名，失败显示服务端
+  脱敏原因；若绑定层把 5xx 收敛成「服务端错误」，前端会回读发送记录补出真实原因；
+- **发送记录**：折叠区显示最近 20 条（时间 / 渠道 / severity / 状态 / 尝试次数 /
+  错误摘要），支持刷新，空态有说明；
+- **legacy 提示**：列表（或 `/api/state.notifyChannels`）里出现
+  `serverchan-legacy` 时，卡片顶部提示「已从旧版微信设置迁移，可在下方编辑/删除」；
+- **空态**：无渠道时显示「还没有通知渠道，添加一个」，并说明「本机通知中心 /
+  Windows Toast 始终可用」；
+- 所有文案 `t()` 中英双语（`notifyCh.*`，约 120 条），样式只用主题 token，深色主题可读。
+
+> 契约说明：`GET /api/notify/channels` 只返回脱敏摘要（不含 config），这是 T42 的
+> 安全设计；因此编辑弹窗不会预填任何配置值，只提供「留空 = 保持原值」语义。
+> 清空渠道免打扰时，UI 会发送 `quietHours:{from:"",to:"",muteAll:true}`——
+> 服务端把「全零对象」视为保持原值，必须用非零的 `muteAll` 才能表达「清空」；
+> `muteAll` 对渠道外发没有影响（外部渠道进入免打扰时段一律不发）。
 
 
 
@@ -314,6 +350,8 @@ QuietMuteAll    bool    `json:"quietMuteAll,omitempty"`
 前端：
 
 - 通知设置组在 `设置 → 通知`；开关/时间改动**立即保存**（与「外部占用检测」勾选即保存一致）；
+- 通知渠道管理也在 `设置 → 通知 → 通知渠道`（T43）：列表/启停/新增/编辑/删除/测试/
+  发送记录/legacy 提示/空态，细节见 §0.7；
 - 底部「保存」也会带上通知字段（`window.__notifyFormBody`），两处不会互相覆盖；
 - 顶栏铃铛：未读徽标（>99 显示 `99+`）；面板支持「全部已读」「清空」、Esc/点遮罩关闭；
 - 所有文案走 `t()`，`notify.*` / `settings.notify*` / `settings.quiet*` 中英双语；
@@ -364,8 +402,14 @@ go test ./internal/api -run "NotifySettings"
 # 前端纯函数 + 源码/i18n/主题断言（不启动浏览器）
 node cmd\desktop\frontend\notify.test.js
 
+# T43 渠道 UI：纯函数（类型/字段/校验/payload 语义）+ 源码/i18n/主题断言
+node cmd\desktop\frontend\notifych.test.js
+
 # 无感 GUI 场景（headless Edge + stub Wails 桥，不真弹系统通知、不真发微信）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ui-headless-test.ps1 -Scenario t35
+
+# T43 渠道 UI 场景：列表/启停参数/测试调用/新增 smtp 必填/编辑留空/发送记录/空态
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ui-headless-test.ps1 -Scenario t43
 ```
 
 T42 多渠道框架的测试入口：
@@ -399,6 +443,7 @@ go test ./cmd/desktop -run "NotifyChannel"
 - 系统 toast 在非交互会话（如纯服务/计划任务）里通常无法显示，退化为日志；
 - 外部占用检测首次刷新只建名单，不补报历史进程（避免一开机刷一串）；
 - 通知中心是 5 秒轮询，事件发生到提醒最多约 5 秒延迟。
-- T42 已知限制：渠道管理只有后端 + 桌面绑定，**管理 UI 归 T43**；发送记录在内存里
-  （服务重启即清空）；去重/限流是单实例内存态（多实例部署不共享）；SMTP 只发纯文本
-  （无 HTML/附件）；401/403 只记录不自动禁用渠道（需用户手动处理）。
+- T42 已知限制：发送记录在内存里（服务重启即清空）；去重/限流是单实例内存态
+  （多实例部署不共享）；SMTP 只发纯文本（无 HTML/附件）；401/403 只记录不自动禁用渠道
+  （需用户手动处理）。渠道管理 UI 由 T43 补齐（见 §0.7），但**编辑弹窗不回填配置值**
+  （后端只返回脱敏摘要，这是安全设计）；改配置=重新填写该字段，留空=保持原值。

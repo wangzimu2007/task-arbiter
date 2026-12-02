@@ -2957,6 +2957,193 @@ export const scenarios = [
     },
   },
 
+  // ---------- 26. T43 通知渠道管理（设置 → 通知）----------
+  {
+    name: 't43-notify-channels',
+    title: '通知渠道：列表/legacy 提示/启停即时保存参数/测试调用/新增 smtp 必填校验/编辑留空不改/发送记录/空态',
+    state: () => {
+      const s = baseState();
+      // 2 条渠道：一条 smtp（启用、有免打扰、配置完整），一条 legacy 迁移（停用、配置不完整）。
+      s.notifyChannels = [
+        {
+          id: 'ch-mail', type: 'smtp', name: '工作邮箱', enabled: true, minSeverity: 'warn',
+          quietHours: { from: '23:00', to: '07:00', muteAll: false },
+          configured: true, hint: 'smtp.example.com:587',
+        },
+        {
+          id: 'serverchan-legacy', type: 'serverchan', name: '旧版微信推送', enabled: false, minSeverity: 'info',
+          quietHours: { from: '', to: '', muteAll: false }, configured: false, hint: '',
+        },
+      ];
+      // 发送记录：一条失败（带脱敏错误摘要）+ 一条成功，新的在前（与服务端一致）。
+      s.notifyDeliveries = [
+        { channelId: 'ch-mail', type: 'smtp', severity: 'warn', status: 'failed', attempts: 3,
+          lastError: 'SMTP 连接失败', at: '2026-12-02T09:58:00' },
+        { channelId: 'serverchan-legacy', type: 'serverchan', severity: 'info', status: 'sent', attempts: 1,
+          at: '2026-12-02T09:40:00' },
+      ];
+      return s;
+    },
+    run: async (page, { check }) => {
+      const parseArg = (call) => {
+        try { return JSON.parse(call.args[0]); } catch (e) { return null; }
+      };
+
+      // 1) 打开设置 → 通知组 → 渠道列表（2 条；legacy 提示可见）
+      await page.click('#settingsOpen');
+      await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
+      await page.click('#setNavNotify');
+      await page.waitFor(() => document.querySelectorAll('#notifyChList .nch-row').length === 2, 6000);
+      const rows = await page.evaluate(() => Array.from(document.querySelectorAll('#notifyChList .nch-row')).map((r) => ({
+        id: r.getAttribute('data-ch-id'),
+        text: r.textContent,
+        off: r.classList.contains('off'),
+      })));
+      check('渠道列表渲染 2 行（stub ListNotifyChannels）', rows.length === 2, rows.map((r) => r.id));
+      check('列表行含名称 / 类型 / 级别 / 免打扰 / 配置状态',
+        rows[0].text.indexOf('工作邮箱') >= 0 && rows[0].text.indexOf('SMTP 邮件') >= 0 &&
+        rows[0].text.indexOf('warn') >= 0 && rows[0].text.indexOf('23:00–07:00') >= 0 &&
+        rows[0].text.indexOf('配置完整') >= 0,
+        rows[0].text.slice(0, 200));
+      check('未启用渠道行有 off / 已停用标记', rows[1].off === true && rows[1].text.indexOf('已停用') >= 0, rows[1].text.slice(0, 160));
+      check('配置不完整的渠道显示「配置不完整」', rows[1].text.indexOf('配置不完整') >= 0);
+      check('legacy 迁移提示可见', await page.evaluate(() => document.getElementById('notifyChLegacyHint').hidden === false));
+      check('最近一次发送结果来自 /deliveries（失败 + 脱敏错误摘要）',
+        rows[0].text.indexOf('最近发送：失败') >= 0 && rows[0].text.indexOf('SMTP 连接失败') >= 0,
+        rows[0].text.slice(0, 220));
+
+      // 2) 切换启用开关 → SaveNotifyChannel({id, enabled}) 即时保存
+      await page.evaluate(() => {
+        const box = document.querySelector('#notifyChList .nch-row[data-ch-id="ch-mail"] input[data-ch-act="toggle"]');
+        box.click();
+      });
+      await page.waitFor(() => document.querySelector('#notifyChList .nch-row[data-ch-id="ch-mail"]').classList.contains('off'), 5000);
+      const saveCalls = await page.stubCalls('SaveNotifyChannel');
+      check('切换启用调 SaveNotifyChannel 1 次', saveCalls.length === 1, saveCalls.length);
+      const toggleArg = saveCalls.length ? parseArg(saveCalls[0]) : null;
+      check('启停参数 = {id, enabled:false}', !!toggleArg && toggleArg.id === 'ch-mail' && toggleArg.enabled === false, toggleArg);
+      check('启停后行为 off（界面即时刷新）', await page.evaluate(() =>
+        document.querySelector('#notifyChList .nch-row[data-ch-id="ch-mail"]').classList.contains('off')));
+
+      // 3) 发送测试 → TestNotifyChannel(id) 被调用，显示成功
+      await page.evaluate(() => {
+        document.querySelector('#notifyChList .nch-row[data-ch-id="serverchan-legacy"] button[data-ch-act="test"]').click();
+      });
+      const testCalls = await page.stubCalls('TestNotifyChannel');
+      check('点「发送测试」调 TestNotifyChannel 1 次', testCalls.length === 1, testCalls.length);
+      check('测试参数是渠道 id', testCalls.length === 1 && testCalls[0].args[0] === 'serverchan-legacy', testCalls[0]);
+      await page.waitFor(() => /测试消息已发出/.test(document.getElementById('notifyChMsg').textContent), 5000);
+      check('测试成功提示（含渠道名）', /测试消息已发出/.test(await page.text('#notifyChMsg')));
+
+      // 4) 新增渠道：弹窗 → 8 种类型 → 选 smtp → 必填校验拦下 → 填写后保存
+      await page.click('#notifyChAdd');
+      await page.waitFor(() => document.getElementById('notifyChMask').hidden === false, 3000);
+      const typeOpts = await page.evaluate(() => Array.from(document.querySelectorAll('#notifyChType option')).map((o) => o.value));
+      check('新增弹窗类型下拉 8 种', typeOpts.length === 8, typeOpts);
+      check('类型说明文案随类型显示', (await page.text('#notifyChTypeDesc')).length > 0);
+      await page.setValue('#notifyChType', 'smtp');
+      await page.waitFor(() => !!document.querySelector('#notifyChFields [data-ch-field="host"]'), 3000);
+      const smtpFields = await page.evaluate(() => Array.from(document.querySelectorAll('#notifyChFields [data-ch-field]')).map((e) => e.getAttribute('data-ch-field')));
+      check('smtp 字段齐全（host/port/user/pass/from/to/tls）',
+        ['host', 'port', 'user', 'pass', 'from', 'to', 'tls'].every((k) => smtpFields.indexOf(k) >= 0), smtpFields);
+      check('密钥字段是 password 且不回显', await page.evaluate(() => {
+        const el = document.querySelector('#notifyChFields [data-ch-field="pass"]');
+        return !!el && el.type === 'password' && el.value === '';
+      }));
+      const saveBefore = (await page.stubCalls('SaveNotifyChannel')).length;
+      await page.click('#notifyChDlgSave');
+      await sleep(150);
+      check('空必填字段保存被客户端拦下（不发请求）', (await page.stubCalls('SaveNotifyChannel')).length === saveBefore);
+      check('必填错误提示可见', (await page.text('#notifyChDlgMsg')).length > 0 &&
+        (await page.count('#notifyChFields .nch-field-bad')) >= 2,
+        await page.text('#notifyChDlgMsg'));
+      await page.setValue('#notifyChName', '新邮件渠道');
+      await page.setValue('#notifyChFields [data-ch-field="host"]', 'smtp.example.com');
+      await page.setValue('#notifyChFields [data-ch-field="to"]', 'me@example.com');
+      await page.click('#notifyChDlgSave');
+      await page.waitFor(() => document.getElementById('notifyChMask').hidden === true, 5000);
+      const createCalls = (await page.stubCalls('SaveNotifyChannel')).filter((c) => {
+        const b = parseArg(c);
+        return b && b.type === 'smtp';
+      });
+      check('新增 smtp 保存调 SaveNotifyChannel（带 type/name/config）', createCalls.length === 1, createCalls.length);
+      const createArg = createCalls.length ? parseArg(createCalls[0]) : null;
+      check('新增参数：name / 类型 / config(host,to) / 无 id',
+        !!createArg && createArg.name === '新邮件渠道' && createArg.type === 'smtp' &&
+        createArg.config && createArg.config.host === 'smtp.example.com' &&
+        createArg.config.to === 'me@example.com' && !createArg.id,
+        createArg);
+      check('新增时不传空密钥（config 里没有 pass）', !!createArg && !('pass' in (createArg.config || {})), createArg && createArg.config);
+      check('新增后列表刷新为 3 条', await page.evaluate(() => document.querySelectorAll('#notifyChList .nch-row').length === 3));
+
+      // 5) 编辑：类型锁定、非密钥字段留空=保持原值（不发送 config 键）、密钥 placeholder 提示
+      await page.evaluate(() => {
+        document.querySelector('#notifyChList .nch-row[data-ch-id="ch-mail"] button[data-ch-act="edit"]').click();
+      });
+      await page.waitFor(() => document.getElementById('notifyChMask').hidden === false, 3000);
+      check('编辑时类型锁定', await page.evaluate(() => document.getElementById('notifyChType').disabled === true));
+      check('编辑时密钥 placeholder 提示已配置/留空不改', await page.evaluate(() => {
+        const el = document.querySelector('#notifyChFields [data-ch-field="pass"]');
+        return !!el && /留空/.test(el.getAttribute('placeholder') || '');
+      }), await page.evaluate(() => {
+        const el = document.querySelector('#notifyChFields [data-ch-field="pass"]');
+        return el ? el.getAttribute('placeholder') : null;
+      }));
+      await page.setValue('#notifyChName', '工作邮箱（改名）');
+      const saveBeforeEdit = (await page.stubCalls('SaveNotifyChannel')).length;
+      await page.click('#notifyChDlgSave');
+      await page.waitFor(() => document.getElementById('notifyChMask').hidden === true, 5000);
+      const editCalls = (await page.stubCalls('SaveNotifyChannel')).slice(saveBeforeEdit);
+      const editArg = editCalls.length ? parseArg(editCalls[0]) : null;
+      check('编辑保存带 id + 改名', !!editArg && editArg.id === 'ch-mail' && editArg.name === '工作邮箱（改名）', editArg);
+      check('编辑时未填的配置不发送（config 为空 = 保持原值）',
+        !!editArg && editArg.config && Object.keys(editArg.config).length === 0, editArg && editArg.config);
+
+      // 6) 发送记录：展开 → 拉最近 20 条 → 显示状态 / 尝试次数 / 错误摘要
+      await page.evaluate(() => { document.getElementById('notifyChDelivWrap').open = true; });
+      await page.click('#notifyChDelivRefresh');
+      await page.waitFor(() => document.querySelectorAll('#notifyChDelivList .nch-deliv-row').length >= 2, 5000);
+      const delivCalls = await page.stubCalls('ListNotifyDeliveries');
+      check('发送记录请求带上 limit=20', delivCalls.some((c) => Number(c.args[0]) === 20), delivCalls.map((c) => c.args));
+      const delivText = await page.text('#notifyChDelivList');
+      check('发送记录表头齐全（时间/渠道/级别/状态/尝试/错误）',
+        ['时间', '渠道', '级别', '状态', '尝试', '错误摘要'].every((s) => delivText.indexOf(s) >= 0), delivText.slice(0, 200));
+      check('发送记录渲染失败状态与脱敏错误摘要', delivText.indexOf('失败') >= 0 && delivText.indexOf('SMTP 连接失败') >= 0);
+      check('发送记录空态在有条目时隐藏',
+        await page.evaluate(() => document.getElementById('notifyChDelivEmpty').hidden === true));
+
+      // 7) 删除：二次确认 → DeleteNotifyChannel(id)
+      await page.evaluate(() => {
+        document.querySelector('#notifyChList .nch-row[data-ch-id="serverchan-legacy"] button[data-ch-act="del"]').click();
+      });
+      await page.waitFor(() => document.getElementById('mask').hidden === false, 3000);
+      check('删除先弹二次确认', (await page.text('#dlgBody')).indexOf('旧版微信推送') >= 0);
+      await page.click('#dlgOk');
+      await page.waitFor(() => (document.querySelectorAll('#notifyChList .nch-row').length === 2), 5000);
+      const delCalls = await page.stubCalls('DeleteNotifyChannel');
+      check('删除调 DeleteNotifyChannel(serverchan-legacy)', delCalls.length === 1 && delCalls[0].args[0] === 'serverchan-legacy', delCalls[0]);
+      check('删除后列表剩 2 条', await page.evaluate(() => document.querySelectorAll('#notifyChList .nch-row').length === 2));
+
+      // 8) 空态：stub 返回空列表 → 引导文案 + 说明「本机通知中心/Toast 始终可用」+ 添加入口
+      await page.evaluate(() => { window.__stubState.notifyChannels = []; });
+      await page.click('#setNavNotify');
+      await page.waitFor(() => document.getElementById('notifyChEmpty').hidden === false, 5000);
+      check('空态显示「还没有通知渠道」+ 添加引导', await page.evaluate(() => {
+        const el = document.getElementById('notifyChEmpty');
+        return !el.hidden && /还没有通知渠道/.test(el.textContent) && /添加一个/.test(el.textContent);
+      }), await page.text('#notifyChEmpty'));
+      check('空态下说明 Toast / 通知中心始终可用',
+        (await page.text('#setCardNotifyChannels')).indexOf('始终可用') >= 0);
+      await page.click('#notifyChEmptyAdd');
+      await page.waitFor(() => document.getElementById('notifyChMask').hidden === false, 3000);
+      check('空态「添加一个」打开同一个弹窗', await page.evaluate(() => document.getElementById('notifyChMask').hidden === false));
+      await page.click('#notifyChDlgCancel');
+      await page.waitFor(() => document.getElementById('notifyChMask').hidden === true, 3000);
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
 ];
 
 // t48DevicesState：在 baseState 上补一份「与真机同形」的 devices 数据（含 warnings），
