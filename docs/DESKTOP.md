@@ -9,10 +9,12 @@
 | 项 | 说明 |
 |---|---|
 | 启动 | `cmd\desktop\build\bin\arbiter.exe`，工作目录用仓库根（`E:\task-arbiter-v2`） |
+| 单实例 | **T62**：同一登录会话只允许一个桌面实例（命名 Mutex，`Local\` 会话命名空间）；第二个实例不建窗口/托盘，向第一个实例发唤醒信号后退出。机制与验证见 §18 |
 | 库选择 | `ARBITER_DB` 环境变量 → 否则 exe 同目录 `data\arbiter.db` → 否则 **当前目录** `data\arbiter.db` |
 | 演练建议 | 点击演练务必给 `ARBITER_DB` 指一个 scratch 库，别直接拿 `data\arbiter.db` 练（见 §6） |
 | 构建 | `wails build -s`，PATH 需含 `E:\Go\bin;E:\Go\go\bin`，缓存 `E:\Go\cache`、`E:\Go\mod` |
 | 托盘 | 启动即注册；图标颜色跟 `mode` 走（可用=绿/保留=红），每 5 秒刷一次；`logs\desktop.log` 记 `tray ready` |
+| 日志 | `logs\desktop.log`（CWD 不可写时 `%LOCALAPPDATA%\arbiter\logs\desktop.log`）。**T61** 起按大小轮转：默认 10 MB × 5 份（`.1`…`.5`），环境变量 `ARBITER_LOG_MAX_MB` / `ARBITER_LOG_KEEP` 覆盖（0 = 关闭） |
 | 关窗 | 点 × 只是**收进托盘**（`OnBeforeClose` → `WindowHide`）；退出走托盘菜单「退出」 |
 | 窗口 | 默认 1180×760，最小 900×600 |
 
@@ -504,20 +506,24 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 运行层：服务本次已重装为 `-addr auto`（当前解析 127.0.0.1:8787），**局域网开关改动后需重启服务生效**。
 桌面端列表：安装版 exe 已替换为 19281408 B（20:49:46 构建），备份 `arbiter.exe.bak-20261201205005`。
 
-### 运行目录 ACL（T37，安全审计 P0-2）
+### 运行目录 ACL（T37 + T60，安全审计 P0-2）
 
 > **上线硬前提**：部署/启用服务前必须以管理员执行
-> `scripts\harden-data-acl.ps1 -IncludeRepoRoot`，且 `scripts\check-data-acl.ps1` 返回 **0**。
+> `scripts\harden-data-acl.ps1 -IncludeRepoRoot`，且 `scripts\check-data-acl.ps1` 返回 **0**
+> （或等价的 `harden-data-acl.ps1 -VerifyOnly` 返回 0）。
 > 仓库根 / `scripts\` 未收紧时，本机用户可改写部署脚本 → 提权任务（ArbiterDeploy）执行它们
 > 等于提权执行任意代码。`package.ps1` 会做只读检查并醒目告警「未收紧 ACL，禁止上线」
 > （不阻断打包）；`deploy-elevated.ps1` 记录 acl-check 步骤（不阻断，避免自锁）。
 
-`data` / `data\logs` / `data\backups` / `data\exports` 与工作目录 `bin\`（服务可执行）/
-`logs\`（生产日志）统一收紧为 `SYSTEM/Administrators F + Users RX`，凭据文件 `Users R`；
-**`bin\arbiter.exe` 收紧后普通用户不能替换**（防本机用户替换二进制拿 SYSTEM）。
-`scripts\harden-data-acl.ps1` 必须管理员执行（非管理员 exit 2）；仓库根/`scripts\` 默认
-不收紧（`-IncludeRepoRoot` 显式开）。完整基线、命令、混版本/只读查看注意事项见
-**`docs/BACKUP.md` §7**。
+- **T37**：`data` / `data\logs` / `data\backups` / `data\exports` 与工作目录 `bin\`（服务可执行）/
+  `logs\`（生产日志）断继承并收紧；`bin\arbiter.exe` 收紧后普通用户不能替换（防拿 SYSTEM）。
+- **T60（读权限）**：`arbiter.db` / `notify-channels.json` / 凭据文件 / `data\backups` 对
+  `BUILTIN\Users` **不可读**；`data` 根的 Users ACE 只给 `RX` 且**不带 OI/CI**（可进入/列出，
+  读不到文件，新建的 WAL/渠道文件也不会继承 Users 读权限）；`data\logs` / `data\exports`
+  仍可读（不含密钥的排查材料）。影响：本机开发/排查直接读 data 需提权或把复制品放到
+  `ARBITER_DATA_DIR` 指向的用户目录；桌面端生产走服务 API，不直接读 data。
+- 完整基线、命令、混版本/只读查看注意事项见 **`docs/BACKUP.md` §7**。
+- 新增/变更由 `scripts\test-data-acl.ps1` 在临时目录验证（不碰生产 data）。
 
 ### 令牌文件 ACL（动态派生，2026-12-01 夜）
 
@@ -527,11 +533,13 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 |---|---|---|
 | SYSTEM（`S-1-5-18`） | F（完全控制） | Windows 内置 SID；服务默认以 LocalSystem 运行 |
 | BUILTIN\Administrators（`S-1-5-32-544`） | F | Windows 内置 SID |
-| BUILTIN\Users（`S-1-5-32-545`） | R（只读） | Windows 内置 SID；交互用户/桌面端要能读（严格模式与桌面端服务模式依赖它） |
 | 当前进程用户 | R（只读） | `GetCurrentProcessToken()`（Go）/ 当前登录身份（脚本）；与前面重复时去重 |
 
-固定规则：**无继承**（`SE_DACL_PROTECTED`，父目录的 ACL 不会漏进来）+ 去重后 3–4 条显式 ACE
-（服务以 LocalSystem 跑时「当前用户」=SYSTEM，最终 3 条）。
+固定规则：**无继承**（`SE_DACL_PROTECTED`，父目录的 ACL 不会漏进来）+ 去重后 2–3 条显式 ACE
+（服务以 LocalSystem 跑时「当前用户」=SYSTEM，最终 2 条）。
+
+**T60 起不再给 `BUILTIN\Users` R**：data 下的令牌等同密码，普通交互用户不可读；
+交互程序/脚本需要令牌时读 `%PROGRAMDATA%\arbiter\lan-token.txt` 共享副本（仍 Users R）。
 
 **令牌副本同步到机器级共享位置**（服务以 LocalSystem 跑时 `%LOCALAPPDATA%` 是系统 profile，
 交互用户根本读不到）：
@@ -542,10 +550,10 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 | `%PROGRAMDATA%\arbiter\service-addr.json` | 同上 |
 | `%PROGRAMDATA%\arbiter\`（目录） | SYSTEM(F) + Administrators(F) + Users(RX)（Users 要能进入/列出） |
 
-- Go 侧：`internal/apibase/token_acl_windows.go` 的 `hardenSecretFile`（数据目录 4 条）/ `hardenSharedFile`+`hardenSharedDir`（ProgramData 3 条），在令牌**创建后/已有令牌加载后/轮换后**与公布文件写入后各调一次；失败只记一行日志，不影响功能。
+- Go 侧：`internal/apibase/token_acl_windows.go` 的 `hardenSecretFile`（数据目录：SYSTEM/Administrators F + 当前进程用户 R，**T60 起不含 Users**）/ `hardenSharedFile`+`hardenSharedDir`（ProgramData：SYSTEM/Administrators + Users），在令牌**创建后/已有令牌加载后/轮换后**与公布文件写入后各调一次；失败只记一行日志，不影响功能。
 - 非 Windows 是空实现（靠 0600/0755）。
 - 落点规则就是「能写就写 ProgramData，写不进去才回落」：普通用户跑 `arbiter serve` 第一次也能写进 ProgramData，但 ACL 收紧后该身份覆盖/删除不了（优雅停止会记一条删除失败警告），**下一次启动会自动回落 `%LOCALAPPDATA%`**；服务以 LocalSystem 跑时 ProgramData 那一份始终归它维护。
-- 注意：Go 侧「当前进程用户」按**进程运行身份**派生（服务跑 LocalSystem 时它与 SYSTEM 是同一个 SID，去重后 3 条）；交互用户能读令牌靠的是新增的 `BUILTIN\Users(R)`，不再依赖「登录用户恰好是运行身份」。旧版本那套「只有 2 条 ACE、登录用户读不到」的说明已作废。
+- 注意：Go 侧「当前进程用户」按**进程运行身份**派生（服务跑 LocalSystem 时它与 SYSTEM 是同一个 SID，去重后 2 条）。T60 起交互用户不再能读 data 副本，改读 ProgramData 共享副本；旧版「data 令牌 4 条 ACE（含 Users R）」的说明已作废。
 - 脚本侧：`scripts\fix-token-acl.ps1`，可对既有文件重施（换机器/换账号/升级后用）：
 
 ```powershell
@@ -555,7 +563,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fix-token-acl.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fix-token-acl.ps1 -Path D:\arbiter\data\lan-token.txt -ServiceName TaskArbiterV2
 ```
 
-脚本派生逻辑：当前用户 SID 取 `WindowsIdentity.GetCurrent().User`；服务账号取 `(Get-CimInstance Win32_Service -Filter "Name='<服务>'"）.StartName`（`LocalSystem`→`S-1-5-18`、`NT AUTHORITY\LocalService`→`S-1-5-19`、`NT AUTHORITY\NetworkService`→`S-1-5-20`，其它账号走 `NTAccount→SID` 翻译）；管理员组固定 `S-1-5-32-544`、普通用户组固定 `S-1-5-32-545`。执行 `icacls <path> /inheritance:r /grant:r ...`，并清理旧机器/旧用户留下的显式 ACE，最后打印 `icacls` 结果并校验（**无继承 + ACE 数 = 去重后的目标主体数**）。非管理员退出 1。
+脚本派生逻辑：当前用户 SID 取 `WindowsIdentity.GetCurrent().User`；服务账号取 `(Get-CimInstance Win32_Service -Filter "Name='<服务>'"）.StartName`（`LocalSystem`→`S-1-5-18`、`NT AUTHORITY\LocalService`→`S-1-5-19`、`NT AUTHORITY\NetworkService`→`S-1-5-20`，其它账号走 `NTAccount→SID` 翻译）；管理员组固定 `S-1-5-32-544`。**T60 起不再授权 `BUILTIN\Users`**（旧机器上残留的 Users ACE 会被清掉）。执行 `icacls <path> /inheritance:r /grant:r ...`，并清理旧机器/旧用户留下的显式 ACE，最后打印 `icacls` 结果并校验（**无继承 + ACE 数 = 去重后的目标主体数，2 或 3 条**）。非管理员退出 1。
 
 ## 14. 访问控制加固（2026-12-01 夜，SEC-CORE）
 
@@ -585,7 +593,7 @@ DNS rebinding 还能让攻击者域名解析到 127.0.0.1。Host 白名单是最
 ### 14.3 令牌轮换 `POST /api/lan-token/rotate`
 
 - **仅本机可调**（非本机 403）；只接受 POST。
-- 生成新令牌 → 覆盖 `data\lan-token.txt`（4 条 ACE）→ 同步 `%PROGRAMDATA%\arbiter\lan-token.txt`（3 条）→ 内存立即切换。
+- 生成新令牌 → 覆盖 `data\lan-token.txt`（T60 基线：SYSTEM/Administrators F + 当前进程用户 R，**不含 Users**）→ 同步 `%PROGRAMDATA%\arbiter\lan-token.txt`（3 条）→ 内存立即切换。
 - **T36 起返回 `{"ok":true,"rotatedAt":"YYYY-MM-DDThh:mm:ss"}`，不再回传令牌值**；
   需要新令牌时走 `POST /api/lan-token/reveal`（仅本机 + `{"confirm":true}`）。
   桌面端轮换成功后会自动 reveal 刷新本地缓存，并提示「其它设备需重新配置令牌」。
@@ -989,3 +997,44 @@ owner/ACL/哈希全部受信 → 200。
   新增 smtp 必填校验与保存参数 / 编辑留空不改 / 发送记录渲染 / 空态引导）；
 - 全量门禁：19+1 套前端测试、26 个 harness 场景、`go build ./...`、check-bom / hardcodes、
   `wails build -s` 全绿（T43 验收时实测）。
+
+## 19. 单实例锁（T62，2026-12-02）
+
+> 背景：手动启动 + 部署自动拉起会产生两个桌面实例 / 两个托盘图标（夜间部署实测）。
+
+**机制**（`cmd/desktop/singleinstance*.go`）：
+
+- 命名 Mutex：`Local\` + 固定后缀 —— `Local\` 是**当前登录会话**命名空间，所以
+  「同一会话只允许一个桌面实例」，同一机器另一个 Windows 用户仍可各跑一个（按用户会话）。
+- 第一个实例：`CreateMutex` 创建成功 → 再创建**自动重置**命名事件（`Local\...-activate`）→
+  起一个协程等待事件；收到信号调用 `activateDesktopWindow()`（`WindowShow` +
+  `WindowUnminimise`）。窗口上下文还没就绪时用 `pendingActivate` 标记，`OnStartup`
+  拿到 wails 上下文后补一次显示（启动竞态不丢唤醒）。
+- 第二个实例：`CreateMutex` 返回 `ERROR_ALREADY_EXISTS` → **不建窗口/托盘**，向已有
+  实例发一次 `SetEvent` 唤醒后退出（exit 0，无残留进程）。第一个实例刚启动时事件可能
+  还没创建，第二实例重试最多 1 秒。
+- 失败策略 **fail-open**：锁机制不可用（创建失败等）时记一行日志并继续启动 —— 不能因为
+  单实例机制让桌面端起不来。
+- **构建期隔离**：`wails build` 会编译并执行一个带 `bindings` 标签的临时二进制来生成
+  前端绑定，那次执行也会走 `main()`。真实单实例实现用 `//go:build windows && !bindings`，
+  bindings 构建改用空实现（`singleinstance_bindings_windows.go`），避免在用户桌面上
+  弹出正在运行的主实例。正式产物不带 `bindings` 标签，不受影响。
+- 非 Windows 兜底：`singleinstance_other.go`（`!windows`）是空实现（`cmd/desktop` 本身
+  是 Windows 专用；将来跨平台时在这里换成 flock/Unix socket 等实现）。
+
+**测试**：`cmd/desktop/singleinstance_test.go`（7 个，`go test ./cmd/desktop`）：
+同一会话第二个实例被拒、释放后可重新拿锁、`Release` 幂等且 nil 安全、监听协程能收到
+唤醒信号、**监听启动前的信号不丢**、16 并发抢锁恰好 1 个赢家、无实例时信号返回错误。
+
+**手工验证**（真机，无需管理员）：
+
+```powershell
+# 启动两个实例：第二个应退出、第一个窗口被调到前台，任务管理器只剩 1 个 arbiter 进程
+Start-Process .\cmd\desktop\build\bin\arbiter.exe
+Start-Sleep -Seconds 2
+Start-Process .\cmd\desktop\build\bin\arbiter.exe
+Start-Sleep -Seconds 2
+Get-Process arbiter | Select-Object Id, Path, StartTime
+# 日志里应看到：已有桌面实例，已请求唤醒窗口，本实例退出
+Get-Content .\logs\desktop.log -Tail 5
+```

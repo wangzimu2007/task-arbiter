@@ -6,7 +6,8 @@
     repackage      = 跑 scripts\package.ps1 -Nsis 重打包
   输入：scripts\deploy-request.json {rebuildService:bool, replaceDesktop:bool, repackage:bool}
   输出：scripts\deploy-result.json {ok, startedAt, finishedAt, steps:[...]}
-  日志：logs\deploy-elevated.log
+  日志：logs\deploy-elevated.log（T61：按大小×份数轮转，默认 10MB×5，可用
+        ARBITER_LOG_MAX_MB / ARBITER_LOG_KEEP 覆盖；0 = 关闭轮转）
   退出码：0 全部成功 / 1 有步骤失败
 #>
 $ErrorActionPreference = 'Continue'
@@ -14,8 +15,19 @@ $repo = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $repo 'logs'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $logFile = Join-Path $logDir 'deploy-elevated.log'
+
+# ---------- T61 部署日志轮转（scripts\log-rotate.ps1，与 Go 侧同一套命名/环境变量） ----------
+#
+# 部署任务由计划任务串行执行，PowerShell 侧不需要跨进程锁；轮转失败只告警并继续
+# 追加，绝不因为日志问题打断部署。配置：ARBITER_LOG_MAX_MB / ARBITER_LOG_KEEP。
+. (Join-Path $PSScriptRoot 'log-rotate.ps1')
+$script:LogRotation = Get-LogRotationLimits
+Rotate-LogFile -Path $logFile -MaxBytes $script:LogRotation.MaxBytes -Keep $script:LogRotation.Keep
+
 $steps = New-Object System.Collections.ArrayList
 function Log([string]$msg) {
+  # 每次写前按大小判定：长时间部署中途也能轮转（失败不影响追加）。
+  Rotate-LogFile -Path $logFile -MaxBytes $script:LogRotation.MaxBytes -Keep $script:LogRotation.Keep
   $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
   Add-Content -Path $logFile -Value $line -Encoding UTF8
   Write-Host $line

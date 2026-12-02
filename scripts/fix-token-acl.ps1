@@ -4,10 +4,15 @@
   用途：
     data\lan-token.txt 等同密码。老版本是用 icacls 手工按用户名写死的，换机器、
     换登录用户或服务换账号后，要么读不到令牌、要么多授权。本脚本不写死任何用户名：
-    服务账号从 Windows 服务配置取、当前用户从运行身份取，重新派生成 4 条 ACE：
-      <服务账号>(F) / BUILTIN\Administrators(F) / BUILTIN\Users(R) / <当前用户>(R)，
-    同 SID 去重（服务以 LocalSystem 跑时"当前用户"=SYSTEM，最终 3 条），并切断继承。
+    服务账号从 Windows 服务配置取、当前用户从运行身份取，重新派生成最多 3 条 ACE：
+      <服务账号>(F) / BUILTIN\Administrators(F) / <当前用户>(R)，
+    同 SID 去重（服务以 LocalSystem 跑时"当前用户"=SYSTEM，最终 2 条），并切断继承。
     与 Go 侧 internal/apibase/token_acl_windows.go 的 hardenSecretFile 规则一致。
+
+    ⚠️ T60 读权限收紧：数据目录这份令牌**不再给 BUILTIN\Users(R)**（普通交互用户
+    读不到 data 下的秘密文件）。需要令牌的交互程序/脚本改读
+    %PROGRAMDATA%\arbiter\lan-token.txt 那份机器级只读副本（Users R）。
+    旧版脚本/文档里的「4 条 ACE」已作废；本脚本会顺手清掉残留的 Users ACE。
 
   谁调：
     部署/升级后手工跑一次；换服务账号或换登录用户后再跑一次。
@@ -20,21 +25,21 @@
     Windows PowerShell 5.1；管理员权限（改 DACL 必须提权，非管理员直接退出 1）
 
   输出：
-    动态派生的四个 SID + 最终 icacls 结果 + 校验结论
+    动态派生的 SID + 最终 icacls 结果 + 校验结论
 
   退出码：
-    0 成功且校验通过（无继承 + ACE 数与去重后的目标 SID 数一致，3 或 4 条）
+    0 成功且校验通过（无继承 + ACE 数与去重后的目标 SID 数一致，2 或 3 条）
     1 非管理员 / 令牌文件不存在 / 找不到服务账号
     2 icacls 命令失败或最终校验不通过
 
   已知坑：
     - 换用户后在 PowerShell 里拼 "*(R)" 时，变量后紧跟冒号要用 "*${sid}:(R)"，
       否则 `$sid:` 会被当成带作用域的变量名而报 ParserError。
-    - /grant:r 只覆盖列出的四个主体，旧机器/旧用户留下的显式 ACE 不会自动消失，
-      所以下面单独扫一遍并移除它们，保证最终恰好是目标集合（去重后 3 或 4 条）。
-    - 为什么加 BUILTIN\Users(R)：服务以 LocalSystem 运行时「当前用户」就是 SYSTEM，
-      只有 SYSTEM/Administrators/当前用户三条的话交互用户读不到令牌，
-      严格模式（settings.localAuthRequired）和桌面端服务模式都会废掉。
+    - /grant:r 只覆盖列出的主体，旧机器/旧用户留下的显式 ACE 不会自动消失，
+      所以下面单独扫一遍并移除它们，保证最终恰好是目标集合（去重后 2 或 3 条）。
+    - 为什么**不**加 BUILTIN\Users(R)（T60）：data 下的令牌等同密码，不再对普通交互
+      用户开放读权限；交互用户需要令牌时读 %PROGRAMDATA%\arbiter\lan-token.txt
+      那份机器级只读副本。旧版本留下的 Users ACE 会被本脚本清掉。
 #>
 [CmdletBinding()]
 param(
@@ -66,7 +71,7 @@ if (-not (Test-Path -LiteralPath $resolvedPath -PathType Leaf)) {
     Fail ('令牌文件不存在：{0}{1}先启动一次服务或桌面端生成令牌，或用 -Path 指定实际路径。' -f $resolvedPath, [Environment]::NewLine)
 }
 
-# ---------- 2) 动态派生四个主体（不写死用户名/机器名） ----------
+# ---------- 2) 动态派生主体（不写死用户名/机器名） ----------
 # 2.1 当前用户：直接取当前运行身份的 SID
 $userSid = $identity.User.Value
 
@@ -101,29 +106,28 @@ if ($wellKnownServiceSids.ContainsKey($serviceAccount)) {
     }
 }
 
-# 2.3 管理员组 / 普通用户组：Windows 内置 SID（BUILTIN\Administrators / BUILTIN\Users）
+# 2.3 管理员组：Windows 内置 SID（BUILTIN\Administrators）。
+#     T60 起不再授权 BUILTIN\Users（数据目录秘密文件对普通用户不可读）。
 $adminsSid = 'S-1-5-32-544'
-$usersSid = 'S-1-5-32-545'
 
-# 同 SID 只留一次：服务以 LocalSystem 跑时 $userSid 与 $serviceSid 相同 → 3 条
-$targetSids = @($serviceSid, $adminsSid, $usersSid, $userSid) | Select-Object -Unique
+# 同 SID 只留一次：服务以 LocalSystem 跑时 $userSid 与 $serviceSid 相同 → 2 条
+$targetSids = @($serviceSid, $adminsSid, $userSid) | Select-Object -Unique
 
 Write-Host ('目标文件   ：{0}' -f $resolvedPath)
 Write-Host ('服务账号   ：{0}（{1}）' -f $serviceAccount, $serviceSid)
 Write-Host ('当前用户   ：{0}（{1}）' -f $identity.Name, $userSid)
 Write-Host ('管理员组   ：BUILTIN\Administrators（{0}）' -f $adminsSid)
-Write-Host ('普通用户组 ：BUILTIN\Users（{0}）' -f $usersSid)
+Write-Host 'T60 读权限 ：不授权 BUILTIN\Users（交互用户改读 %PROGRAMDATA%\arbiter\lan-token.txt）'
 Write-Host ''
 
 # 变量后紧跟冒号必须写成 ${sid}，否则 PowerShell 把 "$sid:" 当成作用域变量名
 $svcGrant = '*{0}:(F)' -f $serviceSid
 $adminsGrant = '*{0}:(F)' -f $adminsSid
-$usersGrant = '*{0}:(R)' -f $usersSid
 $userGrant = '*{0}:(R)' -f $userSid
 
 # ---------- 3) 收紧：/inheritance:r 切断继承，/grant:r 覆盖目标主体的 ACE ----------
 # 注意：$userGrant 与 $svcGrant 可能指向同一个 SID（LocalSystem），icacls 会去重/合并。
-& icacls $resolvedPath /inheritance:r /grant:r $svcGrant $adminsGrant $usersGrant $userGrant | Out-Host
+& icacls $resolvedPath /inheritance:r /grant:r $svcGrant $adminsGrant $userGrant | Out-Host
 if ($LASTEXITCODE -ne 0) {
     Fail ('icacls 收紧失败，退出码 {0}' -f $LASTEXITCODE)
 }
@@ -175,5 +179,5 @@ if ($LASTEXITCODE -ne 0) {
     Fail ('读取最终 ACL 失败，退出码 {0}' -f $LASTEXITCODE)
 }
 Write-Host ''
-Write-Host ('OK 已按运行身份收紧：无继承 + {0} 条 ACE（服务账号 F / BUILTIN\Administrators F / BUILTIN\Users R / 当前用户 R，同 SID 去重）' -f $targetSids.Count) -ForegroundColor Green
+Write-Host ('OK 已按运行身份收紧：无继承 + {0} 条 ACE（服务账号 F / BUILTIN\Administrators F / 当前用户 R，同 SID 去重；T60 不授权 BUILTIN\Users）' -f $targetSids.Count) -ForegroundColor Green
 exit 0

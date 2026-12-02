@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
+	"github.com/wangzimu2007/task-arbiter/internal/logrotate"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/safego"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
@@ -168,8 +170,8 @@ func (a *App) RotateLANToken() (string, error) {
 	return a.result(out, code)
 }
 
-// desktopLogDir 返回日志目录（与 logTray 的选择顺序一致：CWD 的 logs\ 可写就用它，
-// 否则 %LOCALAPPDATA%\arbiter\logs）。logTray 保持原样不动，这里只给设置抽屉只读展示。
+// desktopLogDir 返回日志目录（CWD 的 logs\ 可写就用它，否则 %LOCALAPPDATA%\arbiter\logs）。
+// 选择顺序与 logTray 的文件落点一致，这里只给设置抽屉只读展示。
 func desktopLogDir() string {
 	dir := "logs"
 	if !dirWritable(dir) {
@@ -749,7 +751,23 @@ var (
 	appCtx    context.Context
 	quitting  atomic.Bool
 	trayReady atomic.Bool
+	// pendingActivate 记录「主窗口还没创建时收到的唤醒请求」（T62 第二实例/托盘菜单），
+	// OnStartup 拿到 wails 上下文后补一次显示，避免唤醒信号在启动竞态里丢掉。
+	pendingActivate atomic.Bool
 )
+
+// activateDesktopWindow 把主窗口从托盘/最小化状态调出来（托盘菜单与第二实例共用）。
+//
+// 窗口上下文还没就绪（OnStartup 之前）时只记一个待显示标记，启动后补显示。
+func activateDesktopWindow() {
+	ctx := appCtx
+	if ctx == nil {
+		pendingActivate.Store(true)
+		return
+	}
+	runtime.WindowShow(ctx)
+	runtime.WindowUnminimise(ctx)
+}
 
 // dirWritable 判断目录能否写文件（不存在就先尝试创建）。
 // 装在 Program Files 下时，exe 目录对普通用户是只读的，不能只看 os.Stat。
@@ -857,9 +875,7 @@ func startTray(app *App) {
 				for {
 					select {
 					case <-show.ClickedCh:
-						if appCtx != nil {
-							runtime.WindowShow(appCtx)
-						}
+						activateDesktopWindow()
 					case <-quit.ClickedCh:
 						quitting.Store(true)
 						systray.Quit()
@@ -940,6 +956,27 @@ func newLocalApp() (*App, *store.DB, string) {
 }
 
 func main() {
+	// T62 单实例：同一个登录会话只允许一个桌面实例（命名 Mutex，Local\ 会话命名空间）。
+	// 第二个实例不建窗口、不建托盘：给第一个实例发唤醒信号后直接退出，避免两个托盘
+	// 图标和两个进程同时写日志/库。锁机制不可用时 fail-open —— 宁可多开一个窗口，
+	// 也不能因为单实例机制让桌面端起不来。
+	instance, first, instErr := acquireDesktopInstance(singleInstanceMutexName(), singleInstanceActivateEvent())
+	switch {
+	case instErr != nil:
+		logTray("单实例锁创建失败（按可多开继续启动）：" + instErr.Error())
+	case !first:
+		if err := signalDesktopInstance(singleInstanceActivateEvent()); err != nil {
+			logSecondInstance("已有桌面实例，但唤醒信号发送失败：" + err.Error())
+		} else {
+			logSecondInstance("已有桌面实例，已请求唤醒窗口，本实例退出")
+		}
+		return
+	case instance != nil:
+		// 先起监听再继续启动：第一个实例还没画窗口时收到的唤醒请求由 pendingActivate 兜住。
+		defer instance.Release()
+		instance.listen(activateDesktopWindow)
+	}
+
 	// 先发现本机服务（顺序：ARBITER_REMOTE_BASE > ARBITER_URL > ARBITER_ADDR >
 	// desktop.json 手动指定 > data\addr.txt > 服务公布的 service-addr.json >
 	// 并行端口探测 8780..8850，见 discover.go）。
@@ -989,6 +1026,10 @@ func main() {
 		Bind:             []any{app},
 		OnStartup: func(ctx context.Context) {
 			appCtx = ctx
+			// 启动竞态补偿：窗口还没建好时收到的唤醒请求（T62 第二实例）现在补显示。
+			if pendingActivate.Swap(false) {
+				activateDesktopWindow()
+			}
 		},
 		// 关窗口 = 收到托盘，不退出（v1 是常驻服务）
 		OnBeforeClose: func(ctx context.Context) bool {
@@ -1011,9 +1052,61 @@ func main() {
 	}
 }
 
+// desktopLogWriter 是 desktop.log 的轮转写入器（T61）。
+//
+// 用 Mutex +「失败可重试」而不是 sync.Once：首次初始化可能因为 CWD/配置目录暂时
+// 不可写而失败（安装版刚启动、安全软件拦截等）；用 Once 会让本进程的日志永久失效。
+// 这里每次 logTray 在还没成功时都会再试一次，成功后就只保留一个句柄。
+// （若 logrotate.Writer 内部重开失败，它会自己在下一次 Write 重试，见该包注释。）
+var (
+	desktopLogMu     sync.Mutex
+	desktopLogWriter *logrotate.Writer
+)
+
 // logTray 把托盘状态写进 logs/desktop.log，便于无人值守时取证。
+//
+// T61 起按大小轮转（desktop.log → .1 … .5，默认 10MiB×5 份，可用 ARBITER_LOG_MAX_MB /
+// ARBITER_LOG_KEEP 覆盖），不再无限增长；写入由 logrotate.Writer 的互斥锁串行化，
+// 多协程并发写不会互相截断。
 func logTray(msg string) {
-	// 日志目录同样要可写性兜底（装到 Program Files 时 CWD 只读）
+	w := desktopLog()
+	if w == nil {
+		return
+	}
+	_, _ = w.Write([]byte(time.Now().Format("2006-01-02 15:04:05") + " " + msg + "\n"))
+}
+
+// desktopLog 返回（必要时初始化/重试初始化）desktop.log 的轮转写入器；不可用时返回 nil。
+//
+// 日志目录要可写性兜底（装到 Program Files 时 CWD 只读）：CWD 的 logs\ 不可写就用
+// %LOCALAPPDATA%\arbiter\logs；两处都不可写时返回 nil（本次不写，下次调用再试）。
+func desktopLog() *logrotate.Writer {
+	desktopLogMu.Lock()
+	defer desktopLogMu.Unlock()
+	if desktopLogWriter != nil {
+		return desktopLogWriter
+	}
+	dir := "logs"
+	if !dirWritable(dir) {
+		dir = filepath.Join(userDataDir(), "..", "logs") // %LOCALAPPDATA%\arbiter\logs
+		if !dirWritable(dir) {
+			return nil
+		}
+	}
+	w, err := logrotate.New(filepath.Join(dir, "desktop.log"), logrotate.FromEnv())
+	if err != nil {
+		return nil
+	}
+	desktopLogWriter = w
+	return w
+}
+
+// logSecondInstance 给「第二个实例」留一行取证日志（T62）。
+//
+// 与 logTray 的区别：**不初始化轮转 Writer、不触发轮转**。第二个实例退出前只写一行，
+// 而第一个实例可能正开着同一个 desktop.log 句柄；这里用「直接追加一行」避免跨进程
+// 重命名竞态（轮转是单写者假设）。写失败静默 —— 第二实例的职责是唤醒+退出，不是记日志。
+func logSecondInstance(msg string) {
 	dir := "logs"
 	if !dirWritable(dir) {
 		dir = filepath.Join(userDataDir(), "..", "logs") // %LOCALAPPDATA%\arbiter\logs
