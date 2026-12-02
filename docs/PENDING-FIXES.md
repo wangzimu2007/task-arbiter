@@ -966,3 +966,14 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - 现象：T67 worker 首次冒烟未正确重定向 `%LOCALAPPDATA%`，把临时实例的 `service-addr.json`（端口 18787、pid 48756）与 `desktop-cap.txt` 写进**本机真实** `%LOCALAPPDATA%\arbiter`，覆盖了生产服务的发现/身份文件；worker 声称已恢复，实际只恢复了 addr，cap 因 ACL（当前用户只读）写回失败，是**陈旧 cap**。
 - 影响评估：服务端/桌面端读取 cap 时 **ProgramData 优先**（`internal/apibase/capability.go`），生产 ProgramData 副本未被污染，`/api/health` 正常；陈旧 LOCALAPPDATA cap 基本无影响，服务重启会以 SYSTEM 重写。已从 ProgramData 恢复 `service-addr.json`（sha 3AB7EDDC…）。
 - 防复发：任何真机/临时实例验证的 prompt 必须显式要求**同时重定向 `%PROGRAMDATA%` 与 `%LOCALAPPDATA%`** 到临时目录，并在结束后用 `Get-FileHash` 对比生产副本；测试脚本化 smoke 应内置该隔离（T73/T54 可复用）。
+
+## 部署后待办（2026-12-02 首次部署，final-review 建议）
+
+1. **deploy-elevated.ps1 构建加 ldflags 注入**：当前部署后 `arbiter version` 显示 commit=unknown；版本追溯只能靠 `deploy-artifacts/release-*/release.json`。建议 deploy 时从 git 取 commit/buildTime 注入 buildinfo。
+2. **deploy-elevated.ps1 自动备份**：旧服务二进制/数据/pin 目前依赖人工 runbook §1；建议脚本第 0 步自动备份（数据含 WAL）。
+3. **deploy-elevated.ps1 ACL 检查改硬阻断**：现在只记录 ok=false 仍继续部署；T60 之后建议 ACL 不达标直接失败（避免带病上线）。
+4. **T80 P95 性能测试 CI flake**：CI 慢机偶发；建议放宽阈值或失败自动重跑（不要用本地通过当唯一依据）。
+5. **BACKUP.md §7 措辞**：`.backup-tmp` 写“当前进程用户 F”，与 harden/check 的 Users=None 表述不完全一致（SYSTEM 下等价），统一。
+6. **异地备份口径**：默认机器密钥加密换机不可恢复；离线副本应用 `arbiter backup export --passphrase`。
+7. **T57 硬验收**：下一次真实任务跑完观测 `/api/processes` 200（wrapper 19:26 已应用，尚无真实任务触发）。
+8. **本地 `go ./...` 限制**：T60 收紧 data 后普通用户 `go build ./...`/`go vet ./...` 会撞 data\backups 无权限；本地用 `./cmd/... ./internal/...`（ci-gate 已改），CI 干净树不受影响。文档已记。

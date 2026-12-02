@@ -320,3 +320,12 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 测试时钟 -race 修复（`4bec783`）：`internal/api/testclock_test.go`。
 - 并行中：T67 DPAPI、T70 Prometheus/结构化日志、T74 边界、T56 MCP；T54 soak 待部署后。
 - **生产仍是旧版本（15:17 二进制），T60 数据 ACL 未在生产执行**；部署计划：00:00 后谷时，先备份+ACL 基线检查，再 `scripts/deploy.ps1`（rebuild service → install desktop → harden ACL → pin → reload → 验证 `/api/health`、`/api/ready`、`/api/metrics`、未来排期端点），保留回滚（旧二进制+旧 data 备份）。
+
+## 2026-12-02 22:17 生产部署完成（v2 首次全量上线）
+
+- 服务 pid 10900（新二进制，ACL 已 T60 收紧：data/backups/.backup-tmp/media 无 Users；check-data-acl 提权 exit 0）；桌面已安装并写 pin（sha 7CE3EA14…），桌面已启动连接。
+- 新能力上线：`/api/ready`、`/metrics`（Prometheus）、`/api/schedule/forecast`（未来排期两层预测）、桌面新卡（签到/令牌待还/保护名单/规则DAG/新建任务/未来排期）、通知事件/自动备份/DPAPI 密钥、审计链 verify、verify CLI（T60 后需提权）。
+- 验证：health/ready/metrics/forecast/audit-verify 全 ok；DB schema=2 integrity=ok tasks=90；soak-monitor 已采到新 pid/ready=true。
+- 回滚：`deploy-artifacts/deploy-20261202-221743`（old-service/old-desktop/pin/data）。
+- 后续：CI 等 latest green；T57 下一次真实任务 `/api/processes` 200；T54 soak 继续到明早；PENDING-FIXES「部署后待办」。
+- 注意：`-IncludeRepoRoot` 会把仓库变只读（已恢复并改手册）；本地 gate 用 `./cmd/... ./internal/...`（data 收紧后 `./...` 不可遍历）。
