@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -8,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
@@ -128,24 +131,16 @@ func serviceInstall(args []string) {
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	s, err := m.CreateService(serviceName, exe, mgr.Config{
-		DisplayName:  "Task Arbiter v2",
-		Description:  "任务占用调度器（v2）",
-		StartType:    mgr.StartAutomatic,
-		ErrorControl: 1, // SERVICE_ERROR_NORMAL：出错只记事件日志，不自动弹窗
-	}, "service", "run", "-addr", origAddr, "-db", *dbPath, "-workdir", wd)
+	s, err := m.CreateService(serviceName, exe, serviceInstallConfig(),
+		serviceProgramArgs(origAddr, *dbPath, wd)...)
 	if err != nil {
 		log.Fatalf("创建服务失败：%v", err)
 	}
 	defer s.Close()
 
-	// 崩溃自动重启：1 分钟后第 1 次、2 分钟后第 2 次、之后每分钟，重置周期 1 天
-	recovery := []mgr.RecoveryAction{
-		{Type: mgr.ServiceRestart, Delay: time.Minute},
-		{Type: mgr.ServiceRestart, Delay: 2 * time.Minute},
-		{Type: mgr.ServiceRestart, Delay: time.Minute},
-	}
-	if err := s.SetRecoveryActions(recovery, 86400); err != nil {
+	// 崩溃自动重启：1 分钟后第 1 次、2 分钟后第 2 次、之后每分钟，重置周期 1 天。
+	recovery, recoveryReset := serviceRecoveryPlan()
+	if err := s.SetRecoveryActions(recovery, recoveryReset); err != nil {
 		log.Printf("警告：设置崩溃重启策略失败（服务仍可手动启动）：%v", err)
 	}
 
@@ -205,28 +200,214 @@ func waitStopped(s *mgr.Service, timeout time.Duration) bool {
 	return false
 }
 
+// serviceStatus 打印服务状态（T85：只读查询，非管理员也能用）。
+//
+// 旧实现走 mgr.Connect() + mgr.OpenService()，两者默认要 SC_MANAGER_ALL_ACCESS /
+// SERVICE_ALL_ACCESS，非管理员必然 "Access is denied"。现在改用只读权限
+// （SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG）：普通用户查询「在不在、跑没跑」
+// 是 Windows 默认授予的；拿不到详细配置时只降级提示，不把状态查询判失败。
 func serviceStatus() {
-	m, err := mgr.Connect()
+	info, err := queryServiceStatusReadOnly(serviceName)
 	if err != nil {
-		log.Fatalf("连接服务管理器失败：%v", err)
+		// 权限受限：给可行动的提示并正常退出（不是服务故障，不能返回非 0）。
+		if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			fmt.Printf("服务 %s：需要管理员权限查看状态（可用管理员运行 sc.exe query %s 复核）\n",
+				serviceName, serviceName)
+			return
+		}
+		log.Fatalf("查询服务状态失败：%v（可用 sc.exe query %s 复核）", err, serviceName)
 	}
-	defer m.Disconnect()
+	for _, line := range formatServiceStatus(info) {
+		fmt.Println(line)
+	}
+}
 
-	s, err := m.OpenService(serviceName)
+// ---------- T85：service 的可测试纯函数 ----------
+//
+// 这些函数不碰 SCM，只做「值 → 输出」与「参数 → 结构」的转换，单测直接覆盖；
+// 真正需要管理员/真实服务的调用（Connect/QueryServiceStatus/SetRecoveryActions）
+// 留在 serviceInstall/serviceStatus/queryServiceStatusReadOnly 里。
+
+// serviceStatusInfo 是 `arbiter service status` 的只读快照。
+type serviceStatusInfo struct {
+	Name string
+	// Installed=false 表示服务未安装（OpenService 返回 ERROR_SERVICE_DOES_NOT_EXIST）。
+	Installed bool
+	// State 是 SCM 的服务状态码（windows.SERVICE_*）。
+	State uint32
+	// ConfigOK=false 表示状态查到了但配置（启动类型/显示名/命令行）读不到，
+	// 通常是权限收紧的机器；此时界面/命令行要明确提示「需管理员查看详细」。
+	ConfigOK    bool
+	StartType   uint32
+	DisplayName string
+	BinaryPath  string
+}
+
+// serviceStartTypeText 把 SCM 启动类型翻成人话（未知值原样输出，不吞信息）。
+func serviceStartTypeText(startType uint32) string {
+	switch startType {
+	case windows.SERVICE_BOOT_START:
+		return "boot"
+	case windows.SERVICE_SYSTEM_START:
+		return "system"
+	case windows.SERVICE_AUTO_START:
+		return "automatic"
+	case windows.SERVICE_DEMAND_START:
+		return "manual"
+	case windows.SERVICE_DISABLED:
+		return "disabled"
+	default:
+		return fmt.Sprintf("unknown(%d)", startType)
+	}
+}
+
+// serviceStateText 把 SCM 状态码翻成人话（与 sc.exe query 的语义一致）。
+func serviceStateText(state uint32) string {
+	switch state {
+	case windows.SERVICE_STOPPED:
+		return "stopped"
+	case windows.SERVICE_START_PENDING:
+		return "start_pending"
+	case windows.SERVICE_STOP_PENDING:
+		return "stop_pending"
+	case windows.SERVICE_RUNNING:
+		return "running"
+	case windows.SERVICE_CONTINUE_PENDING:
+		return "continue_pending"
+	case windows.SERVICE_PAUSE_PENDING:
+		return "pause_pending"
+	case windows.SERVICE_PAUSED:
+		return "paused"
+	default:
+		return fmt.Sprintf("unknown(%d)", state)
+	}
+}
+
+// formatServiceStatus 把只读快照格式化成命令行输出。
+//
+// 返回 []string 而不是直接打印：单测可以断言每一行的内容（含「未安装」「需管理员
+// 查看详细」两种降级路径），不需要真的装一个服务。
+func formatServiceStatus(info serviceStatusInfo) []string {
+	if !info.Installed {
+		return []string{fmt.Sprintf("服务 %s 未安装", info.Name)}
+	}
+	lines := []string{fmt.Sprintf("服务 %s：state=%s", info.Name, serviceStateText(info.State))}
+	if !info.ConfigOK {
+		lines = append(lines, fmt.Sprintf("  启动类型/显示名/命令行：需管理员权限查看（sc.exe qc %s）", info.Name))
+		return lines
+	}
+	lines = append(lines, fmt.Sprintf("  启动类型=%s  显示名=%s",
+		serviceStartTypeText(info.StartType), info.DisplayName))
+	lines = append(lines, fmt.Sprintf("  命令行=%s", info.BinaryPath))
+	return lines
+}
+
+// queryServiceStatusReadOnly 用只读权限查服务状态与配置。
+//
+// 权限选择是 T85 的核心：OpenSCManager 只要 SC_MANAGER_CONNECT，OpenService 只要
+// SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG —— 这两组权限 Windows 默认授予
+// Authenticated Users，所以非管理员也能 `arbiter service status`。
+// 不存在的服务返回 (info{Installed:false}, nil)，由格式化函数输出「未安装」。
+// 其它错误原样返回，由调用方区分「真失败」与「权限受限」。
+func queryServiceStatusReadOnly(name string) (serviceStatusInfo, error) {
+	info := serviceStatusInfo{Name: name}
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
-		fmt.Printf("服务 %s 未安装\n", serviceName)
-		return
+		return info, fmt.Errorf("打开服务管理器失败：%w", err)
 	}
-	defer s.Close()
-	st, err := s.Query()
+	defer windows.CloseHandle(scm)
+
+	namePtr, err := windows.UTF16PtrFromString(name)
 	if err != nil {
-		log.Fatalf("查询失败：%v", err)
+		return info, fmt.Errorf("服务名非法：%w", err)
 	}
-	fmt.Printf("服务 %s：state=%v\n", serviceName, st.State)
-	if cfg, err := s.Config(); err == nil {
-		fmt.Printf("  启动类型=%v  显示名=%s\n", cfg.StartType, cfg.DisplayName)
-		fmt.Printf("  命令行=%s\n", cfg.BinaryPathName)
+	h, err := windows.OpenService(scm, namePtr, windows.SERVICE_QUERY_STATUS|windows.SERVICE_QUERY_CONFIG)
+	if err != nil {
+		if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+			return info, nil
+		}
+		return info, err
 	}
+	defer windows.CloseHandle(h)
+	info.Installed = true
+
+	var st windows.SERVICE_STATUS
+	if err := windows.QueryServiceStatus(h, &st); err != nil {
+		return info, fmt.Errorf("查询服务状态失败：%w", err)
+	}
+	info.State = st.CurrentState
+
+	cfg, err := queryServiceConfigReadOnly(h)
+	if err != nil {
+		// 状态已经拿到：配置读不到（权限被收紧）时降级提示，不把整次查询判失败。
+		return info, nil
+	}
+	info.ConfigOK = true
+	info.StartType = cfg.StartType
+	info.DisplayName = cfg.DisplayName
+	info.BinaryPath = cfg.BinaryPathName
+	return info, nil
+}
+
+// serviceConfigInfo 是只读查询拿到的服务配置子集。
+type serviceConfigInfo struct {
+	StartType      uint32
+	DisplayName    string
+	BinaryPathName string
+}
+
+// queryServiceConfigReadOnly 用已打开的只读句柄读服务配置（SERVICE_QUERY_CONFIG）。
+//
+// 先取所需缓冲区大小再分配：显示名/命令行可能很长，固定缓冲区会 ERROR_INSUFFICIENT_BUFFER。
+func queryServiceConfigReadOnly(h windows.Handle) (serviceConfigInfo, error) {
+	var needed uint32
+	if err := windows.QueryServiceConfig(h, nil, 0, &needed); err != nil &&
+		!errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
+		return serviceConfigInfo{}, err
+	}
+	if needed < uint32(unsafe.Sizeof(windows.QUERY_SERVICE_CONFIG{})) {
+		needed = uint32(unsafe.Sizeof(windows.QUERY_SERVICE_CONFIG{})) + 4096
+	}
+	buf := make([]byte, needed)
+	cfg := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0]))
+	if err := windows.QueryServiceConfig(h, cfg, needed, &needed); err != nil {
+		return serviceConfigInfo{}, err
+	}
+	return serviceConfigInfo{
+		StartType:      cfg.StartType,
+		DisplayName:    windows.UTF16PtrToString(cfg.DisplayName),
+		BinaryPathName: windows.UTF16PtrToString(cfg.BinaryPathName),
+	}, nil
+}
+
+// serviceInstallConfig 是安装时写进 SCM 的服务配置。
+//
+// 单独抽出来是为了用单测锁死四个字段：写错了安装不会失败，但用户会在服务管理器里
+// 看到错误的显示名/描述，或服务不会开机自启（StartType 错），事后很难发现。
+func serviceInstallConfig() mgr.Config {
+	return mgr.Config{
+		DisplayName:  "Task Arbiter v2",
+		Description:  "任务占用调度器（v2）",
+		StartType:    mgr.StartAutomatic,
+		ErrorControl: mgr.ErrorNormal, // 出错只记事件日志，不自动弹窗
+	}
+}
+
+// serviceProgramArgs 是 SCM 拉起服务时传给 exe 的命令行参数。
+//
+// 注意：这里写进服务命令行的是**用户给的原始 addr**（通常是 "auto"），不能固化成
+// 安装时解析出来的地址——监听地址要跟着库里的 lanAccess/lanPort 走，重启服务才生效。
+func serviceProgramArgs(origAddr, dbPath, workDir string) []string {
+	return []string{"service", "run", "-addr", origAddr, "-db", dbPath, "-workdir", workDir}
+}
+
+// serviceRecoveryPlan 是崩溃自动重启策略：1 分钟 → 2 分钟 → 每分钟，1 天重置计数。
+func serviceRecoveryPlan() ([]mgr.RecoveryAction, uint32) {
+	return []mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: time.Minute},
+		{Type: mgr.ServiceRestart, Delay: 2 * time.Minute},
+		{Type: mgr.ServiceRestart, Delay: time.Minute},
+	}, 86400
 }
 
 // serviceRun 是 SCM 调用的入口（`arbiter service run`）。

@@ -102,7 +102,7 @@ func withSafety(desc string) string {
 // tools 是全部工具（顺序即 tools/list 的顺序）。
 //
 // 读工具（GET）：health / state / history / foreign_list / settings_get / lan_info /
-// presets_list；写工具（POST）：tasks_create / acquire / release / approve /
+// presets_list；写工具（POST）：tasks_create / acquire / release / approve / reset_task /
 // foreign_register / settings_set / preset_apply。
 var tools = []tool{
 	{
@@ -187,6 +187,22 @@ var tools = []tool{
 		}, "id"),
 		Run: func(ctx context.Context, c *Client, args map[string]any) (string, bool, error) {
 			return c.toolRequest(ctx, http.MethodPost, "/api/approve", nil, pickArgs(args, "id"))
+		},
+	},
+	{
+		Name: "arbiter_reset_task",
+		Description: withSafety("把一个 failed 任务重置回队列（POST /api/tasks/{id}/reset）：按 v2 批准规则" +
+			"重新判定（manual / 签到 / 预批准 / 非保留时段 → approved；保留时段 → pending 等批准），" +
+			"清空 failureReason / attempts / nextRetryAt / needsManual，写 task_reset 审计。" +
+			"只对 failed 生效（其它状态 400，不存在 404）；**不会**级联重置依赖它的任务。" +
+			"这是在用户明确要求重跑时使用的写操作。"),
+		InputSchema: schema(map[string]any{
+			"id": propString("任务 id（task-xxx）"),
+		}, "id"),
+		Run: func(ctx context.Context, c *Client, args map[string]any) (string, bool, error) {
+			id, _ := args["id"].(string)
+			path := "/api/tasks/" + url.PathEscape(strings.TrimSpace(id)) + "/reset"
+			return c.toolRequest(ctx, http.MethodPost, path, nil, nil)
 		},
 	},
 	{

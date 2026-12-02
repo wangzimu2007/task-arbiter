@@ -14,7 +14,7 @@ v2 之前只能手动 `arbiter.exe serve`。机器重启、进程被杀、用户
 # 装（默认 -addr auto，自动挑空闲端口；会弹一次 UAC）
 .\scripts\install-service.ps1 -addr 127.0.0.1:8787 -db data\arbiter.db -Start
 
-# 查状态
+# 查状态（只读，不需要管理员）
 .\scripts\install-service.ps1 -Status
 arbiter service status
 
@@ -22,7 +22,14 @@ arbiter service status
 .\scripts\install-service.ps1 -Uninstall
 ```
 
-也可以直接用 exe 子命令（同样要管理员权限）：
+**状态查询的权限语义（T85）**：`install-service.ps1 -Status` 与 `arbiter service status`
+都只用**只读权限**（`SERVICE_QUERY_STATUS` / `SERVICE_QUERY_CONFIG`；`sc.exe query/qc`
+是同一组权限），Windows 默认授予普通用户，所以**非管理员也能看到服务在不在、跑没跑**。
+只有启动类型/显示名/命令行这类详细配置在权限被收紧的机器上读不到时，才提示
+「需管理员查看」；查询结果只有「未安装」这种信息性结论时退出码仍是 0，只有 SCM
+真的查询出错才返回非 0。安装/卸载/启动服务本身仍然要管理员（那是写 SCM）。
+
+也可以直接用 exe 子命令（安装/卸载要管理员；`status` 不要）：
 
 ```powershell
 arbiter service install -addr 127.0.0.1:8787 -db data\arbiter.db -workdir E:\task-arbiter-v2 -start
@@ -87,6 +94,7 @@ RESET_PERIOD 86400 秒
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
+| 非管理员 `service status` 报 `Access is denied` | 旧版本用 `SERVICE_ALL_ACCESS` 打开服务（写权限） | 升级到含 T85 的版本（改为只读权限查询）；临时可 `sc.exe query TaskArbiterV2` 只看在不在/跑没跑 |
 | 服务 Running 但 `/api/state` 不通 | 旧版本没做 fail-fast 才会出现；现版本绑定失败即退出并写日志 | 看 `logs\service.log` 的「监听失败」 |
 | 服务反复重启 | 端口被占 / db 路径不可写 | 同上；改 `-addr` 或 `-workdir` |
 | 安装报「连接服务管理器失败」 | 没有管理员权限 | 用 `scripts\install-service.ps1`（自动提权） |

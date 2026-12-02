@@ -24,6 +24,8 @@ import (
 const (
 	KindTaskApproved = "task_approved"
 	KindTaskDeleted  = "task_deleted"
+	// T63：失败任务被人工重置回队列（failed → approved/pending）。
+	KindTaskReset = "task_reset"
 	// T24 任务队列 DAG 的状态机事件。
 	KindTaskRetryScheduled = "task_retry_scheduled" // 失败后重新排队
 	KindTaskFailed         = "task_failed"          // 重试用尽/放弃
@@ -69,6 +71,26 @@ func (s *Server) recordPreemptEvents(events []preempt.Event, actor string) {
 		RecordEvent(s.Server, ev.Kind, actor, ev.Detail)
 		s.NotifyPreemptEvent(ev.Kind, ev.Detail)
 	}
+}
+
+// RecordTaskReset 写一条 task_reset 事件（T63）。
+//
+// detail 形状：{"id","title","from":"failed","to":"<新状态>","attempts":重置前失败次数,
+// "failureReason":重置前失败原因}。from/to 让审计能回答「这次重置把它放回了 approved
+// 还是 pending」；attempts/failureReason 是重置前的现场（重置后这两个字段会被清空）。
+func RecordTaskReset(base *apibase.Server, actor string, before, after *core.Task) {
+	if before == nil || after == nil {
+		return
+	}
+	RecordEvent(base, KindTaskReset, actor, map[string]any{
+		"id":    after.ID,
+		"title": after.Title,
+		"from":  string(before.Status),
+		"to":    string(after.Status),
+		// 重置前的现场（after 已被清零，必须从 before 取）。
+		"attempts":      before.Attempts,
+		"failureReason": before.FailureReason,
+	})
 }
 
 // RecordTaskDeleted 写一条 task_deleted 事件。

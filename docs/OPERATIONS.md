@@ -1,4 +1,4 @@
-﻿# 运维手册
+# 运维手册
 
 > 面向"每天要用它"的人。设计文档看 `ARCHITECTURE.md`，切换看 `SWITCHOVER-PLAN.md`。
 
@@ -72,14 +72,27 @@ metrics CSV（`metrics.csv`）另有 **7 天裁剪**：`internal/metrics` 的 `R
 
 ## 4. 常见故障
 
+**查服务状态（非管理员也能用，T85）**
+
+```powershell
+.\scripts\install-service.ps1 -Status   # 只读（sc.exe query/qc），不需要管理员/UAC
+arbiter service status                  # 同上：SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG
+sc.exe query TaskArbiterV2              # 最底层的只读查询（任何权限受限时的兜底）
+```
+
+非管理员能看到「服务在不在、跑没跑」；启动类型/显示名/命令行这类详细配置在权限
+收紧时提示「需管理员查看」。**退出码语义**：只有「未安装」这种信息性结论 -> 0；
+SCM 真的查询出错 -> 非 0。安装/卸载仍要管理员（写 SCM 的操作）。
+
 **服务连不上**
 
 ```powershell
 # 看进程与端口
 Get-NetTCPConnection -LocalPort 8787 -State Listen
-Get-Process arbiter, python -ErrorAction SilentlyContinue
-# v1 重启
-D:\AI\task-arbiter\start-arbiter.ps1
+Get-Process arbiter -ErrorAction SilentlyContinue
+# v1 已退役（2026-12-01 切换，见 docs/V1-RETIREMENT.md）；生产是 v2 服务：
+sc.exe query TaskArbiterV2
+# 重启（管理员）：sc.exe stop TaskArbiterV2 && sc.exe start TaskArbiterV2
 ```
 
 **任务一直等租约**

@@ -532,6 +532,11 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 > 服务模式下 App 的写操作（批准/删除/释放）会**真实写 8787 生产数据**，这是有意的；
 > 切回本地模式只要让 8787 不可达（服务停掉）再启动桌面端。
 
+> **服务状态查询不需要管理员（T85）**：`scripts\install-service.ps1 -Status` 与
+> `arbiter service status` 都改成只读查询（`SERVICE_QUERY_STATUS` / `SERVICE_QUERY_CONFIG`），
+> 非管理员能看到「在不在、跑没跑」；只有详细配置读不到时才提示「需管理员查看」。
+> 安装/卸载仍然要 UAC（那是写 SCM 的操作）。
+
 ## 12. 安装包行为（2026-12-01 20:11 起）
 
 | 项 | 行为 |

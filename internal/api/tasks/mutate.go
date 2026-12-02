@@ -183,7 +183,6 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	var pendingTask *core.Task
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
-		mode := st.Timetable.ModeAt(now)
 		id := "task-" + core.NewID(8)
 		// T24：依赖必须在写入口就校验（存在/不自依赖/不成环），不能等到 acquire 才发现。
 		if err := taskqueue.ValidateDeps(st.Tasks, id, dependsOn); err != nil {
@@ -211,21 +210,9 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		}
 		// 建任务时**不**伪造优先级：空 priority = 交给机器评分（见 docs/PRIORITY.md）。
 		// 调用方显式传了优先级才算人工钉住（Effective 读它判定 source=explicit）。
-		// 批准规则（与 v1 一致）：manual / 签到 / 后台预批准 / 空闲时段 → approved；否则 pending
-		// 与 v1 代码一致：preapproved 一律批准（保留时段的拦截发生在 acquire）
-		switch {
-		case t.Manual:
-			t.Reason = "手动任务：直接放行"
-		case isSigninTask(&t):
-			t.Reason = "签到类：不拦截"
-		case t.Preapproved:
-			t.Reason = "预批准"
-		case mode == core.ModeAvailable:
-			t.Reason = "非保留时段，可自动使用"
-		default:
-			t.Status = core.TaskPending
-			t.Reason = "保留时段（" + reservedTitle(st, now) + "），需要批准"
-		}
+		// 批准规则（与 v1 一致）：manual / 签到 / 后台预批准 / 空闲时段 → approved；否则 pending。
+		// 与 reset 端点共用 applyCreateApprovalRule，避免两处判定漂移。
+		applyCreateApprovalRule(st, &t, now)
 		st.Tasks = append(st.Tasks, t)
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
