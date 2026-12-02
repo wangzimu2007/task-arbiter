@@ -184,3 +184,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - main 含 T36/T37 + T45 + T46 + T47；677 Go 测试、17+1 套 JS、harness 22/22、A/B 46/0
 - T46 后端：拓扑/预留核/SMT 映射/放置建议/可选自动绑定（默认关）；T47 UI：`#cpuCard` 分组热力图 + 预留点选 + 建议理由 + 策略
 - T22 第五轮身份修复（无缓存每次哈希 + 部署 fail-safe + 服务端 ACL 自检）待最终复审；通过后合并并**一次性部署**（服务+桌面+写 pin+收紧安装目录 ACL）
+
+## 2026-12-02 13:30 T22 复审七轮与 T48 开工
+
+- T22 身份层经历 6 次 REJECT（伪造头/规则P-1/测试污染/cap可读/ChangeTime可写/祖先目录可写）后进入 APPROVE-WITH-NITS：最终方案 = **Program Files 安装 + 每次同句柄重哈希 + 整条祖先链 ACL 自检 + 部署 fail-safe（ACL→校验→pin）**；剩余仅文档/部署 NIT。
+- T46/T47（CPU 拓扑与预留核心）已合并（`0e949ca`/`4241f20`），待部署。
+- T48（设备事实层）进行中；T49（多卡按卡分配）待 T48 后。
+- 部署计划：T22 合并后**一次性提权迁移部署**（LOCALAPPDATA → Program Files、写 pin、收紧/校验 ACL、改快捷方式），然后验证 guard/微信/CPU 拓扑/身份 200。

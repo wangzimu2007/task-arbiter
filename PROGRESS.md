@@ -1581,3 +1581,16 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **T47（UI，`4241f20`）**：`#cpuCard` 物理核分组/SMT 兄弟/P-E/同质三态、每核 30s 热力、可用/预留/排除着色、点选预留（物理核粒度+单线程高级）、400 回滚、建议核组+可折叠理由+置信度、策略下拉+自动绑定开关（默认关+警告）、空态降级。i18n 63 key、cpui.test 141 断言、harness t47 43+6 checks、总计 22/22。
 - 主树：677 Go 测试、17+1 套 JS、A/B 46/0、BOM/hardcodes OK。
 - 待部署：T45（CPU 语义）+ T46/T47（拓扑 UI）与 T22 一起，随下一批部署（需提权写 pin + 收紧安装目录 ACL）。
+
+## 2026-12-02 12:10–13:30 T22 身份层七轮复审 + T46/T47 合并
+
+- **T22 身份层复审循环（每轮都有真实绕过，逐层关掉）**：
+  1. REJECT：伪造 desktop 头可上报他人租约 / P-1 自助 / holderPid 死代码 → 加固（reportToken/holderPID/P-1 闸门/密码+开关）；
+  2. REJECT：测试污染生产 cap、规则 `queue_task` 可造 P-1、cap 可读文件、桌面豁免不全、首启抢注、限流 DoS → 修（TestMain 隔离、规则禁 P-1、统一 cap、首启审计、限流只对 auth）；
+  3. REJECT：pin 目标 exe 可被同用户替换（hash 缓存 path+size+mtime）→ 修（fileID+ChangeTime、部署 ACL）；
+  4. REJECT：`SetFileInformationByHandle` **可写 ChangeTime**，四项缓存键全可伪造 → 修（取消缓存、每次同句柄重哈希、部署 fail-safe、服务端 ACL 自检）；
+  5. REJECT：**祖先目录可写**（`%LOCALAPPDATA%\Programs` 用户 FullControl）→ 改名安装目录+还原受信 exe 绕过 → 修（安装迁 Program Files、服务端整条祖先链自检、refuse 硬链接/reparse）；
+  6. **APPROVE-WITH-NITS**：真实绕过已关闭；剩余 NIT 为文档矛盾/安装器退出码/备份命名/VerifyOnly 口径 → 收尾中。
+- **T46（`0e949ca`）/T47（`4241f20`）已合并**：CPU 拓扑/预留核/SMT 映射/放置建议 + `#cpuCard` UI（物理核分组、热力、三态、预留点选、建议理由、策略、自动绑定开关）；677 Go 测试、17+1 套 JS、harness 22/22、A/B 46/0。
+- **部署**：原排队的 T45/T46/T47 部署已取消（避免与 T22 Program Files 迁移混跑）；等 T22 合并后一次性提权迁移部署。
+- **T48 设备事实层**进行中（devices-facts worker）：GPU 列表/磁盘/电源/网络/会话/温度/虚拟化/Defender/音频，只展示+警告不改准入。
