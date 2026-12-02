@@ -3,7 +3,7 @@
 > **项目入口**。新会话/新模型接手先读本文，再按需读：
 > `PROGRESS.md`（按时间的事实日志）、`docs/V2-COMPLETE-REPORT.md`（验收报告）、
 > `docs/PENDING-FIXES.md`（待修清单）、`docs/HARDCODES.md`（路径规范）、
-> `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-01 21:52。
+> `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-02 12:10。
 
 ## 一句话状态
 
@@ -11,15 +11,15 @@
 切换后首夜完成：模块化批次 1/2/3、桌面端远程/服务模式、历史页+留存、首开向导、多格式导入、
 端口自动发现（不写死 8787）、局域网+令牌+访问分级、严格模式、Host/Origin 校验、令牌轮换、
 外部自动化识别（一键登记/忽略）、写死路径 19→0。
-**planctl（`D:\AI\overnight-dev`）：35 任务，done 26 / blocked 3 / todo 6**（T18/T19/T20/T26/T27/T32 备份/T33 审计已完成；T23 拆分为 T32-T35，剩余 T21 抢占、T22 阶段2、T24 规则引擎、T25 PWA、T34 趋势、T35 通知）。
+**planctl（`D:\AI\overnight-dev`）：43 任务，done 32 / blocked 3 / doing 1(T22 复审) / todo 7**（T36/T37 脱敏+ACL、T45 CPU 语义已完成并部署/合并；T22 身份层待复审；T42-T49 已登记排队）。
 
 ## 现在跑着什么
 
 | 组件 | 状态 |
 |---|---|
 | 8787 生产 | `TaskArbiterV2` Running/Automatic，`E:\task-arbiter-v2\bin\arbiter.exe service run -addr auto`，**pid 29312**，监听 `127.0.0.1:8787` |
-| 服务二进制 | 最新构建 @00:33（pid 11448，含 T20/T27 后端；**被服务占用，换用 `scripts\deploy.ps1`**） |
-| 桌面端（安装） | 19,833,856 B @00:33:17（含 T17/T18/T19/T20/T26/T28/T31 全部 UI；备份 `…bak-20261202-003317`） |
+| 服务二进制 | 最新构建 @11:46（pid 64340，含 T36/T37；**被服务占用，换用 `scripts\deploy.ps1`**） |
+| 桌面端（安装） | 20,571,648 B @11:46:41（含 T36/T37 脱敏/令牌按需 reveal/服务端代发微信；备份 `…bak-20261202-114649`） |
 | 机器级共享 | `C:\ProgramData\arbiter\service-addr.json` + `lan-token.txt`（ACL：SYSTEM/Administrators 全权 + Users 只读，断继承） |
 | 安全状态 | `lanAccess=false`、`localAuthRequired=false`、`aiAccessMode=readwrite`（**生产显式设**，因默认已改 readonly） |
 | 防火墙 | arbiter 相关入站规则 **0 条**；测试代码不再 bind 通配地址（`bindProbe` 注入），`go test` 不再弹窗 |
