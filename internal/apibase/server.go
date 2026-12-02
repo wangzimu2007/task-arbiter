@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
@@ -163,6 +164,17 @@ type Server struct {
 	// /api/state.backupAuto 与调度循环读同一份内存状态。
 	backupMu  sync.Mutex
 	backupMgr *backup.Manager
+
+	// ---- T53 关键端点限流 ----
+	// rateOnce 保证限流器只按环境变量构建一次；rateLimiter 为 nil = 关闭（env=0）。
+	// 桶表在 rateLimiter 内部用独立小锁，不碰业务 mu（限流与业务互不阻塞）。
+	rateOnce    sync.Once
+	rateLimiter *rateLimiter
+
+	// ---- T53 优雅停止 ----
+	// stopping 置位后拒绝新租约（/api/acquire → 503 service_stopping），其余端点不变。
+	// 用 atomic.Bool 而不是 mu：停止标记会在处理请求的同时被设置，且不该与业务锁耦合。
+	stopping atomic.Bool
 }
 
 // CurTime 返回当前时间（原来的未导出 now()）；Now 为测试注入点，未注入时用 time.Now。

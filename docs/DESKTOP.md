@@ -1180,3 +1180,27 @@ Get-Content .\logs\desktop.log -Tail 5
 - **令牌轮换**：`App.RotateLANToken` 仍调 `POST /api/lan-token/rotate`，服务端现在要求桌面身份；桌面端正常可用。可选 TTL 由调用方传（当前桌面 UI 不传 = 永不过期）。
 - **TLS**：桌面端**不需要**改连接方式 —— 服务开 TLS 时仍额外监听 `127.0.0.1:<端口>` 明文 HTTP，`service-addr.json` 公布的也是这条回环地址；桌面端继续连 `http://127.0.0.1:...`。证书指纹只是在设置抽屉里展示给用户抄去手机核对。
 - **启动参数**：`service install -tls-cert <pem> -tls-key <pem>` 会把绝对路径写进服务命令行；未启用时不加任何参数（行为与之前完全一致）。
+
+## 22. 令牌/密钥环境变量与端点限流（T53）
+
+**桌面壳读取 capability 的优先级**：`ARBITER_DESKTOP_CAP` 环境变量 >
+`%PROGRAMDATA%\arbiter\desktop-cap.txt` > `%LOCALAPPDATA%\arbiter\desktop-cap.txt`。
+
+- 服务端与桌面壳读**同一个变量**、同一格式（64 个 hex 字符，与自动生成一致）；
+  命中时服务端不生成/不覆盖文件，桌面壳不读文件，两边不会因为「服务没写文件」而对不上；
+- 非法值（长度不对/非 hex）两边都忽略并落回文件路径，口径一致；
+- 用途：无人值守/演练/CI 里让服务与桌面端对齐一个已知 capability，不必落盘；
+- 安全影响见 `docs/OPERATIONS.md` §10.2：环境变量对能读进程环境的身份可见，
+  不等于更强隔离；演练结束请移除，避免长期固定（服务重启轮换 capability 是默认安全属性）。
+
+桌面端相关环境变量一览（完整优先级与安全说明在 `docs/OPERATIONS.md` §10.2）：
+
+| 变量 | 桌面端用途 |
+|---|---|
+| `ARBITER_DESKTOP_CAP` | 覆盖从文件读取的 capability（敏感操作请求头 `X-Arbiter-Desktop-Cap`） |
+| `ARBITER_LAN_TOKEN` | 服务端侧令牌来源；严格模式/局域网下桌面端仍需从自己的 secret 渠道拿到同一令牌（服务端注入时不再写 ProgramData 副本） |
+| `ARBITER_NOTIFY_SECRET_<ID>_<KEY>` | 通知渠道密钥（服务端发送时只读注入；桌面 UI 显示「未配置」属预期） |
+
+**端点限流对桌面的影响**：`/api/health`、`/api/state`、`/api/audit`、`/api/audit/verify`
+默认 1200 次/分钟、突发 200——桌面轮询约 1 次/秒，不会触发；极端情况（多开页面/失控
+前端循环）会收到 **429 + `Retry-After`**，桌面按该值退避即可。限流状态内存态、重启清空。

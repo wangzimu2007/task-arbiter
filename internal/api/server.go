@@ -92,7 +92,22 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 }
 
 // StateSnapshot 组装 /api/state 的响应（HTTP 与 Wails 外壳共用）。
+//
+// T80：**探针与设备快照在业务锁外采样**。两者都可能阻塞几百毫秒（CPU 采样是
+// 3 个 100ms 点求平均；设备层首次采集要等 nvidia-smi），而 StateSnapshot 的
+// 调用频率最高（桌面轮询/AI 脚本/UI）。以前它们在 s.Lock() 里跑，等于每次
+// /api/state 都把所有写请求（acquire/release/approve）挡在锁后面 —— 100 个并发
+// 状态请求能把写请求的 P95 拉到几百毫秒。探针只读系统事实、不依赖库里状态，
+// 先采完再取锁拿状态即可；响应里的 now/state 仍是同一时刻读出的。
 func (s *Server) StateSnapshot() (map[string]any, error) {
+	p := core.ProbeResult{}
+	if s.Probes != nil {
+		p = s.Probes.Snapshot()
+	}
+	// 设备事实层自带 stale-while-revalidate 缓存（TTL 8s，过期先返回旧值再后台刷新），
+	// 移出锁同样是为了不让首次采集（最长数秒）挡住写路径。
+	devSnap := s.DeviceSnapshot()
+
 	s.Lock()
 	defer s.Unlock()
 	st, err := s.Store.Load()
@@ -100,10 +115,6 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		return nil, err
 	}
 	now := s.CurTime()
-	p := core.ProbeResult{}
-	if s.Probes != nil {
-		p = s.Probes.Snapshot()
-	}
 
 	usage := core.Usage(st.Leases)
 	cal, resv := core.BlocksToLegacy(st.Timetable)
@@ -214,7 +225,7 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		// T48（只增字段）：设备事实 + 告警（GPU/磁盘/电源/网络/会话/虚拟化/安全/音频）。
 		// 纯展示为主；T49 起「多卡 / 只有核显」的机器会额外用同一份 GPU 列表做按卡
 		// 准入（见 gpuCards 与 docs/GPU-CARDS.md），单卡/无设备事实的机器判定不变。
-		"devices":         s.DeviceSnapshot(),
+		"devices":         devSnap,
 		"ledger":          s.Ledger(st, p),
 		"tasks":           apibase.OrEmpty(st.Tasks),
 		"tasksByPriority": tasksByPriority,

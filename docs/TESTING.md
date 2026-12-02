@@ -143,6 +143,65 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ui-headless-test.ps1
 
 细节与已知限制：`docs/MOBILE-PWA-ICS.md`。
 
+## 导入防护（T81）
+
+xlsx 是 zip 容器，`excelize` 打开时会把条目解压进内存；导入接口的 5MB 文件上限
+挡不住高压缩比（「zip 炸弹」）。T81 在把字节交给 excelize 之前，只读 zip 中央目录
+做两道判断（`internal/timetable/xlsxguard.go`）：
+
+- 解压后总大小 > 64 MiB → 拒绝；
+- 压缩比 > 100:1 → 拒绝（解压后 ≥ 64 KiB 才开始判比例，避免极小合法文件误杀）；
+- 工作表行数 > 5000（含表头）→ 拒绝；用 `Rows()` 流式读，超限立刻停，不会先吃满内存。
+
+三种拒绝都是普通解析错误，HTTP 层统一 **400 `invalid_param`**（与「文件损坏/格式不认识」
+同一口径，不回显防护阈值细节）。
+
+```powershell
+# 单元：压缩比/体积/行数/正常文件回归/内存不涨（TotalAlloc 断言）
+go test -count=1 ./internal/timetable/
+# HTTP：炸弹 → 400 invalid_param；超行数 → 400
+go test -count=1 -run 'TestTimetableImportRejects' ./internal/api/
+```
+
+## 探针锁外采样（T80）
+
+`/api/state` 的探针采样（CPU 3×100ms 平均、GPU/进程查询）与设备事实快照都在业务锁
+**外面**先采完，再取锁读状态；否则每次状态请求都会把写请求（acquire/release/approve）
+挡在锁后面。默认设备层另有 8s stale-while-revalidate 缓存（T48），无需重复采集。
+
+```powershell
+# 确定性：探针卡住时写请求仍能完成（证明没持业务锁）
+go test -count=1 -run 'TestStateSnapshotSamplesProbesOutsideLock' ./internal/api/
+# 压测：100 并发 /api/state + 20 并发写，零成本探针 vs 5ms 探针的写 P95 差 ≤150ms
+go test -count=1 -run 'TestStateSnapshotConcurrentLoadWritesP95' -v ./internal/api/
+# 基准（数字留档；防以后把探针挪回锁内）
+go test -count=1 -run '^$' -bench 'StateSnapshot|WriteWithConcurrentStateReaders' ./internal/api/
+```
+
+本机实测（2026-12-02，24 核）：`BenchmarkStateSnapshot` ≈ 130µs/op；
+2ms 探针 ≈ 2.56ms/op；100 并发 state + 20 写时写 P95 零成本探针 ≈120ms、
+5ms 探针 ≈153ms（DB 串行读是主要成本，与探针锁无关）。
+
+## 运行健壮性（T53）
+
+覆盖：优雅停止（停止接新租约/等在途请求/审计/可配置超时）、令牌与密钥的环境变量
+优先级、关键端点限流（429 + Retry-After）。
+
+```powershell
+# 优雅停止 + 环境变量 + 限流（纯逻辑/HTTP 语义）
+go test -count=1 -run 'TestShutdown|TestRateLimit|TestLANToken|TestDesktopCapability|TestRotateLANToken' ./internal/apibase/ ./internal/api/
+# 端到端：真监听 + 在途请求 + 审计 + ARBITER_STOP_TIMEOUT_SEC
+go test -count=1 -run 'TestGracefulStop|TestShutdownTimeout' -v ./cmd/arbiter/
+# 通知渠道密钥环境变量（只读注入、不写回文件、更新路径不落盘 env 值）
+go test -count=1 -run 'TestApplyEnvSecrets|TestSummariesReflectEnvSecrets' ./internal/notify/
+go test -count=1 -run 'TestNotifyChannelUpdateDoesNotPersistEnvSecret' ./internal/api/
+# 桌面壳 capability 环境变量优先级
+go test -count=1 -run 'TestDesktopCap' ./cmd/desktop/
+```
+
+口径与安全影响见 `docs/OPERATIONS.md` §10（优雅停止顺序、环境变量优先级表、
+限流默认值/开关/调参）。默认限流 1200 次/分钟、突发 200，桌面轮询与 A/B 对拍不受影响。
+
 ## 测试实例隔离（2026-12-02 事故后强制）
 
 任何启动真实二进制/临时实例的测试（A/B 对拍、冒烟、演练、手工验）：

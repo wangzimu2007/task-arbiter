@@ -166,6 +166,26 @@ func NewChannelID() string {
 // 返回规范化后的副本（Type 小写、严重级别归一、免打扰格式统一、空配置转 nil）。
 // 错误文本**只描述字段问题**，绝不回显配置值（值可能是 token）。
 func (c Channel) Validate() (Channel, error) {
+	out, err := c.normalize()
+	if err != nil {
+		return Channel{}, err
+	}
+	provider, ok := ProviderFor(out.Type)
+	if !ok {
+		return Channel{}, fmt.Errorf("不支持的通知渠道类型 %q（支持：%s）", out.Type, strings.Join(SupportedTypes(), " / "))
+	}
+	if err := provider.Validate(normalizeConfig(out.Config)); err != nil {
+		return Channel{}, err
+	}
+	return out, nil
+}
+
+// normalize 做字段归一化与基础校验（不含 provider 的配置完整性校验）。
+//
+// 拆出来的原因（T53）：环境变量可以只给密钥（文件里没有该字段），此时文件配置
+// 自身过不了 provider.Validate，但它**加上 env 注入后是完整的**。管理 API 的更新
+// 需要「用有效配置判定能不能存、但只落盘文件配置」，所以把归一化与完整性校验拆开。
+func (c Channel) normalize() (Channel, error) {
 	out := c
 	out.Type = strings.ToLower(strings.TrimSpace(c.Type))
 	out.Name = strings.TrimSpace(c.Name)
@@ -188,10 +208,6 @@ func (c Channel) Validate() (Channel, error) {
 	}
 	out.QuietHours = quiet
 
-	provider, ok := ProviderFor(out.Type)
-	if !ok {
-		return Channel{}, fmt.Errorf("不支持的通知渠道类型 %q（支持：%s）", out.Type, strings.Join(SupportedTypes(), " / "))
-	}
 	if out.Config == nil {
 		out.Config = map[string]string{}
 	}
@@ -205,9 +221,6 @@ func (c Channel) Validate() (Channel, error) {
 		if err := ensurePresetMatchesType(out.Type, preset); err != nil {
 			return Channel{}, err
 		}
-	}
-	if err := provider.Validate(cfg); err != nil {
-		return Channel{}, err
 	}
 	out.Config = cfg
 	return out, nil

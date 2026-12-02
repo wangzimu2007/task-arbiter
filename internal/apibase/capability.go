@@ -21,6 +21,7 @@ package apibase
 
 import (
 	"crypto/subtle"
+	"encoding/hex"
 	"log"
 	"os"
 	"path/filepath"
@@ -35,7 +36,36 @@ const (
 	DesktopCapFileName = "desktop-cap.txt"
 	// desktopCapBytes 是 capability 随机字节数：32B → 64 hex。
 	desktopCapBytes = 32
+
+	// EnvDesktopCap 是桌面 capability 的环境变量注入通道（T53）。
+	//
+	// 优先级：环境变量 > %PROGRAMDATA%/desktop-cap.txt > %LOCALAPPDATA% > 数据目录。
+	// 服务端与桌面壳读同一个变量：给 CI/无人值守/演练一个「不落盘也能对齐」的通道。
+	// 安全影响（文档 docs/DESKTOP.md 写清）：
+	//   - 环境变量优先且**不落盘**：服务不会再生成/覆盖 capability 文件，桌面壳也不再读文件；
+	//   - 值必须是 64 个 hex 字符（与自动生成同格式），不合法时忽略并落回文件；
+	//   - 环境变量对能读进程环境的身份可见；它替代不了「服务重启即轮换」的默认安全属性，
+	//     生产不建议长期固定，演练/自动化结束后应移除。
+	EnvDesktopCap = "ARBITER_DESKTOP_CAP"
 )
+
+// desktopCapEnv 返回环境变量里合法的 capability；ok=false 表示未设置或不合法。
+func desktopCapEnv() (string, bool) {
+	cap := strings.TrimSpace(os.Getenv(EnvDesktopCap))
+	if len(cap) != desktopCapBytes*2 {
+		return "", false
+	}
+	if _, err := hex.DecodeString(cap); err != nil {
+		return "", false
+	}
+	return cap, true
+}
+
+// DesktopCapEnvManaged 报告 capability 是否由环境变量管理（测试/文档用）。
+func (s *Server) DesktopCapEnvManaged() bool {
+	_, ok := desktopCapEnv()
+	return ok
+}
 
 // DesktopCapabilityPaths 返回 capability 文件的候选位置（按优先级）。
 //
@@ -71,6 +101,10 @@ func (s *Server) DesktopCapabilityPath() string {
 // 服务重启即轮换：每次启动都生成新值、覆盖文件；旧值立即失效。日志只给路径
 // （capability 值是秘密，绝不打印）。
 func (s *Server) EnsureDesktopCapability() {
+	if _, ok := desktopCapEnv(); ok {
+		log.Printf("桌面 capability 来自环境变量 %s（优先于文件，不生成/不覆盖落盘副本）", EnvDesktopCap)
+		return
+	}
 	s.DesktopCapability()
 	s.desktopCapMu.Lock()
 	path := s.desktopCapPath
@@ -87,11 +121,19 @@ func (s *Server) EnsureDesktopCapability() {
 //
 // 用 sync.Mutex 保护，避免并发首调生成两份不同的值（一个进程内必须是同一个）。
 // 落盘/日志只在 EnsureDesktopCapability（服务启动）里做，单测/内嵌场景不刷日志。
+//
+// T53：环境变量 ARBITER_DESKTOP_CAP 优先（合法 64 hex 时直接采用，不落盘）。
 func (s *Server) DesktopCapability() string {
 	s.desktopCapMu.Lock()
 	defer s.desktopCapMu.Unlock()
 	if s.desktopCap != "" {
 		return s.desktopCap
+	}
+	if cap, ok := desktopCapEnv(); ok {
+		s.desktopCap = cap
+		// 不写文件：环境变量注入的本意就是「不落盘」，桌面壳同样优先读环境变量。
+		s.desktopCapPath = ""
+		return cap
 	}
 	cap := randomHex(desktopCapBytes)
 	s.desktopCap = cap

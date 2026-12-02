@@ -274,3 +274,77 @@ Copy-Item data\arbiter.db.bak-<时间戳> data\arbiter.db
 文本模式失败时输出 `FAIL <路径>` + `schema=` / `tables=` / `integrity=` 三行结论 + 逐条 `problem:`；
 `-json` 模式行为一致，只是把同一份报告（`ok=false` + `problems[]`）以 JSON 输出。
 `scripts/migrate.ps1` 仍按 `blocks=` / `tasks=` 等 `key=数字` 解析成功行，格式未变（新增 `rules=`）。
+
+## 10. 运行健壮性（T53）：优雅停止 / 环境变量注入 / 端点限流
+
+### 10.1 优雅停止
+
+服务收到停止请求（SCM `Stop`/`Shutdown`、`arbiter serve` 的 Ctrl+C、`SIGTERM`）时按固定顺序收尾：
+
+1. **置位停止标记**：`/api/acquire` 立即返回 **503 `service_stopping`**（带 `Retry-After`），
+   不再签发新租约；`/api/release`、`/api/renew` 与所有读端点照旧（运行中任务要能正常交还/续租）；
+2. **写审计 `service_stopping`**：detail = `{"reason":"service_stop","at", "stateReadable",
+   "runningTasks","activeLeases","preemptedTasks"}`，作为「停止时状态快照」的证据；
+3. **等在途 HTTP 请求收尾**，上限 `ARBITER_STOP_TIMEOUT_SEC`（默认 **5 秒**；0/负数/非法值按默认）；
+   超时只记一行 `优雅停止超时` 日志，然后照常关库退出；
+4. 停旁路采样/备份循环 → 删除 `service-addr.json` 公布文件 → 关库。
+
+**不硬断**：停止过程不杀任何持有进程、不主动释放租约、不改任务状态。重启后由既有的
+过期清理循环按原规则处理（服务停止超过租约 TTL 的，下次启动会被判过期）。
+
+排障：
+
+```powershell
+# 停止时/停止后看审计（最近事件里找 service_stopping）
+Invoke-RestMethod 'http://127.0.0.1:8787/api/audit?limit=20'
+# 手动指定更长的收尾超时（例如有 30s 级大导出请求）
+$env:ARBITER_STOP_TIMEOUT_SEC = '20'
+# 看日志是否走了超时分支（service.log / 控制台）
+Select-String -Path logs\service.log -Pattern '优雅停止'
+```
+
+### 10.2 令牌/密钥的环境变量注入（优先级与安全影响）
+
+**优先级（从左到右，前者优先）：环境变量 > 文件 > 自动生成**。
+T67（DPAPI/CNG 密钥封装）落地后顺序为：环境变量 > DPAPI/CNG 封装 > 明文文件；
+**当前 T67 尚未实现**，所以除下面列出的密钥外，其余仍按明文文件 + ACL（T37/T60）保护。
+
+| 环境变量 | 覆盖的文件 | 格式 | 行为 |
+|---|---|---|---|
+| `ARBITER_LAN_TOKEN` | `<数据目录>\lan-token.txt`（及 ProgramData 副本） | 64 个 hex 字符 | 命中即用，**不落盘、不写 ProgramData 副本**；`POST /api/lan-token/rotate` 返回 409 `env_managed`（更新环境变量并重启才生效） |
+| `ARBITER_DESKTOP_CAP` | `%PROGRAMDATA%\arbiter\desktop-cap.txt` / `%LOCALAPPDATA%` / 数据目录 | 64 个 hex 字符 | 服务端与桌面壳都优先读它，**不生成/不覆盖文件**；桌面壳命中时不再读文件 |
+| `ARBITER_NOTIFY_SECRET_<CHANNEL_ID>_<CONFIG_KEY>` | `<数据目录>\notify-channels.json` 里该渠道的 `config[key]` | 任意非空文本 | 只在发送/「已配置」判定时**只读注入**，绝不写回文件；渠道 id 的大写形式，非字母数字换成 `_`（例：渠道 `ch-ab12cd34` 的 `token` → `ARBITER_NOTIFY_SECRET_CH_AB12CD34_TOKEN`） |
+
+安全影响（务必看完再用）：
+
+- 环境变量对**能读该进程环境**的身份可见（管理员、同会话进程、崩溃转储/进程查看工具），
+  并不比「ACL 收紧后的文件」更强的隔离——它解决的是「不想把密钥写盘」而不是「密钥不会泄露」；
+- 不要把密钥写进计划任务/服务命令行（会出现在进程列表）、不要写进日志或提交到仓库；
+- 服务重启后环境变量仍然生效（不是一次性）；演练/CI 用完请清理，避免长期固定；
+- 环境变量注入的渠道密钥**不会出现在** `/api/state`、`/api/audit`、`/api/notify/*`
+  响应里（仍是脱敏摘要）；管理 UI 里该字段可能显示「未配置」——这是预期行为，
+  环境变量是运维侧覆盖，不是渠道存储的一部分；
+- 编辑这类渠道（改名/改地址等）时，密钥字段可以留空：完整性校验会用环境变量补齐后
+  判定，**落盘仍只写文件配置**，环境变量值不会被写回 `notify-channels.json`
+  （有 API 级回归测试锁死这条红线）；
+- 严格模式（`localAuthRequired=true`）或局域网访问下，如果只给服务进程注入了
+  `ARBITER_LAN_TOKEN`，桌面端/脚本需要**用同样方式**拿到令牌（不能再去读 ProgramData 副本，
+  因为服务不会写它）。
+
+### 10.3 关键端点限流
+
+对高频只读端点做 per-IP + per-token 令牌桶，防失控脚本/AI 代理把 CPU 打满：
+
+| 项 | 值 |
+|---|---|
+| 受限端点 | `GET /api/health`、`GET /api/state`、`GET /api/audit`、`GET /api/audit/verify`、`GET /api/metrics`（T71 只读抓取点） |
+| 桶 | 每个来源 IP 一个；带 `X-Arbiter-Token` 时该令牌再一个（同一令牌换 IP 也受限）；任一耗尽即 429 |
+| 默认 | **1200 次/分钟，突发 200**（桌面 1 次/秒轮询、watchdog 3 分钟一次，远低于阈值） |
+| 关闭 | `ARBITER_RATE_LIMIT_PER_MIN=0` |
+| 调参 | `ARBITER_RATE_LIMIT_PER_MIN`（正整数）、`ARBITER_RATE_LIMIT_BURST`（正整数） |
+| 超限响应 | **429** + 头 `Retry-After: <秒>` + 体 `{"error":"too_many_requests","retryAfterSec":N}` |
+
+未列出的端点完全不受影响（调度脚本的建/删任务、租约、审批等照旧）。
+多个客户端共用同一个 NAT/代理出口 IP 时共享 IP 桶——局域网多设备同时高频拉
+`/api/state` 时若见到 429，调大 `ARBITER_RATE_LIMIT_PER_MIN` 或给各客户端配令牌
+（令牌桶另算）。限流状态是内存态，服务重启清空。
