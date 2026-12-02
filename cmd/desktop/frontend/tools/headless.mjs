@@ -403,7 +403,11 @@ __HANDLERS__
     },
     RotateLANToken: function () { return JSON.stringify({ ok: true, rotatedAt: '2026-12-02T10:00:00' }); },
     GetRuntimeInfo: function () {
-      return JSON.stringify({ dataSource: 'local', dbPath: '(headless)', version: '0.0.1-headless' });
+      // T75-B：readOnly 跟随场景状态（默认 false；local-readonly 场景置 STATE.localReadOnly=true）。
+      return JSON.stringify({
+        dataSource: 'local', dbPath: '(headless)', version: '0.0.1-headless',
+        pureLocal: true, serviceReachable: false, readOnly: !!STATE.localReadOnly
+      });
     },
     GetPaths: function () {
       return JSON.stringify({ dataDir: '(headless)', logDir: '(headless)', dbPath: '(headless)/arbiter.db' });

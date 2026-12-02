@@ -443,6 +443,17 @@ has('i18n 有 stats.cpuVerdictUtil', /"stats\.cpuVerdictUtil":/);
 has('i18n 有 stats.cpuMaxCore', /"stats\.cpuMaxCore":/);
 lacks('dist 的用户可见文案里不再有「已满」', /"[^"\n]*已满[^"\n]*"/);
 
+// T75-B：本地只读回退（服务未连接 → 桌面壳只读打开本地库；-allow-local-write 才可写）
+has('本地只读横幅存在且默认隐藏', /<div id="localRoBanner" class="offline-banner ro-banner" role="status" hidden>/);
+has('本地只读横幅中文标题', /"localRo\.title": "本地只读模式"/);
+has('本地只读横幅英文标题', /"localRo\.title": "Local read-only mode"/);
+has('横幅中文提示含服务未连接 + 修改被拒 + -allow-local-write', /"localRo\.hint": "服务未连接：[^"]*修改会被拒绝[^"]*-allow-local-write/);
+has('横幅英文提示含 read-only 与 -allow-local-write', /"localRo\.hint": "Service not connected:[^"]*-allow-local-write/);
+has('loadRuntimeInfo 按 readOnly 驱动横幅', /const roBanner = \$\("localRoBanner"\);[\s\S]{0,120}roBanner\.hidden = info\.readOnly !== true/);
+has('运行信息展示只读回退文案', /if \(info\.readOnly === true\) parts\.push\(t\("runtime\.localReadOnly"\)\)/);
+has('i18n 有 runtime.localReadOnly 中文', /"runtime\.localReadOnly": "只读回退（写操作被拒绝）"/);
+has('i18n 有 runtime.localReadOnly 英文', /"runtime\.localReadOnly": "read-only fallback \(writes rejected\)"/);
+
 // ---------- 6) 不引入外部资源 / 无框架 ----------
 lacks('无外链 script', /<script[^>]+src=/);
 lacks('无外部样式表', /<link[^>]+rel="stylesheet"/);

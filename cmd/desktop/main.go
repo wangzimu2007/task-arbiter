@@ -27,13 +27,12 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/logrotate"
-	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/safego"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -81,13 +80,19 @@ type App struct {
 	baseURL    string // 服务模式的服务基址，如 http://127.0.0.1:8787
 	addrSource string // 服务地址来源：env / config / addr.txt / published / probe（本地模式为空）
 	dbPath     string // 本地库路径（服务模式为空）
+
+	// readOnly 是 T75-B 的本地只读回退标记：true = 服务未连接、本地库以只读方式打开
+	// （写操作被 readOnlyAPI 明确拒绝），前端据此展示「本地只读模式」横幅。
+	// 服务模式与显式 -allow-local-write 的本地可写模式都是 false。
+	readOnly bool
 }
 
 // GetRuntimeInfo 返回运行信息给前端向导展示（JSON 字符串，字段全部小驼峰）：
 //
-//	version / dataSource(service|local) / baseUrl / addrSource / pureLocal / dbPath / serviceReachable
+//	version / dataSource(service|local) / baseUrl / addrSource / pureLocal / dbPath / serviceReachable / readOnly
 //
-// pureLocal=true 表示本地库模式（没有连任何服务）；serviceReachable 只在服务模式为 true。
+// pureLocal=true 表示本地库模式（没有连任何服务）；serviceReachable 只在服务模式为 true；
+// readOnly=true 表示 T75-B 的本地只读回退（服务未连接，写操作会被拒绝）。
 func (a *App) GetRuntimeInfo() (string, error) {
 	info := runtimeInfo{
 		Version:          buildinfo.Snapshot().Version,
@@ -97,6 +102,7 @@ func (a *App) GetRuntimeInfo() (string, error) {
 		PureLocal:        false,
 		DBPath:           "",
 		ServiceReachable: true,
+		ReadOnly:         a.readOnly,
 	}
 	// db 非 nil 即本地库模式（与 main 的构造方式一致：服务模式不打开本地库）
 	if a.db != nil {
@@ -239,6 +245,7 @@ type runtimeInfo struct {
 	PureLocal        bool   `json:"pureLocal"`        // true = 本地库模式（没连任何服务）
 	DBPath           string `json:"dbPath"`           // service 模式为空；local 模式是本地库路径
 	ServiceReachable bool   `json:"serviceReachable"` // 是否连上了本机服务
+	ReadOnly         bool   `json:"readOnly"`         // true = 本地只读回退（T75-B，写操作被拒绝）
 }
 
 // SaveServiceURL 手动指定本机服务地址（写 %LOCALAPPDATA%\arbiter\desktop.json）。
@@ -950,46 +957,12 @@ func startTray(app *App) {
 	})
 }
 
-// newLocalApp 打开本地库、建本地数据源的 App（8787 探测失败时的回退路径）。
-// 调用方负责关闭返回的 *store.DB；dbSource=="user" 时打一次空库提示。
-func newLocalApp() (*App, *store.DB, string) {
-	dbFile, dbSource := dbPathSource()
-	db, err := store.Open(dbFile)
-	if err != nil {
-		log.Fatalf("打开库失败：%v", err)
-	}
-	if dbSource == "user" {
-		logFallbackDataDir(dbFile)
-	}
-	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
-	// T34：资源趋势的 CSV 与令牌一样落在「数据目录」= 库文件所在目录。
-	// 连服务模式时由服务进程采样，桌面壳不重复采。
-	dataDir := filepath.Dir(dbFile)
-	srv := api.New(db, probes)
-	// T48：本机库模式也注入真实设备探针（只用于展示 + 告警，不参与准入）。
-	// 连服务模式时数据由服务端 /api/state 提供，桌面壳不重复探测。
-	srv.Devices = devices.NewProber()
-	srv.DataDir = dataDir
-	// T42：本地库模式也要做 legacy 微信 URL → 通知渠道的一次性迁移（与服务端同一套
-	// 幂等逻辑；连服务模式时迁移由服务端进程负责）。数据目录就是库文件所在目录。
-	srv.EnsureNotifyChannels()
-	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用），
-	// 以及每核 30s 利用率滚动窗口（放置建议用；进程退出即结束）。
-	srv.AffinitySetter = adapters.SetProcessAffinity
-	safego.Go("core-util-sampler", func() { probes.StartCoreUtilSampler(context.Background()) })
-	log.Printf("CPU 拓扑：%s", apibase.FormatCPUTopologyLog(srv.CPUTopologyFacts()))
-	app := &App{srv: srv, db: db, dbPath: dbFile}
-	// T34：本地库模式也要起采样循环（启动即采一次，之后每 60s；保留 7 天）。
-	// 进程退出即结束（采样器只写旁路 CSV，没有需要收尾的资源）。
-	metrics.NewSampler(metrics.Path(dataDir), probes).Start(context.Background())
-	// T32/T59：本地库模式也跑「启动时 + 每小时」自动快照（连服务时由服务进程负责，
-	// 桌面壳不再重复拍）。调度在 apibase（失败审计 + T58 通知 + /api/state.backupAuto），
-	// 内部自带协程与每轮 recover（不用再包一层 go）。进程退出即结束。
-	srv.StartBackupAuto(context.Background())
-	return app, db, dbFile
-}
-
 func main() {
+	// T75-B：桌面壳连不上服务时的本地库回退默认**只读**；只有显式 -allow-local-write
+	// 才允许写，且必须先拿到库写锁（见 localmode.go）。解析放在单实例/服务探测之前，
+	// 命令行参数不会影响服务模式的行为。
+	allowLocalWrite := parseAllowLocalWrite(os.Args)
+
 	// T62 单实例：同一个登录会话只允许一个桌面实例（命名 Mutex，Local\ 会话命名空间）。
 	// 第二个实例不建窗口、不建托盘：给第一个实例发唤醒信号后直接退出，避免两个托盘
 	// 图标和两个进程同时写日志/库。锁机制不可用时 fail-open —— 宁可多开一个窗口，
@@ -1016,7 +989,8 @@ func main() {
 	// 并行端口探测 8780..8850，见 discover.go）。
 	// 可达 → 全程走 HTTP（服务模式），**不打开本地库** —— 安装版就不会再读
 	// %LOCALAPPDATA% 那个 0 任务/0 课表的空库，界面与托盘颜色都是真的。
-	// 不可达/没发现 → 回退现有本地库逻辑（便携/离线场景），行为不退化。
+	// 不可达/没发现 → 回退本地库：T75-B 起默认只读（能看不能写），
+	// 只有 -allow-local-write 且拿到库写锁时才可写；拿不到锁直接拒绝启动。
 	var (
 		app    *App
 		db     *store.DB
@@ -1031,9 +1005,22 @@ func main() {
 		if base != "" {
 			logTray("发现的服务地址不可达，回退本地库：" + base)
 		}
-		var dbFile string
-		app, db, dbFile = newLocalApp()
-		source = "数据源=本地库 " + dbFile
+		local, err := newLocalApp(allowLocalWrite)
+		if err != nil {
+			// 显式可写但锁被占 = 拒绝启动（不降级）；本地库缺失/损坏在只读模式下也走这里，
+			// 错误文本已经带可行动建议（启动服务 / 用 -allow-local-write 初始化）。
+			log.Fatalf("本地库回退失败：%v", err)
+		}
+		app, db = local.app, local.db
+		// 可写模式的库写锁持有到进程退出；只读模式 lock 为 nil。
+		if local.lock != nil {
+			defer local.lock.Release()
+		}
+		if local.readOnly {
+			source = "数据源=本地库（只读回退，写操作被拒绝） " + local.dbPath
+		} else {
+			source = "数据源=本地库（已取得库写锁，可写） " + local.dbPath
+		}
 	}
 	// 服务模式 db 为 nil：不能无条件 defer db.Close()，否则启动即 panic。
 	if db != nil {

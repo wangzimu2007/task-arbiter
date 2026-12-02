@@ -1402,6 +1402,8 @@
       background: var(--warn-bg); color: var(--warn-ink); border-bottom: 1px solid var(--warn-line);
     }
     .offline-banner b { font-size: 12.5px; }
+    /* T75-B 本地只读回退横幅：语义与离线提示不同（这是「能看不能写」），左侧强调条区分 */
+    .ro-banner { border-left: 4px solid var(--accent); justify-content: flex-start; }
     .install-btn {
       display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
       border-color: var(--accent); color: var(--accent); background: transparent;
@@ -1696,6 +1698,13 @@
   <div id="offlineBanner" class="offline-banner" role="status" hidden>
     <b data-i18n="pwa.offlineTitle">离线模式</b>
     <span data-i18n="pwa.offlineHint">网络不可用：界面来自缓存，数据可能不是最新。</span>
+  </div>
+
+  <!-- T75-B 本地只读回退：服务未连接时桌面壳默认只读打开本地库；写操作会被明确拒绝。
+       显隐由 loadRuntimeInfo 按 GetRuntimeInfo 的 readOnly 字段驱动（服务模式/可写模式隐藏）。 -->
+  <div id="localRoBanner" class="offline-banner ro-banner" role="status" hidden>
+    <b data-i18n="localRo.title">本地只读模式</b>
+    <span data-i18n="localRo.hint">服务未连接：当前以只读方式打开本地库，修改会被拒绝。以 -allow-local-write 启动并取得库写锁后可写。</span>
   </div>
 
   <!-- T35 通知中心面板：点顶栏铃铛打开；列表来自本机 localStorage(arbiter.notify.v1) + 5 秒轮询 -->
@@ -3021,6 +3030,8 @@ const I18N = {
     "pwa.installUnavailable": "当前环境不提供安装入口（桌面壳里通常已经安装；用浏览器打开时才会出现）。",
     "pwa.offlineTitle": "离线模式",
     "pwa.offlineHint": "网络不可用：界面来自缓存，数据可能不是最新。",
+    "localRo.title": "本地只读模式",
+    "localRo.hint": "服务未连接：当前以只读方式打开本地库，修改会被拒绝。以 -allow-local-write 启动并取得库写锁后可写。",
     "pwa.offlineReady": "离线缓存已就绪。",
     "pwa.swFailed": "离线缓存初始化失败（不影响在线使用）。",
     "sched.title": "排期建议",
@@ -3756,6 +3767,7 @@ const I18N = {
     "runtime.fromSource": "来源：{source}",
     "runtime.localDb": "本地库（未连本机服务）",
     "runtime.localDbShort": "本地库",
+    "runtime.localReadOnly": "只读回退（写操作被拒绝）",
     "runtime.readFailed": "运行信息读取失败：{detail}",
     "runtime.reading": "正在读取运行信息…",
     "runtime.sourceLocal": "数据源：本地库",
@@ -4538,6 +4550,8 @@ const I18N = {
     "pwa.installUnavailable": "No install prompt in this environment (the desktop shell is usually already installed; it appears when opened in a browser).",
     "pwa.offlineTitle": "Offline",
     "pwa.offlineHint": "Network unavailable: showing the cached shell, data may be stale.",
+    "localRo.title": "Local read-only mode",
+    "localRo.hint": "Service not connected: the local database is open read-only and changes are rejected. Start with -allow-local-write and take the database write lock to edit.",
     "pwa.offlineReady": "Offline cache is ready.",
     "pwa.swFailed": "Offline cache setup failed (online usage is unaffected).",
     "sched.title": "Suggested schedule",
@@ -5273,6 +5287,7 @@ const I18N = {
     "runtime.fromSource": "Source: {source}",
     "runtime.localDb": "Local database (no local service)",
     "runtime.localDbShort": "Local database",
+    "runtime.localReadOnly": "read-only fallback (writes rejected)",
     "runtime.readFailed": "Failed to read runtime info: {detail}",
     "runtime.reading": "Reading runtime info…",
     "runtime.sourceLocal": "Data source: local database",
@@ -11645,6 +11660,8 @@ function watchSystemLang() {
       if (info.dataSource === "local") {
         // 库路径是本机外部值，插进 innerHTML 前必须 escHtml
         parts.push(t("runtime.dbFile", { path: esc(info.dbPath || t("runtime.unknownPath")) }));
+        // T75-B：本地只读回退（服务未连接）要明确写出来，避免用户以为「保存没生效」。
+        if (info.readOnly === true) parts.push(t("runtime.localReadOnly"));
       } else {
         // 来源文案与地址都是外部输入，插进 innerHTML 前统一转义
         const from = sourceLabel(info.addrSource);
@@ -11692,6 +11709,9 @@ function watchSystemLang() {
       }
       renderRuntime(info);
       renderServiceAddr(info);
+      // T75-B：本地只读回退横幅（服务未连接时桌面壳只读打开本地库，写操作会被拒绝）。
+      const roBanner = $("localRoBanner");
+      if (roBanner) roBanner.hidden = info.readOnly !== true;
       // P2-2：远程模式不支持微信推送（本机代发端点只接受 loopback），给用户明确提示。
       const remoteHint = $("setNotifyWechatRemoteHint");
       if (remoteHint) {
