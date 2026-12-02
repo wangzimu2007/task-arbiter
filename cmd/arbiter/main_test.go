@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -380,4 +381,37 @@ func TestAllowUnverifiedDesktopForServe(t *testing.T) {
 			t.Fatalf("allowUnverifiedDesktopForServe(%q, %q) = %v，期望 %v", c.probe, c.env, got, c.want)
 		}
 	}
+}
+
+// TestAcquireWriteLockRefusesLiveHolder（T75-A）：serve / service run 的启动门——
+// 库写锁被活着的进程持有时必须拒绝启动（错误链里有 *store.LockHeldError），
+// 绝不能降级成「无锁继续写」。
+func TestAcquireWriteLockRefusesLiveHolder(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "data", "arbiter.db")
+	holder, err := store.AcquireLock(dbPath)
+	if err != nil {
+		t.Fatalf("先把锁拿起来失败：%v", err)
+	}
+	defer func() { _ = holder.Release() }()
+
+	if _, err := acquireWriteLock(dbPath); err == nil {
+		t.Fatal("持有者活着时 acquireWriteLock 却成功了（降级成无锁写）")
+	} else {
+		var held *store.LockHeldError
+		if !errors.As(err, &held) {
+			t.Fatalf("期望错误链里有 *store.LockHeldError，实际：%T %v", err, err)
+		}
+		if held.Holder.PID != os.Getpid() {
+			t.Errorf("持有者 pid=%d，期望本进程 %d", held.Holder.PID, os.Getpid())
+		}
+	}
+
+	if err := holder.Release(); err != nil {
+		t.Fatalf("释放库锁失败：%v", err)
+	}
+	lk, err := acquireWriteLock(dbPath)
+	if err != nil {
+		t.Fatalf("锁释放后应能获取：%v", err)
+	}
+	defer func() { _ = lk.Release() }()
 }

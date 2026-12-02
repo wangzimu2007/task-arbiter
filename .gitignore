@@ -39,6 +39,7 @@ deferred/
 *.db
 *.db-wal
 *.db-shm
+*.db.lock
 cmd/desktop/build/bin/
 cmd/desktop/frontend/wailsjs/
 dist/

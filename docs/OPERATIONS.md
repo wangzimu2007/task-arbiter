@@ -32,6 +32,12 @@ Invoke-RestMethod http://127.0.0.1:8788/api/state | Select-Object mode, currentW
 
 **不要两个进程写同一个 .db**。并行时用不同的 `-db` 或环境变量 `ARBITER_DB`。
 
+v2 的 `serve` / `service run` 启动前会抢 `<库路径>.lock`（操作系统内核级排他）：
+同一个库第二个写者会被**拒绝启动**；进程崩溃/被强杀时由操作系统自动释放锁，
+残留的锁文件没有锁效应、不需要手工清理。规则与平台边界见 `docs/SINGLE-WRITER.md`；
+`busy_timeout(5000)` 让短写冲突先等 5 秒而不是立刻报错。桌面壳的只读回退
+（T75-B）尚未实现，见该文 §7 的缺口说明。
+
 ## 3. 日志速查
 
 | 文件 | 看什么 |
@@ -76,6 +82,10 @@ D:\AI\task-arbiter\start-arbiter.ps1
 **数据库被锁**（`database is locked`）
 
 多半是两个进程写了同一个 `.db`。查 `Get-Process arbiter`，只保留一个，或用不同 `-db`。
+v2 从 T75-A 起还有另一道闸：`serve` / `service run` 启动前抢库写锁（内核级排他），
+抢不到直接拒绝启动（错误里带持有者 pid/启动时间/版本与锁路径）。进程崩溃/被强杀时
+锁由操作系统自动释放，**残留锁文件不需要手工清理、也不要删活进程的锁**；排障步骤见
+`docs/SINGLE-WRITER.md` §5。
 
 **令牌一直挂着（`reservedGB` 不降）**
 

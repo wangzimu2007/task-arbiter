@@ -88,6 +88,21 @@ func defaultDB() string {
 	return filepath.Join(dataDir(), "arbiter.db")
 }
 
+// acquireWriteLock 抢「库写锁」（单写者保证，T75-A）。
+//
+// 长驻写者（serve / service run）启动前必须先拿到它：同一个库只允许一个写者，
+// 拿不到就拒绝启动——绝不降级成「不带锁继续跑」，那正是审计里两边全量写、
+// 对方修改被静默覆盖的路径。排他由操作系统句柄/文件锁保证，进程崩溃时自动释放；
+// 细节见 internal/store/lock.go 与 docs/SINGLE-WRITER.md。
+func acquireWriteLock(dbPath string) (*store.Lock, error) {
+	lk, err := store.AcquireLock(dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("库写锁获取失败：%w", err)
+	}
+	log.Printf("已取得库写锁：%s（pid=%d）", lk.Path(), os.Getpid())
+	return lk, nil
+}
+
 func importCmd(args []string) {
 	fs := flag.NewFlagSet("import", flag.ExitOnError)
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
@@ -117,6 +132,15 @@ func serveCmd(args []string) {
 	probeMode := fs.String("probe", "real", "探针模式：real=真实 / fake=固定值（仅测试用，让 A/B 在同等条件比较）")
 	shadow := fs.Bool("shadow", false, "影子模式：写请求只记录不生效（切换演练用）")
 	_ = fs.Parse(args)
+
+	// T75-A 单写者：先抢库写锁，再以写方式开库。抢不到说明另一个写者（Windows 服务
+	// 或另一个 serve）正在用同一个库——直接拒绝启动；两个进程各自全量写会让对方的
+	// 修改静默丢失。排他由内核句柄保证，崩溃残留文件不影响启动（见 internal/store/lock.go）。
+	lock, err := acquireWriteLock(*dbPath)
+	if err != nil {
+		log.Fatalf("拒绝启动（单写者保证）：%v", err)
+	}
+	defer func() { _ = lock.Release() }()
 
 	// 先开库：监听地址要看库里的 lanAccess —— "-addr auto" 且开了局域网时绑 0.0.0.0。
 	// 显式 -addr（如 127.0.0.1:8787）不受设置影响，照旧生效。

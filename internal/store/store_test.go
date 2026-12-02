@@ -257,3 +257,23 @@ func TestInsertEventAndRecentEvents(t *testing.T) {
 		t.Fatalf("limit<=0 应回全部（此处 2 条）：%v %d", err, len(many))
 	}
 }
+
+// TestOpenSetsBusyTimeout：T75-A ④ —— DSN 必须带 busy_timeout(5000)。
+//
+// 它是在「库写锁」之外的第二道缓冲：备份/导入/手工 sqlite3 之类的短写撞上主进程的
+// 瞬时锁冲突时，等一会儿就能自动继续，而不是立刻 database is locked 把写丢掉。
+func TestOpenSetsBusyTimeout(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "busy.db"))
+	if err != nil {
+		t.Fatalf("打开库失败：%v", err)
+	}
+	defer db.Close()
+
+	var ms int
+	if err := db.sql.QueryRow(`PRAGMA busy_timeout`).Scan(&ms); err != nil {
+		t.Fatalf("读 busy_timeout 失败：%v", err)
+	}
+	if ms != 5000 {
+		t.Fatalf("busy_timeout=%d，期望 5000（DSN 里的 busy_timeout(5000) 没生效）", ms)
+	}
+}

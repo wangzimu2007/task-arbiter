@@ -248,6 +248,15 @@ func serviceRun(args []string) {
 		fmt.Fprintf(os.Stderr, "初始化服务日志失败：%v\n", err)
 	}
 
+	// T75-A 单写者：服务是长期的库写者，启动前先抢库写锁（在 loadSettingsForListen
+	// 打开库之前）。排他由内核句柄保证，服务崩溃/被强杀时由操作系统自动释放——
+	// 上次残留的锁文件没有锁效应，不会影响本次启动；抢不到说明另一个写者还在，拒绝启动。
+	lock, err := acquireWriteLock(*dbPath)
+	if err != nil {
+		log.Fatalf("拒绝启动（单写者保证）：%v", err)
+	}
+	defer func() { _ = lock.Release() }()
+
 	resolved, rerr := resolveListenAddr(*addr, loadSettingsForListen(*dbPath), serviceCandidates(), true)
 	if rerr != nil {
 		log.Fatalf("自动选端口失败：%v", rerr)

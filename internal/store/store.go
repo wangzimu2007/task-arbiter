@@ -119,6 +119,17 @@ type DB struct {
 	mu   sync.Mutex // 串行化所有「读-改-写」，避免丢更新
 }
 
+// dsn 给 SQLite 连接串加 busy_timeout(5000)：并发写时先等 5 秒再报错，而不是立刻
+// 抛 "database is locked" 把一次业务写丢掉。
+//
+// 为什么只加这一个参数：库的写者排他由库写锁（lock.go）保证，busy_timeout 是第二道
+// 缓冲——备份/导入/手工 sqlite3 之类的短写撞上主进程的瞬时锁冲突时，等一会儿就能
+// 自动继续。modernc 驱动支持普通文件名后跟 ?_pragma=...（查询串不会进入文件名），
+// 见 modernc.org/sqlite 的 DSN 文档。
+func dsn(path string) string {
+	return path + "?_pragma=busy_timeout(5000)"
+}
+
 // Open 打开（不存在则创建）数据库并跑迁移。
 func Open(path string) (*DB, error) {
 	if dir := filepath.Dir(path); dir != "" {
@@ -126,7 +137,7 @@ func Open(path string) (*DB, error) {
 			return nil, fmt.Errorf("创建目录失败：%w", err)
 		}
 	}
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
 		return nil, fmt.Errorf("打开数据库失败：%w", err)
 	}
