@@ -34,7 +34,6 @@ Thumbs.db
 data/
 logs/
 deferred/
-# 待 GitHub token 补 workflow scope 后移除
 *.db
 *.db-wal
 *.db-shm

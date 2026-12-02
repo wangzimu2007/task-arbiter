@@ -1757,3 +1757,9 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **T82-A1 形状**：GET /api/debts 必须返回 v1 的 `{debts, ledger, check}` 三件套而非数组（只回数组会让 _debt.ps1 的 $r.ledger 为 null，等于修一半）。
 - **明早终局报告要求**：① T86/T57/T75 三项各自状态（完成/被用户门挡住）；② 每项门禁数字与复审结论；③ 审计不成立结论写进 `docs/PENDING-FIXES.md`（不悄悄改口径）；④ 今晚实际部署了什么/没部署什么（默认什么都没部署）。
 - 节奏：保持停工到 18:00；出现「需用户操作」项（T86 scope、T57 应用）停下等，不自行绕。
+
+## 2026-12-02 18:2x T86 完成（CI 入库）+ Git 凭据问题修复
+
+- **T86 结果：完成**。`.gitignore:38` 删除 → 推 `ci-probe` 仍被拒（token 缺 workflow scope）→ 用户新建 classic token（repo+workflow）→ 推送成功 → 合入 main `b2d8b95` → 远端 main 已更新。
+- **审计修正记录**：「token 缺 scope 是误判」不成立，实为 gitignore + token scope 两个独立阻塞（已写 `docs/PENDING-FIXES.md`）。
+- **Git 凭据修复**：GCM 优先用 gh CLI 旧 token（`gh:github.com:`）导致新 token 不生效；改用本机 DPAPI 保护的凭据 helper（`scripts/git-credential-arbiter.ps1`，仓库级 `credential.helper` 覆盖），新 token 存 `%LOCALAPPDATA%\arbiter\git-token.dpapi`（当前用户 DPAPI，不打印不落日志）。
