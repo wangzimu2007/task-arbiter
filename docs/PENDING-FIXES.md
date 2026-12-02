@@ -977,3 +977,17 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 6. **异地备份口径**：默认机器密钥加密换机不可恢复；离线副本应用 `arbiter backup export --passphrase`。
 7. **T57 硬验收**：下一次真实任务跑完观测 `/api/processes` 200（wrapper 19:26 已应用，尚无真实任务触发）。
 8. **本地 `go ./...` 限制**：T60 收紧 data 后普通用户 `go build ./...`/`go vet ./...` 会撞 data\backups 无权限；本地用 `./cmd/... ./internal/...`（ci-gate 已改），CI 干净树不受影响。文档已记。
+
+## 2026-12-03 00:40 过夜状态补充
+
+- T54 soak：前段 22:11–00:16 仅 26 样本后监控进程被外部清理（非脚本逻辑退出）；已改 VBS 独立启动，
+  00:35 起重新跑 8h。服务在窗口内被多次部署重启，"连续运行"指标需从新窗口重新累计；
+  详见 docs/SOAK-REPORT.md。
+- T57 硬验收：22:30 GameTools-Update（真实自动化）wrapper 日志出现「进程树上报成功」，
+  即 `/api/processes` 上报路径已通（report-process-tree.ps1 成功退出码 0）；下一次 04:10/06:00
+  真实任务会再复验。
+- T80 P95：CI #76（720e638）失败正是 `TestStateSnapshotConcurrentLoadWritesP95`，属已知
+  负载敏感 flake；待做：CI 上放宽阈值/失败重试，或标注为性能基准不阻塞质量门禁。
+- T69 发布工程：dist 最新 zip 仍是 12/1 的 8f32c75；当前 HEAD 未重打包、无 SBOM/sha256；
+  需在无 soak/无前台自动化窗口补跑 package.ps1 -Nsis + gen-sbom。
+- 当前有真实自动化租约在跑（HSR/M7A）；后续部署/打包避免打断它们。
