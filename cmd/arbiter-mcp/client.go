@@ -158,6 +158,156 @@ func (c *Client) toolRequest(ctx context.Context, method, path string, query url
 	return text, status < 200 || status > 299, nil
 }
 
+// ---------- 只读工具的响应收敛（T56）----------
+//
+// 新增的只读工具多来自「面向桌面/排障」的端点，响应里可能出现整份 state、卷根路径，
+// 或者未来部署才脱敏的密钥字段。MCP 在**客户端侧**再做一层收敛（服务端脱敏仍是第一道）：
+//   - 只取需要的字段：cpuTopology / gpuCards 这类「在 state 里但没有独立端点」的事实，
+//     只回一个字段，不把整份 state（任务/课表/设置）推进模型上下文；
+//   - 审计 verify 只回结论（ok / badIndex / reason / total），不能变成审计内容的读取旁路；
+//   - 设备事实剥离磁盘卷根 path 等本机路径；
+//   - 递归删除 token / 密码 / webhook 等密钥字段：部署滞后（旧服务仍在回原值）时也兜住。
+//
+// 这一层只在本进程内做，不改变服务端语义，也不影响旧工具（旧工具不经过这里）。
+
+// dropSecrets 是递归脱敏时删除的字段名（小写精确匹配）。
+// 与服务端脱敏字段（notifyWechatURL 等）取并集，多列几个同类键做纵深防御。
+var dropSecrets = map[string]bool{
+	"token":           true,
+	"lantoken":        true,
+	"lan_token":       true,
+	"secret":          true,
+	"password":        true,
+	"passwd":          true,
+	"apikey":          true,
+	"api_key":         true,
+	"privatekey":      true,
+	"webhookurl":      true,
+	"notifywechaturl": true,
+	"wechaturl":       true,
+}
+
+// dropPaths 是本机路径类字段名：设备事实里的 disks[].path 是卷根（如系统盘根目录），
+// 按工具约定不进模型上下文（要盘符看 letter，要容量看 totalBytes/freeBytes）。
+var dropPaths = map[string]bool{
+	"path":     true,
+	"filepath": true,
+}
+
+// dropSecretsPaths 是上面两类的并集（通用只读工具的兜底集合）。
+var dropSecretsPaths = unionDrop(dropSecrets, dropPaths)
+
+// unionDrop 合并多个删除集合（返回新 map，不共享底层）。
+func unionDrop(sets ...map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(sets)*4)
+	for _, s := range sets {
+		for k := range s {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// scrubValue 递归删除 drop 里的字段，返回脱敏后的副本（不修改入参）。
+func scrubValue(v any, drop map[string]bool) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, val := range t {
+			if drop[strings.ToLower(k)] {
+				continue
+			}
+			out[k] = scrubValue(val, drop)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, val := range t {
+			out[i] = scrubValue(val, drop)
+		}
+		return out
+	}
+	return v
+}
+
+// scrubJSON 对 JSON 文本做递归脱敏；解析失败时返回原文本（不假装成功）。
+func scrubJSON(text string, drop map[string]bool) string {
+	var v any
+	if err := json.Unmarshal([]byte(text), &v); err != nil {
+		return text
+	}
+	data, err := json.Marshal(scrubValue(v, drop))
+	if err != nil {
+		return text
+	}
+	return string(data)
+}
+
+// toolRequestScrubbed 与 toolRequest 相同，但 2xx 响应先递归脱敏；
+// 非 2xx 原样透传（403 的 hint / suggested_preset 不能被改写）。
+func (c *Client) toolRequestScrubbed(ctx context.Context, method, path string, query url.Values,
+	body any, drop map[string]bool) (string, bool, error) {
+	text, isError, err := c.toolRequest(ctx, method, path, query, body)
+	if err != nil || isError {
+		return text, isError, err
+	}
+	return scrubJSON(text, drop), false, nil
+}
+
+// pickFields 只保留 allowlist 里的顶层字段（其余丢弃）；解析失败时返回原文本。
+//
+// 用于 /api/audit/verify：即使服务端部署滞后多回了事件/哈希字段，也只有结论能进上下文。
+func pickFields(text string, keys ...string) string {
+	var full map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &full); err != nil {
+		return text
+	}
+	out := make(map[string]json.RawMessage, len(keys))
+	for _, k := range keys {
+		if raw, ok := full[k]; ok {
+			out[k] = raw
+		}
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		return text
+	}
+	return string(data)
+}
+
+// stateField 读 GET /api/state 并只返回其中一个字段：{"<field>": <value>}。
+//
+// 用于 cpuTopology / gpuCards 这类「在 state 里但没有独立端点」的只读事实：
+// 只回一个字段（并递归脱敏），不把整份 state 推进模型上下文。
+// 字段不存在时返回 {"<field>":null}（服务版本较旧时的事实，不编造内容）。
+func (c *Client) stateField(ctx context.Context, field string) (string, bool, error) {
+	status, data, err := c.doRequest(ctx, http.MethodGet, "/api/state", nil, nil)
+	if err != nil {
+		return "", true, err
+	}
+	text := strings.TrimSpace(string(data))
+	if status < 200 || status > 299 {
+		return text, true, nil
+	}
+	var full map[string]json.RawMessage
+	if err := json.Unmarshal(data, &full); err != nil {
+		// 解析失败说明响应异常：不要把整份 state 原样吐出去（可能很大/含敏感字段）。
+		return `{"error":"state_parse_failed","detail":"/api/state 响应不是合法 JSON"}`, true, nil
+	}
+	out := map[string]any{field: nil}
+	if raw, ok := full[field]; ok {
+		var v any
+		if err := json.Unmarshal(raw, &v); err == nil {
+			out[field] = scrubValue(v, dropSecretsPaths)
+		}
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		return "", true, fmt.Errorf("序列化 %s 字段失败：%w", field, err)
+	}
+	return string(encoded), false, nil
+}
+
 // stateSettings 读 GET /api/state 并只返回 settings 子对象。
 //
 // 为什么要绕一下：服务没有独立的 GET /api/settings（只有 POST），而整份 state
