@@ -71,6 +71,7 @@
 | `rules_run` | 手动/脚本调用 `POST /api/rules/run` 推进一轮（T24） | `{"fired","changed"}` | `internal/api/rules/handlers.go` |
 | `audit_chain_backfilled` | 启动时把无哈希的历史事件补链后（T51，一次性迁移；actor=`system`） | `{"count","firstId","lastId"}` | `internal/store/audit_chain.go` |
 | `service_stopping` | 服务**优雅停止**开始、写审计这一刻（T53）：不再接受新租约之前先留痕 | `{"reason":"service_stop","at","stateReadable","runningTasks","activeLeases","preemptedTasks"}`（只记计数与时间，不含路径/密钥） | `internal/apibase/shutdown.go`（由 `cmd/arbiter` 停止路径调用） |
+| `clock_jump` | 60s 过期清理 tick 检测到**系统墙钟跳变**（T74：NTP 校时/手工改时间/虚拟化回滚；Windows 真实睡眠两个时钟同步前进，**不算**跳变） | `{"at","deltaSec","direction":"forward\|backward\|unknown","reset","leaseDeadlinesRebased"}`；`deltaSec` 为墙钟相对单调时钟多走的秒数（正=向前），`reset`=单调读数回退（此时 delta 不可信、未平移租约），`leaseDeadlinesRebased`=本次是否已把租约截止时间按真实流逝时间平移 | `cmd/arbiter/main.go`（`expiryTickWithJump` → `writeClockJumpEvent`） |
 
 补充说明：
 

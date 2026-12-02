@@ -179,6 +179,60 @@ func Transitions(before, after []Lease) []LeaseTransition {
 	return out
 }
 
+// RebaseLeaseDeadlines 在检测到系统墙钟跳变后，把所有租约的墙钟截止时间平移 delta
+// （delta = 跳变后墙钟相对单调时钟多走的量，见 internal/clockguard.Jump.Delta）。
+//
+// 为什么需要：租约 expiresAt 落库时是墙钟（core.Time 丢掉单调读数），而 TTL 的语义
+// 是「允许占用多久的真实时间」。一次 +2h 的 NTP 跳变会让还没到期的租约立刻被判过期
+// （持有者失去续租/上报能力）；一次 -30min 的回拨会让已到期的租约继续占槽位。把
+// 截止时间按跳变量平移后，`now` 与 `expiresAt` 重新落在同一个时间基准上，TTL 仍按
+// 真实流逝时间计。
+//
+// 语义边界（刻意保持保守）：
+//   - 只平移墙钟截止字段（ExpiresAt、ExpiredAt），**不改** StartedAt 等历史事实 ——
+//     那些字段是「当时墙上显示的时刻」，改了反而在审计里造假；
+//   - 已释放的租约不在列表里，不需要处理；零值 ExpiresAt（异常数据）不碰；
+//   - 只应由跳变检测方在**同一事务**里调用一次（cmd/arbiter 的过期清理 tick），
+//     重复平移会把 TTL 越推越远；
+//   - delta 为 0 时是 no-op。
+//
+// 返回是否真的修改了至少一条租约（调用方据此决定要不要写盘）。
+func RebaseLeaseDeadlines(leases []Lease, delta time.Duration) bool {
+	return RebaseLeaseDeadlinesIf(leases, delta, nil)
+}
+
+// RebaseLeaseDeadlinesIf 是 RebaseLeaseDeadlines 的筛选版本：只有 eligible 返回 true
+// 的租约才平移；eligible 为 nil = 全部平移。
+//
+// 为什么要筛选（T74 边界）：跳变被检测到之前的一个 tick 内**新建**的租约，其截止时间
+// 已经写在新墙钟纪元里，不能再按旧纪元的跳变量平移——向后跳变时会被错误地移成“已过期”。
+// cmd/arbiter 用「上一轮 tick 已经见过的租约」作为 eligible（见 leaseClockTracker）。
+// 残余窗口：跳变前不到一个 tick 内新建、且上一轮还没见过的租约，无法从数据上判断
+// 它属于哪个纪元，保守跳过（极端情况下它仍会受一次跳变影响，见 docs/BOUNDARIES.md）。
+func RebaseLeaseDeadlinesIf(leases []Lease, delta time.Duration, eligible func(Lease) bool) bool {
+	if delta == 0 || len(leases) == 0 {
+		return false
+	}
+	changed := false
+	for i := range leases {
+		if leases[i].ExpiresAt.Std().IsZero() {
+			continue
+		}
+		if eligible != nil && !eligible(leases[i]) {
+			continue
+		}
+		leases[i].ExpiresAt = TimeOf(leases[i].ExpiresAt.Std().Add(delta))
+		if leases[i].ExpiredAt != nil {
+			// 过期宽限期的基准是 ExpiredAt（见 MarkExpired）：和截止时间一起平移，
+			// 才不会因为跳变把宽限期拉长/缩短。
+			shifted := TimeOf(leases[i].ExpiredAt.Std().Add(delta))
+			leases[i].ExpiredAt = &shifted
+		}
+		changed = true
+	}
+	return changed
+}
+
 // Renew 续租。已过期的租约不允许续，必须重新申请。
 func Renew(l *Lease, ttl time.Duration, now time.Time) error {
 	if l == nil {

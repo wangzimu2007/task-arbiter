@@ -22,6 +22,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
+	"github.com/wangzimu2007/task-arbiter/internal/clockguard"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
@@ -293,6 +294,11 @@ func shutdownTimeoutFromEnv() time.Duration {
 }
 
 func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber devices.Snapshotter, shadow bool, netOpts serveNetOptions) (func(), error) {
+	// T74：启动即记录生效时区。Go 的 time.Local 在进程首次使用时缓存，运行中修改
+	// 系统时区不会热更新到本进程；所以这里把「本进程按哪个时区解释时间」写进日志，
+	// 并在文档里明确：改时区后需重启服务（否则时间表/签到窗口按旧时区生效）。
+	log.Printf("本机时区：%s；时间表/签到窗口/审计时间戳按此时区解释（系统时区变更后需重启服务才生效）",
+		localZoneText(time.Now()))
 	// 先绑定再起服务：端口被占时必须立刻失败，否则会出现
 	// "服务状态 Running、实际没在服务"的假象（换台机器 8788 被别的东西占了就是这样）。
 	ln, err := listenOn(addr)
@@ -512,7 +518,59 @@ func pruneHistoryAtStartup(db *store.DB, srv *api.Server) {
 //     探针（db.HasEnabledRules 只查 rules 表），无 probe 实现时探针类规则 fail-closed，
 //     time/event 规则仍照常评估。
 func startExpiryLoop(db *store.DB, probes core.Probes, srv *api.Server) {
-	runExpiryLoop(context.Background(), 60*time.Second, func() { expiryTick(db, probes, srv) })
+	// T74：每轮 tick 采一次「墙钟 vs 单调时钟」漂移（internal/clockguard）。真实睡眠/
+	// 唤醒在 Windows 上两个读数同步前进、不会误报；NTP 校时/手工改时间才会触发。
+	// 检测到跳变后先把租约墙钟截止时间按跳变量平移，再走原来的过期/宽限判定。
+	guard := clockguard.System()
+	// 只平移「跳变前一个 tick 已存在」的租约：跳变被检测到之前新建的租约，其截止
+	// 时间已经是新墙钟纪元，不能再按旧纪元的跳变量平移（向后跳变会把它误移成过期）。
+	tracker := newLeaseClockTracker()
+	runExpiryLoop(context.Background(), 60*time.Second, func() {
+		jump, jumped := guard.Sample()
+		expiryTickAdv(db, probes, srv, jump, jumped, tracker)
+	})
+}
+
+// leaseClockTracker 记录「上一轮 tick 已经见过的租约 id」。
+//
+// 为什么需要（T74 边界）：租约截止时间写的是墙钟。系统时间跳变后，检测到跳变时
+// 不能把**跳变之后新建**的租约也按跳变量平移——它们的截止时间已经落在新墙钟纪元，
+// 再平移一次（尤其向后跳变）会被错误地移成“已过期”。但 core.Time 落库后不带单调
+// 读数，单看 StartedAt 无法可靠判断一条租约属于哪个纪元（旧纪元的时间戳可能比新纪元
+// 的“现在”更早，也可能更晚）。因此用进程内记忆做保守判定：**上一轮 tick 已见过**的
+// 租约一定创建于本次跳变之前，可以平移；本轮才第一次见到的（≤1 个 tick 内新建）
+// 保守跳过。
+//
+// 残余窗口（已写进 docs/BOUNDARIES.md）：跳变前不到一个 tick 内新建、且上一轮还没
+// 见过的租约，无法判断纪元，不做平移；极端情况下它仍会受一次跳变影响。服务重启后
+// 第一轮 tick 的 seen 为空，这一轮检测到的跳变不会平移任何租约（下一轮恢复正常）。
+type leaseClockTracker struct {
+	seen map[string]struct{}
+}
+
+func newLeaseClockTracker() *leaseClockTracker {
+	return &leaseClockTracker{seen: map[string]struct{}{}}
+}
+
+// known 报告该租约是否在上一轮 tick 已经存在（= 一定创建于本次跳变之前）。
+func (t *leaseClockTracker) known(l core.Lease) bool {
+	if t == nil {
+		return true // 未接线（单测/特殊调用）：保持“全部平移”的旧行为
+	}
+	_, ok := t.seen[l.ID]
+	return ok
+}
+
+// observe 用本轮 tick 看到的租约列表替换记忆（必须在每轮 tick 结束时调用）。
+func (t *leaseClockTracker) observe(leases []core.Lease) {
+	if t == nil {
+		return
+	}
+	seen := make(map[string]struct{}, len(leases))
+	for _, l := range leases {
+		seen[l.ID] = struct{}{}
+	}
+	t.seen = seen
 }
 
 // runExpiryLoop 是 ticker 循环骨架：每 interval 跑一次 tick；单轮 panic 只记日志、
@@ -537,7 +595,34 @@ func runExpiryLoop(ctx context.Context, interval time.Duration, tick func()) {
 //
 // T58：本 tick 产生的「租约刚过期/overrun」「让路超时/需人工」以及服务健康状态迁移
 // 都经 srv 投通知（srv=nil 时只写审计，供单测/老调用方使用）。
+//
+// T74：这是「无跳变信息」的兼容入口；生产循环用 expiryTickAdv 传入
+// clockguard 的采样结果（跳变时先平移租约截止时间）。
 func expiryTick(db *store.DB, probes core.Probes, srv *api.Server) {
+	expiryTickWithJump(db, probes, srv, clockguard.Jump{}, false)
+}
+
+// expiryTickWithJump 是同上的显式跳变入口（单测/特殊调用）；不筛选租约（全部平移）。
+func expiryTickWithJump(db *store.DB, probes core.Probes, srv *api.Server, jump clockguard.Jump, jumped bool) {
+	expiryTickAdv(db, probes, srv, jump, jumped, nil)
+}
+
+// expiryTickAdv 在 expiryTick 的基础上处理系统墙钟跳变（T74）。
+//
+// 语义：
+//   - jumped=true 且非 Reset：先 core.RebaseLeaseDeadlinesIf 把租约截止时间按 Delta
+//     平移，再走 MarkExpired —— 这样 +2h 的 NTP 跳变不会把还有 30min 的租约判过期，
+//     -30min 的回拨也不会让已到期的租约继续占槽；
+//   - tracker != nil 时只平移「上一轮 tick 已见过」的租约（见 leaseClockTracker：
+//     跳变后新建的租约已经是新墙钟纪元，不能再平移）；tracker=nil 时全部平移；
+//   - Reset（单调读数回退）：无法计算可信 Delta，只记审计/日志，**不平移任何时间**；
+//   - 规则引擎/时间表**不做任何补偿**：它们是墙钟语义（用户看到的日历就是墙钟），
+//     向前跳变漏掉的分钟不补触发，向后跳变重复到达的分钟由「同一分钟只触发一次」
+//     去重兜住（见 internal/ruleengine.CooldownOK）。
+//
+// 审计：每次检测到跳变都写一条 clock_jump 事件（kind 已登记在 docs/AUDIT-LOG.md），
+// detail 含跳变方向/秒数/是否平移了租约；写失败只记日志，不影响状态机（旁路语义）。
+func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clockguard.Jump, jumped bool, tracker *leaseClockTracker) {
 	const grace = 60 * time.Minute
 	now := time.Now()
 	// 先判断有没有启用规则：规则引擎没启用时唯一的探针消费者是 T58 健康通知。
@@ -551,17 +636,26 @@ func expiryTick(db *store.DB, probes core.Probes, srv *api.Server) {
 		events      []preempt.Event
 		ruleEvents  []ruleengine.AuditEvent
 		transitions []core.LeaseTransition
+		rebased     bool
 	)
 	// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
 	err := db.UpdateIf(func(st *core.State) bool {
 		// T58：MarkExpired 只返回 changed，这里用前后快照算出「刚过期/刚 overrun」
 		// 的具体租约，供审计之外的主动通知使用（不改变 MarkExpired 的判定语义）。
 		before := append([]core.Lease(nil), st.Leases...)
+		// T74：跳变先用「真实流逝时间」校正截止时间，再判定。必须在 MarkExpired 之前。
+		if jumped && !jump.Reset && jump.Delta != 0 {
+			eligible := func(l core.Lease) bool { return tracker.known(l) }
+			if core.RebaseLeaseDeadlinesIf(st.Leases, jump.Delta, eligible) {
+				rebased = true
+			}
+		}
 		kept, changed := core.MarkExpired(st.Leases, now, grace, adapters.PIDAlive)
 		if changed {
 			st.Leases = kept
 			transitions = core.Transitions(before, kept)
 		}
+		changed = changed || rebased
 		sweepEvents, sweepChanged := preempt.Sweep(st, now)
 		if sweepChanged {
 			events = sweepEvents
@@ -574,6 +668,8 @@ func expiryTick(db *store.DB, probes core.Probes, srv *api.Server) {
 				changed = true
 			}
 		}
+		// 记录本轮看到的租约（下一轮跳变时据此判断哪些创建于跳变之前）。
+		tracker.observe(st.Leases)
 		return changed
 	})
 	if err != nil {
@@ -583,6 +679,9 @@ func expiryTick(db *store.DB, probes core.Probes, srv *api.Server) {
 			srv.CheckServiceHealth(probe, probes != nil)
 		}
 		return
+	}
+	if jumped {
+		writeClockJumpEvent(db, jump, rebased, now)
 	}
 	// 审计事件在保存成功之后写（旁路：写失败只记日志，不影响状态机）。
 	for _, ev := range events {
@@ -599,6 +698,61 @@ func expiryTick(db *store.DB, probes core.Probes, srv *api.Server) {
 		srv.NotifyLeaseTransitions(transitions)
 		srv.CheckServiceHealth(probe, probes != nil)
 	}
+}
+
+// writeClockJumpEvent 把一次墙钟跳变写进审计（T74），并打一行日志。
+//
+// detail 字段稳定（排障脚本可依赖）：
+//
+//	at              检测到跳变时的墙钟（跳变后的读数）
+//	deltaSec        墙钟相对单调时钟多走的秒数（正=向前，负=向后；Reset 时 0）
+//	direction       forward / backward / unknown
+//	reset           单调读数回退（true 时 delta 不可信、未平移租约）
+//	leaseDeadlinesRebased  本次是否平移了租约截止时间
+func writeClockJumpEvent(db *store.DB, jump clockguard.Jump, rebased bool, now time.Time) {
+	detail := map[string]any{
+		"at":                    core.TimeOf(jump.At).Format(),
+		"deltaSec":              jump.Delta.Seconds(),
+		"direction":             "forward",
+		"reset":                 jump.Reset,
+		"leaseDeadlinesRebased": rebased,
+	}
+	switch {
+	case jump.Reset:
+		detail["direction"] = "unknown"
+	case jump.Backward():
+		detail["direction"] = "backward"
+	}
+	raw, err := json.Marshal(detail)
+	if err != nil {
+		log.Printf("警告：系统时钟跳变事件序列化失败：%v", err)
+		return
+	}
+	if err := db.InsertEvent("clock_jump", "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
+		log.Printf("警告：系统时钟跳变审计写入失败（状态已生效）：%v", err)
+	}
+	log.Printf("检测到系统时钟跳变：%s %s（delta=%s）；租约截止时间已按真实流逝时间平移=%v；"+
+		"规则/时间表保持墙钟语义（跳过的分钟不补触发）",
+		core.TimeOf(jump.At).Format(), detail["direction"], jump.Delta, rebased)
+}
+
+// localZoneText 返回给人看的「时区名（UTC±HH:MM）」。
+//
+// 为什么单独抽出来：启动日志与文档口径要一致，且方便单测固定时区断言；
+// 用 time.Time.Zone() 而不是 time.Local.String()——后者在部分平台是字面量 "Local"。
+func localZoneText(now time.Time) string {
+	name, offsetSec := now.Zone()
+	return fmt.Sprintf("%s（UTC%s）", name, formatZoneOffset(offsetSec))
+}
+
+// formatZoneOffset 把 UTC 偏移秒数格式化成 ±HH:MM（含 30/45 分钟的时区）。
+func formatZoneOffset(offsetSec int) string {
+	sign := "+"
+	if offsetSec < 0 {
+		sign = "-"
+		offsetSec = -offsetSec
+	}
+	return fmt.Sprintf("%s%02d:%02d", sign, offsetSec/3600, (offsetSec%3600)/60)
 }
 
 // advanceRulesTick 是 60s ticker 里的规则推进步骤（抽成函数便于单测）。
