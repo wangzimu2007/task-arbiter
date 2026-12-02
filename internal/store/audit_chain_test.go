@@ -495,9 +495,10 @@ func TestOpenReadOnlyDetectsTamperedDB(t *testing.T) {
 }
 
 // 未迁移的旧库用只读方式打开：给出可操作错误，且绝不顺手 ALTER/补链。
-func TestOpenReadOnlyLegacyDBReportsUnmigrated(t *testing.T) {
+// 结构检查在审计专用入口 OpenAuditReadOnly 里（通用 OpenReadOnly 只负责只读打开）。
+func TestOpenAuditReadOnlyLegacyDBReportsUnmigrated(t *testing.T) {
 	path := legacyEventsDB(t)
-	if _, err := OpenReadOnly(path); err == nil {
+	if _, err := OpenAuditReadOnly(path); err == nil {
 		t.Fatal("未迁移旧库应报错（verify 不迁移）")
 	}
 }

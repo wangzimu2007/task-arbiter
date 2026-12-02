@@ -12,6 +12,8 @@
 | 绑定 | 仅回环，不对外 |
 | 鉴权 | 无（本地单用户） |
 | 请求体 | `application/json; charset=utf-8` |
+| 请求体上限 | 统一 JSON 写接口 1MB（`Server.Decode`）；**超过即 400 `invalid_param`，不截断**（T79）。课表导入 `POST /api/timetable/import` 单独 8MB（5MB 文件 base64 后的余量），超限同样 400 |
+| 连接超时 | 读请求头 5s / 读整个请求 15s / keep-alive 空闲 60s / 请求头总大小 64KB（T79） |
 | 响应体 | 同上；`indent=2` |
 | 时间格式 | 本地 naive ISO8601，**不带时区偏移**（如 `2026-11-30T15:30:00`） |
 | 时间戳来源 | 服务器本地时间，统一 `now()` |
@@ -25,6 +27,7 @@
 | HTTP | code | 含义 | 客户端应 |
 |---|---|---|---|
 | 400 | `invalid_json` | 请求体不是合法 JSON | 修请求 |
+| 400 | `invalid_param` | 参数不合法（含请求体超过 1MB） | 修请求 |
 | 400 | `days/start/end required` | 课表/窗口缺字段 | 修请求 |
 | 404 | `task not found` / `debt not found` / `lease not found` | 对象不存在 | 停止 |
 | 409 | `not approved` | 任务还在 pending | **不跑**，等批准 |
