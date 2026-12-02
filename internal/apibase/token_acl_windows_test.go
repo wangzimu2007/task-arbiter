@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -262,6 +263,37 @@ func TestPublishProgramDataACL(t *testing.T) {
 	}
 	assertHardenedACL(t, path, wantSharedSIDs(t))
 	assertHardenedACL(t, filepath.Dir(path), wantSharedSIDs(t))
+}
+
+// TestLANTokenMetaHardenedACL（T52）：令牌轮换元数据（含过期时间）同样按秘密文件
+// 收紧 —— 它不含令牌值，但过期时间是主机安全信息，不该给普通交互用户读。
+//
+// 「非提权读不到」的口径：DACL 里**不存在 BUILTIN\Users** 的 ACE（assertHardenedACL
+// 断言的是精确 SID 集合，多一条 Users 就会红）；当前进程用户只保留 R。
+func TestLANTokenMetaHardenedACL(t *testing.T) {
+	s := newAccessServer(t, core.Settings{})
+	s.LANToken() // 首次生成会同时写元数据
+
+	metaPath := filepath.Join(s.DataDir, lanTokenMetaFileName)
+	assertHardenedACL(t, metaPath, wantSecretACL(t))
+
+	// 轮换（带 TTL）后元数据被重写：ACL 必须仍然是收紧状态
+	if _, _, err := s.RotateLANTokenWithTTL(time.Hour); err != nil {
+		t.Fatalf("带 TTL 轮换失败：%v", err)
+	}
+	assertHardenedACL(t, metaPath, wantSecretACL(t))
+
+	// 元数据内容只有时间，不含令牌值（防止哪天把令牌顺手写进去）
+	raw, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatalf("读令牌元数据失败：%v", err)
+	}
+	if strings.Contains(string(raw), s.LANToken()) {
+		t.Fatalf("令牌元数据不得包含令牌值：%s", raw)
+	}
+	if !strings.Contains(string(raw), "expiresAt") {
+		t.Fatalf("元数据应带 expiresAt：%s", raw)
+	}
 }
 
 // TestLANTokenSharedCopyACL：LANToken 写到 ProgramData 的令牌副本同样 3 条 ACE。

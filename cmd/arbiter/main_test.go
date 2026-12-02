@@ -252,7 +252,7 @@ func TestRunServePublishesAddr(t *testing.T) {
 	}
 	defer db.Close()
 
-	stop, err := runServeWithDB(db, "127.0.0.1:0", fakeProbes{}, devices.DisabledProber("test"), false)
+	stop, err := runServeWithDB(db, "127.0.0.1:0", fakeProbes{}, devices.DisabledProber("test"), false, serveNetOptions{})
 	if err != nil {
 		t.Fatalf("启动服务失败：%v", err)
 	}

@@ -138,6 +138,39 @@ func Lookup(name string) (Preset, bool) {
 	return Preset{}, false
 }
 
+// WidensExposure 判断「应用 target 档位」是否在放宽访问边界（T52 桌面身份闸的判据）。
+//
+// 背景（审计残留）：本接口为「逃生口」豁免了 AI 访问模式，readonly 档下本机任意
+// 进程都能 POST 切到 lan-write —— 只读档等于形同虚设。T52 起：**放宽必须来自用户
+// 自己的桌面端**（RequireDesktopIdentity：桌面标记 + capability + 进程镜像 pin），
+// 收紧/同档重复应用仍允许本机代理调用（否则只读/off 下连降档都要桌面端，无法救急；
+// 且降档不扩大任何暴露面）。
+//
+// 什么算放宽：
+//   - 打开局域网（lanAccess false→true）—— 整机暴露面扩大，最严重；
+//   - AI 访问模式变宽（off < readonly < readwrite）；
+//   - 关掉严格模式（localAuthRequired true→false）—— 本机令牌闸门消失。
+//
+// 当前设置按归一后的三元组比较（空串=readonly，与 Match/中间件同规则）。
+func WidensExposure(current core.Settings, target Preset) bool {
+	// 关掉局域网是净收紧：即使同时关掉严格模式，也不会再有外部设备能连上来，
+	// 不能因为「顺带放开了本机令牌」就要求桌面身份（否则 lan-* → local-* 这种
+	// 最常见的收尾动作都要桌面端，反而诱导用户一直开着 LAN）。
+	if current.LANAccess && !target.LANAccess {
+		return false
+	}
+	if target.LANAccess && !current.LANAccess {
+		return true
+	}
+	if apibase.AccessModeRank(target.AIAccessMode) > apibase.AccessModeRank(current.AIAccessMode) {
+		return true
+	}
+	if current.LocalAuthRequired && !target.LocalAuthRequired {
+		return true
+	}
+	return false
+}
+
 // Apply 把档位写进设置：只动三个访问控制字段，lanPort 等其它字段原样保留。
 func Apply(settings *core.Settings, p Preset) {
 	settings.AIAccessMode = p.AIAccessMode
@@ -267,6 +300,21 @@ func (s *Server) handleApplyPreset(w http.ResponseWriter, r *http.Request) {
 	if preset.RequiresConfirm && !req.Confirm {
 		writeJSON(w, http.StatusBadRequest, apibase.ErrBody("confirm_required",
 			fmt.Sprintf("「%s」会改变访问边界（%s），需要 confirm=true 明确确认", preset.Label, preset.Description)))
+		return
+	}
+
+	// T52 桌面身份闸：放宽档位必须来自用户自己的桌面端（见 WidensExposure 注释）。
+	// 读当前设置失败时按「空设置（= 最严格的 readonly/本机）」保守判断：此时放宽
+	// 会被要求桌面身份，收紧照旧放行。
+	current := core.Settings{}
+	if s.Store != nil {
+		if st, err := s.Store.Settings(); err == nil {
+			current = st
+		} else {
+			log.Printf("警告：读当前设置失败，档位切换按最严格基线判断是否需桌面身份：%v", err)
+		}
+	}
+	if WidensExposure(current, preset) && !s.RequireDesktopIdentity(w, r) {
 		return
 	}
 

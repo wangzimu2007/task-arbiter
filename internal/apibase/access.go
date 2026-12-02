@@ -1,12 +1,14 @@
 package apibase
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -72,14 +74,39 @@ const (
 	// 不含任何业务数据，读它不扩大暴露面（严格模式的令牌闸门照旧）。
 	SecurityPresetsPath = "/api/security/presets"
 
+	// LANTokenRotatePath 是令牌轮换端点（T52）。
+	//
+	// 单独提成常量是因为中间件要为它开一个很小的例外：**严格模式下过期令牌的
+	// 恢复入口只能是它**，而桌面端手里那份副本此时恰好是过期的 —— 若照旧先过令牌
+	// 闸门，用户会被彻底锁在门外。例外只给「本机 + 桌面标记」的请求，且随后仍要过
+	// 完整桌面身份链（cap + 进程镜像 pin），非桌面/非本机请求照旧先过令牌闸门。
+	LANTokenRotatePath = "/api/lan-token/rotate"
+
 	// lanTokenFileName 是令牌文件名（相对数据目录）。
 	lanTokenFileName = "lan-token.txt"
 	// lanTokenBytes 是令牌随机字节数：32 字节 → 64 个 hex 字符。
 	lanTokenBytes = 32
 
+	// lanTokenMetaFileName 是令牌元数据文件名（轮换时间/过期时间，**不含令牌值**）。
+	//
+	// 为什么单独一个文件：老版本读 lan-token.txt 只认「64 个 hex」，往里混写 JSON
+	// 会被判「内容不合法」而**重新生成令牌**（升级即把所有局域网客户端踢下线）。
+	// 元数据不是秘密，但同样按秘密文件收紧 ACL（轮换/过期时间是主机安全信息）。
+	lanTokenMetaFileName = "lan-token-meta.json"
+	// lanTokenTimeLayout 是元数据与响应里的时间格式（本地时间，与审计事件一致）。
+	lanTokenTimeLayout = "2006-01-02T15:04:05"
+	// maxLANTokenTTL 是轮换时允许的最长有效期（10 年）。
+	//
+	// 再长就等于「永不过期」，语义上应显式传 0（不过期）而不是塞一个天文数字；
+	// 设上限也能挡住手滑把 1 天写成 100000 天的请求。
+	maxLANTokenTTL = 10 * 365 * 24 * time.Hour
+
 	// desktopCapabilityRequiredError 是「声称桌面端但没带对 capability」的错误码。
 	desktopCapabilityRequiredError = "desktop_capability_required"
 
+	// DesktopCapabilityRequiredError 是上面错误码的导出别名：领域包/测试要断言
+	// 「这个 403 是缺 capability，不是没权限」，不该各自手抄字符串。
+	DesktopCapabilityRequiredError = desktopCapabilityRequiredError
 	// ICSPath 是只读日历订阅端点（GET /api/ics）。
 	//
 	// 为什么单独标出来：日历客户端（Google 日历 / Apple 日历 / Thunderbird）不能加
@@ -227,6 +254,36 @@ func (s *Server) RequireDesktopCapability(w http.ResponseWriter, r *http.Request
 	return true
 }
 
+// RequireDesktopIdentity 是 handler 级的「完整桌面身份」强制闸门（T52 加固）。
+//
+// 与 RequireDesktopCapability 的区别：那个只验 capability（软秘密，同用户可读），
+// 本闸门在 cap 之外再走 VerifyDesktopIdentity（进程镜像路径 + 哈希 pin，见
+// desktop_identity.go）。用于「LAN 开关 / 安全档位 / 令牌轮换 / lan* 设置写」这类
+// **会改变整机暴露面**的操作：只读档下本机普通进程（被投毒的脚本/依赖、AI 代理）
+// 即便知道 capability 文件也切不动，必须是用户自己的桌面端。
+//
+// 返回 true = 放行；false = 已写 4xx 响应，调用方直接 return。
+func (s *Server) RequireDesktopIdentity(w http.ResponseWriter, r *http.Request) bool {
+	if !IsLoopback(r.RemoteAddr) {
+		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+		return false
+	}
+	if !s.RequireDesktopCapability(w, r) {
+		return false
+	}
+	if trusted, reason := s.VerifyDesktopIdentity(r); !trusted {
+		log.Printf("桌面身份校验失败（敏感操作）：来源 %s，原因 %s", GuardSourceForAudit(r.RemoteAddr), reason)
+		switch reason {
+		case "image_writable", "image_acl_unavailable":
+			WriteJSON(w, http.StatusForbidden, desktopImageUntrustedBody())
+		default:
+			WriteJSON(w, http.StatusForbidden, desktopIdentityMismatchBody())
+		}
+		return false
+	}
+	return true
+}
+
 // readonlyPostPaths 是 readonly 模式下仍放行的 POST 接口。
 //
 // 为什么放行：调度脚本（wrap-task.ps1）只靠这几条 + GET /api/state
@@ -272,6 +329,22 @@ func AccessModeOrDefault(mode string) string {
 		return AccessModeOff
 	default:
 		return AccessModeReadOnly
+	}
+}
+
+// AccessModeRank 给三种 AI 访问模式排「宽 → 严」：readwrite(2) > readonly(1) > off(0)。
+//
+// T52 用它判断「档位切换是不是在放宽暴露面」：只有放宽才要求桌面身份，收紧/不变
+// 仍允许本机代理调用（否则只读档/全禁档下连降档都要求桌面端，运维会卡死）。
+// 未知值按 readonly（与 AccessModeOrDefault 一致）。
+func AccessModeRank(mode string) int {
+	switch AccessModeOrDefault(mode) {
+	case AccessModeReadWrite:
+		return 2
+	case AccessModeOff:
+		return 0
+	default:
+		return 1
 	}
 }
 
@@ -333,6 +406,8 @@ func (s *Server) lanTokenLocked() string {
 	if b, err := os.ReadFile(path); err == nil {
 		if tok := strings.TrimSpace(string(b)); isLANToken(tok) {
 			s.lanToken = tok
+			// T52：连同 TTL 元数据一起加载（没有元数据 = 永不过期，见 lan_token_meta.go）。
+			s.loadLANTokenMetaLocked()
 			// 读到已有令牌也顺手收紧一次 ACL：升级前的老文件可能还是按用户名手工设的，
 			// 换机器/换账号后要么失效要么多授权；这里每次加载都按当前运行身份重新派生。
 			if err := hardenSecretFile(path); err != nil {
@@ -354,6 +429,15 @@ func (s *Server) lanTokenLocked() string {
 		// ACL 收紧失败同样不拦服务：令牌已经可用，日志里留一行（不打印令牌内容）。
 		log.Printf("警告：收紧局域网令牌文件 ACL 失败（不影响令牌功能）：%s：%v", path, err)
 	}
+	// 生成即写一份元数据（默认永不过期）：让 /api/lan-info 能显示「轮换时间」，
+	// 也让后续 rotate 的 TTL 语义从一开始就有个基线。写失败只记日志。
+	now := s.CurTime()
+	if err := s.writeLANTokenMetaLocked(now, time.Time{}); err != nil {
+		log.Printf("警告：写局域网令牌元数据失败（不影响令牌功能）：%v", err)
+	}
+	s.lanTokenMetaLoaded = true
+	s.lanTokenRotatedAt = now
+	s.lanTokenExpiresAt = time.Time{}
 	s.lanToken = tok
 	s.syncSharedLANToken(tok)
 	return tok
@@ -416,38 +500,121 @@ func newLANToken() string {
 	return hex.EncodeToString(buf)
 }
 
-// RotateLANToken 生成新令牌、覆盖落盘副本、并立即切换内存中的令牌。
+// RotateLANToken 生成新令牌、覆盖落盘副本、并立即切换内存中的令牌（无 TTL，永不过期）。
 //
-// 顺序：先写文件（失败就不切换，旧令牌继续有效）→ 收紧 ACL → 同步 ProgramData →
-// 最后才改内存。这样不会出现"内存里是新令牌、文件里还是旧令牌"的错位。
-// 旧令牌在函数返回后立刻失效（tokenMatches 每次都取当前内存值）。
+// 内部走 RotateLANTokenWithTTL(0)，保留这个无参入口给既有调用方/测试。
 func (s *Server) RotateLANToken() (string, error) {
+	_, _, err := s.RotateLANTokenWithTTL(0)
+	if err != nil {
+		return "", err
+	}
 	s.tokenMu.Lock()
 	defer s.tokenMu.Unlock()
+	return s.lanToken, nil
+}
+
+// RotateLANTokenWithTTL 轮换令牌并可选择设置有效期（T52）。
+//
+// 顺序是刻意设计的（任何一步失败都不能出现「内存/文件/元数据三者错位」）：
+//  1. 先写元数据（rotatedAt/expiresAt）——失败就直接返回，令牌与内存都不动；
+//  2. 再原子写令牌文件并收紧 ACL；
+//  3. 最后才改内存（tokenMatches 每次都取当前内存值，旧令牌在函数返回后立即失效）。
+//
+// ttl<=0 表示永不过期（默认，与加 TTL 之前一致）；ttl>maxLANTokenTTL 由调用方
+// 校验（HTTP 层返回 400），这里再挡一次防御性错误。
+func (s *Server) RotateLANTokenWithTTL(ttl time.Duration) (rotatedAt, expiresAt time.Time, err error) {
+	if ttl < 0 {
+		return time.Time{}, time.Time{}, fmt.Errorf("ttl 不能为负数")
+	}
+	if ttl > maxLANTokenTTL {
+		return time.Time{}, time.Time{}, fmt.Errorf("ttl 超过上限（最长 %s）", maxLANTokenTTL)
+	}
+
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
+
+	// 1 步令牌先拦过了；这里再兜一次本机判定。
+	// 注意：严格模式下**本机桌面端**即使在中间件跳过了令牌闸门（见 LANTokenRotatePath
+	// 的例外说明），也必须在这里通过完整桌面身份链，不会因为跳过令牌就放行普通进程。
+	now := s.CurTime()
+	if ttl > 0 {
+		expiresAt = now.Add(ttl)
+	}
+	// 记住旧元数据：令牌文件写入失败时尝试回滚元数据，避免「元数据说新轮换、
+	// 令牌文件还是旧的」错位（进程重启后会被当成旧令牌 + 新过期时间）。
+	oldRotated, oldExpires := s.lanTokenRotatedAt, s.lanTokenExpiresAt
+	// 1) 元数据先行：写不进去就放弃本次轮换（令牌还没换，旧令牌继续有效）。
+	if err := s.writeLANTokenMetaLocked(now, expiresAt); err != nil {
+		return time.Time{}, time.Time{}, err
+	}
 
 	tok := newLANToken()
 	path := s.LANTokenPath()
 	if err := os.MkdirAll(s.dataDir(), 0o755); err != nil {
-		return "", fmt.Errorf("建数据目录失败：%w", err)
+		return time.Time{}, time.Time{}, fmt.Errorf("建数据目录失败：%w", err)
 	}
 	if err := WriteFileAtomic(path, []byte(tok+"\n")); err != nil {
-		return "", fmt.Errorf("写令牌文件失败：%w", err)
+		// 回滚元数据（best effort）：失败只记日志，不影响「本次轮换失败」这个结论。
+		if rbErr := s.writeLANTokenMetaLocked(oldRotated, oldExpires); rbErr != nil {
+			log.Printf("警告：令牌轮换失败后回滚元数据也失败（下次启动可能按新时间判断过期）：%v", rbErr)
+		}
+		return time.Time{}, time.Time{}, fmt.Errorf("写令牌文件失败：%w", err)
 	}
 	// 收紧失败不拦轮换：令牌已经落盘可用，只是 ACL 还是旧状态，日志里留一行。
 	if err := hardenSecretFile(path); err != nil {
 		log.Printf("警告：收紧新令牌文件 ACL 失败（不影响令牌功能）：%s：%v", path, err)
 	}
 	s.lanToken = tok
+	s.lanTokenMetaLoaded = true
+	s.lanTokenRotatedAt = now
+	s.lanTokenExpiresAt = expiresAt
 	s.syncSharedLANToken(tok)
-	return tok, nil
+	return now, expiresAt, nil
 }
 
-// ServeLANTokenRotate 处理 POST /api/lan-token/rotate：仅本机可调（非本机一律 403）。
+// rotateLANTokenRequest 是 POST /api/lan-token/rotate 的可选请求体（T52）。
 //
-// 为什么只给本机：这个接口等于"重置局域网密码"，暴露给局域网等于把控制权交出去。
-// T36 起**不再回传新令牌**：只返回 {ok, rotatedAt}；需要令牌值的调用方显式走
-// POST /api/lan-token/reveal。理由同 /api/lan-info：轮换结果不该顺手落进
-// 客户端日志/模型上下文。
+// 兼容三种写法：不传 body / {"ttl":"24h"} / {"ttlSeconds":86400}；
+// 都不给 = 永不过期（默认，与旧行为一致）。
+type rotateLANTokenRequest struct {
+	TTL        string `json:"ttl,omitempty"`
+	TTLSeconds *int64 `json:"ttlSeconds,omitempty"`
+}
+
+// parseRotateTTL 解析请求里的有效期；返回 0 = 永不过期。
+func parseRotateTTL(req rotateLANTokenRequest) (time.Duration, error) {
+	ttl := time.Duration(0)
+	if v := strings.TrimSpace(req.TTL); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 {
+			return 0, fmt.Errorf(`ttl 必须是合法时长（如 "24h"/"720h"），0 或不传 = 永不过期`)
+		}
+		ttl = d
+	}
+	if req.TTLSeconds != nil {
+		if *req.TTLSeconds < 0 {
+			return 0, fmt.Errorf("ttlSeconds 不能为负数")
+		}
+		if *req.TTLSeconds > 0 {
+			ttl = time.Duration(*req.TTLSeconds) * time.Second
+		} else {
+			ttl = 0 // 显式 0 = 永不过期，优先级高于 ttl 字符串
+		}
+	}
+	if ttl > maxLANTokenTTL {
+		return 0, fmt.Errorf("ttl 超过上限（最长 %s）", maxLANTokenTTL)
+	}
+	return ttl, nil
+}
+
+// ServeLANTokenRotate 处理 POST /api/lan-token/rotate：本机 + **完整桌面身份**才可调。
+//
+// T52 起从「仅本机」收紧到「桌面端身份链」：轮换等于重置局域网密码，只读档下的
+// 本机普通进程（被投毒的脚本/AI 代理）不应能把别的设备踢下线、也不应能反复刷新
+// 过期时间。body 可带 TTL（见 rotateLANTokenRequest）。
+//
+// 响应只回 {ok, rotatedAt, expiresAt}，**绝不回令牌值**（要值走 reveal）。
+// 审计写一条 lan_token_rotated（只记 TTL/时间，不记令牌）。
 func (s *Server) ServeLANTokenRotate(w http.ResponseWriter, r *http.Request) {
 	if !IsLoopback(r.RemoteAddr) {
 		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
@@ -457,14 +624,54 @@ func (s *Server) ServeLANTokenRotate(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	if _, err := s.RotateLANToken(); err != nil {
+	// 桌面身份闸：loopback + 桌面标记 + capability + 进程镜像 pin，四者缺一不可。
+	if !s.RequireDesktopIdentity(w, r) {
+		return
+	}
+
+	// body 全可选：空 body/空 JSON 都按「永不过期」处理；只有非法 TTL 才 400。
+	var req rotateLANTokenRequest
+	if r.Body != nil {
+		raw, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+		if len(bytes.TrimSpace(raw)) > 0 {
+			if err := json.Unmarshal(raw, &req); err != nil {
+				WriteJSON(w, http.StatusBadRequest, ErrBody("invalid_param", "请求体不是合法 JSON"))
+				return
+			}
+		}
+	}
+	ttl, err := parseRotateTTL(req)
+	if err != nil {
+		WriteJSON(w, http.StatusBadRequest, ErrBody("invalid_param", err.Error()))
+		return
+	}
+
+	rotatedAt, expiresAt, err := s.RotateLANTokenWithTTL(ttl)
+	if err != nil {
 		log.Printf("警告：轮换局域网令牌失败：%v", err)
 		WriteJSON(w, http.StatusInternalServerError, ErrBody("internal_error", err.Error()))
 		return
 	}
+
+	// 审计：令牌轮换是安全事件，记录谁在什么时候换的、有效期多久（不记令牌值）。
+	actor := "desktop" // 走到这里一定是桌面端（RequireDesktopIdentity 已验）
+	detail, merr := json.Marshal(map[string]any{
+		"rotatedAt": lanTokenMetaString(rotatedAt),
+		"expiresAt": lanTokenMetaString(expiresAt),
+		"ttl":       ttl.String(),
+		"source":    actor,
+	})
+	if merr != nil {
+		log.Printf("警告：令牌轮换审计事件序列化失败：%v", merr)
+	} else if err := s.Store.InsertEvent("lan_token_rotated", actor, string(detail),
+		s.CurTime().Format(lanTokenTimeLayout)); err != nil {
+		log.Printf("警告：令牌轮换审计事件写入失败（轮换已生效）：%v", err)
+	}
+
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"ok":        true,
-		"rotatedAt": s.CurTime().Format("2006-01-02T15:04:05"),
+		"rotatedAt": lanTokenMetaString(rotatedAt),
+		"expiresAt": lanTokenMetaString(expiresAt),
 	})
 }
 
@@ -496,6 +703,8 @@ func (s *Server) settingsSnapshot() (core.Settings, bool) {
 //     AI 代理/脚本的，不能把用户自己的桌面壳一起锁掉。
 //     2.5 安全档位端点（SecurityPresetPath 写 / SecurityPresetsPath 读）不受访问模式
 //     限制：它们是读/切档位的逃生口，否则 readonly/off 下本机脚本再也切不回其它档位。
+//     T52 起「放宽」类切档（开 LAN / 提权 / 关严格模式）在 handler 里还要求**桌面
+//     身份链**，收紧照旧放行；本层豁免只解决「读档位表/降档不能被访问模式拦死」。
 //  3. 其余请求按当前 AI 访问模式判定，403 时错误码分别是 read_only / access_off，
 //     并附结构化提示字段（hint / suggested_preset / can_switch，见 readOnlyForbiddenBody）；
 //     令牌闸门的 403 unauthorized 附 hint / needs_token（见 tokenRequiredBody）。
@@ -510,7 +719,7 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 			WriteJSON(w, http.StatusMisdirectedRequest, map[string]any{"error": "bad_host"})
 			return
 		}
-		if !originAllowed(r) {
+		if !s.originAllowed(r) {
 			WriteJSON(w, http.StatusForbidden, map[string]any{"error": "bad_origin"})
 			return
 		}
@@ -539,6 +748,13 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 		// 1) 令牌闸门：非本机必带；严格模式本机也带；health 豁免。
 		if r.URL.Path != healthPath {
 			needToken := !IsLoopback(r.RemoteAddr) || settings.LocalAuthRequired
+			// T52：令牌轮换是「令牌过期/丢失」的唯一恢复入口。严格模式下桌面端手里
+			// 那份副本可能刚好过期，若照旧先过令牌闸门就再也换不了令牌（自锁死）。
+			// 例外只给「本机 + 桌面标记」：它们随后必须过完整桌面身份链，非桌面请求
+			// 照旧要令牌 —— 所以不扩大攻击面。
+			if needToken && r.URL.Path == LANTokenRotatePath && IsLoopback(r.RemoteAddr) && IsDesktopRequest(r) {
+				needToken = false
+			}
 			if needToken && !s.tokenMatches(r.Header.Get(HeaderLANToken)) {
 				WriteJSON(w, http.StatusForbidden, tokenRequiredBody())
 				return
@@ -700,11 +916,15 @@ func isLocalPrivateIPv4(host string) bool {
 	return localPrivateIPv4Addrs()[ip4.String()]
 }
 
-// originAllowed 校验 Origin 头：带了就必须与 http://<Host> 完全同源，否则 403。
+// originAllowed 校验 Origin 头：带了就必须与 <scheme>://<Host> 完全同源，否则 403。
 //
 // 放行不带 Origin 的请求：命令行/脚本/桌面端本来就没有 Origin，同源导航（浏览器
 // 直接打开页面）也可能不带；带了 Origin 就一定是跨源 fetch，必须严格同源。
-func originAllowed(r *http.Request) bool {
+//
+// scheme：默认只认 http（服务只跑 http）；T52 开了 LAN TLS 后局域网页面是 https，
+// 同源 fetch 的 Origin 也是 https，所以 TLSEnabled=true 时额外接受 https。
+// loopback 监听始终是 HTTP（见 cmd/arbiter 的双监听），两种 scheme 同时接受。
+func (s *Server) originAllowed(r *http.Request) bool {
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if origin == "" {
 		return true
@@ -716,20 +936,32 @@ func originAllowed(r *http.Request) bool {
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return false
 	}
-	// 服务只跑 http（没有 TLS 监听）；Origin 的 scheme 也必须是 http。
-	if !strings.EqualFold(u.Scheme, "http") {
+	schemeOK := strings.EqualFold(u.Scheme, "http")
+	if !schemeOK && s.TLSEnabled && strings.EqualFold(u.Scheme, "https") {
+		schemeOK = true
+	}
+	if !schemeOK {
 		return false
 	}
 	return strings.EqualFold(u.Host, r.Host)
 }
 
-// tokenMatches 常量时间比较令牌（避免按比较耗时猜令牌前缀）。
+// tokenMatches 常量时间比较令牌（避免按比较耗时猜令牌前缀），并检查 TTL 过期。
+//
+// T52 起在比较之外多一步过期判定：过期令牌与「错令牌」对外表现一致（403
+// unauthorized），不泄露「令牌存在但过期了」这种可用于试探的信息。
 func (s *Server) tokenMatches(got string) bool {
 	got = strings.TrimSpace(got)
 	if got == "" {
 		return false
 	}
-	return subtle.ConstantTimeCompare([]byte(got), []byte(s.LANToken())) == 1
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
+	want := s.lanTokenLocked()
+	if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+		return false
+	}
+	return !s.tokenExpiredLocked()
 }
 
 // checkICSToken 判定 /api/ics 的令牌是否放行。
@@ -843,15 +1075,51 @@ func allowedWhenOff(r *http.Request) bool {
 	return r.URL.Path == healthPath && isReadRequest(r)
 }
 
+// lanInfoTLS 是 GET /api/lan-info 的 TLS 块（**只给已认证桌面端**，T52）。
+//
+// 为什么只给桌面端：证书指纹是「首次信任时人工核对」的依据，不是秘密但没必要
+// 广播给局域网；桌面端拿到后展示在设置抽屉里，用户拿手机连之前先核对一眼。
+type lanInfoTLS struct {
+	Enabled bool `json:"enabled"`
+	// FingerprintSHA256 是叶证书 DER 的 SHA-256（小写 hex，无分隔符）。
+	// 手机/PWA 首次打开 https://<ip>:<port> 时，用系统的「查看证书」看到的
+	// SHA-256 应与此一致；不一致说明连到了别的设备/中间人。
+	FingerprintSHA256 string `json:"fingerprintSha256,omitempty"`
+}
+
+// lanTokenStatusBody 是 GET /api/lan-info 的令牌状态块（只给已认证桌面端，T52）。
+//
+// 不含令牌值；ExpiresAt 为空 = 永不过期（默认）。
+type lanTokenStatusBody struct {
+	Configured bool   `json:"configured"`
+	RotatedAt  string `json:"rotatedAt,omitempty"`
+	ExpiresAt  string `json:"expiresAt,omitempty"`
+	Expired    bool   `json:"expired,omitempty"`
+}
+
 // lanInfoResponse 是 GET /api/lan-info 的响应体。
 //
 // T36 起**不再返回令牌明文**：默认响应只有接入状态与 URL（令牌值走
 // POST /api/lan-token/reveal 显式获取）。configured 告诉界面「令牌是否已生成」。
+// T52：tls / lanTokenStatus 两块只在已认证桌面端请求时出现（omitempty）。
 type lanInfoResponse struct {
-	LANAccess  bool     `json:"lanAccess"`
-	LANPort    int      `json:"lanPort"`
-	Configured bool     `json:"configured"`
-	URLs       []string `json:"urls"`
+	LANAccess  bool                `json:"lanAccess"`
+	LANPort    int                 `json:"lanPort"`
+	Configured bool                `json:"configured"`
+	URLs       []string            `json:"urls"`
+	TLS        *lanInfoTLS         `json:"tls,omitempty"`
+	LANToken   *lanTokenStatusBody `json:"lanTokenStatus,omitempty"`
+}
+
+// desktopAuthenticated 判断本请求在 handler 层能否按「桌面端」信任。
+//
+// 判据只有桌面标记 + 正确 capability：进程身份链（cap + 镜像 pin）已由
+// AccessMiddleware 在更外层验过；handler 被直接调用（单测）时用
+// AllowUnverifiedDesktop 跳过身份层。真实的「普通本机进程」带不出正确 cap
+// （文件可读但它是软边界，且中间件对外部 HTTP 会先验身份链）。
+func (s *Server) desktopAuthenticated(r *http.Request) bool {
+	return r != nil && IsDesktopRequest(r) &&
+		s.DesktopCapabilityMatches(r.Header.Get(HeaderDesktopCap))
 }
 
 // ServeLANInfo 处理 GET /api/lan-info：返回局域网接入信息（**不含令牌明文**）。
@@ -859,6 +1127,9 @@ type lanInfoResponse struct {
 // 只允许本机调用：URL 里的地址/端口算主机信息，不往局域网里再广播一份。
 // lanAccess=false 时 urls 为空数组，但照样返回 configured —— 让用户能先看到
 // 「令牌已就绪」再把开关打开。需要令牌值时调 POST /api/lan-token/reveal。
+//
+// T52：已认证桌面端额外拿到 tls（启用状态 + 证书指纹）与 lanTokenStatus
+// （轮换时间/过期时间/是否过期）；未认证本机请求保持旧响应形状不变。
 func (s *Server) ServeLANInfo(w http.ResponseWriter, r *http.Request) {
 	if !IsLoopback(r.RemoteAddr) {
 		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
@@ -878,11 +1149,25 @@ func (s *Server) ServeLANInfo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	configured, expired, rotatedAt, expiresAt := s.LANTokenStatus()
 	resp := lanInfoResponse{
 		LANAccess:  settings.LANAccess,
 		LANPort:    settings.LANPort,
-		Configured: s.HasLANToken(),
+		Configured: configured,
 		URLs:       []string{},
+	}
+	// 已认证桌面端才带的两块附加信息（顺序无关；非桌面端保持旧形状）。
+	if s.desktopAuthenticated(r) {
+		resp.TLS = &lanInfoTLS{
+			Enabled:           s.TLSEnabled,
+			FingerprintSHA256: s.TLSCertFingerprint,
+		}
+		resp.LANToken = &lanTokenStatusBody{
+			Configured: configured,
+			RotatedAt:  lanTokenMetaString(rotatedAt),
+			ExpiresAt:  lanTokenMetaString(expiresAt),
+			Expired:    expired,
+		}
 	}
 	if settings.LANAccess {
 		port := settings.LANPort
@@ -891,7 +1176,12 @@ func (s *Server) ServeLANInfo(w http.ResponseWriter, r *http.Request) {
 			port = requestPort(r, 8787)
 		}
 		if ip := primaryPrivateIPv4(); ip != "" {
-			resp.URLs = append(resp.URLs, fmt.Sprintf("http://%s:%d", ip, port))
+			// T52：开了 TLS 时局域网 URL 必须是 https（手机/PWA 直接打开就能用）。
+			scheme := "http"
+			if s.TLSEnabled {
+				scheme = "https"
+			}
+			resp.URLs = append(resp.URLs, fmt.Sprintf("%s://%s:%d", scheme, ip, port))
 		}
 	}
 	WriteJSON(w, http.StatusOK, resp)

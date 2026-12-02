@@ -58,6 +58,22 @@ func seedSettings(t *testing.T, s *Server, settings core.Settings) {
 	}
 }
 
+// postPresetDesktop 以**桌面端身份**切档位（T52：放宽档位只允许桌面端触发）。
+//
+// 带桌面标记 + 本进程 capability；extra 可补令牌等头。收紧/同档档位用 postAgent
+// 也可以，但桌面端调同样合法（桌面端不受 AI 访问模式限制），所以放宽用例统一用这个。
+func postPresetDesktop(t *testing.T, s *Server, name string, confirm bool, extra map[string]string) (int, map[string]any) {
+	t.Helper()
+	headers := map[string]string{
+		apibase.HeaderClient:     apibase.ClientDesktop,
+		apibase.HeaderDesktopCap: s.DesktopCapability(),
+	}
+	for k, v := range extra {
+		headers[k] = v
+	}
+	return postAs(t, s, apibase.SecurityPresetPath, map[string]any{"name": name, "confirm": confirm}, headers)
+}
+
 // TestSecurityPresetsTableComplete：预设表完整（5 个可应用档位 + 固定顺序/文案/风险/
 // 二次确认分级），custom 不是可应用档位，Lookup 对未知名字 / custom 返回 false。
 func TestSecurityPresetsTableComplete(t *testing.T) {
@@ -205,7 +221,7 @@ func TestSecurityPresetsApply(t *testing.T) {
 			// 带一个非默认端口：预设不该隐式改它
 			seedSettings(t, s, core.Settings{LANPort: 18787})
 
-			code, body := postAgent(t, s, apibase.SecurityPresetPath, map[string]any{"name": c.preset, "confirm": c.confirm})
+			code, body := postPresetDesktop(t, s, c.preset, c.confirm, nil)
 			if code != http.StatusOK || body["ok"] != true {
 				t.Fatalf("应用档位应 200 ok：%d %v", code, body)
 			}
@@ -255,8 +271,8 @@ func TestSecurityPresetConfirmRequired(t *testing.T) {
 			if code != http.StatusBadRequest || body["error"] != "confirm_required" {
 				t.Fatalf("confirm=false 应 400 confirm_required：%d %v", code, body)
 			}
-			// 带 confirm=true → 生效
-			code, body = postAgent(t, s, apibase.SecurityPresetPath, map[string]any{"name": name, "confirm": true})
+			// 带 confirm=true → 生效（T52：lan-* 是放宽档位，走桌面端身份）
+			code, body = postPresetDesktop(t, s, name, true, nil)
 			if code != http.StatusOK {
 				t.Fatalf("带 confirm 应 200：%d %v", code, body)
 			}
@@ -306,21 +322,27 @@ func TestSecurityPresetLoopbackOnly(t *testing.T) {
 	}
 }
 
-// TestSecurityPresetEscapeHatchInReadOnly/Off：readonly 与 off 模式下本机代理
-// （不带桌面端标记）仍能切档位 —— 否则只读档/代理全禁下就永远切不回来了。
+// TestSecurityPresetEscapeHatch：readonly 与 off 模式下，「逃生口」仍存在，
+// 但 T52 起**放宽档位必须经桌面身份**（否则只读档等于形同虚设），收紧档位仍可由
+// 本机代理直接调用。
 func TestSecurityPresetEscapeHatch(t *testing.T) {
-	// readonly（默认空串）：其它写操作被拦，切档位放行
+	// readonly（默认空串）：其它写操作被拦；**放宽**档位必须桌面端
 	s := newTestServer(t, freeState(), goodProbe())
 	if code, body := postAgent(t, s, "/api/settings", map[string]any{"defaultBufferBefore": 1}); code != http.StatusForbidden || body["error"] != "read_only" {
 		t.Fatalf("默认只读下改设置应 403 read_only：%d %v", code, body)
 	}
-	if code, body := postAgent(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-write"}); code != http.StatusOK {
-		t.Fatalf("默认只读下切档位应放行：%d %v", code, body)
+	code, body := postAgent(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-write"})
+	if code != http.StatusForbidden || body["error"] != apibase.DesktopCapabilityRequiredError {
+		t.Fatalf("默认只读下无桌面身份切 local-write 应 403 desktop_capability_required：%d %v", code, body)
+	}
+	// 桌面端（用户自己的界面）仍能放宽 —— 逃生口保留在桌面端
+	if code, body := postPresetDesktop(t, s, "local-write", false, nil); code != http.StatusOK {
+		t.Fatalf("桌面端切 local-write 应放行：%d %v", code, body)
 	}
 
-	// off：先切到 offline，此时代理读写全禁且本机也要令牌，但切档位仍必须放行
+	// 收紧方向：local-write → offline 不需要桌面身份
 	if code, body := postAgent(t, s, apibase.SecurityPresetPath, map[string]any{"name": "offline", "confirm": true}); code != http.StatusOK {
-		t.Fatalf("切 offline 失败：%d %v", code, body)
+		t.Fatalf("收紧到 offline 应放行（不要求桌面身份）：%d %v", code, body)
 	}
 	// offline 顺带打开了严格模式：不带令牌的普通写会先被令牌闸门拦（这是访问控制
 	// 现有的正确语义），带上令牌后才轮到 AI 访问模式判定为 access_off。
@@ -331,10 +353,91 @@ func TestSecurityPresetEscapeHatch(t *testing.T) {
 	if code, body := postAs(t, s, "/api/tasks", map[string]any{"title": "t", "durationMin": 5, "resources": map[string]int{"cpu": 1}}, auth); code != http.StatusForbidden || body["error"] != "access_off" {
 		t.Fatalf("off 模式下普通写应 403 access_off：%d %v", code, body)
 	}
-	// 逃生口：off + 严格模式下，带令牌仍可切回只读档（且不需要桌面端标记）
-	if code, body := postAs(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-readonly"}, auth); code != http.StatusOK {
-		t.Fatalf("off 模式下切回只读应放行（逃生口）：%d %v", code, body)
+	// off → local-readonly 是放宽（解禁读 + 关严格模式）：无桌面身份仍被拦
+	if code, body := postAs(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-readonly"}, auth); code != http.StatusForbidden || body["error"] != apibase.DesktopCapabilityRequiredError {
+		t.Fatalf("off 下无桌面身份切回只读应 403 desktop_capability_required：%d %v", code, body)
 	}
+	// 带令牌 + 桌面身份 → 放行
+	if code, body := postPresetDesktop(t, s, "local-readonly", false, auth); code != http.StatusOK {
+		t.Fatalf("桌面端切回只读应放行（逃生口）：%d %v", code, body)
+	}
+}
+
+// TestSecurityPresetWideningRequiresDesktop（T52 验收用例）：readonly 档下，
+// 无桌面身份的本机请求切 lan-write → 403；设置不发生任何变化；桌面身份可切。
+func TestSecurityPresetWideningRequiresDesktop(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	seedSettings(t, s, core.Settings{}) // 默认：readonly / 无严格模式 / 仅本机
+
+	for _, preset := range []string{security.PresetLANReadOnly, security.PresetLANWrite, security.PresetLocalWrite} {
+		code, body := postAgent(t, s, apibase.SecurityPresetPath,
+			map[string]any{"name": preset, "confirm": true})
+		if code != http.StatusForbidden || body["error"] != apibase.DesktopCapabilityRequiredError {
+			t.Fatalf("readonly 下无桌面身份切 %s 应 403 desktop_capability_required：%d %v",
+				preset, code, body)
+		}
+		// 被拒的请求不能留下半应用：设置仍是默认
+		stored, err := s.Store.Settings()
+		if err != nil {
+			t.Fatalf("读库失败：%v", err)
+		}
+		if stored.LANAccess || stored.LocalAuthRequired || normMode(stored.AIAccessMode) != "readonly" {
+			t.Fatalf("被拒的 %s 不该写库：%+v", preset, stored)
+		}
+	}
+
+	// 桌面身份：可切到 lan-write（顺带验证 lanPort 不被预设改动）
+	seedSettings(t, s, core.Settings{LANPort: 18787})
+	if code, body := postPresetDesktop(t, s, security.PresetLANWrite, true, nil); code != http.StatusOK {
+		t.Fatalf("桌面端切 lan-write 应 200：%d %v", code, body)
+	}
+	stored, err := s.Store.Settings()
+	if err != nil {
+		t.Fatalf("读库失败：%v", err)
+	}
+	if !stored.LANAccess || normMode(stored.AIAccessMode) != "readwrite" {
+		t.Fatalf("桌面端切档位应落库：%+v", stored)
+	}
+}
+
+// TestWidensExposure：放宽判定表 —— 开 LAN / 提升 AI 写权限 / 关严格模式算放宽；
+// 收紧与同档重复应用不算（不要求桌面身份，否则只读/off 下没法降档救急）。
+func TestWidensExposure(t *testing.T) {
+	cases := []struct {
+		name    string
+		current core.Settings
+		target  security.Preset
+		want    bool
+	}{
+		{"只读 → 开局域网只读", core.Settings{AIAccessMode: "readonly"}, mustPreset(t, security.PresetLANReadOnly), true},
+		{"只读 → 开局域网可写", core.Settings{AIAccessMode: "readonly"}, mustPreset(t, security.PresetLANWrite), true},
+		{"只读 → 本机可写（提权）", core.Settings{AIAccessMode: "readonly"}, mustPreset(t, security.PresetLocalWrite), true},
+		{"本机可写 → 只读（收紧）", core.Settings{AIAccessMode: "readwrite"}, mustPreset(t, security.PresetLocalReadOnly), false},
+		{"局域网只读 → 局域网可写（提权）", core.Settings{AIAccessMode: "readonly", LocalAuthRequired: true, LANAccess: true}, mustPreset(t, security.PresetLANWrite), true},
+		{"局域网可写 → 局域网只读（收紧）", core.Settings{AIAccessMode: "readwrite", LocalAuthRequired: true, LANAccess: true}, mustPreset(t, security.PresetLANReadOnly), false},
+		{"关闭局域网（收紧）", core.Settings{AIAccessMode: "readonly", LocalAuthRequired: true, LANAccess: true}, mustPreset(t, security.PresetLocalReadOnly), false},
+		{"严格模式开着 → 关掉（放宽）", core.Settings{AIAccessMode: "readonly", LocalAuthRequired: true}, mustPreset(t, security.PresetLocalReadOnly), true},
+		{"同档重复应用（无变化）", core.Settings{AIAccessMode: "readwrite"}, mustPreset(t, security.PresetLocalWrite), false},
+		{"off → 只读（放宽读权限）", core.Settings{AIAccessMode: "off", LocalAuthRequired: true}, mustPreset(t, security.PresetLocalReadOnly), true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := security.WidensExposure(c.current, c.target); got != c.want {
+				t.Fatalf("WidensExposure 应为 %v，got %v（current=%+v target=%s）",
+					c.want, got, c.current, c.target.Name)
+			}
+		})
+	}
+}
+
+// mustPreset 按 slug 取预设（测试夹具；取不到直接 fail）。
+func mustPreset(t *testing.T, name string) security.Preset {
+	t.Helper()
+	p, ok := security.Lookup(name)
+	if !ok {
+		t.Fatalf("预设 %s 不存在", name)
+	}
+	return p
 }
 
 // TestSecurityPresetStrictModeNeedsToken：严格模式下本机切档位也要令牌
@@ -348,11 +451,11 @@ func TestSecurityPresetStrictModeNeedsToken(t *testing.T) {
 		t.Fatalf("严格模式下无令牌应 403 unauthorized：%d %v", code, body)
 	}
 
-	// 带令牌 → 放行（切档本身允许把严格模式关掉）
-	code, body = postAs(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-write"},
+	// 带令牌 → 放行（T52：local-write 是放宽档位，还要桌面身份）
+	code, body = postPresetDesktop(t, s, "local-write", false,
 		map[string]string{apibase.HeaderLANToken: s.LANToken()})
 	if code != http.StatusOK {
-		t.Fatalf("严格模式带令牌应放行：%d %v", code, body)
+		t.Fatalf("严格模式带令牌+桌面身份应放行：%d %v", code, body)
 	}
 }
 
@@ -375,8 +478,8 @@ func TestSecurityPresetRestartRequired(t *testing.T) {
 			s := newTestServer(t, freeState(), goodProbe())
 			seedSettings(t, s, c.from)
 			// 起始状态可能已开着严格模式：带令牌（默认模式带上也无害）。
-			code, body := postAs(t, s, apibase.SecurityPresetPath,
-				map[string]any{"name": c.preset, "confirm": c.confirm},
+			// T52：这四组里 three 组是放宽方向，必须桌面身份；统一用桌面端。
+			code, body := postPresetDesktop(t, s, c.preset, c.confirm,
 				map[string]string{apibase.HeaderLANToken: s.LANToken()})
 			if code != http.StatusOK {
 				t.Fatalf("应用档位失败：%d %v", code, body)
@@ -390,10 +493,15 @@ func TestSecurityPresetRestartRequired(t *testing.T) {
 
 // TestSecurityPresetAuditEvent：每次成功应用写一条 security_preset_applied，
 // detail 里含 preset / 旧值→新值 / 来源 api / 是否 confirm。
+//
+// T52：用「收紧」方向（readwrite → readonly → off）触发，收紧不要求桌面身份，
+// 所以 actor 仍是 "api" —— 这条用例验证的是审计内容本身，放宽方向的桌面身份闸
+// 由 TestSecurityPresetWideningRequiresDesktop 覆盖。
 func TestSecurityPresetAuditEvent(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
+	seedSettings(t, s, core.Settings{AIAccessMode: "readwrite"})
 
-	code, body := postAgent(t, s, apibase.SecurityPresetPath, map[string]any{"name": "lan-readonly", "confirm": true})
+	code, body := postAgent(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-readonly"})
 	if code != http.StatusOK {
 		t.Fatalf("应用档位失败：%d %v", code, body)
 	}
@@ -418,21 +526,21 @@ func TestSecurityPresetAuditEvent(t *testing.T) {
 	if err := json.Unmarshal([]byte(ev.Detail), &detail); err != nil {
 		t.Fatalf("detail 应是 JSON：%v（%q）", err, ev.Detail)
 	}
-	if detail["preset"] != "lan-readonly" || detail["source"] != "api" || detail["confirm"] != true {
+	if detail["preset"] != "local-readonly" || detail["source"] != "api" || detail["confirm"] != false {
 		t.Fatalf("审计 detail 缺关键字段：%v", detail)
 	}
 	from, ok := detail["from"].(map[string]any)
-	if !ok || from["aiAccessMode"] != "readonly" || from["localAuthRequired"] != false || from["lanAccess"] != false {
+	if !ok || from["aiAccessMode"] != "readwrite" || from["localAuthRequired"] != false || from["lanAccess"] != false {
 		t.Fatalf("审计 from（旧值）不对：%v", detail["from"])
 	}
 	to, ok := detail["to"].(map[string]any)
-	if !ok || to["aiAccessMode"] != "readonly" || to["localAuthRequired"] != true || to["lanAccess"] != true {
+	if !ok || to["aiAccessMode"] != "readonly" || to["localAuthRequired"] != false || to["lanAccess"] != false {
 		t.Fatalf("审计 to（新值）不对：%v", detail["to"])
 	}
 
-	// 再应用一次（此时严格模式已开：带令牌）：事件只追加，不覆盖
-	if code, body := postAs(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-write"},
-		map[string]string{apibase.HeaderLANToken: s.LANToken()}); code != http.StatusOK {
+	// 再收紧一次到 offline：事件只追加，不覆盖
+	if code, body := postAgent(t, s, apibase.SecurityPresetPath,
+		map[string]any{"name": "offline", "confirm": true}); code != http.StatusOK {
 		t.Fatalf("第二次应用失败：%d %v", code, body)
 	}
 	events, err = s.Store.RecentEvents(10)
@@ -464,8 +572,9 @@ func TestSecurityPresetEnablingStrictModeCreatesToken(t *testing.T) {
 	if got := strings.TrimSpace(string(raw)); len(got) != 64 {
 		t.Fatalf("令牌应是 64 个 hex：%q", got)
 	}
-	// 已有令牌时重复应用不该报错（幂等：只是复用）；此时严格模式已开，要带令牌。
-	if code, body := postAs(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-write"},
+	// 已有令牌时重复应用不该报错（幂等：只是复用）；此时严格模式已开，要带令牌，
+	// 且 local-write 是放宽档位 → 需要桌面身份。
+	if code, body := postPresetDesktop(t, s, "local-write", false,
 		map[string]string{apibase.HeaderLANToken: s.LANToken()}); code != http.StatusOK {
 		t.Fatalf("切回 local-write 失败：%d %v", code, body)
 	}

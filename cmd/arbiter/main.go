@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -137,7 +138,23 @@ func serveCmd(args []string) {
 	importFrom := fs.String("import", "", "启动前先导入 v1 state.json")
 	probeMode := fs.String("probe", "real", "探针模式：real=真实 / fake=固定值（仅测试用，让 A/B 在同等条件比较）")
 	shadow := fs.Bool("shadow", false, "影子模式：写请求只记录不生效（切换演练用）")
+	// T52：可选 LAN TLS（默认关；两个参数都不给时行为与之前完全一致）。
+	tlsOpts := addTLSFlags(fs)
 	_ = fs.Parse(args)
+
+	// TLS 参数先验一遍：证书读不出来/只有一个参数就拒绝启动（不静默降级成 HTTP）。
+	tlsCfg, tlsFingerprint, tlsErr := tlsOpts.Validate()
+	if tlsErr != nil {
+		log.Fatalf("TLS 配置无效：%v", tlsErr)
+	}
+	if tlsCfg != nil {
+		log.Printf("LAN TLS 已配置：证书 %s，叶证书 SHA-256 指纹 %s", tlsOpts.CertFile, tlsFingerprint)
+	}
+	netOpts := serveNetOptions{
+		TLSConfig:          tlsCfg,
+		TLSFingerprint:     tlsFingerprint,
+		LoopbackCandidates: serveCandidates(),
+	}
 
 	// T75-A 单写者：先抢库写锁，再以写方式开库。抢不到说明另一个写者（Windows 服务
 	// 或另一个 serve）正在用同一个库——直接拒绝启动；两个进程各自全量写会让对方的
@@ -199,7 +216,7 @@ func serveCmd(args []string) {
 	if *probeMode == "fake" {
 		devProber = devices.DisabledProber("probe=fake")
 	}
-	stopServe, err := runServeWithDB(db, *addr, probes, devProber, *shadow)
+	stopServe, err := runServeWithDB(db, *addr, probes, devProber, *shadow, netOpts)
 	if err != nil {
 		log.Fatalf("启动失败：%v", err)
 	}
@@ -210,19 +227,33 @@ func serveCmd(args []string) {
 	log.Printf("已退出")
 }
 
+// serveNetOptions 是监听相关的启动参数（T52：可选 LAN TLS）。
+//
+// 单独一个结构体而不是继续加函数参数：runServeWithDB 已经被单测直接调用，
+// 加一个空值结构体的默认语义就是「与加 TLS 之前完全一致」。
+type serveNetOptions struct {
+	// TLSConfig 非 nil 且监听的是通配地址时，LAN 监听走 HTTPS；nil = 全明文（默认）。
+	TLSConfig *tls.Config
+	// TLSFingerprint 是叶证书 SHA-256（小写 hex）：启动日志与 /api/lan-info 用。
+	TLSFingerprint string
+	// LoopbackCandidates 是「开 TLS 时额外起一条本机 HTTP 监听」的候选回环地址。
+	// 空 = 用 serviceCandidates()（服务模式）。
+	LoopbackCandidates []string
+}
+
 // runServe 开库、起过期清理循环、监听 HTTP，返回一个"优雅停止"函数。
 // service 模式复用同一套逻辑（SCM 没有 Ctrl+C，只能靠 Stop 请求调 stop）。
-func runServe(addr, dbPath string, probes core.Probes, devProber devices.Snapshotter) (func(), error) {
-	return runServeShadow(addr, dbPath, probes, devProber, false)
+func runServe(addr, dbPath string, probes core.Probes, devProber devices.Snapshotter, netOpts serveNetOptions) (func(), error) {
+	return runServeShadow(addr, dbPath, probes, devProber, false, netOpts)
 }
 
 // runServeShadow 允许开启影子写模式（服务模式不需要，所以单独一个入口）。
-func runServeShadow(addr, dbPath string, probes core.Probes, devProber devices.Snapshotter, shadow bool) (func(), error) {
+func runServeShadow(addr, dbPath string, probes core.Probes, devProber devices.Snapshotter, shadow bool, netOpts serveNetOptions) (func(), error) {
 	db, err := store.Open(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("打开库失败：%w", err)
 	}
-	stop, err := runServeWithDB(db, addr, probes, devProber, shadow)
+	stop, err := runServeWithDB(db, addr, probes, devProber, shadow, netOpts)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -230,16 +261,50 @@ func runServeShadow(addr, dbPath string, probes core.Probes, devProber devices.S
 	return stop, nil
 }
 
-func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber devices.Snapshotter, shadow bool) (func(), error) {
+func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber devices.Snapshotter, shadow bool, netOpts serveNetOptions) (func(), error) {
 	// 先绑定再起服务：端口被占时必须立刻失败，否则会出现
 	// "服务状态 Running、实际没在服务"的假象（换台机器 8788 被别的东西占了就是这样）。
 	ln, err := listenOn(addr)
 	if err != nil {
 		return nil, fmt.Errorf("监听 %s 失败：%w", addr, err)
 	}
-	// 监听成功 → 公布地址：桌面端优先读这个文件，不必扫端口（serve 与 service run
-	// 都走这里，所以两个入口都覆盖）。公布的是 listener 真实地址，不是命令行参数。
-	publishServiceAddr(ln.Addr().String())
+
+	// T52：TLS 只作用于 **LAN 通配监听**。本机调试/桌面端/脚本永远走明文回环监听，
+	// 这样开 TLS 不会要求本机客户端信任自签证书，也保住「loopback 仍 HTTP」的约束。
+	wildcard := isWildcardListen(addr)
+	tlsActive := netOpts.TLSConfig != nil && wildcard
+	var loopbackLn net.Listener
+	switch {
+	case tlsActive:
+		lanPort := listenerPort(ln)
+		candidates := netOpts.LoopbackCandidates
+		if len(candidates) == 0 {
+			candidates = serviceCandidates()
+		}
+		loopbackAddr, lerr := pickLoopbackHTTPAddr(candidates, lanPort)
+		if lerr != nil {
+			_ = ln.Close()
+			return nil, lerr
+		}
+		loopbackLn, err = listenOn(loopbackAddr)
+		if err != nil {
+			_ = ln.Close()
+			return nil, fmt.Errorf("监听本机 HTTP 回退地址 %s 失败：%w", loopbackAddr, err)
+		}
+		ln = tls.NewListener(ln, netOpts.TLSConfig)
+		// 公布的是**本机 HTTP** 地址：桌面端/脚本不需要改协议或信任自签证书。
+		publishServiceAddr(loopbackLn.Addr().String())
+		log.Printf("LAN TLS 已启用：%s 走 HTTPS，本机回退 %s 走 HTTP（叶证书指纹 %s）",
+			addr, loopbackLn.Addr().String(), netOpts.TLSFingerprint)
+	case netOpts.TLSConfig != nil:
+		log.Printf("警告：已配置 -tls-cert/-tls-key，但监听地址 %s 仅本机；"+
+			"loopback 保持 HTTP，TLS 未生效（开启局域网后才会用 HTTPS 监听）", addr)
+		// 监听成功 → 公布地址：桌面端优先读这个文件，不必扫端口（serve 与 service run
+		// 都走这里，所以两个入口都覆盖）。公布的是 listener 真实地址，不是命令行参数。
+		publishServiceAddr(ln.Addr().String())
+	default:
+		publishServiceAddr(ln.Addr().String())
+	}
 
 	// T76：后台协程统一走 safego 兜底 —— 一次写失败/探针 panic 不能让常驻服务退出。
 	// T58/T59 起过期循环还要投通知/健康事件，需要 srv，所以改为创建 srv 之后再启动。
@@ -267,7 +332,19 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	safego.Go("expiry-loop", func() { startExpiryLoop(db, probes, srv) })
 	// 访问控制里的 Host 校验要知道服务端口（localhost 主机名必须与服务端口一致）；
 	// 传 listener 的真实地址，-addr auto 挑出来的端口才算数。
-	srv.ListenAddr = ln.Addr().String()
+	// T52：开了 TLS 时局域网监听是 HTTPS，本机客户端走另一条明文回环监听 ——
+	// 桌面身份反查 PID 的「本地端口」必须是本机客户端实际连的那条，所以用回环地址。
+	if loopbackLn != nil {
+		srv.ListenAddr = loopbackLn.Addr().String()
+	} else {
+		srv.ListenAddr = ln.Addr().String()
+	}
+	// T52：把 TLS 事实告诉 API 层（/api/lan-info 只给已认证桌面端看指纹；
+	// Origin 校验在 TLS 下额外接受 https 同源）。
+	srv.TLSEnabled = tlsActive
+	if tlsActive {
+		srv.TLSCertFingerprint = netOpts.TLSFingerprint
+	}
 	// T34：资源趋势采样（启动即采一次，之后每 60s；保留 7 天，启动时 + 每天裁一次）。
 	// 写 <数据目录>/logs/metrics.csv，与 API 的 MetricsLogPath 同一约定（srv.DataDir 已设）。
 	metricsCtx, stopMetrics := context.WithCancel(context.Background())
@@ -324,12 +401,24 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 		note := "仅本机"
 		if isWildcardListen(addr) {
 			note = "局域网，需令牌"
+			if tlsActive {
+				note = "局域网 HTTPS，需令牌"
+			}
 		}
 		log.Printf("task-arbiter %s 监听 %s（%s）", buildinfo.Snapshot().Version, addr, note)
 		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("服务异常退出：%v", err)
 		}
 	})
+	// TLS 模式下额外的那条本机明文 HTTP 监听：桌面端/脚本/调度器照旧连它。
+	if loopbackLn != nil {
+		safego.Go("http-serve-loopback", func() {
+			log.Printf("task-arbiter %s 本机监听 %s（HTTP，供桌面端/脚本）", core.Version, loopbackLn.Addr().String())
+			if err := httpSrv.Serve(loopbackLn); err != nil && err != http.ErrServerClosed {
+				log.Printf("本机监听异常退出：%v", err)
+			}
+		})
+	}
 
 	return func() {
 		// 先停每核利用率采样器与资源趋势采样循环：它们只写旁路数据，停了就不必等。
@@ -669,6 +758,41 @@ func listenOn(addr string) (net.Listener, error) {
 		return nil, err
 	}
 	return ln, nil
+}
+
+// listenerPort 取 listener 的真实端口（-addr auto / :0 时命令行参数里没有它）。
+// 解析不出来返回 0：调用方（TLS 回环端口选择）会当成「不知道端口」，照常挑候选。
+func listenerPort(ln net.Listener) int {
+	if ln == nil {
+		return 0
+	}
+	_, portStr, err := net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		return 0
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port <= 0 || port > 65535 {
+		return 0
+	}
+	return port
+}
+
+// pickLoopbackHTTPAddr 在「TLS 模式下额外起本机明文监听」时挑一个回环地址。
+//
+// 必须避开 LAN 监听占用的端口：0.0.0.0:<lanPort> 已经包含 127.0.0.1:<lanPort>，
+// 同端口再绑一次必然失败。返回的地址只绑回环，不暴露给局域网。
+func pickLoopbackHTTPAddr(candidates []string, lanPort int) (string, error) {
+	for _, addr := range candidates {
+		if _, portStr, err := net.SplitHostPort(addr); err == nil && lanPort > 0 {
+			if port, err := strconv.Atoi(portStr); err == nil && port == lanPort {
+				continue
+			}
+		}
+		if bindProbe(addr) {
+			return addr, nil
+		}
+	}
+	return "", fmt.Errorf("没有可用的本机回环端口（LAN 监听已占用 %d）：请释放 8788-8850 中的任意端口再启动", lanPort)
 }
 
 // addrFile 记录实际监听的地址，供 wrap-task / 桌面壳 / 其他脚本查询。
