@@ -1775,3 +1775,11 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
   - 轮换入口：`scripts/setup-git-credentials.ps1`（读剪贴板→校验 scope→DPAPI→全局配置→临时目录验证→清剪贴板，掩码输出）；文档 `docs/GIT-CREDENTIALS.md`。
 - 已知限制：gh CLI 需要 token 带 `read:org` 才能 `gh auth login --with-token`；Git push 不依赖 gh。若要用 gh，加 read:org 后跑 setup 加 `-ConfigureGh`。
 - 提交：`084d510`（已推送）。
+
+## 2026-12-02 19:3x CI 全绿（T86 完成）+ T57 已应用
+
+- **CI run #13（72dbc89）三 job 全 success**：quality（windows build/vet/test -race + 覆盖率 60.1%≥50% + fuzz 冒烟）、security（gosec+govulncheck）、secret-scan（gitleaks）。
+- T86 过程中修复 4 个 CI 自身问题：PowerShell 把 `-coverprofile=coverage.out`/`-func=coverage.out` 拆成两参数（→ 加引号）、`Select-String` 返回 MatchInfo 对象（→ 取 `.Line`）、total 行含 `(statements)` 导致 [double] 失败（→ 正则提取百分比）。
+- **T57 已应用生产**（用户批准）：`D:\AI\task-arbiter\wrap-task.ps1` 更新（sha 92A24951…），新增 `scripts/report-process-tree.ps1`；备份 `wrap-task.ps1.bak-20261202-192620`；BOM/语法 OK；回滚一条命令已记录。**待硬验收**：下一次真实任务观测 `/api/processes` 200。
+- 其余进行中：T51 补链闸门修复、T58+T59 复审、T60+T61+T62 worker。
+- 新增 T88（未来排期后端预测）/T89（未来排期 UI）待当前批次后排期。

@@ -300,3 +300,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 任意目录/会话 `git credential fill` 均可用；`git push` 无交互。轮换：`scripts\setup-git-credentials.ps1`；文档 `docs/GIT-CREDENTIALS.md`。
 - gh CLI 需 `read:org`（未加，Git 不受影响）。
 - 提交 `084d510`。
+
+## 2026-12-02 19:3x CI 全绿（T86 done）+ T57 生产应用
+
+- CI run #13 三 job 全 green（quality/security/secret-scan）；修复 4 个 CI 自身 bug。
+- T57 已按用户批准应用生产 wrapper（备份 wrap-task.ps1.bak-20261202-192620；sha 92A24951；上报脚本已装）；**待下一次真实任务验证 /api/processes 200**。
+- 新增 T88/T89（未来自动化任务排期预测/UI），待当前批次后开工。
+- 进行中：T51 补链闸门修复、T58+T59 复审、T60+T61+T62 worker。
