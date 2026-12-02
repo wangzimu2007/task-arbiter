@@ -288,6 +288,12 @@ func channelHint(c Channel) string {
 		}
 	case "telegram":
 		return "bot" + secretHint(cfg["bottoken"])
+	case "huaweipush":
+		// appId 是公开的应用标识（会出现在推送 URL 路径里），可用来核对是哪个 AGC 应用；
+		// appSecret / deviceToken 一律不出现。
+		if appID := cfg["appid"]; appID != "" {
+			return "appId " + appID
+		}
 	}
 	return ""
 }

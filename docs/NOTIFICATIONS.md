@@ -49,7 +49,7 @@
 只出现脱敏摘要（`id/type/name/enabled/minSeverity/quietHours/configured/hint`），
 `hint` 形如 `sctapi.ftqq.com…CRET`（主机名 + 密钥末 4 位）或 `…abcd`。
 
-### 0.2 内置 Provider（8 个）与配置字段
+### 0.2 内置 Provider（9 个）与配置字段
 
 所有 `config` 键不区分大小写（统一转小写）；未知键会被拒绝（防把密钥填错位置）。
 
@@ -65,6 +65,7 @@
 | `gotify` | Gotify（自建常见） | `server*`、`token*` | https；**http 仅允许 loopback/私网** |
 | `bark` | Bark（iOS） | `server`(默认 `https://api.day.app`)、`key*` | https；**http 仅允许 loopback/私网** |
 | `telegram` | Telegram Bot | `botToken*`（存为 `bottoken`）、`chatId*`、`apiBase`(默认官方，可用镜像) | 仅 https |
+| `huaweipush` | 华为 Push Kit（HarmonyOS NEXT；T44 骨架实现，**默认不启用**） | `appid`*（纯数字 AGC 应用 ID）、`appsecret`*、`devicetoken`*、`tokenurl`(默认官方)、`pushurl`(默认官方，含 `{appId}`) | 仅 https；未配置时不发任何请求；详见 §0.8 |
 
 Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}`。
 模板以 `{`/`[` 开头时按 JSON 处理（值会做 JSON 转义，正文里的引号/换行不会破坏请求体）；
@@ -170,10 +171,12 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 - 列表每行显示：类型图标 / 名称 / 类型名 / 配置是否完整 / 最低级别 / 免打扰时段 /
   启用状态 / 最近一次发送结果（来自 `/api/notify/deliveries`）；
 - **启用开关即时保存**（`App.SaveNotifyChannel({id,enabled})`，无需点保存）；
-- **添加渠道**：弹窗先在 8 种类型里选一个（webhook / Server酱 / SMTP / PushPlus /
-  ntfy / Gotify / Bark / Telegram），再按类型渲染字段表单；必填项在客户端先校验
+- **添加渠道**：弹窗先在 9 种类型里选一个（webhook / Server酱 / SMTP / PushPlus /
+  ntfy / Gotify / Bark / Telegram / 华为 Push Kit），再按类型渲染字段表单；必填项在客户端先校验
   （URL 必须是 https，ntfy/gotify/bark 允许本机/私网 http；SMTP 端口 1–65535；
-  填了用户名必须填密码；免打扰两端必须同时填或同时空）；
+  填了用户名必须填密码；华为 appId 必须是纯数字；免打扰两端必须同时填或同时空）；
+  选中「华为 Push Kit（鸿蒙）」时顶部显示琥珀色适用性提示（仅纯血鸿蒙设备适用；
+  HarmonyOS 4 建议用微信/邮件/webhook 渠道）；
   webhook 类型可选预设（企业微信 / 钉钉 / 飞书 / Slack / Discord），选中后自动填
   正文模板与 `Content-Type` 请求头，也允许自定义；
 - **密钥字段一律 `type=password` 且不回显**：列表/摘要只有 `configured` 与 `hint`
@@ -198,7 +201,92 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 > 服务端把「全零对象」视为保持原值，必须用非零的 `muteAll` 才能表达「清空」；
 > `muteAll` 对渠道外发没有影响（外部渠道进入免打扰时段一律不发）。
 
+### 0.8 华为 Push Kit（`huaweipush`，T44，默认不启用）
 
+> 骨架实现：按官方 REST 流程「OAuth2 换 access_token → 发 notification + data 消息」落地。
+> 只做发送骨架与配置/安全边界，**不自动创建渠道、不自动启用**；未配置时不发起任何网络请求。
+
+#### 适用条件
+
+- 仅 **HarmonyOS NEXT（纯血鸿蒙）** 设备：设备侧需集成 Push Kit SDK 并取得 push token；
+- **HarmonyOS 4 及以下不适用**（没有这套设备 token 体系），请改用微信（Server酱 /
+  PushPlus）、邮件（SMTP）、webhook（企业微信 / 钉钉 / 飞书等）渠道。
+
+#### 申请步骤（获取凭据）
+
+1. 注册华为开发者账号，在 AppGallery Connect（AGC）创建应用，并为应用开通 Push Kit 服务；
+2. AGC →「项目设置 / 应用信息」拿到 **appId**（纯数字应用 ID）；
+3. AGC →「Push Kit → 服务端密钥（应用密钥）」创建 **appSecret**（OAuth2 client secret）；
+4. 鸿蒙应用集成 Push Kit SDK，在设备上调用 `getToken` 取得 **deviceToken**（设备/应用级
+   push token），填进本机渠道配置；
+5. 设置 → 通知 → 通知渠道 →「添加渠道 → 华为 Push Kit（鸿蒙）」，填三项后保存，
+   **再手动打开启用开关**（新建 huaweipush 时该开关默认关，必须由用户显式勾选）。
+
+#### 配置字段（`config`，键名统一小写；未知键会被拒绝）
+
+| 键 | 必填 | 说明 |
+|---|---|---|
+| `appid` | ✅ | AGC 应用 ID，**纯数字**（非数字直接校验失败） |
+| `appsecret` | ✅ | 应用密钥（secret，保存后不回显） |
+| `devicetoken` | ✅ | HarmonyOS 设备/应用 push token（secret，保存后不回显） |
+| `tokenurl` |  | OAuth2 token 地址，默认 `https://oauth-login.cloud.huawei.com/oauth2/v3/token`（实现细节/测试注入点） |
+| `pushurl` |  | 发消息地址，默认 `https://push-api.cloud.huawei.com/v1/{appId}/messages:send`（`{appId}` 发送前替换） |
+
+#### 发送流程（`internal/notify/huaweipush.go`）
+
+1. `POST tokenurl`，`Content-Type: application/x-www-form-urlencoded`，form：
+   `grant_type=client_credentials&client_id=<appId>&client_secret=<appSecret>`；
+   取 `access_token` 后**缓存到过期前**（`expires_in` 留 1 分钟提前量；包级缓存、并发安全；
+   渠道配置里不落盘 access_token）；
+2. `POST pushurl`，Header `Authorization: Bearer <access_token>`，JSON 消息体：
+   - `message.token: [deviceToken]`（目标设备）
+   - `message.notification.title / body`（沿用 `MaxTitleLen`/`MaxBodyLen` 截断）
+   - `message.data`：JSON **字符串**，只含 `severity / event / time`（避免正文重复挤占 data 配额）
+   - `message.android.notification.importance`：severity → `LOW / NORMAL / HIGH`
+3. 响应 `code != "80000000"` → 失败（错误只带业务码，不带 msg）；HTTP 非 2xx 按
+   4xx/5xx/401/403 统一分类（永久 / 临时 / 凭据错误，见 §0.3）。
+
+#### 默认禁用语义（「可选启用」）
+
+- provider 注册后**不会自动创建渠道**，也不改任何现有渠道；
+- 未配置（`appid` / `appsecret` / `devicetoken` 任一为空）时 `Validate` / `Send` 直接返回
+  「华为 Push Kit 未配置：需要 appId/appSecret/deviceToken（AppGallery Connect 创建应用并启用 Push Kit）」，
+  **不发起任何网络请求**；
+- 用户显式打开启用开关、且配置完整后才会真正发送；`enabled=false` 时只记 `skipped_disabled`；
+- 「显式开启」在两层都兜住：UI 新建该类型时启用开关默认关；API `POST /api/notify/channels`
+  未传 `enabled` 时 huaweipush 也默认关（其它渠道类型的历史默认仍为开）。
+
+#### 测试方法
+
+- **无真实凭据**时只验证「未配置」路径：新建渠道返回 400 + 未配置中文原因；渠道列表显示
+  「配置不完整」；分发只记 `skipped_disabled`（默认禁用）；
+- 单元测试全部用 httptest 假 token/push 端点（TLS）：未配置不请求、token 缓存/过期重取、
+  token/push 4xx/5xx、超时、响应体超限、错误脱敏；**测试不连接、也不会向华为真实服务器发请求**；
+- 真发需要真实 AGC 应用 + 真机 deviceToken；本仓库测试与验收**不做**这一步。
+
+#### 限制与安全
+
+- 只发 notification + data 消息，不支持 VoIP / 实况窗 / 角标等高级形态；
+- 8s 超时、响应体最多 64KB、不跟随重定向、tokenURL/pushURL 只允许 https；
+- appSecret / deviceToken 只存在数据目录的 `notify-channels.json`；access_token 只在进程内存；
+  三者都不进 `/api/state`、日志、审计、发送记录；渠道摘要 `hint` 只给 `appId <数字>` 供核对；
+- 错误文本不含密钥/URL/响应正文，只含 HTTP 状态码或华为业务码；
+- token 失效 / 应用卸载 / 设备 token 过期：发送会失败并记 `failed`，但**不自动禁用渠道**
+  （自动禁用会让故障静默；请按发送记录里的业务码处理，必要时重新获取 deviceToken）；
+- 华为侧有单应用推送频率限制；本地分发层还有每分钟 10 条 + 5 分钟去重（见 §0.3）。
+
+#### 排障（常见错误码，以华为官方文档为准）
+
+错误文本里会带华为业务码，按码查官方「Push Kit 错误码」表；常见方向：
+
+| 业务码 | 含义（方向） | 处理 |
+|---|---|---|
+| `80000000` | 成功 | — |
+| `80100000` | 部分 token 非法、其余成功 | 检查 deviceToken 是否属于该 appId |
+| `80200001` | 认证失败 | 检查 appId / appSecret，确认 secret 未被重置 |
+| `80200002` / `80200003` | 无权限 / token 失效 | 确认应用已开通 Push Kit；重试（渠道会自动重取 token） |
+| `80300007` 等 8030xxxx | 目标 token 非法 / 已失效 | 重新在设备侧获取 deviceToken（不同应用的 token 不通用） |
+| `80300008` | 消息体过大 / 格式错误 | 缩短正文，确认走的是本渠道（自动构造消息体） |
 
 ## 1. 通知类型表
 
@@ -415,14 +503,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ui-headless-test.p
 T42 多渠道框架的测试入口：
 
 ```powershell
-# 8 个 provider（TLS 假服务：正常发送/5xx/4xx/401/超时/错误脱敏/业务错误码）+ SMTP 假服务
+# 9 个 provider（TLS 假服务：正常发送/5xx/4xx/401/超时/错误脱敏/业务错误码）+ SMTP 假服务
 go test ./internal/notify -run "Provider|Webhook|SMTP|Endpoint|Classify|HTTP"
+
+# T44 华为 Push Kit：未配置不请求 / token 缓存与过期重取 / 4xx5xx / 超时 / 响应体超限 / 脱敏
+go test ./internal/notify -run "HuaweiPush"
 
 # 分发：级别过滤/渠道免打扰/全局免打扰/总开关/去重窗口/限流/重试分类/发送记录有界
 go test ./internal/notify -run "Dispatch|TestChannel|Store|Migration|Channel"
 
 # API：CRUD/权限 403/state 脱敏/审计 detail/legacy 迁移/wechat 兼容/分发失败进通知中心
-go test ./internal/api -run "NotifyChannels|NotifyChannel|NotifySend|NotifyWechat"
+#      + T44 华为 Push Kit 的 state/审计脱敏与默认禁用
+go test ./internal/api -run "NotifyChannels|NotifyChannel|NotifySend|NotifyWechat|HuaweiPush"
 
 # 桌面绑定：List/Save(新建+更新)/Delete/Test/ListDeliveries 的路由转发
 go test ./cmd/desktop -run "NotifyChannel"
@@ -447,3 +539,6 @@ go test ./cmd/desktop -run "NotifyChannel"
   （多实例部署不共享）；SMTP 只发纯文本（无 HTML/附件）；401/403 只记录不自动禁用渠道
   （需用户手动处理）。渠道管理 UI 由 T43 补齐（见 §0.7），但**编辑弹窗不回填配置值**
   （后端只返回脱敏摘要，这是安全设计）；改配置=重新填写该字段，留空=保持原值。
+- T44 已知限制：华为 Push Kit 只做发送骨架（notification + data 消息），不覆盖 VoIP /
+  实况窗 / 角标等高级形态；真机联调需要真实 AGC 应用与 deviceToken，本仓库只做假服务单测；
+  错误码文本以华为官方文档为准，排障表只给方向（§0.8）。

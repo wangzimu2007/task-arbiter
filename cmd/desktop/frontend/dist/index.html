@@ -1383,6 +1383,12 @@
     .nch-field-err { font-size: 11.5px; color: var(--busy); line-height: 1.5; }
     .nch-field-err:empty { display: none; }
     .nch-inline-hint { font-size: 11.5px; color: var(--muted); line-height: 1.55; margin: 0; }
+    /* T44 华为 Push Kit 的琥珀色适用性提示（仅纯血鸿蒙设备；HarmonyOS 4 请用其它渠道） */
+    .nch-warn {
+      margin: 0; font-size: 12px; line-height: 1.6; padding: 7px 10px; border-radius: 8px;
+      background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line);
+    }
+    .nch-warn[hidden] { display: none; }
     @media (max-width: 719px) {
       .nch-fields .set-grid { grid-template-columns: 1fr; }
       .nch-tags { margin-left: 0; }
@@ -1953,6 +1959,7 @@
           </div>
         </div>
         <p class="note" id="notifyChTypeDesc"></p>
+        <p class="note nch-warn" id="notifyChTypeWarn" data-i18n="notifyCh.type.huaweipush.warn" hidden>仅纯血鸿蒙设备适用；HarmonyOS 4 建议用微信/邮件/webhook 渠道。</p>
         <p class="note nch-inline-hint" id="notifyChTypeLocked" data-i18n="notifyCh.typeLocked" hidden>类型创建后不可修改，需要换类型请删除后重建。</p>
         <div class="set-grid">
           <div class="set-field">
@@ -3732,6 +3739,15 @@ const I18N = {
     "notifyCh.fieldBotToken": "机器人 Token（bot token）",
     "notifyCh.fieldChatID": "会话 chat_id",
     "notifyCh.fieldAPIBase": "API 地址（可留空用官方）",
+    "notifyCh.fieldAppID": "AppGallery Connect 应用 ID（appId，纯数字）",
+    "notifyCh.fieldAppSecret": "应用密钥（appSecret）",
+    "notifyCh.fieldDeviceToken": "设备 / 应用 Push Token（deviceToken）",
+    "notifyCh.fieldTokenURL": "Token 地址（可留空用官方地址）",
+    "notifyCh.fieldPushURL": "Push 地址（可留空用官方地址）",
+    "notifyCh.invalidAppID": "appId 必须是纯数字（AppGallery Connect 应用 ID）",
+    "notifyCh.type.huaweipush.label": "华为 Push Kit（鸿蒙）",
+    "notifyCh.type.huaweipush.desc": "推送到 HarmonyOS NEXT 设备；需要 AppGallery Connect 开发者应用与设备 push token，默认不启用。",
+    "notifyCh.type.huaweipush.warn": "仅纯血鸿蒙设备适用；HarmonyOS 4 建议用微信/邮件/webhook 渠道。",
     "notifyCh.type.webhook.label": "Webhook（自定义）",
     "notifyCh.type.webhook.desc": "POST 到任意 https 地址；企业微信 / 钉钉 / 飞书 / Slack / Discord 有内置预设模板。",
     "notifyCh.type.serverchan.label": "Server酱 微信",
@@ -5151,6 +5167,12 @@ const I18N = {
     "notifyCh.fieldBotToken": "Bot token",
     "notifyCh.fieldChatID": "chat_id",
     "notifyCh.fieldAPIBase": "API base URL (leave empty for the official host)",
+    "notifyCh.fieldAppID": "AppGallery Connect app ID (appId, digits only)",
+    "notifyCh.fieldAppSecret": "App secret (appSecret)",
+    "notifyCh.fieldDeviceToken": "Device / app push token (deviceToken)",
+    "notifyCh.fieldTokenURL": "Token URL (leave empty for the official host)",
+    "notifyCh.fieldPushURL": "Push URL (leave empty for the official host)",
+    "notifyCh.invalidAppID": "appId must be digits only (AppGallery Connect app ID)",
     "notifyCh.type.webhook.label": "Webhook (custom)",
     "notifyCh.type.webhook.desc": "POST to any https endpoint; WeCom / DingTalk / Feishu / Slack / Discord have built-in preset templates.",
     "notifyCh.type.serverchan.label": "ServerChan WeChat",
@@ -5167,6 +5189,9 @@ const I18N = {
     "notifyCh.type.bark.desc": "iPhone push; fill in the Bark key (self-hosted servers can override the server URL).",
     "notifyCh.type.telegram.label": "Telegram",
     "notifyCh.type.telegram.desc": "Telegram bot; fill in bot token and chat_id.",
+    "notifyCh.type.huaweipush.label": "Huawei Push Kit (HarmonyOS)",
+    "notifyCh.type.huaweipush.desc": "Push to HarmonyOS NEXT devices; requires an AppGallery Connect app and a device push token. Disabled by default.",
+    "notifyCh.type.huaweipush.warn": "HarmonyOS NEXT devices only; on HarmonyOS 4 use WeChat / email / webhook channels instead.",
 
     "settings.paneAbout": "About & updates",
     "settings.paneAccess": "Access & security",
@@ -11923,6 +11948,7 @@ function watchSystemLang() {
     { type: "gotify", icon: "G" },
     { type: "bark", icon: "B" },
     { type: "telegram", icon: "TG" },
+    { type: "huaweipush", icon: "HW" },
   ];
   // legacy 迁移渠道的固定 id（服务端 notify.LegacyChannelID，同一份约定）。
   const NOTIFY_CH_LEGACY_ID = "serverchan-legacy";
@@ -11938,7 +11964,7 @@ function watchSystemLang() {
     discord: '{"content":"**{title}**\\n{body}"}',
   };
 
-  // 渠道类型元信息（8 种；未知类型返回 null，不让界面崩）。
+  // 渠道类型元信息（9 种；未知类型返回 null，不让界面崩）。
   // 手工/API 写入的类型别名（type=wecom 等）按 webhook 处理（icon 与字段同 webhook）。
   function notifyChTypeMeta(type) {
     const want = notifyChCanonicalType(type);
@@ -12046,6 +12072,15 @@ function watchSystemLang() {
           { key: "chatid", kind: "text", labelKey: "notifyCh.fieldChatID", required: true },
           { key: "apibase", kind: "url", labelKey: "notifyCh.fieldAPIBase", optional: true },
         ];
+      case "huaweipush":
+        // 键名必须与服务端 internal/notify/huaweipush.go 的白名单一致（配置键统一小写）。
+        return [
+          { key: "appid", kind: "text", labelKey: "notifyCh.fieldAppID", digits: true, required: true },
+          { key: "appsecret", kind: "password", labelKey: "notifyCh.fieldAppSecret", secret: true, required: true },
+          { key: "devicetoken", kind: "password", labelKey: "notifyCh.fieldDeviceToken", secret: true, required: true },
+          { key: "tokenurl", kind: "url", labelKey: "notifyCh.fieldTokenURL", optional: true, placeholder: "https://oauth-login.cloud.huawei.com/oauth2/v3/token" },
+          { key: "pushurl", kind: "url", labelKey: "notifyCh.fieldPushURL", optional: true, placeholder: "https://push-api.cloud.huawei.com/v1/{appId}/messages:send" },
+        ];
       default:
         return [];
     }
@@ -12080,6 +12115,10 @@ function watchSystemLang() {
     }
     if (spec && spec.kind === "url" && !notifyChValidEndpoint(v, notifyChAllowPrivate(spec))) {
       return "notifyCh.invalidURL";
+    }
+    // 纯数字字段（华为 Push Kit 的 appId 是 AGC 应用 ID，必须是数字）。
+    if (spec && spec.digits && !/^\d{1,64}$/.test(v)) {
+      return "notifyCh.invalidAppID";
     }
     if (spec && spec.kind === "number") {
       const num = Number(v);
@@ -12162,6 +12201,12 @@ function watchSystemLang() {
     };
     if (id) body.id = id;
     return body;
+  }
+
+  // T44：华为 Push Kit 属于「可选启用」渠道 —— 新建时启用开关默认关，必须由用户
+  // 显式打开才会真正分发；其它类型保持原行为（新建默认开）。
+  function notifyChDefaultEnabled(type) {
+    return notifyChCanonicalType(type) !== "huaweipush";
   }
 
   // 解析绑定返回的 JSON 字符串（坏 JSON / 空串都返回 {}，不抛错）。
@@ -13323,7 +13368,7 @@ function watchSystemLang() {
       ).join("");
       const editingType = editingChannel ? String(editingChannel.type || "") : "";
       if (editingType) {
-        // 兼容手工写的类型别名（type=wecom 等）：别名不在 8 种里时补一个选项，
+        // 兼容手工写的类型别名（type=wecom 等）：别名不在 9 种里时补一个选项，
         // 否则 select.value 会落回第一项、把用户看的类型显示错。
         const known = NOTIFY_CH_TYPES.some((meta) => meta.type === editingType);
         if (!known) {
@@ -13417,6 +13462,13 @@ function watchSystemLang() {
       applyFieldPlaceholders();
       const desc = $("notifyChTypeDesc");
       if (desc) desc.textContent = currentType() ? t(notifyChTypeDescKey(currentType())) : "";
+      // T44：华为 Push Kit 适用性警示（琥珀色）只在选中该类型时显示。
+      const warn = $("notifyChTypeWarn");
+      if (warn) {
+        const isHuaweiPush = notifyChCanonicalType(currentType()) === "huaweipush";
+        warn.hidden = !isHuaweiPush;
+        if (isHuaweiPush) warn.textContent = t("notifyCh.type.huaweipush.warn");
+      }
     }
     function clearFieldErrors() {
       document.querySelectorAll("#notifyChFields [data-ch-field-wrap]").forEach((wrap) => {
@@ -13454,7 +13506,7 @@ function watchSystemLang() {
       if ($("notifyChTypeLocked")) $("notifyChTypeLocked").hidden = !editingChannel;
       if ($("notifyChName")) $("notifyChName").value = editingChannel ? String(editingChannel.name || "") : "";
       if ($("notifyChSeverity")) $("notifyChSeverity").value = editingChannel ? String(editingChannel.minSeverity || "info") : "info";
-      if ($("notifyChEnabled")) $("notifyChEnabled").checked = editingChannel ? editingChannel.enabled !== false : true;
+      if ($("notifyChEnabled")) $("notifyChEnabled").checked = editingChannel ? editingChannel.enabled !== false : notifyChDefaultEnabled(currentType());
       const q = (editingChannel && editingChannel.quietHours && typeof editingChannel.quietHours === "object")
         ? editingChannel.quietHours : {};
       if ($("notifyChQuietFrom")) $("notifyChQuietFrom").value = String(q.from || "");
@@ -13561,6 +13613,10 @@ function watchSystemLang() {
       $("notifyChType").addEventListener("change", () => {
         setDlgMsg("", "");
         renderFields();
+        // 新增时按类型同步「启用」默认值：华为 Push Kit 必须由用户显式勾选启用。
+        if (!editingChannel && $("notifyChEnabled")) {
+          $("notifyChEnabled").checked = notifyChDefaultEnabled(currentType());
+        }
       });
     }
     if ($("notifyChMask")) {

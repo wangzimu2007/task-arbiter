@@ -1,7 +1,8 @@
 // T43 通知渠道管理 前端回归测试 —— 仿 notify.test.js：只读本树的成品 dist/index.html。
 //
 // 五块：
-//   1) 纯函数（vm 抽 dist 里的同一份实现）：8 类型字段 schema、预设模板、URL/端口/免打扰校验、
+//   1) 纯函数（vm 抽 dist 里的同一份实现）：9 类型字段 schema（含 T44 华为 Push Kit）、
+//      预设模板、URL/端口/密码/appId 校验、
 //      新建与编辑的 payload 语义（编辑留空 = 保持原值、清空免打扰的零值绕行）、发送记录归并、
 //      状态映射、时间格式、legacy 识别；
 //   2) 源码断言：设置→通知组里的渠道卡（列表 / 空态 / 发送记录 / legacy 提示 / 添加按钮）、
@@ -40,6 +41,7 @@ const chunk = src.slice(from, to) + `
   notifyChPresetBody, notifyChPresetHeaders, notifyChCanonicalType, notifyChSelectLabelKey,
   notifyChFields, notifyChValidEndpoint, notifyChValidateField, notifyChAllowPrivate,
   notifyChValidateQuiet, notifyChValidate, notifyChPayload, notifyChParse, notifyChRespError,
+  notifyChDefaultEnabled,
   notifyChLatestByChannel, notifyChStatusKey, notifyChStatusIsFailure, notifyChStatusTone,
   notifyChQuietText, notifyChIsLegacy, notifyChAtText
 };`;
@@ -50,13 +52,14 @@ const u = ctx.__nch;
 if (!u) { console.error('NO_EXPORTS'); process.exit(1); }
 
 // ---------- 2) 常量与类型 schema ----------
-eq('8 种渠道类型，顺序固定', u.NOTIFY_CH_TYPES.map((m) => m.type),
-  ['webhook', 'serverchan', 'smtp', 'pushplus', 'ntfy', 'gotify', 'bark', 'telegram']);
+eq('9 种渠道类型，顺序固定', u.NOTIFY_CH_TYPES.map((m) => m.type),
+  ['webhook', 'serverchan', 'smtp', 'pushplus', 'ntfy', 'gotify', 'bark', 'telegram', 'huaweipush']);
 eq('legacy 渠道 id 与服务端一致', u.NOTIFY_CH_LEGACY_ID, 'serverchan-legacy');
 eq('严重级别三档', u.NOTIFY_CH_SEVERITIES, ['info', 'warn', 'critical']);
 eq('webhook 预设 = 空(自定义)+5 家', u.NOTIFY_CH_WEBHOOK_PRESETS, ['', 'wecom', 'dingtalk', 'feishu', 'slack', 'discord']);
-eq('8 个类型都有中文名 key', u.NOTIFY_CH_TYPES.every((m) => /^notifyCh\.type\.[a-z]+\.label$/.test(u.notifyChTypeLabelKey(m.type))), true);
-eq('8 个类型都有说明 key', u.NOTIFY_CH_TYPES.every((m) => /^notifyCh\.type\.[a-z]+\.desc$/.test(u.notifyChTypeDescKey(m.type))), true);
+eq('9 个类型都有中文名 key', u.NOTIFY_CH_TYPES.every((m) => /^notifyCh\.type\.[a-z]+\.label$/.test(u.notifyChTypeLabelKey(m.type))), true);
+eq('9 个类型都有说明 key', u.NOTIFY_CH_TYPES.every((m) => /^notifyCh\.type\.[a-z]+\.desc$/.test(u.notifyChTypeDescKey(m.type))), true);
+eq('华为 Push Kit 有独立适用性警示 key', u.notifyChTypeDescKey('huaweipush'), 'notifyCh.type.huaweipush.desc');
 // 类型别名（type 直接写 wecom 等）：不能显示裸 i18n key，借用预设名 / webhook 说明。
 eq('别名类型名借用预设文案', ['wecom', 'slack'].map((x) => u.notifyChTypeLabelKey(x)), ['notifyCh.presetWecom', 'notifyCh.presetSlack']);
 eq('别名说明借用 webhook 说明', u.notifyChTypeDescKey('wecom'), 'notifyCh.type.webhook.desc');
@@ -74,6 +77,7 @@ eq('ntfy 字段', fieldKeys('ntfy'), ['server', 'topic', 'token']);
 eq('gotify 字段', fieldKeys('gotify'), ['server', 'token']);
 eq('bark 字段', fieldKeys('bark'), ['server', 'key']);
 eq('telegram 字段', fieldKeys('telegram'), ['bottoken', 'chatid', 'apibase']);
+eq('huaweipush 字段', fieldKeys('huaweipush'), ['appid', 'appsecret', 'devicetoken', 'tokenurl', 'pushurl']);
 eq('未知类型没有字段（不抛错）', u.notifyChFields('nope'), []);
 // 别名（type 直接写预设名）按 webhook 渲染，保存时类型仍原样回传。
 eq('wecom 别名收敛到 webhook 字段', fieldKeys('wecom'), fieldKeys('webhook'));
@@ -88,6 +92,31 @@ eq('webhook url 必填', specOf('webhook', 'url').required, true);
 eq('gotify token 必填且是密钥', [specOf('gotify', 'token').required, specOf('gotify', 'token').secret], [true, true]);
 eq('ntfy server 允许私网 http', specOf('ntfy', 'server').allowPrivateHTTP, true);
 eq('webhook url 不允许私网 http', !!specOf('webhook', 'url').allowPrivateHTTP, false);
+// T44 华为 Push Kit：3 个必填（appId/appSecret/deviceToken），两个密钥字段，URL 默认官方。
+eq('huaweipush 必填字段 = appid / appsecret / devicetoken',
+  u.notifyChFields('huaweipush').filter((f) => f.required).map((f) => f.key),
+  ['appid', 'appsecret', 'devicetoken']);
+eq('huaweipush 两个密钥字段都标记 secret',
+  ['appsecret', 'devicetoken'].map((k) => specOf('huaweipush', k).secret), [true, true]);
+eq('huaweipush appId 是纯数字字段', specOf('huaweipush', 'appid').digits, true);
+eq('huaweipush tokenurl / pushurl 可选且必须是 https',
+  ['tokenurl', 'pushurl'].map((k) => [specOf('huaweipush', k).optional === true, !!specOf('huaweipush', k).allowPrivateHTTP]),
+  [[true, false], [true, false]]);
+eq('华为 appId 非数字 → 客户端拦下', u.notifyChValidateField(specOf('huaweipush', 'appid'), '12ab', { editing: false }), 'notifyCh.invalidAppID');
+eq('华为 appId 纯数字 → 通过', u.notifyChValidateField(specOf('huaweipush', 'appid'), '691234567890123456', { editing: false }), '');
+const hwBad = u.notifyChValidate('huaweipush', {}, { editing: false });
+eq('新建 huaweipush：3 个必填都报错', Object.keys(hwBad.errors).sort(), ['appid', 'appsecret', 'devicetoken']);
+eq('新建 huaweipush：整体不通过', hwBad.ok, false);
+eq('新建 huaweipush：填齐后通过', u.notifyChValidate('huaweipush', {
+  appid: '691234567890123456', appsecret: 's', devicetoken: 't',
+}, { editing: false }).ok, true);
+eq('huaweipush 默认地址字段留空合法', u.notifyChValidate('huaweipush', {
+  appid: '1', appsecret: 's', devicetoken: 't', tokenurl: '', pushurl: '',
+}, { editing: false }).ok, true);
+// T44 默认禁用：huaweipush 新建时启用开关默认关（用户必须显式打开），其它类型保持默认开。
+eq('huaweipush 新建默认不启用', u.notifyChDefaultEnabled('huaweipush'), false);
+eq('其它类型新建默认启用', ['webhook', 'smtp', 'telegram'].map((x) => u.notifyChDefaultEnabled(x)), [true, true, true]);
+eq('huaweipush 大小写不敏感', u.notifyChDefaultEnabled('HuaweiPush'), false);
 
 // ---------- 3) webhook 预设模板 / 选择项文案 ----------
 eq('5 个预设都有 body 模板', u.NOTIFY_CH_WEBHOOK_PRESETS.filter((p) => p).every((p) => u.notifyChPresetBody(p).indexOf('{title}') >= 0), true);
@@ -218,6 +247,12 @@ has('legacy 微信卡保留并加「已迁移为渠道」说明', /id="setCardNo
 has('新增 / 编辑弹窗容器', /id="notifyChMask"[\s\S]{0,300}id="notifyChDlgTitle"/);
 has('类型下拉（由 JS 生成 8 项）', /id="notifyChType"><\/select>/);
 has('类型说明节点', /id="notifyChTypeDesc"/);
+has('T44 华为 Push Kit 琥珀色适用性提示节点', /id="notifyChTypeWarn"[\s\S]{0,120}data-i18n|id="notifyChTypeWarn"[\s\S]{0,120}nch-warn/);
+has('警示只在选中 huaweipush 时显示（renderFields 里按类型切换）', /notifyChTypeWarn[\s\S]{0,200}huaweipush/);
+has('警示文案 key 被渲染', /notifyCh\.type\.huaweipush\.warn/);
+has('appId 数字校验接线', /spec\.digits/);
+has('huaweipush 新建时启用开关默认关（用户显式打开）', /notifyChDefaultEnabled\(currentType\(\)\)/);
+has('切换类型时同步启用开关默认值', /notifyChType[\s\S]{0,600}notifyChDefaultEnabled\(currentType\(\)\)/);
 has('名称 / 级别 / 启用 / 免打扰输入', /id="notifyChName"[\s\S]{0,800}id="notifyChSeverity"[\s\S]{0,800}id="notifyChEnabled"[\s\S]{0,800}id="notifyChQuietFrom"[\s\S]{0,800}id="notifyChQuietTo"/);
 has('按类型渲染的字段容器', /id="notifyChFields"/);
 has('保存 / 取消按钮', /id="notifyChDlgCancel"[\s\S]{0,300}id="notifyChDlgSave"/);
@@ -240,7 +275,7 @@ has('语言切换后重画渠道列表与弹窗', /onLangChange\(\(\) => \{[\s\S
 const zhStart = src.indexOf('// ---------- T43 通知渠道管理（设置 → 通知）----------');
 const zhEnd = src.indexOf('// ---------- T43 notification channel management', zhStart);
 const enStart = zhEnd;
-const enEnd = src.indexOf('"notifyCh.type.telegram.desc"', enStart) + 300;
+const enEnd = src.indexOf('"notifyCh.type.huaweipush.desc"', enStart) + 300;
 if (zhStart < 0 || zhEnd < 0 || enStart < 0 || enEnd < 0) { console.error('I18N_EXTRACT_FAIL'); process.exit(1); }
 function parseKeys(text) {
   const out = {};
@@ -270,8 +305,17 @@ const CRITICAL = ['notifyCh.title', 'notifyCh.headHint', 'notifyCh.add', 'notify
   'notifyCh.type', 'notifyCh.name', 'notifyCh.severity', 'notifyCh.quietFrom', 'notifyCh.quietTo',
   'notifyCh.configured', 'notifyCh.notConfigured', 'notifyCh.noDelivery', 'notifyCh.invalidConfig'];
 eq('关键文案 key 全部存在（中英）', CRITICAL.filter((k) => !zh[k] || !en[k]), []);
-eq('8 种类型中英名都在', u.NOTIFY_CH_TYPES.filter((m) => !zh[u.notifyChTypeLabelKey(m.type)] || !en[u.notifyChTypeLabelKey(m.type)]), []);
-eq('中文类型名确实不同（不是漏翻复制）', ['notifyCh.type.smtp.label', 'notifyCh.type.bark.label', 'notifyCh.type.telegram.label'].filter((k) => zh[k] === en[k]), []);
+eq('9 种类型中英名都在', u.NOTIFY_CH_TYPES.filter((m) => !zh[u.notifyChTypeLabelKey(m.type)] || !en[u.notifyChTypeLabelKey(m.type)]), []);
+eq('中文类型名确实不同（不是漏翻复制）', ['notifyCh.type.smtp.label', 'notifyCh.type.bark.label', 'notifyCh.type.telegram.label', 'notifyCh.type.huaweipush.label'].filter((k) => zh[k] === en[k]), []);
+// T44 华为 Push Kit：字段文案 + 适用性警示必须中英齐全，且中文警示含关键约束。
+['notifyCh.fieldAppID', 'notifyCh.fieldAppSecret', 'notifyCh.fieldDeviceToken',
+  'notifyCh.fieldTokenURL', 'notifyCh.fieldPushURL', 'notifyCh.invalidAppID'].forEach((k) => {
+  eq(`华为字段文案 ${k} 中英都有`, [!!zh[k], !!en[k]], [true, true]);
+});
+eq('华为适用性警示中文（纯血鸿蒙 / HarmonyOS 4 / 微信/邮件/webhook）',
+  ['纯血鸿蒙', 'HarmonyOS 4', '微信/邮件/webhook'].every((x) => zh['notifyCh.type.huaweipush.warn'].indexOf(x) >= 0), true);
+eq('华为适用性警示英文非空且无中文', [en['notifyCh.type.huaweipush.warn'].length > 0, /[\u4e00-\u9fff]/.test(en['notifyCh.type.huaweipush.warn'])], [true, false]);
+eq('华为类型说明标注默认不启用', /默认不启用/.test(zh['notifyCh.type.huaweipush.desc']), true);
 
 // ---------- 11) 主题：渠道区样式只用 token ----------
 const cssStart = src.indexOf('T43 通知渠道管理（设置 → 通知）：列表 / 弹窗 / 发送记录');
@@ -284,6 +328,7 @@ eq('渠道区样式没有写死 rgb/rgba 颜色', (css.match(/rgba?\(/g) || []),
 eq('状态色也走 token（ok/warn/err）', /\.nch-tag\.ok[^}]*var\(--accent-soft\)/.test(css) && /\.nch-tag\.err[^}]*var\(--resv-bg\)/.test(css), true);
 eq('弹窗背景 / 文字走 token', /\.nch-dlg\s*\{[^}]*background: var\(--card\)[^}]*color: var\(--ink\)/.test(css), true);
 eq('深色主题不需要单独覆盖渠道区（全用 token）', /data-theme="dark"[^\n]*nch-/.test(css), false);
+eq('T44 华为警示走琥珀色 warn token', /\.nch-warn\s*\{[^}]*var\(--warn-bg\)[^}]*var\(--warn-ink\)[^}]*var\(--warn-line\)/.test(css), true);
 
 console.log(`notifych.test.js: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
