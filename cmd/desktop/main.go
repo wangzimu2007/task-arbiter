@@ -33,6 +33,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
+	"github.com/wangzimu2007/task-arbiter/internal/safego"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -838,58 +839,65 @@ func trayTooltip(base, src string) string {
 }
 
 // startTray 起托盘：图标跟 mode 走（应用图标 / 应用图标 + 红点），菜单能显示窗口/退出。
+//
+// T76：托盘协程与两个内层循环都走 safego 兜底（托盘是桌面壳唯一常驻入口，
+// 一次 panic 会带走整个窗口进程）。
 func startTray(app *App) {
-	go systray.Run(func() {
-		systray.SetIcon(iconBusy)
-		systray.SetTitle("任务仲裁")
-		systray.SetTooltip(trayTooltip("任务仲裁 · 读取中…", app.src))
-		show := systray.AddMenuItem("显示窗口", "把主窗口调出来")
-		systray.AddSeparator()
-		quit := systray.AddMenuItem("退出", "退出任务仲裁")
-		trayReady.Store(true)
-		logTray("tray ready，图标已注册")
+	safego.Go("tray-run", func() {
+		systray.Run(func() {
+			systray.SetIcon(iconBusy)
+			systray.SetTitle("任务仲裁")
+			systray.SetTooltip(trayTooltip("任务仲裁 · 读取中…", app.src))
+			show := systray.AddMenuItem("显示窗口", "把主窗口调出来")
+			systray.AddSeparator()
+			quit := systray.AddMenuItem("退出", "退出任务仲裁")
+			trayReady.Store(true)
+			logTray("tray ready，图标已注册")
 
-		go func() {
-			for {
-				select {
-				case <-show.ClickedCh:
-					if appCtx != nil {
-						runtime.WindowShow(appCtx)
+			safego.Go("tray-menu", func() {
+				for {
+					select {
+					case <-show.ClickedCh:
+						if appCtx != nil {
+							runtime.WindowShow(appCtx)
+						}
+					case <-quit.ClickedCh:
+						quitting.Store(true)
+						systray.Quit()
+						return
 					}
-				case <-quit.ClickedCh:
-					quitting.Store(true)
-					systray.Quit()
-					return
 				}
-			}
-		}()
+			})
 
-		// 每 5 秒刷一次图标与提示
-		go func() {
-			for {
-				time.Sleep(5 * time.Second)
-				if appCtx == nil {
-					continue
+			// 每 5 秒刷一次图标与提示
+			safego.Go("tray-refresh", func() {
+				for {
+					time.Sleep(5 * time.Second)
+					if appCtx == nil {
+						continue
+					}
+					safego.Do("tray-refresh-tick", func() {
+						st, err := app.srv.StateSnapshot()
+						if err != nil {
+							return
+						}
+						mode, _ := st["mode"].(string)
+						if mode == "available" {
+							systray.SetIcon(iconIdle)
+							systray.SetTooltip(trayTooltip("任务仲裁 · 可用", app.src))
+						} else {
+							systray.SetIcon(iconBusy)
+							systray.SetTooltip(trayTooltip("任务仲裁 · 保留（需批准）", app.src))
+						}
+					})
 				}
-				st, err := app.srv.StateSnapshot()
-				if err != nil {
-					continue
-				}
-				mode, _ := st["mode"].(string)
-				if mode == "available" {
-					systray.SetIcon(iconIdle)
-					systray.SetTooltip(trayTooltip("任务仲裁 · 可用", app.src))
-				} else {
-					systray.SetIcon(iconBusy)
-					systray.SetTooltip(trayTooltip("任务仲裁 · 保留（需批准）", app.src))
-				}
+			})
+		}, func() {
+			// systray 退出后，若用户是从菜单退的，就真的退出应用
+			if quitting.Load() && appCtx != nil {
+				runtime.Quit(appCtx)
 			}
-		}()
-	}, func() {
-		// systray 退出后，若用户是从菜单退的，就真的退出应用
-		if quitting.Load() && appCtx != nil {
-			runtime.Quit(appCtx)
-		}
+		})
 	})
 }
 
@@ -919,7 +927,7 @@ func newLocalApp() (*App, *store.DB, string) {
 	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用），
 	// 以及每核 30s 利用率滚动窗口（放置建议用；进程退出即结束）。
 	srv.AffinitySetter = adapters.SetProcessAffinity
-	go probes.StartCoreUtilSampler(context.Background())
+	safego.Go("core-util-sampler", func() { probes.StartCoreUtilSampler(context.Background()) })
 	log.Printf("CPU 拓扑：%s", apibase.FormatCPUTopologyLog(srv.CPUTopologyFacts()))
 	app := &App{srv: srv, db: db, dbPath: dbFile}
 	// T34：本地库模式也要起采样循环（启动即采一次，之后每 60s；保留 7 天）。
@@ -927,7 +935,8 @@ func newLocalApp() (*App, *store.DB, string) {
 	metrics.NewSampler(metrics.Path(dataDir), probes).Start(context.Background())
 	// T32：本地库模式也跑「启动时 + 每小时」自动快照（连服务时由服务进程负责，
 	// 桌面壳不再重复拍）。进程退出即结束，库里没有需要收尾的资源。
-	go backup.StartAuto(context.Background(), backup.New(db, filepath.Dir(dbFile)))
+	// T76：StartAuto 内部自带协程 + 每轮 recover（不用再包一层 go）。
+	backup.StartAuto(context.Background(), backup.New(db, filepath.Dir(dbFile)))
 	return app, db, dbFile
 }
 

@@ -162,12 +162,34 @@ func (d *DB) meta(key string) (string, error) {
 	return v, err
 }
 
-func mustJSON(v any) string {
+// mustJSON 序列化 v；失败返回 error 而**不再 panic**（T76）。
+//
+// 为什么必须改：Save 在写事务里逐个实体调用它，一次不可序列化的写入会让
+// panic 穿出事务、直接崩掉以 LocalSystem 常驻的服务。返回 error 后按普通写失败
+// 处理：事务回滚、错误冒泡到 HTTP 500 或 ticker 日志，进程继续存活。
+func mustJSON(v any) (string, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		panic(err)
+		return "", fmt.Errorf("序列化失败：%w", err)
 	}
-	return string(b)
+	return string(b), nil
+}
+
+// execJSON 执行一条「data 列 JSON 是最后一个参数」的 INSERT：
+// 先序列化 v，再把它追加到 args 末尾执行。
+//
+// 为什么集中成一个函数：Save 里 12 处写 JSON 的 INSERT 都是这个形状（data 在最后一列），
+// 错误处理只留一份，避免某个调用点漏写 return 又把 panic/丢写带回来。
+func execJSON(tx *sql.Tx, query string, v any, args ...any) error {
+	raw, err := mustJSON(v)
+	if err != nil {
+		return err
+	}
+	all := make([]any, 0, len(args)+1)
+	all = append(all, args...)
+	all = append(all, raw)
+	_, err = tx.Exec(query, all...)
+	return err
 }
 
 func boolInt(b bool) int {
@@ -208,69 +230,69 @@ func (d *DB) Save(st *core.State) error {
 		return err
 	}
 
-	if _, err := tx.Exec(`INSERT INTO settings(id,data) VALUES(1,?)`, mustJSON(st.Settings)); err != nil {
+	if err := execJSON(tx, `INSERT INTO settings(id,data) VALUES(1,?)`, st.Settings); err != nil {
 		return err
 	}
 	for name, r := range st.Resources {
-		if _, err := tx.Exec(`INSERT INTO resources(name,data) VALUES(?,?)`, name, mustJSON(r)); err != nil {
+		if err := execJSON(tx, `INSERT INTO resources(name,data) VALUES(?,?)`, r, name); err != nil {
 			return err
 		}
 	}
 	for _, b := range st.Timetable.Blocks {
-		if _, err := tx.Exec(`INSERT INTO blocks(id,policy,source,data) VALUES(?,?,?,?)`,
-			b.ID, string(b.Policy), b.Source, mustJSON(b)); err != nil {
+		if err := execJSON(tx, `INSERT INTO blocks(id,policy,source,data) VALUES(?,?,?,?)`,
+			b, b.ID, string(b.Policy), b.Source); err != nil {
 			return err
 		}
 	}
 	for _, e := range st.Registry {
-		if _, err := tx.Exec(`INSERT INTO registry(name,enabled,data) VALUES(?,?,?)`,
-			e.Name, boolInt(e.Enabled), mustJSON(e)); err != nil {
+		if err := execJSON(tx, `INSERT INTO registry(name,enabled,data) VALUES(?,?,?)`,
+			e, e.Name, boolInt(e.Enabled)); err != nil {
 			return err
 		}
 	}
 	for _, p := range st.Protected {
-		if _, err := tx.Exec(`INSERT INTO protected(id,enabled,data) VALUES(?,?,?)`,
-			p.ID, boolInt(p.Enabled), mustJSON(p)); err != nil {
+		if err := execJSON(tx, `INSERT INTO protected(id,enabled,data) VALUES(?,?,?)`,
+			p, p.ID, boolInt(p.Enabled)); err != nil {
 			return err
 		}
 	}
 	for _, w := range st.Reserved {
-		if _, err := tx.Exec(`INSERT INTO windows(kind,id,data) VALUES('reserved',?,?)`, w.ID, mustJSON(w)); err != nil {
+		if err := execJSON(tx, `INSERT INTO windows(kind,id,data) VALUES('reserved',?,?)`, w, w.ID); err != nil {
 			return err
 		}
 	}
 	for _, w := range st.SigninWindows {
-		if _, err := tx.Exec(`INSERT INTO windows(kind,id,data) VALUES('signin',?,?)`, w.ID, mustJSON(w)); err != nil {
+		if err := execJSON(tx, `INSERT INTO windows(kind,id,data) VALUES('signin',?,?)`, w, w.ID); err != nil {
 			return err
 		}
 	}
 	for _, t := range st.Tasks {
-		if _, err := tx.Exec(`INSERT INTO tasks(id,status,data) VALUES(?,?,?)`,
-			t.ID, string(t.Status), mustJSON(t)); err != nil {
+		if err := execJSON(tx, `INSERT INTO tasks(id,status,data) VALUES(?,?,?)`,
+			t, t.ID, string(t.Status)); err != nil {
 			return err
 		}
 	}
 	for _, l := range st.Leases {
-		if _, err := tx.Exec(`INSERT INTO leases(id,task_id,expires_at,data) VALUES(?,?,?,?)`,
-			l.ID, l.TaskID, l.ExpiresAt.Format(), mustJSON(l)); err != nil {
+		if err := execJSON(tx, `INSERT INTO leases(id,task_id,expires_at,data) VALUES(?,?,?,?)`,
+			l, l.ID, l.TaskID, l.ExpiresAt.Format()); err != nil {
 			return err
 		}
 	}
 	for _, e := range st.SigninLog {
-		if _, err := tx.Exec(`INSERT INTO signin_log(date,window_id,ok,data) VALUES(?,?,?,?)`,
-			e.Date, e.WindowID, boolInt(e.OK), mustJSON(e)); err != nil {
+		if err := execJSON(tx, `INSERT INTO signin_log(date,window_id,ok,data) VALUES(?,?,?,?)`,
+			e, e.Date, e.WindowID, boolInt(e.OK)); err != nil {
 			return err
 		}
 	}
 	for _, dbt := range st.Debts {
-		if _, err := tx.Exec(`INSERT INTO debts(id,holder,state,data) VALUES(?,?,?,?)`,
-			dbt.ID, dbt.Holder, string(dbt.State), mustJSON(dbt)); err != nil {
+		if err := execJSON(tx, `INSERT INTO debts(id,holder,state,data) VALUES(?,?,?,?)`,
+			dbt, dbt.ID, dbt.Holder, string(dbt.State)); err != nil {
 			return err
 		}
 	}
 	for _, r := range st.Rules {
-		if _, err := tx.Exec(`INSERT INTO rules(id,enabled,data) VALUES(?,?,?)`,
-			r.ID, boolInt(r.Enabled), mustJSON(r)); err != nil {
+		if err := execJSON(tx, `INSERT INTO rules(id,enabled,data) VALUES(?,?,?)`,
+			r, r.ID, boolInt(r.Enabled)); err != nil {
 			return err
 		}
 	}
