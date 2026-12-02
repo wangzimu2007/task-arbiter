@@ -50,6 +50,16 @@ type Message struct {
 	DedupeKey string
 	// Time 是消息时间（空则用当前时间）。
 	Time time.Time
+
+	// ---- 来源归属（P0，2026-12-03）----
+	// Source 是调用来源：wechat_compat / notify_send / rule / backup / test 等。
+	Source string
+	// CallerPID/CallerProcess 是发起通知的进程（能拿到时）；规则引擎为空。
+	CallerPID     int
+	CallerProcess string
+	// TaskID/RuleID 是可选关联，供通知历史/排障跳转。
+	TaskID string
+	RuleID string
 }
 
 // Provider 是通知渠道的发送实现。

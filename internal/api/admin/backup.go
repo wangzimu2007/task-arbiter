@@ -67,7 +67,13 @@ func resolveBackupPassphrase(w http.ResponseWriter, passphrase string) (string, 
 
 // recordBackupEvent 写一条审计事件；失败只记日志（备份本身已经成功，不能因为审计
 // 写不进去就把 200 变成 500）。
-func (s *Server) recordBackupEvent(kind, actor string, detail map[string]any) {
+func (s *Server) recordBackupEvent(kind, actor string, detail map[string]any, req ...*http.Request) {
+	if len(req) > 0 && req[0] != nil {
+		pid, proc := s.CallerInfo(req[0])
+		detail = cloneDetail(detail)
+		detail["callerPid"] = pid
+		detail["callerProcess"] = proc
+	}
 	raw := "{}"
 	if b, err := json.Marshal(detail); err == nil {
 		raw = string(b)
@@ -75,6 +81,14 @@ func (s *Server) recordBackupEvent(kind, actor string, detail map[string]any) {
 	if err := s.Store.InsertEvent(kind, actor, raw, s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：写备份审计事件 %s 失败：%v", kind, err)
 	}
+}
+
+func cloneDetail(in map[string]any) map[string]any {
+	out := make(map[string]any, len(in)+2)
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }
 
 // handleBackupCreate 处理 POST /api/backup：立即生成一份一致性快照。
@@ -124,7 +138,7 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 		"name":      info.Name,
 		"size":      info.Size,
 		"encrypted": info.Encrypted,
-	})
+	}, r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":        true,
 		"name":      info.Name,
@@ -242,7 +256,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	s.recordBackupEvent("backup_restored", backupActor(r), map[string]any{
 		"name":             name,
 		"preRestoreBackup": pre,
-	})
+	}, r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":               true,
 		"restoredFrom":     name,
@@ -286,7 +300,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		"name":      info.Name,
 		"size":      info.Size,
 		"encrypted": info.Encrypted,
-	})
+	}, r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":        true,
 		"name":      info.Name,

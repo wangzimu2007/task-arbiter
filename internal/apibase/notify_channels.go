@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/notify"
+	"github.com/wangzimu2007/task-arbiter/internal/notifylog"
 )
 
 // 通知渠道审计事件 kind（detail 只含 id/type/name）。
@@ -349,6 +350,7 @@ func (s *Server) ServeNotifyDeliveries(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"deliveries": s.notifyManager().Deliveries(limit),
+		"records":    s.NotifyRecords(limit),
 	})
 }
 
@@ -370,6 +372,8 @@ func (s *Server) ServeNotifySend(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusMethodNotAllowed, ErrBody("method_not_allowed", "只支持 POST"))
 		return
 	}
+	s.notifySendMu.Lock()
+	defer s.notifySendMu.Unlock()
 	var req notifySendRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
 		WriteJSON(w, http.StatusBadRequest, ErrBody("invalid_json",
@@ -385,6 +389,19 @@ func (s *Server) ServeNotifySend(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, ErrBody("invalid_param", "title 与 body 至少填一个"))
 		return
 	}
+	started := time.Now()
+	callerPID, callerProc := s.CallerInfo(r)
+	cw := &captureResponseWriter{ResponseWriter: w}
+	w = cw
+	defer func() {
+		s.RecordNotification(r, notifylog.Record{
+			Source: "notify_send", Title: req.Title,
+			BodyHash: notifylog.HashBody(req.Title, req.Body), BodyLen: len([]rune(req.Body)),
+			CallerPID: callerPID, CallerProcess: callerProc,
+			Status: inferNotifyStatus(cw), Channel: "dispatch",
+			LatencyMS: time.Since(started).Milliseconds(),
+		})
+	}()
 	settings, err := s.Store.Settings()
 	if err != nil {
 		log.Printf("通知分发：读取设置失败：%v", err)
@@ -395,11 +412,9 @@ func (s *Server) ServeNotifySend(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), notify.DefaultDispatchTimeout)
 	defer cancel()
 	report := s.notifyManager().Dispatch(ctx, notify.Message{
-		Severity:  req.Severity,
-		Title:     req.Title,
-		Body:      req.Body,
-		Event:     req.Event,
-		DedupeKey: req.DedupeKey,
+		Severity: req.Severity, Title: req.Title, Body: req.Body, Event: req.Event,
+		DedupeKey: req.DedupeKey, Source: "notify_send",
+		CallerPID: callerPID, CallerProcess: callerProc,
 	}, notify.Policy{
 		Enabled:      enabled,
 		QuietFrom:    settings.QuietFrom,

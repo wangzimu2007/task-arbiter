@@ -11,6 +11,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/notify"
+	"github.com/wangzimu2007/task-arbiter/internal/notifylog"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -56,6 +57,18 @@ type Server struct {
 	// DataDir 是局域网令牌等运行时文件的落点目录；空则跟随数据库所在目录
 	// （DB.Path() 的父目录）。单测里指到 t.TempDir()，别把令牌写进仓库。
 	DataDir string
+
+	// ---- P0 通知审计（2026-12-03）----
+	// NotifyLogPath 是持久化通知日志路径；空则 <数据目录>/logs/notify-deliveries.jsonl。
+	// 单测可指到 t.TempDir()，避免写生产日志。
+	NotifyLogPath string
+	notifyLogOnce sync.Once
+	notifyLog     *notifylog.Log
+	// notifySendMu 串行化 /api/notify/wechat 与 /api/notify/send 的发送+去重窗口，
+	// 防止并发重复推送（量很小，串行代价可忽略）。
+	notifySendMu   sync.Mutex
+	notifyDedupeMu sync.Mutex
+	notifyDedupe   map[string]time.Time
 
 	// ListenAddr 是服务实际监听地址（host:port），启动成功后由 cmd/arbiter 的
 	// runServeWithDB 注入（ln.Addr().String()）。只用于访问控制里的 Host 校验：

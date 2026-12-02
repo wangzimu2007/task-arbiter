@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/notify"
+	"github.com/wangzimu2007/task-arbiter/internal/notifylog"
 )
 
 // notifyWechatMaxPerMinute 是单实例每分钟最多代发条数（滑动窗口）。
@@ -64,10 +65,36 @@ func (s *Server) ServeNotifyWechat(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// P0：串行化发送+去重窗口，防止并发重复推送。
+	s.notifySendMu.Lock()
+	defer s.notifySendMu.Unlock()
 	var req notifyWechatRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
 		WriteJSON(w, http.StatusBadRequest,
 			ErrBody("invalid_json", `请求体必须是 {"title":"...","desp":"..."}`))
+		return
+	}
+	started := time.Now()
+	callerPID, callerProc := s.CallerInfo(r)
+	dedupeKey := notifyDedupeKey(req.Title, req.Desp)
+	cw := &captureResponseWriter{ResponseWriter: w}
+	w = cw
+	// 无论从哪个分支返回，都统一按响应状态记录一条投递事实（P0）。
+	defer func() {
+		rec := notifylog.Record{
+			Source: "wechat_compat", Title: req.Title,
+			BodyHash: notifylog.HashBody(req.Title, req.Desp), BodyLen: len([]rune(req.Desp)),
+			CallerPID: callerPID, CallerProcess: callerProc,
+			Status: inferNotifyStatus(cw), Channel: "serverchan-compat",
+			LatencyMS: time.Since(started).Milliseconds(),
+		}
+		if rec.Status == "sent" {
+			s.markNotifySent(dedupeKey, s.CurTime())
+		}
+		s.RecordNotification(r, rec)
+	}()
+	if s.notifyDuplicate(dedupeKey, s.CurTime()) {
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": false, "skipped": true, "reason": "重复通知，已折叠"})
 		return
 	}
 	now := s.CurTime()

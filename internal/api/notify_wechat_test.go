@@ -8,8 +8,10 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -121,17 +123,61 @@ func TestNotifyWechatEndpointRequiresDesktop(t *testing.T) {
 	}
 }
 
+// TestNotifyWechatEndpointDedupe：同 title+body 60s 内只真正发送一次；
+// 第 2/3 次返回 skipped（折叠），持久化记录/审计可追溯（P0 2026-12-03）。
+func TestNotifyWechatEndpointDedupe(t *testing.T) {
+	pushSrv, hits, _, _ := newWechatFakeServer(t)
+	s := newWechatTestServer(t, core.Settings{NotifyWechatURL: pushSrv.URL}, pushSrv)
+	s.NotifyLogPath = filepath.Join(t.TempDir(), "logs", "notify-deliveries.jsonl")
+	s.HolderPIDLookup = func(string) int { return 4321 }
+
+	for i := 0; i < 3; i++ {
+		code, resp := postAsDesktop(t, s, "/api/notify/wechat", map[string]any{
+			"title": "重复标题", "desp": "重复正文",
+		})
+		if code != http.StatusOK {
+			t.Fatalf("第 %d 次应 200：%d %v", i+1, code, resp)
+		}
+		if i == 0 && resp["ok"] != true {
+			t.Fatalf("首次应真正发送：%v", resp)
+		}
+		if i > 0 && resp["skipped"] != true {
+			t.Fatalf("第 %d 次应跳过（去重）：%v", i+1, resp)
+		}
+	}
+	if got := atomic.LoadInt32(hits); got != 1 {
+		t.Fatalf("去重后只应真实发送 1 次，实际 %d", got)
+	}
+	records := s.NotifyRecords(10)
+	if len(records) != 3 {
+		t.Fatalf("应有 3 条持久化记录，实际 %d：%+v", len(records), records)
+	}
+	// 新→旧：deduped, deduped, sent
+	if records[0].Status != "deduped" || records[1].Status != "deduped" || records[2].Status != "sent" {
+		t.Fatalf("记录状态不对：%+v", records)
+	}
+	if records[0].CallerPID != 4321 || records[0].Source != "wechat_compat" {
+		t.Fatalf("调用方归属没记录：%+v", records[0])
+	}
+	if got := recentEventsByKind(t, s, "notify_sent"); len(got) != 1 {
+		t.Fatalf("应有 1 条 notify_sent 审计，实际 %d", len(got))
+	}
+	if got := recentEventsByKind(t, s, "notify_deduped"); len(got) != 2 {
+		t.Fatalf("应有 2 条 notify_deduped 审计，实际 %d", len(got))
+	}
+}
+
 // TestNotifyWechatEndpointRateLimited：每分钟最多 6 条，第 7 条 429 且不发。
 func TestNotifyWechatEndpointRateLimited(t *testing.T) {
 	pushSrv, hits, _, _ := newWechatFakeServer(t)
 	s := newWechatTestServer(t, core.Settings{NotifyWechatURL: pushSrv.URL}, pushSrv)
 	for i := 0; i < 6; i++ {
-		code, resp := postAsDesktop(t, s, "/api/notify/wechat", map[string]any{"title": "t", "desp": "b"})
+		code, resp := postAsDesktop(t, s, "/api/notify/wechat", map[string]any{"title": fmt.Sprintf("t-%d", i), "desp": "b"})
 		if code != http.StatusOK || resp["ok"] != true {
 			t.Fatalf("第 %d 条应 200 ok:true：%d %v", i+1, code, resp)
 		}
 	}
-	code, resp := postAsDesktop(t, s, "/api/notify/wechat", map[string]any{"title": "t", "desp": "b"})
+	code, resp := postAsDesktop(t, s, "/api/notify/wechat", map[string]any{"title": "t-unique", "desp": "b"})
 	if code != http.StatusTooManyRequests || resp["ok"] != false {
 		t.Fatalf("第 7 条应 429：%d %v", code, resp)
 	}

@@ -642,3 +642,46 @@ go test ./internal/api -run "BackupAutoFailureRedacts"
 - 异步投递加上 provider 超时，事件到渠道最多可能晚几秒（默认预算 20s，不影响业务响应）；
 - 「服务降级」只覆盖既有可观测事实（探针 `VramOK/RamOK` 与 `Store.Healthy()`），
   不新增主动探测；信号不进入 `service_degraded` 的降级不会通知。
+
+---
+
+## 通知审计与去重（P0，2026-12-03）
+
+### 持久化记录
+
+服务把通知投递事实以 JSONL 追加到 `<数据目录>/logs/notify-deliveries.jsonl`：
+
+```text
+at, source(wechat_compat/notify_send), title, bodyHash, bodyLen,
+channel, status(sent/skipped/failed/rate_limited/deduped), errorCode,
+callerPid, callerProcess, taskId, ruleId, latencyMs
+```
+
+- 正文**不落明文**，只存 title + sha256(title+body) + 长度；
+- 单文件超过 2MB 轮转为 `.1`（只保留一代）；
+- `/api/notify/deliveries` 在原有 `deliveries` 之外新增 `records`（持久化历史，新→旧）；
+- 审计事件：`notify_sent` / `notify_failed` / `notify_deduped` / `notify_skipped`，
+  detail 含 source/status/title/callerPid/callerProcess/channel，不含正文与密钥。
+
+### 去重
+
+- `/api/notify/wechat` 对 `title+body` 做 60s 内容去重：窗口内重复请求返回
+  `{"ok":false,"skipped":true,"reason":"重复通知，已折叠"}`，不真实发送；
+- 失败不占去重窗口（允许重试）；成功发送才记录窗口；
+- 原有每分钟 6 条硬限保持不变。
+
+### 调用方归属
+
+- `/api/notify/wechat`、`/api/notify/send`、`/api/settings` 写审计时带
+  `callerPid` + `callerProcess`（`HolderPIDLookup` 反查 PID，进程名用镜像路径 basename）；
+- `/api/backup`、`/api/restore`、`/api/export` 的审计 detail 同样补调用方字段；
+- 拿不到进程名时只写 PID，不阻塞业务。
+
+### 排障示例
+
+```powershell
+# 最近 20 条通知记录（需桌面身份；脚本里可加 X-Arbiter-Client: mcp + 只读放行不适用于此端点）
+curl http://127.0.0.1:8787/api/notify/deliveries?limit=20
+```
+
+看到 `source=wechat_compat` + `callerPid` 就能定位是哪个进程发的；`deduped` 表示被折叠。

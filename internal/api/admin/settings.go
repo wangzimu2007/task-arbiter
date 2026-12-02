@@ -449,9 +449,12 @@ func settingsDiff(old, next core.Settings) []map[string]any {
 
 // recordSettingsEvent 写一条 settings_updated 审计事件（detail 是 JSON）。
 func (s *Server) recordSettingsEvent(r *http.Request, changes []map[string]any) {
+	callerPID, callerProc := s.CallerInfo(r)
 	detail, err := json.Marshal(map[string]any{
-		"changes": changes,
-		"source":  actorOfRequest(r),
+		"changes":       changes,
+		"source":        actorOfRequest(r),
+		"callerPid":     callerPID,
+		"callerProcess": callerProc,
 	})
 	if err != nil {
 		log.Printf("警告：设置审计事件序列化失败：%v", err)

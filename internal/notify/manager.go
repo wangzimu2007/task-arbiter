@@ -81,6 +81,15 @@ type Delivery struct {
 	// 便于 /api/notify/deliveries 与排障时看出「发的是哪类事件」。
 	Event string `json:"event,omitempty"`
 	At    string `json:"at"`
+
+	// ---- 来源归属/可观测（P0，2026-12-03）----
+	Source        string `json:"source,omitempty"`
+	Title         string `json:"title,omitempty"`
+	CallerPID     int    `json:"callerPid,omitempty"`
+	CallerProcess string `json:"callerProcess,omitempty"`
+	TaskID        string `json:"taskId,omitempty"`
+	RuleID        string `json:"ruleId,omitempty"`
+	LatencyMS     int64  `json:"latencyMs,omitempty"`
 }
 
 // DispatchReport 是一次分发的结果汇总。
@@ -434,12 +443,19 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 func (m *Manager) sendOne(ctx context.Context, ch Channel, provider Provider, msg Message) Delivery {
 	callCtx := withHTTPClient(ctx, m.client)
 	d := Delivery{
-		ChannelID: ch.ID,
-		Type:      ch.Type,
-		Severity:  NormalizeSeverity(msg.Severity),
-		Status:    DeliveryFailed,
-		Event:     msg.Event,
+		ChannelID:     ch.ID,
+		Type:          ch.Type,
+		Severity:      NormalizeSeverity(msg.Severity),
+		Status:        DeliveryFailed,
+		Event:         msg.Event,
+		Source:        msg.Source,
+		Title:         msg.Title,
+		CallerPID:     msg.CallerPID,
+		CallerProcess: msg.CallerProcess,
+		TaskID:        msg.TaskID,
+		RuleID:        msg.RuleID,
 	}
+	started := time.Now()
 	for attempt := 1; attempt <= m.maxAttempts; attempt++ {
 		d.Attempts = attempt
 		err := provider.Send(callCtx, normalizeConfig(ch.Config), msg)
@@ -447,17 +463,20 @@ func (m *Manager) sendOne(ctx context.Context, ch Channel, provider Provider, ms
 			d.Status = DeliverySent
 			d.LastError = ""
 			d.At = m.now().Format(time.RFC3339)
+			d.LatencyMS = time.Since(started).Milliseconds()
 			return d
 		}
 		d.LastError = clipRunes(err.Error(), 300)
 		if IsCredentialError(err) {
 			d.Status = DeliveryAuthFailed
 			d.At = m.now().Format(time.RFC3339)
+			d.LatencyMS = time.Since(started).Milliseconds()
 			return d
 		}
 		if !IsRetryable(err) || attempt == m.maxAttempts {
 			d.Status = DeliveryFailed
 			d.At = m.now().Format(time.RFC3339)
+			d.LatencyMS = time.Since(started).Milliseconds()
 			return d
 		}
 		// 指数退避：200ms、400ms……等待可被 ctx 取消。
@@ -465,10 +484,12 @@ func (m *Manager) sendOne(ctx context.Context, ch Channel, provider Provider, ms
 		if !sleepCtx(callCtx, wait, m.sleep) {
 			d.Status = DeliveryFailed
 			d.At = m.now().Format(time.RFC3339)
+			d.LatencyMS = time.Since(started).Milliseconds()
 			return d
 		}
 	}
 	d.At = m.now().Format(time.RFC3339)
+	d.LatencyMS = time.Since(started).Milliseconds()
 	return d
 }
 
