@@ -74,6 +74,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// （0=关闭定时，默认 24，1..720）。指针才能区分「没传」和「传了 0」。
 		BackupRetention     *int `json:"backupRetention"`
 		BackupIntervalHours *int `json:"backupIntervalHours"`
+		// T50：新增快照/导出是否加密（三态指针：nil=没传/保持，false=显式关闭，
+		// true=显式开启；默认开）。改完立即生效（下一次备份就按新值），不需要重启。
+		// 加密用机器密钥（data\backup-key.bin）或调用方显式口令，本字段不涉及密钥。
+		BackupEncrypted *bool `json:"backupEncrypted"`
 		// T35 通知：应用内通知中心总开关 / 系统 toast / 微信推送 URL / 免打扰时段与静音级别。
 		// 全部用指针区分「没传（保持）」和「显式关闭/清空」；改完立即生效，不需要重启。
 		NotifyEnabled   *bool   `json:"notifyEnabled"`
@@ -263,6 +267,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if req.BackupIntervalHours != nil {
 			v := *req.BackupIntervalHours
 			st.Settings.BackupIntervalHours = &v
+		}
+		// T50：备份加密开关（默认开）。立即生效：下一次快照/导出就按新值；
+		// 关掉只影响**新**备份，已有加密备份照旧可恢复。不涉及密钥材料。
+		if req.BackupEncrypted != nil {
+			v := *req.BackupEncrypted
+			st.Settings.BackupEncrypted = &v
 		}
 		// T35 通知设置：改完立即生效（桌面端每次发通知现读设置），不需要重启。
 		if req.NotifyEnabled != nil {

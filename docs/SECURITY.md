@@ -56,7 +56,7 @@
 |---|---|---|---|---|
 | A1 | 调度数据库 | `<数据目录>\arbiter.db`（含 `-wal`/`-shm`） | 任务、租约、债务、课表/保留段、规则、设置、审计事件、签到记录 | **S3**（完整日程+行为画像） |
 | A2 | 审计事件与哈希链 | 库内 `events` 表（T51） | 谁在何时做了什么 + `prev_hash/event_hash` | **S3**（完整性证据；含操作者） |
-| A3 | 备份快照 | `<数据目录>\backups\*.db`、`pre-restore-*.db` | A1 的完整副本 | **S3**；**当前明文**（T50 未完成） |
+| A3 | 备份快照 | `<数据目录>\backups\*.db`、`pre-restore-*.db` | A1 的完整副本 | **S3**；**T50 起默认 ABK1 加密**（机器密钥；可显式关成明文；旧明文备份仍兼容）。明文临时件只落 `<数据目录>\.backup-tmp`（秘密 ACL，无 Users） |
 | A4 | 全量导出 | `<数据目录>\exports\arbiter-export-*.zip` | 库快照 + 脱敏导出条目 | **S3** |
 | A5 | 租约上报令牌 | 库内租约记录（`reportToken`） | 进程树上报的归属证明（T57/T22） | **S2** |
 | A6 | 签到日志 | 库内 `signin_log` | 签到结果与失败原因 | S1（含账号侧行为） |
@@ -74,8 +74,9 @@
 | B7 | 服务账号 | SCM `TaskArbiterV2` | **LocalSystem**（机器最高权限） | **S3** | 见 `docs/SERVICE-ACCOUNT.md` |
 | B8 | Git 凭据（开发/供应链） | `%LOCALAPPDATA%\arbiter\git-token.dpapi` | GitHub PAT，**DPAPI 当前用户作用域**加密 | **S3**（开发机） | 仅当前 Windows 用户可解；见 `docs/GIT-CREDENTIALS.md` |
 
-> `backup-key.bin` 是**预留**文件名（T50 备份加密尚未实现）：ACL 基线已把它当秘密文件，
-> 但当前备份**不加密**，见 §7 R3。
+> `backup-key.bin` 是 T50 备份加密的**机器主密钥**（32B 随机，首次加密备份时惰性创建，
+> ACL 按秘密文件基线收紧、Users 不可读）；存在它就能解密本机的机器密钥模式备份。
+> 加密默认开，见 §7 R3 与 `docs/BACKUP.md` §3.5；跨机恢复必须用口令加密导出。
 >
 > **部署状态（2026-12-02 20:3x 实测，重要）**：T60「读权限收紧」的代码与脚本已合并
 > （提交 `9bd5362` / `07599d6`），但**生产数据目录尚未执行** `scripts/harden-data-acl.ps1`：
@@ -277,10 +278,14 @@ d) 拿到 capability 文件后仍伪造桌面端。
   T37 目录基线为 SYSTEM/Admins 全权（`scripts/harden-data-acl.ps1`、`check-data-acl.ps1`）；
 - 恢复语义：先自动 `pre-restore-*.db`、ATTACH 事务覆盖、失败整体回滚、名字白名单
   （只接受本功能生成的文件名，不接受任意路径）见 `docs/BACKUP.md`；
-- 恢复/备份动作写审计（`backup_restored` 等）。
+- 恢复/备份动作写审计（`backup_restored` 等）；
+- **T50 备份加密（默认开）**：快照/导出默认 ABK1（AES-256-GCM）加密，机器密钥放
+  `data\backup-key.bin`（秘密 ACL，Users 不可读）；跨机用口令加密导出；旧明文备份仍可
+  恢复。明文临时件只落 `data\.backup-tmp`（秘密 ACL，无 Users），不落 `exports`。
 **残余风险**
-- **备份当前是明文**（T50 备份加密未完成；`Info.Encrypted` 恒 false，`docs/BACKUP.md` 为准）：
-  拿到文件即可读全库，ACL 是唯一防线；
+- **加密可被显式关闭 / 机器密钥可丢失**：`backupEncrypted=false` 时备份回到明文；
+  机器密钥模式备份换机/密钥删除后不可恢复（口令导出是跨机方案）；关闭加密后的最终
+  导出物落 `data\exports`（Users 可读，T60 排查材料基线）——属显式降级，见 `docs/BACKUP.md`；
 - 备份与主库同盘同目录树：磁盘故障/勒索软件一锅端（3-2-1 未落地，见计划 T67）；
 - 恢复会回退审计事件（见 T-04 残余）；备份文件本身没有签名，无法判断「是不是我做的备份」。
 
@@ -418,7 +423,7 @@ d) 拿到 capability 文件后仍伪造桌面端。
 | D6 | 桌面 capability 服务启动随机、**重启轮换** | `internal/apibase/capability.go` | 无需配置 | 桌面端需重启后重读 |
 | D7 | 桌面 pin 校验**每次重哈希**，pin 目标可写则 fail-closed | `internal/apibase/desktop_identity.go` | 部署脚本写 pin | 部署漏收紧 ACL → 桌面端 403 |
 | D8 | 隐藏文件 ACL：数据目录 secret **Users 不可读** | `internal/apibase/token_acl_windows.go`（T60） | 改 ACL 需管理员（T37/T60 脚本） | 收紧后普通用户读不到库/渠道文件 |
-| D9 | 备份/导出默认**明文**（T50 未完成） | `internal/backup/backup.go`（`Encrypted` 恒 false） | — | 拿到备份文件=拿到全库 |
+| D9 | 备份/导出默认**加密**（T50），可显式关成明文 | `internal/backup/crypto.go`、`keyfile.go`、`backup.go`（`Encrypted` 真值） | 设置 `backupEncrypted=false`（显式降级）；跨机用口令加密 | 关掉加密或密钥丢失 = 拿到文件即可读/不可恢复 |
 | D10 | 日志轮转：10 MiB × 5 份 | `internal/logrotate/logrotate.go` | 环境变量可调（服务/桌面共用一套） | 早期日志会被删 |
 | D11 | 审计链：追加写 + 只读校验，**不自动修复** | `internal/store/audit_chain.go` | 无 | 链坏只能人工处置（见 RUNBOOK） |
 | D12 | HTTP：5s/15s/60s/64 KiB 超时与头上限；body 1 MiB | `cmd/arbiter/main.go`、`internal/api/mutate.go` | 改代码（有测试锁定） | 极端慢客户端仍占连接 |
@@ -438,7 +443,7 @@ d) 拿到 capability 文件后仍伪造桌面端。
 |---|---|---|---|---|
 | R1 | **没有代码签名证书**：exe/zip/installer 均未签名，SmartScreen 显示"未知发布者"，无法证明产物来源 | 分发完整性只能靠 hash/渠道；用户可能被警告劝退 | 需购买证书（用户决策，T65 只交付流程与校验脚本） | `docs/CODE-SIGNING.md` |
 | R2 | **审计链无签名、无外部锚**；有库写权限者可整链重算；删链尾/删光/旧备份恢复不可检出 | 审计只能防"顺手改一行"，防不住管理员级篡改 | 需要库外锚点（另一台机器/只追加日志），未实现 | `docs/AUDIT-LOG.md` §检不出 |
-| R3 | **备份未加密**（T50 备份加密未完成；`Encrypted` 恒 false） | 拿到备份文件=拿到全库 | T50 单独任务，进行中 | `docs/BACKUP.md` |
+| R3 | **备份加密的残余边界**：用户可显式关闭加密；机器密钥丢失=机器模式备份不可恢复；加密只覆盖备份/导出，主库 `arbiter.db` 仍是明文（靠 T60 ACL 保护） | 关闭后拿到备份=拿到全库；密钥丢失无法恢复；主库被拷走仍可读 | 主库全盘加密需 OS/磁盘级方案（未做）；跨机恢复靠口令导出的使用习惯 | `docs/BACKUP.md` §3.5/§8 |
 | R4 | **capability / ProgramData 令牌副本是同用户可读的软边界** | 同用户恶意进程可冒充桌面端（capability）或拿局域网令牌 | 无更强本机身份原语（Windows 上同用户进程本就互相可见）；主边界是安装目录 ACL | `desktop_identity.go` 头注释 |
 | R5 | **默认本机免令牌**（D3），安全靠只读档 | 本机任意进程可调 API；只读档仍可读全量数据 | 单机单用户产品定位；严格模式是可选档 | `docs/API-v1.md` |
 | R6 | **局域网"只读 ≠ 防外泄"**；令牌泄露=全量数据泄露；同网段可信是前提 | 手机/其它电脑可读全部数据 | 产品功能；已在档位风险文案与文档中明示 | `docs/MOBILE-PWA-ICS.md`、`docs/API-v1.md` |

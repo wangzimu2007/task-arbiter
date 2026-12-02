@@ -11,9 +11,10 @@ package apibase
 //   - **生命周期**：StartBackupAuto 在服务启动时立即检查一次，之后每小时检查一次；
 //     是否真的拍由 settings.backupIntervalHours（默认 24）决定，0 = 关闭定时快照。
 //
-// 加密兼容（T50 预留）：当前备份是明文；backup.Result / Info / Item / ExportInfo 与
-// /api/state.backupAuto 都有 encrypted 字段，T50 接入加密后把它置 true 即可，无需改
-// 调用方与前端契约。
+// 加密兼容（T50）：备份默认加密（settings.backupEncrypted 默认开，机器密钥
+// data\backup-key.bin）；backup.Result / Info / Item / ExportInfo 与
+// /api/state.backupAuto 的 encrypted 字段自 T50 起是**真值**（按文件头 magic 探测/
+// 按本次实际加密方式），不再只是预留占位。
 
 import (
 	"context"
@@ -118,7 +119,7 @@ func (s *Server) startBackupAutoLoop(ctx context.Context, interval time.Duration
 //   - latestBackupAt/Name：backups 目录里最新一份自动快照（持久化事实，重启后仍可读）；
 //   - lastRunAt/OK/Created/Skipped/lastError：本进程最近一次自动检查结果（重启后
 //     在第一次检查前为空，界面显示「未知」即可）；
-//   - encrypted：T50 预留，当前明文备份恒 false。
+//   - encrypted：当前生效的备份加密策略（T50：settings.backupEncrypted 默认开）。
 func (s *Server) BackupAutoState() map[string]any {
 	if s == nil || s.Store == nil {
 		return map[string]any{"enabled": false, "encrypted": false}
@@ -141,7 +142,9 @@ func (s *Server) BackupAutoState() map[string]any {
 		"enabled":       interval > 0,
 		"intervalHours": interval,
 		"retention":     keep,
-		"encrypted":     false, // T50 预留
+		// T50：当前生效的加密策略（默认开）。实际落盘结果另见 lastRun/latest 备份的
+		// encrypted（手动用 passphrase 强制加密不影响这里的策略值）。
+		"encrypted": settings.EffectiveBackupEncrypted(),
 	}
 	mgr := s.BackupManager()
 	if list, lerr := mgr.List(); lerr == nil && len(list) > 0 {

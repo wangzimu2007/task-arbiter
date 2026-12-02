@@ -575,6 +575,15 @@ type Settings struct {
 	// 与 BackupRetention 同理用 *int 区分「没设置过」（nil = 默认 24）和「显式关闭」（0）。
 	BackupIntervalHours *int `json:"backupIntervalHours,omitempty"`
 
+	// BackupEncrypted 控制新建快照/导出是否加密（T50），**默认开启**。
+	//
+	// 与 ForeignScanEnabled 同理用 *bool 表达三态：nil = 没设置过（默认开）、
+	// false = 用户显式关闭（明文，兼容老版本工具/手工用 SQLite 打开）、true = 显式开。
+	// 加密细节见 docs/BACKUP.md「加密」章：机器密钥默认（data\backup-key.bin，
+	// T60 ACL：SYSTEM/Administrators F，Users 不可读），也可用口令（跨机恢复）。
+	// 只剩向后兼容：旧明文备份始终可以恢复，与本设置无关。
+	BackupEncrypted *bool `json:"backupEncrypted,omitempty"`
+
 	// ---- T35 通知提醒 ----
 	//
 	// NotifyEnabled 是应用内通知中心的总开关（默认开）。与 ForeignScanEnabled 同理
@@ -663,7 +672,23 @@ const (
 	DefaultBackupIntervalHours = 24
 	// MaxBackupIntervalHours 是间隔上限（30 天）。
 	MaxBackupIntervalHours = 720
+
+	// DefaultBackupEncrypted 是新建快照/导出默认是否加密（T50：默认开）。
+	//
+	// 为什么默认开：arbiter.db 快照内含微信推送 URL 等密钥明文（T36 只能脱敏
+	// settings.json/events.json，改不了库结构），备份文件一旦被拷走/同步到网盘
+	// 就等于泄漏。默认加密把「离线可读」降级成「拿到文件也打不开」；
+	// 需要明文（例如用 SQLite 手工查看）的用户可在设置里显式关闭。
+	DefaultBackupEncrypted = true
 )
+
+// EffectiveBackupEncrypted 返回生效的「备份是否加密」：nil（没设置过）→ 默认开启。
+func (s Settings) EffectiveBackupEncrypted() bool {
+	if s.BackupEncrypted == nil {
+		return DefaultBackupEncrypted
+	}
+	return *s.BackupEncrypted
+}
 
 // EffectiveBackupRetention 返回生效的保留份数：nil（没设置过）→ 默认 7。
 func (s Settings) EffectiveBackupRetention() int {

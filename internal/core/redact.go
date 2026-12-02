@@ -63,6 +63,13 @@ func RedactSettings(s Settings) RedactedSettings {
 	}
 	// 关键一步：清空真实值（omitempty 会把它从 JSON 里去掉）。
 	out.Settings.NotifyWechatURL = ""
+	// T50：backupEncrypted 是「默认开」的三态指针（nil = 没设置过 = 开）。
+	// API 必须回传**生效值**，否则前端开关无法回显默认状态（nil 被 omitempty 吞掉）。
+	// 这里只补一个布尔值，不涉及任何密钥材料。
+	if s.BackupEncrypted == nil {
+		v := DefaultBackupEncrypted
+		out.Settings.BackupEncrypted = &v
+	}
 	return out
 }
 

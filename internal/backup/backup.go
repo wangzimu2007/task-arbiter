@@ -87,6 +87,9 @@ type Manager struct {
 	// statsMu 只保护进程内备份计数（T71，见 Stats），与文件操作无关。
 	statsMu sync.Mutex
 	stats   Stats
+
+	// keyMu 只保护机器备份密钥的「读/首次创建」（T50，见 keyfile.go）。
+	keyMu sync.Mutex
 }
 
 // New 创建 Manager。dataDir 为空时跟随数据库所在目录（单测/嵌入式场景）。
@@ -126,7 +129,7 @@ type Info struct {
 	Path      string `json:"path"`
 	Size      int64  `json:"size"`
 	CreatedAt string `json:"createdAt"`
-	// Encrypted 预留给 T50（加密备份）：当前明文备份恒为 false，接入加密后为 true。
+	// Encrypted 表示这份快照是否加密（T50：ABK1 封装；明文旧备份为 false）。
 	Encrypted bool `json:"encrypted"`
 }
 
@@ -135,7 +138,7 @@ type Item struct {
 	Name      string `json:"name"`
 	Size      int64  `json:"size"`
 	CreatedAt string `json:"createdAt"`
-	// Encrypted 同 Info.Encrypted（T50 预留）。
+	// Encrypted 表示该快照是否加密（列表按文件头 magic 探测，真值）。
 	Encrypted bool `json:"encrypted"`
 }
 
@@ -145,7 +148,7 @@ type ExportInfo struct {
 	Path      string `json:"path"`
 	Size      int64  `json:"size"`
 	CreatedAt string `json:"createdAt"`
-	// Encrypted 同 Info.Encrypted（T50 预留）。
+	// Encrypted 表示导出 zip 是否加密（ABK1 封装；需先解密再解压）。
 	Encrypted bool `json:"encrypted"`
 }
 
@@ -173,34 +176,85 @@ type Result struct {
 	Retention int `json:"retention,omitempty"`
 	// Error 是脱敏后的失败摘要（空=成功）。
 	Error string `json:"error,omitempty"`
-	// Encrypted 预留给 T50：当前明文备份恒为 false。
+	// Encrypted 表示本次快照是否加密（Created=true 时有效）。
 	Encrypted bool `json:"encrypted"`
 }
 
 // Snapshot 立即生成一份一致性快照，返回文件名 / 路径 / 大小 / 创建时间。
 //
+// T50：是否加密由 settings.backupEncrypted 决定（默认开，机器密钥）；旧明文备份
+// 仍可照常恢复。需要强制口令加密时用 SnapshotWith。
 // T71：成功/失败都会累加进程内计数（GET /api/metrics 的 counters.backup），
 // 失败原因仍由返回值/审计事件表达，计数器本身不含路径与错误文本。
 func (m *Manager) Snapshot() (Info, error) {
-	info, err := m.snapshotWithPrefix(AutoPrefix)
+	return m.SnapshotWith(EncryptOptions{})
+}
+
+// SnapshotWith 生成快照，opts.Passphrase 非空时强制口令加密（跨机恢复用，T50）。
+//
+// T71 计数口径：与 Snapshot 完全相同（每次快照尝试成功/失败各累加一次）；
+// 恢复前的 pre-restore 快照不走这里，因此不计入（见 stats.go）。
+func (m *Manager) SnapshotWith(opts EncryptOptions) (Info, error) {
+	info, err := m.snapshotWithPrefix(AutoPrefix, opts)
 	m.recordSnapshotResult(err)
 	return info, err
 }
 
 // snapshotWithPrefix 生成指定前缀的快照（恢复前备份用 PreRestorePrefix）。
-func (m *Manager) snapshotWithPrefix(prefix string) (Info, error) {
+//
+// 加密策略（T50，见 encryptionChoice）：默认按 settings.backupEncrypted 用机器密钥
+// 加密（默认开）；显式口令 → 口令加密；设置关闭且无口令 → 明文（T32 旧行为）。
+// 加密走「VACUUM INTO 到 <数据目录>\.backup-tmp 的明文临时文件 → 流式加密到最终
+// 文件 → 删临时文件」：临时文件**不落 backups/exports**，所在目录按秘密 ACL 收紧
+// （无 Users 读，见 tempdir.go），任何一步失败都删掉最终文件（不留半成品）；临时
+// 文件名不以 arbiter-/pre-restore- 开头，列表与滚动保留都看不到它。
+func (m *Manager) snapshotWithPrefix(prefix string, opts EncryptOptions) (Info, error) {
 	dir := m.BackupDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Info{}, fmt.Errorf("创建备份目录失败：%w", err)
 	}
-	path, name, err := uniquePath(dir, prefix+m.now().Format(nameTimeLayout), ".db")
+	choice, err := m.encryptionChoice(opts)
 	if err != nil {
 		return Info{}, err
 	}
-	if err := m.DB.SnapshotTo(path); err != nil {
+	now := m.now()
+	path, name, err := uniquePath(dir, prefix+now.Format(nameTimeLayout), ".db")
+	if err != nil {
 		return Info{}, err
 	}
-	return infoFromFile(path, name)
+	if !choice.Encrypted {
+		if err := m.DB.SnapshotTo(path); err != nil {
+			return Info{}, err
+		}
+		info, err := infoFromFile(path, name)
+		if err != nil {
+			return Info{}, err
+		}
+		info.Encrypted = false
+		return info, nil
+	}
+	tmpDir, err := m.tempDir()
+	if err != nil {
+		return Info{}, err
+	}
+	tmpPath, _, err := uniquePath(tmpDir, ".snapshot-"+now.Format(nameTimeLayout), ".db")
+	if err != nil {
+		return Info{}, err
+	}
+	if err := m.DB.SnapshotTo(tmpPath); err != nil {
+		return Info{}, err
+	}
+	defer func() { _ = os.Remove(tmpPath) }()
+	if _, err := EncryptFile(path, tmpPath, choice.Mode, choice.Material); err != nil {
+		_ = os.Remove(path) // 半成品不留在备份目录
+		return Info{}, err
+	}
+	info, err := infoFromFile(path, name)
+	if err != nil {
+		return Info{}, err
+	}
+	info.Encrypted = true
+	return info, nil
 }
 
 // List 列出 backups 目录里本功能生成的全部快照（新的在前）。
@@ -289,9 +343,21 @@ func (m *Manager) Retain(keep int) ([]string, error) {
 
 // Restore 用指定快照覆盖主库；**恢复前先自动快照当前库**（pre-restore-*.db）。
 //
-// 返回 preRestore（恢复前自动备份的文件名）。即使恢复失败也会返回它（失败时
-// 主库已回滚，pre-restore 文件仍然可用）。可能返回 ErrNotFound / ErrInvalidName。
+// T50：按文件头 magic 自动识别加密/明文备份；加密备份用机器密钥解密（口令模式
+// 需用 RestoreWith）。返回 preRestore（恢复前自动备份的文件名）。即使恢复失败也会
+// 返回它（失败时主库已回滚，pre-restore 文件仍然可用）。
+// 可能返回 ErrNotFound / ErrInvalidName / ErrPassphraseRequired / ErrDecryptFailed /
+// ErrMachineKeyMissing。
 func (m *Manager) Restore(name string) (preRestore string, err error) {
+	return m.RestoreWith(name, "")
+}
+
+// RestoreWith 同 Restore，额外支持口令加密的备份（T50）。
+//
+// passphrase 只对「口令模式」的加密备份有意义；明文旧备份与机器密钥加密备份会
+// 忽略它。解密失败不产生任何半成品：解密在 pre-restore 快照与 ATTACH 恢复之前完成，
+// 失败时主库一个字节都不改。
+func (m *Manager) RestoreWith(name, passphrase string) (preRestore string, err error) {
 	name = strings.TrimSpace(name)
 	if !ValidName(name) {
 		return "", fmt.Errorf("%w：%s", ErrInvalidName, name)
@@ -312,11 +378,57 @@ func (m *Manager) Restore(name string) (preRestore string, err error) {
 		return "", fmt.Errorf("%w：%s", ErrNotFound, name)
 	}
 
-	pre, err := m.snapshotWithPrefix(PreRestorePrefix)
+	// T50：明文旧备份照旧恢复；加密备份先解密到 <数据目录>\.backup-tmp 里的 0600
+	// 临时文件（秘密 ACL 目录，不落 backups/exports；名字不匹配备份命名规则，
+	// 列表/滚动保留都不会碰它），恢复结束即删。
+	src := path
+	header, herr := ReadHeader(path)
+	switch {
+	case herr == nil:
+		var machineMaster, pass []byte
+		switch header.KeyMode {
+		case KeyModeMachine:
+			key, kerr := m.machineKey(false) // 只读：密钥缺失必须明确报错，绝不重建
+			if kerr != nil {
+				return "", kerr
+			}
+			machineMaster = key
+		case KeyModePassphrase:
+			if strings.TrimSpace(passphrase) == "" {
+				return "", fmt.Errorf("%w：%s", ErrPassphraseRequired, name)
+			}
+			pass = []byte(passphrase)
+		}
+		tmpDir, terr := m.tempDir()
+		if terr != nil {
+			return "", terr
+		}
+		tmp, terr := os.CreateTemp(tmpDir, ".restore-*.db")
+		if terr != nil {
+			return "", fmt.Errorf("创建解密临时文件失败：%w", terr)
+		}
+		tmpPath := tmp.Name()
+		_ = tmp.Close()
+		_ = os.Chmod(tmpPath, 0o600)
+		defer func() { _ = os.Remove(tmpPath) }()
+		if _, derr := DecryptFile(tmpPath, path, machineMaster, pass); derr != nil {
+			if header.KeyMode == KeyModePassphrase && errors.Is(derr, ErrDecryptFailed) {
+				return "", fmt.Errorf("%w：%s", ErrWrongPassphrase, name)
+			}
+			return "", derr
+		}
+		src = tmpPath
+	case errors.Is(herr, ErrNotEncrypted):
+		// 明文旧备份（SQLite 文件）：直接走原有恢复路径。
+	default:
+		return "", herr
+	}
+
+	pre, err := m.snapshotWithPrefix(PreRestorePrefix, EncryptOptions{})
 	if err != nil {
 		return "", fmt.Errorf("恢复前自动备份失败（未做任何修改）：%w", err)
 	}
-	if err := m.DB.RestoreFrom(path); err != nil {
+	if err := m.DB.RestoreFrom(src); err != nil {
 		return pre.Name, fmt.Errorf("恢复失败（已回滚，恢复前数据仍在 %s）：%w", pre.Name, err)
 	}
 	return pre.Name, nil
@@ -324,17 +436,34 @@ func (m *Manager) Restore(name string) (preRestore string, err error) {
 
 // Export 生成全量导出 zip：数据库快照 + settings.json + calendar.json + events.json。
 //
-// 导出是**只读**操作：快照用 VACUUM INTO 生成到 exports 目录，打包完立刻删除临时
-// 快照，不会影响主库、也不会在 backups 里留下文件。
+// T50：是否加密由 settings.backupEncrypted 决定（默认开，机器密钥）；需要跨机/长期
+// 离线保存时用 ExportWith 传口令。加密导出物是 ABK1 封装（扩展名仍是 .zip），
+// 需先 `arbiter backup decrypt` 解密再解压。
+// 导出是**只读**操作：快照用 VACUUM INTO 生成到 <数据目录>\.backup-tmp（秘密 ACL
+// 目录，PW：T60 的 exports 目录 Users 可读，明文临时件绝不能放那里），打包完立刻
+// 删除临时快照，不影响主库、也不会在 backups 里留下文件。
 func (m *Manager) Export() (ExportInfo, error) {
+	return m.ExportWith(EncryptOptions{})
+}
+
+// ExportWith 同 Export，opts.Passphrase 非空时强制口令加密（T50，跨机恢复用）。
+func (m *Manager) ExportWith(opts EncryptOptions) (ExportInfo, error) {
 	dir := m.ExportDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return ExportInfo{}, fmt.Errorf("创建导出目录失败：%w", err)
 	}
+	tmpDir, err := m.tempDir()
+	if err != nil {
+		return ExportInfo{}, err
+	}
+	choice, err := m.encryptionChoice(opts)
+	if err != nil {
+		return ExportInfo{}, err
+	}
 
 	now := m.now()
-	// 临时快照先落到 exports 目录（同一磁盘，删得快）；唯一名字由 uniquePath 保证。
-	tmpPath, _, err := uniquePath(dir, ".snapshot-"+now.Format(nameTimeLayout), ".db")
+	// 明文临时快照必须落在秘密临时目录（不放 exports：那里 Users 可读）。
+	tmpPath, _, err := uniquePath(tmpDir, ".snapshot-"+now.Format(nameTimeLayout), ".db")
 	if err != nil {
 		return ExportInfo{}, err
 	}
@@ -356,9 +485,26 @@ func (m *Manager) Export() (ExportInfo, error) {
 	if err != nil {
 		return ExportInfo{}, err
 	}
-	if err := writeExportZip(zipPath, tmpPath, st, events); err != nil {
-		_ = os.Remove(zipPath) // 半成品不留在导出目录
-		return ExportInfo{}, err
+	if !choice.Encrypted {
+		if err := writeExportZip(zipPath, tmpPath, st, events); err != nil {
+			_ = os.Remove(zipPath) // 半成品不留在导出目录
+			return ExportInfo{}, err
+		}
+	} else {
+		// 先把明文 zip 写到秘密临时目录 → 流式加密到最终文件 → 删临时文件。
+		tmpZip, _, terr := uniquePath(tmpDir, ".export-"+now.Format(nameTimeLayout), ".zip")
+		if terr != nil {
+			return ExportInfo{}, terr
+		}
+		if err := writeExportZip(tmpZip, tmpPath, st, events); err != nil {
+			_ = os.Remove(tmpZip)
+			return ExportInfo{}, err
+		}
+		defer func() { _ = os.Remove(tmpZip) }()
+		if _, err := EncryptFile(zipPath, tmpZip, choice.Mode, choice.Material); err != nil {
+			_ = os.Remove(zipPath) // 半成品不留在导出目录
+			return ExportInfo{}, err
+		}
 	}
 	fi, err := os.Stat(zipPath)
 	if err != nil {
@@ -369,6 +515,7 @@ func (m *Manager) Export() (ExportInfo, error) {
 		Path:      zipPath,
 		Size:      fi.Size(),
 		CreatedAt: now.Format(apiTimeLayout),
+		Encrypted: choice.Encrypted,
 	}, nil
 }
 
@@ -542,6 +689,7 @@ func (m *Manager) RunOnce() Result {
 			res.Created = true
 			res.Name = info.Name
 			res.Size = info.Size
+			res.Encrypted = info.Encrypted
 		}
 		res.OK = false
 		res.Error = err.Error()
@@ -556,6 +704,7 @@ func (m *Manager) RunOnce() Result {
 	res.Created = true
 	res.Name = info.Name
 	res.Size = info.Size
+	res.Encrypted = info.Encrypted
 	m.setLast(res)
 	return res
 }
@@ -620,6 +769,10 @@ func uniquePath(dir, base, ext string) (path, name string, err error) {
 }
 
 // infoFromFile 由磁盘文件与文件名构造 Info（创建时间取文件名里的时间戳）。
+//
+// Encrypted 按文件头 magic 探测（T50）：明文备份 false、ABK1 加密备份 true。
+// 探测失败（文件刚被删/无权限）按 false 处理——列表展示尽力而为，真正恢复时
+// ReadHeader 会给出严格错误。
 func infoFromFile(path, name string) (Info, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -634,6 +787,7 @@ func infoFromFile(path, name string) (Info, error) {
 		Path:      path,
 		Size:      fi.Size(),
 		CreatedAt: created.Format(apiTimeLayout),
+		Encrypted: IsEncryptedFile(path),
 	}, nil
 }
 
