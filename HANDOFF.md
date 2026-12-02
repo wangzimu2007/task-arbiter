@@ -215,3 +215,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   无人点「是」迁移就卡住。部署前建议先跑 `scripts\setup-deploy-task.ps1` 重建任务。
 - 未验证清单：`PROGRESS.md` 14:00 段 U1–U6（部署在途 / UAC 缺口 / T22 端到端 / 迁移回滚 / CPU 拓扑真机 / 设备层复核）；
   待办 T49（多卡按卡分配）等 T22 部署验证通过再开。
+
+## 2026-12-02 14:1x T49 多卡按卡分配已合并
+
+- main = `fe9bdbd`：T36/T37 + T45 + T46 + T47 + T48 + T22 + T49；843 Go 测试、19 套 JS、harness 25/25、A/B 46/0
+- GPU 资源键 gpu/gpu:N/igpu、核显共享预算、按卡准入、state.gpuCards；单卡机器行为不变
+- 剩余任务：T42/T43（通知渠道框架）、T44（可选华为 Push Kit）
+- 部署：迁移部署空闲门控中（会带全部已合并功能）

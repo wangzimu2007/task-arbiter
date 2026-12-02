@@ -1636,3 +1636,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 
 **还有一项待开工（不是未验证）**：T49「多卡按卡分配」等 T22 部署验证通过后再开。
 **本轮没有动代码**，只做只读核查 + 文档。**没有暂停目标**（`get_goal` = null）。
+
+## 2026-12-02 14:1x T49 多卡按卡分配（已合并 `fe9bdbd`）
+
+- 资源键：`gpu`（默认卡：第一独显；无独显=核显）、`gpu:1/gpu:2…`、`igpu`；**单卡机器不新增卡键**（旧语义不变）。
+- 准入按卡：每卡 capacity=1；独显按卡显存/算力；核显共享预算 `min(8GB, RAM/4)` 且只放 ≤6GB 小任务；`gpu` 未指定时自动选空闲独显（优先默认卡）。
+- 租约 `gpuCard/gpuCardName`；`/api/state.gpuCards[]`、`ledger.vramCards`、`policy.igpuSharedBudgetGB`；旧字段不删不改语义。
+- 真机：RTX 5090 Laptop + Intel 核显并行租约；同卡 409；`gpu:9` 400 列出可用卡；核显超预算拒绝文案正确；修正了 Basic Render Driver 被误当独显的 bug。
+- 主树：**843 Go 测试**、A/B 46/0（归一化仅限新增卡字段）、19 套 JS、harness 25/25、BOM/hardcodes OK。
+- 部署：迁移部署仍在空闲门控队列（会把 T45-T49 全部带上）。
