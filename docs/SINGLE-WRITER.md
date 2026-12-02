@@ -122,7 +122,7 @@ Windows 上删除会直接失败（内核阻止）；Unix 上删除会破坏排�
 手工 `sqlite3` 之类的短写撞上主进程的瞬时写事务时，等一会儿就能自动继续，
 不会立刻把一次业务写丢掉。
 
-## 7. 覆盖范围与当前缺口（T75-B）
+## 7. 覆盖范围（T75-B 已落地）
 
 已覆盖的单写者：
 
@@ -130,30 +130,34 @@ Windows 上删除会直接失败（内核阻止）；Unix 上删除会破坏排�
 |---|---|
 | `arbiter serve`（含 `-shadow`、`-import`） | ✅ 启动前抢锁 |
 | `arbiter service run`（Windows 服务） | ✅ 启动前抢锁 |
+| 桌面壳本地可写回退（显式 `-allow-local-write`） | ✅ 启动前抢锁；拿不到锁拒绝启动 |
+| 桌面壳默认本地回退 | ✅ 只读打开，写操作被明确拒绝 |
 | 不同 `-db` 的多个实例 | ✅ 各锁各的，互不影响 |
 
-**未覆盖（T75-B 待做）**：
+**仍未覆盖（一次性手工 CLI）**：`arbiter import` / `arbiter verify` 等命令不加库锁。
+`import` 是手工迁移命令，服务在跑时不要执行（会与服务并发写）；`verify` 只读，不会写库。
 
-| 缺口 | 风险 |
-|---|---|
-| 桌面壳连不上服务时，`newLocalApp` 仍以**可写**方式打开本地库 | 若指向服务同一个库，仍可能两边全量写 → 丢数据。B 的目标：默认**只读**回退；只有显式 `-allow-local-write` 且**先拿到同一把锁**才允许写；拿不到锁就拒绝启动（不退化成只读） |
-| `arbiter import` / `verify` 等一次性 CLI | 不加库锁。`import` 是手工迁移命令，服务在跑时不要执行（会与服务并发写） |
+### 7.1 桌面壳本地回退（T75-B 行为）
 
-在 B 落地前，请遵守老规矩：**不要有两个进程同时写同一个 `.db`**；桌面壳与服务
-不要指向同一个库（默认安装版各用各的库，例外是显式设了 `ARBITER_DB`）。
+桌面壳启动时先发现并探活本机服务（顺序见 `docs/DESKTOP.md` §1）：
 
-### 7.1 B 落地后的目标行为（设计已定，**尚未生效**）
+- **连上服务**：全程走 HTTP，不打开本地库（与以前一致）。
+- **连不上 → 默认只读回退**：
+  - 用 `store.OpenReadOnly` 打开本地库：不建库、不迁移、不碰 `-wal`/`-shm`；
+  - 界面顶部显示「本地只读模式：服务未连接」横幅，运行信息里也标注「只读回退」；
+  - 所有写操作在桌面层就被拦下，返回 `403 read_only` + 可行动的 detail
+    （「以 -allow-local-write 启动并取得库写锁后才能修改」），**不会静默成功**，
+    也不会等 SQLite 报 `readonly database` 再变成笼统的 500；
+  - 写型的启动初始化（通知渠道迁移、自动备份、指标采样、CPU 亲和性）全部跳过。
+- **显式可写（只有命令行 `-allow-local-write`）**：
+  - 启动前先 `store.AcquireLock(<库路径>.lock)`（与 `serve` / `service run` 同一套
+    内核排他规则）；**拿到锁之后**才 `store.Open`（创建/迁移）；
+  - 拿不到锁 → **拒绝启动**并提示「服务正在使用该库」，**不降级成只读继续跑**；
+  - 锁持有到进程退出；可写模式保留原有本地模式的全部初始化与后台任务。
+- **本地库不存在时**：只读回退明确报错并建议「先启动服务，或用 `-allow-local-write`
+  初始化可写本地库」——只读模式绝不凭空建库，否则「只读」承诺就不成立了。
 
-- **什么时候回退**：桌面壳启动时发现连不上本机服务（地址发现 + 探活都失败）。
-- **回退是只读还是可写**：默认**只读**打开本地库——界面能看数据，写操作明确报错，
-  不会因为「两个进程全量写」丢数据。
-- **如何显式开启可写**：只有给桌面壳传专用 flag `-allow-local-write` 才允许写，并且
-  **启动前必须先拿到同一把库写锁**（`<库路径>.lock`，与 `serve`/`service run` 同一套
-  内核排他规则）；拿不到锁就**拒绝启动**，不得降级成「只读继续跑」。
-- **影响范围**：该模式只影响桌面壳本地库回退路径，不改服务的单写者行为。
-
-实现落点（B 的改动面，避免与 A 混做）：`store.Open` 增加只读打开语义 + 桌面壳
-`newLocalApp` 回退分支 + flag 解析 + 对应测试与本文更新。
+影响范围：只影响桌面壳的本地回退路径；服务端 `serve` / `service run` 的单写者行为不变。
 
 ## 8. 测试
 
@@ -163,6 +167,9 @@ go test -count=1 -run 'TestLock|TestAcquire|TestCrash|TestKillHolder|TestConcurr
 
 # serve/service 启动门（活持有者必须拒绝）
 go test -count=1 -run 'TestAcquireWriteLock' ./cmd/arbiter
+
+# 桌面壳本地回退（T75-B）：默认只读 / -allow-local-write 持锁可写 / 子进程持锁拒绝启动
+go test -count=1 -run 'TestParseAllowLocalWrite|TestDecideLocalDBMode|TestOpenLocalStore|TestNewLocalApp|TestLocalWriteRefused|TestReadOnlyAPI' ./cmd/desktop
 ```
 
 用例清单（`internal/store/lock_test.go`）：

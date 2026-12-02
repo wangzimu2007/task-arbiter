@@ -11,6 +11,7 @@
 | 启动 | `cmd\desktop\build\bin\arbiter.exe`，工作目录用仓库根（`E:\task-arbiter-v2`） |
 | 单实例 | **T62**：同一登录会话只允许一个桌面实例（命名 Mutex，`Local\` 会话命名空间）；第二个实例不建窗口/托盘，向第一个实例发唤醒信号后退出。机制与验证见 §18 |
 | 库选择 | `ARBITER_DB` 环境变量 → 否则 exe 同目录 `data\arbiter.db` → 否则 **当前目录** `data\arbiter.db` |
+| 本地回退（T75-B） | 连不上本机服务时打开本地库：**默认只读**（界面顶部「本地只读模式：服务未连接」横幅，写操作返回 `403 read_only` + 可行动提示；通知迁移/自动备份/指标采样等写型初始化全部跳过）。只有传 `-allow-local-write` 才可写，且必须先取得 `<库>.lock`；拿不到锁**拒绝启动**（提示「服务正在使用该库」）。只读回退不会新建库：本地库不存在时明确报错并提示启动服务或用 `-allow-local-write` 初始化。详见 `docs/SINGLE-WRITER.md` §7.1 |
 | 演练建议 | 点击演练务必给 `ARBITER_DB` 指一个 scratch 库，别直接拿 `data\arbiter.db` 练（见 §6） |
 | 构建 | `wails build -s`，PATH 需含 `E:\Go\bin;E:\Go\go\bin`，缓存 `E:\Go\cache`、`E:\Go\mod` |
 | 托盘 | 启动即注册；图标颜色跟 `mode` 走（可用=绿/保留=红），每 5 秒刷一次；`logs\desktop.log` 记 `tray ready` |

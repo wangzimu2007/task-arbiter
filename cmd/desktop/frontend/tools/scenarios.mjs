@@ -317,6 +317,59 @@ export const scenarios = [
     },
   },
 
+  // ---------- 1.1 本地只读回退（T75-B）----------
+  {
+    name: 'local-readonly',
+    title: 'T75-B 本地只读回退：横幅仅 readOnly=true 显示、文案与运行信息同步、切回后隐藏',
+    run: async (page, { check }) => {
+      // 默认 stub readOnly=false（服务模式 / 显式可写模式）：横幅隐藏、运行信息不提示只读。
+      check(
+        '默认（非只读）横幅隐藏',
+        await page.evaluate(() => {
+          const el = document.getElementById('localRoBanner');
+          return !!el && el.hidden === true;
+        })
+      );
+      check('默认运行信息不含「只读回退」', !(await page.text('#onbRuntime')).includes('只读回退'));
+
+      // 切到「服务未连接 → 本地只读回退」：改 stub 状态并驱动产品自己的 loadRuntimeInfo。
+      await page.evaluate(async () => {
+        window.__stubState.localReadOnly = true;
+        if (window.__loadRuntimeInfo) await window.__loadRuntimeInfo();
+      });
+      await page.waitFor(() => {
+        const el = document.getElementById('localRoBanner');
+        return !!el && el.hidden === false;
+      }, 4000);
+      check(
+        '只读回退横幅显示',
+        await page.evaluate(() => {
+          const el = document.getElementById('localRoBanner');
+          return !!el && el.hidden === false;
+        })
+      );
+      const roText = await page.text('#localRoBanner');
+      check('横幅文案含「本地只读模式 / 服务未连接 / 拒绝」', /本地只读模式/.test(roText) && /服务未连接/.test(roText) && /拒绝/.test(roText), roText);
+      check('横幅带只读样式类 ro-banner', /\bro-banner\b/.test((await page.attr('#localRoBanner', 'class')) || ''));
+      check('运行信息追加「只读回退（写操作被拒绝）」', (await page.text('#onbRuntime')).includes('只读回退'));
+
+      // 回到非只读：横幅必须重新隐藏（防止「切过一次就永远显示」的状态粘住）。
+      await page.evaluate(async () => {
+        window.__stubState.localReadOnly = false;
+        if (window.__loadRuntimeInfo) await window.__loadRuntimeInfo();
+      });
+      await page.waitFor(() => {
+        const el = document.getElementById('localRoBanner');
+        return !!el && el.hidden === true;
+      }, 4000);
+      check(
+        '切回非只读后横幅隐藏',
+        await page.evaluate(() => document.getElementById('localRoBanner').hidden === true)
+      );
+      check('页面 0 个未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
   // ---------- 2. 徽标 ----------
   {
     name: 'badge',
