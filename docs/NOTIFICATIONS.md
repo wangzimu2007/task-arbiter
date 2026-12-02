@@ -6,7 +6,11 @@
 |---|---|---|---|---|
 | 应用内通知中心 | 顶栏铃铛 + 未读徽标 + 右侧面板 | 开 | 设置 → 通知 → 应用内通知中心 | 只落本机 `localStorage`，最多 100 条 |
 | 系统 toast | Windows 通知（PowerShell 子进程 WinRT） | 关 | 设置 → 通知 → Windows 系统通知 | best-effort，失败只写日志 |
-| 微信推送 | 用户自填 Server酱等兼容 URL | 关 | 设置 → 通知 → 微信推送 | **服务端读库代发**（`POST /api/notify/wechat`），桌面只转发；免打扰一律不发 |
+| 外部通知渠道 | 8 种 provider（Server酱 / Webhook / SMTP / PushPlus / ntfy / Gotify / Bark / Telegram） | 无渠道 = 不发 | 设置 → 通知 → 通知渠道（T42 起） | **服务端持有密钥**，按渠道策略分发；详见下文「T42 多渠道框架」 |
+
+> T36 的「微信推送」是外部渠道的一个特例：T42 起它成为 `serverchan` 渠道，
+> **legacy `settings.notifyWechatURL` 保留兼容**（启动时自动迁移成渠道；没有渠道时仍按
+> 旧路径发送）。
 
 原则：
 
@@ -16,6 +20,149 @@
   （`POST /api/notify/wechat`）。**URL 只在服务端**：T36 起 `/api/state` 读回已脱敏，
   桌面端/前端都拿不到明文，避免跨域与密钥外泄。
 - 不做真实前台/鼠标操作；系统 toast 只是本机通知中心 API，不模拟用户操作。
+
+## 0. 多渠道通知框架（T42）
+
+> 本节是 T42 新增的「外部渠道」层；上面三层（应用内 / toast / 微信）的规则不变，
+> 微信推送改为渠道框架里的 `serverchan` provider，并保留 legacy 配置兼容。
+
+### 0.1 数据模型与存储
+
+渠道定义（`internal/notify.Channel`）：
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 小写字母/数字开头，允许 `. _ -`，≤64；不填时自动生成 `ch-xxxxxxxx` |
+| `type` | provider 类型，见 §0.2；也可直接写 webhook 预设名（`wecom` 等） |
+| `name` | 显示名（≤64 字符） |
+| `enabled` | 是否启用（关掉只影响分发，不影响保留配置） |
+| `minSeverity` | 只接收 ≥ 该级别的通知：`info`（默认）/ `warn` / `critical` |
+| `quietHours{from,to,muteAll}` | 渠道级免打扰（`HH:MM`，跨零点支持）；外部渠道在免打扰时段一律不发 |
+| `config` | provider 配置（见 §0.2），**可能含密钥** |
+
+存储位置：**`<数据目录>\notify-channels.json`**（服务端；数据目录已被 T37 ACL 收紧）。
+结构 `{"version":1,"channels":[...]}`，写入用「同目录临时文件 + fsync + rename」原子替换，
+文件权限 0600（类 Unix 断言；Windows 由数据目录 ACL 保障）。并发读写由 `ChannelStore`
+内部 mutex 串行化。
+
+**密钥只存在这个文件里**：`/api/state`、任何 API 响应、日志、审计 detail、发送记录都
+只出现脱敏摘要（`id/type/name/enabled/minSeverity/quietHours/configured/hint`），
+`hint` 形如 `sctapi.ftqq.com…CRET`（主机名 + 密钥末 4 位）或 `…abcd`。
+
+### 0.2 内置 Provider（8 个）与配置字段
+
+所有 `config` 键不区分大小写（统一转小写）；未知键会被拒绝（防把密钥填错位置）。
+
+| type | 说明 | config 键（`*`=必填） | 安全限制 |
+|---|---|---|---|
+| `webhook` | 通用 Webhook（可配 method/headers/body 模板） | `url*`、`method`(POST/GET)、`headers`（`Key: Value` 逐行）、`body`（模板）、`preset` | 仅 https；不跟随重定向 |
+| `wecom` / `dingtalk` / `feishu` | 企业微信/钉钉/飞书群机器人（webhook 预设） | 同 `webhook`（默认模板已内置） | 同上；HTTP 200 但 `errcode!=0` 也算失败 |
+| `slack` / `discord` | Slack / Discord Webhook（webhook 预设） | 同 `webhook` | 同上 |
+| `serverchan` | Server酱（兼容旧 `notifyWechatURL`） | `url*`（形如 `https://sctapi.ftqq.com/<SendKey>.send`） | 仅 https |
+| `smtp` | 邮件（STARTTLS / SSL） | `host*`、`port`(默认 587)、`user`、`pass`、`from`(默认=user)、`to*`（逗号/分号分隔）、`tls`(auto/starttls/ssl/none) | 8s 超时；只信任系统根证书 |
+| `pushplus` | PushPlus | `token*`、`server`(默认官方地址，便于自建代理) | 仅 https |
+| `ntfy` | ntfy（公共或自建） | `server*`、`topic*`、`token` | https；**http 仅允许 loopback/私网** |
+| `gotify` | Gotify（自建常见） | `server*`、`token*` | https；**http 仅允许 loopback/私网** |
+| `bark` | Bark（iOS） | `server`(默认 `https://api.day.app`)、`key*` | https；**http 仅允许 loopback/私网** |
+| `telegram` | Telegram Bot | `botToken*`（存为 `bottoken`）、`chatId*`、`apiBase`(默认官方，可用镜像) | 仅 https |
+
+Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}`。
+模板以 `{`/`[` 开头时按 JSON 处理（值会做 JSON 转义，正文里的引号/换行不会破坏请求体）；
+纯文本模板按原样替换。`method=GET` 时占位符作为查询参数，不支持自定义 body。
+
+**SSRF / 传输安全**（`internal/notify/http.go`）：
+
+- 默认只允许 `https://`；`http://` 仅 ntfy/gotify/bark 且主机必须是 loopback / 私网
+  （`localhost`、`127.0.0.0/8`、`::1`、10/8、172.16/12、192.168/16、链路本地）；
+- URL 不允许带 `user:pass`（凭据只能走独立 token 字段）；
+- 单次请求超时 8 秒、响应体最多读 64KB、**不跟随重定向**（防 token 被 302 带走）、
+  不读取系统代理（避免 token 经本机不可信代理）；
+- 错误文本只含「超时 / 网络失败 / HTTP 状态码 / 业务错误码」，**不拼接 URL、token 或
+  响应正文**（响应会进 API、日志和发送记录）。
+
+### 0.3 分发规则（`internal/notify.Manager`）
+
+`Dispatch(msg, policy)` 按以下顺序判定：
+
+1. `settings.notifyEnabled=false` → 全部跳过（`reason=notify_disabled`）；
+2. 全局免打扰 `quietFrom/quietTo` 命中 → 全部跳过（`reason=quiet_hours`）；
+3. 渠道筛选（不发时也记一条发送记录）：
+   - `enabled=false` → `skipped_disabled`；
+   - 消息级别 < 渠道 `minSeverity` → `skipped_severity`；
+   - 渠道 `quietHours` 命中 → `skipped_quiet`；
+   - 配置不合法（历史数据/手工改坏）→ `invalid_config`；
+4. 去重：默认键 = `severity+title+body+event` 的 sha256 前 16 位，窗口 5 分钟；
+   也可由调用方显式传 `dedupeKey`。窗口内重复 → `reason=duplicate`（不消耗限流额度）；
+5. 全局限流：每分钟最多 **10 条成功投递**（滑动窗口；失败/跳过不计）；
+6. 逐渠道发送（串行）：
+   - 临时错误（超时 / 网络不可达 / 429 / 5xx）→ 指数退避最多 **3 次尝试**
+     （200ms、400ms；等待可被请求 ctx 取消）；
+   - 永久错误（其它 4xx / 3xx）→ 不重试，记 `failed`；
+   - 401/403 或认证失败 → 记 `auth_failed`（凭据失败），**不自动禁用渠道**
+     （自动禁用会让故障静默；用户可在渠道页看到记录后自行处理）；
+7. 整次分发有总预算 `20s`（`DefaultDispatchTimeout`），超时的剩余渠道记 `rate_limited`。
+
+发送记录：内存有界（最近 **100 条**），`GET /api/notify/deliveries?limit=` 读取；
+字段 `{channelId,type,severity,status,attempts,lastError(脱敏),at}`。
+**重要失败**（`severity >= warn` 且确实有 `failed/auth_failed`）会额外写一条
+`rule_notify` 审计事件（`message` 形如「通知投递失败：渠道类型 webhook（服务端错误（HTTP 500））」），
+复用 T35 桌面通知中心的数据源，不需要前端新增映射。
+
+### 0.4 API（全部要求桌面身份 + capability）
+
+本地库模式（桌面壳内嵌 `api.Server`）经 `HandleJSON` 进程内调用，自动带桌面 capability；
+服务模式是真实 HTTP，桌面壳从 `%PROGRAMDATA%\arbiter\desktop-cap.txt` 读 capability。
+普通本机脚本/AI 代理调用一律 403（`desktop_capability_required` / `read_only`）。
+
+| 端点 | 方法 | 说明 |
+|---|---|---|
+| `/api/notify/channels` | GET | `{"channels":[脱敏摘要...],"types":[支持的 type...]}` |
+| `/api/notify/channels` | POST | 新建：`{id?,type,name,enabled,minSeverity,quietHours,config}`；返回 `{"channel":摘要}` |
+| `/api/notify/channels/{id}` | PUT / POST | 更新：字段缺省=保持原值；`config` 出现时按键合并（空值删除该键） |
+| `/api/notify/channels/{id}` | DELETE | 删除；`{"ok":true}`，不存在 404 |
+| `/api/notify/channels/{id}/test` | POST | 发一条测试消息（不受开关/级别/免打扰影响；配置不合法 400，发送失败 502） |
+| `/api/notify/deliveries` | GET | `?limit=1..100`（默认 50），新的在前 |
+| `/api/notify/send` | POST | `{severity,title,body,event?,dedupeKey?}` → 分发；返回 `{ok,sent,failed,skipped,reason?,deliveries}` |
+
+`/api/state` 新增只读字段 `notifyChannels`（脱敏摘要数组；没有渠道时为空数组）。
+
+审计事件（detail **只含** `id/type/name`，绝不含配置）：
+
+| kind | 触发 |
+|---|---|
+| `notify_channel_created` | 新建渠道 |
+| `notify_channel_updated` | 更新渠道 |
+| `notify_channel_deleted` | 删除渠道 |
+| `notify_channel_tested` | 发起测试发送（即使失败也记） |
+| `notify_channel_migrated` | legacy 微信 URL 一次性迁移（actor=`arbiter`） |
+
+### 0.5 legacy 微信 URL 迁移
+
+- 服务启动（`cmd/arbiter` 的 serve/service、桌面壳本地库模式）时执行一次：
+  若 `settings.notifyWechatURL` 非空 **且渠道文件不存在** → 创建
+  `id=serverchan-legacy`、`type=serverchan`、`name=微信（Server酱）`、`minSeverity=info`、
+  `enabled=true` 的渠道，并写 `notify_channel_migrated` 审计；
+- **幂等**：渠道文件一旦存在（哪怕 channels 是空数组）就不再迁移；
+- legacy 字段保留（兼容旧桌面端读取/写入），读回仍走 T36 脱敏；
+- `POST /api/notify/wechat` 保持可用：有已启用的 `serverchan` 渠道就走渠道框架
+  （受渠道免打扰/最低级别限制），没有渠道时回退 legacy URL（T36 行为不变）。
+  每分钟 6 条限流与「仅本机 + 桌面身份」门禁保持不变。
+- 已知限制（T43 UI 之前）：迁移后如果用户在「设置 → 通知」里改 legacy 微信 URL，
+  已存在的渠道不会自动同步；请以渠道管理为准（T43 会提供渠道 UI）。
+  删除 `serverchan-legacy` 渠道后，因渠道文件仍存在，不会再次自动迁移。
+
+### 0.6 与桌面 toast / 通知中心的关系
+
+| 通道 | 谁决定 | 密钥/网络 | 失败处理 |
+|---|---|---|---|
+| 应用内通知中心 | 前端按事件表规则记录 | 无网络 | 不失败 |
+| Windows toast | 桌面壳 `App.Notify`（现有规则） | 无网络 | 只写日志 |
+| 外部渠道 | 服务端 `Manager.Dispatch` | 服务端持有密钥 | 重试/记录/重要失败进通知中心 |
+
+渠道分发**不会**触发 Windows toast；toast 仍由桌面前端按既有规则调用。
+反过来，渠道失败产生的 `rule_notify` 事件会出现在应用内通知中心（列表级）。
+
+
 
 ## 1. 通知类型表
 
@@ -221,6 +368,25 @@ node cmd\desktop\frontend\notify.test.js
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ui-headless-test.ps1 -Scenario t35
 ```
 
+T42 多渠道框架的测试入口：
+
+```powershell
+# 8 个 provider（TLS 假服务：正常发送/5xx/4xx/401/超时/错误脱敏/业务错误码）+ SMTP 假服务
+go test ./internal/notify -run "Provider|Webhook|SMTP|Endpoint|Classify|HTTP"
+
+# 分发：级别过滤/渠道免打扰/全局免打扰/总开关/去重窗口/限流/重试分类/发送记录有界
+go test ./internal/notify -run "Dispatch|TestChannel|Store|Migration|Channel"
+
+# API：CRUD/权限 403/state 脱敏/审计 detail/legacy 迁移/wechat 兼容/分发失败进通知中心
+go test ./internal/api -run "NotifyChannels|NotifyChannel|NotifySend|NotifyWechat"
+
+# 桌面绑定：List/Save(新建+更新)/Delete/Test/ListDeliveries 的路由转发
+go test ./cmd/desktop -run "NotifyChannel"
+```
+
+单测里的渠道 HTTP 客户端是注入点（`api.Server.NotifyHTTPClient` / `notify.Manager` 构造参数），
+测试只连本地 httptest 假服务，不联网、不发真实通知。
+
 单测里的 toast 子进程与 HTTP 客户端都是注入点（`toastRun` / `api.Server.WechatHTTPClient` /
 `notifyNow`），测试不启动 PowerShell、不联网、不刷屏。
 
@@ -233,3 +399,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ui-headless-test.p
 - 系统 toast 在非交互会话（如纯服务/计划任务）里通常无法显示，退化为日志；
 - 外部占用检测首次刷新只建名单，不补报历史进程（避免一开机刷一串）；
 - 通知中心是 5 秒轮询，事件发生到提醒最多约 5 秒延迟。
+- T42 已知限制：渠道管理只有后端 + 桌面绑定，**管理 UI 归 T43**；发送记录在内存里
+  （服务重启即清空）；去重/限流是单实例内存态（多实例部署不共享）；SMTP 只发纯文本
+  （无 HTML/附件）；401/403 只记录不自动禁用渠道（需用户手动处理）。

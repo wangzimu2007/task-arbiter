@@ -228,6 +228,9 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	// 局域网令牌落到"数据目录"（ARBITER_DATA_DIR 或默认 data），与 addr.txt 同级；
 	// 不显式指定的话 base 会跟随数据库目录 —— -db 指到别处时两个目录会分家。
 	srv.DataDir = dataDir()
+	// T42：legacy settings.notifyWechatURL → 渠道文件的一次性迁移（幂等；URL 不进日志）。
+	// 必须在 DataDir 设好之后调用（渠道文件落在数据目录）。
+	srv.EnsureNotifyChannels()
 	// 访问控制里的 Host 校验要知道服务端口（localhost 主机名必须与服务端口一致）；
 	// 传 listener 的真实地址，-addr auto 挑出来的端口才算数。
 	srv.ListenAddr = ln.Addr().String()

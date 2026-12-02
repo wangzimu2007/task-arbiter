@@ -1,16 +1,22 @@
 package apibase
 
-// 服务端代发微信推送（T36 补：写回脱敏后桌面端读不到 URL，改由服务端发送）。
+// 服务端代发微信推送（T36 补；T42 起成为「渠道框架」的兼容入口）。
 //
 // 为什么放在 apibase：它和局域网令牌/reveal 一样是「本机敏感动作」，门禁
 // （loopback + 桌面身份）与限流应该跟访问控制住在同一层，路由只登记一条。
 //
+// T42 语义：
+//   - 存在已启用的 serverchan 渠道 → 走渠道框架发送（渠道免打扰/级别同样生效）；
+//   - 没有任何 serverchan 渠道 → 回退 legacy settings.notifyWechatURL（T36 行为不变）。
+//     两者都没配置时才返回 skipped「未配置微信推送 URL」。
+//
 // 安全约定：
-//   - 不新增任何「回读 URL」的接口；URL 只存在于服务端内存/DB；
-//   - 所有响应与日志都不含 URL / 密钥（SendWechat 的错误文本已脱敏）；
+//   - 不新增任何「回读 URL」的接口；URL 只存在于服务端文件/DB；
+//   - 所有响应与日志都不含 URL / 密钥（provider 的错误文本已脱敏）；
 //   - 每分钟最多 6 条（本机脚本狂刷也不至于把用户微信打爆）。
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -31,13 +37,9 @@ type notifyWechatRequest struct {
 	Desp  string `json:"desp"`
 }
 
-// ServeNotifyWechat 处理 POST /api/notify/wechat：服务端读库里的真实 URL 发送。
+// ServeNotifyWechat 处理 POST /api/notify/wechat：服务端读渠道/legacy URL 发送。
 //
-// 门禁（本分支当前能做的最大约束）：
-//   - 仅 loopback；
-//   - 必须带桌面身份头 `X-Arbiter-Client: desktop`（与桌面端其它敏感写操作一致）。
-//     T22 的 capability 加固合并后，这里应升级为真 capability 校验
-//     （见 docs/NOTIFICATIONS.md 的「混版本/加固」小节）。
+// 门禁：仅 loopback + 桌面身份头（中间件还会校验 capability 与进程身份）。
 //
 // 响应语义（与桌面端旧 WechatPush 保持一致，前端不用改解析）：
 //
@@ -87,21 +89,79 @@ func (s *Server) ServeNotifyWechat(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	rawURL := strings.TrimSpace(settings.NotifyWechatURL)
-	if rawURL == "" {
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"ok": false, "skipped": true, "reason": "未配置微信推送 URL",
+	quiet := notify.InQuietHours(settings.QuietFrom, settings.QuietTo, now)
+	mgr := s.notifyManager()
+	channels, err := mgr.ServerChanChannels()
+	if err != nil {
+		log.Printf("微信推送：读取通知渠道失败：%v", err)
+		WriteJSON(w, http.StatusInternalServerError, map[string]any{
+			"ok": false, "error": "读取通知渠道失败",
 		})
 		return
 	}
-	if notify.InQuietHours(settings.QuietFrom, settings.QuietTo, now) {
+	if len(channels) == 0 {
+		// 兼容路径：没有任何 serverchan 渠道时按 legacy URL 发送（T36 行为）。
+		rawURL := strings.TrimSpace(settings.NotifyWechatURL)
+		if rawURL == "" {
+			WriteJSON(w, http.StatusOK, map[string]any{
+				"ok": false, "skipped": true, "reason": "未配置微信推送 URL",
+			})
+			return
+		}
+		if quiet {
+			WriteJSON(w, http.StatusOK, map[string]any{
+				"ok": false, "skipped": true, "reason": "免打扰时段，未推送",
+			})
+			return
+		}
+		if !s.notifyWechatAllowed(now) {
+			WriteJSON(w, http.StatusTooManyRequests, map[string]any{
+				"ok":    false,
+				"error": "微信推送过于频繁（每分钟最多 6 条），请稍后再试",
+			})
+			return
+		}
+		if err := notify.SendWechat(s.WechatHTTPClient, rawURL, req.Title, req.Desp); err != nil {
+			log.Printf("微信推送失败：%v", err)
+			WriteJSON(w, http.StatusBadGateway, map[string]any{
+				"ok": false, "error": "微信推送失败：" + err.Error(),
+			})
+			return
+		}
+		s.recordNotifyWechat(now)
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+
+	// 渠道路径：先按全局免打扰、渠道免打扰、渠道最低级别筛出可发的渠道。
+	if quiet {
 		WriteJSON(w, http.StatusOK, map[string]any{
 			"ok": false, "skipped": true, "reason": "免打扰时段，未推送",
 		})
 		return
 	}
-	// 限流只对「真正要发出去」的请求计数：未配置/免打扰/通知总开关关闭都不烧额度。
-	// 失败（网络/HTTP 非 2xx）也不记账（P3：失败不惩罚重试），成功才占用配额。
+	msg := notify.Message{
+		Severity: notify.SeverityInfo,
+		Title:    req.Title,
+		Body:     req.Desp,
+		Event:    "wechat_compat",
+	}
+	eligible := make([]notify.Channel, 0, len(channels))
+	for _, ch := range channels {
+		if notify.SeverityRank(notify.SeverityInfo) < notify.SeverityRank(notify.NormalizeSeverity(ch.MinSeverity)) {
+			continue
+		}
+		if ch.QuietHours.Active(now) {
+			continue
+		}
+		eligible = append(eligible, ch)
+	}
+	if len(eligible) == 0 {
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok": false, "skipped": true, "reason": "没有匹配当前级别的微信渠道（免打扰或最低级别限制）",
+		})
+		return
+	}
 	if !s.notifyWechatAllowed(now) {
 		WriteJSON(w, http.StatusTooManyRequests, map[string]any{
 			"ok":    false,
@@ -109,16 +169,29 @@ func (s *Server) ServeNotifyWechat(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if err := notify.SendWechat(s.WechatHTTPClient, rawURL, req.Title, req.Desp); err != nil {
-		// SendWechat 的错误文本不含 URL；这里也只记一行（不拼设置内容）。
-		log.Printf("微信推送失败：%v", err)
-		WriteJSON(w, http.StatusBadGateway, map[string]any{
-			"ok": false, "error": "微信推送失败：" + err.Error(),
-		})
-		return
+	// 单次兼容请求最多 8 秒：桌面端 HTTP 超时 12s，不能因为重试把桌面拖到假超时。
+	ctx, cancel := context.WithTimeout(r.Context(), notify.SendTimeout)
+	defer cancel()
+	lastErr := ""
+	for _, ch := range eligible {
+		delivery := mgr.SendChannel(ctx, ch, msg)
+		if delivery.Status == notify.DeliverySent {
+			s.recordNotifyWechat(now)
+			WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+			return
+		}
+		lastErr = delivery.LastError
+		if ctx.Err() != nil {
+			break
+		}
 	}
-	s.recordNotifyWechat(now)
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+	if lastErr == "" {
+		lastErr = "渠道发送失败"
+	}
+	log.Printf("微信推送失败（渠道框架）：%s", lastErr)
+	WriteJSON(w, http.StatusBadGateway, map[string]any{
+		"ok": false, "error": "微信推送失败：" + lastErr,
+	})
 }
 
 // notifyWechatAllowed 判断滑动窗口内是否还有配额（只读，不占额度）。

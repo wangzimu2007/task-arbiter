@@ -159,6 +159,19 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 因此客户端**不能**依赖读回值做 diff 或回填（写语义见 §6 设置）。规则与实现集中在
 `internal/core/redact.go`，任何返回 settings 的端点都走同一个 `core.RedactSettings`。
 
+**通知渠道脱敏（T42 起）**：`/api/state` 新增只读字段 `notifyChannels`（没有渠道时为
+空数组），元素形状：
+
+```json
+{"id":"ch-a","type":"webhook","name":"我的 Webhook","enabled":true,
+ "minSeverity":"warn","quietHours":{"from":"23:00","to":"07:00"},
+ "configured":true,"hint":"hooks.example.com…abcd"}
+```
+
+渠道配置（token / SMTP 密码 / webhook URL）只存在于服务端
+`<数据目录>\notify-channels.json`，**不会**出现在 `/api/state`、任何渠道 API 响应、
+审计 detail 或发送记录里。`hint` 只是核对提示（主机名 + 密钥末 4 位），不足以还原密钥。
+
 **`ledger` 是准入的唯一依据**（不要用 `freeNowGB`）：
 
 ```json
@@ -715,6 +728,73 @@ POST /api/settings
 - 门禁是软边界（当前 = 桌面身份头；T22 capability 加固合并后升级为真 capability）。
   限流：单实例滑动窗口每分钟 ≤6 条，防本机脚本狂刷用户微信。
 
+### 通知渠道框架（T42）
+
+外部通知渠道的管理与分发端点。**全部要求桌面身份 + capability**（本地库模式进程内
+调用自动满足；普通本机脚本/AI 代理 403）。
+
+| 端点 | 方法 | 说明 |
+|---|---|---|
+| `/api/notify/channels` | GET | `{"channels":[脱敏摘要...],"types":[支持的 type...]}` |
+| `/api/notify/channels` | POST | 新建渠道，body 见下；返回 `{"channel":脱敏摘要}` |
+| `/api/notify/channels/{id}` | PUT / POST | 更新渠道（字段缺省=保持原值） |
+| `/api/notify/channels/{id}` | DELETE | 删除渠道；`{"ok":true}`；不存在 404 |
+| `/api/notify/channels/{id}/test` | POST | 发一条测试消息（不受开关/级别/免打扰影响） |
+| `/api/notify/deliveries` | GET | `?limit=1..100`（默认 50）；`{"deliveries":[...]}`，新的在前 |
+| `/api/notify/send` | POST | 分发一条通知 |
+
+新建/更新请求体：
+
+```json
+{"id":"ch-a","type":"webhook","name":"我的 Webhook","enabled":true,
+ "minSeverity":"warn","quietHours":{"from":"23:00","to":"07:00"},
+ "config":{"url":"https://hooks.example.com/xxx"}}
+```
+
+- `id` 可省略（自动生成 `ch-xxxxxxxx`）；只允许小写字母/数字与 `. _ -`；
+- **更新语义**：`type/name/minSeverity/quietHours/enabled` 缺省 = 保持原值；
+  `config` 出现时按键合并（空值删除该键），未提到的键保持原值 —— 前端不需要回填密钥；
+- `config` 的键由 provider 校验（不区分大小写，未知键 400）；8 个 provider 与其配置字段
+  见 `docs/NOTIFICATIONS.md` §0.2；
+- 配置/校验错误返回 `400 {"error":"invalid_param","detail":"..."}`，错误文本不含配置值；
+- 渠道不存在：`404 {"error":"notify_channel_not_found",...}`；
+- 已存在：`409 {"error":"notify_channel_exists",...}`。
+
+测试发送：成功 `200 {"ok":true,"delivery":{...}}`；配置不合法 `400`；上游发送失败
+`502 {"ok":false,"error":"测试消息发送失败","detail":"..."}`（detail 已脱敏）。
+
+分发 `POST /api/notify/send`：
+
+```json
+{"severity":"warn","title":"渲染失败","body":"GPU OOM","event":"task_done","dedupeKey":"optional"}
+```
+
+- `severity`：`info` / `warn` / `critical`（默认 info）；`title` 与 `body` 至少一个；
+- 返回 `200 {"ok":true,"sent":1,"failed":0,"skipped":0,"deliveries":[...]}`；
+  整体跳过时带 `"skipped":true,"reason":"notify_disabled|quiet_hours|duplicate|no_channels"`；
+- 分发规则（级别过滤/渠道免打扰/去重 5 分钟/全局限流 10 条每分钟/重试分类）见
+  `docs/NOTIFICATIONS.md` §0.3；
+- 重要通知（warn/critical）投递失败时会额外写一条 `rule_notify` 审计事件进通知中心。
+
+发送记录元素：
+
+```json
+{"channelId":"ch-a","type":"webhook","severity":"warn","status":"sent",
+ "attempts":1,"lastError":"","at":"2026-12-02T14:00:00+08:00"}
+```
+
+`status` 取值：`sent` / `failed` / `auth_failed` / `rate_limited` /
+`skipped_disabled` / `skipped_severity` / `skipped_quiet` / `invalid_config`。
+`lastError` 已脱敏（不含 URL/token）。
+
+审计：`notify_channel_created/updated/deleted/tested/migrated`，detail **只含**
+`{"id","type","name"}`。
+
+**legacy 微信兼容**：`POST /api/notify/wechat` 语义不变；服务端优先使用已启用的
+`serverchan` 渠道，没有渠道时回退 `settings.notifyWechatURL`。启动时若 legacy URL 非空
+且渠道文件不存在，会自动创建 `serverchan-legacy` 渠道（幂等，写
+`notify_channel_migrated` 审计），详见 `docs/NOTIFICATIONS.md` §0.5。
+
 ---
 
 ## 7. 任务登记表
@@ -926,6 +1006,11 @@ POST /api/registry
   `POST /api/settings` 的空串单独出现不再等于「清除」（需 `notifyWechatClear:true`）、
   `/api/lan-info` 默认不再返回令牌明文 —— 这是有意的安全收紧，不属于「字段只增不改」
   的兼容承诺范围；旧客户端若依赖这些值，改用 reveal 端点或让服务端自己使用。
+- **T42（只增）**：`/api/state` 新增 `notifyChannels` 脱敏摘要；新增
+  `/api/notify/channels*`、`/api/notify/deliveries`、`/api/notify/send` 端点；
+  `POST /api/notify/wechat` 的请求/响应语义保持 T36 契约不变
+  （内部改为「serverchan 渠道优先、legacy URL 兜底」，调用方无感）；
+  legacy `settings.notifyWechatURL` 字段保留。
 - 数值型资源字段保持 GB（浮点，两位小数）
 - 时间格式保持 naive 本地时间；**不要**给客户端发带时区的时间戳
 - 迁移期（v1 Python → v2 Go）两版可并行，端口不同即可；`state.json` 提供导入命令

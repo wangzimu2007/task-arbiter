@@ -8,6 +8,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
+	"github.com/wangzimu2007/task-arbiter/internal/notify"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -122,6 +123,14 @@ type Server struct {
 	// 微信推送限流（滑动窗口）：wechatMu 只保护 wechatTimes，与业务锁无关。
 	wechatMu    sync.Mutex
 	wechatTimes []time.Time
+
+	// ---- T42 通知渠道框架 ----
+	// NotifyHTTPClient 是渠道发送的 HTTP 客户端注入点（nil = notify.DefaultHTTPClient：
+	// 8s 超时、不跟随重定向、不读系统代理）。单测指向 httptest 的客户端（TLS 假服务）。
+	NotifyHTTPClient *http.Client
+	// notifyMu 只保护 notifyMgr 的懒初始化，与业务锁无关。
+	notifyMu  sync.Mutex
+	notifyMgr *notify.Manager
 }
 
 // CurTime 返回当前时间（原来的未导出 now()）；Now 为测试注入点，未注入时用 time.Now。

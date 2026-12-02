@@ -32,6 +32,11 @@ func (s *Server) Handler() http.Handler {
 	// 新增（T36 补）：服务端代发微信推送（本机 + 桌面身份 + 每分钟限流）。
 	// 桌面端 App.WechatPush 转发到这条；URL 只存在服务端，不再经前端/桌面读回。
 	mux.HandleFunc("/api/notify/wechat", s.ServeNotifyWechat)
+	// 新增（T42）：通知渠道框架。管理端点全部要求桌面身份 + capability（只增不改）。
+	mux.HandleFunc("/api/notify/channels", s.ServeNotifyChannels)
+	mux.HandleFunc("/api/notify/channels/", s.ServeNotifyChannelByID)
+	mux.HandleFunc("/api/notify/deliveries", s.ServeNotifyDeliveries)
+	mux.HandleFunc("/api/notify/send", s.ServeNotifySend)
 	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
 	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
 	// 新增：资源趋势历史（CPU / 内存 / 显存每 60s 采样，分桶聚合；v1 没有，只增不改）
