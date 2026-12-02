@@ -61,9 +61,13 @@ func RecordEvent(base *apibase.Server, kind, actor string, detail map[string]any
 // 状态机是纯函数（不写库），事件由这里统一写：kind 由 preempt 包定义（见
 // internal/preempt/preempt.go），detail 已经是可直接序列化的 map。
 // 旁路语义与 RecordEvent 一致：写失败只记日志，不影响已经生效的业务状态。
+//
+// T58：同一次事件也投给通知渠道（让路请求/超时/已让路/需人工），异步分发、失败
+// 只写日志，与本函数的旁路语义一致。
 func (s *Server) recordPreemptEvents(events []preempt.Event, actor string) {
 	for _, ev := range events {
 		RecordEvent(s.Server, ev.Kind, actor, ev.Detail)
+		s.NotifyPreemptEvent(ev.Kind, ev.Detail)
 	}
 }
 

@@ -146,6 +146,8 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// T58：进入待批准的任务在响应写完后投一条通知（异步，不阻塞建任务）。
+	var pendingTask *core.Task
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
 		mode := st.Timetable.ModeAt(now)
@@ -195,11 +197,19 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
+		if t.Status == core.TaskPending {
+			cp := t
+			pendingTask = &cp
+		}
 		// 响应里的 task 带读时计算字段（优先级分/明细/生效档位/来源）；t 是本地副本，
 		// enrich 结果不会随 Save 落库（计算字段不持久化）。
 		ctx := apibase.PriorityContext(st, now)
 		return http.StatusOK, map[string]any{"ok": true, "task": priority.Enrich(t, ctx)}
 	})
+	// WithState 已写完响应；通知分发在锁外/异步进行，失败只记日志。
+	if pendingTask != nil {
+		s.NotifyTaskPending(pendingTask)
+	}
 }
 
 func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
@@ -814,6 +824,7 @@ func isFailureResult(result string) bool {
 // recordQueueEvents 写任务队列 DAG 的状态机审计事件（重试排期/放弃/依赖级联失败）。
 //
 // 与 preempt 事件同一套旁路语义：写失败只记日志，不影响已经生效的状态。
+// T58：最终失败/依赖失败同时投通知（重试排期不打扰——它还会自己跑）。
 func (s *Server) recordQueueEvents(retry *taskqueue.RetryDecision, deps []taskqueue.Failure, taskID, title string, now time.Time) {
 	if retry != nil {
 		detail := map[string]any{
@@ -824,12 +835,14 @@ func (s *Server) recordQueueEvents(retry *taskqueue.RetryDecision, deps []taskqu
 			RecordEvent(s.Server, KindTaskRetryScheduled, "arbiter", detail)
 		} else {
 			RecordEvent(s.Server, KindTaskFailed, "arbiter", detail)
+			s.NotifyTaskFinalFailure(taskID, title, retry.Attempts, "")
 		}
 	}
 	for _, f := range deps {
 		RecordEvent(s.Server, KindTaskDepFailed, "arbiter", map[string]any{
 			"id": f.ID, "title": f.Title, "reason": f.Reason,
 		})
+		s.NotifyTaskDepFailed(f.ID, f.Title, f.Reason)
 	}
 }
 

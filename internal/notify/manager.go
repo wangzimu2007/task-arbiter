@@ -76,7 +76,10 @@ type Delivery struct {
 	Attempts  int    `json:"attempts"`
 	// LastError 是脱敏后的错误文本（不含 URL/token），空表示成功/跳过。
 	LastError string `json:"lastError,omitempty"`
-	At        string `json:"at"`
+	// Event 是这条通知的业务事件标识（T58：task_pending / backup_failed 等），
+	// 便于 /api/notify/deliveries 与排障时看出「发的是哪类事件」。
+	Event string `json:"event,omitempty"`
+	At    string `json:"at"`
 }
 
 // DispatchReport 是一次分发的结果汇总。
@@ -313,7 +316,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	if sendable == 0 {
 		report.Reason = SkipNoChannels
 		for _, t := range targets {
-			d := m.skipDelivery(t.ch, msg.Severity, t.skipStatus)
+			d := m.skipDelivery(t.ch, msg.Severity, msg.Event, t.skipStatus)
 			report.Deliveries = append(report.Deliveries, d)
 			m.recordDelivery(d)
 			report.Skipped++
@@ -333,7 +336,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 
 	for _, t := range targets {
 		if t.skipStatus != "" {
-			d := m.skipDelivery(t.ch, msg.Severity, t.skipStatus)
+			d := m.skipDelivery(t.ch, msg.Severity, msg.Event, t.skipStatus)
 			report.Deliveries = append(report.Deliveries, d)
 			m.recordDelivery(d)
 			report.Skipped++
@@ -341,14 +344,14 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 		}
 		if ctx.Err() != nil {
 			// 总预算用完：剩余渠道按限流/跳过记账，不再发。
-			d := m.skipDelivery(t.ch, msg.Severity, DeliveryRateLimited)
+			d := m.skipDelivery(t.ch, msg.Severity, msg.Event, DeliveryRateLimited)
 			report.Deliveries = append(report.Deliveries, d)
 			m.recordDelivery(d)
 			report.Skipped++
 			continue
 		}
 		if !m.rateAllowed(m.now()) {
-			d := m.skipDelivery(t.ch, msg.Severity, DeliveryRateLimited)
+			d := m.skipDelivery(t.ch, msg.Severity, msg.Event, DeliveryRateLimited)
 			report.Deliveries = append(report.Deliveries, d)
 			m.recordDelivery(d)
 			report.Skipped++
@@ -380,6 +383,7 @@ func (m *Manager) sendOne(ctx context.Context, ch Channel, provider Provider, ms
 		Type:      ch.Type,
 		Severity:  NormalizeSeverity(msg.Severity),
 		Status:    DeliveryFailed,
+		Event:     msg.Event,
 	}
 	for attempt := 1; attempt <= m.maxAttempts; attempt++ {
 		d.Attempts = attempt
@@ -435,12 +439,13 @@ func sleepCtx(ctx context.Context, d time.Duration, sleep func(time.Duration)) b
 }
 
 // skipDelivery 构造一条「未发送」的发送记录。
-func (m *Manager) skipDelivery(ch Channel, severity, status string) Delivery {
+func (m *Manager) skipDelivery(ch Channel, severity, event, status string) Delivery {
 	return Delivery{
 		ChannelID: ch.ID,
 		Type:      ch.Type,
 		Severity:  NormalizeSeverity(severity),
 		Status:    status,
+		Event:     event,
 		At:        m.now().Format(time.RFC3339),
 	}
 }

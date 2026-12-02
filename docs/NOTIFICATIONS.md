@@ -542,3 +542,82 @@ go test ./cmd/desktop -run "NotifyChannel"
 - T44 已知限制：华为 Push Kit 只做发送骨架（notification + data 消息），不覆盖 VoIP /
   实况窗 / 角标等高级形态；真机联调需要真实 AGC 应用与 deviceToken，本仓库只做假服务单测；
   错误码文本以华为官方文档为准，排障表只给方向（§0.8）。
+
+## 11. T58：业务事件自动通知（2026-12）
+
+> T42 之前渠道框架只有「渠道 CRUD + 手动测试发送」，真实业务事件（任务待批准、失败、
+> 让路、备份失败、服务降级）没有任何调用点。T58 把事件接进同一个分发器，并保持
+> **永不阻塞主流程**。实现：`internal/apibase/notify_events.go`。
+
+### 11.1 事件目录（severity / 去重键 / 触发点）
+
+| 事件 | severity | 去重键 | 触发点 |
+|---|---|---|---|
+| `task_pending` | warn | `task_pending:<taskId>` | 保留时段新建任务进入待批准（`POST /api/tasks`） |
+| `task_failed` | warn | `task_failed:<taskId>` | `release result=failed` 且重试用尽（最终失败；重试排期不打扰） |
+| `task_dep_failed` | warn | `task_dep_failed:<taskId>` | 依赖任务失败被级联放弃 |
+| `task_yield_requested` | warn | `task_yield_requested:<taskId>` | 高优先级任务 acquire 时在持有者租约上登记让路请求 |
+| `task_yield_timeout` | critical | `task_yield_timeout:<taskId>` | 宽限期已过仍未让路（请求路径 sweep 或 60s tick） |
+| `task_preempted` | warn | `task_preempted:<taskId>` | 持有者到安全点让路（`release result=yielded` / `POST /api/yield`） |
+| `task_preempt_needs_manual` | critical | `task_preempt_needs_manual:<taskId>` | 连续让路超限 / 让路超时，停止自动重排队 |
+| `lease_expired` | warn | `lease_expired:<leaseId>` | 60s tick 首次把租约标记过期（仍占槽等宽限期） |
+| `lease_overrun` | warn | `lease_overrun:<leaseId>` | 过期宽限已过、持有进程仍活着（保留不杀停） |
+| `backup_failed` | critical | `backup_failed:<动作>` | 自动备份 / 手动备份 / 恢复 / 导出失败 |
+| `service_degraded` | critical | `service_degraded:<信号>` | 探针不可用（`gpu_probe`/`ram_probe`）或库不可读（`state_db`），**状态迁移时发一次** |
+| `service_recovered` | info | `service_recovered:<信号>` | 上述信号恢复正常 |
+
+去重键的 `<id>` 是业务实体 id（任务/租约）或信号名/动作名：同一次故障反复触发
+（例如请求重试、60s tick 重复看到同一状态）在去重窗口（默认 5 分钟）内只发一次。
+服务健康类事件进一步做了**状态迁移**判断：持续降级不会每轮 tick 都通知，恢复时补一条 info。
+
+### 11.2 分发语义
+
+- **异步、不阻塞主流程**：业务路径只调用 `Server.NotifyEvent(...)`，生产默认
+  `safego.Go` + `notify.DefaultDispatchTimeout`（20s）后台发送；读设置失败、provider
+  超时/报错都只写日志与 `rule_notify` 事件，业务响应不变；
+- **全局开关 / 免打扰**：每次分发现读 `settings.notifyEnabled`、`quietFrom/quietTo`
+  （与 `POST /api/notify/send` 同一套策略）；
+- **渠道级策略**：`enabled` / `minSeverity` / 渠道免打扰全部沿用 `notify.Manager.Dispatch`；
+- **投递失败进桌面通知中心**：severity ≥ warn 且至少一个渠道失败时写 `rule_notify`
+  事件（详情只含渠道类型 + 脱敏错误文本），桌面端通知中心按既有数据源展示；
+- **备份失败正文路径脱敏**：`backup_failed` 的通知正文、`/api/state.backupAuto.lastError`
+  与 `backup_auto_failed` 审计 detail 里的本机绝对路径（`C:\…` / `E:\…` / `\\server\…`）
+  统一替换成 `<path>` —— LAN 只读档也能读到 state，不能把主机目录结构带出去；
+- 发送记录（`GET /api/notify/deliveries`）现在带 `event` 字段，可直接看出「发的是哪类事件」。
+
+### 11.3 怎么关 / 怎么调
+
+| 想要 | 做法 |
+|---|---|
+| 全部外部通知都关 | 设置 `notifyEnabled=false`（或删光所有渠道） |
+| 只关某个时段 | 设置 `quietFrom/quietTo`（如 `23:00`–`07:00`） |
+| 只收重要事件 | 渠道 `minSeverity=critical`（低于该级别的事件会留下 `skipped_severity` 发送记录） |
+| 单独关某类渠道 | 渠道 `enabled=false`（保留配置） |
+| 只想关「自动备份」相关事件 | `backupIntervalHours=0`（不再产生自动备份失败事件；手动备份失败仍会通知） |
+| 只想少收某个任务的重复提醒 | 去重键已按任务/租约 id 分组；要彻底静音就关对应渠道 |
+
+### 11.4 测试
+
+```powershell
+# 事件分发：pending / 最终失败 / 依赖失败 / 让路请求 / 让路超时 / preempted /
+#           需人工 / 备份失败 / 服务降级/恢复 / 租约过期+overrun
+#           + 去重 / 全局免打扰 / 总开关 / 渠道 minSeverity / 异步不阻塞 /
+#             provider 故障不影响业务 / 投递失败写 rule_notify
+go test ./internal/api -run "NotifyEvent"
+
+# 60s 循环接线：租约过期 / overrun / 服务降级确实经 srv 投递
+go test ./cmd/arbiter -run "ExpiryTickNotifies"
+
+# 路径脱敏（state / 通知正文 / 审计 detail 三处出口）
+go test ./internal/apibase -run "RedactLocalPaths"
+go test ./internal/api -run "BackupAutoFailureRedacts"
+```
+
+测试全部用本地 TLS 假 provider（`api.Server.NotifyHTTPClient` 注入），不联网、不发真实通知。
+
+### 11.5 已知限制
+
+- 去重/限流是**单实例内存态**，服务重启即清空（与 T42 发送记录一致）；
+- 异步投递加上 provider 超时，事件到渠道最多可能晚几秒（默认预算 20s，不影响业务响应）；
+- 「服务降级」只覆盖既有可观测事实（探针 `VramOK/RamOK` 与 `Store.Healthy()`），
+  不新增主动探测；信号不进入 `service_degraded` 的降级不会通知。

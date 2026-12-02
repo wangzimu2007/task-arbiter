@@ -135,6 +135,50 @@ func MarkExpired(leases []Lease, now time.Time, grace time.Duration, alive func(
 	return kept, changed
 }
 
+// 租约状态迁移类型（T58：给审计/通知用，不改变 MarkExpired 的任何判定语义）。
+const (
+	// LeaseExpiredEvent 是租约刚被标记过期（仍占槽，等宽限期内的持有者到安全点）。
+	LeaseExpiredEvent = "lease_expired"
+	// LeaseOverrunEvent 是过期宽限已过、但持有进程仍活着（保留不杀，等它自己结束）。
+	LeaseOverrunEvent = "lease_overrun"
+)
+
+// LeaseTransition 描述一条租约在 MarkExpired 前后发生的一次迁移。
+type LeaseTransition struct {
+	Kind  string
+	Lease Lease
+}
+
+// Transitions 对比 MarkExpired 前后的租约列表，返回「刚过期 / 刚 overrun」的迁移。
+//
+// 只报告这两类需要人知道的变化：未过期、已过期继续等宽限期、以及被释放的租约
+// 都不在这里重复报告（释放路径本身有自己的审计事件）。同一 tick 内先过期、
+// 后续 tick 才 overrun，因此两类迁移都要求「旧状态尚未如此」。
+func Transitions(before, after []Lease) []LeaseTransition {
+	if len(after) == 0 {
+		return nil
+	}
+	prev := make(map[string]Lease, len(before))
+	for _, l := range before {
+		prev[l.ID] = l
+	}
+	out := make([]LeaseTransition, 0)
+	for _, l := range after {
+		old, ok := prev[l.ID]
+		if !ok {
+			continue
+		}
+		if l.Expired && !old.Expired {
+			out = append(out, LeaseTransition{Kind: LeaseExpiredEvent, Lease: l})
+			continue
+		}
+		if l.Overrun && !old.Overrun {
+			out = append(out, LeaseTransition{Kind: LeaseOverrunEvent, Lease: l})
+		}
+	}
+	return out
+}
+
 // Renew 续租。已过期的租约不允许续，必须重新申请。
 func Renew(l *Lease, ttl time.Duration, now time.Time) error {
 	if l == nil {

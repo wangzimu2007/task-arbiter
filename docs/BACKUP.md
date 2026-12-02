@@ -81,7 +81,8 @@
 
 语义细节：
 
-- 服务**启动时立即检查一次**，之后**每小时检查一次**（`backup.StartAuto`）；
+- 服务**启动时立即检查一次**，之后**每小时检查一次**（T59 起由 `internal/apibase`
+  的自动备份调度负责，见 §4.1）；
 - 只有"距最新一份 `arbiter-*.db` 满 `backupIntervalHours` 小时"才真的拍；
 - 拍完按 `backupRetention` 滚动删除最旧的自动快照；
 - **只删 `backups\arbiter-*.db`**：`pre-restore-*.db`、用户自己放的文件、导出 zip
@@ -90,6 +91,37 @@
 - 手动备份也享受滚动保留（点几次「立即备份」不会把磁盘塞满）；
 - 两个字段都是可空指针：`nil`（没设置过）= 默认值；显式 `0` = 用户关掉。
   所以老库 serialized settings 里不会多出字段（`/api/state` 响应字节不变）。
+
+### 4.1 T59：自动备份的调度、失败可观测与状态暴露
+
+自动快照的**动作**在 `internal/backup`（到点才拍 + 滚动保留）；T59 把**调度与可观测性**
+放在 `internal/apibase/backup_auto.go`，并保持旧行为不变：
+
+| 能力 | 实现 |
+|---|---|
+| 服务内定时 | 启动时立即检查一次，之后每小时检查（是否真拍由 `backupIntervalHours` 决定，默认 24 = 每日一次） |
+| 可测注入时钟 | `backup.Manager.Now` 注入 `api.Server.CurTime`；单测把 `s.Now` 拨到未来即可触发「到点」，不依赖真实 ticker |
+| 复用保留策略 | 拍完按 `backupRetention` 滚动删除旧的 `arbiter-*.db`（与手动备份同一套 `Retain`） |
+| 失败审计 | 写事件 `backup_auto_failed`（detail：`{at,error}`，error 里的本机绝对路径已脱敏为 `<path>`）；成功拍快照写 `backup_auto_created`（detail：`{name,size,retention,encrypted}`） |
+| 失败通知 | 走 T58 通知（事件 `backup_failed`，severity=critical，去重键 `backup_failed:自动备份`）；正文里的本机绝对路径已脱敏为 `<path>`；通知失败只写日志/`rule_notify`，不影响调度 |
+| 特殊组合 | 快照已拍成、但拍完的滚动清理失败时：`lastRunCreated=true` + `lastRunOK=false` + `lastError` 说明清理失败（**不能**当成「没拍成」；新备份确实已落盘） |
+| 状态暴露 | `GET /api/state` 新增只增字段 `backupAuto`（见下表） |
+| T50 加密兼容 | 当前明文备份；`backupAuto.encrypted`、`/api/backup`、`/api/backups[].encrypted`、`/api/export` 都预留 `encrypted` 字段（当前恒 `false`） |
+
+`/api/state.backupAuto` 字段（只增，不改既有键）：
+
+| 字段 | 含义 |
+|---|---|
+| `enabled` | `backupIntervalHours > 0`（定时快照是否开启） |
+| `intervalHours` / `retention` | 当前生效的间隔（小时）与保留份数 |
+| `latestBackupAt` / `latestBackupName` | `backups\` 里最新一份自动快照（持久化事实，重启后仍可读；没有则缺省） |
+| `lastRunAt` / `lastRunOK` / `lastRunCreated` / `lastRunSkipped` | 本进程最近一次自动检查的时间与结果（重启后在首次检查前缺省） |
+| `lastBackupName` / `lastError` | 最近一次成功快照名 / 失败错误摘要（**已脱敏**：本机绝对路径替换为 `<path>`；截断 ≤300 字符） |
+| `encrypted` | T50 预留，当前 `false` |
+
+注意：**手动**备份/恢复/导出的失败也会走同一条 `backup_failed` 通知（动作名区分：
+`手动备份` / `恢复` / `导出`），但不会写 `backup_auto_failed` 审计（它们各自已有
+`backup_created` / `backup_restored` / `export_created` 成功事件与原有错误响应）。
 
 ## 5. 手动操作
 
@@ -111,6 +143,10 @@
 | GET | `/api/backups` | `{items:[{name,size,createdAt}],totalBytes,retentionDays,intervalHours}`（`retentionDays` 是保留**份数**，沿用任务契约字段名） |
 | POST | `/api/restore` | 请求体 `{name}`；返回 `{ok,restoredFrom,preRestoreBackup}`；写事件 `backup_restored` |
 | POST | `/api/export` | 返回 `{ok,name,path,size,createdAt}`；写事件 `export_created` |
+| GET | `/api/state` | 只增字段 `backupAuto`：自动备份策略/最新快照/上次结果（见 §4.1） |
+
+T59 起 `/api/backup`、`/api/export` 响应与 `/api/backups` 列表项都带 `encrypted`
+字段（T50 预留：明文备份当前恒 `false`，接入加密后为 `true`；前端可据此显示「已加密」）。
 
 错误语义：
 
@@ -149,7 +185,11 @@
 
 - 设置里 `backupIntervalHours` 是不是 0（关闭）？
 - 距最新一份 `arbiter-*.db` 是否已满间隔小时数？（刚手动备份过会重置计时）
-- 服务日志里搜「自动备份」：失败会打一行 `自动备份失败：...`（磁盘满 / 权限不足最常见）。
+- `GET /api/state` 的 `backupAuto`：`enabled` 是否为 true？`lastRunOK` / `lastError`
+  是否显示失败（T59 起本进程每次检查的结果都在这里）；
+- 审计日志搜 `backup_auto_failed`（detail 含 `at`/`error`）；
+- 配了通知渠道的话会收到 `backup_failed`（critical）；没配渠道时只写审计 + 服务日志
+  「自动备份失败：...」（磁盘满 / 权限不足最常见）。
 
 ### 恢复失败了怎么办？
 
@@ -160,6 +200,30 @@
 
 `backups` 目录大小 ≈ 库大小 × 保留份数。库大时把 `backupRetention` 调小（例如 3），
 或定期清理不需要的 `pre-restore-*.db`。
+
+## 6.5 自动备份测试（T59）
+
+```powershell
+# 注入时钟：首次到点创建 / 间隔内跳过 / 跨间隔再拍 / 保留份数一致 / 失败审计+通知+state 暴露
+go test ./internal/api -run "BackupAuto|BackupAPIsExpose"
+
+# backup.Manager 级：RunOnce 记录上次结果、失败可观测、
+# 以及「快照成功但滚动清理失败 → Created=true + 错误单列」语义
+go test ./internal/backup -run "RunOnce|Auto"
+
+# 自动备份循环骨架（启动立即检查 + 可注入间隔）与读设置失败时的键集合稳定性
+go test ./internal/apibase -run "StartBackupAutoLoop|BackupAutoStateKeySet"
+
+# 路径脱敏：state / 通知正文 / 审计 detail 三处出口都不含本机绝对路径
+go test ./internal/apibase -run "RedactLocalPaths"
+go test ./internal/api -run "BackupAutoFailureRedacts"
+
+# 60s tick 接线：租约过期 / overrun / 服务降级通知
+go test ./cmd/arbiter -run "ExpiryTickNotifies"
+```
+
+测试不依赖真实时间与 ticker：`newTestServer` 注入固定时钟，用例里直接拨 `*clock`
+越过 24 小时间隔；失败场景用「把 `backups` 目录换成普通文件」构造，不写本机绝对路径。
 
 ## 7. 数据目录权限基线（T37，安全审计 P0-2）
 

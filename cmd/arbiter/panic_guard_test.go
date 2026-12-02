@@ -98,8 +98,8 @@ func TestExpiryTickRunsAgainstRealStore(t *testing.T) {
 	defer db.Close()
 
 	// probes=nil：ticker 在没有 adapters 的场景下也必须能跑（既有语义）。
-	expiryTick(db, nil)
-	expiryTick(db, nil)
+	expiryTick(db, nil, nil)
+	expiryTick(db, nil, nil)
 
 	if _, err := db.Load(); err != nil {
 		t.Fatalf("tick 之后库应可正常读取：%v", err)
