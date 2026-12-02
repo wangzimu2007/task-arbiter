@@ -219,7 +219,7 @@ func serveCmd(args []string) {
 	if *probeMode == "fake" {
 		probes = fakeProbes{}
 	} else {
-		probes = adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
+		probes = adapters.New(adapters.DefaultForegroundPatterns())
 	}
 
 	// T22 第四轮（复审 P2-3）：测试/A-B 逃生开关收紧 —— 必须同时满足
@@ -363,6 +363,28 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	srv := api.New(db, probes)
 	// T48：设备事实探针（展示 + 告警，不参与准入；-probe fake 时用禁用结构）。
 	srv.Devices = devProber
+
+	// ADB 模拟器前台检测（可选）：settings 优先，环境变量兜底；每轮采集读一次 settings，
+	// 改开关后最多等一个缓存 TTL（8s），不需要重启服务。
+	if p, ok := devProber.(*devices.Prober); ok {
+		p.SetAdbOptionsProvider(func() devices.AdbOptions {
+			o := devices.AdbOptionsFromEnv()
+			st, err := db.Settings()
+			if err != nil {
+				return o
+			}
+			if st.ADBForegroundEnabled {
+				o.Enabled = true
+			}
+			if v := strings.TrimSpace(st.ADBPath); v != "" {
+				o.Path = v
+			}
+			if v := strings.TrimSpace(st.ADBSerial); v != "" {
+				o.Serial = v
+			}
+			return o
+		})
+	}
 	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用）。
 	srv.AffinitySetter = adapters.SetProcessAffinity
 	// T46：每核 30s 利用率滚动窗口（放置建议用）。每 5s 两次 WinAPI 调用，开销可忽略；

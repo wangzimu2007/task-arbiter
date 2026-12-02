@@ -101,6 +101,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		CPUReservedThreads   *bool   `json:"cpuReservedThreads"`
 		CPUAffinityAuto      *bool   `json:"cpuAffinityAuto"`
 		CPUPlacementStrategy *string `json:"cpuPlacementStrategy"`
+		// ADB 模拟器前台检测（可选，默认关）：启用后 /api/devices 的 adb 字段来自
+		// adb shell dumpsys window。adbPath 空 = PATH 里的 adb；adbSerial 空 = 自动选第一个。
+		ADBForegroundEnabled *bool   `json:"adbForegroundEnabled"`
+		ADBPath              *string `json:"adbPath"`
+		ADBSerial            *string `json:"adbSerial"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -159,6 +164,23 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
 			`cpuPlacementStrategy 必须是 "" / "balanced-stagger" / "prefer-p" / "background-aware" / "off"`))
 		return
+	}
+	// ADB 前台检测：路径/串号只做长度与换行校验（本地可执行文件路径允许空格），
+	// 空串 = 清除（路径回退 PATH、串号回退自动选择）。
+	var adbPath, adbSerial string
+	if req.ADBPath != nil {
+		adbPath = strings.TrimSpace(*req.ADBPath)
+		if len(adbPath) > 500 || strings.ContainsAny(adbPath, "\r\n") {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "adbPath 最长 500 且不能含换行"))
+			return
+		}
+	}
+	if req.ADBSerial != nil {
+		adbSerial = strings.TrimSpace(*req.ADBSerial)
+		if len(adbSerial) > 200 || strings.ContainsAny(adbSerial, "\r\n") {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "adbSerial 最长 200 且不能含换行"))
+			return
+		}
 	}
 	// 外部占用检测的永久忽略名单：统一 trim + 小写 + 去重后再限长，避免同一个进程
 	// 因大小写/空格在名单里重复占位。上限与 POST /api/foreign-processes/ignore 一致。
@@ -319,6 +341,16 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				v = cpuplace.NormalizeStrategy(v) // 已校验合法；统一存小写枚举
 			}
 			st.Settings.CPUPlacementStrategy = v
+		}
+		// ADB 前台检测：nil = 保持原值；空串 = 清空（路径回退 PATH、串号回退自动）。
+		if req.ADBForegroundEnabled != nil {
+			st.Settings.ADBForegroundEnabled = *req.ADBForegroundEnabled
+		}
+		if req.ADBPath != nil {
+			st.Settings.ADBPath = adbPath
+		}
+		if req.ADBSerial != nil {
+			st.Settings.ADBSerial = adbSerial
 		}
 		// 预留核校验：编号必须存在/在范围内；按物理核展开后不能把可用核全部预留
 		// （至少留 1 个）。只有本次真的改了预留核或线程语义才校验，避免历史脏数据

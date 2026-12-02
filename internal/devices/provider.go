@@ -29,6 +29,9 @@ type Prober struct {
 	ttl  time.Duration
 	now  func() time.Time
 	gath func(context.Context) Snapshot
+	// adbOpts 是可选的动态配置提供者（服务启动后从 DB settings 注入）。
+	// nil = 用环境变量 ARBITER_ADB_*；改设置后下一轮 TTL 刷新生效。
+	adbOpts func() AdbOptions
 
 	have bool
 	at   time.Time
@@ -40,7 +43,30 @@ type Prober struct {
 
 // NewProber 创建真实探针（Windows 采集各类事实；其他平台返回空结构）。
 func NewProber() *Prober {
-	return newProber(DefaultTTL, collectAll, time.Now)
+	p := newProber(DefaultTTL, nil, time.Now)
+	p.gath = func(ctx context.Context) Snapshot { return collectAll(ctx, p.currentAdbOptions()) }
+	return p
+}
+
+// SetAdbOptionsProvider 注入 adb 前台检测配置（服务启动后读 DB settings）。
+//
+// 传 nil = 回退环境变量；配置在每轮采集开始时读取，所以设置改动无需重启服务，
+// 最多等一个 TTL（8s）。
+func (p *Prober) SetAdbOptionsProvider(fn func() AdbOptions) {
+	p.mu.Lock()
+	p.adbOpts = fn
+	p.mu.Unlock()
+}
+
+// currentAdbOptions 返回当前 adb 配置：provider 优先，否则环境变量。
+func (p *Prober) currentAdbOptions() AdbOptions {
+	p.mu.Lock()
+	fn := p.adbOpts
+	p.mu.Unlock()
+	if fn != nil {
+		return fn()
+	}
+	return AdbOptionsFromEnv()
 }
 
 // newProber 是测试注入点：gather 决定采什么，now 决定缓存时间怎么走。

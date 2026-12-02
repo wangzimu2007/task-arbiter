@@ -11,8 +11,12 @@ import (
 
 // 本文件是 Windows 采集编排：每类探测一个 section（各自超时/失败隔离），
 // collect 并发跑完合并；nvidia-smi 走 adapters.RunHidden（隐藏窗口，2s 超时）。
-func collectAll(ctx context.Context) Snapshot {
+func collectAll(ctx context.Context, adb AdbOptions) Snapshot {
 	return collect(ctx, []section{
+		{name: "adb", timeout: SectionTimeout, run: func(ctx context.Context, s *Snapshot) error {
+			s.ADB = probeAdbForeground(ctx, adb)
+			return nil
+		}},
 		{name: "gpus", timeout: SectionTimeout, run: probeGPUs},
 		{name: "disks", timeout: SectionTimeout, run: probeDisks},
 		{name: "power", timeout: SectionTimeout, run: probePower},

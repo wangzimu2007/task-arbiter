@@ -172,7 +172,7 @@ func newLocalApp(allowWrite bool) (*localRuntime, error) {
 	}
 	readOnly := mode == localDBReadOnly
 
-	probes := adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
+	probes := adapters.New(adapters.DefaultForegroundPatterns())
 	// T34：资源趋势的 CSV 与令牌一样落在「数据目录」= 库文件所在目录。
 	// 连服务模式时由服务进程采样，桌面壳不重复采；只读回退时也不写旁路 CSV。
 	dataDir := filepath.Dir(dbFile)

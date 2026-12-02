@@ -2091,6 +2091,10 @@
             <div class="dev-block-title" data-i18n="devices.audio.title">音频</div>
             <div id="devAudio"></div>
           </div>
+            <div class="dev-block" id="devAdbBlock" hidden>
+              <div class="dev-block-title" data-i18n="devices.adb.title">模拟器前台（ADB）</div>
+              <div id="devAdb" class="dev-cards"></div>
+            </div>
         </div>
       </div>
     </section>
@@ -5059,6 +5063,9 @@ const I18N = {
     "devices.security.unknown": "未知",
     "devices.security.unavailable": "安全信息不可用",
     "devices.audio.title": "音频",
+    "devices.adb.title": "模拟器前台（ADB）",
+    "devices.adb.ok": "串号 {serial} · {component}",
+    "devices.adb.error": "读取失败：{error}",
     "devices.audio.busy": "默认输出设备被占用",
     "devices.audio.idle": "默认输出设备空闲",
     "devices.audio.unavailable": "音频会话信息不可用：{reason}",
@@ -6877,6 +6884,9 @@ const I18N = {
     "devices.security.unknown": "Unknown",
     "devices.security.unavailable": "Security info unavailable",
     "devices.audio.title": "Audio",
+    "devices.adb.title": "Emulator foreground (ADB)",
+    "devices.adb.ok": "Serial {serial} · {component}",
+    "devices.adb.error": "Read failed: {error}",
     "devices.audio.busy": "Default output busy",
     "devices.audio.idle": "Default output idle",
     "devices.audio.unavailable": "Audio session info unavailable: {reason}",
@@ -9015,6 +9025,7 @@ function watchSystemLang() {
       renderDeviceVirtualization(dev);
       renderDeviceSecurity(dev);
       renderDeviceAudio(dev);
+      renderDeviceAdb(dev);
       renderDeviceDetails(st);
     }
 
@@ -9561,6 +9572,31 @@ function watchSystemLang() {
       }
       box.innerHTML = out;
     }
+function renderDeviceAdb(dev) {
+  const block = $("devAdbBlock");
+  const box = $("devAdb");
+  if (!block || !box) return;
+  const adb = dev && dev.adb;
+  if (!adb || !adb.enabled) {
+    block.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  block.hidden = false;
+  if (adb.ok) {
+    const component = adb.focus || adb.package || "—";
+    box.innerHTML =
+      '<div class="dev-row">' +
+      escHtml(t("devices.adb.ok", { serial: adb.serial || "—", component: component })) +
+      "</div>";
+    return;
+  }
+  box.innerHTML =
+    '<div class="dev-row">' +
+    escHtml(t("devices.adb.error", { error: adb.error || "—" })) +
+    "</div>";
+}
+
     function renderDeviceDetails(st) {
       const dev = st && st.devices;
       if (!dev || !devicesHasData(dev)) return;

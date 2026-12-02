@@ -641,6 +641,20 @@ type Settings struct {
 	// balanced-stagger / prefer-p / background-aware / off。只影响建议，
 	// 不改任何业务准入（cpu 槽位/利用率语义保持原样）。
 	CPUPlacementStrategy string `json:"cpuPlacementStrategy,omitempty"`
+
+	// ---- ADB 模拟器前台检测（可选，默认关闭）----
+	//
+	// 背景：MuMu/雷电等模拟器里跑 Android 游戏时，Windows 只能看到 MuMuPlayer.exe，
+	// 看不到模拟器内部当前是哪个应用；本组开关让服务通过 `adb shell dumpsys window`
+	// 读取 mCurrentFocus/mFocusedApp，把包名/Activity 作为设备事实暴露在
+	// /api/devices 与 /api/state.devices 的 adb 字段（只展示，不参与准入）。
+	// 启用前需确保 adb 可用（MuMu 自带 adb，或把 adb 加进 PATH / 配 adbPath）。
+	ADBForegroundEnabled bool `json:"adbForegroundEnabled,omitempty"`
+	// ADBPath 是 adb 可执行文件路径；空 = PATH 里的 adb（也可用环境变量 ARBITER_ADB_PATH）。
+	ADBPath string `json:"adbPath,omitempty"`
+	// ADBSerial 是目标设备序列号（adb devices 里的第一列）；空 = 自动选第一个在线设备。
+	// MuMu 多开时通常形如 127.0.0.1:16384 / 16386 …
+	ADBSerial string `json:"adbSerial,omitempty"`
 }
 
 // 通知设置的默认值（T35）：校验与前端都从这里取事实来源。

@@ -573,7 +573,7 @@ func (h *arbiterService) Execute(_ []string, r <-chan svc.ChangeRequest, changes
 
 	// T48：服务模式同样注入真实设备探针（只展示 + 告警，不参与准入）。
 	stopServe, err := runServe(h.addr, h.dbPath,
-		adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"}),
+		adapters.New(adapters.DefaultForegroundPatterns()),
 		devices.NewProber(), h.netOpts)
 	if err != nil {
 		log.Printf("启动失败：%v", err)

@@ -60,6 +60,9 @@ type Snapshot struct {
 	Virtualization Virtualization `json:"virtualization"`
 	Security       Security       `json:"security"`
 	Audio          Audio          `json:"audio"`
+	// ADB 可选：Android 模拟器内部当前前台应用（adb shell dumpsys window）。
+	// Enabled=false 时仅表示未启用；不影响其它字段与准入。
+	ADB *AdbForeground `json:"adb,omitempty"`
 
 	// Warnings 是服务端算好的告警（中文文案 + code + i18nKey + params）。
 	// 前端优先用 i18nKey 本地化，缺 key 时回退 Message。
