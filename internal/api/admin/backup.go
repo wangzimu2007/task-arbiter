@@ -9,6 +9,12 @@ package admin
 // 桌面端带 X-Arbiter-Client: desktop 豁免（用户自己的界面照常可用）。
 // 理由：恢复会覆盖整库、导出会把全量数据写到磁盘 —— 属于典型危险操作，
 // 不该让"只读"模式下的代理顺手做掉。
+//
+// T52 复审修复：备份/恢复/导出再加一层 handler 级「仅本机」闸（RequireLoopback）。
+// 它们写的是**主机磁盘**、覆盖的是**本机整库**，局域网设备（含 lan-write 档拿到
+// 令牌的设备）没有合法用途；此前 lan-write 下 backup/export 直接 200、restore
+// 能进到 handler，与 docs/LAN-ACCESS.md §2.1「lan-write 拿不到主机控制权」不符。
+// 本机桌面端/脚本（回环）行为完全不变。
 
 import (
 	"encoding/json"
@@ -47,6 +53,9 @@ func (s *Server) recordBackupEvent(kind, actor string, detail map[string]any) {
 // 成功：{"ok":true,"name":...,"path":...,"size":N,"createdAt":"YYYY-MM-DDTHH:MM:SS"}
 // 失败：500 {"error":"backup_failed","detail":...}
 func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
+	if !s.RequireLoopback(w, r) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
 		return
@@ -138,6 +147,9 @@ func (s *Server) handleBackupList(w http.ResponseWriter, r *http.Request) {
 //
 //	500 restore_failed（恢复失败，已回滚）。
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	if !s.RequireLoopback(w, r) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
 		return
@@ -197,6 +209,9 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 //
 // 只读操作：导出不改主库；文件落在 <数据目录>\exports\。
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
+	if !s.RequireLoopback(w, r) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
 		return

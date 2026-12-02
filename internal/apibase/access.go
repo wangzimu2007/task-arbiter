@@ -266,6 +266,27 @@ func (s *Server) RequireDesktopCapability(w http.ResponseWriter, r *http.Request
 	return true
 }
 
+// RequireLoopback 是 handler 级的「仅本机」强制闸门（T52 复审修复）。
+//
+// 用于「主机专属」端点：备份/恢复/导出、进程树上报这类操作只在本机有意义
+// （备份写主机磁盘、恢复覆盖本机整库、进程树上报的 PID 是本机进程号），
+// 局域网设备（含 lan-write 档）拿到令牌也不该能调。
+//
+// 与 RequireDesktopIdentity 的区别：这里**不要求桌面身份**，只要求回环来源。
+// 进程树上报是调度脚本（wrap-task / report-process-tree.ps1）以普通进程身份
+// 调用的，加桌面身份会直接打断自动化；但它没有理由来自局域网。
+//
+// 返回 true = 放行；false = 已写 403 响应，调用方直接 return。
+// 响应体与其它「本机专属」handler 保持一致：{"error":"unauthorized"}
+// （不加 needs_token：令牌闸门已在中间件层，这里是「哪来的」不是「凭证对不对」）。
+func (s *Server) RequireLoopback(w http.ResponseWriter, r *http.Request) bool {
+	if IsLoopback(r.RemoteAddr) {
+		return true
+	}
+	WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+	return false
+}
+
 // RequireDesktopIdentity 是 handler 级的「完整桌面身份」强制闸门（T52 加固）。
 //
 // 与 RequireDesktopCapability 的区别：那个只验 capability（软秘密，同用户可读），
@@ -629,6 +650,10 @@ type rotateLANTokenRequest struct {
 }
 
 // parseRotateTTL 解析请求里的有效期；返回 0 = 永不过期。
+//
+// T52 复审修复：ttlSeconds 先按「秒」校验上限再转 time.Duration —— 直接
+// time.Duration(秒) * time.Second 在接近 MaxInt64 时会溢出成负数，随后在
+// RotateLANTokenWithTTL 里被当成非法 TTL 报 500。现在超上限直接 400。
 func parseRotateTTL(req rotateLANTokenRequest) (time.Duration, error) {
 	ttl := time.Duration(0)
 	if v := strings.TrimSpace(req.TTL); v != "" {
@@ -643,6 +668,10 @@ func parseRotateTTL(req rotateLANTokenRequest) (time.Duration, error) {
 			return 0, fmt.Errorf("ttlSeconds 不能为负数")
 		}
 		if *req.TTLSeconds > 0 {
+			// 先按秒比较，避免 int64 秒 → Duration 的乘法溢出成负数。
+			if *req.TTLSeconds > int64(maxLANTokenTTL/time.Second) {
+				return 0, fmt.Errorf("ttlSeconds 超过上限（最长 %s）", maxLANTokenTTL)
+			}
 			ttl = time.Duration(*req.TTLSeconds) * time.Second
 		} else {
 			ttl = 0 // 显式 0 = 永不过期，优先级高于 ttl 字符串

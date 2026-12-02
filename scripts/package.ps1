@@ -2,12 +2,15 @@
   package.ps1 —— 把桌面版打成可分发的 zip（可选 NSIS 安装包）
 
   产物：dist\arbiter-<版本>-<commit>-win64.zip
+        dist\arbiter-<版本>-<commit>-win64.zip.sha256（SHA256 校验文件）
+  版本：单一来源 internal/buildinfo —— HEAD 上有语义化 tag 用 tag，否则用 DevVersion
+        （当前 0.0.1-dev）；构建时用 -ldflags 注入 version/commit/buildTime 并**构建前自验**。
   用法：
       .\scripts\package.ps1                    # 只打 zip
       .\scripts\package.ps1 -Nsis              # 再尝试 NSIS（缺 makensis 会明确提示并跳过）
       .\scripts\package.ps1 -SkipHardcodeCheck # 跳过「写死路径」门禁（不建议）
   门禁：打包前自动跑 scripts\check-hardcodes.ps1，有未白名单的写死路径就中止。
-  退出码：0 成功；1 失败（含写死路径检查不通过）
+  退出码：0 成功；1 失败（含写死路径检查不通过、ldflags 注入自验失败）
 #>
 param(
     [switch]$Nsis,
@@ -17,6 +20,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
+
+. (Join-Path $PSScriptRoot 'release-lib.ps1')
 
 function Fail($m) { Write-Host "FAIL $m" -ForegroundColor Red; Pop-Location; exit 1 }
 
@@ -48,31 +53,60 @@ if (Test-Path -LiteralPath $aclCheck) {
     }
 }
 
-# 版本号：core.Version + git 短 sha
-$version = (& (Join-Path $PSScriptRoot '..\bin\arbiter.exe') version 2>$null) -replace '^task-arbiter\s+', ''
-if (-not $version) { $version = '0.0.1-dev' }
-$sha = (& git rev-parse --short HEAD) 2>$null
-if (-not $sha) { $sha = 'nogit' }
-$name = "arbiter-$version-$sha-win64"
+# 版本号：单一来源 internal/buildinfo（HEAD tag > DevVersion）+ git 短 sha。
+# 构建时用 -ldflags 注入 buildinfo.Version/Commit/BuildTime，并且**先构建一个 CLI 自验**
+# 注入是否真的可读（T71 遗留问题：以前版本号只来自旧 bin\arbiter.exe，wails 构建不注入）。
+$version = Get-RepoVersion
+$sha = Get-GitShortSha
+if ($sha -eq 'unknown') { $sha = 'nogit' }
+$buildTime = Get-BuildTimeUtc
+$ldflags = Get-GoLdflags -Version $version -Commit $sha -BuildTime $buildTime
+# 文件名里 '+' 会带来 shell/URL 歧义（SemVer 构建元数据），统一换成 '-'；展示版本不变。
+$fileVersion = $version -replace '\+', '-'
+$name = "arbiter-$fileVersion-$sha-win64"
 Write-Host "打包 $name" -ForegroundColor Cyan
+Write-Host ("版本注入：{0} (commit {1}, built {2})" -f $version, $sha, $buildTime) -ForegroundColor DarkGray
 
-# 1) 构建桌面 exe
+# 1) 版本注入自验：用同一串 -ldflags 构建 CLI，运行 version -json 断言可读。
+$goExe = (Get-Command go -ErrorAction SilentlyContinue)
+if (-not $goExe) { Fail '找不到 go 命令' }
+$checkExe = Join-Path $env:TEMP ('arbiter-versioncheck-' + [guid]::NewGuid().ToString('N') + '.exe')
+try {
+    Write-Host '自验 -ldflags 版本注入…' -ForegroundColor Cyan
+    $build = Invoke-Native -FilePath $goExe.Source -Arguments @('build', '-ldflags', $ldflags, '-o', $checkExe, './cmd/arbiter') -MergeStderr
+    if ($build.Code -ne 0) { Fail ("版本注入自验：go build 失败`n" + $build.Text) }
+    $vr = Invoke-Native -FilePath $checkExe -Arguments @('version', '-json')
+    if ($vr.Code -ne 0) { Fail ("版本注入自验：arbiter version -json 失败`n" + $vr.Text) }
+    $info = ($vr.Text | ConvertFrom-Json)
+    if ([string]$info.version -ne $version) { Fail ("版本注入自验失败：期望 version={0}，实际 {1}" -f $version, $info.version) }
+    if ([string]$info.commit -ne $sha) { Fail ("版本注入自验失败：期望 commit={0}，实际 {1}" -f $sha, $info.commit) }
+    Write-Host ("  OK version={0} commit={1}" -f $info.version, $info.commit) -ForegroundColor Green
+} finally {
+    if (Test-Path -LiteralPath $checkExe) { Remove-Item -LiteralPath $checkExe -Force -ErrorAction SilentlyContinue }
+}
+
+# 2) 构建桌面 exe（-ldflags 同时注入桌面端的 core.Version）
+$wails = Get-Command wails -ErrorAction SilentlyContinue
+if (-not $wails) { Fail '找不到 wails 命令（安装见 docs/DESKTOP.md）' }
 Push-Location 'cmd\desktop'
-& wails build -s 2>&1 | Select-Object -Last 2
-$code = $LASTEXITCODE
-Pop-Location
-if ($code -ne 0) { Fail 'wails build 失败' }
+try {
+    $wb = Invoke-Native -FilePath $wails.Source -Arguments @('build', '-s', '-ldflags', $ldflags) -MergeStderr
+} finally {
+    Pop-Location
+}
+$wb.Lines | Select-Object -Last 2 | ForEach-Object { Write-Host $_ }
+if ($wb.Code -ne 0) { Fail ("wails build 失败（exit {0}）`n{1}" -f $wb.Code, $wb.Text) }
 $exe = 'cmd\desktop\build\bin\arbiter.exe'
 if (-not (Test-Path $exe)) { Fail "找不到 $exe" }
 
-# 2) 组装
+# 3) 组装
 $stage = Join-Path 'dist' $name
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item $exe (Join-Path $stage 'arbiter.exe') -Force
 
 $lines = @(
-    "task-arbiter $version ($sha) —— 任务仲裁桌面版（Windows x64）",
+    "task-arbiter $version ($sha, built $buildTime) —— 任务仲裁桌面版（Windows x64）",
     "",
     "## 这是什么",
     "本地任务调度器：按上课/保留时段与资源（GPU/显存/CPU/内存/前台）发放租约，",
@@ -100,6 +134,11 @@ $lines = @(
     "- 日志：logs\desktop.log",
     "- 卸载：直接删除整个目录，无注册表残留",
     "",
+    "## 版本与校验",
+    "- 版本：$version（commit $sha，构建时间 $buildTime）",
+    "- 完整性：用同目录 <zip>.sha256 与发布物对哈希（sha256sum 格式）",
+    "- SBOM：发布仓库 dist\sbom.json（CycloneDX 1.5，scripts\gen-sbom.ps1 生成）",
+    "",
     "## 已知限制",
     "- 只有 Windows x64",
     "- 托盘图标可能被 Windows 收进溢出区",
@@ -114,7 +153,14 @@ Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Compression
 $mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
 Write-Host ("zip 产物：{0}（{1} MB）" -f $zip, $mb) -ForegroundColor Green
 
-# 3) 可选：NSIS 安装包
+# 3.5) 产物哈希：<zip>.sha256（sha256sum 格式），供发布清单/分发渠道校验。
+$hash = Get-ArtifactSha256 -Path $zip
+$sidecar = $zip + '.sha256'
+Write-TextFileUtf8 -Path $sidecar -Content ("{0}  {1}" -f $hash, (Split-Path -Leaf $zip))
+Write-Host ("SHA256：{0}" -f $hash) -ForegroundColor Green
+Write-Host ("校验文件：{0}" -f $sidecar) -ForegroundColor Green
+
+# 4) 可选：NSIS 安装包
 if ($Nsis) {
     $makensis = Get-Command makensis -ErrorAction SilentlyContinue
     if (-not $makensis) {
@@ -151,9 +197,13 @@ if ($Nsis) {
     } else {
         Write-Host '尝试 NSIS 安装包…' -ForegroundColor Cyan
         Push-Location 'cmd\desktop'
-        $out = & wails build -s -nsis 2>&1
-        $nsisCode = $LASTEXITCODE
-        Pop-Location
+        try {
+            $nb = Invoke-Native -FilePath $wails.Source -Arguments @('build', '-s', '-nsis', '-ldflags', $ldflags) -MergeStderr
+        } finally {
+            Pop-Location
+        }
+        $out = $nb.Lines
+        $nsisCode = $nb.Code
         if ($nsisCode -eq 0) {
             $inno = Get-ChildItem 'cmd\desktop\build\bin' -Filter '*installer*.exe' -ErrorAction SilentlyContinue
             if ($inno) { Write-Host ("NSIS 产物：" + ($inno.Name -join ', ')) -ForegroundColor Green }

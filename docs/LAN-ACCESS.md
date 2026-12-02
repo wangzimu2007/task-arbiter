@@ -30,6 +30,9 @@
 3. **桌面身份链**（T22/T52）：桌面标记 + capability + 进程镜像 pin；只读档下想「放宽」
    访问边界的操作（开 LAN / 提升 AI 写权限 / 关严格模式 / 切档位 / 轮换令牌）必须过这层。
 4. **AI 访问模式**：`readonly` 只放行读请求 + 调度脚本白名单；`off` 只留 `/api/health`。
+5. **handler 级闸门**：主机专属端点（备份/恢复/导出、进程树上报、令牌、档位切换、强杀）
+   在 handler 里再判「仅本机」或「完整桌面身份」，与档位无关 —— 即使切到 `lan-write`、
+   拿到令牌，局域网设备也调不到这些端点（见 §2.1 矩阵）。
 
 ---
 
@@ -51,6 +54,11 @@ AI 代理）不再能自己 POST `/api/security/preset` 切到 `lan-write`：
 - 放宽（开 LAN / 提升 AI 写权限 / 关严格模式）→ 403 `desktop_capability_required`
   （带桌面标记但 cap 不对）或 403 `desktop_identity_mismatch`（cap 对但进程镜像不是
   部署 pin 的桌面端）；
+- **关 LAN 但 AI 模式同时变宽也算放宽**（T52 复审 P0 修复）：旧实现在「关 LAN」分支
+  提前 `return false`，跳过了 AI 访问模式判定，`lan-readonly`（readonly+严格模式+LAN）
+  下本机进程带令牌切 `local-write` 会 200 落库 `readwrite` + 免令牌 —— 只读档形同虚设。
+  现在 `lan-readonly → local-write` 同样要求桌面身份；`lan-write → local-write`
+  （只关 LAN + 严格模式、AI 模式不变宽）仍算净收紧，不要求桌面身份；
 - 收紧 / 同档重复应用 → 不要求桌面身份（否则只读档连降档都要桌面端，运维没法救急）；
 - `POST /api/settings` 里出现 `lanAccess` / `localAuthRequired` / `aiAccessMode`
   **且方向是放宽**时同样要求桌面身份；前端整份回传但值没变不算放宽。
@@ -61,16 +69,23 @@ AI 代理）不再能自己 POST `/api/security/preset` 切到 `lan-write`：
 |---|---|---|---|
 | `GET /api/state`、`/api/tasks` 等读 | ✅ 200 | ✅ 200 | 只读档的本意 |
 | `POST /api/tasks`、`/api/acquire`、`/api/release`、`/api/renew` 等调度白名单 | ✅ 200 | ✅ 200 | 租约/任务队列不算业务数据写 |
-| `POST /api/settings`、`/api/calendar`、`/api/registry`、`/api/approve` | ❌ 403 `read_only` | ✅ 200 | 业务写 |
+| `POST /api/settings`、`/api/calendar`、`/api/registry`、`/api/approve` | ❌ 403 `read_only` | ✅ 200 | 业务写（`settings` 的**放宽方向**仍 403，见 §2） |
+| `POST /api/debts*`、`/api/rules*`、`/api/timetable/import`、`/api/protected*`、`/api/foreign-processes/*` | ❌ 403 `read_only` | ✅ 200（业务校验错另算） | 业务数据写；强杀/主机控制仍只允许桌面端 |
 | `POST /api/security/preset` | ❌ 403 `unauthorized`（非本机） | ❌ 403 | 档位只允许本机桌面端 |
 | `POST /api/preempt/force-kill`、`/api/processes` | ❌ 403 `read_only` | ❌ 403 `unauthorized` | 主机破坏性操作只允许本机桌面端 |
+| `POST /api/backup`、`/api/restore`、`/api/export` | ❌ 403 `read_only` | ❌ 403 `unauthorized` | 备份写主机磁盘、恢复覆盖本机整库、导出全量数据出主机（T52 复审补闸） |
 | `POST /api/lan-token/rotate`、`/api/lan-token/reveal` | ❌ 403 `read_only` | ❌ 403 | 凭据只允许本机桌面端 |
+| `GET /api/preempt/guard`、`POST /api/preempt/guard/*`、`/api/preempt/auth` | ❌ 403 `unauthorized`（读请求先过只读闸，再由 handler 拒绝） | ❌ 403 `unauthorized` | 强杀开关/密码只允许本机桌面端 |
+| `GET/POST /api/notify/*`（渠道/投递/发送） | ❌ 403 `unauthorized`（读请求同上） | ❌ 403 `unauthorized` | 通知渠道带 webhook 凭据，桌面端专属（读也拦） |
 | `GET /api/lan-info` | ❌ 403 `unauthorized` | ❌ 403 `unauthorized` | 主机信息不向局域网广播 |
 
-矩阵由 `internal/api/lan_matrix_test.go` 固化（两档 × 全端点），改端点请同步。
+矩阵由 `internal/api/lan_matrix_test.go` 固化（两档 × 放行/拦截两张表），改端点请同步。
+**每条「拦截」断言都同时断言库未变**（设置 + 任务/租约/债务/保护名单/登记表/课表/规则
+的数据级指纹），防止「先写一半再 403」。
 
-**「lan-write」的准确语义**：拿到令牌的局域网设备可以改**业务数据**（任务/课表/设置），
-但拿不到主机控制权（不能切档位、不能强杀进程、不能读/换令牌、不能读 `/api/lan-info`）。
+**「lan-write」的准确语义**：拿到令牌的局域网设备可以改**业务数据**（任务/课表/设置/
+登记表/债务/规则/保护名单），但拿不到主机控制权（不能切档位、不能强杀进程、不能上报
+进程树、不能备份/恢复/导出、不能读/换令牌、不能读 `/api/lan-info`、不能改通知渠道）。
 令牌泄露仍然等于「业务数据写权限泄露」，所以别把令牌发给不可信设备。
 
 ### 2.2 `/api/lan-info` 的桌面端专属字段（T52）

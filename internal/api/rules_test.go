@@ -16,12 +16,12 @@ import (
 // 时间由 s.Now 注入、探针由 fakeProbes 注入，不依赖真实时钟与真实资源。
 
 // newRuleClock 建一个可手动推进时钟的服务器（free 时段 + 好探针）。
-func newRuleClock(t *testing.T) (*Server, *time.Time) {
+func newRuleClock(t *testing.T) (*Server, *testClock) {
 	t.Helper()
 	s := newTestServer(t, freeState(), goodProbe())
-	clock := time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local) // 周一 10:00
-	s.Now = func() time.Time { return clock }
-	return s, &clock
+	clock := newTestClock(time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local)) // 周一 10:00
+	s.Now = clock.Now
+	return s, clock
 }
 
 // ruleBody 组装一条规则请求体（默认 enabled 由服务端决定）。
@@ -330,8 +330,8 @@ func TestRuleRunQueueTaskAction(t *testing.T) {
 		RamTotalGB: 64, RamFreeGB: 8, RamLoadPct: 80, RamOK: true,
 		CPUUtilPct: 10, CPUOK: true, ForegroundOK: true,
 	})
-	clock := time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local)
-	s.Now = func() time.Time { return clock }
+	clock := newTestClock(time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local))
+	s.Now = clock.Now
 
 	code, out := post(t, s, "/api/rules", ruleBody("自动建任务",
 		map[string]any{"kind": "probe", "probe": "vramFreeGB", "op": "lt", "value": 5},
@@ -357,7 +357,7 @@ func TestRuleRunQueueTaskAction(t *testing.T) {
 	}
 	// 同源去重：下一分钟再触发（分钟级去抖允许新的一轮），仍算一次触发，
 	// 但不会再建第二个任务（同源任务在队列里）。
-	clock = clock.Add(61 * time.Second)
+	clock.Advance(61 * time.Second)
 	if _, out = post(t, s, "/api/rules/run", nil); len(out["fired"].([]any)) != 1 {
 		t.Fatalf("下一分钟应再触发一次（同源去重后不建新任务）：%v", out)
 	}

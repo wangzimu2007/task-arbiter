@@ -400,6 +400,55 @@ func TestSecurityPresetWideningRequiresDesktop(t *testing.T) {
 	}
 }
 
+// TestSecurityPresetLANReadonlyBypassRequiresDesktop（T52 复审 P0 回归）：
+// lan-readonly（readonly + 严格模式 + LAN）下，**无桌面身份**的本机进程带着令牌
+// （严格模式下本机请求本来就要令牌，%PROGRAMDATA%\arbiter\lan-token.txt 对 Users
+// 可读）POST /api/security/preset 切 local-write 必须 403，且设置不落库；
+// 桌面身份仍可切（逃生口保留在桌面端）。
+//
+// 背景：WidensExposure 旧实现在「关 LAN」分支无条件 return false，把「AI 访问模式
+// 变宽」的判定一起跳过 —— 这条路径会 200 落库 aiAccessMode=readwrite、
+// localAuthRequired=false（AI 写权限立即生效），只读档形同虚设。
+func TestSecurityPresetLANReadonlyBypassRequiresDesktop(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	seedSettings(t, s, core.Settings{
+		AIAccessMode:      "readonly",
+		LocalAuthRequired: true,
+		LANAccess:         true,
+	})
+	auth := map[string]string{apibase.HeaderLANToken: s.LANToken()}
+
+	code, body := postAs(t, s, apibase.SecurityPresetPath, map[string]any{"name": "local-write"}, auth)
+	if code != http.StatusForbidden || body["error"] != apibase.DesktopCapabilityRequiredError {
+		t.Fatalf("lan-readonly 下无桌面身份切 local-write 应 403 desktop_capability_required：%d %v", code, body)
+	}
+	// 不写库：设置必须仍是 lan-readonly 三元组；被拒请求也不能留审计事件。
+	stored, err := s.Store.Settings()
+	if err != nil {
+		t.Fatalf("读库失败：%v", err)
+	}
+	if !stored.LANAccess || !stored.LocalAuthRequired || normMode(stored.AIAccessMode) != "readonly" {
+		t.Fatalf("被拒的降档不得写库：%+v", stored)
+	}
+	if events, err := s.Store.RecentEvents(10); err != nil {
+		t.Fatalf("读审计事件失败：%v", err)
+	} else if len(events) != 0 {
+		t.Fatalf("被拒请求不该写审计事件：%+v", events)
+	}
+
+	// 桌面身份：可切（关 LAN 的收尾动作保留在桌面端）。
+	if code, body := postPresetDesktop(t, s, "local-write", false, auth); code != http.StatusOK {
+		t.Fatalf("桌面端切 local-write 应 200：%d %v", code, body)
+	}
+	stored, err = s.Store.Settings()
+	if err != nil {
+		t.Fatalf("读库失败：%v", err)
+	}
+	if stored.LANAccess || stored.LocalAuthRequired || normMode(stored.AIAccessMode) != "readwrite" {
+		t.Fatalf("桌面端切档位应落库：%+v", stored)
+	}
+}
+
 // TestWidensExposure：放宽判定表 —— 开 LAN / 提升 AI 写权限 / 关严格模式算放宽；
 // 收紧与同档重复应用不算（不要求桌面身份，否则只读/off 下没法降档救急）。
 func TestWidensExposure(t *testing.T) {
@@ -416,6 +465,15 @@ func TestWidensExposure(t *testing.T) {
 		{"局域网只读 → 局域网可写（提权）", core.Settings{AIAccessMode: "readonly", LocalAuthRequired: true, LANAccess: true}, mustPreset(t, security.PresetLANWrite), true},
 		{"局域网可写 → 局域网只读（收紧）", core.Settings{AIAccessMode: "readwrite", LocalAuthRequired: true, LANAccess: true}, mustPreset(t, security.PresetLANReadOnly), false},
 		{"关闭局域网（收紧）", core.Settings{AIAccessMode: "readonly", LocalAuthRequired: true, LANAccess: true}, mustPreset(t, security.PresetLocalReadOnly), false},
+		// T52 复审 P0 回归：关 LAN 不能把「AI 模式变宽」一起跳过。
+		// lan-readonly（readonly+strict+LAN）→ local-write 是 AI 读写权限扩大，
+		// 即便顺带关了 LAN 与严格模式，也必须要求桌面身份。
+		{"局域网只读 → 本机可写（关 LAN 但 AI 模式变宽）",
+			core.Settings{AIAccessMode: "readonly", LocalAuthRequired: true, LANAccess: true}, mustPreset(t, security.PresetLocalWrite), true},
+		// 收尾动作：lan-write → local-write 只关 LAN + 严格模式，AI 模式不变宽，
+		// 属于净收紧（不要求桌面身份，否则会诱导用户一直开着 LAN）。
+		{"局域网可写 → 本机可写（AI 模式不变宽，关 LAN 算收紧）",
+			core.Settings{AIAccessMode: "readwrite", LocalAuthRequired: true, LANAccess: true}, mustPreset(t, security.PresetLocalWrite), false},
 		{"严格模式开着 → 关掉（放宽）", core.Settings{AIAccessMode: "readonly", LocalAuthRequired: true}, mustPreset(t, security.PresetLocalReadOnly), true},
 		{"同档重复应用（无变化）", core.Settings{AIAccessMode: "readwrite"}, mustPreset(t, security.PresetLocalWrite), false},
 		{"off → 只读（放宽读权限）", core.Settings{AIAccessMode: "off", LocalAuthRequired: true}, mustPreset(t, security.PresetLocalReadOnly), true},

@@ -32,16 +32,16 @@ func (f *fakeNotifyEndpoint) countNow() int {
 }
 
 // newNotifyEventServer 建一个带假 webhook 渠道、同步分发、可拨时钟的测试服务器。
-func newNotifyEventServer(t *testing.T, st *core.State, p core.ProbeResult) (*Server, *fakeNotifyEndpoint, *time.Time) {
+func newNotifyEventServer(t *testing.T, st *core.State, p core.ProbeResult) (*Server, *fakeNotifyEndpoint, *testClock) {
 	t.Helper()
 	ep, ts, client := newFakeNotifyEndpoint(t, 0)
 	s := newTestServer(t, st, p)
-	clock := time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local)
-	s.Now = func() time.Time { return clock }
+	clock := newTestClock(time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local))
+	s.Now = clock.Now
 	s.NotifyHTTPClient = client
 	s.NotifyEventsSync = true
 	createWebhookChannel(t, s, "ch-events", ts.URL+"/hook", nil)
-	return s, ep, &clock
+	return s, ep, clock
 }
 
 // testNotifyEvent 构造一条 warn 级测试事件（severity 由事件映射表兜底，这里显式给）。

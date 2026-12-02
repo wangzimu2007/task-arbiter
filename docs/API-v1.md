@@ -517,6 +517,10 @@ acquire 在「状态 approved」之后、签到/保留时段判定之前，还�
   `readwrite`；带 `X-Arbiter-Client: desktop` 但进程身份不符会被 403
   `desktop_identity_mismatch`。上报脚本已改为 readwrite + `-ReportToken`、**不带 desktop 头**
   （普通进程冒充桌面端会被身份层拒绝）。
+- **仅本机（T52 复审修复）**：PID / 进程树都是主机概念，局域网设备（含 `lan-write` 档）
+  拿到令牌也没有合法用途 —— 非回环请求在进 handler 前直接 403 `unauthorized`
+  （此前 `lan-write` 下会落到 400 `invalid_param`，与 `docs/LAN-ACCESS.md` §2.1 不符）。
+  本机调度脚本走回环、且本来就不带桌面身份，不受影响。
 
 ### `POST /api/preempt/force-kill`　`{"taskId","leaseId","byTaskId","confirm":true,"reason"?}`
 
@@ -704,6 +708,11 @@ POST /api/settings
 - `notifyWechatURL`：**非空新值 = 更换**；只传空串 = **保持原值**（旧桌面端整份回传的兼容）。
 - **清除**必须显式传 `{"notifyWechatClear":true}`（可同时带空串，清除优先级最高）。
   只传空串、没有 clear 标志 → 保持原值，不报错。
+- **T52 桌面身份闸（放宽方向）**：请求里出现 `lanAccess` / `localAuthRequired` /
+  `aiAccessMode` 且方向是**放宽**（开 LAN / 关严格模式 / AI 模式变宽）时，要求
+  **本机 + 完整桌面身份**（桌面标记 + capability + 进程镜像 pin）：缺少/不符返回
+  403 `desktop_capability_required` / `desktop_identity_mismatch`，设置不落库。
+  整份回传但值没变、或收紧方向（关 LAN / 开严格模式 / AI 模式变窄）照旧放行。
 - **混版本部署顺序**：桌面端必须先（或随服务）升级。
   - 旧桌面端 + 新服务：微信推送在桌面升级前不工作（旧桌面从 `/api/state` 读不到 URL，
     返回 `skipped`），但**打开设置点保存不会清掉已配置的 URL**；
@@ -725,28 +734,81 @@ POST /api/settings
 `settings_updated` 审计对敏感字段只记 `{"field","secret":true,"changed":true}`，
 **不写 from/to**（见 `docs/AUDIT-LOG.md`）。
 
-### 局域网接入与令牌（T36 起）
+### 局域网接入与令牌（T36 起 / T52 强化）
 
 | 端点 | 方法 | 说明 |
 |---|---|---|
-| `/api/lan-info` | GET | **仅本机**。返回 `{lanAccess, lanPort, configured, urls}`；**不含令牌明文** |
-| `/api/lan-token/reveal` | POST | **仅本机**；body `{"confirm":true}`；返回 `{"ok":true,"token":"<64 hex>"}` |
-| `/api/lan-token/rotate` | POST | **仅本机**；返回 `{"ok":true,"rotatedAt":"YYYY-MM-DDThh:mm:ss"}`；**不返回令牌值** |
+| `/api/lan-info` | GET | **仅本机**。基础字段 `{lanAccess, lanPort, configured, urls}`；**已认证桌面端**额外拿到 `tls.fingerprintSha256` 与 `lanTokenStatus`；**不含令牌明文** |
+| `/api/lan-token/reveal` | POST | **仅本机 + 完整桌面身份**；body `{"confirm":true}`；返回 `{"ok":true,"token":"<64 hex>"}` |
+| `/api/lan-token/rotate` | POST | **仅本机 + 完整桌面身份**；body 可选 `{"ttl":"720h"}` 或 `{"ttlSeconds":2592000}`；返回 `{"ok":true,"rotatedAt":"…","expiresAt":"…"}`；**不返回令牌值** |
 
 - 默认不回读令牌：只读 AI / MCP / 局域网调用方都拿不到令牌明文；要值必须显式 reveal。
   这是防「顺手把令牌带进日志/模型上下文」的止血。
 - `configured` 只表示令牌是否已生成（惰性生成：只读 `/api/lan-info` 不会落盘令牌）。
-- reveal 是 POST：默认只读档下**非桌面端**会被 AI 访问模式拦成
-  `403 {"error":"read_only",...}`（桌面壳带 `X-Arbiter-Client: desktop` 豁免；
-  脚本要调需显式切到 `aiAccessMode=readwrite`）。
+- **T52 桌面身份**：`rotate` 要求**本机 + 桌面标记 + capability + 进程镜像 pin**
+  （`RequireDesktopIdentity`）。非回环请求直接 403 `unauthorized`；本机普通进程只伪造
+  `X-Arbiter-Client: desktop` 会被 403 `desktop_capability_required` /
+  `desktop_identity_mismatch`。轮换等于重置局域网密码，不能让只读档下的本机进程顺手做掉。
+  `reveal` **不要求完整身份链**（只要求本机 + `confirm:true`），属软边界，见下文。
+- **T52 令牌有效期**：`rotate` 可带 `ttl`（Go duration 字符串，如 `"720h"`）或
+  `ttlSeconds`（整数秒）；不传 / `0` = 永不过期（默认，与加 TTL 前一致）。
+  非法 / 负值 / **超出上限（最长 10 年）→ 400 `invalid_param`**（`ttlSeconds` 先按秒
+  比较再换算，避免接近 `MaxInt64` 时溢出成负数）。过期令牌与错令牌同口径
+  （403 `unauthorized`，不泄露「过期」），恢复入口就是桌面端的 `rotate`。
+- 严格模式下 `rotate` 对「本机 + 桌面标记」豁免令牌闸门（否则令牌过期后桌面端自锁死），
+  但随后仍要过完整桌面身份链；非桌面/非本机请求照旧先过令牌闸门。
+- `/api/lan-info` 的桌面专属字段（T52）：
+  - `tls.fingerprintSha256`：叶证书 DER 的 SHA-256（小写 hex）—— 手机/PWA 首次信任
+    自签证书时逐字比对；TLS 未启用时 `tls.enabled=false` 且无指纹。
+  - `lanTokenStatus`：`{configured, rotatedAt, expiresAt, expired}`（不含令牌值；
+    `expiresAt` 空 = 永不过期）。
+- 令牌轮换审计写 `lan_token_rotated`（只记时间/TTL/来源，不记令牌值）。
+- **T52 复审修复（仅本机端点矩阵）**：备份 / 恢复 / 导出 / 进程树上报在 LAN 侧一律
+  403 `unauthorized`（见 `docs/LAN-ACCESS.md` §2.1），本机桌面端/脚本行为不变。
 - reveal 属**软边界**：本机任意程序都能加 `confirm:true` 调用（伪造桌面头也拦不住），
-  它只防无意识的顺手读取；真正防泄露靠默认不回读 + 后续 capability / DPAPI 加固（T38）。
+  它只防无意识的顺手读取；真正防泄露靠默认不回读 + capability / 身份层 + T38 加固。
 - 令牌只落盘（`<数据目录>\lan-token.txt` + `%PROGRAMDATA%\arbiter\lan-token.txt` 副本），
-  不进日志、不进任何错误信息。
+  不进日志、不进任何错误信息；`ARBITER_LAN_TOKEN` 环境变量注入时 `rotate` 返回
+  409 `env_managed`（避免「轮换成功但重启又被环境变量盖回去」）。
 - 桌面端行为（T36）：令牌默认显示「已配置（末尾 …xxxx）」掩码；点「显示令牌」才
   调 `App.RevealLANToken()`（桌面绑定 → 本接口）取明文，30 秒后自动隐藏；「复制」
   与 ICS 订阅地址生成都先按需 reveal。轮换按钮成功后自动重新 reveal 刷新缓存，
   不再从轮换响应里取令牌。
+
+### 安全档位预设（T52）
+
+把三个访问控制开关（`aiAccessMode` / `localAuthRequired` / `lanAccess`）打包成 5 个档位：
+
+| 档位 | aiAccessMode | 严格模式 | 局域网 | 二次确认 |
+|---|---|---|---|---|
+| `local-readonly`（默认推荐） | readonly | 否 | 否 | 否 |
+| `local-write` | readwrite | 否 | 否 | 否 |
+| `offline` | off | 是 | 否 | 是 |
+| `lan-readonly` | readonly | 是 | 是 | 是 |
+| `lan-write` | readwrite | 是 | 是 | 是 |
+
+| 端点 | 方法 | 说明 |
+|---|---|---|
+| `/api/security/presets` | GET | 返回 `{presets, custom, current, currentLabel, settings}`；`settings` 的 `aiAccessMode` 已归一（空串=readonly） |
+| `/api/security/preset` | POST | body `{"name":"<档位>","confirm":true}`；返回 `{ok,name,settings,restartRequired}` |
+
+- **只允许本机**：非回环请求 403 `unauthorized`（局域网设备不能切档位）。
+- `name` 必须是上表 5 个之一（`custom` 只是显示态，传它 → 400 `invalid_param`）；
+  需二次确认的档位缺 `confirm=true` → 400 `confirm_required`。
+- **放宽方向必须完整桌面身份（T52）**：当应用目标是「放宽暴露面」时要求
+  **桌面标记 + capability + 进程镜像 pin**（`RequireDesktopIdentity`），否则 403
+  `desktop_capability_required` / `desktop_identity_mismatch`，设置不落库。
+  放宽 = 打开局域网 / AI 访问模式变宽（off < readonly < readwrite） / 关严格模式；
+  **关 LAN 但 AI 模式同时变宽也算放宽**（`lan-readonly` → `local-write` 必须桌面端，
+  T52 复审 P0 修复：旧实现关 LAN 时提前 `return false`，跳过 AI 模式判定）。
+  收紧 / 同档重复应用不要求桌面身份（只读/off 档下仍能降档救急）。
+- 只改三个访问控制字段，`lanPort` 等其它设置原样保留；`lanAccess` 变化 →
+  `restartRequired=true`（监听地址在启动时定），另外两项立即生效。
+- 严格模式从关→开时先确保令牌已生成（否则本机请求此后都要令牌却还没令牌，会自锁死）。
+- 该端点**豁免 AI 访问模式**（`readonly` / `off` 下仍可读档位表并降档，是逃生口）；
+  桌面身份闸在 handler 内做，严格模式令牌闸门照旧生效。
+- 审计：成功应用写 `security_preset_applied`（detail 带 `preset/from/to/confirm/source`，
+  source = `desktop` 或 `api`）。
 
 ### 微信推送代发（T36 补）
 

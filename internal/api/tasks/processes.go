@@ -14,6 +14,11 @@ package tasks
 //   - **进程树由服务端自己枚举**：客户端只能上报 rootPid + rootStartedAt，
 //     children 字段仅为兼容旧上报脚本保留、服务端一律忽略（防伪造 PID 树误杀）；
 //   - 根进程必须存在、启动时间与上报吻合、且落在本次租约窗口内（防 PID 复用）；
+//   - **仅本机**（T52 复审修复）：PID / 进程树都是主机概念，局域网设备（含 lan-write）
+//     拿到令牌也没有合法用途；非回环请求 403 unauthorized，在进 handler 前就拦住
+//     （此前 lan-write 下会落到 400 invalid_param，与 docs/LAN-ACCESS.md §2.1 不符）。
+//     本机调度脚本（wrap-task / report-process-tree.ps1）不受影响 —— 它们本来就不带
+//     桌面身份，只靠回环 + reportToken。
 //   - 强制终止只读服务端存进租约的进程树（source=server），否则 fail-closed；
 //   - 进程树里出现保护名单/系统关键进程 → 整单拒绝；
 //   - 部分/全部终止失败 → 任务标 needsManual，保留租约，不假装成功。
@@ -95,6 +100,10 @@ type serverReport struct {
 //  2. 锁外枚举进程树 + root 校验；
 //  3. 重新持锁复核租约仍是同一条，再落库（期间任务结束 → 404 lease_not_found）。
 func (s *Server) handleProcessReport(w http.ResponseWriter, r *http.Request) {
+	// T52 复审修复：进程树上报是主机专属能力，非回环请求一律拒绝（见文件头安全边界）。
+	if !s.RequireLoopback(w, r) {
+		return
+	}
 	var req processReportReq
 	if !s.Decode(w, r, &req) {
 		return
