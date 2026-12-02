@@ -177,3 +177,40 @@ Copy-Item data\arbiter.db.bak-<时间戳> data\arbiter.db
 
 算法：`max(1, ceil(最大实测耗时 × 1.2))`，且**样本 < 3 只建议不写回**。
 用最大值而不是中位数，是因为日志里混有试跑（0.2 秒那种），而且 TTL 是兜底、估长无代价。
+
+## 9. `arbiter verify`：只读校验库
+
+用途：迁移验收、备份可用性检查、排障时确认库结构与数据完整。**全程只读**——不建库、不建表、不写任何文件，所以可以在服务运行中、数据目录已收紧 ACL（普通用户不可写）时使用。
+
+```powershell
+.\bin\arbiter.exe verify -db data\arbiter.db          # 人读报告
+.\bin\arbiter.exe verify -db data\arbiter.db -json   # 机器读报告（JSON）
+```
+
+检查项（每项都有结论）：
+
+| 检查 | 不通过时 |
+|---|---|
+| `PRAGMA integrity_check` | 报损坏（含 `database disk image is malformed` 之类的读取错误） |
+| 必需表是否齐全（13 张） | 报缺表清单，缺表时对应实体计数按 0 显示 |
+| 库内 `meta.schemaVersion` vs 当前期望版本 | 报「库内 X，期望 Y」 |
+| settings / 各实体读取 | 读失败或 settings 不是合法 JSON 时报错 |
+
+只读语义的保证方式（T84）：
+
+- 文件不存在 → **直接报错**（旧实现会新建空库并回 `OK schema=0`）；
+- 一律用 `file:` URI + `mode=ro` 打开（普通文件名后跟 `?mode=ro` 会被 SQLite 驱动忽略并按读写+创建打开）；
+- 没有 `-wal` 时追加 `immutable=1`：SQLite 完全不碰 `-shm/-wal`，只读目录也能校验；有 `-wal`（服务在写）时不加，保证读到最新提交；
+- 只读连接 `Save` 直接拒绝，连误写的机会都不留。
+
+退出码：
+
+| 码 | 含义 |
+|---|---|
+| 0 | 校验通过（输出一行 `OK schema=… tables=13/13 integrity=ok …`） |
+| 1 | 校验不通过：文件不存在 / 打不开 / schema 不符 / 缺表 / integrity 非 ok |
+| 2 | 参数错误（flag 解析失败，与其他命令一致） |
+
+文本模式失败时输出 `FAIL <路径>` + `schema=` / `tables=` / `integrity=` 三行结论 + 逐条 `problem:`；
+`-json` 模式行为一致，只是把同一份报告（`ok=false` + `problems[]`）以 JSON 输出。
+`scripts/migrate.ps1` 仍按 `blocks=` / `tasks=` 等 `key=数字` 解析成功行，格式未变（新增 `rules=`）。

@@ -405,33 +405,26 @@ func (d *DB) VerifyAuditChain() (AuditVerifyResult, error) {
 	return AuditVerifyResult{OK: true, Total: len(rows)}, nil
 }
 
-// OpenReadOnly 以只读方式打开已有数据库，给 CLI 离线校验用。
+// OpenAuditReadOnly 以只读方式打开已有数据库，并确认它能做审计哈希链校验。
 //
-// 与 Open 的区别（刻意为之）：
-//   - 不建表、不补列、不补链（校验只读、不修复 —— 校验命令不能顺手改库）；
-//   - SQLite 以 mode=ro 打开，写语句会被驱动直接拒绝（双保险）。
+// 给 `arbiter audit verify` 离线校验用。与通用 store.OpenReadOnly 的关系：
+//   - 共用同一套只读打开（file: URI + mode=ro，无 -wal 时 immutable=1），
+//     不建表、不补列、不补链、不写任何文件；
+//   - 额外做一步「events 表 + 两列哈希」结构检查，只为了把坏输入错误说清楚
+//     （「不是 task-arbiter 库」/「旧库尚未迁移」）。
 //
 // 所以如果库里还有没补链的历史事件，VerifyAuditChain 会如实报
 // 「事件缺少 eventHash（历史事件尚未补链）」，而不是悄悄补上。
 // 补链只发生在服务/桌面端正常 Open 时。
-func OpenReadOnly(path string) (*DB, error) {
-	if _, err := os.Stat(path); err != nil {
-		return nil, fmt.Errorf("数据库不存在或不可读：%w", err)
-	}
-	db, err := sql.Open("sqlite", readOnlyDSN(path))
+func OpenAuditReadOnly(path string) (*DB, error) {
+	d, err := OpenReadOnly(path)
 	if err != nil {
-		return nil, fmt.Errorf("打开数据库失败：%w", err)
+		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	if err := db.Ping(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("以只读方式打开数据库失败（文件可能被独占或不是 SQLite 库）：%w", err)
-	}
-	d := &DB{sql: db, path: path}
 	// 校验所需的最小结构：events 表 + 两列哈希。只读打开**不迁移**，缺结构时给出
 	// 可操作的错误，而不是让后面的 SELECT 报一句 "no such column: prev_hash"。
 	if err := d.checkAuditChainReadable(); err != nil {
-		db.Close()
+		d.Close()
 		return nil, err
 	}
 	return d, nil
@@ -488,6 +481,11 @@ func (d *DB) checkAuditChainReadable() error {
 //
 // Windows 绝对路径（带盘符）要转成 file:///… 这种标准 URI 形式
 // （盘符路径在 file: URI 里是特例：必须带前导 / 才能被识别成绝对路径）。
+//
+// 为什么必须是 file: 形式（而不是 "path?mode=ro"）：modernc 驱动对普通文件名
+// 会先去掉查询串再交给 sqlite3_open_v2（与 mattn/go-sqlite3 一致），mode=ro 会被
+// 静默忽略、按读写+创建打开；只有 "file:" 开头的名字才带 SQLITE_OPEN_URI，
+// 由 SQLite 自己应用 mode/immutable。
 //
 // 「不写任何文件」的实现方式（T51/T84）：
 //   - 始终 mode=ro：SQLite 不会建库、写语句会被驱动拒绝；

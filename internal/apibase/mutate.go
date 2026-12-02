@@ -24,15 +24,29 @@ func ErrBody(code string, detail string) map[string]any {
 // 判断失效（曾靠包内同名变量共享，拆包后只能导出这一个值）。
 var ErrSkipSave = errors.New("skip save")
 
+// MaxBodyBytes 是统一 JSON 请求体的上限（1MB）：超过 → 400，绝不静默截断。
+//
+// 为什么不能靠 LimitReader 截断：截断后的前缀可能本身就是合法 JSON（尾随空白、
+// 或恰好切在完整对象之后），Unmarshal 会静默成功，客户端拿到 200 而请求体已被
+// 悄悄改写。这里多读 1 字节来区分「正好 1MB」与「超过 1MB」。
+const MaxBodyBytes = 1 << 20
+
 // Decode 解析 POST 请求体（上限 1MB）；失败时已写出错误响应，调用方直接 return。
+//
+// 非 POST 直接 405（GET 等无 body 的方法不读 body）；空 body 合法（当零值处理）；
+// 超过 MaxBodyBytes 一律 400，不把截断后的前缀当请求解析。
 func (s *Server) Decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if r.Method != http.MethodPost {
 		WriteJSON(w, http.StatusMethodNotAllowed, ErrBody("method_not_allowed", "只支持 POST"))
 		return false
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, MaxBodyBytes+1))
 	if err != nil {
 		WriteJSON(w, http.StatusBadRequest, ErrBody("invalid_json", "读请求体失败"))
+		return false
+	}
+	if len(raw) > MaxBodyBytes {
+		WriteJSON(w, http.StatusBadRequest, ErrBody("invalid_param", "请求体不能超过 1 MB"))
 		return false
 	}
 	if len(raw) > 0 {

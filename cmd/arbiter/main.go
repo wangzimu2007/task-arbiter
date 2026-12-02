@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -40,7 +41,7 @@ func main() {
 	case "import":
 		importCmd(os.Args[2:])
 	case "verify":
-		verifyCmd(os.Args[2:])
+		os.Exit(verifyCmd(os.Args[2:]))
 	case "audit":
 		auditCmd(os.Args[2:])
 	case "serve":
@@ -313,10 +314,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 		handler = api.ShadowHandler(handler, filepath.Join(logDir(), "shadow-writes.log"))
 		log.Printf("影子模式：写请求只记录到 logs/shadow-writes.log，不生效")
 	}
-	httpSrv := &http.Server{
-		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+	httpSrv := newHTTPServer(handler)
 	safego.Go("http-serve", func() {
 		// 监听日志明确写清"谁能连"：仅本机 / 局域网需令牌。
 		// 这行是排障第一现场（用户装完发现手机连不上，先看这里绑的是哪个地址）。
@@ -510,26 +508,99 @@ func writeRuleEvent(db *store.DB, ev ruleengine.AuditEvent, now time.Time) {
 	}
 }
 
-// verifyCmd 读取库并打印实体计数，供迁移脚本验收用。
-func verifyCmd(args []string) {
+// verifyCmd 只读校验库文件（T84），返回进程退出码：
+//
+//	0 = 校验通过
+//	1 = 校验不通过 / 库不存在 / 打不开
+//	2 = 参数错误（flag 包自己退出，与既有命令一致）
+//
+// 全程只读：不建库、不建表、不写任何文件（见 store.OpenReadOnly）。
+func verifyCmd(args []string) int {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
-	dbPath := fs.String("db", defaultDB(), "SQLite 路径")
+	dbPath := fs.String("db", defaultDB(), "SQLite 路径（只读打开；不存在则报错，不会新建）")
+	asJSON := fs.Bool("json", false, "以 JSON 输出校验报告")
 	_ = fs.Parse(args)
-	db, err := store.Open(*dbPath)
+	return runVerify(*dbPath, *asJSON, os.Stdout)
+}
+
+// runVerify 是 verify 的实现主体，抽出来便于单测退出码（不真的 os.Exit）。
+//
+// 报告写 out（默认 stdout）：成功一行 OK …；失败逐条 FAIL/problem，退出码 1。
+func runVerify(dbPath string, asJSON bool, out io.Writer) int {
+	rep := readVerifyReport(dbPath)
+	if asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(rep); err != nil {
+			fmt.Fprintf(out, "FAIL 输出 JSON 报告失败：%v\n", err)
+			return 1
+		}
+	} else if rep.OK {
+		fmt.Fprintf(out,
+			"OK schema=%d tables=%d/%d integrity=ok blocks=%d tasks=%d leases=%d debts=%d registry=%d protected=%d signinLog=%d rules=%d termStart=%s\n",
+			rep.SchemaVersion, len(store.RequiredTables)-len(rep.MissingTables), len(store.RequiredTables),
+			rep.Counts.Blocks, rep.Counts.Tasks, rep.Counts.Leases, rep.Counts.Debts,
+			rep.Counts.Registry, rep.Counts.Protected, rep.Counts.SigninLog, rep.Counts.Rules, rep.TermStart)
+	} else {
+		verifyFailText(out, rep)
+	}
+	// JSON 模式下成功/失败都看退出码：0=通过，1=不通过。
+	if rep.OK {
+		return 0
+	}
+	return 1
+}
+
+// readVerifyReport 只读打开并校验；任何失败都折成一份带 Problems 的报告。
+func readVerifyReport(dbPath string) *store.VerifyReport {
+	db, err := store.OpenReadOnly(dbPath)
 	if err != nil {
-		fmt.Printf("FAIL 打开库失败：%v\n", err)
-		os.Exit(1)
+		return &store.VerifyReport{
+			Path:                  dbPath,
+			SchemaVersion:         -1,
+			ExpectedSchemaVersion: store.SchemaVersion,
+			Problems:              []string{err.Error()},
+		}
 	}
 	defer db.Close()
-	st, err := db.Load()
+	rep, err := db.Verify()
 	if err != nil {
-		fmt.Printf("FAIL 读取失败：%v\n", err)
-		os.Exit(1)
+		return &store.VerifyReport{
+			Path:                  dbPath,
+			SchemaVersion:         -1,
+			ExpectedSchemaVersion: store.SchemaVersion,
+			Problems:              []string{err.Error()},
+		}
 	}
-	ver, _ := db.StoredSchemaVersion()
-	fmt.Printf("OK schema=%d blocks=%d tasks=%d leases=%d debts=%d registry=%d protected=%d signinLog=%d termStart=%s\n",
-		ver, len(st.Timetable.Blocks), len(st.Tasks), len(st.Leases), len(st.Debts),
-		len(st.Registry), len(st.Protected), len(st.SigninLog), st.Settings.TermStart)
+	return rep
+}
+
+// verifyFailText 打印人类可读的失败报告：schema / 表 / 完整性 三项结果 + 原因。
+func verifyFailText(out io.Writer, rep *store.VerifyReport) {
+	fmt.Fprintf(out, "FAIL %s\n", rep.Path)
+	// 只有真的读到库结构时才打印这三行；库不存在/打不开时只给 problem。
+	if rep.IntegrityCheck != "" || len(rep.Tables) > 0 {
+		schema := "?"
+		if rep.SchemaVersion >= 0 {
+			schema = strconv.Itoa(rep.SchemaVersion)
+		}
+		missing := "-"
+		if len(rep.MissingTables) > 0 {
+			missing = strings.Join(rep.MissingTables, ",")
+		}
+		integrity := rep.IntegrityCheck
+		if integrity == "" {
+			integrity = "error"
+		}
+		fmt.Fprintf(out, "schema=%s expected=%d\n", schema, rep.ExpectedSchemaVersion)
+		fmt.Fprintf(out, "tables=%d/%d missing=%s\n",
+			len(store.RequiredTables)-len(rep.MissingTables), len(store.RequiredTables), missing)
+		fmt.Fprintf(out, "integrity=%s\n", strings.ReplaceAll(integrity, "\n", " | "))
+	}
+	for _, p := range rep.Problems {
+		fmt.Fprintf(out, "problem: %s\n", p)
+	}
 }
 
 // fakeProbes 只给 A/B 用：固定值，避免真实 GPU 占用干扰"行为是否一致"的判断。
@@ -547,6 +618,36 @@ func (fakeProbes) Snapshot() core.ProbeResult {
 // 保证 -probe fake 下 /api/state.cpuTopology 结构稳定、不依赖跑对拍的机器。
 func (fakeProbes) CPUTopology() cpuplace.Topology {
 	return cpuplace.Homogeneous(4, "fake-probe")
+}
+
+// HTTP 服务端加固上限（T79）。
+//
+// 为什么要这几项：net/http 的零值意味着「不限」——只有 ReadHeaderTimeout 不够，
+// 慢速发 body 的客户端可以一直占着连接；无上限的头与空闲 keep-alive 同样是廉价的
+// 资源耗尽面。取值按本机/局域网场景：
+//   - ReadTimeout 15s：整个请求（含 body）必须在 15s 内读完，正常请求远用不到
+//     （最大的课表导入是 8MB，本机或局域网也是秒级）；
+//   - IdleTimeout 60s：keep-alive 空闲连接 60s 后回收；
+//   - MaxHeaderBytes 64KB：请求头总大小上限（Go 默认 1MB，这里收紧）。
+const (
+	httpReadHeaderTimeout = 5 * time.Second
+	httpReadTimeout       = 15 * time.Second
+	httpIdleTimeout       = 60 * time.Second
+	httpMaxHeaderBytes    = 64 << 10
+)
+
+// newHTTPServer 按 T79 的加固参数构造 HTTP 服务器。
+//
+// 单独抽成函数是为了可测：单测直接断言这几项数值，慢速 body 超时用「同一条
+// 构造路径 + 注入更短的 ReadTimeout」验证，无需真的等 15 秒。
+func newHTTPServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: httpReadHeaderTimeout,
+		ReadTimeout:       httpReadTimeout,
+		IdleTimeout:       httpIdleTimeout,
+		MaxHeaderBytes:    httpMaxHeaderBytes,
+	}
 }
 
 // listenOn 绑定地址；失败直接返回错误（调用方据此 fail-fast）。

@@ -100,7 +100,8 @@ func auditVerifyCmd(args []string) int {
 
 // runAuditVerify 只读打开并校验；单独抽出便于单测断言「不新建文件」。
 func runAuditVerify(dbPath string) (store.AuditVerifyResult, error) {
-	db, err := store.OpenReadOnly(dbPath)
+	// OpenAuditReadOnly = 通用只读打开 + events/哈希列结构检查（T51/T84 合并后共用）。
+	db, err := store.OpenAuditReadOnly(dbPath)
 	if err != nil {
 		return store.AuditVerifyResult{}, err
 	}

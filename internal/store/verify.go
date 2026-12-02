@@ -1,0 +1,249 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+)
+
+// RequiredTables 是 v2 库必须存在的表（verify 的「缺表」判据）。
+//
+// 与 store.go 里 schema 的 CREATE TABLE 列表保持一致：新增表时必须同步加到这里，
+// 否则旧库缺失新表时 verify 不会报错。sqlite_sequence 之类 SQLite 自己维护的表不在其中。
+var RequiredTables = []string{
+	"meta", "settings", "resources", "blocks", "registry", "protected",
+	"windows", "tasks", "leases", "debts", "signin_log", "rules", "events",
+}
+
+// VerifyCounts 是 verify 报告里的实体计数（与原 verify 输出逐项对应）。
+type VerifyCounts struct {
+	Blocks    int `json:"blocks"`
+	Tasks     int `json:"tasks"`
+	Leases    int `json:"leases"`
+	Debts     int `json:"debts"`
+	Registry  int `json:"registry"`
+	Protected int `json:"protected"`
+	SigninLog int `json:"signinLog"`
+	Rules     int `json:"rules"`
+}
+
+// VerifyReport 是一次只读校验的完整结果。
+//
+// OK 为 false 时 Problems 逐条列出原因；SchemaVersion 为 -1 表示读不到（缺 meta 表）。
+type VerifyReport struct {
+	Path                  string       `json:"path"`
+	OK                    bool         `json:"ok"`
+	SchemaVersion         int          `json:"schemaVersion"`
+	ExpectedSchemaVersion int          `json:"expectedSchemaVersion"`
+	IntegrityCheck        string       `json:"integrityCheck"`
+	Tables                []string     `json:"tables"`
+	MissingTables         []string     `json:"missingTables,omitempty"`
+	Counts                VerifyCounts `json:"counts"`
+	TermStart             string       `json:"termStart"`
+	Problems              []string     `json:"problems,omitempty"`
+}
+
+// OpenReadOnly 以只读方式打开一个**已存在**的库，绝不创建任何文件。
+//
+// 语义（T51/T84 共用底层实现）：
+//   - 文件不存在 → 直接报错，不建库、不建目录；
+//   - 一律 file: URI + mode=ro（modernc 驱动对普通文件名会丢弃查询串，?!mode=ro
+//     会被静默忽略并按「读写+创建」打开，见 readOnlyDSN 的注释）；
+//   - 没有 -wal 时追加 immutable=1：库内容全在主文件，SQLite 完全不碰 -shm/-wal，
+//     数据目录即便只读（收紧 ACL 后）也能校验，且不可能新写文件；
+//   - 打开后立刻读一次 sqlite_master，把「不是 SQLite 文件 / 无法打开」这类错误
+//     在 Open 阶段暴露（sql.Open 本身是惰性的）。
+//
+// 结构检查不在这里做：`arbiter verify` 要看全表清单（缺表要如实报告），
+// `arbiter audit verify` 的 events/哈希列检查在 OpenAuditReadOnly 里。
+func OpenReadOnly(path string) (*DB, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("解析库路径失败：%w", err)
+	}
+	fi, err := os.Stat(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("库文件不存在：%s（verify 只读打开，不会新建库）", abs)
+		}
+		return nil, fmt.Errorf("库文件不可访问：%w", err)
+	}
+	if fi.IsDir() {
+		return nil, fmt.Errorf("库路径是目录而不是文件：%s", abs)
+	}
+
+	db, err := sql.Open("sqlite", readOnlyDSN(abs))
+	if err != nil {
+		return nil, fmt.Errorf("只读打开失败：%w", err)
+	}
+	db.SetMaxOpenConns(1)
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master`).Scan(&n); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("只读打开失败：%w", err)
+	}
+	return &DB{sql: db, path: abs, readonly: true}, nil
+}
+
+// Verify 对当前（只读）连接做一次结构校验：完整性 → 表 → schema 版本 → 实体计数。
+//
+// 只读：全部是 SELECT / PRAGMA，除读文件外没有任何副作用。返回 error 只用于
+// 「连查询都做不了」的意外情况；结构性问题（缺表、schema 不符、integrity 非 ok）
+// 记进 Problems，由调用方按不通过处理。
+func (d *DB) Verify() (*VerifyReport, error) {
+	rep := &VerifyReport{
+		Path:                  d.path,
+		SchemaVersion:         -1,
+		ExpectedSchemaVersion: SchemaVersion,
+	}
+
+	integrity, ierr := d.integrityCheck()
+	rep.IntegrityCheck = integrity
+	if !strings.EqualFold(strings.TrimSpace(integrity), "ok") {
+		msg := "PRAGMA integrity_check 未通过"
+		if integrity != "" {
+			msg += "：" + integrity
+		}
+		if ierr != nil {
+			msg += "（" + ierr.Error() + "）"
+		}
+		rep.Problems = append(rep.Problems, msg)
+	}
+
+	tables, err := d.tableNames()
+	if err != nil {
+		return nil, fmt.Errorf("读取表清单失败：%w", err)
+	}
+	rep.Tables = tables
+	present := make(map[string]bool, len(tables))
+	for _, t := range tables {
+		present[t] = true
+	}
+	for _, want := range RequiredTables {
+		if !present[want] {
+			rep.MissingTables = append(rep.MissingTables, want)
+		}
+	}
+	if len(rep.MissingTables) > 0 {
+		rep.Problems = append(rep.Problems, "缺少表："+strings.Join(rep.MissingTables, "、"))
+	}
+
+	if present["meta"] {
+		ver, verr := d.StoredSchemaVersion()
+		if verr != nil {
+			rep.Problems = append(rep.Problems, "读取 schemaVersion 失败："+verr.Error())
+		} else {
+			rep.SchemaVersion = ver
+			if ver != SchemaVersion {
+				rep.Problems = append(rep.Problems,
+					fmt.Sprintf("schema 版本不匹配：库内 %d，期望 %d", ver, SchemaVersion))
+			}
+		}
+		if ts, terr := d.meta("timetable.termStart"); terr == nil && ts != "" {
+			// meta 里有排课用的学期开始日；与旧 verify 输出（settings.termStart）保持
+			// 一致优先用 settings 行的值，meta 只作为兜底（例如 settings 行损坏缺失）。
+			rep.TermStart = ts
+		}
+	}
+	if present["settings"] {
+		var raw []byte
+		err := d.sql.QueryRow(`SELECT data FROM settings WHERE id=1`).Scan(&raw)
+		switch {
+		case err == sql.ErrNoRows:
+			// 没有 settings 行：与 Load 的语义一致（零值设置），不算结构问题。
+		case err != nil:
+			rep.Problems = append(rep.Problems, "读取 settings 失败："+err.Error())
+		default:
+			var s core.Settings
+			if err := json.Unmarshal(raw, &s); err != nil {
+				rep.Problems = append(rep.Problems, "settings 数据不是合法 JSON："+err.Error())
+			} else {
+				rep.TermStart = s.TermStart
+			}
+		}
+	}
+
+	// 计数失败按「校验问题」记，而不是直接返回错误：这样损坏报告里不会丢掉
+	// 前面已经查出来的 integrity / 缺表结论。
+	d.fillCounts(rep, present)
+	rep.OK = len(rep.Problems) == 0
+	return rep, nil
+}
+
+// integrityCheck 跑 PRAGMA integrity_check 并把所有结果行拼成一段文本。
+//
+// 损坏的库不只有「结果为非 ok」一种形态：结构坏到读不动时 Query 本身会返回
+// "database disk image is malformed"，或遍历到一半 rows.Err() 才报错 —— 两种
+// 情况都要把已读到的行与错误一起带出去，由 Verify 判为不通过。
+func (d *DB) integrityCheck() (string, error) {
+	rows, err := d.sql.Query(`PRAGMA integrity_check`)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var lines []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			return strings.Join(lines, "; "), err
+		}
+		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		return strings.Join(lines, "; "), err
+	}
+	return strings.Join(lines, "; "), nil
+}
+
+// tableNames 返回库里实际的表名（排序，含 SQLite 自己建的 sqlite_sequence）。
+func (d *DB) tableNames() ([]string, error) {
+	rows, err := d.sql.Query(`SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
+// fillCounts 统计各实体数量；表不存在时跳过（缺表已经记进 Problems），
+// 单表统计失败也记进 Problems 而不中断其它检查。
+func (d *DB) fillCounts(rep *VerifyReport, present map[string]bool) {
+	targets := []struct {
+		table string
+		dst   *int
+	}{
+		{"blocks", &rep.Counts.Blocks},
+		{"tasks", &rep.Counts.Tasks},
+		{"leases", &rep.Counts.Leases},
+		{"debts", &rep.Counts.Debts},
+		{"registry", &rep.Counts.Registry},
+		{"protected", &rep.Counts.Protected},
+		{"signin_log", &rep.Counts.SigninLog},
+		{"rules", &rep.Counts.Rules},
+	}
+	for _, t := range targets {
+		if !present[t.table] {
+			continue
+		}
+		var n int
+		if err := d.sql.QueryRow(`SELECT COUNT(*) FROM ` + t.table).Scan(&n); err != nil {
+			rep.Problems = append(rep.Problems,
+				fmt.Sprintf("统计 %s 失败：%v", t.table, err))
+			continue
+		}
+		*t.dst = n
+	}
+}

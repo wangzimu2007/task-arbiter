@@ -8,6 +8,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -128,6 +129,10 @@ type DB struct {
 	// （fn 持有 mu），共用会自锁；而 events 与业务状态是两张独立的表，
 	// 用专用锁既保证链连续，又不影响业务事务的串行化粒度。
 	auditMu sync.Mutex
+
+	// readonly 表示这是只读连接（OpenReadOnly / verify 专用）：Save 直接拒绝，
+	// 不依赖 SQLite 那层 "attempt to write a readonly database" 才发现写错对象。
+	readonly bool
 }
 
 // dsn 给 SQLite 连接串加 busy_timeout(5000)：并发写时先等 5 秒再报错，而不是立刻
@@ -228,8 +233,11 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// Save 全量替换保存（单事务）。
+// Save 全量替换保存（单事务）。只读连接（OpenReadOnly）一律拒绝写。
 func (d *DB) Save(st *core.State) error {
+	if d.readonly {
+		return errors.New("只读连接不允许写库")
+	}
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
