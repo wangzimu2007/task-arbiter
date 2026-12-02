@@ -960,3 +960,9 @@ arbiter 账面 `resources.cpu.capacity=2`、`usage.cpu=1`、`ledger.cpu.utilPct=
 **门禁**：gofmt / `go build ./...` / `go vet ./...` / `go test -p 1 -count=1 ./...` /
 A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails build -s`
 （结果见合并前复验记录）。
+
+## 测试实例隔离事故（2026-12-02 21:46，T67 冒烟）
+
+- 现象：T67 worker 首次冒烟未正确重定向 `%LOCALAPPDATA%`，把临时实例的 `service-addr.json`（端口 18787、pid 48756）与 `desktop-cap.txt` 写进**本机真实** `%LOCALAPPDATA%\arbiter`，覆盖了生产服务的发现/身份文件；worker 声称已恢复，实际只恢复了 addr，cap 因 ACL（当前用户只读）写回失败，是**陈旧 cap**。
+- 影响评估：服务端/桌面端读取 cap 时 **ProgramData 优先**（`internal/apibase/capability.go`），生产 ProgramData 副本未被污染，`/api/health` 正常；陈旧 LOCALAPPDATA cap 基本无影响，服务重启会以 SYSTEM 重写。已从 ProgramData 恢复 `service-addr.json`（sha 3AB7EDDC…）。
+- 防复发：任何真机/临时实例验证的 prompt 必须显式要求**同时重定向 `%PROGRAMDATA%` 与 `%LOCALAPPDATA%`** 到临时目录，并在结束后用 `Get-FileHash` 对比生产副本；测试脚本化 smoke 应内置该隔离（T73/T54 可复用）。

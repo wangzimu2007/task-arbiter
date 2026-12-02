@@ -403,6 +403,7 @@ function Add-DirTarget {
 Add-DirTarget $DataDir '数据目录（Users 仅可进入/列出；文件不可读）' 'Traverse'
 Add-DirTarget (Join-Path $DataDir 'logs') '数据目录/日志（排查材料，本机可读）' 'Inherit'
 Add-DirTarget (Join-Path $DataDir 'backups') '数据目录/备份（整库副本，Users 不可读）' 'None'
+Add-DirTarget (Join-Path $DataDir '.backup-tmp') '数据目录/备份临时明文（T50 秘密目录，Users 不可读）' 'None'
 Add-DirTarget (Join-Path $DataDir 'exports') '数据目录/导出（脱敏导出，本机可读）' 'Inherit'
 
 # P2-1：只有工作目录「看起来是部署根」时才把兄弟 bin/logs 当目标。

@@ -80,7 +80,11 @@ func HardenSecretFile(path string) error {
 	grants := []aclGrant{
 		{systemSID, windows.TRUSTEE_IS_USER, fileAllAccess},
 		{adminSID, windows.TRUSTEE_IS_GROUP, fileAllAccess},
-		{userSID, windows.TRUSTEE_IS_USER, windows.FILE_GENERIC_READ},
+	}
+	// 服务以 LocalSystem 运行时 userSID == systemSID：再加一条 R ACE 会产生重复 SID
+	// （T50 复审 N2：授权相同、无安全影响，但 ACL 断言/可读性变差）。
+	if !sameSID(userSID, systemSID) && !sameSID(userSID, adminSID) {
+		grants = append(grants, aclGrant{userSID, windows.TRUSTEE_IS_USER, windows.FILE_GENERIC_READ})
 	}
 	err = applyProtectedDACL(path, grants)
 	// TrusteeValue 里存的是 SID 的裸指针（GC 看不见），显式保活到系统调用之后，
@@ -157,7 +161,11 @@ func HardenSecretDir(dir string) error {
 	entries := []windows.EXPLICIT_ACCESS{
 		grantACEEntryWithInherit(systemSID, windows.TRUSTEE_IS_USER, fileAllAccess, inheritAll),
 		grantACEEntryWithInherit(adminSID, windows.TRUSTEE_IS_GROUP, fileAllAccess, inheritAll),
-		grantACEEntryWithInherit(userSID, windows.TRUSTEE_IS_USER, fileAllAccess, inheritAll),
+	}
+	// 服务以 LocalSystem 运行时 userSID == systemSID：重复 SID 会产生两条相同 ACE
+	// （T50 复审 N2），按 SID 去重。
+	if !sameSID(userSID, systemSID) && !sameSID(userSID, adminSID) {
+		entries = append(entries, grantACEEntryWithInherit(userSID, windows.TRUSTEE_IS_USER, fileAllAccess, inheritAll))
 	}
 	err = applyProtectedEntries(dir, entries)
 	runtime.KeepAlive(systemSID)
@@ -276,4 +284,12 @@ func currentProcessUserSID() (*windows.SID, error) {
 		return nil, fmt.Errorf("当前进程用户 SID 为空")
 	}
 	return tu.User.Sid, nil
+}
+
+// sameSID 判断两个 SID 是否相同（含 nil 安全）。
+func sameSID(a, b *windows.SID) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equals(b)
 }

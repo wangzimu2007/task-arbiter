@@ -358,6 +358,7 @@ function Add-DirTarget {
 Add-DirTarget $DataDir '数据目录（Users 仅可进入/列出）' 'Traverse'
 Add-DirTarget (Join-Path $DataDir 'logs') '数据目录/日志' 'Inherit'
 Add-DirTarget (Join-Path $DataDir 'backups') '数据目录/备份（整库副本，Users 不可读）' 'None'
+Add-DirTarget (Join-Path $DataDir '.backup-tmp') '数据目录/备份临时明文（T50，Users 不可读）' 'None'
 Add-DirTarget (Join-Path $DataDir 'exports') '数据目录/导出' 'Inherit'
 
 # P2-1：与 harden 同一门禁——只有工作目录看起来是部署根（bin\arbiter.exe 存在）
