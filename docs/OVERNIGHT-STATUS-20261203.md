@@ -31,3 +31,9 @@ T50/T52/T53/T56/T63/T67/T68/T69/T71/T72/T73/T74/T80/T81/T83/T85/T87/T89 均已�
 - 自动备份已按 24h 策略成功生成新备份（state.backupAuto.lastRunCreated=true）。
 - 库外锚已追加第二枚（链增长后 total 变化），锚文件 deploy-artifacts/audit-anchors/audit-anchor.jsonl。
 - soak 从最终稳定实例 00:54 起连续采样中，watchdog 已启动。
+
+## 01:10 CI 与 soak 证据
+
+- CI：#84–#90、#92、#93 全部 success（最新 HEAD 1bbb416）；仅 #91（中间提交）在跑，不影响最新 HEAD。
+- soak：最终实例 pid 34508，00:54 起连续 5 分钟采样；01:04/01:09 样本 health/ready 全 ok，
+  内存 43.3→44.5MB、句柄 530→534、goroutine 13、无重启；watchdog pid 4028 守护中。
