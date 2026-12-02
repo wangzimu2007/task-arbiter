@@ -1725,3 +1725,19 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 今晚并行方案（全量质量版）：Batch1 = T57 / T60+T61+T62 / T58+T59 / T51 / T8；Batch2 = T63、T50、T55、T56；Batch3 = T52、T53、T64、T65、T68、T73；T54 soak 后台启动。全部走全量门禁 + 独立复审，合并串行。
 - 前台门控：18:00–24:00 只做 headless/服务端/单元测试；真实桌面/安装器交互/多会话验证排 00:00 后，且先查 arbiter available、用户在用则让路。
 - 生产保持 pid 55176，不在中途擅自部署；全部合并复审通过后再统一部署验收。
+
+## 2026-12-02 17:2x 并入 lead 审计：T75-T86 入计划 + 今晚优先级调整
+
+**两条认知修正（已复验成立）**
+1. CI 不是 token scope 问题，是 `.gitignore:38` 把 `.github/workflows/ci.yml` 忽略了：`git check-ignore -v` 命中 `.gitignore:38`，`git ls-files .github/workflows/` 为空 → 今晚第一件事是删该行再 push 验证。
+2. `ab_compare.py` 的 norm 对 `/api/debts/due` 只比 len、`/api/state` 只比 len(debts)，而 `routes.go` 文档要求逐字节 → 「46/0」掩盖了契约回退。
+
+**复验的其他证据**：`GET /api/debts` 生产实测 **405**（只有 POST 注册）；`harden-data-acl.ps1:288` 的 `$secretFileNames` 确实漏 `notify-channels.json`。
+
+**新增任务 T75-T86（T64 并入 T86，计划 81 任务 / done 44 / todo 38）**
+- P0：T82 API 契约回退修复 + A/B 断言加强（GET /api/debts、due 字段共存、state.debts 三字段）
+- P1：T75 单写者保证（DB 锁/桌面禁直连/ busy_timeout）、T76 panic 兜底、T77 资源参数校验、T78 影子日志脱敏、T83 桌面入口补齐、T84 verify 真实性、T86 CI 入库+质量门
+- P2：T79 HTTP 加固、T80 探针锁外采样、T81 导入防护、T85 service 测试/status
+- 现任务验收补充：T52（LAN 切换必须桌面身份 + lan-token ACL SYSTEM/Admins）、T57（不改 D:\AI\task-arbiter，临时副本验证+用户确认）、T60（$secretFileNames 加 notify-channels.json）、T69（schema 校验 + 旧库升级/回滚）
+
+**今晚顺序调整**：CI 验证 → T76+T75 → T82-A1 → 原 Batch1（T57/T60+T61+T62/T58+T59/T51/T8）→ Batch2（T82 剩余/T77/T78/T83 第一批/T84）→ 后续 T86 完整/ T52/T53/T65/T68/T73；T54 soak 后台启动。

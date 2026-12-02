@@ -269,3 +269,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 已建一次性计划任务（本会话 18:00）；今晚 Batch1/Batch2/Batch3 见 PROGRESS；4-5 worker 并行、合并串行、每项独立复审。
 - 前台门控：18:00–24:00 仅 headless/服务端；00:00 后做真实桌面/安装器/多会话验证（先查 arbiter available、用户在用则让路）。
 - 生产不在中途部署；全部通过后统一 `deploy.ps1` + 验收。
+
+## 2026-12-02 17:2x 并入 lead 审计（T75-T86，计划 81 任务）
+
+- 已复验：CI 被 `.gitignore:38` 忽略（今晚第一件事删行+push 验证）；`GET /api/debts` 405；`ab_compare` 只比 len 掩盖契约回退；`harden-data-acl.ps1:288` 漏 notify-channels.json。
+- 新增 T75-T86（P0 T82 契约回退；P1 单写者/panic/参数校验/影子日志/桌面入口/verify/CI；P2 HTTP/探针/导入/service），T64 并入 T86；T52/T57/T60/T69 已补验收项。
+- 计划：81 任务，done 44 / todo 38。今晚顺序：CI→T76+T75→T82-A1→原 Batch1→Batch2（T82 剩余/T77/T78/T83/T84）；soak 后台启动。
+- 生产保持 pid 55176 不动；18:00 自动开工任务已更新为新优先级。
