@@ -262,3 +262,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 新增对标安全批次 T64-T74（CI/签名/服务账号/DPAPI/安全文档 + 发布工程/可观测性/3-2-1 备份/故障注入/WebView 硬化/边界验证）；T63 拆出失败重跑端点、MCP 工具并入 T56。
 - 今晚（18:00 后）目标约 10 项，4-5 worker 并行（T57 / T60+T61+T62 / T58+T59 / T51 / T8），合并后 Batch2：T63、T50、T55、T56；同时启动 T54 soak。
 - 生产保持 pid 55176 不动；三个已停 worker 工作树保留（backup-enc 可编译点、audit-chain 骨架、pkg-verify 产物+BOM 修复）。
+
+## 2026-12-02 16:1x 谷时自动开工已设定
+
+- 用户要求：全量质量、不砍复审、需要前台的验证排 00:00 后、18:00 自动开始。
+- 已建一次性计划任务（本会话 18:00）；今晚 Batch1/Batch2/Batch3 见 PROGRESS；4-5 worker 并行、合并串行、每项独立复审。
+- 前台门控：18:00–24:00 仅 headless/服务端；00:00 后做真实桌面/安装器/多会话验证（先查 arbiter available、用户在用则让路）。
+- 生产不在中途部署；全部通过后统一 `deploy.ps1` + 验收。
