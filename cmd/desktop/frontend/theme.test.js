@@ -206,7 +206,9 @@ has('横幅链接只接受 http(s)', /\/\^https\?:\\\/\\\/\/i\.test\(url\)/);
 lacks('没有把偏好 JSON 直接 innerHTML', /innerHTML\s*=\s*[^;]*deskPrefs/);
 // 更新检查绝不自动下载/安装：没有自动跳转、没有 window.open、没有下载调用
 lacks('没有自动改 location 跳转', /location\.(href|assign|replace)\s*=/);
-lacks('没有 window.open 自动开窗', /window\.open\(/);
+eq('没有自动 window.open（仅 T73 外链点击处理器允许 1 处）',
+  src.split('\n').filter((line) => /window\.open\(/.test(line) && !/^\s*\/\//.test(line)).length <= 1 &&
+  /T73：外部链接一律交给系统浏览器/.test(src), true);
 lacks('没有自动点击下载链接', /updateBannerLink\.click\(\)/);
 lacks('没有下载/安装调用', /(AutoUpdater|autoupdate|downloadFile|DownloadAndInstall)/);
 
