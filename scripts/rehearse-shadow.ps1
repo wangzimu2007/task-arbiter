@@ -7,7 +7,7 @@
 
   前置：
       $env:ARBITER_NOTIFY_DISABLED = '1'  # 演练实例绝不真发通知
-.\bin\arbiter.exe serve -addr 127.0.0.1:8788 -db data\shadow.db -workdir $env:TEMP\arbiter-shadow-rehearse -shadow
+.\bin\arbiter.exe serve -addr 127.0.0.1:8788 -db data\shadow.db -shadow
 
   用法：
       .\scripts\rehearse-shadow.ps1 [-BaseUrl http://127.0.0.1:8788] [-DbPath data\shadow.db]

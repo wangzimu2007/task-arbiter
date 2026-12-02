@@ -376,7 +376,7 @@ def start_v2(tmp, port):
     child_env["ARBITER_NOTIFY_DISABLED"] = "1"
     proc = subprocess.Popen(
         [str(V2_EXE), "serve", "-addr", f"127.0.0.1:{port}", "-db", str(tmp / "v2.db"),
-         "-workdir", str(tmp), "-import", str(state_file), "-probe", "fake"],
+         "-import", str(state_file), "-probe", "fake"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env, cwd=str(tmp))
     for _ in range(60):
         try:
