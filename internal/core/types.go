@@ -655,6 +655,9 @@ type Settings struct {
 	// ADBSerial 是目标设备序列号（adb devices 里的第一列）；空 = 自动选第一个在线设备。
 	// MuMu 多开时通常形如 127.0.0.1:16384 / 16386 …
 	ADBSerial string `json:"adbSerial,omitempty"`
+	// ADBForegroundAdmission=true 时，adb 前台（且模拟器窗口是 Windows 前台）才并入
+	// ProbeResult.Foreground，参与 foreground 槽位判定；默认 false（只展示）。
+	ADBForegroundAdmission bool `json:"adbForegroundAdmission,omitempty"`
 
 	// NotifyMutedSources 是通知来源静音列表（P2）：命中时跳过自动通知。
 	// 手动发送（source=notify_send/test）不受影响；规则/备份/安全等自动来源可分别静音。

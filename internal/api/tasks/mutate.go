@@ -390,6 +390,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if s.Probes != nil {
 			probe = s.Probes.Snapshot()
 		}
+		// P2：可选把 adb 模拟器前台并入 foreground 槽位判定（默认关闭）。
+		probe = s.ApplyAdbForegroundAdmission(st, probe)
 		cardModel := s.GPUCardModelWithProbe(probe)
 		declaredCards := gpucards.SplitCardKeys(t.Resources)
 		effective := t.Resources

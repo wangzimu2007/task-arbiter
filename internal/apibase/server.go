@@ -3,6 +3,7 @@ package apibase
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -223,6 +224,26 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 //   - Devices 未注入时返回结构完整的不可用快照（前端显示「不可用」而不是 0）；
 //   - 警告在这里用数据库路径补 targetPaths（任务日志、快照备份都写这个盘）；
 //   - **只读**：不写状态、不影响准入；Admit/Allocate 完全不看本方法。
+//
+// ApplyAdbForegroundAdmission 按设置把 adb 前台事实并入准入探针（默认关闭）。
+func (s *Server) ApplyAdbForegroundAdmission(st *core.State, probe core.ProbeResult) core.ProbeResult {
+	if st == nil || !st.Settings.ADBForegroundAdmission {
+		return probe
+	}
+	d := s.DeviceSnapshot()
+	if d.ADB == nil || !d.ADB.Enabled || !d.ADB.OK || !d.ADB.WindowsForeground || strings.TrimSpace(d.ADB.Package) == "" {
+		return probe
+	}
+	tag := "adb:" + d.ADB.Package
+	for _, f := range probe.Foreground {
+		if f == tag {
+			return probe
+		}
+	}
+	probe.Foreground = append(probe.Foreground, tag)
+	return probe
+}
+
 func (s *Server) DeviceSnapshot() devices.Snapshot {
 	snap := devices.Disabled("设备探针未启用")
 	if s.Devices != nil {

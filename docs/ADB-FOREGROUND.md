@@ -78,3 +78,14 @@ adb [-s <serial>] shell dumpsys window
    `<MuMu安装目录>\nx_device\<版本>\shell\adb.exe`），避免 PATH 里的旧 adb 版本不兼容。
 
 服务端只读 `adb devices` 与 `dumpsys window`，不会主动 `adb connect`、也不会改动模拟器。
+
+## T3 增强（2026-12-03）
+
+- `adb.devices[]`：多开模拟器逐个查询（最多 4 台），每台带 serial/package/activity/game/ok/error。
+- `adb.game`：包名映射原神/星铁/绝区零/崩坏3/鸣潮。
+- `adb.emulator` + `adb.windowsForeground`：用 GetForegroundWindow 交叉校验；只有模拟器窗口
+  真的在 Windows 前台才为 true（防止后台模拟器误判）。
+- 设置页新增「模拟器前台（ADB）」卡片：启用开关、adb 路径、串号、`adbForegroundAdmission`
+  与「测试一次（只读）」。
+- 准入：`adbForegroundAdmission=true` 且 adb.OK + windowsForeground 时，把
+  `adb:<package>` 并入 ProbeResult.Foreground；默认关闭，关闭立即恢复原行为。

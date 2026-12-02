@@ -3113,6 +3113,26 @@
               <p data-i18n="settings.notifyCenterNote" class="note">待批准 / 让路请求 / 备份恢复 / 安全档位变更等事件会记进铃铛里的通知中心（最多保留 100 条，存在本机 localStorage）。关掉后不再生成新通知。</p>
               <label data-i18n-title="settings.notifyMuteRuleTitle" class="switch" title="只静音规则/自动化触发的通知；手动测试与立即发送不受影响"><input id="setMuteRule" type="checkbox" /><span data-i18n="settings.notifyMuteRule">静音规则/自动化通知</span></label>
             </div>
+            <!-- ADB 模拟器前台检测（默认关闭；只读探测，不发消息） -->
+            <div class="set-card" id="setCardAdb">
+              <h5 data-i18n="settings.adbTitle">模拟器前台（ADB）</h5>
+              <p class="note" data-i18n="settings.adbNote">可选：通过 adb shell dumpsys window 读取模拟器内当前应用，显示在设备页。默认关闭；只读探测，不发通知。</p>
+              <label class="switch"><input id="setAdbEnabled" type="checkbox" /><span data-i18n="settings.adbEnabled">启用 ADB 前台检测</span></label>
+              <label class="switch"><input id="setAdbAdmission" type="checkbox" /><span data-i18n="settings.adbAdmission">将 adb 前台并入 foreground 准入（默认关）</span></label>
+              <div class="set-field">
+                <label data-i18n="settings.adbPath" for="setAdbPath">adb 路径（空 = PATH）</label>
+                <input id="setAdbPath" type="text" placeholder="adb" />
+              </div>
+              <div class="set-field">
+                <label data-i18n="settings.adbSerial" for="setAdbSerial">设备串号（空 = 自动选第一个在线设备）</label>
+                <input id="setAdbSerial" type="text" placeholder="127.0.0.1:16384" />
+              </div>
+              <div class="set-notify-row">
+                <button id="setAdbSave" type="button" data-i18n="settings.adbSave">保存 ADB 设置</button>
+                <button id="setAdbTest" type="button" data-i18n="settings.adbTest">测试一次（只读）</button>
+                <span class="onb-msg" id="setAdbMsg"></span>
+              </div>
+            </div>
             <!-- T43：通知渠道（多渠道）。列表 / 启停 / 测试 / 发送记录都在这一张卡里；
                  legacy 微信卡片保留下方（只加「已迁移为渠道」说明）。 -->
             <div class="set-card" id="setCardNotifyChannels">
@@ -4400,6 +4420,18 @@ const I18N = {
     "settings.notifyMuteRule": "静音规则/自动化通知",
     "settings.notifyMuteRuleTitle": "只静音规则/自动化触发的通知；手动测试与立即发送不受影响",
     "settings.notifyCenterTitle": "关掉后不再生成新通知（顶栏铃铛与未读徽标也不再变化）",
+    "settings.adbTitle": "模拟器前台（ADB）",
+    "settings.adbNote": "可选：通过 adb shell dumpsys window 读取模拟器内当前应用，显示在设备页。默认关闭；只读探测，不发通知。",
+    "settings.adbEnabled": "启用 ADB 前台检测",
+    "settings.adbAdmission": "将 adb 前台并入 foreground 准入（默认关）",
+    "settings.adbPath": "adb 路径（空 = PATH）",
+    "settings.adbSerial": "设备串号（空 = 自动选第一个在线设备）",
+    "settings.adbSave": "保存 ADB 设置",
+    "settings.adbTest": "测试一次（只读）",
+    "settings.adbSaved": "ADB 设置已保存",
+    "settings.adbTestNoDevice": "未启用或没有在线 adb 设备：{error}",
+    "settings.adbTestOk": "前台：{game} {component}（串号 {serial}）",
+    "settings.adbTestForeground": "模拟器窗口是否 Windows 前台：{fg}",
     "settings.notifyEnabled": "启用应用内通知",
     "settings.notifyInvalid": "通知设置不合法：{detail}",
     "settings.notifySaved": "通知设置已保存",
@@ -6231,6 +6263,18 @@ const I18N = {
     "settings.notifyMuteRule": "Mute rule/automation notifications",
     "settings.notifyMuteRuleTitle": "Only mutes rule/automation notifications; manual test/send is unaffected",
     "settings.notifyCenterTitle": "Turning this off stops new notifications (the bell and unread badge also stop updating)",
+    "settings.adbTitle": "Emulator foreground (ADB)",
+    "settings.adbNote": "Optional: read the emulator foreground app via adb shell dumpsys window; shown on Devices. Disabled by default; read-only, never sends notifications.",
+    "settings.adbEnabled": "Enable ADB foreground detection",
+    "settings.adbAdmission": "Feed ADB foreground into foreground admission (default off)",
+    "settings.adbPath": "adb path (empty = PATH)",
+    "settings.adbSerial": "Device serial (empty = first online device)",
+    "settings.adbSave": "Save ADB settings",
+    "settings.adbTest": "Test once (read-only)",
+    "settings.adbSaved": "ADB settings saved",
+    "settings.adbTestNoDevice": "Not enabled or no online adb device: {error}",
+    "settings.adbTestOk": "Foreground: {game} {component} (serial {serial})",
+    "settings.adbTestForeground": "Emulator window is Windows foreground: {fg}",
     "settings.notifyEnabled": "Enable in-app notifications",
     "settings.notifyInvalid": "Invalid notification settings: {detail}",
     "settings.notifySaved": "Notification settings saved",
@@ -15801,6 +15845,7 @@ function auditCategoryLabel(cat, tf) {
       setValue("setQuietFrom", nsettings.quietFrom);
       setValue("setQuietTo", nsettings.quietTo);
       renderWechatState();
+      if (window.__applyAdbSettings) window.__applyAdbSettings(s);
     }
     window.__applyNotifySettings = applyNotifySettings;
     // 底部「保存」成功后调用：清掉输入框并刷新状态（已提交的密钥不留在 DOM 里）
@@ -15808,6 +15853,56 @@ function auditCategoryLabel(cat, tf) {
       clearWechatInput();
       renderWechatState();
     };
+
+    // ---------- ADB 模拟器前台设置（默认关闭；只读测试） ----------
+    function applyAdbSettings(s) {
+      const v = s || {};
+      const setChecked = (id, val) => { if ($(id) && document.activeElement !== $(id)) $(id).checked = !!val; };
+      const setValue = (id, val) => { if ($(id) && document.activeElement !== $(id)) $(id).value = String(val || ""); };
+      setChecked("setAdbEnabled", v.adbForegroundEnabled);
+      setChecked("setAdbAdmission", v.adbForegroundAdmission);
+      setValue("setAdbPath", v.adbPath);
+      setValue("setAdbSerial", v.adbSerial);
+    }
+    window.__applyAdbSettings = applyAdbSettings;
+
+    async function saveAdbSettings() {
+      const body = {
+        adbForegroundEnabled: !!($("setAdbEnabled") && $("setAdbEnabled").checked),
+        adbForegroundAdmission: !!($("setAdbAdmission") && $("setAdbAdmission").checked),
+        adbPath: $("setAdbPath") ? String($("setAdbPath").value || "").trim() : "",
+        adbSerial: $("setAdbSerial") ? String($("setAdbSerial").value || "").trim() : "",
+      };
+      try {
+        const res = await saveSettingsRequest(body);
+        if (res.settings) applyAdbSettings(res.settings);
+        fillBox("setAdbMsg", "ok", t("settings.adbSaved"));
+      } catch (err) {
+        fillBox("setAdbMsg", "err", String((err && err.message) || err));
+      }
+    }
+
+    async function testAdbOnce() {
+      const app = window.go && window.go.main && window.go.main.App;
+      if (!app) return;
+      try {
+        const st = JSON.parse(await app.GetState() || "{}");
+        const adb = (st.devices && st.devices.adb) || null;
+        if (!adb || !adb.enabled || !adb.ok) {
+          fillBox("setAdbMsg", "warn", t("settings.adbTestNoDevice", { error: String((adb && adb.error) || "—") }));
+          return;
+        }
+        const component = adb.focus || adb.package || "—";
+        const game = adb.game || "";
+        fillBox("setAdbMsg", "ok", t("settings.adbTestOk", { game: game, component: component, serial: adb.serial || "—" }));
+        const fg = t("settings.adbTestForeground", { fg: adb.windowsForeground ? "true" : "false" });
+        fillBox("setAdbMsg", "ok", t("settings.adbTestOk", { game: game, component: component, serial: adb.serial || "—" }) + " · " + fg);
+      } catch (err) {
+        fillBox("setAdbMsg", "err", String((err && err.message) || err));
+      }
+    }
+    if ($("setAdbSave")) $("setAdbSave").addEventListener("click", saveAdbSettings);
+    if ($("setAdbTest")) $("setAdbTest").addEventListener("click", testAdbOnce);
 
     // T36：微信 URL「写时才发」——只有用户真的输入了新值（trim 非空）才放进提交体；
     // 空输入 = 不传（服务端「不传 = 保持原值」，不会清掉已配置的地址）。
@@ -16717,6 +16812,7 @@ function auditCategoryLabel(cat, tf) {
         if (window.__applySettingsCard) window.__applySettingsCard(st);
         // T35：通知设置组回填（打开抽屉时拉一次最新值）
         if (window.__applyNotifySettings) window.__applyNotifySettings(st);
+      if (window.__applyAdbSettings) window.__applyAdbSettings(st);
         // 运行信息 / 局域网信息：借用向导脚本已经写好的两个加载函数（同一份渲染逻辑）
         if (window.__loadRuntimeInfo) window.__loadRuntimeInfo();
         if (window.__loadLanInfo) window.__loadLanInfo();

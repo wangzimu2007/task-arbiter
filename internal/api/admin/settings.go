@@ -103,9 +103,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		CPUPlacementStrategy *string `json:"cpuPlacementStrategy"`
 		// ADB 模拟器前台检测（可选，默认关）：启用后 /api/devices 的 adb 字段来自
 		// adb shell dumpsys window。adbPath 空 = PATH 里的 adb；adbSerial 空 = 自动选第一个。
-		ADBForegroundEnabled *bool   `json:"adbForegroundEnabled"`
-		ADBPath              *string `json:"adbPath"`
-		ADBSerial            *string `json:"adbSerial"`
+		ADBForegroundEnabled   *bool   `json:"adbForegroundEnabled"`
+		ADBPath                *string `json:"adbPath"`
+		ADBSerial              *string `json:"adbSerial"`
+		ADBForegroundAdmission *bool   `json:"adbForegroundAdmission"`
 		// P2：通知来源静音列表（rule/backup/security/foreign/...）；手动发送不受影响。
 		NotifyMutedSources *[]string `json:"notifyMutedSources"`
 	}
@@ -373,6 +374,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.ADBSerial != nil {
 			st.Settings.ADBSerial = adbSerial
+		}
+		if req.ADBForegroundAdmission != nil {
+			st.Settings.ADBForegroundAdmission = *req.ADBForegroundAdmission
 		}
 		if req.NotifyMutedSources != nil {
 			st.Settings.NotifyMutedSources = mutedSources
