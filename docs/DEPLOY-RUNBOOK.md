@@ -45,10 +45,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\security-baseline-
 管理员执行（本机 UAC 静默）：
 
 ```powershell
+# 只收紧 data（不要加 -IncludeRepoRoot：它会把仓库根/scripts 也变成 Users 只读，
+# 之后普通权限无法写 deploy-request.json / git index，部署链会自相矛盾）。
 Start-Process powershell -Verb RunAs -Wait -ArgumentList @(
   '-NoProfile','-ExecutionPolicy','Bypass','-File','E:\task-arbiter-v2\scripts\harden-data-acl.ps1',
-  '-IncludeRepoRoot','-Log',"$env:TEMP\arbiter-acl-deploy.log")
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-data-acl.ps1
+  '-Log',"$env:TEMP\arbiter-acl-deploy.log")
+# 复检必须提权（普通用户读不到敏感文件 ACL）
+Start-Process powershell -Verb RunAs -Wait -ArgumentList @(
+  '-NoProfile','-ExecutionPolicy','Bypass','-Command',
+  "& 'E:\task-arbiter-v2\scripts\check-data-acl.ps1'; exit `$LASTEXITCODE")
 # 期望 exit 0
 ```
 
