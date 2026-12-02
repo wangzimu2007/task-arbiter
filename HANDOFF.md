@@ -350,3 +350,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 历史审计分类 chips（任务/安全/备份与导出/规则与通知/设置/系统）+ 行内徽标；后端 audit kind 支持逗号多模式。
 - 部署：service+desktop 已更新（desktop sha BB1FD32A）；Go/JS/harness/A-B 全绿。
 - 待办无新增；分类映射如需调整改 AUDIT_CATEGORY_PATTERNS 即可。
+
+## 2026-12-03 00:2x 设备页硬件明细上线
+
+- 设备卡新增硬件明细：逐卡 GPU、各盘容量条、物理/提交内存、磁盘与网络实时速率、网络接口、电源电量条。
+- 数据：GetState.devices（实时）+ 最新 metrics 采样点（60s）；明细失败不影响设备卡。
+- 部署：desktop sha E8FCDCFC；harness t48 扩到 31 断言、全量 31/31。
+- 注意：插入 CSS 需检查换行（曾因缺换行吞掉后续样式）。
