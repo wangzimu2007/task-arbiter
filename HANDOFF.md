@@ -250,3 +250,9 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 用户要求先不开工，等谷时再继续。三个 worker（T8 打包验证 / T50 备份加密 / T51 审计哈希链）已在安全点收工，未 commit；工作树保留在 `.overnight/worktrees/{pkg-verify,backup-enc,audit-chain}`。
 - 计划：52 任务，done 44 / todo 8（T8/T50-T56）。生产保持当前版本（服务 pid 55176；桌面 Program Files 21,621,760 B；pin 9515d109），不做新改动。
 - 谷时恢复顺序：先看三个 worktree 的 `git status` 与收工汇报 → 完成/复核 T8、T50、T51 → T52/T53 → T55 → T54（24h soak）→ T56（可选）。
+
+## 2026-12-02 15:4x 计划外缺口已入计划（59 任务 / todo 15）
+
+- 新增 T57 强杀可达性（wrap-task 进程树上报+让路安全点）、T58 通知事件接线、T59 自动备份调度、T60 data 敏感文件读权限、T61 日志轮转、T62 桌面单实例锁、T63 失败任务重置重跑+MCP 补工具；T54 扩展为「soak + 未验证项验证」。
+- 全部按用户要求等谷时（今天 18:00 后）开工；已完成的 44 项不变，生产保持当前版本（服务 pid 55176）。
+- 谷时建议顺序：先收 T8/T50/T51 收工点 → T57（强杀可达，高风险优先）→ T58/T59/T60/T61/T62/T63 → T52/T53 → T55 → T56 → T54。

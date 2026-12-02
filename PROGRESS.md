@@ -1682,3 +1682,20 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 计划保留 52 任务（done 44 / todo 8）；T8/T50/T51 状态回 todo 并注明「等谷时（今天 18:00 后）继续」。
 - 工作树保留：`.overnight/worktrees/{pkg-verify,backup-enc,audit-chain}`（下次继续时先看各自 `git status` 与 worker 收工汇报）。
 - 生产保持当前版本（服务 pid 55176，Program Files 桌面 21,621,760 B，pin 9515d109，全部功能在线），不做任何新改动。
+
+## 2026-12-02 15:4x 计划外缺口入计划（用户批准）
+
+用户审核完剩余项后确认：除鸿蒙真机外全部同意做。新增 7 个计划外任务（T57-T63）+ 扩展 T54：
+
+| 任务 | 内容 | 依赖 |
+|---|---|---|
+| T57 | **强杀可达性**：wrap-task.ps1 接进程树上报（reportToken）+ 让路安全点（YieldPollSec vs 180s 宽限） | T22 |
+| T58 | **通知事件接线**：待批准/失败/让路/租约超时/备份失败/服务降级 → 渠道分发（严重度/去重/免打扰/总开关） | T42,T22 |
+| T59 | **自动备份调度**：每日定时 + 保留 + 失败审计/通知 + state 暴露 | T50 |
+| T60 | **敏感数据读权限**：arbiter.db / notify-channels.json / backup-key 对 Users 不可读；harden/check 基线同步 | T37 |
+| T61 | **日志轮转**：service/desktop/deploy 日志按大小×份数轮转 | T1 |
+| T62 | **桌面单实例锁**：命名 Mutex，第二实例唤醒/退出 | T22 |
+| T63 | **失败任务重置重跑** + MCP 补 resume/rules/dag/preempted 工具 | T56 |
+| T54 扩展 | soak 之外增加：外部渠道真机验证、PWA/手机、生产 restore 演练、新机引导/旧库升级、睡眠/时钟/磁盘满边界 | 多项 |
+
+计划：**59 任务，done 44 / todo 15**（T8、T50-T63）。全部按用户要求等谷时（18:00 后）开工。
