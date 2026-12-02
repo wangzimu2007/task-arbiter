@@ -336,3 +336,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 快捷方式只保留 task-arbiter；deploy 两个 bug 已修：pin reload 校验 PID 真变化、wails build 需提权（T60 后 data 不可遍历）。
 - 服务 pid 11216（新 pin f8464e61）；桌面 pid 69708；CI #55–#58 success。
 - 仍待：T57 下一次真实任务 `/api/processes` 200；T54 soak 继续；deploy ldflags/自动备份等 PENDING。
+
+## 2026-12-02 23:4x 资源趋势 v2 上线
+
+- 指标：GPU 每卡(利用率/显存/温度/功耗/频率)、磁盘读写、网络上下行、提交内存/页面文件、各盘可用；CSV v2 + metrics-v1.csv 兼容合并。
+- UI：趋势卡「指标」勾选面板（localStorage 记忆）；单图多系列，绝对值按各自峰值缩放、悬停实际值。
+- 部署：service+desktop 已更新（desktop sha 34031D8C）；验证采样行 net_rx/tx 等已有值。
+- 待办：CPU 频率/温度（需驱动）、iGPU 指标、调度曲线（租约/待批准）可选下一批。

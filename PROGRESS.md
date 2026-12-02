@@ -1864,3 +1864,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 跨 Tab 跳转（如「去批准」）通过 scrollIntoView 包装自动切到目标分区；日历切到排期时重新布局。
 - 测试：新增 harness `tabs`（11 断言），harness 31/31、前端 22 套（popover 153）全绿。
 - 部署全绿：acl-check → desktop → pin `5d484669…` → service-reload oldPid=76268 newPid=76276 → acl-post exit 0；桌面 pid 33024。
+
+## 2026-12-02 23:4x 资源趋势 v2（多 GPU + 磁盘/网络/提交内存 + 指标勾选）
+
+- 后端采样扩展：每张 NVIDIA 卡（利用率/显存/温度/功耗/频率）、磁盘读写（PDH English counter）、网络上下行、提交内存/页面文件、各固定磁盘卷可用空间；CSV v2 固定槽位（4 GPU / 4 卷），旧 v1 文件自动轮转为 metrics-v1.csv 并由 API 合并读取（7 天历史不丢）。
+- 前端：趋势卡「指标」选择面板（分组勾选、最多全部、选择 localStorage 记忆）；单图多系列，百分比走左轴、绝对值按各自窗口峰值缩放，悬停显示实际值+单位；默认 CPU/内存/显存。
+- 修复：PDH_MORE_DATA 常量（0x800007D2）此前写错，导致网络 wildcard 数组永远读不到（net_rx/tx 空）；已修并实测 rx/tx 有值。
+- 测试：metrics v2 往返/旧文件合并/聚合、多卡 nvidia-smi 解析单测；前端 22 套 + harness 31/31（t34 扩到 21 断言）。
+- 部署全绿：service rebuilt+restarted、desktop sha 34031D8C、pin 同步、acl-post exit 0；实测最新采样行含 net_rx_kbps/net_tx_kbps/commit/pagefile/GPU 温度等。
+- 限制：Intel 核显无 nvidia-smi 指标（只覆盖 NVIDIA）；CPU 温度需额外驱动，暂不做。
