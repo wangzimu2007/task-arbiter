@@ -304,7 +304,23 @@ func Items(list []Info) []Item {
 // keep<=0 表示「不自动删除」，直接返回 nil（用户显式设置 0）。
 // 只删匹配 `arbiter-<时间戳>.db` 的文件：pre-restore、用户自己放的文件、
 // 导出 zip 都不会被碰（硬约束：不删非备份文件）。
+//
+// 与 RetainExcept 的关系：Retain 不保护任何文件；调用方刚创建了一份快照时应该用
+// RetainExcept 把它的名字传进来（T74：墙钟回拨后新快照的时间戳可能比旧快照小，
+// 若按时间排序清理，刚创建的那份会排在最后、被当场删掉）。
 func (m *Manager) Retain(keep int) ([]string, error) {
+	return m.RetainExcept(keep, "")
+}
+
+// RetainExcept 同 Retain，但**保证不删除 protect 指定的文件名**。
+//
+// T74 边界（系统墙钟回拨）：快照文件名用墙钟时间戳，回拨后新建的快照时间戳比
+// 旧快照小；List 按时间戳倒序，新快照会排在末尾，按 keep 截断时正好落在要删的
+// 区间里 —— 结果「刚拍完的备份立刻被自己删掉」。protect 让本轮刚创建的那份
+// 无条件保留（本轮最多多留一份，下一轮时钟一致时再按 keep 清理）。
+//
+// protect 为空/不存在时行为与 Retain 完全一致。
+func (m *Manager) RetainExcept(keep int, protect string) ([]string, error) {
 	if keep <= 0 {
 		return nil, nil
 	}
@@ -325,6 +341,10 @@ func (m *Manager) Retain(keep int) ([]string, error) {
 	deleted := make([]string, 0, len(auto)-keep)
 	var firstErr error
 	for _, it := range auto[keep:] {
+		// T74：本轮刚创建的快照不删（即使它因墙钟回拨排在了“旧”区间）。
+		if protect != "" && it.Name == protect {
+			continue
+		}
 		// 再校验一次名字 + 确认目标就在备份目录里（防符号链接/路径穿越）。
 		if !autoNameRe.MatchString(it.Name) || filepath.Base(it.Name) != it.Name {
 			continue
@@ -650,7 +670,8 @@ func (m *Manager) Auto(intervalHours, keep int) (Info, bool, error) {
 	if err != nil {
 		return Info{}, false, err
 	}
-	if _, derr := m.Retain(keep); derr != nil {
+	// T74：保护本轮刚创建的快照（墙钟回拨时它的时间戳可能排到“最旧”而被误删）。
+	if _, derr := m.RetainExcept(keep, info.Name); derr != nil {
 		return info, true, derr
 	}
 	return info, true, nil

@@ -218,11 +218,22 @@ func conditionMatch(st *core.State, probes core.ProbeResult, c core.RuleConditio
 // 多次（每个成功 acquire 都顺手推进一次），如果 cooldownSeconds=0 表示「不冷却」，
 // probe/event 规则会在一分钟内重复建任务/发通知。所以 0 的语义是
 // **每分钟最多触发一次**，而不是「每次推进都触发」；要更稀的间隔显式给秒数。
+//
+// T74 墙钟回拨防护：状态从库里读出来时 Time 已丢失单调读数，只靠墙钟比较。系统
+// 时间被往回拨（NTP 校时/手工改时间）后，LastFiredAt 会落在 now 的「未来」，
+// 此时分钟字段与 now 不同（例如 10:00 回拨到 09:30），只靠 sameMinute 挡不住，
+// 规则会在极短的真实时间内**重复触发**。这里统一把「now 早于上次触发时间」视为
+// 回拨窗口：保守阻断，等墙钟追上上次触发时间再继续（跳变本身由 cmd/arbiter 的
+// clock_jump 审计暴露，运维可据此判断）。正常运行 now 单调递增，不触发本分支。
 func CooldownOK(r *core.Rule, now time.Time) bool {
 	if r.LastFiredAt == nil {
 		return true
 	}
 	last := r.LastFiredAt.Std()
+	if now.Before(last) {
+		// 墙钟回拨：上次触发时间在“未来”，不能把它当成已冷却。
+		return false
+	}
 	if sameMinute(last, now) {
 		return false
 	}

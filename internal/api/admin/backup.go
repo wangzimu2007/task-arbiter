@@ -117,7 +117,7 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 	} else {
 		keep = 7
 	}
-	if _, rerr := m.Retain(keep); rerr != nil {
+	if _, rerr := m.RetainExcept(keep, info.Name); rerr != nil {
 		log.Printf("警告：手动备份后的滚动清理失败：%v", rerr)
 	}
 	s.recordBackupEvent("backup_created", backupActor(r), map[string]any{
