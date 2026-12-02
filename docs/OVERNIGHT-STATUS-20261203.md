@@ -22,3 +22,12 @@ T50/T52/T53/T56/T63/T67/T68/T69/T71/T72/T73/T74/T80/T81/T83/T85/T87/T89 均已�
 - 服务重启时首次 metrics 采样可能被部署 ACL 重写瞬时拒绝（1 分钟后恢复）；建议 Sampler 初始采样加一次短重试。
 - 旧 schema 备份恢复后必须重启服务触发迁移（演练脚本已覆盖）。
 - 自动备份 24h/加密/保留 7 正常；最新备 12/2 00:48，下一次满 24h 后生成。
+
+## 01:00 追加验证
+
+- **加密备份恢复演练通过**：最新自动备份 `arbiter-20261203-005029.db`（ABK1/DPAPI 机器密钥）
+  → 临时实例恢复（自动复制 backup-key.bin）→ 重启迁移 → verify schema=2/tables=13/integrity=ok，
+  tasks=92；证明 T50/T71 的「加密备份可恢复」链路真实可用。
+- 自动备份已按 24h 策略成功生成新备份（state.backupAuto.lastRunCreated=true）。
+- 库外锚已追加第二枚（链增长后 total 变化），锚文件 deploy-artifacts/audit-anchors/audit-anchor.jsonl。
+- soak 从最终稳定实例 00:54 起连续采样中，watchdog 已启动。
