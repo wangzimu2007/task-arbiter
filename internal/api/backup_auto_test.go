@@ -81,8 +81,8 @@ func TestBackupAutoInjectedClockAndRetention(t *testing.T) {
 	if !res.OK || !res.Created || res.Name == "" {
 		t.Fatalf("首次自动备份应成功创建：%+v", res)
 	}
-	if res.Encrypted {
-		t.Fatalf("当前明文备份 encrypted 应为 false：%+v", res)
+	if !res.Encrypted {
+		t.Fatalf("T50 起默认备份应加密：%+v", res)
 	}
 	// state 暴露：策略 + 上次结果 + 最新快照。
 	ba := backupAutoState(t, s)
@@ -95,8 +95,8 @@ func TestBackupAutoInjectedClockAndRetention(t *testing.T) {
 	if name, _ := ba["latestBackupName"].(string); name != res.Name || ba["latestBackupAt"] == nil {
 		t.Fatalf("backupAuto 应暴露最新快照：%v（期望 %s）", ba, res.Name)
 	}
-	if ba["encrypted"] != false {
-		t.Fatalf("backupAuto.encrypted 应为 false（T50 预留）：%v", ba)
+	if ba["encrypted"] != true {
+		t.Fatalf("backupAuto.encrypted 应反映默认加密策略 true：%v", ba)
 	}
 
 	// 2) 同一时钟再检查：未到间隔 → 跳过（OK=true, Skipped=true），不产生第二份。
@@ -240,15 +240,16 @@ func decodeNotifyBody(t *testing.T, ep *fakeNotifyEndpoint) string {
 	return string(raw)
 }
 
-// TestBackupAPIsExposeEncryptedReservation：手动备份/列表/导出接口预留 encrypted 字段。
-func TestBackupAPIsExposeEncryptedReservation(t *testing.T) {
+// TestBackupAPIsExposeEncryptedTruth：手动备份/列表/导出接口的 encrypted 是**真值**
+// （T50：默认加密 → true；设置关闭 → false）。
+func TestBackupAPIsExposeEncryptedTruth(t *testing.T) {
 	s, _, _ := newNotifyEventServer(t, freeState(), goodProbe())
 	code, out := doAPI(t, s, http.MethodPost, "/api/backup", nil, true)
 	if code != 200 {
 		t.Fatalf("手动备份失败：%d %v", code, out)
 	}
-	if out["encrypted"] != false {
-		t.Fatalf("手动备份响应应带 encrypted=false（T50 预留）：%v", out)
+	if out["encrypted"] != true {
+		t.Fatalf("T50 起默认手动备份应 encrypted=true：%v", out)
 	}
 	code, list := doAPI(t, s, http.MethodGet, "/api/backups", nil, true)
 	if code != 200 {
@@ -258,7 +259,42 @@ func TestBackupAPIsExposeEncryptedReservation(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("应有一条备份：%v", list)
 	}
-	if item := items[0].(map[string]any); item["encrypted"] != false {
-		t.Fatalf("列表项应带 encrypted=false：%v", item)
+	if item := items[0].(map[string]any); item["encrypted"] != true {
+		t.Fatalf("列表项应带 encrypted=true：%v", item)
+	}
+
+	// 关闭加密后再备份 → 响应与列表都应是明文 false。
+	code, resp := doAPI(t, s, http.MethodPost, "/api/settings", map[string]any{"backupEncrypted": false}, true)
+	if code != 200 {
+		t.Fatalf("关闭备份加密失败：%d %v", code, resp)
+	}
+	code, out = doAPI(t, s, http.MethodPost, "/api/backup", nil, true)
+	if code != 200 {
+		t.Fatalf("关闭加密后手动备份失败：%d %v", code, out)
+	}
+	if out["encrypted"] != false {
+		t.Fatalf("设置关闭后手动备份应 encrypted=false：%v", out)
+	}
+	code, list = doAPI(t, s, http.MethodGet, "/api/backups", nil, true)
+	if code != 200 {
+		t.Fatalf("备份列表失败：%d %v", code, list)
+	}
+	items, _ = list["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("应有两份备份：%v", list)
+	}
+	// 同秒备份的文件名排序（`-2` 后缀 vs `.db`）是既有行为，不依赖顺序：
+	// 只断言 listing 里真值混合正确（一份加密、一份明文）。
+	encryptedCount := 0
+	for _, raw := range items {
+		item, _ := raw.(map[string]any)
+		if item["encrypted"] == true {
+			encryptedCount++
+		} else if item["encrypted"] != false {
+			t.Fatalf("列表项 encrypted 应是布尔真值：%v", item)
+		}
+	}
+	if encryptedCount != 1 {
+		t.Fatalf("关闭加密后应恰好一份加密列表项，实际 %d：%v", encryptedCount, items)
 	}
 }

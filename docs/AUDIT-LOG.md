@@ -32,11 +32,11 @@
 | kind | 何时写 | detail 内容（JSON） | 写入位置 |
 |---|---|---|---|
 | `security_preset_applied` | 应用安全档位预设后 | `{"preset","from":{aiAccessMode,localAuthRequired,lanAccess},"to":{...},"confirm","source"}` | `internal/api/security/presets.go` |
-| `backup_created` | 手动备份成功后 | `{"name","size"}` | `internal/api/admin/backup.go` |
+| `backup_created` | 手动备份成功后 | `{"name","size","encrypted"}`（`encrypted` 为 T50 实际落盘真值） | `internal/api/admin/backup.go` |
 | `backup_auto_created` | 自动备份真的拍了一份快照后（T59；未到间隔的检查不写） | `{"name","size","retention","encrypted"}` | `internal/apibase/backup_auto.go` |
 | `backup_auto_failed` | 自动备份检查/拍摄失败后（T59；含读取设置失败） | `{"at","error"}`（error 为截断摘要 ≤300 字符；本机绝对路径已脱敏为 `<path>`） | 同上 |
 | `backup_restored` | 一键恢复成功后（恢复前已自动备份） | `{"name","preRestoreBackup"}` | 同上 |
-| `export_created` | 全量导出 zip 成功后 | `{"name","size"}` | 同上 |
+| `export_created` | 全量导出 zip 成功后 | `{"name","size","encrypted"}`（`encrypted` 为 T50 实际落盘真值） | 同上 |
 | `http_panic_recovered` | HTTP handler/中间件 panic 被 recover 兜底后（T76；响应 500 `internal_error`，进程不退） | `{"method","path","panic","stack"}`（只记 path，**不记 query**，避免 `/api/ics?token=` 的令牌进审计；stack 为单行摘要） | `internal/api/recover.go` |
 | `task_priority_pinned` | 钉住 / 清除任务优先级（含钉住为空串=清除） | `{"id","from","pinned"}` | `internal/api/tasks/priority.go` |
 | `task_approved` | 批准 pending 任务成功后 | `{"id","title","from":"pending","to":"approved"}` | `internal/api/tasks/approve.go` |

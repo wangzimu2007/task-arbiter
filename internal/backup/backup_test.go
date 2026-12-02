@@ -39,9 +39,13 @@ func newTestManager(t *testing.T, st *core.State) (*Manager, *store.DB) {
 }
 
 func stateWithTask(title string) *core.State {
+	// T50：备份默认加密（机器密钥）。既有用例大量直接打开快照/导出 zip 验证内容，
+	// 这里显式关闭加密保持「明文、可直接 SQLite/解压」的老语义；加密路径（默认开、
+	// 口令、篡改、密钥丢失等）由 crypto_test.go 与 api 的专项测试覆盖。
+	plain := false
 	return &core.State{
 		SchemaVersion: store.SchemaVersion,
-		Settings:      core.Settings{TermStart: "2026-08-24"},
+		Settings:      core.Settings{TermStart: "2026-08-24", BackupEncrypted: &plain},
 		Resources:     map[string]core.Resource{"gpu": {Capacity: 1}},
 		Timetable:     core.Timetable{DefaultPolicy: core.PolicyFree, TermStart: "2026-08-24"},
 		Tasks: []core.Task{{
@@ -356,7 +360,7 @@ func TestExportZipContainsFourFilesAndUsableDB(t *testing.T) {
 //   - settings.json 不含 notifyWechatURL，只留 notifyWechatConfigured / Hint；
 //   - events.json 里历史 events 的敏感 from/to 被清洗成 [REDACTED]；
 //   - arbiter.db 快照本身仍含真实值（不改库结构无法脱敏）—— 导出物必须按机密保护，
-//     见 docs/BACKUP.md；加密导出待 T38。
+//     见 docs/BACKUP.md；T50 起默认加密导出（本用例显式关闭加密以验证脱敏与明文 zip 语义）。
 func TestExportRedactsSecrets(t *testing.T) {
 	const secret = "https://sctapi.ftqq.com/EXPORT-T36-SECRET.send"
 	st := stateWithTask("导出脱敏")
@@ -436,7 +440,7 @@ func TestExportRedactsSecrets(t *testing.T) {
 		t.Fatalf("新格式事件应保留 secret 标记：%s", eventsRaw)
 	}
 
-	// 已知边界：zip 里的数据库快照仍含原值（T36 不做库结构改造，T38 加密导出）。
+	// 已知边界：zip 里的数据库快照仍含原值（T36 不做库结构改造；T50 的加密是外层信封，默认开）。
 	dbRaw, err := files["arbiter.db"].Open()
 	if err != nil {
 		t.Fatal(err)

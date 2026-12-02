@@ -23,6 +23,19 @@
                              「备份 → 恢复 → verify」链路，适合 CI/新机器）。
     -KeepTemp             保留临时目录（排障用；默认演练结束删除）。
     -TimeoutSec <秒>      等待服务就绪的超时（默认 30）。
+    -SourceKeyFile <文件>  外部备份是「机器密钥加密」时，把它对应的 backup-key.bin
+                          复制进临时数据目录（同机演练场景）。缺省会自动在
+                          `<源数据目录>\backup-key.bin` 找（源备份位于 */backups/ 下时）。
+    -Passphrase <口令>     外部备份是「口令加密」时的解密口令（跨机场景）；
+                          也可用环境变量 ARBITER_BACKUP_PASSPHRASE 提供，避免 argv 留痕。
+
+  T50 加密兼容（必须知道）：
+    - 备份默认加密（ABK1）。**机器密钥模式的备份只能在同一台机器/同一份
+      backup-key.bin 上恢复**：本脚本会把源密钥复制进隔离实例，绝不会在找不到
+      密钥时假装成功——找不到就明确失败并提示改用 -SourceKeyFile/口令备份；
+    - 口令加密备份（`POST /api/backup {"passphrase":...}` 或 `arbiter backup decrypt`
+      跨机迁移场景）用 -Passphrase / 环境变量传入，恢复请求会带 passphrase；
+    - 明文旧备份不需要任何密钥，脚本自动识别。
 
   退出码：0 = 演练全部通过；1 = 有失败（已清理进程；临时目录默认也清理）。
 
@@ -31,14 +44,18 @@
     - 恢复端点属于写操作：脚本会先用 `arbiter import` 写入一个 aiAccessMode=readwrite
       的种子库（只影响临时库），否则默认 readonly 档会 403；
     - 停进程用 Stop-Process（等价 kill），随后 verify 通过也顺便证明「非优雅退出后
-      库仍然可读」；WAL 恢复由 SQLite 负责。
+      库仍然可读」；WAL 恢复由 SQLite 负责；
+    - 临时实例启动时会立即检查自动备份（T59），机器密钥必须在**启动之前**复制好，
+      否则实例会先生成一份自己的新密钥，源备份就再也解不开了（本脚本已按此顺序）。
 #>
 [CmdletBinding()]
 param(
     [string]$Exe,
     [string]$SourceBackup,
     [switch]$KeepTemp,
-    [int]$TimeoutSec = 30
+    [int]$TimeoutSec = 30,
+    [string]$SourceKeyFile,
+    [string]$Passphrase
 )
 
 $ErrorActionPreference = 'Stop'
@@ -148,36 +165,27 @@ try {
     Assert-True ($LASTEXITCODE -eq 0) '种子库导入成功'
     Assert-True (Test-Path -LiteralPath $dbPath -PathType Leaf) '临时库已创建'
 
-    # ---------- 2) 起临时实例（临时端口） ----------
-    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-    $listener.Start()
-    $port = $listener.LocalEndpoint.Port
-    $listener.Stop()
-    $base = 'http://127.0.0.1:' + $port
-
-    $outLog = Join-Path $root 'serve.out.log'
-    $errLog = Join-Path $root 'serve.err.log'
-    $script:proc = Start-Process -FilePath $Exe `
-        -ArgumentList @('serve', '-db', $dbPath, '-addr', ('127.0.0.1:' + $port), '-probe', 'fake') `
-        -WorkingDirectory $root -PassThru -WindowStyle Hidden `
-        -RedirectStandardOutput $outLog -RedirectStandardError $errLog
-
-    Assert-True (Wait-Health $base $TimeoutSec) '临时实例 /api/health 就绪'
-
-    # ---------- 3) 选备份并恢复 ----------
+    # ---------- 2) 选备份 + 准备密钥（必须在临时实例启动之前） ----------
+    # T50：备份默认加密。机器密钥模式的备份只有「同一份 backup-key.bin」才能恢复；
+    # 必须在启动临时实例之前把外部备份和它需要的密钥/口令准备好 —— 否则实例启动时的
+    # 自动备份（T59）会先生成一份新 backup-key.bin，源备份就永远解不开了。
     $restoreName = $null
     $externalUsed = $false
+    $restorePassphrase = $null
+    $sourcePath = $null
+    $selfMade = $false
     if ($SourceBackup -and $SourceBackup.Trim() -ne '') {
         if (-not (Test-Path -LiteralPath $SourceBackup -PathType Leaf)) {
             Fail ("-SourceBackup 不存在：{0}" -f $SourceBackup)
         }
-        $restoreName = Split-Path -Leaf $SourceBackup
+        $sourcePath = [IO.Path]::GetFullPath($SourceBackup)
+        $restoreName = Split-Path -Leaf $sourcePath
         if ($restoreName -notmatch '^(?:arbiter|pre-restore)-\d{8}-\d{6}(?:-\d+)?\.db$') {
             Fail ("-SourceBackup 不是本功能命名的备份：{0}" -f $restoreName)
         }
-        Copy-Item -LiteralPath $SourceBackup -Destination (Join-Path $backupsDir $restoreName) -Force
+        Copy-Item -LiteralPath $sourcePath -Destination (Join-Path $backupsDir $restoreName) -Force
         $externalUsed = $true
-        Write-Drill ('使用外部备份：{0}' -f $SourceBackup)
+        Write-Drill ('使用外部备份：{0}' -f $sourcePath)
     }
     else {
         # 本地默认 backups 目录里找最新的
@@ -193,46 +201,130 @@ try {
                 Sort-Object -Property Name -Descending |
                 Select-Object -First 1
             if ($latest) {
+                $sourcePath = $latest.FullName
                 $restoreName = $latest.Name
-                Copy-Item -LiteralPath $latest.FullName -Destination (Join-Path $backupsDir $latest.Name) -Force
+                Copy-Item -LiteralPath $sourcePath -Destination (Join-Path $backupsDir $restoreName) -Force
                 $externalUsed = $true
-                Write-Drill ('使用本地最新备份：{0}' -f $latest.FullName)
+                Write-Drill ('使用本地最新备份：{0}' -f $sourcePath)
                 break
             }
         }
     }
 
+    # 外部备份若是加密的：先判类型（T50 ABK1），再准备机器密钥 / 口令。
+    if ($sourcePath) {
+        $infoText = (& $Exe backup info -in $sourcePath 2>&1 | Out-String)
+        if ($LASTEXITCODE -ne 0) {
+            Fail ("无法识别备份加密类型（arbiter backup info 退出码 {0}）：{1}" -f $LASTEXITCODE, $infoText.Trim())
+        }
+        if ($infoText -match '明文') {
+            Write-Drill '明文备份：无需密钥/口令'
+        }
+        elseif ($infoText -match '密钥模式 passphrase') {
+            if (-not $Passphrase -and $env:ARBITER_BACKUP_PASSPHRASE) {
+                $Passphrase = $env:ARBITER_BACKUP_PASSPHRASE
+            }
+            if (-not $Passphrase -or $Passphrase.Trim() -eq '') {
+                Fail '外部备份是口令加密的：请用 -Passphrase（或环境变量 ARBITER_BACKUP_PASSPHRASE）提供口令'
+            }
+            $restorePassphrase = $Passphrase
+            Write-Drill '口令加密备份：恢复请求将携带 passphrase（不写入日志/不落盘）'
+        }
+        elseif ($infoText -match '密钥模式 machine') {
+            $keyCandidate = $null
+            if ($SourceKeyFile -and $SourceKeyFile.Trim() -ne '') {
+                if (-not (Test-Path -LiteralPath $SourceKeyFile -PathType Leaf)) {
+                    Fail ("-SourceKeyFile 不存在：{0}" -f $SourceKeyFile)
+                }
+                $keyCandidate = [IO.Path]::GetFullPath($SourceKeyFile)
+            }
+            else {
+                # 源备份在 <源数据目录>\backups\ 下时，默认取同一数据目录的 backup-key.bin。
+                $srcDataDir = Split-Path -Parent (Split-Path -Parent $sourcePath)
+                if ($srcDataDir) {
+                    $guess = Join-Path $srcDataDir 'backup-key.bin'
+                    if (Test-Path -LiteralPath $guess -PathType Leaf) { $keyCandidate = $guess }
+                }
+            }
+            if (-not $keyCandidate) {
+                Fail ('外部备份是机器密钥加密的，但找不到对应 backup-key.bin：' +
+                    '同机演练请用 -SourceKeyFile 指定源密钥；跨机请改用口令加密备份并用 -Passphrase')
+            }
+            Copy-Item -LiteralPath $keyCandidate -Destination (Join-Path $dataDir 'backup-key.bin') -Force
+            Write-Drill ('已复制机器密钥：{0} → 临时数据目录（启动前就绪）' -f $keyCandidate)
+        }
+        else {
+            Fail ("无法识别备份加密类型（arbiter backup info 输出异常）：{0}" -f $infoText.Trim())
+        }
+    }
+
+    # ---------- 3) 起临时实例（临时端口） ----------
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    $port = $listener.LocalEndpoint.Port
+    $listener.Stop()
+    $base = 'http://127.0.0.1:' + $port
+
+    $outLog = Join-Path $root 'serve.out.log'
+    $errLog = Join-Path $root 'serve.err.log'
+    $script:proc = Start-Process -FilePath $Exe `
+        -ArgumentList @('serve', '-db', $dbPath, '-addr', ('127.0.0.1:' + $port), '-probe', 'fake') `
+        -WorkingDirectory $root -PassThru -WindowStyle Hidden `
+        -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+
+    Assert-True (Wait-Health $base $TimeoutSec) '临时实例 /api/health 就绪'
+
+    # ---------- 4) 恢复 ----------
     if (-not $restoreName) {
         # 自造样本：在临时实例里立即备份一份（仍然完整走 备份→恢复→verify）。
         Write-Drill '没有可用的现成备份，改为在临时实例里现场造一份（自造样本）'
         $created = Invoke-RestMethod -Method Post -Uri ($base + '/api/backup') -ContentType 'application/json' -Body '{}' -TimeoutSec 15
         Assert-True ($created.ok -eq $true) '自造样本备份成功'
         $restoreName = $created.name
+        $selfMade = $true
     }
 
     Assert-True ([bool]$restoreName) '已选定要恢复的备份'
-    $restoreBody = @{ name = $restoreName } | ConvertTo-Json
+    $restorePayload = @{ name = $restoreName }
+    if ($restorePassphrase) { $restorePayload.passphrase = $restorePassphrase }
+    $restoreBody = $restorePayload | ConvertTo-Json
     $restored = Invoke-RestMethod -Method Post -Uri ($base + '/api/restore') `
         -ContentType 'application/json' -Body $restoreBody -TimeoutSec 30
     Assert-True ($restored.ok -eq $true) ('恢复成功：{0}' -f $restoreName)
     Assert-True ($restored.restoredFrom -eq $restoreName) '响应回显 restoredFrom 与请求一致'
     Assert-True ([bool]$restored.preRestoreBackup) '恢复前自动快照已生成'
 
-    # ---------- 4) 关键 API 检查 ----------
+    # ---------- 5) 关键 API 检查 ----------
     $health = Invoke-RestMethod -Uri ($base + '/api/health') -TimeoutSec 5
     Assert-True ($health.ok -eq $true -and $health.stateReadable -eq $true) 'health：ok 且 stateReadable'
 
     $state = Invoke-RestMethod -Uri ($base + '/api/state') -TimeoutSec 10
     Assert-True ($null -ne $state.tasks) 'state.tasks 存在'
-    Assert-True ($state.tasks.Count -ge 1) ('恢复后任务列表非空（{0} 条）' -f $state.tasks.Count)
+    if ($selfMade) {
+        # 自造样本是从 seed（1 条任务）拍的，恢复后必须看得到内容。
+        Assert-True ($state.tasks.Count -ge 1) ('恢复后任务列表非空（{0} 条）' -f $state.tasks.Count)
+    }
+    else {
+        # 外部备份的内容由备份本身决定（可能是空库）：只要求可读，不强制非空。
+        Write-Drill ('外部备份内容：tasks={0}（不强制非空，数据由备份决定）' -f $state.tasks.Count)
+        Assert-True ($null -ne $state.tasks) '外部备份：state.tasks 可读'
+    }
     Assert-True ($null -ne $state.leases) 'state.leases 存在'
     Assert-True ($state.schemaVersion -ge 1) 'state.schemaVersion 有效'
 
     $metrics = Invoke-RestMethod -Uri ($base + '/api/metrics') -TimeoutSec 10
     Assert-True ($metrics.ok -eq $true -and $metrics.dbHealthy -eq $true) 'metrics：ok 且 dbHealthy'
-    Assert-True ($metrics.counters.backup.ok -ge 1) '备份计数器已记录（备份路径确实跑过）'
+    if ($selfMade) {
+        # 自造样本场景：本次实例确实拍过快照，计数器必须记录。
+        Assert-True ($metrics.counters.backup.ok -ge 1) '备份计数器已记录（备份路径确实跑过）'
+    }
+    else {
+        # 外部备份场景：实例启动时可能因「已有最新备份」跳过自动备份，计数器为 0 正常。
+        Write-Drill ('外部备份：本次实例未自行拍快照，counters.backup.ok={0}（正常）' -f $metrics.counters.backup.ok)
+        Assert-True ($null -ne $metrics.counters) 'metrics.counters 可读'
+    }
 
-    # ---------- 5) 停进程 + verify（非优雅退出后库仍可读） ----------
+    # ---------- 6) 停进程 + verify（非优雅退出后库仍可读） ----------
     Stop-Process -Id $script:proc.Id -Force -ErrorAction SilentlyContinue
     $null = $script:proc.WaitForExit(10000)
     Start-Sleep -Milliseconds 500

@@ -213,12 +213,21 @@ func TestRestoreAPIErrors(t *testing.T) {
 }
 
 // TestExportAPI：导出返回可用的 zip（4 条目）+ 审计事件。
+//
+// T50 起默认加密导出（ABK1 封装，zip 打不开）；本用例验证「生产可读 zip」的旧语义，
+// 所以先显式关闭 backupEncrypted。加密导出的真值/解密链路由 backup_enc_test.go 覆盖。
 func TestExportAPI(t *testing.T) {
 	s, db := newBackupServer(t)
+	if code, body := post(t, s, "/api/settings", map[string]any{"backupEncrypted": false}); code != http.StatusOK {
+		t.Fatalf("关闭备份加密失败：%d %v", code, body)
+	}
 
 	code, body := post(t, s, "/api/export", nil)
 	if code != http.StatusOK || body["ok"] != true {
 		t.Fatalf("导出失败：%d %v", code, body)
+	}
+	if body["encrypted"] != false {
+		t.Fatalf("关闭加密后导出应 encrypted=false：%v", body)
 	}
 	path, _ := body["path"].(string)
 	if !strings.HasPrefix(path, filepath.Join(s.DataDir, backup.ExportDirName)) {

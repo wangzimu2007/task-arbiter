@@ -19,14 +19,25 @@ func relaxTestDirACL(t *testing.T, dir string) {
 	if _, err := os.Stat(dir); err != nil {
 		return
 	}
-	sid, err := currentProcessUserSID()
-	if err != nil {
+	tu, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil || tu == nil || tu.User.Sid == nil {
 		t.Logf("放宽测试目录 ACL：取当前用户 SID 失败（跳过）：%v", err)
 		return
 	}
-	acl, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{
-		grantACEEntry(sid, windows.TRUSTEE_IS_USER, fileAllAccess),
-	}, nil)
+	sid := tu.User.Sid
+	// 测试专用：FILE_ALL_ACCESS = STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE | 0x1FF。
+	// 生产代码里的等价常量在 internal/secretfile（包内不导出，避免误用）。
+	const testAllAccess = windows.ACCESS_MASK(windows.STANDARD_RIGHTS_REQUIRED | windows.SYNCHRONIZE | 0x1FF)
+	acl, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
+		AccessPermissions: testAllAccess,
+		AccessMode:        windows.GRANT_ACCESS,
+		Inheritance:       windows.NO_INHERITANCE,
+		Trustee: windows.TRUSTEE{
+			TrusteeForm:  windows.TRUSTEE_IS_SID,
+			TrusteeType:  windows.TRUSTEE_IS_USER,
+			TrusteeValue: windows.TrusteeValueFromSID(sid),
+		},
+	}}, nil)
 	if err != nil {
 		t.Logf("放宽测试目录 ACL：构造 ACL 失败（跳过）：%v", err)
 		return

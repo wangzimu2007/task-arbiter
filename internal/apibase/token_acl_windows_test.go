@@ -3,6 +3,7 @@
 package apibase
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,7 +71,7 @@ func readBackDACL(t *testing.T, path string) (sids []string, protected bool) {
 func wantSecretSIDs(t *testing.T) map[string]bool {
 	t.Helper()
 
-	userSID, err := currentProcessUserSID()
+	userSID, err := currentProcessUserSIDForTest()
 	if err != nil {
 		t.Fatalf("取当前进程用户 SID 失败：%v", err)
 	}
@@ -103,10 +104,26 @@ func wantSharedSIDs(t *testing.T) map[string]bool {
 	return want
 }
 
+// currentProcessUserSIDForTest 返回当前进程运行身份 SID。
+//
+// T50 起 ACL 加固实现搬到 internal/secretfile（apibase 只留薄封装），包内不再有
+// currentProcessUserSID；测试需要「期望 SID 集合」时用这个测试专用小工具，
+// 语义与原实现一致（不是登录用户，服务以 SYSTEM 运行时就是 S-1-5-18）。
+func currentProcessUserSIDForTest() (*windows.SID, error) {
+	tu, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return nil, err
+	}
+	if tu == nil || tu.User.Sid == nil {
+		return nil, errors.New("当前进程用户 SID 为空")
+	}
+	return tu.User.Sid, nil
+}
+
 // mustCurrentUserSID 返回当前进程用户 SID 字符串。
 func mustCurrentUserSID(t *testing.T) string {
 	t.Helper()
-	userSID, err := currentProcessUserSID()
+	userSID, err := currentProcessUserSIDForTest()
 	if err != nil {
 		t.Fatalf("取当前进程用户 SID 失败：%v", err)
 	}

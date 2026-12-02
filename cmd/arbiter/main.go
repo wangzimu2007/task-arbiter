@@ -34,7 +34,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|verify|audit|migrate|version>\n", buildinfo.Snapshot().Version)
+		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|migrate|verify|audit|backup|version>\n", buildinfo.Snapshot().Version)
 		return
 	}
 	switch os.Args[1] {
@@ -50,6 +50,8 @@ func main() {
 		os.Exit(verifyCmd(os.Args[2:]))
 	case "audit":
 		auditCmd(os.Args[2:])
+	case "backup":
+		backupCmd(os.Args[2:])
 	case "serve":
 		serveCmd(os.Args[2:])
 	case "service":

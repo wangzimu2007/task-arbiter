@@ -16,6 +16,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 )
@@ -29,6 +30,34 @@ func (s *Server) backupManager() *backup.Manager {
 // backupActor 标记事件是谁触发的：桌面端 / 本机 HTTP 客户端。
 // 判定统一在 actorOfRequest（与设置 / 审计查询同一套语义）。
 func backupActor(r *http.Request) string { return actorOfRequest(r) }
+
+// 口令加密（T50）的长度约束：太短容易被暴力破解（PBKDF2 200k 也救不了弱口令）。
+// 上限防止超长请求体拖慢 KDF；按字节算（UTF-8 中文口令同样可用）。
+const (
+	minBackupPassphraseRunes = 8
+	maxBackupPassphraseBytes = 1024
+)
+
+// resolveBackupPassphrase 校验请求里的可选口令（加密备份用）。
+//
+// 返回 (passphrase, ok)；ok=false 表示已经写过 400 响应，调用方直接 return。
+// 口令只用于本次加密/解密，绝不写日志/审计/state，也不回显。
+func resolveBackupPassphrase(w http.ResponseWriter, passphrase string) (string, bool) {
+	if strings.TrimSpace(passphrase) == "" {
+		return "", true // 没给口令 = 按设置（默认机器密钥加密）
+	}
+	if utf8.RuneCountInString(passphrase) < minBackupPassphraseRunes {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
+			"passphrase 至少 8 个字符（建议 12 位以上，含中文也可）"))
+		return "", false
+	}
+	if len(passphrase) > maxBackupPassphraseBytes {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
+			"passphrase 过长（最多 1024 字节）"))
+		return "", false
+	}
+	return passphrase, true
+}
 
 // recordBackupEvent 写一条审计事件；失败只记日志（备份本身已经成功，不能因为审计
 // 写不进去就把 200 变成 500）。
@@ -51,8 +80,20 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
 		return
 	}
+	// T50：可选 {"passphrase":"..."} —— 非空时强制口令加密（不受 backupEncrypted
+	// 设置影响）；不传则按设置（默认机器密钥加密）。请求体为空也合法。
+	var req struct {
+		Passphrase string `json:"passphrase"`
+	}
+	if !s.Decode(w, r, &req) {
+		return
+	}
+	passphrase, ok := resolveBackupPassphrase(w, req.Passphrase)
+	if !ok {
+		return
+	}
 	m := s.backupManager()
-	info, err := m.Snapshot()
+	info, err := m.SnapshotWith(backup.EncryptOptions{Passphrase: passphrase})
 	if err != nil {
 		// T58：备份失败走通知（critical），主流程仍按原样返回 500 错误体。
 		s.NotifyBackupFailure("手动备份", err.Error())
@@ -71,8 +112,9 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 		log.Printf("警告：手动备份后的滚动清理失败：%v", rerr)
 	}
 	s.recordBackupEvent("backup_created", backupActor(r), map[string]any{
-		"name": info.Name,
-		"size": info.Size,
+		"name":      info.Name,
+		"size":      info.Size,
+		"encrypted": info.Encrypted,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":        true,
@@ -80,7 +122,7 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 		"path":      info.Path,
 		"size":      info.Size,
 		"createdAt": info.CreatedAt,
-		// T50 预留：当前明文备份恒 false。
+		// T50：encrypted 是实际落盘结果的真值（默认机器密钥加密 → true）。
 		"encrypted": info.Encrypted,
 	})
 }
@@ -144,6 +186,8 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Name string `json:"name"`
+		// T50：口令加密备份必需；明文/机器密钥备份忽略。
+		Passphrase string `json:"passphrase"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -162,7 +206,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	// 恢复期间压住所有 HTTP 写：否则别的请求可能先 Load 出旧状态、恢复后又把它
 	// Save 回去（Save 是全量替换，会静默覆盖刚恢复的数据）。
 	s.Lock()
-	pre, err := m.Restore(name)
+	pre, err := m.RestoreWith(name, req.Passphrase)
 	s.Unlock()
 
 	if err != nil {
@@ -173,7 +217,11 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, errBody("not_found", err.Error()))
 		case errors.Is(err, backup.ErrInvalidName):
 			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
+		case errors.Is(err, backup.ErrPassphraseRequired), errors.Is(err, backup.ErrWrongPassphrase):
+			// T50：口令类问题属于调用方输入错误 → 400，给出可操作提示（不含口令）。
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
 		default:
+			// 密钥文件缺失/损坏、密文被篡改、结构截断等：恢复没开始（主库未改）→ 500。
 			writeJSON(w, http.StatusInternalServerError, errBody("restore_failed", err.Error()))
 		}
 		return
@@ -201,7 +249,18 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
 		return
 	}
-	info, err := s.backupManager().Export()
+	// T50：可选 {"passphrase":"..."} —— 非空时强制口令加密（跨机恢复用）。
+	var req struct {
+		Passphrase string `json:"passphrase"`
+	}
+	if !s.Decode(w, r, &req) {
+		return
+	}
+	passphrase, ok := resolveBackupPassphrase(w, req.Passphrase)
+	if !ok {
+		return
+	}
+	info, err := s.backupManager().ExportWith(backup.EncryptOptions{Passphrase: passphrase})
 	if err != nil {
 		// T58：导出失败通知（critical）。
 		s.NotifyBackupFailure("导出", err.Error())
@@ -209,8 +268,9 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordBackupEvent("export_created", backupActor(r), map[string]any{
-		"name": info.Name,
-		"size": info.Size,
+		"name":      info.Name,
+		"size":      info.Size,
+		"encrypted": info.Encrypted,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":        true,
@@ -218,7 +278,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		"path":      info.Path,
 		"size":      info.Size,
 		"createdAt": info.CreatedAt,
-		// T50 预留：当前明文导出恒 false。
+		// T50：encrypted 是实际落盘结果的真值；加密导出物需先解密再解压。
 		"encrypted": info.Encrypted,
 	})
 }
