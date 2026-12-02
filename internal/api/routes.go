@@ -48,6 +48,9 @@ func (s *Server) Handler() http.Handler {
 	// 这里只登记路由；/api/schedule/suggestions 只读、不写库。
 	mux.HandleFunc(apibase.ICSPath, s.handleICS)
 	mux.HandleFunc("/api/schedule/suggestions", s.handleScheduleSuggestions)
+	// 新增（T88）：两层排期预测（fixed 精确层 + projected 推算层，只读、不自动排期）。
+	// 访问控制与 /api/state 相同（同一条 AccessMiddleware），只增端点、不改既有路由。
+	mux.HandleFunc("/api/schedule/forecast", s.handleScheduleForecast)
 	// 新增（T46）：CPU 放置建议（只读；只给建议，不设置亲和性、不改准入）。
 	mux.HandleFunc("/api/cpu/placement", s.handleCPUPlacement)
 	// 新增（T48）：设备事实（只读；展示 + 告警，不参与准入）。

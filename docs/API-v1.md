@@ -1094,7 +1094,53 @@ v2 拆分时只在同一路径注册了 POST，GET 落到建令牌逻辑返回 4
 
 ---
 
-## 13. 兼容性承诺
+## 13. 排期预测（T88）
+
+> **新增**端点，v1 没有；只增不改，不改变任何既有路径/字段/字节。
+> 两层模型、算法、置信度/阻塞原因与设计对标见 `docs/SCHEDULE-FORECAST.md`。
+
+### `GET /api/schedule/forecast`（两层时间预测，只读）
+
+- 参数：`days`（1..30，默认 7；非法值 400 `invalid_param`，不做静默夹取）。
+- 访问控制与 `GET /api/state` 完全一致（同一条 `AccessMiddleware`：本机默认放行、
+  局域网需令牌、严格模式本机也要令牌、AI 访问模式照常生效）；`HEAD` 只回头。
+- 响应：`{ok,generatedAt,days,horizonStart,horizonEnd,fixed[],projected[],windows[],
+  conflicts[],summary{}}`。时间格式与 v1 契约一致：本地 naive ISO8601，不带时区偏移。
+  - `fixed[]` 精确层：`{id,kind(rule|window|signin|away|calendar),title,start,end?,
+    sourceId,editable,confidence:"exact"}`；来源 = 保留段（`window`）/ 签到窗口
+    （`signin`）/ 课表可用块（`calendar`=课表导入 source=semester/import，`away`=手工添加）/
+    启用时间规则的**下一次**触发（`rule`）。课表块按 v1 语义是「上课时电脑可自动用」
+    的可用窗口，forecast **不跳过**上课段；保留段 busy 才拦任务。保留段会镜像成一条
+    busy 时间块，fixed 只从 `state.reserved` 出 `window`，不重复列镜像。
+    任务没有窗口/到期字段，故任务显式时间不列（`nextRetryAt` 是重试冷却，只影响推算起点）。
+  - `projected[]` 推算层：`{taskId,title,priority,tier,estimatedStart?,estimatedEnd?,
+    earliestStart?,latestStart?,confidence(high|medium|low),blockedBy[],reasons[],
+    durationMin,assumedDuration(history|fallback)}`；候选 = pending/approved，
+    按「优先级 + DAG 拓扑」先后模拟，逐个占用资源槽位与可用窗口。
+    `estimatedStart` 为空 = 预测范围内排不上，此时 `blockedBy` 非空。
+    `earliestStart`/`latestStart` 是**纯窗口口径**（不含资源争用）。
+  - `blockedBy` 取值：`pending_approval` / `dependency_blocked` / `resource_conflict` /
+    `window_wait` / `signin_window` / `insufficient_history`。已排上的任务也可能带，
+    表示「它为什么不在 now 开始」。
+  - `windows[]`：`{type(free|reserved|signin|away|class),title,start,end}`，各层独立、
+    允许重叠；`free`=可排期时间带，`class`=`PolicyBusy` 且不被保留段覆盖的占用段
+    （正常配置下通常为空），`away`=课表声明的可用块（v1 awayWindows 语义），
+    `reserved`/`signin`=保留段/签到窗口；后四类裁剪到预测区间，`free/class` 由分钟分类合并。
+  - `conflicts[]`：`{kind(rule_in_reserved|rule_in_class|rule_in_signin|rule_collision),
+    start,sources[],message}`；只报「规则触发落在不能跑的时间带」与「多条规则同一
+    分钟触发」，不报课表与保留段之间的正常重叠。
+  - `summary{}`：`fixed/projected/scheduled/blocked` 计数、`byConfidence`、
+    `byReason`、`freeMinutes/reservedMinutes/signinMinutes/classMinutes`。
+- 语义：`durationMin` 优先取 `logs/durations.csv`（`max(1, ceil(历史最长 × 1.2))`，
+  与 `/api/schedule/suggestions`、`/api/duration-stats` 同一算法）；历史不足时用
+  任务声明 `durationMin`，再不足用 30 分钟兜底并降低置信度。探针（VRAM/CPU/前台）
+  只用于提示与降置信度，**不参与未来硬约束**（探针是当下快照）。
+- 只读：不建任务、不改课表/保留段/租约、不写库、不落审计；**不自动排期**，
+  `estimatedStart` 是预测不是承诺，调用方不得据此自动 `acquire`。
+
+---
+
+## 14. 兼容性承诺
 
 - v1 路径与字段**只增不改**
 - 新增字段客户端应忽略
