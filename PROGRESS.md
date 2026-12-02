@@ -1526,3 +1526,11 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 | U6 | 两处文档陈述已过时 | `DESKTOP.md` §9 表仍写「拉上边 / 重叠标黄 🟡 未真机验证」，实际 §9.9 已补验；HANDOFF 写「102 个提交未 push」，实际已推完 | §9 表 vs §9.9；`git rev-list --count origin/main..main` = **0**，`origin/main` 与 `main` 同为 `064f933` | 本轮已就地改 DESKTOP 两行与 HANDOFF 那句；`V2-COMPLETE-REPORT.md` 是时间点报告，保留不改 |
 
 **本轮没有动代码**：非谷时只做只读核查 + 文档。**没有暂停目标**（`get_goal` = null）。
+
+## 2026-12-02 11:46 生产落地（T36/T37 + ACL 收紧）
+
+- 服务重建 pid 64340（`bin\arbiter.exe`），`/api/lan-info` 不再返回 token（configured=true）、`/api/audit` 生效、state settings 无 wechat 字段、`/api/notify/wechat` 无桌面头 403
+- 桌面端 20,571,648 B @11:46 替换并拉起（备份 `…bak-20261202-114649`）
+- ACL 收紧：`harden-data-acl.ps1` 提权执行（data/data\logs/data\backups/bin/logs），`check-data-acl.ps1` **exit 0**；普通用户对 data/bin 写探针被拒
+- 常驻提权任务 `ArbiterDeploy` 已删除（消除「改脚本→等提权执行」面）；`scripts\deploy.ps1` 已加回退：任务不存在时用 UAC 静默 RunAs 直接执行 `deploy-elevated.ps1`
+- 仓库根/`scripts` 仍为开发态可写（PENDING-FIXES 已记录：上线前需 `-IncludeRepoRoot` 收紧）

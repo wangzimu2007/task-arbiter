@@ -164,3 +164,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - **T22 正在另一会话的 `worktree T22-fix` 里修**（8 个未提交改动，都是 P1 相关文件）——
   收工期间**不要清理该 worktree、不要合并 `overnight/T22-fix`**。
 - 未验证清单：`PROGRESS.md` 09:00 段 U1–U6（部署 / T22 进行中 / T21 演练 / T25 真环境 / T24 无 UI / 文档陈旧）。
+
+## 2026-12-02 11:46 安全落地（T36/T37）
+
+- 服务 pid 64340；桌面端 20,571,648 B @11:46（含服务端代发微信/令牌按需 reveal/通知写时才发/混版本防护）
+- **ACL 已收紧**：data / data\logs / data\backups / bin / logs = SYSTEM/Administrators F + Users RX，check-data-acl exit 0；普通用户不可写 data/bin
+- **ArbiterDeploy 常驻提权任务已删除**；`scripts\deploy.ps1` 任务缺失时回退 UAC 静默 RunAs
+- 仓库根/scripts 仍可写（开发期）；上线硬前提：`harden-data-acl.ps1 -IncludeRepoRoot` 且 check exit 0
+- T22 身份层已在分支完成（pin+cap+调用方进程路径/哈希校验），待独立复审后合并
