@@ -59,9 +59,198 @@ def norm_card_field(mapping):
     return {k: v for k, v in mapping.items() if k not in GPU_CARD_EXTRA_STATE_KEYS}
 
 
+def canon_numbers(value):
+    """把数字统一成 float 再比较。
+
+    为什么需要：v1 是 Python，json.dumps(5.0) 输出 "5.0"；v2 是 Go，
+    encoding/json 对 float64(5) 输出 "5"。两边 parse 回来一个是 float、一个是 int，
+    Python 里 5 == 5.0 为 True，但 json.dumps 的结果不同——直接比字符串会假红。
+    这里把 bool 以外的 int/float 统一成 float（并 round 掉浮点尾差），
+    只比较「数值是否相等」，不比较「JSON 里写成整数还是小数」。
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return float(round(value, 6))
+    if isinstance(value, dict):
+        return {k: canon_numbers(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [canon_numbers(v) for v in value]
+    return value
+
+
 def stable_json(value):
     """把归一化后的结构压成稳定字符串（dict 顺序不影响比较）。"""
-    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return json.dumps(canon_numbers(value), sort_keys=True, ensure_ascii=False)
+
+
+# ---- T82：恢复令牌端点逐字段对照（审计 P0 加强）----
+#
+# 原来的 norm 对 /api/debts/due 只比 len(due)、对 /api/state 只比 len(debts)，
+# 于是「due 元素丢了 v1 的 id/snapshot」「state.debts 丢了 repayable 三字段」
+# 这类契约回退在 46/0 里完全看不见。这里改成：
+#   1) v1 契约字段逐字段比对（不再是 len）；
+#   2) v2 侧单独断言「v1 字段必须还在 + v2 新字段必须还在」，谁删字段立刻红。
+# 无法逐字节比较的只有随机 id 与时间戳：按出现顺序归一成 <id:N> / <time>。
+
+# v1 POST /api/debts 建出来的原始 debt 对象键集（server.py:1538-1558）。
+V1_DEBT_KEYS = ("id", "holder", "holderName", "chain", "resource", "snapshot",
+                "state", "createdAt", "staleAfterMin", "repayRequested", "tries")
+V1_DEBT_RESOURCE_KEYS = ("kind", "amountGB", "backend", "model", "port", "label")
+# v1 GET /api/debts 的 check[id] 键集（注意是 hint，不是 repayHint）。
+V1_DEBT_CHECK_KEYS = ("repayable", "hint", "freeRealGB")
+# v1 GET /api/debts/due 的元素键集（server.py:1077-1078）。
+V1_DUE_KEYS = ("id", "resource", "snapshot", "hint")
+# v2 在 due 元素上额外保留的新字段（只增，不替换 v1 字段）。
+V2_DUE_KEYS = ("debt", "freeRealGB")
+# v1 GET /api/state 的 debts[] 读时计算字段（server.py:900-906）。
+V1_STATE_DEBT_KEYS = ("repayable", "repayHint", "freeRealGB")
+
+# v1 ledger 的契约键集（GET /api/debts 的 ledger 与 /api/state 同源）。
+# v2 的 ledger 允许有额外键（cpu 的新指标、vramCards 等只增字段），这里只挑 v1 键比。
+V1_LEDGER_SECTIONS = {
+    "vram": ("totalGB", "usedGB", "reservedGB", "freeNowGB", "freeRealGB",
+             "utilPct", "ok", "degraded", "error"),
+    "ram": ("totalGB", "usedGB", "reservedGB", "freeNowGB", "freeRealGB",
+            "loadPct", "ok", "degraded", "error"),
+    "cpu": ("ok", "utilPct"),
+    "foreground": ("ok", "detected", "busy"),
+}
+
+DYNAMIC_ID_RE = re.compile(r"^[a-z]+-[0-9a-f]{6,12}$")
+TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$")
+
+
+def canon_dynamic(value, ids=None):
+    """把随机 id 与时间戳归一化（其余值原样保留）。"""
+    if ids is None:
+        ids = {}
+    if isinstance(value, dict):
+        out = {}
+        for key, val in value.items():
+            nkey = ids.setdefault(key, "<id:%d>" % len(ids)) if (
+                isinstance(key, str) and DYNAMIC_ID_RE.match(key)) else key
+            out[nkey] = canon_dynamic(val, ids)
+        return out
+    if isinstance(value, list):
+        return [canon_dynamic(item, ids) for item in value]
+    if isinstance(value, str):
+        if DYNAMIC_ID_RE.match(value):
+            return ids.setdefault(value, "<id:%d>" % len(ids))
+        if TIMESTAMP_RE.match(value):
+            return "<time>"
+    return value
+
+
+def canon_ledger(ledger):
+    """按 v1 契约键集挑 ledger 字段（v2 的只增字段不参与比较）。"""
+    if not isinstance(ledger, dict):
+        return {"<not-dict>": str(ledger)[:40]}
+    out = {}
+    for section, keys in V1_LEDGER_SECTIONS.items():
+        src = ledger.get(section) or {}
+        picked = {}
+        for key in keys:
+            picked[key] = src.get(key, "<missing>")
+        out[section] = picked
+    out["openDebts"] = ledger.get("openDebts", "<missing>")
+    return out
+
+
+def canon_debt_list(body):
+    """GET /api/debts：完整 v1 形状 {debts, ledger, check} 的逐字段规范化。"""
+    ids = {}
+    debts = [canon_dynamic(d, ids) for d in (body.get("debts") or [])]
+    check_src = body.get("check")
+    if not isinstance(check_src, dict):
+        check = "<missing>"
+    else:
+        check = {}
+        for debt_id, val in check_src.items():
+            key = ids.setdefault(debt_id, "<id:%d>" % len(ids)) if (
+                isinstance(debt_id, str) and DYNAMIC_ID_RE.match(debt_id)) else debt_id
+            entry = {}
+            for field in V1_DEBT_CHECK_KEYS:
+                entry[field] = (val or {}).get(field, "<missing>") if isinstance(val, dict) else val
+            check[key] = entry
+    return {"debts": debts, "check": check, "ledger": canon_ledger(body.get("ledger"))}
+
+
+def canon_due(body):
+    """GET /api/debts/due：只比 v1 元素字段（id/resource/snapshot/hint）+ v1 ledger。"""
+    ids = {}
+    due = []
+    for item in (body.get("due") or []):
+        picked = {}
+        for field in V1_DUE_KEYS:
+            val = item.get(field, "<missing>")
+            if field in ("id", "snapshot"):
+                val = canon_dynamic(val, ids)
+            picked[field] = val
+        due.append(picked)
+    return {"due": due, "ledger": canon_ledger(body.get("ledger"))}
+
+
+def v2_contract_problems(path, method, body):
+    """v2 侧的单边契约断言：v1 字段必须还在、v2 新字段必须还在。
+
+    这些不该两边都成立（v1 没有 v2 新字段），所以不放进 norm 的相等比较，
+    而是只对 v2 响应跑；返回非空即判差异（谁删字段立刻红）。
+    """
+    problems = []
+    if not isinstance(body, dict):
+        return problems
+    if path == "/api/debts" and method == "GET":
+        if set(body) != {"debts", "ledger", "check"}:
+            problems.append("GET /api/debts 顶层键应为 debts/ledger/check，实际 %s" % sorted(body))
+        check = body.get("check") or {}
+        for i, d in enumerate(body.get("debts") or []):
+            if not isinstance(d, dict):
+                problems.append("debts[%d] 不是对象" % i)
+                continue
+            missing = [k for k in V1_DEBT_KEYS if k not in d]
+            if missing:
+                problems.append("debts[%d] 缺 v1 字段 %s" % (i, missing))
+            resource = d.get("resource") or {}
+            missing = [k for k in V1_DEBT_RESOURCE_KEYS if k not in resource]
+            if missing:
+                problems.append("debts[%d].resource 缺 v1 字段 %s" % (i, missing))
+            if d.get("id") not in check:
+                problems.append("check 里没有 debts[%d].id" % i)
+        for debt_id, entry in check.items():
+            if not isinstance(entry, dict) or set(entry) != set(V1_DEBT_CHECK_KEYS):
+                problems.append("check[%s] 键集应为 %s，实际 %s" % (
+                    debt_id, list(V1_DEBT_CHECK_KEYS), sorted(entry or {})))
+    elif path == "/api/debts/due":
+        for i, item in enumerate(body.get("due") or []):
+            if not isinstance(item, dict):
+                problems.append("due[%d] 不是对象" % i)
+                continue
+            missing = [k for k in V1_DUE_KEYS if k not in item]
+            if missing:
+                problems.append("due[%d] 缺 v1 字段 %s" % (i, missing))
+            missing = [k for k in V2_DUE_KEYS if k not in item]
+            if missing:
+                problems.append("due[%d] 缺 v2 字段 %s" % (i, missing))
+            free_real = item.get("freeRealGB")
+            if isinstance(free_real, bool) or not isinstance(free_real, (int, float)):
+                problems.append("due[%d].freeRealGB 应是数字/null：%r" % (i, free_real))
+            debt = item.get("debt") or {}
+            if debt.get("id") != item.get("id"):
+                problems.append("due[%d].debt.id 与 id 不一致" % i)
+    elif path == "/api/state":
+        for i, d in enumerate(body.get("debts") or []):
+            if not isinstance(d, dict):
+                problems.append("state.debts[%d] 不是对象" % i)
+                continue
+            missing = [k for k in V1_STATE_DEBT_KEYS if k not in d]
+            if missing:
+                problems.append("state.debts[%d] 缺 v1 计算字段 %s" % (i, missing))
+            missing = [k for k in ("id", "snapshot") if k not in d]
+            if missing:
+                problems.append("state.debts[%d] 缺 v1 原始字段 %s" % (i, missing))
+    return problems
+
 
 
 def _resolve_v1_root():
@@ -267,6 +456,16 @@ def steps():
         ("重复试还(幂等)", "POST", "/api/debts/repay-start", lambda ids: {"id": ids["debt"]}),
         ("可还列表", "GET", "/api/debts/due", None),
         ("还原完成", "POST", "/api/debts/done", lambda ids: {"id": ids["debt"], "ok": True}),
+        # T82：v1 消费方 _debt.ps1 建令牌时会带 snapshot（后台 executor 自动恢复显存的
+        # 唯一依据）；GET /api/debts 必须返回 {debts,ledger,check}。这条令牌留到最后一条
+        # /api/state，一并验证 state.debts 的 repayable/repayHint/freeRealGB 三字段。
+        ("建快照令牌", "POST", "/api/debts",
+         lambda ids: {"holderName": "vram-prep",
+                      "resource": {"kind": "vram", "amountGB": 5, "backend": "chat",
+                                   "model": "strata:iq3_s", "port": 18081, "label": "聊天"},
+                      "snapshot": {"backends": [{"kind": "chat", "model": "strata:iq3_s"}]}}),
+        ("令牌列表(GET)", "GET", "/api/debts", None),
+        ("可还列表(快照)", "GET", "/api/debts/due", None),
         # 登记表：同名再提交一次（v1 语义是覆盖并追加到末尾）
         ("登记同名更新", "POST", "/api/registry",
          lambda ids: {"name": "Daily-X", "title": "每日X改", "resources": ["cpu"],
@@ -304,7 +503,7 @@ def steps():
     ]
 
 
-def norm(path, body):
+def norm(path, body, method=""):
     """只取稳定、可比的字段。"""
     if not isinstance(body, dict):
         return str(body)[:40]
@@ -320,6 +519,9 @@ def norm(path, body):
     if path == "/api/release":
         return "ok=" + str(body.get("ok"))
     if path == "/api/debts":
+        if method == "GET":
+            # T82：GET /api/debts 是 v1 的 {debts,ledger,check}，逐字段比（不再只看 presence）。
+            return stable_json(canon_debt_list(body))
         return "state=" + str((body.get("debt") or {}).get("state"))
     if path == "/api/debts/done":
         return "ok=" + str(body.get("ok"))
@@ -331,8 +533,11 @@ def norm(path, body):
         # T49：resources/usage 里 v2 有意扩展的卡键归一化忽略，其它资源键逐项比较。
         res = norm_resource_keys(body.get("resources"))
         use = norm_usage(body.get("usage"))
+        # T82：debts[] 逐字段比（v1 是「原始令牌对象 + repayable/repayHint/freeRealGB」；
+        # 只比 len 会掩盖字段丢失）。
+        debts_canon = stable_json([canon_dynamic(d) for d in (body.get("debts") or [])])
         return (f'mode={body.get("mode")} tasks={len(body.get("tasks") or [])} '
-                f'leases={len(body.get("leases") or [])} debts={len(body.get("debts") or [])} '
+                f'leases={len(body.get("leases") or [])} debts={debts_canon} '
                 f'resv={float(led.get("reservedGB") or 0):.1f} '
                 f'away={away.get("title")} resvTitle={resv.get("title")} '
                 f'signin={bool(body.get("currentSignin"))} week={body.get("currentWeek")} '
@@ -350,7 +555,9 @@ def norm(path, body):
     if path == "/api/debts/repay-start":
         return f'reused={body.get("reused")} hasLease={bool(body.get("lease"))}'
     if path == "/api/debts/due":
-        return "due=" + str(len(body.get("due") or []))
+        # T82：逐字段比 v1 元素字段（id/resource/snapshot/hint）与 v1 ledger；
+        # 原来只比 len(due)，掩盖了「元素丢了 id/snapshot」的回退。
+        return stable_json(canon_due(body))
     if path == "/api/registry":
         e = body.get("entry") or {}
         return "title=%s res=%s prio=%s enabled=%s" % (
@@ -369,8 +576,6 @@ def norm(path, body):
         idpart = eid if "-ab-" in eid else "<generated>"
         return "id=%s title=%s start=%s enabled=%s" % (
             idpart, e.get("title"), e.get("start"), e.get("enabled"))
-    if path == "/api/debts/due":
-        return "due=" + str(len(body.get("due") or []))
     if path == "/api/debts/take":
         # v2 额外返回 taken 列表（契约允许只增），比较时只看两边都有的 ok
         return "ok=" + str(body.get("ok"))
@@ -411,16 +616,24 @@ def main():
     try:
         for name, method, path, make in steps():
             res = {}
+            bodies = {}
             for side, base in bases.items():
                 body = make(ids[side]) if make else None
                 s, b = call(base, method, path, body)
                 remember(name, b, ids[side], side)
-                res[side] = (s, norm(path, b))
-            same = res["v1"] == res["v2"]
+                bodies[side] = b
+                res[side] = (s, norm(path, b, method))
+            # T82：v2 侧单边契约断言（v1 字段必须还在 + v2 新字段必须还在），
+            # 与 v1/v2 相等比较互补——只比相等的话，「两边一起少了字段」也照样绿。
+            v2_problems = v2_contract_problems(path, method, bodies["v2"])
+            same = res["v1"] == res["v2"] and not v2_problems
             if not same:
                 diffs += 1
+            note = "OK" if same else "差异"
+            if v2_problems:
+                note = "差异(v2 契约: " + "; ".join(v2_problems) + ")"
             rows.append((name, res["v1"][0], res["v2"][0], res["v1"][1], res["v2"][1],
-                         "OK" if same else "差异"))
+                         note))
     finally:
         v2.terminate()
         try:

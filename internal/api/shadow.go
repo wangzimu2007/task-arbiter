@@ -29,6 +29,7 @@ func ShadowHandler(next http.Handler, logPath string) http.Handler {
 		}
 		logPath = filepath.Join(base, "shadow-writes.log")
 	}
+	// #nosec G703 -- logPath 由运维通过配置/环境变量指定（非 HTTP 入参），且已 Clean；见 docs/SHADOW-MODE.md
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		log.Printf("shadow: 建日志目录失败：%v", err)
 	}
@@ -56,6 +57,7 @@ func ShadowHandler(next http.Handler, logPath string) http.Handler {
 			"remote": r.RemoteAddr,
 		}
 		if line, err := json.Marshal(rec); err == nil {
+			// #nosec G703 -- 同上：logPath 为运维配置的日志文件路径，不是请求可控路径
 			f, ferr := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 			if ferr != nil {
 				log.Printf("shadow-write %s", line) // 落盘失败退回标准日志，不影响请求

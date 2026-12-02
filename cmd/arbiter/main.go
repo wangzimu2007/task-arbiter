@@ -26,6 +26,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/ruleengine"
+	"github.com/wangzimu2007/task-arbiter/internal/safego"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -235,7 +236,8 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	// 都走这里，所以两个入口都覆盖）。公布的是 listener 真实地址，不是命令行参数。
 	publishServiceAddr(ln.Addr().String())
 
-	go startExpiryLoop(db, probes)
+	// T76：后台协程统一走 safego 兜底 —— 一次写失败/探针 panic 不能让常驻服务退出。
+	safego.Go("expiry-loop", func() { startExpiryLoop(db, probes) })
 
 	srv := api.New(db, probes)
 	// T48：设备事实探针（展示 + 告警，不参与准入；-probe fake 时用禁用结构）。
@@ -246,7 +248,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	// 探针是真实 Windows 实现时才需要（fake 探针没有每核数据）。
 	coreUtilCtx, stopCoreUtil := context.WithCancel(context.Background())
 	if ap, ok := probes.(*adapters.Probes); ok {
-		go ap.StartCoreUtilSampler(coreUtilCtx)
+		safego.Go("core-util-sampler", func() { ap.StartCoreUtilSampler(coreUtilCtx) })
 	}
 	log.Printf("CPU 拓扑：%s", apibase.FormatCPUTopologyLog(srv.CPUTopologyFacts()))
 	// 局域网令牌落到"数据目录"（ARBITER_DATA_DIR 或默认 data），与 addr.txt 同级；
@@ -310,7 +312,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	go func() {
+	safego.Go("http-serve", func() {
 		// 监听日志明确写清"谁能连"：仅本机 / 局域网需令牌。
 		// 这行是排障第一现场（用户装完发现手机连不上，先看这里绑的是哪个地址）。
 		note := "仅本机"
@@ -321,7 +323,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("服务异常退出：%v", err)
 		}
-	}()
+	})
 
 	return func() {
 		// 先停每核利用率采样器与资源趋势采样循环：它们只写旁路数据，停了就不必等。
@@ -373,51 +375,70 @@ func pruneHistoryAtStartup(db *store.DB, srv *api.Server) {
 //     探针（db.HasEnabledRules 只查 rules 表），无 probe 实现时探针类规则 fail-closed，
 //     time/event 规则仍照常评估。
 func startExpiryLoop(db *store.DB, probes core.Probes) {
-	t := time.NewTicker(60 * time.Second)
+	runExpiryLoop(context.Background(), 60*time.Second, func() { expiryTick(db, probes) })
+}
+
+// runExpiryLoop 是 ticker 循环骨架：每 interval 跑一次 tick；单轮 panic 只记日志、
+// 不终止循环（T76：一次写失败不能让「每分钟清理过期租约」永久停摆）。
+//
+// 抽成函数是为了可测：生产固定 60s；单测用毫秒级 interval 注入会 panic 的 tick，
+// 验证「进程存活 + 日志有记录 + 下一 tick 正常」。
+func runExpiryLoop(ctx context.Context, interval time.Duration, tick func()) {
+	t := time.NewTicker(interval)
 	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			safego.Do("expiry-tick", tick)
+		}
+	}
+}
+
+// expiryTick 是一轮 tick 的全部工作（清理过期租约 + 推进抢占状态机 + 规则引擎）。
+func expiryTick(db *store.DB, probes core.Probes) {
 	const grace = 60 * time.Minute
-	for range t.C {
-		now := time.Now()
-		// 先判断有没有启用规则：探针要查真实资源，没规则时不付这笔钱。
-		// 采样放在锁外（不占着 store 锁等 GPU 查询），probe 结果给本轮 UpdateIf 用。
-		var probe core.ProbeResult
-		hasRules := db.HasEnabledRules()
-		if hasRules && probes != nil {
-			probe = probes.Snapshot()
+	now := time.Now()
+	// 先判断有没有启用规则：探针要查真实资源，没规则时不付这笔钱。
+	// 采样放在锁外（不占着 store 锁等 GPU 查询），probe 结果给本轮 UpdateIf 用。
+	var probe core.ProbeResult
+	hasRules := db.HasEnabledRules()
+	if hasRules && probes != nil {
+		probe = probes.Snapshot()
+	}
+	var events []preempt.Event
+	var ruleEvents []ruleengine.AuditEvent
+	// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
+	err := db.UpdateIf(func(st *core.State) bool {
+		kept, changed := core.MarkExpired(st.Leases, now, grace, adapters.PIDAlive)
+		if changed {
+			st.Leases = kept
 		}
-		var events []preempt.Event
-		var ruleEvents []ruleengine.AuditEvent
-		// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
-		err := db.UpdateIf(func(st *core.State) bool {
-			kept, changed := core.MarkExpired(st.Leases, now, grace, adapters.PIDAlive)
-			if changed {
-				st.Leases = kept
+		sweepEvents, sweepChanged := preempt.Sweep(st, now)
+		if sweepChanged {
+			events = sweepEvents
+		}
+		changed = changed || sweepChanged
+		if hasRules {
+			ruleChanged, re := advanceRulesTick(st, probe, now)
+			if ruleChanged {
+				ruleEvents = re
+				changed = true
 			}
-			sweepEvents, sweepChanged := preempt.Sweep(st, now)
-			if sweepChanged {
-				events = sweepEvents
-			}
-			changed = changed || sweepChanged
-			if hasRules {
-				ruleChanged, re := advanceRulesTick(st, probe, now)
-				if ruleChanged {
-					ruleEvents = re
-					changed = true
-				}
-			}
-			return changed
-		})
-		if err != nil {
-			log.Printf("过期清理失败：%v", err)
-			continue
 		}
-		// 审计事件在保存成功之后写（旁路：写失败只记日志，不影响状态机）。
-		for _, ev := range events {
-			writeArbiterEvent(db, ev, now)
-		}
-		for _, ev := range ruleEvents {
-			writeRuleEvent(db, ev, now)
-		}
+		return changed
+	})
+	if err != nil {
+		log.Printf("过期清理失败：%v", err)
+		return
+	}
+	// 审计事件在保存成功之后写（旁路：写失败只记日志，不影响状态机）。
+	for _, ev := range events {
+		writeArbiterEvent(db, ev, now)
+	}
+	for _, ev := range ruleEvents {
+		writeRuleEvent(db, ev, now)
 	}
 }
 

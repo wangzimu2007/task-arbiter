@@ -1757,3 +1757,21 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **T82-A1 形状**：GET /api/debts 必须返回 v1 的 `{debts, ledger, check}` 三件套而非数组（只回数组会让 _debt.ps1 的 $r.ledger 为 null，等于修一半）。
 - **明早终局报告要求**：① T86/T57/T75 三项各自状态（完成/被用户门挡住）；② 每项门禁数字与复审结论；③ 审计不成立结论写进 `docs/PENDING-FIXES.md`（不悄悄改口径）；④ 今晚实际部署了什么/没部署什么（默认什么都没部署）。
 - 节奏：保持停工到 18:00；出现「需用户操作」项（T86 scope、T57 应用）停下等，不自行绕。
+
+## 2026-12-02 18:2x T86 完成（CI 入库）+ Git 凭据问题修复
+
+- **T86 结果：完成**。`.gitignore:38` 删除 → 推 `ci-probe` 仍被拒（token 缺 workflow scope）→ 用户新建 classic token（repo+workflow）→ 推送成功 → 合入 main `b2d8b95` → 远端 main 已更新。
+- **审计修正记录**：「token 缺 scope 是误判」不成立，实为 gitignore + token scope 两个独立阻塞（已写 `docs/PENDING-FIXES.md`）。
+- **Git 凭据修复**：GCM 优先用 gh CLI 旧 token（`gh:github.com:`）导致新 token 不生效；改用本机 DPAPI 保护的凭据 helper（`scripts/git-credential-arbiter.ps1`，仓库级 `credential.helper` 覆盖），新 token 存 `%LOCALAPPDATA%\arbiter\git-token.dpapi`（当前用户 DPAPI，不打印不落日志）。
+
+## 2026-12-02 18:3x Git token 全局方案（用户级 DPAPI helper）
+
+- 问题链：GCM 优先使用 GitHub CLI 旧 token（`gh:github.com:`）→ 新 token 不生效；仓库级 helper 只解决本仓库；gh CLI 因删凭据变成 invalid。
+- 解决：
+  - token 存 `%LOCALAPPDATA%\arbiter\git-token.dpapi`（JSON {username,token}，当前用户 DPAPI）；
+  - helper `%LOCALAPPDATA%\arbiter\git-credential-arbiter.ps1`（PS5.1 兼容：`Add-Type System.Security`）；
+  - 全局 git：`credential.https://github.com.helper` = 该 helper（URL 专用，覆盖 GCM/gh），`credential.ghAuth=false`；
+  - 验证：Temp/用户目录等任意位置 `git credential fill` 均取到新 token；`git push` 无交互成功；
+  - 轮换入口：`scripts/setup-git-credentials.ps1`（读剪贴板→校验 scope→DPAPI→全局配置→临时目录验证→清剪贴板，掩码输出）；文档 `docs/GIT-CREDENTIALS.md`。
+- 已知限制：gh CLI 需要 token 带 `read:org` 才能 `gh auth login --with-token`；Git push 不依赖 gh。若要用 gh，加 read:org 后跑 setup 加 `-ConfigureGh`。
+- 提交：`084d510`（已推送）。

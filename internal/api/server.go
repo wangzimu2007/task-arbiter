@@ -197,9 +197,12 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"tasks":           apibase.OrEmpty(st.Tasks),
 		"tasksByPriority": tasksByPriority,
 		// T21：让路中断（preempted）的任务列表 + 中断快照；恢复方式见 interrupt.recoveredAt。
-		"preempted":       preemptedTasks,
-		"leases":          apibase.OrEmpty(st.Leases),
-		"debts":           apibase.OrEmpty(st.Debts),
+		"preempted": preemptedTasks,
+		"leases":    apibase.OrEmpty(st.Leases),
+		// T82：v1 的 debts[] 元素 = 原始令牌对象 + 三个读时计算字段
+		// （repayable/repayHint/freeRealGB）。直接 OrEmpty(st.Debts) 会丢这三个字段，
+		// 老脚本据此判断「现在能不能还」，所以统一走 v1 兼容视图（apibase.DebtViews）。
+		"debts":           apibase.DebtViews(st, p),
 		"registry":        apibase.OrEmpty(st.Registry),
 		"protected":       apibase.OrEmpty(st.Protected),
 		"calendar":        apibase.OrEmpty(cal),

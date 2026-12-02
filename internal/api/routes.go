@@ -15,8 +15,10 @@ import (
 // Handler 返回完整路由表（服务端 cmd/arbiter 与桌面壳 cmd/desktop 共用）。
 //
 // 这里是**唯一**的路由登记处：基础 3 条在本包，其余按领域分块、由各子包的
-// Register 原样注册。路由路径/方法/状态码/响应字节必须与 v1 逐字节一致
-// （证据见 docs/API-v1.md 与 scripts/ab_compare.py 的 46 项对照）。
+// Register 原样注册。路由路径/方法/状态码/响应**形状**必须与 v1 一致；验收口径是
+// 「关键端点逐字段比对」而不是「逐字节一致」——v1(Python) 与 v2(Go) 的 JSON 对象
+// 键序、随机 id、时间戳本来就不可能逐字节相同。逐字段断言在 scripts/ab_compare.py
+// （含 v1 字段缺失与 v2 字段被删两类红），语义对照见 docs/API-v1.md。
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
@@ -73,5 +75,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	// 访问控制包在最外层：令牌（非本机）→ AI 访问模式（非桌面端）→ 业务路由。
 	// 默认设置下等价于直通，对外行为与加中间件前完全一致。
-	return s.AccessMiddleware(mux)
+	// T76：panic 兜底再包一层（最外层），鉴权中间件自身的 panic 也兜住 —— 回 500 +
+	// 写一行审计，绝不让一次 handler panic 崩掉 LocalSystem 服务进程。
+	return s.RecoverMiddleware(s.AccessMiddleware(mux))
 }

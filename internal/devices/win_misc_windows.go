@@ -354,6 +354,7 @@ func queryVirtualization() (Virtualization, error) {
 
 	// Windows Hypervisor Platform（WHPX）是否安装：WinHvPlatform.dll 存在。
 	if root := os.Getenv("SystemRoot"); root != "" {
+		// #nosec G703 -- SystemRoot 来自操作系统环境变量、只拼接固定 DLL 名；不来自请求
 		_, statErr := os.Stat(filepath.Join(root, "System32", "WinHvPlatform.dll"))
 		v.WHPXAvailable = statErr == nil
 		v.WHPXKnown = true

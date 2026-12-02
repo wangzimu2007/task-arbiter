@@ -882,3 +882,12 @@ arbiter 账面 `resources.cpu.capacity=2`、`usage.cpu=1`、`ledger.cpu.utilPct=
 1. ~~`deploy-elevated.ps1` 顺序：**先启服务 → 替换 exe/写 pin**~~ —— **已修（15:18 部署验证）**：改为 pin 就绪后重启服务加载新 pin，再拉起桌面端；新增 `service-reload-pin` 步骤；。首次启动时服务加载的是旧 pin（或 pin 缺失），在 pin 写入前的 ~2 秒内桌面端请求会 `image_hash_mismatch` 403；pin 写入后按 mtime 重载自愈（实测 15:00:48 后不再失败，仍建议改为「写 pin 后再重启服务」以消除窗口）。
 2. ~~日志「已关闭旧桌面端进程数：」后缺数字~~ —— **已修**：`@($running).Count`。
 3. `harden-install-acl.ps1` 参数是 `-Path`（不是 `-InstallDir`）；部署脚本内部调用正确，外部手工验收请用 `-Path`（已在 DESKTOP/BACKUP 示例注明）。**已对齐**。
+
+## 2026-12-02 18:2x T86 CI 入库 —— 审计结论修正记录
+
+- 审计方结论「CI 不是 token scope 问题，是 .gitignore 把 CI 自己忽略了；报告里『需 workflow scope』是误判」。
+- 复验实测：**两部分都成立**。
+  1. `.gitignore:38` 确实忽略 `.github/workflows/ci.yml`（`git check-ignore -v` 命中、`git ls-files` 为空）→ 已删除该行。
+  2. 移除忽略后 push **仍被拒**：`refusing to allow a Personal Access Token to create or update workflow ... without 'workflow' scope` → token 确实缺 workflow scope。用户新建 `task-arbiter-ci-v2`（repo + workflow）后推送成功。
+- 结论：**「token 缺 scope 是误判」这一条不成立**；真因是两个独立阻塞叠加（gitignore + token scope）。已按「审计不成立要记录」要求写此条，不悄悄改口径。
+- 附带修复：GCM 会优先使用 GitHub CLI 的旧 token（`gh:github.com:`），导致新 token 不生效；已改用本机 DPAPI 保护的 Git 凭据 helper（`scripts/git-credential-arbiter.ps1` + `%LOCALAPPDATA%\arbiter\git-token.dpapi`），仓库级配置覆盖 GCM。

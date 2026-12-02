@@ -5,6 +5,8 @@ package adapters
 import (
 	"context"
 	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/safego"
 )
 
 // 每核利用率滚动窗口（T46）：放置建议要「避开近 30s 平均占用高的核」。
@@ -121,8 +123,9 @@ func (p *Probes) sampleCoreUtilOnce() {
 // StartCoreUtilSampler 启动每核利用率采样协程（每 5s 一次，维护 30s 窗口）。
 //
 // ctx 取消即退出；重复调用会起多个协程，调用方只应调用一次。
+// T76：单轮采样 panic 只记日志、不终止循环（WinAPI 调用异常不能让采样器永久停摆）。
 func (p *Probes) StartCoreUtilSampler(ctx context.Context) {
-	p.sampleCoreUtilOnce() // 先存基准点，下一次才有 delta
+	safego.Do("core-util-sample", p.sampleCoreUtilOnce) // 先存基准点，下一次才有 delta
 	t := time.NewTicker(coreUtilSampleInterval)
 	defer t.Stop()
 	for {
@@ -130,7 +133,7 @@ func (p *Probes) StartCoreUtilSampler(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			p.sampleCoreUtilOnce()
+			safego.Do("core-util-sample", p.sampleCoreUtilOnce)
 		}
 	}
 }

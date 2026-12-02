@@ -13,6 +13,7 @@
 | 处理器 | `internal/api/*_test.go` | `go test ./internal/api` | 真实 HTTP handler（httptest）+ 临时库 |
 | 外壳 | `cmd/desktop/app_test.go` | `go test ./cmd/desktop` | Wails 绑定的薄封装（不启动窗口） |
 | 行为对拍 | `scripts/ab_compare.py` | `python scripts/ab_compare.py` | **v1 对 v2**，同一操作序列比状态码与字段 |
+| 令牌兼容冒烟 | `scripts/smoke-debt-compat.ps1` | `powershell -File scripts\smoke-debt-compat.ps1` | 真二进制 + 临时库 + 随机端口，模拟 `_debt.ps1` / `arbiter-executor.ps1` 的读法（T82） |
 | 前端纯函数 | `cmd/desktop/frontend/*.test.js` | `node cmd\desktop\frontend\<名>.test.js` | vm 抽成品源码里的纯函数；源码结构断言 |
 | PWA 端到端 | `cmd/desktop/frontend/pwa.test.js` | `node cmd\desktop\frontend\pwa.test.js` | 本地 HTTP 源 + headless Edge：SW 接管/离线壳/API 零缓存 |
 | 无感 GUI | `cmd/desktop/frontend/tools/run-scenarios.mjs` | `scripts\ui-headless-test.ps1` | headless Edge + stub Wails 桥，20 个场景 |
@@ -24,6 +25,7 @@ go test -p 1 ./...                 # 全量（低并发，避免和夜间任务�
 go test -p 1 -count=1 ./...        # 不走缓存
 go test -v -p 1 ./... | Select-String '^--- PASS' | Measure-Object   # 数测试函数
 python scripts/ab_compare.py       # 行为对拍（v2 用 -probe fake，排除真实 GPU 干扰）
+powershell -File scripts\smoke-debt-compat.ps1   # 令牌兼容冒烟（临时库+随机端口，跑完自清理）
 ```
 
 ## 行为对拍（最重要）
@@ -33,7 +35,7 @@ python scripts/ab_compare.py       # 行为对拍（v2 用 -probe fake，排除�
 - **v1**：进程内导入 `D:\AI\task-arbiter\server.py`，临时 state + 随机端口，探针被 monkeypatch 成固定值
 - **v2**：临时 SQLite + `serve -probe fake`
 
-对同一操作序列比较 (状态码, 稳定字段)，当前 **46 步**。
+对同一操作序列比较 (状态码, 稳定字段)，当前 **49 步**（T82 起令牌端点逐字段比对，并单独断言 v2 字段不被删）。
 
 为什么必须这么测：**文档和源码会不一致**。今夜靠它抓到：
 
