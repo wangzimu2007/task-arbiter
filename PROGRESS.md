@@ -1574,3 +1574,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - CPU：超线程不废（槽位优先物理核，超出物理核数才溢出用 SMT 兄弟）；预留核心默认按物理核（高级单线程）；前台优先 P 核、后台按重/轻分类（重后台仍可拿 P 核），空闲度优先；AMD/无 SMT 退化同质核；T46/T47。
 - 设备：T48 先「展示+警告」不进硬准入；T49 多卡按卡分配（gpu:0/gpu:1 + iGPU）已批准。
 - 安全权限：桌面身份走**强化路线**（cap + 调用方进程路径/哈希 pin）。
+
+## 2026-12-02 12:30–13:0x T46/T47 CPU 拓扑与预留核心（已合并）
+
+- **T46（后端，`0e949ca`）**：`GetLogicalProcessorInformationEx(RelationProcessorCore)` 探测逻辑核↔物理核↔SMT 兄弟↔P/E↔处理器组↔可用 affinity；AMD/无 SMT 退化为同质核。用户预留核 `cpuReservedCores`（默认按物理核连带兄弟，`cpuReservedThreads` 高级单线程；不可全预留）。槽位映射：先物理核、超出溢出 SMT 兄弟、同核两线程成对。可解释放置建议（前台 P、后台按重/轻分类、空闲度优先、4 策略）。可选自动绑定 `cpuAffinityAuto` 默认关 + 安全闸门 + 审计。真机：24 逻辑核=24 物理核无 SMT、P=8/E=16、预留 [0,2] 后建议排除。677 测试全绿、A/B 46/0。
+- **T47（UI，`4241f20`）**：`#cpuCard` 物理核分组/SMT 兄弟/P-E/同质三态、每核 30s 热力、可用/预留/排除着色、点选预留（物理核粒度+单线程高级）、400 回滚、建议核组+可折叠理由+置信度、策略下拉+自动绑定开关（默认关+警告）、空态降级。i18n 63 key、cpui.test 141 断言、harness t47 43+6 checks、总计 22/22。
+- 主树：677 Go 测试、17+1 套 JS、A/B 46/0、BOM/hardcodes OK。
+- 待部署：T45（CPU 语义）+ T46/T47（拓扑 UI）与 T22 一起，随下一批部署（需提权写 pin + 收紧安装目录 ACL）。

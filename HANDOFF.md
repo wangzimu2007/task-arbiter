@@ -178,3 +178,9 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - main 含 T36/T37 + T45（`d3d0097`）；619 个 Go 测试全绿、A/B 46/0、harness 20/20
 - CPU 语义：`cpuSlots{capacity,used,free}`、`ledger.cpu.{slotsFree,gatePct,utilTotalPct,utilMaxCorePct,verdict,schedulable}`；文案统一「槽位可用 x/y，利用率 z%」
 - 待部署：T45 桌面/服务（生产仍是 T36/T37 版 pid 64340）；T22 身份层待 review 通过后一起部署
+
+## 2026-12-02 13:0x CPU 拓扑与预留核心已合并（待部署）
+
+- main 含 T36/T37 + T45 + T46 + T47；677 Go 测试、17+1 套 JS、harness 22/22、A/B 46/0
+- T46 后端：拓扑/预留核/SMT 映射/放置建议/可选自动绑定（默认关）；T47 UI：`#cpuCard` 分组热力图 + 预留点选 + 建议理由 + 策略
+- T22 第五轮身份修复（无缓存每次哈希 + 部署 fail-safe + 服务端 ACL 自检）待最终复审；通过后合并并**一次性部署**（服务+桌面+写 pin+收紧安装目录 ACL）
