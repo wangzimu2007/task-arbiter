@@ -221,6 +221,8 @@
 - [ ] P2 桌面 UI 还没有 `preempted` 展示与「恢复」按钮：本轮只落了 API/`/api/state`/桌面绑定
   （`state.preempted`、`task.interrupt`、`App.ResumeTask`）；T22 做快照恢复 UI 时一起补，
   并同步前端 i18n 与 harness 场景。
+  **T22 已完成**：`cmd/desktop/frontend/dist/index.html` 新增「让路中断」折叠区（快照 + 恢复）、
+  租约行「强制终止」入口与二次确认；`preempt.test.js` + harness 场景 `t22-preempt` 覆盖。
 - [ ] P2 状态机由「60s 定时器 + 每次 acquire 顺手推进」驱动，最坏多等约 60s；验收测试用注入时钟
   覆盖，不依赖真实等待，故非缺陷、仅记录口径。
 - [ ] P3 MCP 工具（`cmd/arbiter-mcp`）未新增 resume / preempted 相关工具；需要时再加，不影响 HTTP 契约。
@@ -229,3 +231,30 @@
 - [ ] P3 `scripts/ab_compare.py` 本轮未复跑（需 v1 8787 + v2 临时端口同时在跑）：T21 只在
   「让路/冲突」路径新增行为，A/B 46 步不触发让路，且正常任务的响应字段均 `omitempty`
   不变；合并门禁时建议由 lead 复跑一次确认 46/0。
+
+### 2026-12-02 03:2x（T22 抢占阶段 2 落地，已知取舍）
+
+- [ ] P1 **v1 原版 `wrap-task.ps1` 未接进程树上报**（脚本在外部 v1 目录、本任务只读参考，不改）。
+  T22 提供的是 API（`POST /api/processes`）+ 上报脚本 `scripts/report-process-tree.ps1`；
+  在接入层调用它之前，生产租约没有 `processReport`，强制终止会按设计返回
+  `no_process_report`（fail-closed：无法确认归属就不杀）。接入后 v1 wrapper 的「yielded 其实等子进程跑完」
+  语义才会真正变成「中断」。
+- [ ] P2 **强制终止是硬杀（TerminateProcess）**，没有优雅关闭/保存提示；未保存进度会丢。
+  这是 P-1 人工二次确认换来的能力，不提供自动调用：任何非 P-1 请求方都会被 `not_p1` 拒绝。
+- [ ] P2 进程枚举（全量 Toolhelp 快照，上限 500ms）在**状态锁之外**执行，避免阻塞 /api/state；
+  终止后重新持锁落库。并发窗口里若持有者已自行释放，接口返回 `alreadyReleased:true` 并把
+  强杀结果记到任务上，不改状态（新租约/新一轮运行不会被误杀）。
+- [ ] P2 部分/全部终止失败会标 `needsManual` 并**保留租约**（资源可能仍被占），需要人工重试；
+  目前没有自动重试，也没有「只杀子进程」的降级路径（宁可不动也不杀一半）。
+- [ ] P2 桌面 UI 的「强制终止」入口只出现在**租约行**（running + 让路超时 + P-1 + 已上报）：
+  已经进入 `preempted` 的任务只提供「恢复」，不再提供强杀（快照里可能还有历史进程信息，
+  但那是过去式，不据此再杀一次）。
+- [ ] P3 保护名单匹配只看**进程名**（`Win32_Process.Name`），镜像路径匹配只在外部占用检测里用；
+  RustDesk/ToDesk/Tailscale 的进程名包含特征足够，但自定义只匹配路径的条目在这里不会生效。
+- [ ] P3 MCP 工具（`cmd/arbiter-mcp`）未新增进程树上报/强制终止工具；HTTP 契约已够桌面端与脚本用，
+  需要时再加。
+- [ ] P3 `scripts/report-process-tree.ps1` 依赖 `Get-CimInstance`（WMI）：WMI 不可用时只 WARN、
+  不上报（fail-open），强制终止自然被拒绝。脚本带 UTF-8 BOM；改动后必须重新加 BOM，
+  否则 PowerShell 5.1 会按 ANSI 读、中文注释直接语法错误。
+- [ ] P3 `scripts/ab_compare.py` 未复跑（同 T21）：T22 只在让路/强杀路径加行为，A/B 46 步不触发；
+  正常任务的响应字段都是 `omitempty`，合并门禁仍建议 lead 复跑 46/0。

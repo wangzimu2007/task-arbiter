@@ -10,6 +10,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
+	"github.com/wangzimu2007/task-arbiter/internal/procctl"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -23,8 +24,17 @@ type Server struct {
 }
 
 // New 创建 Server。
+//
+// Proc 默认注入平台进程控制器（Windows 才能真正终止进程；其它平台返回「不支持」，
+// 强制终止端点会明确失败而不是假装成功）。单测可覆盖 s.Proc 为假实现。
 func New(db *store.DB, probes core.Probes) *Server {
-	return &Server{Server: apibase.Server{Store: db, Probes: probes, Policy: core.DefaultAdmitConfig(), Now: time.Now}}
+	return &Server{Server: apibase.Server{
+		Store:  db,
+		Probes: probes,
+		Policy: core.DefaultAdmitConfig(),
+		Now:    time.Now,
+		Proc:   procctl.Default(),
+	}}
 }
 
 // 路由表在 routes.go（Handler）；本文件只留基础端点的 handler 与 /api/state 组装。
@@ -121,6 +131,10 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"yieldGraceSec":     preempt.DefaultYieldGraceSeconds,
 		"preemptRequeueSec": preempt.DefaultRequeueDelaySeconds,
 		"maxPreempts":       preempt.MaxPreemptsBeforeManual,
+		// T22 抢占阶段 2：强制终止的能力边界（UI 据此显示「强制终止」入口与风险文案）。
+		"forceKillP1Only":                true,
+		"forceKillConfirmRequired":       true,
+		"forceKillRequiresProcessReport": true,
 	}
 
 	return map[string]any{

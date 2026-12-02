@@ -2101,6 +2101,117 @@ export const scenarios = [
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
+
+  // ---------- 17. T22 抢占阶段 2：让路中断 / 快照恢复 / 强制终止二次确认 ----------
+  {
+    name: 't22-preempt',
+    title: '让路中断：快照展示 / 恢复入口 / P-1 强制终止二次确认',
+    state: () => {
+      const s = baseState();
+      const nowIso = String(s.now || '');
+      const today = nowIso.slice(0, 10);
+      const tasks = [
+        {
+          id: 'task-p1', title: 'P-1 抢占方', kind: 'file', priority: 'P-1',
+          priorityScore: 80, priorityTier: 'P-1', prioritySource: 'explicit',
+          priorityReasons: ['等待 30 分钟 +15'], resources: { gpu: 1 }, durationMin: 10,
+          status: 'approved', createdAt: nowIso,
+        },
+        {
+          id: 'task-holder', title: '低优先持有者', kind: 'file', priority: 'P3',
+          priorityScore: 5, priorityTier: 'P3', prioritySource: 'auto', priorityReasons: [],
+          resources: { gpu: 1 }, durationMin: 30, status: 'running', createdAt: nowIso,
+          needsManual: true, manualReason: '让路超时',
+        },
+        {
+          id: 'task-pre', title: '被让路的任务', kind: 'file', priority: 'P2',
+          priorityScore: 20, priorityTier: 'P2', prioritySource: 'auto', priorityReasons: [],
+          resources: { gpu: 1 }, durationMin: 30, status: 'preempted', createdAt: nowIso,
+          preemptedAt: nowIso, preemptReason: '让路中断：P-1 抢占方 请求让路', preemptCount: 1,
+          interrupt: {
+            taskId: 'task-pre', leaseId: 'lease-pre', statusBefore: 'running', at: nowIso,
+            requeueAt: today + 'T22:00:00',
+            forceKilled: true,
+            processReport: { root: { pid: 5000, name: 'powershell.exe' }, children: [{ pid: 5001 }] },
+            forceKill: { success: true, confirmed: true, killed: [{ pid: 5000 }, { pid: 5001 }], failed: [] },
+          },
+        },
+      ];
+      s.tasks = tasks;
+      s.pending = [];
+      s.tasksByPriority = ['task-p1'];
+      s.leases = [{
+        id: 'lease-holder', taskId: 'task-holder', title: '低优先持有者',
+        resources: { gpu: 1 }, expiresAt: nowIso, expired: true,
+        yieldRequested: { by: 'task-p1', byTitle: 'P-1 抢占方', at: nowIso, timedOut: true },
+        processReport: {
+          taskId: 'task-holder', root: { pid: 5000, name: 'powershell.exe' },
+          children: [{ pid: 5001 }, { pid: 5002 }],
+        },
+      }];
+      s.preempted = [tasks[2]];
+      return s;
+    },
+    run: async (page, { check }) => {
+      // 1) 让路中断折叠区 + 中断快照（强杀结果 / 进程树 / 重排队时间）
+      const fold = await page.evaluate(() => ({
+        exists: !!document.getElementById('foldPreempted'),
+        title: document.getElementById('foldPreemptedTitle').textContent,
+        rows: Array.from(document.querySelectorAll('#preempted tr')).map((tr) => tr.textContent),
+      }));
+      check('让路中断折叠区存在', fold.exists);
+      check('折叠标题带数量（1）', fold.title === '让路中断（1）', fold.title);
+      check(
+        '快照行展示强杀数量 + 进程树',
+        fold.rows.length === 1 && /已强制终止 2 个进程/.test(fold.rows[0]) && /根进程 5000/.test(fold.rows[0]),
+        fold.rows
+      );
+
+      // 2) 恢复按钮 → App.ResumeTask(task-pre)
+      await page.clearStubCalls();
+      await page.evaluate(() => document.querySelector('#preempted [data-resume]').click());
+      await sleep(250);
+      const resumeCalls = await page.stubCalls('ResumeTask');
+      check(
+        '点恢复调用 App.ResumeTask(task-pre)',
+        resumeCalls.length >= 1 && resumeCalls[resumeCalls.length - 1].args[0] === 'task-pre',
+        resumeCalls
+      );
+
+      // 3) 强制终止入口：只对「P-1 请求方 + 宽限已过 + 已上报进程树」的租约出现
+      const fkBtn = await page.evaluate(() => {
+        const b = document.querySelector('#leases [data-forcekill]');
+        return b ? { taskId: b.dataset.forcekill, lease: b.dataset.lease, text: b.textContent } : null;
+      });
+      check('租约行出现强制终止按钮', !!fkBtn && fkBtn.text === '强制终止' && fkBtn.lease === 'lease-holder', fkBtn);
+      check('租约行出现「让路超时」徽标', (await page.text('#leases')).indexOf('让路超时') >= 0);
+
+      // 4) 二次确认第一层：取消 → 不调用绑定
+      await page.clearStubCalls();
+      await page.evaluate(() => document.querySelector('#leases [data-forcekill]').click());
+      const dlg1 = await confirmDialog(page);
+      check('第一次确认说清「仅 P-1」与破坏性', dlg1.title.indexOf('P-1') >= 0 && dlg1.body.indexOf('破坏性') >= 0, dlg1);
+      await page.click('#dlgCancel');
+      await sleep(150);
+      check('第一次取消后不调用 ForceKillTask', (await page.stubCalls('ForceKillTask')).length === 0);
+
+      // 5) 二次确认两层都确认 → 调用 ForceKillTask(taskId, leaseId, byTaskId)
+      await page.evaluate(() => document.querySelector('#leases [data-forcekill]').click());
+      await confirmDialog(page);
+      await page.click('#dlgOk');
+      const dlg2 = await confirmDialog(page);
+      check('第二次确认说明不可撤销', dlg2.body.indexOf('不可撤销') >= 0, dlg2);
+      await page.click('#dlgOk');
+      await sleep(300);
+      const calls = await page.stubCalls('ForceKillTask');
+      check(
+        '两次确认后调用 ForceKillTask(task-holder, lease-holder, task-p1)',
+        calls.length >= 1 && calls[calls.length - 1].args.join(',') === 'task-holder,lease-holder,task-p1',
+        calls
+      );
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
 ];
 // 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
 async function contrastOf(page, selector) {

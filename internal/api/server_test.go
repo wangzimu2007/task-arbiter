@@ -31,6 +31,9 @@ func newTestServer(t *testing.T, st *core.State, p core.ProbeResult) *Server {
 	}
 	s := New(db, fakeProbes{p})
 	s.Now = func() time.Time { return time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local) }
+	// T22：单测默认注入空进程快照的假控制器 —— 任何用例都不可能真的枚举/终止
+	// 本机进程；需要特定进程树的用例自己覆盖 s.Proc。
+	s.Proc = &fakeProcController{}
 	return s
 }
 

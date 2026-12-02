@@ -141,6 +141,10 @@ var readonlyPostPaths = map[string]bool{
 	"/api/acquire":        true, // 租约三条：租约本身不算业务数据写
 	"/api/release":        true,
 	"/api/renew":          true,
+	// T22：wrap-task 上报进程树（只写租约上的运行事实，供强制终止前校验归属）。
+	// 强制终止（/api/preempt/force-kill）故意**不**在白名单里：那是 P-1 的人工破坏性操作，
+	// 只允许桌面端（或显式切 readwrite）调用，调度脚本不能自己杀进程。
+	"/api/processes": true,
 }
 
 // ValidAccessMode 校验 AI 访问模式取值（空串 = 默认 readonly）。

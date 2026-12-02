@@ -554,6 +554,31 @@ func (a *App) ResumeTask(id string) (string, error) {
 	return a.result(out, code)
 }
 
+// ForceKillTask 强制执行「宽限期后强制终止」（T22 抢占阶段 2）。
+//
+// 只在调用方（P-1 任务）已经显式确认时由前端调用：桌面端先弹**二次确认**，
+// 用户确认后这里才传 confirm=true。服务端仍会独立校验：
+//   - 发起方必须是人工钉住的 P-1（其它任务一律拒绝）；
+//   - 让路宽限期必须已过（宽限期内只能等持有者到安全点）；
+//   - 持有者是 签到/游戏/手动/P-1 时绝不杀；进程树命中保护名单也整单拒绝；
+//   - 租约必须上报过进程树，否则无法确认归属、不杀。
+//
+// 返回原样 JSON：成功 → 200（preempted + interrupt 快照 + requeueAt），
+// 部分/全部失败 → 409 force_kill_failed（needsManual=true，不假装成功）。
+func (a *App) ForceKillTask(id string, leaseId string, byTaskId string) (string, error) {
+	body, err := json.Marshal(map[string]any{
+		"taskId":   id,
+		"leaseId":  leaseId,
+		"byTaskId": byTaskId,
+		"confirm":  true,
+	})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/preempt/force-kill", body)
+	return a.result(out, code)
+}
+
 var (
 	appCtx    context.Context
 	quitting  atomic.Bool

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -42,6 +43,11 @@ type Server struct {
 	// localhost 这类主机名必须与服务端口一致才算同源。空 = 未知（嵌入式/单测）时
 	// 不校验端口。
 	ListenAddr string
+
+	// Proc 是进程树枚举/终止的控制器（T22 抢占阶段 2）。生产由 cmd/arbiter、
+	// cmd/desktop 注入 procctl.Default()；单测注入假实现，绝不真的杀进程。
+	// nil 时强制终止端点返回「进程控制器不可用」，不会静默成功。
+	Proc preempt.Controller
 
 	mu sync.Mutex // 串行化写操作（SQLite 单连接，简单可靠）
 

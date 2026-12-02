@@ -225,6 +225,9 @@ type Task struct {
 	ManualReason string `json:"manualReason,omitempty"`
 	// Interrupt 是最近一次让路的中断快照（恢复后仍保留，便于审计/界面解释）。
 	Interrupt *InterruptSnapshot `json:"interrupt,omitempty"`
+	// ForceKill 是最近一次强制终止的结果（T22 抢占阶段 2）。成功/部分失败都留档：
+	// 成功时界面从这里解释「杀了几个进程」，失败时这里是「为什么没杀干净、要人工处理」。
+	ForceKill *ForceKillRecord `json:"forceKill,omitempty"`
 }
 
 // YieldRequest 记录"谁在请你让路"。
@@ -265,6 +268,82 @@ type InterruptSnapshot struct {
 	RecoveredAt *Time `json:"recoveredAt,omitempty"`
 	// RequeueReason 记录恢复方式："auto"（冷却到期自动重排队）/ "manual"（人工 resume）。
 	RequeueReason string `json:"requeueReason,omitempty"`
+
+	// ---- T22 抢占阶段 2：强制终止 ----
+	//
+	// ForceKilled 表示这次让路是「宽限期后强制终止」的结果（不是持有者主动让路）。
+	// 快照里保留发起方、终止结果与当时的进程树，恢复/审计时能解释清楚发生了什么。
+	ForceKilled bool `json:"forceKilled,omitempty"`
+	// ForceKill 是强杀结果（成功/部分失败都记）；nil = 不是强杀产生的中断。
+	ForceKill *ForceKillRecord `json:"forceKill,omitempty"`
+	// ProcessReport 是强杀时租约上的进程树上报（归属校验的事实来源）。
+	ProcessReport *ProcessReport `json:"processReport,omitempty"`
+}
+
+// ProcessRef 是一个被上报/被终止的进程引用。
+//
+// StartedAt 是 Windows 的进程创建时间：PID 会被系统复用，只凭 PID 杀进程可能误杀
+// 一个新进程，所以归属校验必须同时比对启动时间（见 internal/preempt.PlanForceKill）。
+type ProcessRef struct {
+	PID  int    `json:"pid"`
+	Name string `json:"name,omitempty"`
+	// StartedAt 是进程启动时间；取不到时为空（老/精简 wrapper 可能不报）。
+	StartedAt *Time `json:"startedAt,omitempty"`
+}
+
+// ProcessReport 是 wrap-task 在启动子进程后上报的「本次运行进程树」快照（T22）。
+//
+// 它只描述事实：根进程（wrapper 实际执行目标脚本的那个子进程）+ 其子进程列表 +
+// 上报时间。服务端不盲信客户端时间：ReportedAt 由服务端落库时填写，用于校验
+// 「根进程在上报之前就存在」，从而挡住 PID 复用。
+type ProcessReport struct {
+	TaskID  string `json:"taskId"`
+	LeaseID string `json:"leaseId,omitempty"`
+	// Root 是本次运行的根进程（wrap-task 直接启动的目标脚本进程）。
+	Root ProcessRef `json:"root"`
+	// Children 是上报时根进程树里的子进程（不含根）。
+	Children []ProcessRef `json:"children,omitempty"`
+	// ReportedAt 是服务端收到上报的时刻。
+	ReportedAt Time `json:"reportedAt"`
+	// Source 是上报来源（当前只有 "wrap-task"；便于以后区分手动/测试上报）。
+	Source string `json:"source,omitempty"`
+}
+
+// KillResult 是强制终止一个进程的结果。
+type KillResult struct {
+	PID  int    `json:"pid"`
+	Name string `json:"name,omitempty"`
+	// Error 为空表示已成功终止；非空是 TerminateProcess 的失败原因。
+	Error string `json:"error,omitempty"`
+}
+
+// ForceKillRecord 是一次「宽限期后强制终止」的结果（T22 抢占阶段 2）。
+//
+// 成功：任务进入 preempted，按冷却自动重排队；部分/全部失败：任务标 needsManual，
+// 不清租约，**不假装成功**（失败原因逐 PID 留在 Failed 里）。
+type ForceKillRecord struct {
+	At Time `json:"at"`
+	// ByTaskID / ByTitle 是发起强杀的 P-1 任务（人工钦定的最高档）。
+	ByTaskID string `json:"byTaskId,omitempty"`
+	ByTitle  string `json:"byTitle,omitempty"`
+	// Actor 是触发入口：desktop（用户点确认）/ api（脚本调用）。
+	Actor string `json:"actor,omitempty"`
+	// Confirmed 表示调用方显式确认过（API 层强制要求 confirm=true）。
+	Confirmed bool `json:"confirmed"`
+	// Success 表示进程树已全部终止并且租约已释放。
+	Success bool `json:"success"`
+	// Partial 表示部分进程终止失败（此时任务会被标 needsManual）。
+	Partial bool `json:"partial,omitempty"`
+	// AlreadyExited 表示目标进程树在强杀前已全部退出（无需终止）。
+	AlreadyExited bool `json:"alreadyExited,omitempty"`
+	// Killed / Failed 分别是成功与失败的进程（按终止顺序）。
+	Killed []KillResult `json:"killed,omitempty"`
+	Failed []KillResult `json:"failed,omitempty"`
+	// Rejected 是上报里因启动时间不符被拒的进程（可能是 PID 复用），
+	// 它们没有被终止；非空说明上报之后进程树已发生变化。
+	Rejected []ProcessRef `json:"rejected,omitempty"`
+	// Reason 是给人看的结果说明（成功/失败都会写）。
+	Reason string `json:"reason,omitempty"`
 }
 
 // Lease 是资源租约。过期后仍占槽直到宽限结束（或持有进程已死）。
@@ -281,6 +360,11 @@ type Lease struct {
 	Overrun        bool           `json:"overrun,omitempty"`
 	Renews         int            `json:"renews,omitempty"`
 	YieldRequested *YieldRequest  `json:"yieldRequested,omitempty"`
+	// ---- T22 抢占阶段 2：进程树上报 ----
+	//
+	// ProcessReport 是持有者上报的「本次运行进程树」；强制终止前先拿它做归属校验，
+	// 没有上报（老 wrapper）就不允许强杀（详见 docs/API-v1.md）。
+	ProcessReport *ProcessReport `json:"processReport,omitempty"`
 }
 
 // DebtState 是恢复令牌的状态。

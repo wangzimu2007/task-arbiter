@@ -1279,6 +1279,18 @@
       </div>
     </details>
 
+    <!-- T22 抢占阶段 2：让路中断任务（快照 + 人工恢复）。强制终止入口在「租约」行上，
+         只对「P-1 请求方 + 宽限期已过 + 已上报进程树」的租约出现，并走二次确认。 -->
+    <details class="fold" id="foldPreempted" data-fold="preempted" open>
+      <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldPreemptedTitle" data-foldlabel="让路中断">让路中断（0）</span></summary>
+      <div class="fold-body" id="foldPreemptedBody">
+        <table>
+          <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="task.priority.label" >优先级</th><th data-i18n="table.reason" >原因</th><th data-i18n="preempt.colSnapshot" >中断快照</th><th data-i18n="table.actions" >操作</th></tr></thead>
+          <tbody id="preempted"><tr><td data-i18n="fold.emptyPreempted" colspan="5" class="empty">没有让路中断的任务</td></tr></tbody>
+        </table>
+      </div>
+    </details>
+
     <section id="foreignSection">
       <div class="hist-head">
         <h2 data-i18n="foreign.title" >外部占用检测</h2>
@@ -2419,8 +2431,10 @@ const I18N = {
     "fold.emptyAway": "今天没有日程",
     "fold.emptyLeases": "暂无租约",
     "fold.emptyPending": "没有待批准任务",
+    "fold.emptyPreempted": "没有让路中断的任务",
     "fold.leases": "租约",
     "fold.pending": "待批准",
+    "fold.preempted": "让路中断",
     "fold.titleCount": "{label}（{n}）",
     "footer.updated": "更新于 {time} · {leases} 条租约 · {pending} 条待批准",
     "foreign.catEmulator": "模拟器",
@@ -2948,6 +2962,31 @@ const I18N = {
     "stats.vram": "VRAM 真可用",
     "stats.vramSub": "总 {total} · 已用 {used} · 借出未还 {reserved}",
     "stats.week": "第 {n} 周",
+    "preempt.colSnapshot": "中断快照",
+    "preempt.confirmRequired": "强制终止需要显式确认",
+    "preempt.forceKill": "强制终止",
+    "preempt.forceKilled": "已强制终止 {n} 个进程",
+    "preempt.graceNotExpired": "让路宽限期未过，等持有者主动让路",
+    "preempt.killConfirmBody": "将强制结束「{name}」及其进程树（{n} 个进程）。这是破坏性操作：未保存的进度会丢失；仅对人工钉住的 P-1 任务、且让路宽限期已过时开放。",
+    "preempt.killConfirmTitle": "强制终止（仅 P-1）",
+    "preempt.killContinue": "继续",
+    "preempt.killDone": "已强制终止 {n} 个进程，任务进入让路中断并自动重排队",
+    "preempt.killFailed": "强制终止失败：{detail}",
+    "preempt.killFinalBody": "再次确认：真的强制结束「{name}」的进程树吗？此操作不可撤销。",
+    "preempt.killFinalTitle": "再次确认",
+    "preempt.needsManual": "需人工处理",
+    "preempt.noProcessReport": "未上报进程树，无法确认进程归属",
+    "preempt.noRequest": "没有让路请求",
+    "preempt.noSnapshot": "无快照",
+    "preempt.notP1": "只有 P-1 任务可以强制终止",
+    "preempt.processTree": "根进程 {root} · 子进程 {n} 个",
+    "preempt.recover": "恢复",
+    "preempt.recoverFailed": "恢复失败：{detail}",
+    "preempt.recovered": "已恢复，任务重新进入排队",
+    "preempt.requeueAt": "自动重排 {time}",
+    "preempt.resumeHint": "恢复后任务立即重新排队（不会自动执行，等再次 acquire）",
+    "preempt.timedOut": "让路超时",
+    "preempt.timedOutHint": "让路宽限期已过：P-1 任务可在二次确认后强制终止",
     "status.expired": "已过期",
     "status.running": "运行中",
     "svc.clearFailed": "清除失败：{detail}",
@@ -3384,8 +3423,10 @@ const I18N = {
     "fold.emptyAway": "No schedule today",
     "fold.emptyLeases": "No leases",
     "fold.emptyPending": "No tasks awaiting approval",
+    "fold.emptyPreempted": "No preempted tasks",
     "fold.leases": "Leases",
     "fold.pending": "Pending approval",
+    "fold.preempted": "Preempted",
     "fold.titleCount": "{label} ({n})",
     "footer.updated": "Updated {time} · {leases} leases · {pending} pending",
     "foreign.catEmulator": "Emulator",
@@ -3913,6 +3954,31 @@ const I18N = {
     "stats.vram": "VRAM free (real)",
     "stats.vramSub": "Total {total} · used {used} · lent {reserved}",
     "stats.week": "Week {n}",
+    "preempt.colSnapshot": "Interrupt snapshot",
+    "preempt.confirmRequired": "Force kill requires explicit confirmation",
+    "preempt.forceKill": "Force kill",
+    "preempt.forceKilled": "Force-killed {n} process(es)",
+    "preempt.graceNotExpired": "Yield grace has not expired; wait for the holder to yield",
+    "preempt.killConfirmBody": "This will force-stop \"{name}\" and its process tree ({n} process(es)). It is destructive: unsaved progress is lost. Only available for manually pinned P-1 tasks after the yield grace period expired.",
+    "preempt.killConfirmTitle": "Force kill (P-1 only)",
+    "preempt.killContinue": "Continue",
+    "preempt.killDone": "Force-killed {n} process(es); the task is preempted and will be requeued",
+    "preempt.killFailed": "Force kill failed: {detail}",
+    "preempt.killFinalBody": "Confirm again: really force-stop the process tree of \"{name}\"? This cannot be undone.",
+    "preempt.killFinalTitle": "Confirm again",
+    "preempt.needsManual": "Needs manual handling",
+    "preempt.noProcessReport": "No process tree reported; ownership cannot be verified",
+    "preempt.noRequest": "No yield request",
+    "preempt.noSnapshot": "No snapshot",
+    "preempt.notP1": "Only P-1 tasks may force-kill",
+    "preempt.processTree": "Root {root} · {n} child process(es)",
+    "preempt.recover": "Resume",
+    "preempt.recoverFailed": "Resume failed: {detail}",
+    "preempt.recovered": "Resumed; the task is queued again",
+    "preempt.requeueAt": "Auto-requeue at {time}",
+    "preempt.resumeHint": "Resuming queues the task again immediately (it will not run until the next acquire)",
+    "preempt.timedOut": "Yield timed out",
+    "preempt.timedOutHint": "Yield grace expired: a P-1 task may force-kill after double confirmation",
     "status.expired": "Expired",
     "status.running": "Running",
     "svc.clearFailed": "Clear failed: {detail}",
@@ -5348,6 +5414,12 @@ function watchSystemLang() {
       return hit ? (hit.title || hit.taskId || id) : id;
     };
 
+    // T22：按租约 id 从最近一次 state 里找租约（表格行每 5 秒重画，按钮用事件委托）。
+    function findLease(leaseId) {
+      const leases = (lastState && Array.isArray(lastState.leases)) ? lastState.leases : [];
+      return leases.find((l) => (l.id || "") === leaseId) || null;
+    }
+
     // 小栏目折叠标题带数量：租约（0）/ 待批准（0）/ 今日可用时段（3），数量随数据实时更新。
     // 定义在 script 1（render 在这里），数量格式化复用 UI 纯函数 foldTitle（script 2 的折叠逻辑也用它）。
     function setFoldCount(id, label, n) {
@@ -5423,9 +5495,19 @@ function watchSystemLang() {
         const res = Object.entries(l.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
         const exp = hhmm(l.expiresAt);
         const tid = escHtml(l.taskId || "");
+        // T22：让路超时的租约显示「让路超时」徽标；只有 P-1 请求方 + 宽限期已过 +
+        // 已上报进程树时才出现「强制终止」入口（服务端会再独立校验一遍）。
+        const yieldTimedOut = !!(l.yieldRequested && l.yieldRequested.timedOut);
+        const yieldTag = yieldTimedOut
+          ? ' <span class="pill pending" title="' + escHtml(t("preempt.timedOutHint")) + '">' + escHtml(t("preempt.timedOut")) + '</span>'
+          : "";
+        const fk = p2ForceKillEligible(l, taskById);
+        const fkBtn = fk.eligible
+          ? ` <button data-forcekill="${tid}" data-lease="${escHtml(l.id || "")}" class="danger">${escHtml(t("preempt.forceKill"))}</button>`
+          : "";
         return `<tr><td>${escHtml(l.title || l.taskId)}</td><td>${prioCellHTML(taskById[l.taskId] || {})}</td><td>${escHtml(res)}</td><td>${escHtml(exp)}</td>
-          <td>${l.expired ? '<span class="pill pending">' + escHtml(t("status.expired")) + '</span>' : '<span class="pill">' + escHtml(t("status.running")) + '</span>'}</td>
-          <td><button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button></td></tr>`;
+          <td>${l.expired ? '<span class="pill pending">' + escHtml(t("status.expired")) + '</span>' : '<span class="pill">' + escHtml(t("status.running")) + '</span>'}${yieldTag}</td>
+          <td><button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button>${fkBtn}</td></tr>`;
       }).join("") : '<tr><td colspan="6" class="empty">' + escHtml(t("fold.emptyLeases")) + '</td></tr>';
 
       // 待批准列表按服务端给的 tasksByPriority 排（优先级是下游排期的事实源）；
@@ -5439,6 +5521,25 @@ function watchSystemLang() {
               <button data-delete="${id}" class="danger">${escHtml(t("common.delete"))}</button></td></tr>`;
       }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPending")) + '</td></tr>';
 
+      // T22：让路中断（preempted）任务 —— 展示中断快照 + 人工恢复入口。
+      // 快照里带强杀结果（forceKilled/killed）、进程树与自动重排队时间。
+      const preempted = st.preempted || [];
+      $("preempted").innerHTML = preempted.length ? preempted.map((it) => {
+        const info = p2InterruptInfo(it);
+        const bits = [];
+        if (it.preemptReason) bits.push(escHtml(it.preemptReason));
+        if (info.forceKilled) bits.push(escHtml(t("preempt.forceKilled", { n: info.killedCount })));
+        if (info.requeueAt) bits.push(escHtml(t("preempt.requeueAt", { time: p2ShortTime(info.requeueAt) })));
+        if (info.processTree.rootPid) {
+          bits.push(escHtml(t("preempt.processTree", { root: info.processTree.rootPid, n: info.processTree.childCount })));
+        }
+        if (it.needsManual) bits.push('<span class="pill pending">' + escHtml(t("preempt.needsManual")) + '</span>');
+        const id = escHtml(it.id || "");
+        return `<tr><td>${escHtml(it.title)}</td><td>${prioCellHTML(it)}</td><td>${escHtml(it.reason || "")}</td>
+          <td class="preempt-snap">${bits.join("<br>") || escHtml(t("preempt.noSnapshot"))}</td>
+          <td><button data-resume="${id}" title="${escHtml(t("preempt.resumeHint"))}">${escHtml(t("preempt.recover"))}</button></td></tr>`;
+      }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPreempted")) + '</td></tr>';
+
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
       $("away").innerHTML = today.length ? today.map((w) => {
         return `<tr><td>${escHtml(span(w.start, w.end))}</td><td>${escHtml(w.title || "")}</td></tr>`;
@@ -5449,8 +5550,67 @@ function watchSystemLang() {
       setFoldCount("foldLeasesTitle", t("fold.leases"), leases.length);
       setFoldCount("foldPendingTitle", t("fold.pending"), pending.length);
       setFoldCount("foldAwayTitle", t("fold.away"), today.length);
+      setFoldCount("foldPreemptedTitle", t("fold.preempted"), preempted.length);
       notifyLeaseChanges(st);
     }
+
+    // ---------- T22 抢占阶段 2（纯函数）----------
+    // 强制终止入口条件（与 Go 端 internal/api/tasks.prepareForceKill 同口径）：
+    //   1) 租约上已有让路请求、且宽限期已过（timedOut）；
+    //   2) 发起方是人工钉住的 P-1（priorityTier=explicit P-1）；
+    //   3) 租约上报过进程树（没有上报就无法确认归属，服务端也会拒绝）。
+    // 不碰 DOM、不调 t()：preempt.test.js 会把这一段原样抽到 vm 里测同一份实现。
+    function p2ForceKillEligible(lease, taskById) {
+      if (!lease || !lease.yieldRequested) return { eligible: false, code: "no_request" };
+      if (!lease.yieldRequested.timedOut) return { eligible: false, code: "grace_not_expired" };
+      if (!lease.processReport) return { eligible: false, code: "no_process_report" };
+      const by = lease.yieldRequested.by || "";
+      const req = taskById ? taskById[by] : null;
+      const tier = req && req.priorityTier ? String(req.priorityTier) : "";
+      // 老服务端没有 priorityTier 时退回显式 priority（P-1 只能人工设置，见 T20 契约）。
+      const explicit = req && req.priority ? String(req.priority).toUpperCase() : "";
+      if (tier !== "P-1" && explicit !== "P-1") return { eligible: false, code: "not_p1" };
+      return { eligible: true, code: "", byTaskId: by, byTitle: (req && req.title) || "" };
+    }
+
+    // 进程树摘要（界面展示与确认弹窗共用）：根 PID + 上报的子进程数。
+    function p2ProcessTreeSummary(report) {
+      const root = report && report.root ? report.root : null;
+      const children = report && Array.isArray(report.children) ? report.children : [];
+      return { rootPid: root && root.pid ? Number(root.pid) : 0, childCount: children.length };
+    }
+
+    // 中断快照的展示事实：是否强杀、杀了几个、自动重排队/恢复信息、进程树。
+    function p2InterruptInfo(task) {
+      const snap = (task && task.interrupt) || null;
+      const fk = (task && task.forceKill) || (snap && snap.forceKill) || null;
+      return {
+        forceKilled: !!(snap && snap.forceKilled),
+        killedCount: fk && Array.isArray(fk.killed) ? fk.killed.length : 0,
+        failedCount: fk && Array.isArray(fk.failed) ? fk.failed.length : 0,
+        requeueAt: (snap && snap.requeueAt) || "",
+        recoveredAt: (snap && snap.recoveredAt) || "",
+        requeueReason: (snap && snap.requeueReason) || "",
+        processTree: p2ProcessTreeSummary(snap && snap.processReport),
+      };
+    }
+
+    // 强杀请求的三个参数（桌面绑定 App.ForceKillTask 与 HTTP 端点共用这一份口径）。
+    function p2ForceKillArgs(lease) {
+      if (!lease) return { taskId: "", leaseId: "", byTaskId: "" };
+      return {
+        taskId: lease.taskId || "",
+        leaseId: lease.id || "",
+        byTaskId: (lease.yieldRequested && lease.yieldRequested.by) || "",
+      };
+    }
+
+    // 服务端时间是 naive 本地时间串，只取 HH:MM:SS（与 footer 的取值方式一致）。
+    function p2ShortTime(v) {
+      return typeof v === "string" && v.length >= 19 ? v.slice(11, 19) : "";
+    }
+
+    // ---------- T22 抢占阶段 2（纯函数结束）----------
 
     // 应用内确认框：替代原生 confirm（原生弹窗和这套米色风格不搭）
     const mask = $("mask"), dlgTitle = $("dlgTitle"), dlgBody = $("dlgBody");
@@ -5501,7 +5661,9 @@ function watchSystemLang() {
       const a = e.target.closest("[data-approve]");
       const r = e.target.closest("[data-release]");
       const d = e.target.closest("[data-delete]");
-      if (!a && !r && !d) return;
+      const rv = e.target.closest("[data-resume]");
+      const fk = e.target.closest("[data-forcekill]");
+      if (!a && !r && !d && !rv && !fk) return;
       try {
         if (a) {
           const res = await window.go.main.App.ApproveTask(a.dataset.approve);
@@ -5518,6 +5680,37 @@ function watchSystemLang() {
           if (!yes) return;
           const res = await window.go.main.App.DeleteTask(d.dataset.delete);
           if (res && res.indexOf('"ok":true') < 0) showToast(t("task.deleteFailed", { detail: res }));
+        } else if (rv) {
+          // T22：人工恢复让路中断的任务（非破坏性，直接执行；失败给出原因）。
+          const res = await window.go.main.App.ResumeTask(rv.dataset.resume);
+          if (res && res.indexOf('"ok":true') < 0) {
+            let rout = null;
+            try { rout = JSON.parse(res); } catch (e3) { rout = null; }
+            showToast(t("preempt.recoverFailed", { detail: errText(rout || res) }));
+          } else {
+            showToast(t("preempt.recovered"));
+          }
+        } else if (fk) {
+          // T22：强制终止（仅 P-1 的破坏性操作）—— 二次确认弹窗，第二次才真正调用。
+          const lease = findLease(fk.dataset.lease);
+          if (!lease) return;
+          const name = taskTitle(lease.taskId);
+          const tree = p2ProcessTreeSummary(lease.processReport);
+          const yes1 = await askConfirm(t("preempt.killConfirmTitle"),
+            t("preempt.killConfirmBody", { name: name, n: tree.childCount + 1 }), t("preempt.killContinue"));
+          if (!yes1) return;
+          const yes2 = await askConfirm(t("preempt.killFinalTitle"),
+            t("preempt.killFinalBody", { name: name }), t("preempt.forceKill"));
+          if (!yes2) return;
+          const args = p2ForceKillArgs(lease);
+          const res = await window.go.main.App.ForceKillTask(args.taskId, args.leaseId, args.byTaskId);
+          let out = null;
+          try { out = JSON.parse(res); } catch (e2) { out = null; }
+          if (out && out.ok === true) {
+            showToast(t("preempt.killDone", { n: (out.killed || []).length }));
+          } else {
+            showToast(t("preempt.killFailed", { detail: (out && (out.detail || out.error)) || errText(res) }));
+          }
         }
         tick();
       } catch (err) { showToast(String(err)); }

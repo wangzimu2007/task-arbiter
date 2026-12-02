@@ -145,6 +145,7 @@ func TestReadOnlyMode(t *testing.T) {
 		{http.MethodPost, "/api/acquire"}, // 租约不算数据写
 		{http.MethodPost, "/api/release"},
 		{http.MethodPost, "/api/renew"},
+		{http.MethodPost, "/api/processes"}, // T22：wrap-task 上报进程树
 	}
 	for _, c := range allow {
 		if rec := doAccess(s, c.method, c.path, "127.0.0.1:1234", nil); rec.Code != http.StatusOK {
@@ -160,6 +161,8 @@ func TestReadOnlyMode(t *testing.T) {
 		{http.MethodPost, "/api/registry"},
 		{http.MethodPost, "/api/lan-token/rotate"},
 		{http.MethodDelete, "/api/tasks/delete"},
+		// T22：强制终止是 P-1 的人工破坏性操作，只允许桌面端，调度脚本不能自己杀进程。
+		{http.MethodPost, "/api/preempt/force-kill"},
 	}
 	for _, c := range deny {
 		rec := doAccess(s, c.method, c.path, "127.0.0.1:1234", nil)

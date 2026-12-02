@@ -32,6 +32,16 @@
 | 409 | `yield_requested` | 已请求对方让路（带 `retryAfterSec`、`graceSec`、`holders`；T21 带宽限期） | 重试 |
 | 409 | `blocked_by_non_yieldable` | 占用方不可让路（带 `holders`；含签到/游戏/手动/P-1/让路超时转人工） | **不跑** |
 | 409 | `no_yield_request` | 主动让路（`POST /api/yield`）时没有待处理请求（T21） | 忽略 |
+| 400 | `confirmation_required` | 强制终止缺显式确认（`confirm:true`，T22） | 用户二次确认后重试 |
+| 409 | `not_p1` | 强制终止的发起方不是人工钉住的 P-1（T22） | **不杀** |
+| 409 | `grace_not_expired` | 让路宽限期还没过，不能强制终止（T22） | 等持有者主动让路 |
+| 409 | `kill_forbidden` | 持有者本身是签到/游戏/手动/P-1，绝不终止（T22） | **不杀** |
+| 409 | `no_process_report` | 租约没有进程树上报，无法确认归属（T22） | 让 wrapper 先上报 |
+| 409 | `process_not_owned` | 根进程启动时间与上报不符（疑似 PID 复用，T22） | **不杀** |
+| 409 | `no_live_process` | 上报的进程树已全部退出，无需强杀（T22） | 等其自行释放 |
+| 409 | `protected_process` | 进程树命中保护名单/系统关键进程（T22） | **不杀** |
+| 409 | `force_kill_failed` | 强制终止部分/全部失败，任务转 needsManual（T22） | 人工处理或重试 |
+| 409 | `no_active_lease` | 强制终止时任务没有活跃租约（T22） | 刷新状态 |
 | 409 | `resource_busy` | 槽位/显存/内存/算力不足（带 `detail`） | 重试或等待 |
 | 409 | `lease_expired` | 续租时租约已过期 | 重新 acquire |
 | 409 | `not_repayable` | 归还令牌时资源不够 | 稍后再试 |
@@ -65,6 +75,18 @@ T21 说明：`preempted` = 「让路中断」。**阶段 1 不杀进程**，只�
 才进入；任务释放租约、留中断快照，按冷却（默认 120s，指数退避，上限 15min）自动重排队，
 累计让路 3 次转人工。超时（宽限期 180s 未让路）的持有者被标 `needsManual=true`，
 同样等人工处理。
+
+T22（阶段 2，已实现）在阶段 1 之上增加强制终止路径：
+
+```
+running ──P-1 请求方显式确认 + 让路宽限期已过──▶ 强制终止持有者进程树 ──▶ preempted（自动重排队）
+                                                  └─部分/全部失败──▶ 保持 running + needsManual（租约不释放，不假装成功）
+```
+
+边界：只有**人工钉住的 P-1 任务**能发起、调用方必须显式 `confirm=true`；持有者是
+签到/游戏/手动/P-1 时绝不杀；必须先上报进程树且根进程启动时间对得上（防 PID 复用）；
+命中保护名单/系统关键进程整单拒绝；签到窗口/游戏窗口的前台进程天然不可让路，因此
+也走不到强制终止。
 
 ### 租约（lease）
 
@@ -153,6 +175,18 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
   `requeueReason`（`auto` / `manual`）；
 - `policy` 块追加 `yieldGraceSec`（默认 180）、`preemptRequeueSec`（基础冷却 120）、
   `maxPreempts`（连续让路上限 3）。
+
+**T22 抢占阶段 2 的新增读字段**（只增不改）：
+
+- `leases[].processReport`：持有者上报的进程树（`taskId` / `leaseId` / `root{pid,name,startedAt}` /
+  `children[]` / `reportedAt` / `source`）；没有上报的租约不出现该字段；
+- `tasks[].forceKill` 与 `preempted[].forceKill`：最近一次强制终止结果
+  （`at` / `byTaskId` / `byTitle` / `actor` / `confirmed` / `success` / `partial` /
+  `alreadyExited` / `killed[]` / `failed[]` / `rejected[]` / `reason`）；
+- `interrupt` 快照追加 `forceKilled`（是否强杀产生）、`forceKill`（同上）、
+  `processReport`（强杀时依赖的进程树）；恢复后仍有 `recoveredAt` / `requeueReason`；
+- `policy` 块追加 `forceKillP1Only: true`、`forceKillConfirmRequired: true`、
+  `forceKillRequiresProcessReport: true`（UI 据此显示强杀入口与风险文案）。
 
 ### `GET /api/free-slots`
 
@@ -286,8 +320,9 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
   `preempted:true`、`task`、`interrupt`、`requeueAt`（只增不改）。
 
 阶段 1 **不杀进程**：服务器只会「请求让路」，是否让、什么时候让由持有者决定；
-宽限期（默认 180s）过了仍未让路，持有者被标 `needsManual=true`（不杀、不抢占），
-等人工处理（阶段 2 T22 才做进程树上报与强制终止）。
+宽限期（默认 180s）过了仍未让路，持有者被标 `needsManual=true`（不杀、不抢占）。
+阶段 2（T22）在此之上提供 `POST /api/preempt/force-kill`：只有 P-1 请求方显式确认、
+且持有者上报过进程树时，才会强制终止进程树（保护名单/签到/游戏/手动/P-1 绝不杀）。
 
 ### `POST /api/renew`
 
@@ -340,6 +375,60 @@ T21 追加：`deadline`（宽限期截止，可能缺省）/ `retryAfterSec`（�
 - `id` 为空 → 400 `invalid_param`
 - 任务不存在 → 404 `task_not_found`；既非 `preempted` 也非 `needsManual` → 400 `invalid_param`
 - 属于桌面/人工操作：**不在只读档的调度脚本白名单里**（桌面端自动豁免）。
+
+### `POST /api/processes`　`{"taskId","leaseId","rootPid","rootName","rootStartedAt","children":[...]}`
+
+持有者上报**本次运行的进程树**（T22）。服务端填 `reportedAt`（不信客户端时间），
+同一租约多次上报以最新一次为准（覆盖式）：
+
+```json
+{"taskId":"task-xxx","leaseId":"lease-yyy","rootPid":12345,"rootName":"powershell.exe",
+ "rootStartedAt":"2026-12-02T03:00:00","source":"wrap-task",
+ "children":[{"pid":12346,"name":"python.exe","startedAt":"2026-12-02T03:00:01"}]}
+```
+
+- `children` 里的重复 PID / 根 PID / 非法 PID 会被忽略；上限 256 个；
+- 上报内容只用于强制终止前的归属校验（根进程启动时间必须对得上，防 PID 复用），
+  不影响任何调度判定；
+- 成功：`{"ok":true,"taskId":...,"leaseId":...,"rootPid":...,"processCount":N,"reportedAt":...,"source":"wrap-task"}`
+- 参数错误 → 400 `invalid_param`；任务不存在 → 404 `task_not_found`；
+  任务没有活跃租约 → 404 `lease_not_found`（没有租约的进程树无法绑定到一次运行）；
+- 仓库内提供了一个上报脚本 `scripts/report-process-tree.ps1`（支持独立调用或 dot-source），
+  v1 原版 `wrap-task.ps1` 不在本仓库、未改动，接入层需要显式调用它。
+
+### `POST /api/preempt/force-kill`　`{"taskId","leaseId","byTaskId","confirm":true,"reason"?}`
+
+宽限期后**强制终止**持有者进程树（T22）。仅限人工钉住的 P-1 请求方，且必须显式确认：
+
+```json
+{"taskId":"task-holder","leaseId":"lease-yyy","byTaskId":"task-p1",
+ "confirm":true,"reason":"P-1 紧急任务等不及"}
+```
+
+前置条件（任一不满足直接 4xx，**不杀任何进程**）：
+
+1. 租约存在且任务在跑；
+2. 租约上有让路请求，且 `yieldRequested.timedOut=true`（宽限期已过）；
+3. 发起方（`byTaskId`，缺省取租约上的 `yieldRequested.by`）必须是 **P-1** 且仍在排队；
+4. 持有者本身不是 签到 / 游戏 / 手动 / P-1（`kill_forbidden`）；
+5. 租约上报过进程树，根进程启动时间与上报吻合；租约上有 `holderPid`（wrap-task 自身）时，
+   根进程还必须是它本身或其后代（`no_process_report` / `process_not_owned`）；
+6. 进程树里没有保护名单成员/系统关键进程（`protected_process`，整单拒绝，不杀一半）。
+
+成功：进程树终止后租约释放、任务进入 `preempted`（带中断快照 + 强杀记录），
+按冷却自动重排队；P-1 请求方可以立刻 acquire：
+
+```json
+{"ok":true,"preempted":true,"killed":[{"pid":12346,"name":"python.exe"},{"pid":12345,"name":"powershell.exe"}],
+ "failed":[],"rejected":[],"task":{...},"interrupt":{...},"requeueAt":"2026-12-02T03:05:00","forceKill":{...}}
+```
+
+部分/全部终止失败（例如 Access denied）→ 409 `force_kill_failed`，任务保持 `running`
+并标 `needsManual=true`、租约**不释放**，逐 PID 失败原因在 `failed[]`（**不假装成功**）；
+修好后可用同样请求重试。已经成功强杀过的任务重复请求 → 200 `{"ok":true,"alreadyKilled":true}`
+（幂等，不重复终止）。
+
+写审计事件：成功 `task_force_killed`，失败 `task_force_kill_failed`。
 
 ---
 
