@@ -362,7 +362,6 @@ def main():
             with open(logs / "ab-summary.log", "a", encoding="utf-8") as fh:
                 fh.write(line)
         except OSError:
-            import tempfile
             fallback = pathlib.Path(tempfile.gettempdir()) / "arbiter-ab-summary.log"
             with open(fallback, "a", encoding="utf-8") as fh:
                 fh.write(line)
