@@ -1,4 +1,4 @@
-<#
+﻿<#
   soak-watchdog.ps1 —— soak 监控看门狗（T54）
 
   用途：
