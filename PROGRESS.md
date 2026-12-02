@@ -1822,3 +1822,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 已完成并入 main（本轮）：T51 审计链、T58/T59 通知+自动备份、T60-62 权限/日志/单实例、T63 失败重置、T65/T66/T68 安全基线、T69 发布工程、T71/T72/T73 可观测/3-2-1/故障注入、T50 备份加密、T52 LAN 安全（含复审旁路修复）、T53 健壮性、T77/T78 校验/脱敏、T79/T84 HTTP/verify、T80/T81、T82 契约、T83 桌面入口、T86 CI、T87 桌面只读、T88/T89 未来排期、T8 打包。
 - 正在并行：T67 DPAPI 密钥、T70 Prometheus/结构化日志、T74 边界、T56 MCP；T54 soak 待部署后启动。
 - 剩余关键动作：**生产部署**（新版本尚未部署，生产仍为 15:17 旧二进制；T60 ACL 未在生产执行）→ 计划谷时（00:00 后）备份+部署+验证+回滚预案。
+
+## 2026-12-02 22:17 生产部署完成（首次全量 v2 上线）
+
+- 部署前备份：`deploy-artifacts\deploy-20261202-221743`（old-service/old-desktop/old-pin/data 含 WAL）。
+- ACL：提权 `harden-data-acl.ps1`（**只 data，不加 -IncludeRepoRoot**）exit 0；提权 `check-data-acl` exit 0（10/10）。
+- 部署：提权 `deploy.ps1 -Force` exit 0；steps 全 OK（acl-check、service rebuilt+restarted、desktop、desktop-acl、desktop-pin `7CE3EA14…`、service-reload-pin）。
+- 验证：`/api/health` ok、`/api/ready` ok、`/api/metrics` ok、`/api/schedule/forecast` ok（fixed=7/projected=7）、`/api/audit/verify` ok；DB `schemaVersion=2`、integrity=ok、tasks=90；服务 pid 10900；桌面已启动并连接。
+- 注意：`-IncludeRepoRoot` 曾把仓库根/scripts 变只读（破坏 git/部署链），已恢复并改手册；deploy-elevated 构建未注入 ldflags（version commit=unknown，以 release.json 追溯）。
+- 后续：T57 真实任务 `/api/processes` 硬验收；T54 soak 监控继续；CI 等 green。
