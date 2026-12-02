@@ -1815,3 +1815,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **安装包 vs 生产部署**：安装包只复制 exe/建快捷方式/写卸载项，**不写 pin、不收紧 ACL、不迁移旧目录**；新机器装完后仍须管理员跑 `scripts\deploy.ps1`（或按 §17.8 手工 harden→pin→重启服务）否则桌面 fail-closed；生产升级直接走 `deploy.ps1`，不要只双击新安装包（旧 pin 哈希不匹配 → `image_hash_mismatch` 403）。
 - **文档**：`docs/DESKTOP.md` §10 产物尺寸更新 + 新增 §10.1（打包/冒烟/沙箱记录、两条路径、fail-closed 说明）；§12 补「静默安装不触发目录页守卫」。
 - **门禁**：`go build ./...` exit 0；`go test -p 1 -count=1 ./...` 全部包 ok（api 23.1s / store 8.2s / desktop 6.0s）exit 0；check-bom OK（`.nsi` 1 个带 BOM）；check-hardcodes OK。
+
+## 2026-12-02 21:4x 大合并完成：T50/T52/T83/T69/T53/T69 等已入 main
+
+- main = `b78a9db`（T50 备份加密合并后）。CI 此前 quality -race 红已修（测试时钟改并发安全 `testClock`，`4bec783`），待 CI 对最新 main 复验。
+- 已完成并入 main（本轮）：T51 审计链、T58/T59 通知+自动备份、T60-62 权限/日志/单实例、T63 失败重置、T65/T66/T68 安全基线、T69 发布工程、T71/T72/T73 可观测/3-2-1/故障注入、T50 备份加密、T52 LAN 安全（含复审旁路修复）、T53 健壮性、T77/T78 校验/脱敏、T79/T84 HTTP/verify、T80/T81、T82 契约、T83 桌面入口、T86 CI、T87 桌面只读、T88/T89 未来排期、T8 打包。
+- 正在并行：T67 DPAPI 密钥、T70 Prometheus/结构化日志、T74 边界、T56 MCP；T54 soak 待部署后启动。
+- 剩余关键动作：**生产部署**（新版本尚未部署，生产仍为 15:17 旧二进制；T60 ACL 未在生产执行）→ 计划谷时（00:00 后）备份+部署+验证+回滚预案。

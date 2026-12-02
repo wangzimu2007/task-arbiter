@@ -313,3 +313,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - main = `7e916a4`：新增审计哈希链、通知事件接线、自动备份调度；A/B 49/0、harness 26/26。
 - 待合并：T60+T61+T62（T61 失败路径已修）、T77+T78、T79+T84；T88 未来排期后端进行中。
 - T57 补丁已应用生产；CI 连续 success。
+
+## 2026-12-02 21:4x 大批量合并完成（main b78a9db）
+
+- 本轮合并：T50 备份加密、T52 LAN 安全（复审旁路修复）、T53 健壮性、T69 发布工程、T71/T72/T73、T83 桌面入口、T87 只读回退、T88/T89 未来排期、T8 打包、T51/T58/T59/T60-62/T63/T65/T66/T68/T77-81/T82/T84/T86 等。
+- 测试时钟 -race 修复（`4bec783`）：`internal/api/testclock_test.go`。
+- 并行中：T67 DPAPI、T70 Prometheus/结构化日志、T74 边界、T56 MCP；T54 soak 待部署后。
+- **生产仍是旧版本（15:17 二进制），T60 数据 ACL 未在生产执行**；部署计划：00:00 后谷时，先备份+ACL 基线检查，再 `scripts/deploy.ps1`（rebuild service → install desktop → harden ACL → pin → reload → 验证 `/api/health`、`/api/ready`、`/api/metrics`、未来排期端点），保留回滚（旧二进制+旧 data 备份）。
