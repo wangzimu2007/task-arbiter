@@ -34,16 +34,18 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|verify|audit|version>\n", buildinfo.Snapshot().Version)
+		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|verify|audit|migrate|version>\n", buildinfo.Snapshot().Version)
 		return
 	}
 	switch os.Args[1] {
 	case "version":
-		fmt.Printf("task-arbiter %s\n", buildinfo.Snapshot().Version)
+		versionCmd(os.Args[2:])
 	case "status":
 		statusCmd(os.Args[2:])
 	case "import":
 		importCmd(os.Args[2:])
+	case "migrate":
+		migrateCmd(os.Args[2:])
 	case "verify":
 		os.Exit(verifyCmd(os.Args[2:]))
 	case "audit":
@@ -649,15 +651,25 @@ func verifyCmd(args []string) int {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径（只读打开；不存在则报错，不会新建）")
 	asJSON := fs.Bool("json", false, "以 JSON 输出校验报告")
+	expect := fs.Int("expect-schema", 0, "期望的库结构版本（默认当前程序支持版本；降级演练校验旧库时显式指定）")
 	_ = fs.Parse(args)
-	return runVerify(*dbPath, *asJSON, os.Stdout)
+	exp := *expect
+	if exp == 0 {
+		exp = store.SchemaVersion
+	}
+	return runVerifyExpect(*dbPath, *asJSON, exp, os.Stdout)
 }
 
-// runVerify 是 verify 的实现主体，抽出来便于单测退出码（不真的 os.Exit）。
+// runVerify 是 runVerifyExpect 的常规入口（期望当前程序版本），保留给既有测试/调用方。
+func runVerify(dbPath string, asJSON bool, out io.Writer) int {
+	return runVerifyExpect(dbPath, asJSON, store.SchemaVersion, out)
+}
+
+// runVerifyExpect 是 verify 的实现主体，期望的库结构版本可指定（T69 降级演练用）。
 //
 // 报告写 out（默认 stdout）：成功一行 OK …；失败逐条 FAIL/problem，退出码 1。
-func runVerify(dbPath string, asJSON bool, out io.Writer) int {
-	rep := readVerifyReport(dbPath)
+func runVerifyExpect(dbPath string, asJSON bool, expect int, out io.Writer) int {
+	rep := readVerifyReport(dbPath, expect)
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetEscapeHTML(false)
@@ -683,23 +695,23 @@ func runVerify(dbPath string, asJSON bool, out io.Writer) int {
 }
 
 // readVerifyReport 只读打开并校验；任何失败都折成一份带 Problems 的报告。
-func readVerifyReport(dbPath string) *store.VerifyReport {
+func readVerifyReport(dbPath string, expect int) *store.VerifyReport {
 	db, err := store.OpenReadOnly(dbPath)
 	if err != nil {
 		return &store.VerifyReport{
 			Path:                  dbPath,
 			SchemaVersion:         -1,
-			ExpectedSchemaVersion: store.SchemaVersion,
+			ExpectedSchemaVersion: expect,
 			Problems:              []string{err.Error()},
 		}
 	}
 	defer db.Close()
-	rep, err := db.Verify()
+	rep, err := db.VerifyExpected(expect)
 	if err != nil {
 		return &store.VerifyReport{
 			Path:                  dbPath,
 			SchemaVersion:         -1,
-			ExpectedSchemaVersion: store.SchemaVersion,
+			ExpectedSchemaVersion: expect,
 			Problems:              []string{err.Error()},
 		}
 	}

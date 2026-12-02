@@ -10,8 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,100 +19,15 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// SchemaVersion 是当前库结构版本。
-const SchemaVersion = 1
-
-const schema = `
+// 库结构版本、基线 DDL 与版本化迁移都在 migrations.go：
+//   - SchemaVersion 是当前程序的库结构版本（见 migrations.go）；
+//   - 每次 Open 先幂等执行基线 DDL（建表 IF NOT EXISTS），再按 meta.schemaVersion
+//     逐版本执行显式迁移步骤（事务 + 变更前快照备份）。
+//
+// 本文件保留 schemaPragmas（PRAGMA 不能在事务里执行，必须单独跑）。
+const schemaPragmas = `
 PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
-
-CREATE TABLE IF NOT EXISTS meta (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS settings (
-  id   INTEGER PRIMARY KEY CHECK (id = 1),
-  data TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS resources (
-  name TEXT PRIMARY KEY,
-  data TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS blocks (
-  id     TEXT PRIMARY KEY,
-  policy TEXT NOT NULL,
-  source TEXT,
-  data   TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS registry (
-  name    TEXT PRIMARY KEY,
-  enabled INTEGER NOT NULL,
-  data    TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS protected (
-  id      TEXT PRIMARY KEY,
-  enabled INTEGER NOT NULL,
-  data    TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS windows (
-  kind TEXT NOT NULL,
-  id   TEXT NOT NULL,
-  data TEXT NOT NULL,
-  PRIMARY KEY (kind, id)
-);
-
-CREATE TABLE IF NOT EXISTS tasks (
-  id     TEXT PRIMARY KEY,
-  status TEXT NOT NULL,
-  data   TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS leases (
-  id         TEXT PRIMARY KEY,
-  task_id    TEXT,
-  expires_at TEXT,
-  data       TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS debts (
-  id     TEXT PRIMARY KEY,
-  holder TEXT,
-  state  TEXT NOT NULL,
-  data   TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS signin_log (
-  date      TEXT NOT NULL,
-  window_id TEXT NOT NULL,
-  ok        INTEGER NOT NULL,
-  data      TEXT NOT NULL,
-  PRIMARY KEY (date, window_id)
-);
-
--- T24 规则引擎：一条规则一行的完整 JSON（与 tasks 同一套「关键列 + data JSON」形状）。
--- CREATE TABLE IF NOT EXISTS 在每次 Open 都跑，已部署的旧库打开即自动补表，无需迁移。
-CREATE TABLE IF NOT EXISTS rules (
-  id      TEXT PRIMARY KEY,
-  enabled INTEGER NOT NULL,
-  data    TEXT NOT NULL
-);
-
--- T51：审计日志防篡改哈希链。prev_hash / event_hash 两条新列只增不改；
--- 已部署的旧库由 Open 里的 migrateAuditChain 补列 + 按 id 顺序补链（见 audit_chain.go）。
-CREATE TABLE IF NOT EXISTS events (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  at         TEXT,
-  kind       TEXT,
-  data       TEXT,
-  prev_hash  TEXT NOT NULL DEFAULT '',
-  event_hash TEXT NOT NULL DEFAULT ''
-);
 `
 
 // DB 是 store 的句柄。
@@ -133,6 +46,11 @@ type DB struct {
 	// readonly 表示这是只读连接（OpenReadOnly / verify 专用）：Save 直接拒绝，
 	// 不依赖 SQLite 那层 "attempt to write a readonly database" 才发现写错对象。
 	readonly bool
+
+	// version 是本连接打开时库所处的结构版本（由 bootstrap/MigrateTo 维护）。
+	// Save 写 meta.schemaVersion 时用它，保证「Save 不会把库版本写成程序版本」：
+	// 用 SkipMigrations 打开的旧版本库，Save 后版本仍与结构一致。
+	version int
 }
 
 // dsn 给 SQLite 连接串加 busy_timeout(5000)：并发写时先等 5 秒再报错，而不是立刻
@@ -146,30 +64,9 @@ func dsn(path string) string {
 	return path + "?_pragma=busy_timeout(5000)"
 }
 
-// Open 打开（不存在则创建）数据库并跑迁移。
+// Open 打开（不存在则创建）数据库并把库结构迁移到当前版本（实现见 migrations.go）。
 func Open(path string) (*DB, error) {
-	if dir := filepath.Dir(path); dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, fmt.Errorf("创建目录失败：%w", err)
-		}
-	}
-	db, err := sql.Open("sqlite", dsn(path))
-	if err != nil {
-		return nil, fmt.Errorf("打开数据库失败：%w", err)
-	}
-	db.SetMaxOpenConns(1) // SQLite 写并发有限，单连接最省心
-	if _, err := db.Exec(schema); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("建表失败：%w", err)
-	}
-	d := &DB{sql: db, path: path}
-	// T51：旧库补 prev_hash/event_hash 两列，并按 id 顺序把无哈希的历史事件接上链。
-	// 放在 Open 里做（一次性迁移）：之后所有读路径都假设列存在、历史事件有哈希。
-	if err := d.migrateAuditChain(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("审计链迁移失败：%w", err)
-	}
-	return d, nil
+	return OpenWithOptions(path, OpenOptions{})
 }
 
 // Close 关闭数据库。
@@ -253,7 +150,7 @@ func (d *DB) Save(st *core.State) error {
 		_, err := tx.Exec(`INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v)
 		return err
 	}
-	if err := setMeta("schemaVersion", strconv.Itoa(SchemaVersion)); err != nil {
+	if err := setMeta("schemaVersion", strconv.Itoa(d.version)); err != nil {
 		return err
 	}
 	def := st.Timetable.DefaultPolicy
@@ -348,7 +245,9 @@ func (d *DB) Settings() (core.Settings, error) {
 
 // Load 读出完整状态。
 func (d *DB) Load() (*core.State, error) {
-	st := &core.State{SchemaVersion: SchemaVersion, Resources: map[string]core.Resource{}}
+	// SchemaVersion 字段是 /api/state 的 v1 契约版本（恒为 1），不是库结构版本；
+	// 库结构版本见 store.SchemaVersion / StoredSchemaVersion。
+	st := &core.State{SchemaVersion: core.StateVersion, Resources: map[string]core.Resource{}}
 
 	if err := d.scanJSON(`SELECT data FROM settings WHERE id=1`, &st.Settings); err != nil {
 		return nil, err
