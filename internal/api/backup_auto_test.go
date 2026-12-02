@@ -110,12 +110,12 @@ func TestBackupAutoInjectedClockAndRetention(t *testing.T) {
 	}
 
 	// 3) 拨快 24h 再检查 → 新增一份；保留 1 份 → 旧的被滚掉。
-	*clock = clock.Add(24 * time.Hour)
+	clock.Advance(24 * time.Hour)
 	res = s.RunBackupAutoOnce()
 	if !res.OK || !res.Created {
 		t.Fatalf("跨间隔应再次拍快照：%+v", res)
 	}
-	*clock = clock.Add(24 * time.Hour)
+	clock.Advance(24 * time.Hour)
 	res = s.RunBackupAutoOnce()
 	if !res.OK || !res.Created {
 		t.Fatalf("第二个间隔后应再拍一份：%+v", res)

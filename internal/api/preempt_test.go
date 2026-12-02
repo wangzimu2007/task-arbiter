@@ -13,15 +13,15 @@ import (
 // 另外覆盖风险点：P-1 永不让、让路宽限超时转人工、冷却/指数退避防无限循环。
 
 // newPreemptClock 建一个可手动推进时钟的服务器（release/acquire 的时间都走 s.Now）。
-func newPreemptClock(t *testing.T) (*Server, *time.Time) {
+func newPreemptClock(t *testing.T) (*Server, *testClock) {
 	t.Helper()
 	s := newTestServer(t, freeState(), goodProbe())
-	clock := time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local)
-	s.Now = func() time.Time { return clock }
-	return s, &clock
+	clock := newTestClock(time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local))
+	s.Now = clock.Now
+	return s, clock
 }
 
-func advanceClock(clock *time.Time, d time.Duration) { *clock = clock.Add(d) }
+func advanceClock(clock *testClock, d time.Duration) { clock.Advance(d) }
 
 func createTaskT21(t *testing.T, s *Server, body map[string]any) string {
 	t.Helper()

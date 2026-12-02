@@ -219,7 +219,7 @@ func TestPreemptAuthRateLimit(t *testing.T) {
 			t.Fatalf("管理端点错密码应 401：%d", code)
 		}
 	}
-	*clock = clock.Add(apibase.GuardLockWindow + time.Second)
+	clock.Advance(apibase.GuardLockWindow + time.Second)
 	if code, body := post(t, s, "/api/preempt/auth", map[string]any{"password": newPassword}); code != 200 {
 		t.Fatalf("管理端点刷错不应连坐 auth（锁定窗口过后应可换令牌）：%d %v", code, body)
 	}

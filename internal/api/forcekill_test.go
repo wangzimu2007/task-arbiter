@@ -54,20 +54,20 @@ func (f *fakeProcController) Terminate(pid int) error {
 }
 
 // newForceKillServer 建一个可手动推时钟、带假进程控制器的测试服务器。
-func newForceKillServer(t *testing.T) (*Server, *time.Time, *fakeProcController) {
+func newForceKillServer(t *testing.T) (*Server, *testClock, *fakeProcController) {
 	t.Helper()
 	s := newTestServer(t, freeState(), goodProbe())
-	clock := time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)
-	s.Now = func() time.Time { return clock }
+	clock := newTestClock(time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local))
+	s.Now = clock.Now
 	fc := &fakeProcController{}
 	s.Proc = fc
-	return s, &clock, fc
+	return s, clock, fc
 }
 
 // fkFixture 是「持有者被 P-1/高优先任务请求让路、宽限期已过」的标准场景。
 type fkFixture struct {
 	s         *Server
-	clock     *time.Time
+	clock     *testClock
 	fc        *fakeProcController
 	holder    string
 	requester string
