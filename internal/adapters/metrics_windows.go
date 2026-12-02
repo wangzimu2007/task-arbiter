@@ -39,7 +39,7 @@ var (
 
 const (
 	pdhFmtDouble = 0x00000200
-	pdhMoreData  = 0x800007D4
+	pdhMoreData  = 0x800007D2
 	driveFixed   = 3 // GetDriveTypeW: DRIVE_FIXED
 	maxVolumes   = 4 // 与 metrics 的固定卷槽位一致
 )
