@@ -244,3 +244,9 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - **主树**：`4f916d9`（含 T44 + 部署修复）；899 Go 测试、A/B 46/0、20 套 JS、harness 26/26。
 - **上线**：脱敏/LAN 令牌、身份加固、CPU 语义与拓扑、设备事实、多卡分配、通知渠道（微信迁移 + 8 类 + 华为骨架）。
 - **待用户参与**：① 华为 Push Kit 真机联调需开发者账号与 deviceToken；② T8/T10/T23 如需要可重新定义；③ 视觉验收可直接打开桌面端（CPU 拓扑卡/设备卡/通知渠道卡）。
+
+## 2026-12-02 15:3x 停工（等谷时 18:00 后继续）
+
+- 用户要求先不开工，等谷时再继续。三个 worker（T8 打包验证 / T50 备份加密 / T51 审计哈希链）已在安全点收工，未 commit；工作树保留在 `.overnight/worktrees/{pkg-verify,backup-enc,audit-chain}`。
+- 计划：52 任务，done 44 / todo 8（T8/T50-T56）。生产保持当前版本（服务 pid 55176；桌面 Program Files 21,621,760 B；pin 9515d109），不做新改动。
+- 谷时恢复顺序：先看三个 worktree 的 `git status` 与收工汇报 → 完成/复核 T8、T50、T51 → T52/T53 → T55 → T54（24h soak）→ T56（可选）。

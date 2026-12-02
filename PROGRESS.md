@@ -1675,3 +1675,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **计划最终状态**：45 任务，**done 42 / blocked 3 / todo 0**（blocked = T8 中午窗口、T10 条件触发、T23 原拆分占位；均为历史无法执行项）。
 - **T44 华为 Push Kit 骨架**：第 9 个 provider（默认禁用、未配置零请求、token 缓存、notification+data、脱敏）+ UI 类型/纯血鸿蒙警示 + 文档申请步骤；真机需华为开发者账号与设备 token 才能实测。
 - **上线功能清单**：T36/T37 脱敏+ACL、T22 身份加固（Program Files+pin+祖先链自检）、T45 CPU 语义、T46/T47 CPU 拓扑与预留核 UI、T48 设备事实层、T49 多卡按卡分配、T42/T43 通知渠道框架与 UI、T44 华为骨架。
+
+## 2026-12-02 15:3x 按用户要求停工（等谷时）
+
+- 用户要求「先不开工，等谷时再开工」。已通知三个进行中的 worker（T8 交付包验证 / T50 备份加密 / T51 审计哈希链）在安全点收工，不 commit、不动生产、保留工作树。
+- 计划保留 52 任务（done 44 / todo 8）；T8/T50/T51 状态回 todo 并注明「等谷时（今天 18:00 后）继续」。
+- 工作树保留：`.overnight/worktrees/{pkg-verify,backup-enc,audit-chain}`（下次继续时先看各自 `git status` 与 worker 收工汇报）。
+- 生产保持当前版本（服务 pid 55176，Program Files 桌面 21,621,760 B，pin 9515d109，全部功能在线），不做任何新改动。
