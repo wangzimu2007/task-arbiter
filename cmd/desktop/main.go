@@ -913,6 +913,9 @@ func newLocalApp() (*App, *store.DB, string) {
 	// 连服务模式时数据由服务端 /api/state 提供，桌面壳不重复探测。
 	srv.Devices = devices.NewProber()
 	srv.DataDir = dataDir
+	// T42：本地库模式也要做 legacy 微信 URL → 通知渠道的一次性迁移（与服务端同一套
+	// 幂等逻辑；连服务模式时迁移由服务端进程负责）。数据目录就是库文件所在目录。
+	srv.EnsureNotifyChannels()
 	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用），
 	// 以及每核 30s 利用率滚动窗口（放置建议用；进程退出即结束）。
 	srv.AffinitySetter = adapters.SetProcessAffinity

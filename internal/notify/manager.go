@@ -1,0 +1,527 @@
+package notify
+
+// 分发器（T42）：把一条消息按渠道策略投递出去。
+//
+// 职责边界：
+//   - 本文件不读全局设置（notifyEnabled / 全局免打扰由调用方组装成 Policy 传入），
+//     这样规则引擎、HTTP 端点、单测都能复用同一套分发逻辑；
+//   - 渠道配置从 ChannelStore 现读，管理 API 改完立即生效；
+//   - 只做内存态：去重窗口、每分钟限流、最近发送记录都在内存里（重启即清空）。
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	// DefaultMaxPerMinute 是全局发送限流（每分钟成功投递条数）。
+	DefaultMaxPerMinute = 10
+	// DefaultDedupeWindow 是默认去重窗口。
+	DefaultDedupeWindow = 5 * time.Minute
+	// DefaultMaxDeliveries 是内存里保留的发送记录条数上限。
+	DefaultMaxDeliveries = 100
+	// DefaultMaxAttempts 是单渠道最多尝试次数（含首次）。
+	DefaultMaxAttempts = 3
+	// DefaultRetryBase 是指数退避基数（第 2 次等 200ms，第 3 次等 400ms）。
+	DefaultRetryBase = 200 * time.Millisecond
+	// DefaultDispatchTimeout 是一次分发的总预算（渠道多、端点慢时防止请求挂太久）。
+	DefaultDispatchTimeout = 20 * time.Second
+)
+
+// 发送记录的状态取值（API/前端共用，不要随意改名）。
+const (
+	DeliverySent            = "sent"
+	DeliveryFailed          = "failed"
+	DeliveryAuthFailed      = "auth_failed"
+	DeliveryRateLimited     = "rate_limited"
+	DeliverySkippedDisabled = "skipped_disabled"
+	DeliverySkippedSeverity = "skipped_severity"
+	DeliverySkippedQuiet    = "skipped_quiet"
+	DeliveryInvalidConfig   = "invalid_config"
+)
+
+// 整体跳过的原因取值。
+const (
+	SkipNotifyDisabled = "notify_disabled"
+	SkipQuietHours     = "quiet_hours"
+	SkipDuplicate      = "duplicate"
+	SkipNoChannels     = "no_channels"
+	SkipLoadFailed     = "channels_unavailable"
+)
+
+// Policy 是一次分发的全局策略（由调用方从 core.Settings 组装）。
+type Policy struct {
+	// Enabled 对应 settings.notifyEnabled（nil 时调用方应传 true）。
+	Enabled bool
+	// QuietFrom / QuietTo 是全局免打扰时段（"HH:MM"，空=不启用）。
+	QuietFrom string
+	QuietTo   string
+	// QuietMuteAll 保留给「应用内轻提示」语义；外部渠道在免打扰时段一律不发。
+	QuietMuteAll bool
+}
+
+// Delivery 是一条发送记录（API 的 /api/notify/deliveries 直接返回这个形状）。
+type Delivery struct {
+	ChannelID string `json:"channelId"`
+	Type      string `json:"type"`
+	Severity  string `json:"severity"`
+	Status    string `json:"status"`
+	Attempts  int    `json:"attempts"`
+	// LastError 是脱敏后的错误文本（不含 URL/token），空表示成功/跳过。
+	LastError string `json:"lastError,omitempty"`
+	At        string `json:"at"`
+}
+
+// DispatchReport 是一次分发的结果汇总。
+type DispatchReport struct {
+	Sent       int        `json:"sent"`
+	Failed     int        `json:"failed"`
+	Skipped    int        `json:"skipped"`
+	Reason     string     `json:"reason,omitempty"`
+	Deliveries []Delivery `json:"deliveries"`
+}
+
+// Manager 是渠道框架的门面：存储 + 分发 + 发送历史。
+type Manager struct {
+	store  *ChannelStore
+	client *http.Client
+	now    func() time.Time
+	logf   func(format string, args ...any)
+
+	// dispatchMu 串行化真实发送（含管理 API 的测试发送），避免并发把限流打穿。
+	dispatchMu sync.Mutex
+
+	mu         sync.Mutex
+	dedupe     map[string]time.Time
+	sendTimes  []time.Time
+	deliveries []Delivery
+
+	maxPerMinute  int
+	dedupeWindow  time.Duration
+	maxDeliveries int
+	maxAttempts   int
+	retryBase     time.Duration
+	sleep         func(time.Duration)
+}
+
+// NewManager 创建渠道管理器。
+//
+// path 通常是 <数据目录>/notify-channels.json；client 为 nil 时用 DefaultHTTPClient；
+// now 为 nil 时用 time.Now；logf 为 nil 时静默（错误通过返回值/发送记录暴露）。
+func NewManager(path string, client *http.Client, now func() time.Time, logf func(string, ...any)) *Manager {
+	if client == nil {
+		client = DefaultHTTPClient()
+	}
+	if now == nil {
+		now = time.Now
+	}
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	return &Manager{
+		store:         NewChannelStore(path),
+		client:        client,
+		now:           now,
+		logf:          logf,
+		dedupe:        map[string]time.Time{},
+		maxPerMinute:  DefaultMaxPerMinute,
+		dedupeWindow:  DefaultDedupeWindow,
+		maxDeliveries: DefaultMaxDeliveries,
+		maxAttempts:   DefaultMaxAttempts,
+		retryBase:     DefaultRetryBase,
+		sleep:         time.Sleep,
+	}
+}
+
+// Channels 返回全部渠道（含密钥；**只允许服务端内部使用**）。
+func (m *Manager) Channels() ([]Channel, error) { return m.store.List() }
+
+// Summaries 返回脱敏后的渠道列表（加载失败时返回空列表并记日志）。
+func (m *Manager) Summaries() []ChannelSummary {
+	channels, err := m.store.List()
+	if err != nil {
+		m.logf("读取通知渠道失败（按空列表展示）：%v", err)
+		return []ChannelSummary{}
+	}
+	return ChannelSummaries(channels)
+}
+
+// Channel 按 id 取渠道。
+func (m *Manager) Channel(id string) (Channel, bool, error) { return m.store.Get(id) }
+
+// CreateChannel 新建渠道。
+func (m *Manager) CreateChannel(ch Channel) (Channel, error) { return m.store.Create(ch) }
+
+// UpdateChannel 更新渠道。
+func (m *Manager) UpdateChannel(ch Channel) (Channel, error) { return m.store.Update(ch) }
+
+// DeleteChannel 删除渠道。
+func (m *Manager) DeleteChannel(id string) (bool, error) { return m.store.Delete(id) }
+
+// EnsureLegacyWechat 执行 legacy settings.notifyWechatURL 的一次性迁移。
+func (m *Manager) EnsureLegacyWechat(legacyURL string) (Channel, bool, error) {
+	return m.store.EnsureLegacyWechat(legacyURL)
+}
+
+// ServerChanChannels 返回已启用的 Server酱渠道（供 POST /api/notify/wechat 兼容层使用）。
+func (m *Manager) ServerChanChannels() ([]Channel, error) {
+	channels, err := m.store.List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Channel, 0, len(channels))
+	for _, ch := range channels {
+		if ch.Enabled && canonicalType(ch.Type) == "serverchan" {
+			out = append(out, ch)
+		}
+	}
+	return out, nil
+}
+
+// Deliveries 返回最近发送记录（新的在前，最多 limit 条）。
+func (m *Manager) Deliveries(limit int) []Delivery {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit <= 0 || limit > len(m.deliveries) {
+		limit = len(m.deliveries)
+	}
+	out := make([]Delivery, 0, limit)
+	for i := len(m.deliveries) - 1; i >= 0 && len(out) < limit; i-- {
+		out = append(out, m.deliveries[i])
+	}
+	return out
+}
+
+// TestChannel 向指定渠道发一条测试消息（不受 enabled / minSeverity / 免打扰影响）。
+//
+// 用途：用户在渠道页点「测试」。配置不合法时返回错误；发送失败时返回 Delivery（含错误）
+// 与 error 供前端展示。
+func (m *Manager) TestChannel(ctx context.Context, id string) (Delivery, error) {
+	ch, ok, err := m.store.Get(id)
+	if err != nil {
+		return Delivery{}, err
+	}
+	if !ok {
+		return Delivery{}, ErrChannelNotFound
+	}
+	provider, ok := ProviderFor(ch.Type)
+	if !ok {
+		return Delivery{}, errors.New("不支持的通知渠道类型")
+	}
+	if err := provider.Validate(normalizeConfig(ch.Config)); err != nil {
+		return Delivery{}, err
+	}
+	msg := NormalizeMessage(Message{
+		Severity: SeverityInfo,
+		Title:    "测试通知",
+		Body:     fmt.Sprintf("这是一条来自任务仲裁的测试消息（渠道：%s）", ch.Name),
+		Event:    "notify_channel_test",
+	})
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	m.dispatchMu.Lock()
+	defer m.dispatchMu.Unlock()
+	d := m.sendOne(ctx, ch, provider, msg)
+	m.recordDelivery(d)
+	if d.Status != DeliverySent {
+		return d, fmt.Errorf("%s", d.LastError)
+	}
+	return d, nil
+}
+
+// SendChannel 向单个渠道发送一条消息（不分发、不去重、不检查开关；供兼容层使用）。
+func (m *Manager) SendChannel(ctx context.Context, ch Channel, msg Message) Delivery {
+	provider, ok := ProviderFor(ch.Type)
+	if !ok {
+		return Delivery{
+			ChannelID: ch.ID, Type: ch.Type, Severity: NormalizeSeverity(msg.Severity),
+			Status: DeliveryInvalidConfig, LastError: "不支持的通知渠道类型",
+			At: m.now().Format(time.RFC3339),
+		}
+	}
+	msg = NormalizeMessage(msg)
+	m.dispatchMu.Lock()
+	defer m.dispatchMu.Unlock()
+	d := m.sendOne(ctx, ch, provider, msg)
+	m.recordDelivery(d)
+	return d
+}
+
+// Dispatch 按渠道策略分发一条消息。
+func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) DispatchReport {
+	msg = NormalizeMessage(msg)
+	report := DispatchReport{Deliveries: []Delivery{}}
+	if !pol.Enabled {
+		report.Reason = SkipNotifyDisabled
+		return report
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	m.dispatchMu.Lock()
+	defer m.dispatchMu.Unlock()
+
+	now := m.now()
+	if InQuietHours(pol.QuietFrom, pol.QuietTo, now) {
+		report.Reason = SkipQuietHours
+		return report
+	}
+	channels, err := m.store.List()
+	if err != nil {
+		// 错误文本可能带路径，不进 API 响应；只记日志并让报告说明「渠道不可用」。
+		m.logf("分发通知时读取渠道失败：%v", err)
+		report.Reason = SkipLoadFailed
+		return report
+	}
+
+	// 第一遍：静态筛选（启用 / 级别 / 渠道免打扰）。先收集，命中去重时不再产生记录。
+	type target struct {
+		ch       Channel
+		provider Provider
+		// skipStatus 非空表示这条渠道不发，只记一条 skipped 记录。
+		skipStatus string
+	}
+	targets := make([]target, 0, len(channels))
+	sendable := 0
+	for _, ch := range channels {
+		t := target{ch: ch}
+		provider, ok := ProviderFor(ch.Type)
+		if !ok {
+			t.skipStatus = DeliveryInvalidConfig
+		} else if err := provider.Validate(normalizeConfig(ch.Config)); err != nil {
+			t.skipStatus = DeliveryInvalidConfig
+		} else if !ch.Enabled {
+			t.skipStatus = DeliverySkippedDisabled
+		} else if SeverityRank(msg.Severity) < SeverityRank(NormalizeSeverity(ch.MinSeverity)) {
+			t.skipStatus = DeliverySkippedSeverity
+		} else if ch.QuietHours.Active(now) {
+			t.skipStatus = DeliverySkippedQuiet
+		} else {
+			t.provider = provider
+			sendable++
+		}
+		targets = append(targets, t)
+	}
+	if sendable == 0 {
+		report.Reason = SkipNoChannels
+		for _, t := range targets {
+			d := m.skipDelivery(t.ch, msg.Severity, t.skipStatus)
+			report.Deliveries = append(report.Deliveries, d)
+			m.recordDelivery(d)
+			report.Skipped++
+		}
+		return report
+	}
+
+	// 去重：同一消息（默认 title+body+event）在窗口内只发一次。
+	key := strings.TrimSpace(msg.DedupeKey)
+	if key == "" {
+		key = dedupeKeyOf(msg)
+	}
+	if m.checkAndMarkDedupe(key, now) {
+		report.Reason = SkipDuplicate
+		return report
+	}
+
+	for _, t := range targets {
+		if t.skipStatus != "" {
+			d := m.skipDelivery(t.ch, msg.Severity, t.skipStatus)
+			report.Deliveries = append(report.Deliveries, d)
+			m.recordDelivery(d)
+			report.Skipped++
+			continue
+		}
+		if ctx.Err() != nil {
+			// 总预算用完：剩余渠道按限流/跳过记账，不再发。
+			d := m.skipDelivery(t.ch, msg.Severity, DeliveryRateLimited)
+			report.Deliveries = append(report.Deliveries, d)
+			m.recordDelivery(d)
+			report.Skipped++
+			continue
+		}
+		if !m.rateAllowed(m.now()) {
+			d := m.skipDelivery(t.ch, msg.Severity, DeliveryRateLimited)
+			report.Deliveries = append(report.Deliveries, d)
+			m.recordDelivery(d)
+			report.Skipped++
+			continue
+		}
+		d := m.sendOne(ctx, t.ch, t.provider, msg)
+		report.Deliveries = append(report.Deliveries, d)
+		m.recordDelivery(d)
+		switch d.Status {
+		case DeliverySent:
+			report.Sent++
+			m.creditRate(m.now())
+		case DeliveryAuthFailed, DeliveryFailed, DeliveryInvalidConfig:
+			report.Failed++
+		default:
+			report.Skipped++
+		}
+	}
+	return report
+}
+
+// sendOne 向一个渠道发送并做重试（临时错误指数退避，永久/凭据错误不重试）。
+//
+// 调用方已持有 dispatchMu；本方法不碰 m.mu（发送记录由调用方写）。
+func (m *Manager) sendOne(ctx context.Context, ch Channel, provider Provider, msg Message) Delivery {
+	callCtx := withHTTPClient(ctx, m.client)
+	d := Delivery{
+		ChannelID: ch.ID,
+		Type:      ch.Type,
+		Severity:  NormalizeSeverity(msg.Severity),
+		Status:    DeliveryFailed,
+	}
+	for attempt := 1; attempt <= m.maxAttempts; attempt++ {
+		d.Attempts = attempt
+		err := provider.Send(callCtx, normalizeConfig(ch.Config), msg)
+		if err == nil {
+			d.Status = DeliverySent
+			d.LastError = ""
+			d.At = m.now().Format(time.RFC3339)
+			return d
+		}
+		d.LastError = clipRunes(err.Error(), 300)
+		if IsCredentialError(err) {
+			d.Status = DeliveryAuthFailed
+			d.At = m.now().Format(time.RFC3339)
+			return d
+		}
+		if !IsRetryable(err) || attempt == m.maxAttempts {
+			d.Status = DeliveryFailed
+			d.At = m.now().Format(time.RFC3339)
+			return d
+		}
+		// 指数退避：200ms、400ms……等待可被 ctx 取消。
+		wait := m.retryBase * time.Duration(1<<uint(attempt-1))
+		if !sleepCtx(callCtx, wait, m.sleep) {
+			d.Status = DeliveryFailed
+			d.At = m.now().Format(time.RFC3339)
+			return d
+		}
+	}
+	d.At = m.now().Format(time.RFC3339)
+	return d
+}
+
+// sleepCtx 等待 d；ctx 取消时返回 false。
+func sleepCtx(ctx context.Context, d time.Duration, sleep func(time.Duration)) bool {
+	if ctx != nil && ctx.Err() != nil {
+		return false
+	}
+	if ctx == nil || d <= 0 {
+		if sleep != nil {
+			sleep(d)
+		}
+		return true
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+// skipDelivery 构造一条「未发送」的发送记录。
+func (m *Manager) skipDelivery(ch Channel, severity, status string) Delivery {
+	return Delivery{
+		ChannelID: ch.ID,
+		Type:      ch.Type,
+		Severity:  NormalizeSeverity(severity),
+		Status:    status,
+		At:        m.now().Format(time.RFC3339),
+	}
+}
+
+// recordDelivery 把记录追加到有界内存队列（调用方已持有 dispatchMu；内部用 m.mu）。
+func (m *Manager) recordDelivery(d Delivery) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.deliveries = append(m.deliveries, d)
+	if len(m.deliveries) > m.maxDeliveries {
+		m.deliveries = append([]Delivery(nil), m.deliveries[len(m.deliveries)-m.maxDeliveries:]...)
+	}
+}
+
+// checkAndMarkDedupe 判断去重键是否在窗口内出现过；未出现过则记下并返回 false。
+//
+// 检查与标记在同一把锁里完成，避免两个并发分发同时判定「没发过」。
+func (m *Manager) checkAndMarkDedupe(key string, now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pruneDedupeLocked(now)
+	if at, ok := m.dedupe[key]; ok && now.Sub(at) < m.dedupeWindow {
+		return true
+	}
+	m.dedupe[key] = now
+	return false
+}
+
+// pruneDedupeLocked 清掉窗口外/超量的去重键（调用方已持 m.mu）。
+func (m *Manager) pruneDedupeLocked(now time.Time) {
+	if len(m.dedupe) < 256 {
+		return
+	}
+	for k, at := range m.dedupe {
+		if now.Sub(at) >= m.dedupeWindow {
+			delete(m.dedupe, k)
+		}
+	}
+	if len(m.dedupe) >= 1024 {
+		// 极端情况下整表清空：去重是尽力而为，不能让它把内存撑爆。
+		m.dedupe = map[string]time.Time{}
+	}
+}
+
+// rateAllowed 判断全局每分钟配额是否还有。
+func (m *Manager) rateAllowed(now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pruneRateLocked(now)
+	return len(m.sendTimes) < m.maxPerMinute
+}
+
+// creditRate 记录一次成功投递。
+func (m *Manager) creditRate(now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sendTimes = append(m.sendTimes, now)
+	m.pruneRateLocked(now)
+}
+
+// pruneRateLocked 丢掉一分钟前的成功投递（调用方已持 m.mu）。
+func (m *Manager) pruneRateLocked(now time.Time) {
+	cut := now.Add(-time.Minute)
+	kept := m.sendTimes[:0]
+	for _, at := range m.sendTimes {
+		if at.After(cut) {
+			kept = append(kept, at)
+		}
+	}
+	m.sendTimes = kept
+}
+
+// dedupeKeyOf 计算默认去重键（title+body+event+severity 的 sha256 前 16 hex）。
+func dedupeKeyOf(msg Message) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(msg.Severity))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(msg.Title))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(msg.Body))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(msg.Event))
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}

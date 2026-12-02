@@ -68,9 +68,25 @@ var desktopCapRequiredPaths = map[string]bool{
 	"/api/preempt/auth":           true,
 }
 
+// desktopCapRequiredPrefixes 是「整棵子树都要求 capability」的路径前缀（T42 通知渠道）。
+// 渠道管理端点全部是敏感操作（配置含 token / SMTP 密码），读列表也包括在内。
+var desktopCapRequiredPrefixes = []string{
+	"/api/notify/channels",
+	"/api/notify/deliveries",
+	"/api/notify/send",
+}
+
 // desktopCapRequiredPath 判断该路径是否无条件要求桌面 capability。
 func desktopCapRequiredPath(path string) bool {
-	return desktopCapRequiredPaths[path]
+	if desktopCapRequiredPaths[path] {
+		return true
+	}
+	for _, prefix := range desktopCapRequiredPrefixes {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // desktopCapUnavailableBody 是「桌面端读不到 capability」的可读错误体。
@@ -214,19 +230,25 @@ func (r *remoteAPI) ReleaseTask(id string) (map[string]any, int) {
 	return r.postID("/api/release", id)
 }
 
-// HandleJSON 通用代理：GET 走 GET，其余（POST）走 POST，body 原样透传。
+// HandleJSON 通用代理：GET 走 GET，DELETE 走 DELETE，其余（POST/PUT）原方法透传。
 //
-// 与本地 api.Server.HandleJSON 的入参/返回一致，所以课表/保留段/设置那些绑定方法
-// 换数据源后行为不变。
+// 与本地 api.Server.HandleJSON 的入参/返回一致，所以课表/保留段/设置/通知渠道那些
+// 绑定方法换数据源后行为不变。T42 的渠道更新/删除用到 PUT/DELETE，必须原样转发
+// （以前把非 GET 一律当 POST 会把 PUT/DELETE 变成 404）。
 func (r *remoteAPI) HandleJSON(method, path string, body []byte) (map[string]any, int) {
-	if strings.EqualFold(method, http.MethodGet) {
-		out, code, err := r.do(http.MethodGet, path, nil)
-		if err != nil {
-			return map[string]any{"error": err.Error()}, http.StatusServiceUnavailable
-		}
-		return out, code
+	upper := strings.ToUpper(strings.TrimSpace(method))
+	if upper == "" {
+		upper = http.MethodPost
 	}
-	out, code, err := r.do(http.MethodPost, path, body)
+	var out map[string]any
+	var code int
+	var err error
+	if upper == http.MethodGet || upper == http.MethodDelete {
+		// DELETE 不带请求体（渠道 id 在路径里）；GET 也一样。
+		out, code, err = r.do(upper, path, nil)
+	} else {
+		out, code, err = r.do(upper, path, body)
+	}
 	if err != nil {
 		return map[string]any{"error": err.Error()}, http.StatusServiceUnavailable
 	}

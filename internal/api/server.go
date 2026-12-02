@@ -177,10 +177,13 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"termStart":     st.Timetable.TermStart,
 		// T36：settings 走脱敏副本 —— 敏感字段（notifyWechatURL）不进任何 API 响应，
 		// 只留 notifyWechatConfigured / notifyWechatHint。规则与实现见 core/redact.go。
-		"settings":  core.RedactSettings(st.Settings),
-		"resources": cardModel.ResourceView(st.Resources),
-		"usage":     usage,
-		"cpuSlots":  cpuSlots,
+		"settings": core.RedactSettings(st.Settings),
+		// T42（只增字段）：通知渠道脱敏摘要（id/type/name/enabled/minSeverity/quiet/
+		// configured/hint）。密钥只存在 data/notify-channels.json，绝不从这里出去。
+		"notifyChannels": s.NotifyChannelSummaries(),
+		"resources":      cardModel.ResourceView(st.Resources),
+		"usage":          usage,
+		"cpuSlots":       cpuSlots,
 		// T46：CPU 拓扑（逻辑核/物理核/SMT 兄弟/P|E/处理器组/affinity/预留核/建议示例）。
 		"cpuTopology": cpuTopology,
 		// T49（只增字段）：GPU 卡事实 + 每卡槽位/显存/利用率/占用任务。
