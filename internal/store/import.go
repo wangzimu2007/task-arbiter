@@ -42,7 +42,9 @@ func StateFromLegacy(raw []byte) (*core.State, error) {
 	tt := core.TimetableFromLegacy(lf.Calendar, lf.Reserved, termStart)
 
 	st := &core.State{
-		SchemaVersion: SchemaVersion,
+		// v1 state.json 的 schemaVersion 是契约版本；库结构版本由 store 迁移框架管理，
+		// 不是这个字段（见 core.StateVersion / store.SchemaVersion）。
+		SchemaVersion: core.StateVersion,
 		Settings:      lf.Settings,
 		Resources:     lf.Resources,
 		Tasks:         lf.Tasks,

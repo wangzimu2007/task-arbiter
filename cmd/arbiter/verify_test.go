@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,7 +80,7 @@ func TestRunVerifyOK(t *testing.T) {
 		t.Fatalf("正常库应退出 0，实际 %d：%s", code, out)
 	}
 	for _, want := range []string{
-		"OK schema=1", "tables=13/13", "integrity=ok",
+		fmt.Sprintf("OK schema=%d", store.SchemaVersion), "tables=13/13", "integrity=ok",
 		"blocks=0", "tasks=1", "leases=0", "debts=0",
 		"registry=0", "protected=0", "signinLog=0", "rules=0", "termStart=2026-08-24",
 	} {
@@ -141,7 +142,7 @@ func TestRunVerifySchemaMismatch(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("schema 版本不符应非 0 退出，输出：%s", out)
 	}
-	for _, want := range []string{"schema=99", "expected=1", "schema 版本不匹配"} {
+	for _, want := range []string{"schema=99", fmt.Sprintf("expected=%d", store.SchemaVersion), "schema 版本不匹配"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("输出缺少 %q：%s", want, out)
 		}

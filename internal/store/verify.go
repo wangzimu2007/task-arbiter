@@ -90,16 +90,20 @@ func OpenReadOnly(path string) (*DB, error) {
 	return &DB{sql: db, path: abs, readonly: true}, nil
 }
 
-// Verify 对当前（只读）连接做一次结构校验：完整性 → 表 → schema 版本 → 实体计数。
-//
-// 只读：全部是 SELECT / PRAGMA，除读文件外没有任何副作用。返回 error 只用于
-// 「连查询都做不了」的意外情况；结构性问题（缺表、schema 不符、integrity 非 ok）
-// 记进 Problems，由调用方按不通过处理。
+// Verify 对当前（只读）连接做一次结构校验，期望库处于当前程序版本 SchemaVersion。
 func (d *DB) Verify() (*VerifyReport, error) {
+	return d.VerifyExpected(SchemaVersion)
+}
+
+// VerifyExpected 与 Verify 相同，但期望的库结构版本由调用方指定。
+//
+// 用途：迁移/降级演练里，回滚到 v1 的库要用 -expect-schema 1 校验；常规 verify 用
+// Verify()（期望当前 SchemaVersion）。report.ExpectedSchemaVersion 如实记录期望值。
+func (d *DB) VerifyExpected(expect int) (*VerifyReport, error) {
 	rep := &VerifyReport{
 		Path:                  d.path,
 		SchemaVersion:         -1,
-		ExpectedSchemaVersion: SchemaVersion,
+		ExpectedSchemaVersion: expect,
 	}
 
 	integrity, ierr := d.integrityCheck()
@@ -139,9 +143,9 @@ func (d *DB) Verify() (*VerifyReport, error) {
 			rep.Problems = append(rep.Problems, "读取 schemaVersion 失败："+verr.Error())
 		} else {
 			rep.SchemaVersion = ver
-			if ver != SchemaVersion {
+			if ver != expect {
 				rep.Problems = append(rep.Problems,
-					fmt.Sprintf("schema 版本不匹配：库内 %d，期望 %d", ver, SchemaVersion))
+					fmt.Sprintf("schema 版本不匹配：库内 %d，期望 %d", ver, expect))
 			}
 		}
 		if ts, terr := d.meta("timetable.termStart"); terr == nil && ts != "" {
