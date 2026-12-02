@@ -704,7 +704,27 @@
       border: 1px solid var(--line); border-radius: 10px; background: var(--field);
       padding: 9px 11px; min-width: 0;
     }
-    .dev-block-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .dev-sections { margin-top: 12px; display: grid; gap: 10px; }
+    .dev-section-title { font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 0 6px; }
+    .dev-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+    .dev-tile {
+      border: 1px solid var(--line-soft); border-radius: 10px; background: var(--soft);
+      padding: 8px 10px; min-width: 0;
+    }
+    .dev-tile-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+    .dev-tile-name { font-size: 12px; font-weight: 600; color: var(--ink); word-break: break-word; }
+    .dev-tile-sub { font-size: 11px; color: var(--muted); }
+    .dev-bar { height: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; margin: 4px 0; }
+    .dev-bar > i { display: block; height: 100%; border-radius: 3px; background: var(--free); }
+    .dev-bar > i.warn { background: var(--warn-ink); }
+    .dev-bar > i.danger { background: var(--busy); }
+    .dev-kv { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+    .dev-kv b { color: var(--ink); font-weight: 600; }
+    .dev-tag { display: inline-block; padding: 0 6px; border-radius: 6px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); }
+    .dev-tag.warn { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); }
+    .dev-tag.danger { border-color: var(--danger-line); background: var(--resv-bg); color: var(--resv-ink); }
+    .dev-tag.ok { border-color: var(--free); color: var(--free); }
+    .dev-block-title {    .dev-block-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
     .dev-row {
       display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 12px;
       padding: 4px 0; border-top: 1px dashed var(--line-softer);
@@ -2057,6 +2077,30 @@
           <div class="dev-block">
             <div class="dev-block-title" data-i18n="devices.audio.title">音频</div>
             <div id="devAudio"></div>
+          </div>
+        </div>
+
+        <!-- T90 硬件明细：逐卡 GPU / 各盘容量 / 内存与提交 / 磁盘与网络实时速率 / 网络接口 / 电源 -->
+        <div class="dev-sections">
+          <div class="dev-section">
+            <div class="dev-section-title" data-i18n="devices.gpuDetail">显卡明细</div>
+            <div class="dev-cards" id="devGpuCards"></div>
+          </div>
+          <div class="dev-section">
+            <div class="dev-section-title" data-i18n="devices.diskDetail">磁盘明细</div>
+            <div class="dev-cards" id="devDiskCards"></div>
+          </div>
+          <div class="dev-section">
+            <div class="dev-section-title" data-i18n="devices.memDetail">内存与提交</div>
+            <div class="dev-cards" id="devMemCards"></div>
+          </div>
+          <div class="dev-section">
+            <div class="dev-section-title" data-i18n="devices.netDetail">网络与磁盘 I/O</div>
+            <div class="dev-cards" id="devNetCards"></div>
+          </div>
+          <div class="dev-section">
+            <div class="dev-section-title" data-i18n="devices.powerDetail">电源明细</div>
+            <div class="dev-cards" id="devPowerCards"></div>
           </div>
         </div>
       </div>
@@ -4893,6 +4937,52 @@ const I18N = {
     "devices.reason": "原因：{reason}",
     "devices.errors": "{n} 类探测失败（详见服务端日志）",
     "devices.gpu.title": "显卡（GPU）",
+    "devices.gpuDetail": "显卡明细",
+    "devices.gpu.utilChip": "利用率",
+    "devices.diskDetail": "磁盘明细",
+    "devices.memDetail": "内存与提交",
+    "devices.netDetail": "网络与磁盘 I/O",
+    "devices.powerDetail": "电源明细",
+    "devices.detail.vramUsed": "显存已用",
+    "devices.detail.dedicatedVram": "专用显存",
+    "devices.detail.sharedVram": "共享显存",
+    "devices.detail.noLive": "无实时数据（仅 DXGI 信息）",
+    "devices.detail.temp": "温度",
+    "devices.detail.power": "功耗",
+    "devices.detail.encoder": "编码",
+    "devices.detail.decoder": "解码",
+    "devices.detail.diskTotal": "总容量",
+    "devices.detail.diskUsed": "已用",
+    "devices.detail.diskFree": "可用",
+    "devices.detail.fs": "文件系统",
+    "devices.detail.ramTitle": "物理内存",
+    "devices.detail.commitTitle": "提交内存",
+    "devices.detail.commitUsed": "已提交 / 上限",
+    "devices.detail.pagefile": "页面文件",
+    "devices.detail.total": "总计",
+    "devices.detail.used": "已用",
+    "devices.detail.free": "可用",
+    "devices.detail.ioTitle": "实时速率（采样点）",
+    "devices.detail.rateRx": "网络 下行 / 上行",
+    "devices.detail.rateDisk": "磁盘 读 / 写",
+    "devices.detail.vpn": "VPN",
+    "devices.detail.metered": "计量",
+    "devices.detail.up": "已连接",
+    "devices.detail.desc": "描述",
+    "devices.detail.mac": "MAC",
+    "devices.detail.battery": "电池",
+    "devices.detail.charging": "充电中",
+    "devices.detail.discharging": "放电中",
+    "devices.detail.level": "电量",
+    "devices.detail.ac": "交流电",
+    "devices.detail.acOn": "已接通",
+    "devices.detail.acOff": "未接通",
+    "devices.detail.remaining": "剩余时间",
+    "devices.detail.saver": "节电模式",
+    "devices.detail.on": "开",
+    "devices.detail.powerTitle": "电源",
+    "devices.detail.noBattery": "无电池（台式机/固定供电）",
+    "devices.detail.noSample": "暂无采样数据（服务启动后最多 1 分钟）",
     "devices.gpu.empty": "没有 GPU 数据",
     "devices.gpu.kindDiscrete": "独显",
     "devices.gpu.kindIntegrated": "核显",
@@ -6665,6 +6755,52 @@ const I18N = {
     "devices.reason": "Reason: {reason}",
     "devices.errors": "{n} probe(s) failed (see server log)",
     "devices.gpu.title": "GPUs",
+    "devices.gpuDetail": "GPU details",
+    "devices.gpu.utilChip": "Utilization",
+    "devices.diskDetail": "Disk details",
+    "devices.memDetail": "Memory & commit",
+    "devices.netDetail": "Network & disk I/O",
+    "devices.powerDetail": "Power details",
+    "devices.detail.vramUsed": "VRAM used",
+    "devices.detail.dedicatedVram": "Dedicated VRAM",
+    "devices.detail.sharedVram": "Shared VRAM",
+    "devices.detail.noLive": "No live data (DXGI only)",
+    "devices.detail.temp": "Temp",
+    "devices.detail.power": "Power",
+    "devices.detail.encoder": "Encoder",
+    "devices.detail.decoder": "Decoder",
+    "devices.detail.diskTotal": "Total",
+    "devices.detail.diskUsed": "Used",
+    "devices.detail.diskFree": "Free",
+    "devices.detail.fs": "Filesystem",
+    "devices.detail.ramTitle": "Physical memory",
+    "devices.detail.commitTitle": "Commit",
+    "devices.detail.commitUsed": "Committed / limit",
+    "devices.detail.pagefile": "Pagefile",
+    "devices.detail.total": "Total",
+    "devices.detail.used": "Used",
+    "devices.detail.free": "Free",
+    "devices.detail.ioTitle": "Live rates (sample)",
+    "devices.detail.rateRx": "Network down / up",
+    "devices.detail.rateDisk": "Disk read / write",
+    "devices.detail.vpn": "VPN",
+    "devices.detail.metered": "Metered",
+    "devices.detail.up": "Up",
+    "devices.detail.desc": "Description",
+    "devices.detail.mac": "MAC",
+    "devices.detail.battery": "Battery",
+    "devices.detail.charging": "Charging",
+    "devices.detail.discharging": "Discharging",
+    "devices.detail.level": "Level",
+    "devices.detail.ac": "AC",
+    "devices.detail.acOn": "Connected",
+    "devices.detail.acOff": "Disconnected",
+    "devices.detail.remaining": "Remaining",
+    "devices.detail.saver": "Battery saver",
+    "devices.detail.on": "On",
+    "devices.detail.powerTitle": "Power",
+    "devices.detail.noBattery": "No battery (desktop/AC only)",
+    "devices.detail.noSample": "No sample yet (up to 1 minute after service start)",
     "devices.gpu.empty": "No GPU data",
     "devices.gpu.kindDiscrete": "Discrete",
     "devices.gpu.kindIntegrated": "Integrated",
@@ -8890,6 +9026,7 @@ function watchSystemLang() {
       renderDeviceVirtualization(dev);
       renderDeviceSecurity(dev);
       renderDeviceAudio(dev);
+      renderDeviceDetails(st);
     }
 
     function renderDeviceWarnings(dev) {
@@ -9261,6 +9398,204 @@ function watchSystemLang() {
         deviceChipHTML({ text: t(a.outputBusy === true ? "devices.audio.busy" : "devices.audio.idle"), cls: a.outputBusy === true ? "warn" : "ok" }) +
         "</div>";
     }
+
+    // ---------- T90 硬件明细（逐卡 GPU / 磁盘容量 / 内存提交 / I/O / 电源）----------
+    // 设备快照来自 GetState.devices；磁盘/网络实时速率、提交内存、页面文件来自
+    // 最新 /api/metrics/history 采样点（60s 一行，缺失时显示「暂无采样」）。
+    let deviceMetricsPoint = null;
+    let deviceMetricsBusy = false;
+
+    function devDetailGB(gb) {
+      const n = Number(gb);
+      if (!isFinite(n) || n <= 0) return "0 GB";
+      return (n >= 100 ? Math.round(n) : n.toFixed(1)) + " GB";
+    }
+    function devDetailBytes(bytes) {
+      const n = Number(bytes);
+      if (!isFinite(n) || n <= 0) return "0 GB";
+      return devDetailGB(n / (1024 * 1024 * 1024));
+    }
+    function devDetailBar(pct, cls) {
+      const p = Math.max(0, Math.min(100, Number(pct) || 0));
+      return '<div class="dev-bar"><i class="' + (cls || "") + '" style="width:' + p.toFixed(1) + '%"></i></div>';
+    }
+    function devDetailKV(label, value) {
+      return '<div class="dev-kv"><span>' + escHtml(label) + '</span><b>' + escHtml(String(value)) + '</b></div>';
+    }
+    function devDetailKindKey(kind) {
+      if (kind === "discrete") return "devices.gpu.kindDiscrete";
+      if (kind === "integrated") return "devices.gpu.kindIntegrated";
+      if (kind === "software") return "devices.gpu.kindSoftware";
+      return "devices.gpu.kindUnknown";
+    }
+    function devDetailGpuCards(dev) {
+      const box = $("devGpuCards");
+      if (!box) return;
+      const gpus = (dev.gpus || []).filter((g) => g && !g.duplicate);
+      if (!gpus.length) { box.innerHTML = devicesUnavailableHTML(t("devices.gpu.empty")); return; }
+      box.innerHTML = gpus.map((g) => {
+        const nv = g.nvidia || {};
+        const totalMB = devicesNum(nv.memoryTotalMB);
+        const usedMB = devicesNum(nv.memoryUsedMB);
+        const hasNv = nv.available === true && totalMB !== null && totalMB > 0;
+        const pct = hasNv && usedMB !== null ? (usedMB / totalMB) * 100 : null;
+        let stats = "";
+        if (hasNv) {
+          if (usedMB !== null) stats += devDetailKV(t("devices.detail.vramUsed"), devDetailGB(usedMB / 1024) + " / " + devDetailGB(totalMB / 1024));
+          if (nv.utilPct != null) stats += devDetailKV(t("devices.gpu.utilChip"), Math.round(nv.utilPct) + "%");
+          if (nv.tempC != null) stats += devDetailKV(t("devices.detail.temp"), Math.round(nv.tempC) + " °C");
+          if (nv.powerW != null) stats += devDetailKV(t("devices.detail.power"), (Math.round(nv.powerW * 10) / 10) + " W" + (nv.powerLimitW ? " / " + Math.round(nv.powerLimitW) + " W" : ""));
+          if (nv.encoderPct != null) stats += devDetailKV(t("devices.detail.encoder"), Math.round(nv.encoderPct) + "%");
+          if (nv.decoderPct != null) stats += devDetailKV(t("devices.detail.decoder"), Math.round(nv.decoderPct) + "%");
+        } else {
+          stats += devDetailKV(t("devices.detail.dedicatedVram"), devDetailGB(g.dedicatedVramGB));
+          stats += devDetailKV(t("devices.detail.sharedVram"), devDetailGB(g.sharedVramGB));
+          stats += '<div class="dev-kv"><span>' + escHtml(t("devices.detail.noLive")) + "</span></div>";
+        }
+        return '<div class="dev-tile" data-gpu-index="' + escHtml(String(g.index)) + '">' +
+          '<div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(g.name || t("devices.gpu.kindUnknown")) + "</span>" +
+          '<span class="dev-tag">' + escHtml(t(devDetailKindKey(g.kind))) + "</span>" +
+          (g.vendor ? '<span class="dev-tile-sub">' + escHtml(g.vendor) + "</span>" : "") + "</div>" +
+          (hasNv ? devDetailBar(pct, pct >= 95 ? "danger" : pct >= 85 ? "warn" : "") : "") +
+          stats + "</div>";
+      }).join("");
+    }
+    function devDetailDiskCards(dev) {
+      const box = $("devDiskCards");
+      if (!box) return;
+      if (!dev || dev.disksAvailable !== true) { box.innerHTML = devicesUnavailableHTML(t("devices.disk.unavailable")); return; }
+      const disks = (dev.disks || []).filter((d) => d && d.available !== false);
+      if (!disks.length) { box.innerHTML = devicesUnavailableHTML(t("devices.disk.empty")); return; }
+      box.innerHTML = disks.map((d) => {
+        const total = Number(d.totalBytes) || 0;
+        const free = Number(d.freeBytes) || 0;
+        const used = Math.max(0, total - free);
+        const usedPct = total > 0 ? (used / total) * 100 : 0;
+        const cls = d.lowSpace ? "danger" : usedPct >= 90 ? "warn" : "";
+        const name = (d.letter || "") + (d.label ? " · " + d.label : "");
+        return '<div class="dev-tile">' +
+          '<div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(name || d.path || t("devices.disk.title")) + "</span>" +
+          (d.lowSpace ? '<span class="dev-tag danger">' + escHtml(t("devices.disk.low")) + "</span>" : "") + "</div>" +
+          devDetailBar(usedPct, cls) +
+          devDetailKV(t("devices.detail.diskTotal"), devDetailBytes(total)) +
+          devDetailKV(t("devices.detail.diskUsed"), devDetailBytes(used)) +
+          devDetailKV(t("devices.detail.diskFree"), devDetailBytes(free) + " · " + Math.round(Number(d.freePct) || 0) + "%") +
+          (d.filesystem ? devDetailKV(t("devices.detail.fs"), d.filesystem) : "") + "</div>";
+      }).join("");
+    }
+    function devDetailMemCards(st) {
+      const box = $("devMemCards");
+      if (!box) return;
+      const ram = (st && st.ledger && st.ledger.ram) || {};
+      const m = deviceMetricsPoint || {};
+      const totalGB = devicesNum(ram.totalGB);
+      const freeGB = devicesNum(ram.freeRealGB);
+      const usedGB = totalGB !== null && freeGB !== null ? Math.max(0, totalGB - freeGB) : null;
+      let out = "";
+      if (totalGB !== null && usedGB !== null) {
+        const pct = (usedGB / totalGB) * 100;
+        out += '<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(t("devices.detail.ramTitle")) + "</span></div>" +
+          devDetailBar(pct, pct >= 90 ? "warn" : "") +
+          devDetailKV(t("devices.detail.total"), devDetailGB(totalGB)) +
+          devDetailKV(t("devices.detail.used"), devDetailGB(usedGB)) +
+          devDetailKV(t("devices.detail.free"), devDetailGB(freeGB)) + "</div>";
+      }
+      const usedMB = devicesNum(m.commitUsedMB);
+      const limitMB = devicesNum(m.commitLimitMB);
+      const pf = devicesNum(m.pagefilePct);
+      if (usedMB !== null && limitMB !== null && limitMB > 0) {
+        const pct = (usedMB / limitMB) * 100;
+        out += '<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(t("devices.detail.commitTitle")) + "</span></div>" +
+          devDetailBar(pct, pct >= 90 ? "warn" : "") +
+          devDetailKV(t("devices.detail.commitUsed"), devDetailGB(usedMB / 1024) + " / " + devDetailGB(limitMB / 1024)) +
+          (pf !== null ? devDetailKV(t("devices.detail.pagefile"), Math.round(pf) + "%") : "") + "</div>";
+      }
+      box.innerHTML = out || devicesUnavailableHTML(t("devices.detail.noSample"));
+    }
+    function devDetailNetCards(dev) {
+      const box = $("devNetCards");
+      if (!box) return;
+      const m = deviceMetricsPoint || {};
+      let out = "";
+      const rx = devicesNum(m.netRxKBps);
+      const tx = devicesNum(m.netTxKBps);
+      const dr = devicesNum(m.diskReadKBps);
+      const dw = devicesNum(m.diskWriteKBps);
+      function rate(v) {
+        if (v === null) return "—";
+        return v >= 1024 ? (v / 1024).toFixed(1) + " MB/s" : Math.round(v) + " KB/s";
+      }
+      if (rx !== null || tx !== null || dr !== null || dw !== null) {
+        out += '<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(t("devices.detail.ioTitle")) + "</span></div>";
+        if (rx !== null || tx !== null) out += devDetailKV(t("devices.detail.rateRx"), rate(rx) + " / " + rate(tx));
+        if (dr !== null || dw !== null) out += devDetailKV(t("devices.detail.rateDisk"), rate(dr) + " / " + rate(dw));
+        out += "</div>";
+      }
+      const net = (dev && dev.network) || {};
+      const adapters = Array.isArray(net.adapters) ? net.adapters.filter((a) => a && a.up) : [];
+      adapters.forEach((a) => {
+        const tags = [];
+        if (a.vpn) tags.push('<span class="dev-tag warn">' + escHtml(t("devices.detail.vpn")) + "</span>");
+        if (a.meteredKnown && a.metered) tags.push('<span class="dev-tag warn">' + escHtml(t("devices.detail.metered")) + "</span>");
+        if (a.linkSpeedMbps) tags.push('<span class="dev-tag">' + Math.round(a.linkSpeedMbps) + " Mbps</span>");
+        out += '<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(a.name || a.description || t("devices.network.title")) + "</span>" +
+          '<span class="dev-tag ok">' + escHtml(t("devices.detail.up")) + "</span>" + tags.join("") + "</div>" +
+          (a.description && a.description !== a.name ? devDetailKV(t("devices.detail.desc"), a.description) : "") +
+          (a.mac ? devDetailKV(t("devices.detail.mac"), a.mac) : "") + "</div>";
+      });
+      box.innerHTML = out || devicesUnavailableHTML(t("devices.detail.noSample"));
+    }
+    function devDetailPowerCards(dev) {
+      const box = $("devPowerCards");
+      if (!box) return;
+      const p = (dev && dev.power) || {};
+      if (p.available !== true) { box.innerHTML = devicesUnavailableHTML(t("devices.power.unavailable")); return; }
+      let out = "";
+      if (p.batteryPresent) {
+        const pct = devicesNum(p.batteryPercent);
+        out += '<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(t("devices.detail.battery")) + "</span>" +
+          '<span class="dev-tag ' + (p.batteryCharging ? "ok" : "") + '">' + escHtml(t(p.batteryCharging ? "devices.detail.charging" : "devices.detail.discharging")) + "</span></div>" +
+          (pct !== null ? devDetailBar(pct, pct <= 20 ? "danger" : pct <= 40 ? "warn" : "") : "") +
+          (pct !== null ? devDetailKV(t("devices.detail.level"), Math.round(pct) + "%") : "") +
+          (p.acKnown ? devDetailKV(t("devices.detail.ac"), t(p.ac ? "devices.detail.acOn" : "devices.detail.acOff")) : "") +
+          (p.batteryTimeLeftMin != null ? devDetailKV(t("devices.detail.remaining"), Math.round(p.batteryTimeLeftMin) + " min") : "") +
+          (p.batterySaver ? devDetailKV(t("devices.detail.saver"), t("devices.detail.on")) : "") + "</div>";
+      } else {
+        out += '<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(t("devices.detail.powerTitle")) + "</span></div>" +
+          devDetailKV(t("devices.detail.ac"), p.acKnown ? t(p.ac ? "devices.detail.acOn" : "devices.detail.acOff") : "—") +
+          '<div class="dev-kv"><span>' + escHtml(t("devices.detail.battery")) + "</span><b>" + escHtml(t("devices.detail.noBattery")) + "</b></div></div>";
+      }
+      box.innerHTML = out;
+    }
+    function renderDeviceDetails(st) {
+      const dev = st && st.devices;
+      if (!dev || !devicesHasData(dev)) return;
+      devDetailGpuCards(dev);
+      devDetailDiskCards(dev);
+      devDetailMemCards(st);
+      devDetailNetCards(dev);
+      devDetailPowerCards(dev);
+    }
+    async function loadDeviceMetrics() {
+      if (deviceMetricsBusy) return;
+      deviceMetricsBusy = true;
+      try {
+        const app = window.go && window.go.main && window.go.main.App;
+        if (!app || typeof app.GetMetricsHistory !== "function") return;
+        const raw = await app.GetMetricsHistory("24h", "5m");
+        const data = JSON.parse(raw || "{}");
+        const pts = Array.isArray(data.points) ? data.points : [];
+        deviceMetricsPoint = pts.length ? pts[pts.length - 1] : null;
+        if (lastDevicesState) renderDeviceDetails(lastDevicesState);
+      } catch (err) { /* 明细是旁路，失败不影响设备卡 */ } finally {
+        deviceMetricsBusy = false;
+      }
+    }
+    loadDeviceMetrics();
+    setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      loadDeviceMetrics();
+    }, 60000);
 
     // 语言切换：静态文案由 applyLang 刷，动态设备行/警告文案要按新语言重画。
     if (Array.isArray(I18N_RENDERERS)) {

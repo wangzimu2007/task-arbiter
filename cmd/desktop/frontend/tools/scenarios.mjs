@@ -3020,7 +3020,26 @@ export const scenarios = [
         await page.evaluate(() => !!document.querySelector('#devicesWarnings .dev-warn.critical')));
       check('meta 显示采样耗时', (await page.text('#devicesMeta')).indexOf('73 ms') >= 0, await page.text('#devicesMeta'));
 
-      // 旧服务端 / 非 Windows：state 里没有 devices → 整卡显示「不可用」，不留假 0，也不影响其它卡片。
+          // 硬件明细：GPU 逐卡 / 磁盘容量 / 内存提交 / 网络与磁盘 I/O / 电源
+    const detail = await page.evaluate(() => ({
+      gpuTiles: document.querySelectorAll('#devGpuCards .dev-tile').length,
+      gpuText: document.getElementById('devGpuCards').textContent,
+      diskTiles: document.querySelectorAll('#devDiskCards .dev-tile').length,
+      diskText: document.getElementById('devDiskCards').textContent,
+      memText: document.getElementById('devMemCards').textContent,
+      netText: document.getElementById('devNetCards').textContent,
+      powerText: document.getElementById('devPowerCards').textContent,
+      bars: document.querySelectorAll('.dev-sections .dev-bar').length,
+    }));
+    check('GPU 明细逐卡渲染（2 张，重复适配器不算）', detail.gpuTiles === 2 && detail.gpuText.indexOf('RTX 5090') >= 0 && detail.gpuText.indexOf('Intel') >= 0, detail.gpuText);
+    check('GPU 明细含显存条/温度/功耗/利用率', detail.gpuText.indexOf('显存已用') >= 0 && detail.gpuText.indexOf('温度') >= 0 && detail.gpuText.indexOf('功耗') >= 0 && detail.gpuText.indexOf('利用率') >= 0, detail.gpuText);
+    check('磁盘明细逐盘渲染（C:/D:）+ 已用/可用', detail.diskTiles === 2 && detail.diskText.indexOf('C:') >= 0 && detail.diskText.indexOf('D:') >= 0 && detail.diskText.indexOf('已用') >= 0, detail.diskText);
+    check('内存明细含物理内存/提交内存/页面文件', detail.memText.indexOf('物理内存') >= 0 && detail.memText.indexOf('提交内存') >= 0 && detail.memText.indexOf('页面文件') >= 0, detail.memText);
+    check('网络与 I/O 明细含实时速率/接口标签', detail.netText.indexOf('网络 下行') >= 0 && detail.netText.indexOf('磁盘 读') >= 0 && detail.netText.indexOf('WLAN') >= 0 && detail.netText.indexOf('VPN') >= 0, detail.netText);
+    check('电源明细含电量/AC/放电中', detail.powerText.indexOf('电量') >= 0 && detail.powerText.indexOf('交流电') >= 0 && detail.powerText.indexOf('放电中') >= 0, detail.powerText);
+    check('明细区有进度条（显存/磁盘/内存/电池）', detail.bars >= 4, detail.bars);
+
+// 旧服务端 / 非 Windows：state 里没有 devices → 整卡显示「不可用」，不留假 0，也不影响其它卡片。
       await page.evaluate(() => {
         const next = JSON.parse(JSON.stringify(window.__stubState || {}));
         delete next.devices;
@@ -4041,7 +4060,7 @@ function t48DevicesState() {
         index: 0, name: 'NVIDIA GeForce RTX 5090 Laptop GPU', vendor: 'nvidia', vendorId: 4318, deviceId: 1,
         kind: 'discrete', integrated: false, software: false, dedicatedVramGB: 23.6, sharedVramGB: 32,
         luid: '0x0000000000015108', available: true,
-        nvidia: { available: true, index: 0, tempC: 51, powerW: 51.7, powerLimitW: 175, utilPct: 9, encoderPct: 0, decoderPct: 0 },
+        nvidia: { available: true, index: 0, memoryTotalMB: 24463, memoryUsedMB: 3088, tempC: 51, powerW: 51.7, powerLimitW: 175, utilPct: 9, encoderPct: 0, decoderPct: 0 },
       },
       {
         index: 1, name: 'Intel(R) Graphics', vendor: 'intel', vendorId: 32902, deviceId: 2,
@@ -4095,6 +4114,14 @@ function t48DevicesState() {
     ],
     errors: [],
   };
+  st.metricsPoints = [{
+    t: st.now, samples: 5,
+    cpu: 12, cpuMax: 30, ramPct: 55, ramUsedMB: 21000,
+    commitUsedMB: 32000, commitLimitMB: 64000, pagefilePct: 7,
+    netRxKBps: 1766.7, netTxKBps: 12.4, diskReadKBps: 0, diskWriteKBps: 170.8,
+    gpus: [{ name: 'NVIDIA GeForce RTX 5090 Laptop GPU', utilPct: 9, vramUsedMB: 3088, vramTotalMB: 24463, vramPct: 12.6, tempC: 51, powerW: 51.7, clockMHz: 1700 }],
+    volumes: [{ name: 'C:', freeGB: 345, totalGB: 878, freePct: 39.3 }],
+  }];
   return st;
 }
 
