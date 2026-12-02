@@ -498,7 +498,7 @@ commit/push；worker 不执行 git 操作）。加固后强杀默认**关闭**�
   生成 `desktop-exe.json` pin，否则桌面端敏感功能一律 fail-closed。
 - [ ] **残余风险（如实记录）**：注入桌面进程 / 读取其内存可绕过身份校验；pin 的路径+哈希对
   Users 可读（用于比对，本身不是秘密）；本地库模式没有网络身份校验（进程内可信）；
-  capability 仍是软秘密（同用户可读文件）。
+  capability 仍是软秘密（同用户可读文件）。
 
 ## 2026-12-02 12:3x T22 第四轮：第三轮复审 REJECT 修复（身份缓存加强 / 部署 ACL / 上报脚本 / escape 收紧）
 
@@ -860,3 +860,19 @@ arbiter 账面 `resources.cpu.capacity=2`、`usage.cpu=1`、`ledger.cpu.utilPct=
 
 **已知边界**：`ledger.cpu.schedulable` 只回答「CPU 资源维度能否再放一个 cpu 任务」，
 不等于任意任务可调度（gpu/ram/前台/保留时段仍各自有闸）。
+
+## 2026-12-02 14:00（谷时收工，部署在途，只记录）
+
+- [ ] **P1 提权迁移部署未完成**：`deploy.ps1 -WaitIdleMinutes 90`（PID 66140）自 **13:46:35** 起等空闲门，
+  `C:\Program Files\arbiter` 不存在，线上仍是 **11:46** 产物（pid 64340，`bin\arbiter.exe` 11:46:47）；
+  `/api/cpu/placement`、`/api/devices`、`/api/processes` 均 **404**。deadline ≈ **15:16:35**，超时 exit 2 不部署。
+  下一步：用户空闲时让它跑完；过了 deadline 就手动 `scripts\deploy.ps1`（**不要 `-Force`**，会打断用户）。
+- [ ] **P1 `ArbiterDeploy` 计划任务缺失 → 空闲时会弹 UAC**：`deploy.ps1` 的 `$taskOk` 探测失败后回退
+  `Start-Process -Verb RunAs`（`:70-73`）；`schtasks /query /tn ArbiterDeploy` 报
+  「找不到指定的文件」，现存仅 `Arbiter-AB-Daily` / `Arbiter-Deferred-Resume` / `Arbiter-Health`。
+  无人点「是」则迁移卡住。下一步：先跑 `scripts\setup-deploy-task.ps1` 重建任务再部署。
+- [ ] **P2 T22 身份链端到端未验**：七轮复审只关代码/规则层，真实「Program Files 运行 + pin 写入 +
+  服务端祖先链自检 + guard 放行」没跑过。验收清单见 `HANDOFF.md` 14:0x 段与 `PROGRESS.md` 14:00 段 U3。
+- [ ] **P2 迁移回滚未演练**：`deploy-elevated.ps1:119-204` 会停旧进程 → 备份 → 复制到 Program Files → 删旧目录；
+  万一新路径被 T22 判成不可信，桌面整体 403，只能手工把备份拷回。部署前先记下备份路径。
+- 观察：本轮未 push 0 个（`origin/main` = `main` = `1e8b772`）；工作树干净。

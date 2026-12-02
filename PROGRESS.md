@@ -1608,3 +1608,31 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 集成：与 T36/T37/T45/T46/T47/T48 的 9 个冲突全部合并（settings 脱敏+cpuSlots+cpuTopology+devices 并存、前端 cpuCard/devicesCard/guard/强杀密码弹窗共存、部署脚本 Program Files+ACL 基线检查）。
 - 主树：**814 Go 测试**、A/B 46/0、19+1 套 JS、harness 25/25、BOM/hardcodes OK。
 - 部署：启动提权迁移（LOCALAPPDATA → `%ProgramFiles%\arbiter`、备份旧目录、更新快捷方式、收紧并校验 ACL、写 `desktop-exe.json` pin），由空闲门控执行。
+
+## 14:00 收工（12-02，谷时结束）· 部署在途与未验证清单
+
+> 12:00–14:00 这段谷时窗口把 T45/T46/T47/T48/T22 全合了（814 Go 测试 / 19+1 套 JS / harness 25/25 /
+> A-B 46/0），但**部署没跑完**：提权迁移进程从 13:46 起在等空闲门，到现在（14:00）还没触发。
+> 非谷时不动部署、不动代码，只把状态与验收清单写清楚。
+
+### 线上与源码的实际差距
+
+| 项 | 线上（11:46 产物） | 源码 main（`301e0d4`） |
+|---|---|---|
+| 服务 | pid 64340，`bin\arbiter.exe` 11:46:47 | T45 CPU 语义 / T46 拓扑 / T48 设备 / T22 身份加固 |
+| 桌面端 | `%LOCALAPPDATA%\Programs\arbiter\arbiter.exe` 11:46:41 | 应迁到 `%ProgramFiles%\arbiter` + 写 pin |
+| 端点 | `/api/cpu/placement`、`/api/devices`、`/api/processes` 均 **404** | 这三条应存在 |
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **提权迁移部署仍在等空闲门（P1）** | `deploy.ps1 -WaitIdleMinutes 90` 自 13:46:35 起轮询，键鼠不空闲就不动；`C:\Program Files\arbiter` 仍不存在 | 进程 PID 66140（命令行为 `-File ...\deploy.ps1 -WaitIdleMinutes 90`）、`scripts\deploy-request.json` 13:46:36（rebuildService+replaceDesktop）；**deadline ≈15:16:35**，超时 exit 2 且不部署 | 用户空闲时让它自己跑完；若过了 15:16 就下次手动 `scripts\deploy.ps1`（别 `-Force`，避免打断用户） |
+| U2 | **`ArbiterDeploy` 计划任务缺失 → 空闲时会弹 UAC（P1）** | deploy.ps1 的 `$taskOk` 探测失败，回退 `Start-Process -Verb RunAs`；无人点「是」迁移就卡住 | `schtasks /query /tn ArbiterDeploy` → `ERROR: The system cannot find the file specified`；现存只有 `Arbiter-AB-Daily` / `Arbiter-Deferred-Resume` / `Arbiter-Health`；`deploy.ps1:70-73` 明确 this fallback | 先 `scripts\setup-deploy-task.ps1` 重建任务再部署；或本人守在现场点一次 UAC |
+| U3 | **T22 身份链只过了代码/规则层，端到端没验** | 七轮复审关的是「可伪造」路径，真实「从 Program Files 运行 + pin 写入 + 服务端祖先链自检 + guard 放行」尚未跑过一次 | `PROGRESS` 13:5x 段只记录合并与测试；HANDOFF 14:0x 段列了验收清单但没执行 | 部署后按 HANDOFF 清单逐条：桌面从新路径运行、`desktop-exe.json` 存在、`harden-data-acl.ps1 -VerifyOnly` exit 0、`/api/state` 含 cpuSlots/cpuTopology/devices、guard 身份链、强杀密码弹窗 |
+| U4 | 迁移的**回滚路径没演练** | 迁移会停旧进程 → 备份 → 复制到 Program Files → 删旧目录；若 T22 身份校验把新路径判成不可信，桌面会整体 403，恢复要手工回滚 | `deploy-elevated.ps1:119-204`（幂等迁移 + 备份到 ProgramData + 删旧目录）；无回滚演练记录 | 部署前先记下旧 exe 路径与备份目录；失败就 `Copy-Item` 备份回去并重启桌面 |
+| U5 | T46/T47 CPU 拓扑没真机验 | 拓扑探测/预留核/放置建议/热力图只有单测与 harness；AMD 退化同质核、预留核落库、点选预留 400 回滚都没真机点过 | `docs/CPU-TOPOLOGY.md`；`cpui.test 141` 断言 + harness `t47` | 部署后打开 CPU 卡：看物理核分组是否与 `Get-CimInstance` 一致、点选预留后查设置落库、策略改「自动绑定」应弹警告 |
+| U6 | T48 设备事实层只在 dev 跑过 | 14 类警告（磁盘低/电池/计量/锁屏/RDP/GPU 温度/Defender 扫描等）未在生产部署后复核，可能误报 | `docs/DEVICES.md`；`devices.test 121` 断言 + harness `t48-devices`；真机数据来自开发环境 | 部署后看设备卡：GPU 应列 5090 独显 + 核显、磁盘 C/D/E/F、电池 79% AC、Defender 扫描告警是否合理 |
+
+**还有一项待开工（不是未验证）**：T49「多卡按卡分配」等 T22 部署验证通过后再开。
+**本轮没有动代码**，只做只读核查 + 文档。**没有暂停目标**（`get_goal` = null）。

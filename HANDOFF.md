@@ -203,3 +203,15 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - main = `301e0d4`：T36/T37 + T45 + T46 + T47 + T48 + T22（七轮复审）
 - 814 Go 测试、19+1 套 JS、harness 25/25、A/B 46/0
 - 部署：`%ProgramFiles%\arbiter` 迁移 + pin + ACL（空闲门控后台执行）；部署后验证：桌面从新路径运行、pin 存在、harden -VerifyOnly exit 0、`/api/state` 含 cpuSlots/cpuTopology/devices、guard 身份链、微信推送
+
+## 2026-12-02 14:00 谷时收工（部署仍在等空闲门）
+
+- 工作树干净、**未 push 0**（`origin/main` = `main` = `1e8b772`）、**没有暂停目标**（无活动 goal）。
+- **部署没跑完**：`deploy.ps1 -WaitIdleMinutes 90`（PID 66140）自 **13:46:35** 起等空闲门，
+  `C:\Program Files\arbiter` 仍不存在，线上是 **11:46** 产物（pid 64340）。
+  `/api/cpu/placement`、`/api/devices`、`/api/processes` 实测均为 **404**。
+  deadline ≈ **15:16:35**，超时 exit 2 且不部署。
+- **风险：`ArbiterDeploy` 计划任务不存在** → 空闲后回退 `Start-Process -Verb RunAs`，会弹 UAC；
+  无人点「是」迁移就卡住。部署前建议先跑 `scripts\setup-deploy-task.ps1` 重建任务。
+- 未验证清单：`PROGRESS.md` 14:00 段 U1–U6（部署在途 / UAC 缺口 / T22 端到端 / 迁移回滚 / CPU 拓扑真机 / 设备层复核）；
+  待办 T49（多卡按卡分配）等 T22 部署验证通过再开。
