@@ -152,4 +152,15 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - **T22 未合并**（独立 review 拦下两个 P1），WIP 在分支 `overnight/T22-lead`（`56eb3d8`，禁止合并），修法见 `docs/PENDING-FIXES.md`；worktree 已清理。
 - 清理：11 个残留 worktree 目录、已合并分支 T21/T24/T25 与 T4–T7、仓库根误建 `.overnight/`。
 - `planctl.py` 增加 plan.json 结构门禁（JSON/必填字段/id 唯一/依赖存在），防止 worker 写出坏 plan 后拖到晚步骤才炸。
-- **102 个提交未 push**（origin/main 落后），等用户确认后 push。
+- ~~**102 个提交未 push**（origin/main 落后），等用户确认后 push。~~
+  → **09:00 复核：已全部推送**（`origin/main` 与 `main` 同为 `064f933`，未 push **0** 个）。
+
+## 2026-12-02 09:00 谷时收工
+
+- 工作树干净；**没有暂停目标**（`get_goal` = null，本来也没有活动 goal）。
+- **线上部署落后（P1）**：服务与桌面端仍是 `01:57` 产物，T21/T24/T25 只合了源码。
+  只读探测 `/api/rules`、`/api/dag`、`/api/ics` 全 404（`/api/health` 200，pid 58024）。
+  谷时跑 `scripts\deploy.ps1`（自带空闲闸）后复测。
+- **T22 正在另一会话的 `worktree T22-fix` 里修**（8 个未提交改动，都是 P1 相关文件）——
+  收工期间**不要清理该 worktree、不要合并 `overnight/T22-fix`**。
+- 未验证清单：`PROGRESS.md` 09:00 段 U1–U6（部署 / T22 进行中 / T21 演练 / T25 真环境 / T24 无 UI / 文档陈旧）。

@@ -1,4 +1,4 @@
-﻿# 进度
+# 进度
 
 > 阶段总结见 `docs/V2-STATUS-20261201.md`（能力清单 / 证据 / 还差什么 / 下一步时间表）。
 
@@ -1498,3 +1498,31 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 验证：`/api/state` 通知字段默认省略（三态）、tasks=58/tasksByPriority=58；`/api/audit`、`/api/backups`（1 份/7 天）、`/api/metrics/history`（5 点）均生效
 - 发现并记录：桌面端无单实例锁（手动+部署拉起会双开），已写入 `docs/PENDING-FIXES.md`
 - planctl：done 28 / blocked 3 / todo 4（T21 抢占阶段1、T22 阶段2、T24 规则引擎、T25 PWA/ICS/自动排期）
+
+## 09:00 收工（12-02，谷时结束）· 通宵后续批次补记与未验证清单
+
+> 本节补 `01:57` 到 `09:00` 的空档。02:27–05:25 又合了三批、08:45 做过一次「早间收尾」（门禁与 T22
+> 结论写进了 `HANDOFF.md` / `docs/PENDING-FIXES.md`），但 **PROGRESS 缺这几批的记录**，且那次收尾
+> **没发现线上部署落后**。下面按 现象 / 证据 / 下一步 补齐。
+
+### 02:27–05:25 合并了哪三批（补记）
+
+| 批次 | 内容 | 提交 |
+|---|---|---|
+| T21 抢占阶段1 | 优先级让路 + 宽限、`preempted` 快照、冷却重排队、超时转人工（杀进程留给 T22） | `fea96a4` / `54d3ae1` |
+| T24 规则引擎 + 队列 DAG | 规则 CRUD、探针/时间事件触发、通知、DAG 依赖并发重试、ticker 接线 | `cdbca64` / `6cd7460` |
+| T25 PWA/响应式 + ICS + 排期建议 | 手机响应式、只读 ICS 订阅、按实测耗时给建议窗 | `5c2308f` / `3a74860` |
+| 早间收尾 | 门禁复核（573 测试 / A-B 46-0 / hardcodes / BOM / 16 套 JS）、T22 review 结论、plan.json 结构门禁 | `064f933` 08:45 |
+
+### 未验证清单（09:00 收工态）
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **线上部署落后（P1）** | 生产服务与桌面端仍是 01:57 的产物，T21/T24/T25 只合进了源码，线上没有 | `bin\arbiter.exe` 01:57:17、`%LOCALAPPDATA%\Programs\arbiter\arbiter.exe` 01:57:08、`/api/health` pid=58024；**只读探测** `/api/rules`、`/api/dag`、`/api/ics` 全 **404**（`/api/health` 200） | 谷时（18:00 后）跑 `scripts\deploy.ps1`（自带空闲闸），部署后复测这三条端点 + `/api/health` 的 pid 是否变 |
+| U2 | T22 强杀修复**正在另一会话里进行，不能动** | `worktree T22-fix` 有 8 个未提交改动，正是 P1 相关文件 | `git status`：`internal/preempt/force.go`、`process.go`、`internal/api/tasks/processes.go`、`internal/apibase/access.go` + 4 个测试文件；分支 `overnight/T22-fix` 的 `3da9ded`（08:54）只做了「合并 main、解 5 处冲突」，**未跑门禁** | 等该会话提交后：确认 2 个 P1 都修好（状态迁移 CAS；`/api/processes` 改服务端枚举进程树并移出 readonly 白名单）→ 跑闸门 → review → 合并。**收工期间不清理该 worktree、不合并该分支** |
+| U3 | T21 抢占没有真机演练 | 让路/宽限/冷却重排队/超时转人工只有单测与 harness | `54d3ae1` 只含单测与端点回归；`docs/PRIORITY.md` 明确「杀进程留给 T22」 | 谷时用「低优先级 running + 高优先级 acquire」演练一次，记录宽限到点、冷却重排、`preempted` 快照是否落库 |
+| U4 | T25 没在真环境验过 | 手机装 PWA 需 HTTPS 反代（局域网明文 HTTP 不满足 secure context）；ICS 没拿真日历 App 订阅过 | `docs/MOBILE-PWA-ICS.md` §1 安装限制 + §4 已知限制；只跑过 headless 场景 `t25-mobile` / `t25-ics` | 起 HTTPS 反代后在手机装一次；用 Google/Apple 日历订阅 `GET /api/ics?token=` 看能否拉到 |
+| U5 | T24 只有 API、没有 UI | 桌面无规则编辑页 / DAG 视图；`failed` 无重置端点；`verify` 不打印规则数；MCP 未加 rules/dag 工具 | 已逐条登记在 `docs/PENDING-FIXES.md` | 下一批 UI 任务里做；期间只能走 API 验证 |
+| U6 | 两处文档陈述已过时 | `DESKTOP.md` §9 表仍写「拉上边 / 重叠标黄 🟡 未真机验证」，实际 §9.9 已补验；HANDOFF 写「102 个提交未 push」，实际已推完 | §9 表 vs §9.9；`git rev-list --count origin/main..main` = **0**，`origin/main` 与 `main` 同为 `064f933` | 本轮已就地改 DESKTOP 两行与 HANDOFF 那句；`V2-COMPLETE-REPORT.md` 是时间点报告，保留不改 |
+
+**本轮没有动代码**：非谷时只做只读核查 + 文档。**没有暂停目标**（`get_goal` = null）。

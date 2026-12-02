@@ -260,7 +260,7 @@
   （可改依赖/重建，或人工 `POST /api/tasks/resume` 只清 needsManual；不会自动复活）。
 - [ ] P3 `verifyCmd`（cmd/arbiter）没打印 rules 数量；低风险，可顺手补。
 - [ ] P3 MCP（`cmd/arbiter-mcp`）未新增 rules/dag 工具；HTTP 契约已就绪。
-- [ ] P3 A/B 未复跑：无规则、无 DAG 字段的任务响应字节不变（T24 字段只在启用重试策略时
+- [x] P3 A/B 未复跑（**已核销**：08:50 早间门禁复跑 **46/0**，见 `064f933`）：无规则、无 DAG 字段的任务响应字节不变（T24 字段只在启用重试策略时
   出现，release 的 `status` 也只在 retryOut != nil 时加）。建议合并门禁由 lead 复跑 46/0。
 - [ ] 备注：lead 已批准把 `cmd/arbiter/` 与 `docs/` 加入 T24 写范围（ticker 与文档同步需要）。
 
@@ -274,3 +274,16 @@
 2. **`/api/processes` 可被只读客户端伪造进程树**：接口接受客户端上报的 PID 树，写白名单让 readonly 也能调；一个被攻破/出错的调用方可以上报无关进程的 PID → 强杀误杀。修法：服务端自行枚举进程树（只接受根 PID + 服务端校验父子关系），上报轨迹仅作参考；同时把该端点移出 readonly 白名单。
 
 实现分支：`overnight/T22-lead`（WIP commit，勿合并）。补齐上面两点 + 回归测试后才可进主树。
+
+## 2026-12-02 09:00（谷时收工，只记录不动手）
+
+- [ ] **P1 线上部署落后**：`bin\arbiter.exe` 01:57:17、`%LOCALAPPDATA%\Programs\arbiter\arbiter.exe`
+  01:57:08、`/api/health` pid=58024，而 T21（02:27）/ T24（04:26）/ T25（05:25）已合并 ——
+  只读探测 `/api/rules`、`/api/dag`、`/api/ics` 均 **404**。下一步：谷时跑 `scripts\deploy.ps1`
+  （自带空闲闸），部署后复测三条端点与 pid。详见 `PROGRESS.md` 09:00 段 U1。
+- [ ] **P2 T22-fix worktree 正在被另一会话修改（勿清理、勿合并）**：8 个未提交改动
+  （`internal/preempt/force.go`、`process.go`、`internal/api/tasks/processes.go`、
+  `internal/apibase/access.go` + 4 个测试）；分支 `overnight/T22-fix` 的 `3da9ded`（08:54）
+  只做了「合并 main、解 5 处冲突」，未跑门禁、P1 也没修。等会话提交后再按 review 清单验收。
+- 观察：`git rev-list --count origin/main..main` = **0**（`origin/main` 与 `main` 同为 `064f933`），
+  `HANDOFF.md` 08:50 段「102 个提交未 push」已过时，本轮已就地更正。
