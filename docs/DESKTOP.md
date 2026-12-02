@@ -21,6 +21,7 @@
 ```
 header      品牌 + 状态胶囊（可用 / 保留（需批准））
 四张指标卡  VRAM 真可用 · 内存可用 · CPU（槽位/利用率/判定） · 当前时段（第 N 周 + 上课或保留）
+CPU 拓扑卡  按物理核分组的逻辑核网格（点击预留）+ 放置建议 + 策略 / 自动绑定（T47，见 §17）
 租约表      任务 / 资源 / 到期 / 状态 / 操作（释放）
 待批准表    任务 / 原因 / 资源 / 操作（批准、删除）
 今日可用时段 时段（HH:MM-HH:MM）/ 标题
@@ -735,3 +736,60 @@ MCP 插件将来直接调这两个接口：先 `GET /api/security/presets` 让�
   抽屉全宽、安装按钮隐藏、建议两态渲染、切天数传参）；
   `-Scenario t25-ics`（服务模式 + 局域网时订阅地址含令牌、只读、复制提示、安装卡片位置）。
 - Go：`go test ./internal/ics ./internal/schedule ./internal/apibase ./internal/api ./cmd/desktop`。
+
+## 17. CPU 拓扑与预留核心（T47，2026-12-02）
+
+> 数据契约见 `docs/CPU-TOPOLOGY.md`；本节只写桌面壳「卡片在哪、怎么点、失败怎么办」。
+> 后端（T46）未改动；UI 只消费 `/api/state.cpuTopology` 与 `/api/settings`。
+
+### 17.1 卡片位置与结构
+
+主面板「资源趋势」卡之后、「排期建议」之前新增 `#cpuCard`（`section.card.cpu-card`）：
+
+- 头部：标题 + 运行概览 `#cpuTopoMeta`（逻辑核 / 物理核 / 超线程 / 占用来源 / 探测方式）；
+- 拓扑网格 `#cpuTopoRows`：**每个物理核一组**（`.cpu-phys[data-phys]`），组头写「物理核 N」，
+  组内有 SMT 兄弟时追加「同物理核」；每个逻辑核一个按钮 `.cpu-core`：编号、P/E 标签
+  （只有 `hasEfficiencyClasses=true` 才显示；AMD/同质机器只显示编号与占用）、占用百分比 +
+  小占用条（低/中/高三档热力，走主题 token）；
+- 图例 `#cpuLegend`：P/E（按需）、可用 / 已预留 / 亲和性排除、占用色阶；
+- 预留摘要 `#cpuResvSummary` + 高级选项 `#cpuResvThreads`「只预留单逻辑线程」+ 提示 `#cpuResvHint`；
+- 放置建议：建议核组 chip `#cpuPlacementCores` / 策略 + 示例参数 `#cpuPlacementMeta` /
+  置信度 `#cpuPlacementConfidence` / 可折叠理由 `#cpuPlacementReasons`；
+- 策略与自动绑定：`#cpuStrategy`（4 种枚举）、`#cpuAffinityAuto`；打开自动绑定后
+  `#cpuAffinityWarn` 显示醒目警告（仅启动时设一次 / 前台 / 保护名单 / 预留核跳过 / 可在审计查看）；
+  策略=off 时另显示 `#cpuAffinityOffWarn`。
+
+### 17.2 操作与语义
+
+| 操作 | 行为 | 提交字段 |
+|---|---|---|
+| 点一个逻辑核 | 切换「预留 / 不预留」；默认按**物理核粒度**（点 P 核连带 SMT 兄弟一起选中） | `cpuReservedCores`（展开到兄弟、去重升序）+ `cpuReservedThreads` |
+| 勾「只预留单逻辑线程」 | 高级语义：点核心只预留被点的那一个逻辑线程（同一物理核的另一线程仍可调度） | `cpuReservedThreads` |
+| 策略下拉 | 4 种：balanced-stagger（默认）/ prefer-p / background-aware / off | `cpuPlacementStrategy` |
+| 自动绑定开关 | 默认关；打开后显示警告。只对 arbiter 管理任务在 acquire 成功后设置一次 | `cpuAffinityAuto` |
+| 「重新计算建议」 | 重拉 `App.GetState` 重算并重画；桌面壳没有 `/api/cpu/placement` 绑定，而 state 里的 `placement` 就是 slots=1 / durationMin=30 / manual=false 的同一份建议 | 只读 |
+
+- 已有预留核在页面加载时按 `settings.cpuReservedCores` + 拓扑展开回显（成对显示）。
+- 保存成功 toast「已保存，自动化不会使用这些核」；失败（如预留全部可用核的 400）→ 中文
+  toast（服务端 detail 原样透传）+ **回滚本次点击**到点击前的已保存集合（不是初始 state）。
+- 预留核只影响**建议与自动绑定**：不改变 `resources.cpu` 槽位语义 / 利用率门限
+  （见 `docs/CPU-TOPOLOGY.md` §2）。
+
+### 17.3 三种状态与降级
+
+- **可用**：正常底色；近 30s 平均 ≥80% 加暖色边框提示「建议避开」（仍然是可用核）。
+- **用户预留**：红色边框 + 斜纹底 + tooltip「已预留：自动化不会使用这个核」。
+- **亲和性排除**（`usable=false`）：灰化 + 虚线边框 + `disabled`，tooltip 写明原因；不可点击。
+- 无 `cpuTopology`（老服务端 / 探针不提供拓扑）：整卡只显示「拓扑不可用」，主体隐藏；
+  P/E 标签在 `hasEfficiencyClasses=false`（AMD/同质）时完全不渲染。
+- 深色主题：卡片所有颜色引用主题变量（`--ink/--muted/--line/--field/--free/--busy/--warn-*/--resv-*`），
+  没有写死颜色；深色主题下预留 / 热力色有亮色变体。
+
+### 17.4 测试
+
+- 前端：`cmd/desktop/frontend/cpui.test.js`（141 断言：物理核分组 / 预留展开与切换 / 热力分级 /
+  P-E 标签 / 置信度 / 源码接线 / 400 回滚 / 主题 token / i18n 双语）；17 套前端测试全绿。
+- 无感 GUI：`scripts\ui-headless-test.ps1 -Scenario t47-cpu-topology`（43 checks：分组 / 三态 /
+  点击预留参数 / 400 回滚 / 建议 / 策略 / 自动绑定 / 重新计算）；
+  `-Scenario t47-cpu-degraded`（6 checks：无拓扑时只显示「拓扑不可用」，其它卡片不受影响）。
+- Go：`go test ./internal/cpuplace ./internal/api ./cmd/desktop`（T46 已覆盖；本次未改 Go）。

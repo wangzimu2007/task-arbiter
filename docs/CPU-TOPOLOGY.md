@@ -275,7 +275,34 @@ go test -count=1 ./internal/api/             # state 字段 / settings 校验 / 
   `state` 输出 24/24、P=8/E=16、单组、`allowedMask=0xffffff`；
   预留 2 个核后 placement 不再出现；`cpuAffinityAuto=false` 时 acquire 不设置亲和性。
 
-## 8. 排障
+## 8. 桌面端 UI（T47，2026-12-02）
+
+UI 只消费 `/api/state.cpuTopology` 与 `/api/settings`，**不新增后端字段、不改 Go**。
+操作说明与卡片结构见 `docs/DESKTOP.md` §17；这里只列字段 ↔ UI 映射（排查「界面为什么这样显示」用）。
+
+| 字段 | UI 位置 | 说明 |
+|---|---|---|
+| `cores[].index` | `.cpu-core[data-cpu-index]` / 建议核 chip | 逻辑核编号（预留核设置用的就是它） |
+| `cores[].physId` | `.cpu-phys[data-phys]` 分组 | 同一物理核的 SMT 兄弟渲染在同一组 |
+| `cores[].siblings` | 组内成对显示 + 「同物理核」标注 | 点一个核默认连带兄弟一起预留 |
+| `cores[].class` + `hasEfficiencyClasses` | P/E 标签 | `hasEfficiencyClasses=false` 时不显示 P/E（AMD/同质） |
+| `cores[].usable` + `excludedReason="affinity"` | 灰化 + `disabled` + tooltip | 进程亲和性之外，永不可分配 |
+| `cores[].reserved` / `reservedCores` | 斜纹 + 红框 + tooltip | 用户预留核；默认按物理核展开 |
+| `cores[].utilPctAvg30s` | 占用百分比 + 热力（低/中/高） | 缺失（null）显示「—」，不伪造 0% |
+| `excludedReason="busy"` | 暖色边框 + tooltip「建议避开」 | 只是建议避开，仍是可用核 |
+| `reservedThreads` / `settings.cpuReservedThreads` | 「只预留单逻辑线程」勾选 | 勾选后切换预留语义（单线程） |
+| `strategy` / `settings.cpuPlacementStrategy` | 策略下拉当前值 | 4 种枚举；空 = balanced-stagger |
+| `affinityAuto` / `settings.cpuAffinityAuto` | 自动绑定开关 + 警告 | 默认关 |
+| `utilSource` | 概览「占用来源」 | avg30s / instant / none |
+| `detectedBy` | 概览「探测：…」 | 排障用；`runtime-fallback` 表示回退 |
+| `placement` | 建议核组 chip / 理由 / 置信度 | 示例建议：后台任务、1 槽位、30 分钟 |
+
+交互写入：点核 → `POST /api/settings {cpuReservedCores, cpuReservedThreads}`；
+高级选项 / 策略 / 自动绑定各自 partial update。失败（400）→ 中文 toast（服务端 detail 原样透传）
++ 回滚本次点击。「重新计算建议」重拉 `App.GetState`（桌面壳没有 `/api/cpu/placement` 绑定；
+state 里的 `placement` 与 `GET /api/cpu/placement?slots=1&durationMin=30` 的计算口径一致）。
+
+## 9. 排障
 
 | 现象 | 先看 |
 |---|---|
