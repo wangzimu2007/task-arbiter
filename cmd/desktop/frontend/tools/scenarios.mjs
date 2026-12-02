@@ -2755,7 +2755,55 @@ export const scenarios = [
     },
   },
 
-  // ---------- 18. T47 CPU 拓扑降级（老服务端 / 探针不提供拓扑）----------
+  // ---------- 17.5. T47 P/E 分组显示（纯视觉，不改编号）----------
+{
+  name: 't47-pe-group',
+  title: 'CPU 拓扑 P/E 分组：默认系统顺序 → P 组前置 → 编号不变 → 再点恢复 → localStorage 持久化',
+  state: () => {
+    const s = baseState();
+    s.settings = Object.assign({}, s.settings, {
+      cpuReservedCores: [], cpuReservedThreads: false, cpuPlacementStrategy: '', cpuAffinityAuto: false,
+    });
+    s.cpuTopology = {
+      logicalCores: 4, physicalCores: 4, groupCount: 1,
+      groups: [{ index: 0, logicalCores: 4, usableCores: 4 }],
+      hasSmt: false, hasEfficiencyClasses: true, allowedMask: '0xf',
+      detectedBy: 'fixture', strategy: 'balanced-stagger', reservedCores: [], reservedThreads: false,
+      affinityAuto: false, utilSource: 'avg30s',
+      cores: [
+        { index: 0, group: 0, physId: 0, coreId: 0, class: 'E', siblings: [], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 5 },
+        { index: 1, group: 0, physId: 1, coreId: 1, class: 'P', siblings: [], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 10 },
+        { index: 2, group: 0, physId: 2, coreId: 2, class: 'E', siblings: [], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 6 },
+        { index: 3, group: 0, physId: 3, coreId: 3, class: 'P', siblings: [], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 12 },
+      ],
+      placement: { strategy: 'balanced-stagger', suggestedCores: [1], mask: '0x2', reasons: ['fixture'], confidence: 1 },
+    };
+    return s;
+  },
+  run: async (page, { check }) => {
+    const physOrder = () => page.evaluate(() => Array.from(document.querySelectorAll('#cpuTopoRows .cpu-phys')).map((el) => el.dataset.phys));
+    const idxOrder = () => page.evaluate(() => Array.from(document.querySelectorAll('#cpuTopoRows [data-cpu-index]')).map((el) => el.dataset.cpuIndex));
+    check('默认按系统顺序（E,P,E,P 物理核）', JSON.stringify(await physOrder()) === JSON.stringify(['0', '1', '2', '3']));
+    check('有 P/E 差异时显示分组按钮且默认关闭', await page.evaluate(() => {
+      const b = document.getElementById('cpuGroupPE');
+      return !!b && b.hidden === false && b.getAttribute('aria-pressed') === 'false' && b.textContent.indexOf('P/E') >= 0;
+    }));
+    await page.click('#cpuGroupPE');
+    check('分组后 P 核组前置（phys 1,3 → 0,2）', JSON.stringify(await physOrder()) === JSON.stringify(['1', '3', '0', '2']));
+    const idxAfter = (await idxOrder()).slice().sort((a, b) => Number(a) - Number(b));
+    check('分组不改变编号集合（仍是 #0..#3，只是 DOM 顺序变）', JSON.stringify(idxAfter) === JSON.stringify(['0', '1', '2', '3']));
+    check('按钮变为「按系统顺序」且 aria-pressed=true', await page.evaluate(() => {
+      const b = document.getElementById('cpuGroupPE');
+      return b.getAttribute('aria-pressed') === 'true' && b.textContent.indexOf('系统顺序') >= 0;
+    }));
+    check('选择已持久化到 localStorage', await page.evaluate(() => localStorage.getItem('arbiter.cpuGroupPE') === '1'));
+    await page.click('#cpuGroupPE');
+    check('再点恢复系统顺序', JSON.stringify(await physOrder()) === JSON.stringify(['0', '1', '2', '3']));
+    check('恢复后 localStorage=0', await page.evaluate(() => localStorage.getItem('arbiter.cpuGroupPE') === '0'));
+    check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+  },
+},
+// ---------- 18. T47 CPU 拓扑降级（老服务端 / 探针不提供拓扑）----------
   {
     name: 't47-cpu-degraded',
     title: 'CPU 拓扑降级：state 无 cpuTopology 时显示「拓扑不可用」，隐藏主体、不影响其它卡片',

@@ -1876,6 +1876,7 @@
           <div class="cpu-meta" id="cpuTopoMeta"></div>
         </div>
         <button id="cpuTopoRefresh" type="button" data-i18n="cpuPlacement.refresh" data-i18n-title="cpuPlacement.refreshTitle" title="重新计算放置建议（只读，不会改动任何数据）">重新计算建议</button>
+        <button id="cpuGroupPE" type="button" data-i18n="cpuTopo.groupPE" data-i18n-title="cpuTopo.groupPETitle" aria-pressed="false" hidden>按 P/E 分组</button>
       </div>
       <div class="cpu-empty" id="cpuTopoEmpty" data-i18n="cpuTopo.unavailable">拓扑不可用</div>
       <div id="cpuTopoBody" hidden>
@@ -4692,6 +4693,10 @@ const I18N = {
     "weekday.wed": "周三",
     // ---------- T47 CPU 拓扑与预留核心 ----------
     "cpuTopo.title": "CPU 拓扑与预留核心",
+    "cpuTopo.groupPE": "按 P/E 分组",
+    "cpuTopo.groupSystem": "按系统顺序",
+    "cpuTopo.groupPETitle": "仅调整显示顺序：把 P 核组排在前面；编号/预留/亲和性数据不变",
+    "cpuTopo.groupSystemTitle": "恢复 Windows 逻辑处理器编号顺序（从 0 开始，与亲和性掩码/日志一致）",
     "cpuTopo.meta": "逻辑核 {logical} · 物理核 {physical} · 超线程 {smt} · 占用来源 {util}",
     "cpuTopo.smtOn": "开",
     "cpuTopo.smtOff": "关",
@@ -6415,6 +6420,10 @@ const I18N = {
     "weekday.wed": "Wed",
     // ---------- T47 CPU topology & reserved cores ----------
     "cpuTopo.title": "CPU topology & reserved cores",
+    "cpuTopo.groupPE": "Group P/E",
+    "cpuTopo.groupSystem": "System order",
+    "cpuTopo.groupPETitle": "Display order only: P-core groups first; numbering/reservation/affinity data unchanged",
+    "cpuTopo.groupSystemTitle": "Restore Windows logical processor order (0-based, matches affinity mask & logs)",
     "cpuTopo.meta": "Logical cores {logical} · physical cores {physical} · SMT {smt} · usage source {util}",
     "cpuTopo.smtOn": "on",
     "cpuTopo.smtOff": "off",
@@ -9097,6 +9106,13 @@ function watchSystemLang() {
     let cpuResvOverride = null;    // 保存成功后的乐观覆盖，下一次 tick 按服务端 state 归位
     let cpuResvSaving = false;     // 保存进行中：期间不让 5 秒 tick 把勾选状态冲掉
     let cpuAffinitySaving = false;
+    // P/E 分组显示（纯视觉）：P 物理核组排在 E 组前、unknown 最后；编号/预留/亲和性数据不变。
+    let cpuGroupPE = false;
+    try { cpuGroupPE = localStorage.getItem("arbiter.cpuGroupPE") === "1"; } catch (e) { cpuGroupPE = false; }
+    function cpuGroupRank(core) {
+      if (!core) return 2;
+      return core.class === "P" ? 0 : core.class === "E" ? 1 : 2;
+    }
 
     // 从 state 算「展示用预留集合」：settings.cpuReservedCores + 拓扑展开。
     function cpuCurrentReservedSet(st) {
@@ -9200,8 +9216,26 @@ function watchSystemLang() {
       if (!ready) return;
       $("cpuTopoMeta").textContent = cpuMetaText(topo, t);
       const reserved = cpuCurrentReservedSet(st);
-      $("cpuTopoRows").innerHTML = cpuGroupByPhys(topo.cores)
-        .map((g) => cpuGroupHTML(g, topo, t, reserved)).join("");
+      const groups = cpuGroupByPhys(topo.cores);
+      if (cpuGroupPE && topo.hasEfficiencyClasses) {
+        // 只调整展示顺序：P 物理核组 → E 物理核组 → unknown；组内仍按物理核号升序。
+        groups.sort((a, b) => {
+          const ra = cpuGroupRank(a.cores[0]), rb = cpuGroupRank(b.cores[0]);
+          return ra !== rb ? ra - rb : (a.physId - b.physId);
+        });
+      }
+      $("cpuTopoRows").innerHTML = groups.map((g) => cpuGroupHTML(g, topo, t, reserved)).join("");
+      const cpuGroupBtn = $("cpuGroupPE");
+      if (cpuGroupBtn) {
+        cpuGroupBtn.hidden = !topo.hasEfficiencyClasses;
+        cpuGroupBtn.setAttribute("aria-pressed", cpuGroupPE ? "true" : "false");
+        const gkey = cpuGroupPE ? "cpuTopo.groupSystem" : "cpuTopo.groupPE";
+        const gtitle = cpuGroupPE ? "cpuTopo.groupSystemTitle" : "cpuTopo.groupPETitle";
+        cpuGroupBtn.dataset.i18n = gkey;
+        cpuGroupBtn.dataset.i18nTitle = gtitle;
+        cpuGroupBtn.textContent = t(gkey);
+        cpuGroupBtn.title = t(gtitle);
+      }
       $("cpuLegendPE").hidden = !topo.hasEfficiencyClasses;
       $("cpuLegendHomogeneous").hidden = !!topo.hasEfficiencyClasses;
       const threads = cpuThreadsOnlyFromState((st && st.settings) || {}, topo);
@@ -9327,6 +9361,15 @@ function watchSystemLang() {
 
     // 重新计算放置建议：桌面壳没有 /api/cpu/placement 绑定，这里重拉 state
     // （state.cpuTopology.placement 就是 slots=1 / durationMin=30 / manual=false 的同一份建议）。
+    const cpuGroupToggle = $("cpuGroupPE");
+    if (cpuGroupToggle) {
+      cpuGroupToggle.addEventListener("click", () => {
+        cpuGroupPE = !cpuGroupPE;
+        try { localStorage.setItem("arbiter.cpuGroupPE", cpuGroupPE ? "1" : "0"); } catch (e) { /* 隐私模式忽略 */ }
+        if (lastState) renderCPUTopology(lastState);
+      });
+    }
+
     $("cpuTopoRefresh").addEventListener("click", async () => {
       const btn = $("cpuTopoRefresh");
       if (btn.disabled) return;
