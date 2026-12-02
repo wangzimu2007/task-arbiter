@@ -1654,3 +1654,16 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - legacy 迁移：启动时 `notifyWechatURL` 非空且无渠道文件 → 自动建「微信（Server酱）」渠道，幂等。
 - 主树：**888 Go 测试**、A/B 46/0、19 套 JS、harness 25/25；桌面绑定已加（List/Save/Delete/Test/ListDeliveries）。
 - T43 通知渠道 UI 进行中；T44（华为 Push Kit）可选待定。
+
+## 2026-12-02 14:43 生产迁移部署完成（T22/T45/T46/T47/T48/T49 上线）
+
+- **服务**：重建后 pid 57276（重启加载 pin 后；首启 pid 41436），version 0.0.1-dev。
+- **桌面端迁移**：`%LOCALAPPDATA%\Programs\arbiter` → `C:\Program Files\arbiter\arbiter.exe`（20,571,648 B）；旧目录备份到 `C:\ProgramData\arbiter\backup\desktop-20261202-144309\LOCALAPPDATA-arbiter` 后删除；桌面与开始菜单快捷方式 TargetPath 已更新（`task-arbiter.lnk` 重建）。
+- **ACL**：安装目录收紧并校验 `ACL-OK` / `VERIFY-OK` exit 0；data/bin/logs 基线 `check-data-acl` exit 0。
+- **身份 pin**：`C:\ProgramData\arbiter\desktop-exe.json`（sha256 e805e668…）；服务重启日志确认「pin 已加载（每次校验重新哈希，ACL 已确认不可被非管理员写）」。
+- **验收**：
+  - 桌面端从 Program Files 运行（pid 63928，标题「任务仲裁 · task-arbiter」，tray ready）；
+  - **身份反向验证**：普通进程伪造 `X-Arbiter-Client: desktop` + 正确 cap → `/api/preempt/guard` 与 `/api/state` 均 **403**（身份层生效）；
+  - `/api/state` 新字段：`cpuSlots{2,0,2}`、`ledger.cpu{schedulable:true,verdict:ok,utilPct:10,maxCore:39%}`、`cpuTopology(24 核 P=8/E=16)`、`devices(gpus=5 含重复标记/software、3 条警告 disk_low×2/vpn_active)`、`gpuCards=2`、`notifyChannels=1(serverchan 迁移自 legacy)`；
+  - 设置脱敏：`notifyWechatConfigured=true hint=sctapi.ftqq.com…48U1`（无明文）。
+- 迁移部署由空闲门控改为用户示意后 `-Force` 执行（用户说「前台停了」后立即执行）。

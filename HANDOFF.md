@@ -228,3 +228,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - main = `63b4e72`：888 Go 测试、19 套 JS、harness 25/25、A/B 46/0
 - 8 provider + 渠道存储/分发/发送记录/API/迁移；T43 UI 进行中；T44 可选
 - 部署：仍按用户选择「等空闲自动部署」（后台进程在等键鼠空闲）
+
+## 2026-12-02 14:43 生产迁移部署完成
+
+- 服务 pid 57276（pin 已加载）；桌面端 `C:\Program Filesrbiterrbiter.exe`（旧 LOCALAPPDATA 已备份并删除）；快捷方式已更新
+- ACL：安装目录 ACL-OK / VERIFY-OK exit 0；data/bin/logs check exit 0
+- 身份 pin 已生效：普通进程伪造 desktop+cap → 403；桌面端从 Program Files 正常运行
+- state 验证：cpuSlots/cpuTopology(P=8/E=16)/devices/gpuCards=2/notifyChannels=1（微信迁移）/settings 脱敏
+- 待做：T43 通知渠道 UI（进行中）、T44（可选）；部署后可随时 `scripts\deploy.ps1`（任务缺失时 UAC 静默提权）
