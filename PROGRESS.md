@@ -1849,3 +1849,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
   2. pin reload 等待 STOPPED/RUNNING 各 60s，并校验 health pid 真变化。
   3. 重启后自动 `harden-data-acl` + `check-data-acl`（新 WAL/SHM 文件需重新收紧）；新增 `acl-post` 步骤。
 - 实测：`acl-check ok` → `desktop` → `desktop-pin` → `service-reload-pin oldPid=57088 newPid=35076` → `acl-post exit=0`；桌面重新拉起、pin 匹配、/api/state 200。
+
+## 2026-12-02 23:1x CPU 拓扑 P/E 分组显示开关
+
+- CPU 拓扑卡新增「按 P/E 分组 / 按系统顺序」按钮（有 P/E 差异才显示）：分组时 P 物理核组在前、E 组其次、unknown 最后；**只改视觉顺序**，卡上编号（#n）、预留、亲和性掩码、放置建议全部不变；选择存 localStorage。
+- 默认仍按 Windows 逻辑处理器顺序（0 起交错，与亲和性/日志一致）；按钮 tooltip 说明两种顺序。
+- 测试：新增 harness `t47-pe-group`（10 断言：默认顺序/分组前置/编号集合不变/按钮态/localStorage/恢复），harness 30/30、JS 22 套全绿。
+- 部署：`deploy -SkipServiceRebuild` 全绿（acl-check → desktop → pin `26b4188d…` → service-reload oldPid=35076 newPid=76268 → acl-post exit 0），桌面 pid 50768。
