@@ -11,15 +11,22 @@ package notify
 // 并发：ChannelStore 内部一把 mutex 串行化「读-改-写」，管理 API 不会互相覆盖。
 // 迁移：启动时若 legacy settings.notifyWechatURL 非空且渠道文件不存在，自动建一条
 // serverchan 渠道（幂等：文件一旦存在就不再迁移）。
+//
+// T67（静态加密）：秘密字段（url/token/SMTP 密码/…，见 sealed.go）**写盘前逐个封装**，
+// 读盘时解封；读到旧明文文件时一次性迁移回写（幂等）。加密在 secretfile 包里实现，
+// Windows 用 DPAPI 机器作用域，非 Windows 用 AES-GCM 本机 keyfile 兜底。
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/wangzimu2007/task-arbiter/internal/secretfile"
 )
 
 const (
@@ -259,15 +266,42 @@ func (s *ChannelStore) loadLocked() error {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return fmt.Errorf("渠道配置文件不是合法 JSON（请检查 %s）", filepath.Base(s.path))
 	}
-	s.channels = cloneChannels(f.Channels)
+	// 迁移判定必须用**磁盘视图**（f.Channels 还是封装值/原始字符串）；内存视图是
+	// 解封后的明文，拿它判定会让每次启动都重封一遍文件（幂等性被破坏）。
+	needsMigration := countPlaintextSecretFields(f.Channels)
+	// T67：解封秘密字段（旧明文原样返回，交给下面的迁移逻辑）。
+	channels := make([]Channel, 0, len(f.Channels))
+	for _, ch := range f.Channels {
+		opened, err := unsealChannelSecrets(ch)
+		if err != nil {
+			// 换机器/换用户/密文损坏都会走到这里：明确报错而不是当成「未配置」，
+			// 否则用户会看到渠道「配置不完整」却找不到原因。
+			return fmt.Errorf("渠道配置文件里的密钥无法解封（请检查是否换了机器/用户，或重新录入渠道密钥）：%w", err)
+		}
+		channels = append(channels, opened)
+	}
+	s.channels = channels
 	s.exists = true
 	s.loaded = true
+	// 旧明文一次性迁移：没有待迁移字段时不会写盘（幂等）。
+	s.migratePlaintextSecretsLocked(needsMigration)
 	return nil
 }
 
 // saveLocked 原子写整份渠道文件（调用方已持锁）。
+//
+// T67：秘密字段必须先封装成功才允许写盘 —— 封装失败直接报错并放弃本次写入，
+// **绝不**退回明文（那会让「文件里没有明文密钥」的承诺失效）。
 func (s *ChannelStore) saveLocked(channels []Channel) error {
-	f := channelsFile{Version: channelsSchemaVersion, Channels: cloneChannels(channels)}
+	sealed := make([]Channel, 0, len(channels))
+	for _, ch := range channels {
+		one, err := sealChannelSecrets(ch)
+		if err != nil {
+			return fmt.Errorf("写入渠道配置文件已中止（密钥封装失败，拒绝明文落盘）：%w", err)
+		}
+		sealed = append(sealed, one)
+	}
+	f := channelsFile{Version: channelsSchemaVersion, Channels: sealed}
 	raw, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return fmt.Errorf("序列化渠道配置失败：%v", err)
@@ -275,6 +309,11 @@ func (s *ChannelStore) saveLocked(channels []Channel) error {
 	raw = append(raw, '\n')
 	if err := writeFileAtomic(s.path, raw, 0o600); err != nil {
 		return fmt.Errorf("写入渠道配置文件失败：%v", err)
+	}
+	// T60/T67 纵深防御：ACL 是外层（挡住普通交互用户），DPAPI/本机加密是内层
+	// （挡住同身份进程与整盘拷贝）。ACL 收紧失败不改写盘结果，只记日志。
+	if herr := secretfile.HardenSecretFile(s.path); herr != nil {
+		log.Printf("警告：收紧通知渠道文件 ACL 失败（不影响功能，密钥仍已加密封装）：%v", herr)
 	}
 	s.channels = cloneChannels(channels)
 	s.exists = true

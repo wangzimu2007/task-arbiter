@@ -10,14 +10,24 @@ package backup
 // 这里直接读回 DACL 的 SID 集合断言，不依赖 icacls 的本地化文本。
 
 import (
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unsafe"
 
+	"github.com/wangzimu2007/task-arbiter/internal/secretfile"
 	"golang.org/x/sys/windows"
 )
+
+// firstBytes 返回不超过 n 字节的前缀（只用于失败信息，不含完整秘密）。
+func firstBytes(b []byte, n int) []byte {
+	if len(b) < n {
+		return b
+	}
+	return b[:n]
+}
 
 // readBackDACL 读回文件的 DACL：返回每条 ACE 的 SID 字符串与是否切断继承。
 func readBackDACL(t *testing.T, path string) (sids []string, protected bool) {
@@ -64,8 +74,26 @@ func TestMachineKeyFileACL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("机器密钥文件未生成：%v", err)
 	}
-	if fi.Size() != MachineKeyLen {
-		t.Fatalf("机器密钥长度应为 %d：%d", MachineKeyLen, fi.Size())
+	// T67：落盘是 DPAPI 机器作用域封装文本（长度 != 32B），解封后才是 32B 密钥。
+	raw, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatalf("读机器密钥文件失败：%v", err)
+	}
+	if !secretfile.IsSealed(strings.TrimSpace(string(raw))) {
+		t.Fatalf("机器密钥必须以 DPAPI 封装落盘（前 48 字节：%q）", firstBytes(raw, 48))
+	}
+	key, err := readMachineKeyFile(keyPath)
+	if err != nil {
+		t.Fatalf("解封机器密钥失败：%v", err)
+	}
+	if len(key) != MachineKeyLen {
+		t.Fatalf("机器密钥解封后长度应为 %d：%d", MachineKeyLen, len(key))
+	}
+	// 原始文件字节里不能出现明文密钥（含 hex/base64 形式）。
+	for _, leak := range []string{string(key), hex.EncodeToString(key)} {
+		if strings.Contains(string(raw), leak) {
+			t.Fatalf("机器密钥文件里出现了明文密钥材料（文件大小 %d 字节）", fi.Size())
+		}
 	}
 
 	sids, protected := readBackDACL(t, keyPath)

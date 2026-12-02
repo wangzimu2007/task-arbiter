@@ -8,6 +8,9 @@ package notify
 // 安全边界（重要）：
 //   - Channel.Config 里可能有 token / webhook URL / SMTP 密码，**只能**落在
 //     数据目录的 notify-channels.json 里；绝不出现在 /api/state、日志、审计 detail。
+//   - T67 起这些「等同凭据」的配置键在落盘前会被逐个封装（Windows DPAPI 机器范围 /
+//     非 Windows AES-GCM 兜底，见 sealed.go）：文件字节被读走也解不出明文；
+//     内存视图仍是明文（provider 发送要用），所以不要把 Config 原样回给客户端。
 //   - 对外的可公开副本只用 ChannelSummary（本文件），只含 id/type/name/enabled/
 //     minSeverity/quietHours/configured/hint。
 

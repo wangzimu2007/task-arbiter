@@ -126,17 +126,25 @@ func TestEncryptedBackupRestoreAndTruth(t *testing.T) {
 		t.Fatalf("默认加密备份应是 ABK1 封装：%q", raw[:minInt(4, len(raw))])
 	}
 
-	// 机器密钥文件生成在数据目录根（不在 backups 里），且内容不出现在 /api/state。
+	// 机器密钥文件生成在数据目录根（不在 backups 里），T67 起落盘为 DPAPI 封装文本，
+	// 解封后才是 32 字节密钥；密钥材料不得出现在 /api/state。
 	keyPath := filepath.Join(s.DataDir, backup.MachineKeyFileName)
 	keyRaw, err := os.ReadFile(keyPath)
 	if err != nil {
 		t.Fatalf("机器密钥文件未生成：%v", err)
 	}
-	if len(keyRaw) != backup.MachineKeyLen {
-		t.Fatalf("机器密钥长度应为 %d：%d", backup.MachineKeyLen, len(keyRaw))
+	key, err := backup.LoadMachineKey(s.DataDir)
+	if err != nil {
+		t.Fatalf("解封机器密钥失败：%v", err)
+	}
+	if len(key) != backup.MachineKeyLen {
+		t.Fatalf("机器密钥解封后长度应为 %d：%d", backup.MachineKeyLen, len(key))
+	}
+	if strings.Contains(string(keyRaw), string(key)) {
+		t.Fatalf("机器密钥文件里出现了明文密钥材料")
 	}
 	_, stateRaw := rawLocalGet(t, s, "/api/state")
-	for _, secret := range []string{hex.EncodeToString(keyRaw), base64.StdEncoding.EncodeToString(keyRaw)} {
+	for _, secret := range []string{hex.EncodeToString(key), base64.StdEncoding.EncodeToString(key)} {
 		if strings.Contains(stateRaw, secret) {
 			t.Fatalf("/api/state 泄露了机器密钥")
 		}

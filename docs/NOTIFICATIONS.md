@@ -40,10 +40,26 @@
 | `quietHours{from,to,muteAll}` | 渠道级免打扰（`HH:MM`，跨零点支持）；外部渠道在免打扰时段一律不发 |
 | `config` | provider 配置（见 §0.2），**可能含密钥** |
 
-存储位置：**`<数据目录>\notify-channels.json`**（服务端；数据目录已被 T37 ACL 收紧）。
+存储位置：**`<数据目录>\notify-channels.json`**（服务端；数据目录已被 T37/T60 ACL 收紧）。
 结构 `{"version":1,"channels":[...]}`，写入用「同目录临时文件 + fsync + rename」原子替换，
-文件权限 0600（类 Unix 断言；Windows 由数据目录 ACL 保障）。并发读写由 `ChannelStore`
-内部 mutex 串行化。
+文件权限 0600（类 Unix 断言；Windows 由 DACL 保障——保存时还会按 T60 秘密文件基线
+收紧一次）。并发读写由 `ChannelStore` 内部 mutex 串行化。
+
+**T67 静态加密（重要）**：`config` 里「等同凭据」的键在**写盘前逐个封装**，读盘时解封：
+
+| 类别 | 键 | 落盘形态 |
+|---|---|---|
+| 封装 | `url`、`token`、`bottoken`、`pass`、`key`、`appsecret`、`devicetoken`、`headers`、`topic` | `arbiter-secret:v1:dpapim:...`（Windows DPAPI **机器作用域**；非 Windows 为 `aesgcm` 兜底） |
+| 保持明文 | `host`、`port`、`user`、`from`、`to`、`chatid`、`server`、`appid`、`method`、`tls`、`preset`、`body` | 原样（非秘密，便于排障与 Diff） |
+
+含义与代价（详见 `docs/SECURITY.md` §10）：
+
+- 拿到文件字节也解不出密钥（同机同身份进程仍可解，DPAPI 语义如此）；
+- **换机器 / 重装系统 / 换 Windows 用户配置后，渠道密钥解不开** → 需要重新录入，
+  或改用环境变量注入（优先级见 `docs/OPERATIONS.md` §10.2）；
+- 升级后旧明文文件会**一次性自动迁移**（幂等，第二次启动不再改写文件）；迁移失败
+  只记日志、下次写盘重试，**新写入绝不允许明文**；写盘时封装失败会拒绝保存（不会悄悄
+  退回明文）。
 
 **密钥只存在这个文件里**：`/api/state`、任何 API 响应、日志、审计 detail、发送记录都
 只出现脱敏摘要（`id/type/name/enabled/minSeverity/quietHours/configured/hint`），
@@ -447,8 +463,11 @@ QuietMuteAll    bool    `json:"quietMuteAll,omitempty"`
 
 ## 7. 权限与隐私
 
-- 所有数据都在本机：通知列表在 `localStorage`，设置与推送 URL 在本地 SQLite；
-- 应用**不会**自动联网：唯一的外网请求是用户显式配置的微信推送 URL；系统 toast 是本地 API；
+- 所有数据都在本机：通知列表在 `localStorage`，设置与渠道配置在本地数据目录；
+- 渠道密钥（webhook URL / token / SMTP 密码等）**加密后**落盘（T67：Windows DPAPI
+  机器作用域，见 §0.1）；文件被拷走也解不出明文；DPAPI 的边界是「同机同身份可解、
+  换机不可恢复」，详见 `docs/SECURITY.md` §10；
+- 应用**不会**自动联网：唯一的外网请求是用户显式配置的推送渠道；系统 toast 是本地 API；
 - 微信推送内容包含通知标题与正文（如任务标题、备份名），请只填写你信任的推送服务；
 - 日志（`logs/desktop.log`）只记录「何时跳过了免打扰 / 发送失败原因 / 标题前 80 字符」，
   不记录推送 URL 与令牌；
@@ -467,6 +486,8 @@ QuietMuteAll    bool    `json:"quietMuteAll,omitempty"`
 | 免打扰时段收不到微信 | 预期行为：免打扰一律不发；应用内列表仍会记录 |
 | 通知列表被清空/重装后消失 | 列表只在本机 `localStorage`，不随备份/导出迁移；属预期 |
 | 改了设置但界面没变 | 通知设置组开关应即时保存；若保存失败，消息行会显示服务端错误详情 |
+| 渠道显示「配置不完整」且以前是好的 | T67 之后可能是**密钥解封失败**：换机器/重装系统/换 Windows 用户配置，或 `notify-channels.json` 被改坏。日志搜 `无法解封`；处理：重新录入该渠道密钥（或删除渠道重建），也可用环境变量注入密钥应急（`docs/OPERATIONS.md` §10.2） |
+| 保存渠道时报「拒绝明文落盘」 | 当前平台的密钥封装不可用（DPAPI 调用失败/非 Windows keyfile 目录不可写）。这是**失败关闭**：宁可不保存也不写明文。检查服务运行身份与 `%LOCALAPPDATA%` 可写性，或改用环境变量注入 |
 
 相关日志：`%LOCALAPPDATA%\arbiter\logs\desktop.log`（或 exe 同目录 `logs\desktop.log`），
 搜 `toast` / `免打扰` / `通知设置`。

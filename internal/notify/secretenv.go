@@ -3,9 +3,10 @@ package notify
 // 通知渠道密钥的环境变量注入（T53）。
 //
 // 背景：渠道配置（token / webhook URL / SMTP 密码）默认落在
-// <数据目录>/notify-channels.json。T37/T60 用 ACL 收紧了文件读权限，T67（DPAPI/CNG）
-// 才会做「密钥封装」；但在无人值守/CI/临时实例场景，仍然可能不想把密钥落进文件。
-// 本文件提供一条**只读注入通道**：环境变量优先于文件，且绝不会把环境变量值写回文件。
+// <数据目录>/notify-channels.json。T37/T60 用 ACL 收紧了文件读权限，T67 起密钥字段
+// 又加了一层静态加密（见 sealed.go + internal/secretfile）；但在无人值守/CI/临时实例
+// 场景，仍然可能不想把密钥落进文件。本文件提供一条**只读注入通道**：环境变量优先于
+// 文件，且绝不会把环境变量值写回文件。
 //
 // 命名约定（大小写不敏感，但环境变量名统一大写）：
 //
@@ -18,9 +19,9 @@ package notify
 //
 //	set ARBITER_NOTIFY_SECRET_CH_AB12CD34_TOKEN=xxxx
 //
-// 优先级（文档 docs/OPERATIONS.md 写清）：
+// 优先级（文档 docs/OPERATIONS.md / docs/NOTIFICATIONS.md 写清）：
 //
-//	环境变量 > notify-channels.json > （T67 之后）DPAPI/CNG 封装文件
+//	环境变量 > notify-channels.json 里的加密封装值（T67：DPAPI 机器范围）
 //
 // 安全影响：
 //   - 环境变量值不落盘、不进日志/审计/API 响应；只在发送与「已配置」判定时使用；

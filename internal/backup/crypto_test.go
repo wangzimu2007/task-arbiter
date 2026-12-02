@@ -41,6 +41,22 @@ func stateWithDefaultEncryption(title string) *core.State {
 // boolPtr 返回 bool 指针（设置三态字段用）。
 func boolPtr(v bool) *bool { return &v }
 
+// machineKeyForTest 读取机器密钥的**逻辑 32 字节**。
+//
+// T67 起 backup-key.bin 落盘是 `arbiter-secret:v1:dpapim:...` 封装文本（长度不等于
+// 密钥长度），所以测试里不能再用 os.ReadFile + 当密钥材料用；统一走 readMachineKeyFile。
+func machineKeyForTest(t *testing.T, m *Manager) []byte {
+	t.Helper()
+	key, err := readMachineKeyFile(m.MachineKeyPath())
+	if err != nil {
+		t.Fatalf("读取机器密钥失败：%v", err)
+	}
+	if len(key) != MachineKeyLen {
+		t.Fatalf("机器密钥长度应为 %d：%d", MachineKeyLen, len(key))
+	}
+	return key
+}
+
 // randomBytes 生成 n 字节随机内容（测试夹具）。
 func randomBytes(t *testing.T, n int) []byte {
 	t.Helper()
@@ -356,15 +372,12 @@ func TestDefaultEncryptedSnapshotAndRestore(t *testing.T) {
 	if bytes.HasPrefix(raw, []byte("SQLite format 3\x00")) {
 		t.Fatalf("加密快照不应是明文 SQLite")
 	}
-	// 机器密钥文件已生成：32 字节，且内容不在 Info/错误里。
+	// 机器密钥文件已生成：T67 起落盘是 DPAPI 封装文本，解封后 32 字节。
 	keyPath := m.MachineKeyPath()
-	keyRaw, err := os.ReadFile(keyPath)
-	if err != nil {
+	if _, err := os.Stat(keyPath); err != nil {
 		t.Fatalf("机器密钥文件未生成：%v", err)
 	}
-	if len(keyRaw) != MachineKeyLen {
-		t.Fatalf("机器密钥长度应为 %d：%d", MachineKeyLen, len(keyRaw))
-	}
+	keyRaw := machineKeyForTest(t, m)
 	infoJSON, _ := json.Marshal(info)
 	keyHex := hex.EncodeToString(keyRaw)
 	keyB64 := base64.StdEncoding.EncodeToString(keyRaw)
@@ -504,10 +517,14 @@ func TestPassphraseSnapshotCrossMachine(t *testing.T) {
 	if _, err := b.Snapshot(); err != nil {
 		t.Fatalf("B 机普通快照失败：%v", err)
 	}
-	keyA, _ := os.ReadFile(a.MachineKeyPath())
-	keyB, _ := os.ReadFile(b.MachineKeyPath())
-	if bytes.Equal(keyA, keyB) {
-		t.Fatalf("两台机器的机器密钥不应相同（测试夹具需隔离数据目录）")
+	// A 机只做过口令备份 → 不应生成机器密钥（口令模式与机器密钥/DPAPI 无关，
+	// 这正是它能跨机恢复的原因）；B 机的机器密钥解封后必须是 32 字节。
+	if _, err := os.Stat(a.MachineKeyPath()); !os.IsNotExist(err) {
+		t.Fatalf("口令加密不应生成机器密钥文件：%v", err)
+	}
+	keyB := machineKeyForTest(t, b)
+	if len(keyB) != MachineKeyLen {
+		t.Fatalf("B 机机器密钥长度应为 %d：%d", MachineKeyLen, len(keyB))
 	}
 	// 把 A 机的口令加密快照复制到 B 机的备份目录。
 	copied := filepath.Join(b.BackupDir(), info.Name)
@@ -551,10 +568,7 @@ func TestMachineKeyMissingRestoreFailsCleanly(t *testing.T) {
 	if err := db.Save(stateWithDefaultEncryption("主库当前数据")); err != nil {
 		t.Fatal(err)
 	}
-	keyRaw, err := os.ReadFile(m.MachineKeyPath())
-	if err != nil {
-		t.Fatalf("读取机器密钥失败：%v", err)
-	}
+	keyRaw := machineKeyForTest(t, m)
 	// 删除机器密钥（模拟换机/误删/磁盘损坏）。
 	if err := os.Remove(m.MachineKeyPath()); err != nil {
 		t.Fatalf("删除机器密钥失败：%v", err)
@@ -629,11 +643,8 @@ func TestConcurrentEncryptedSnapshots(t *testing.T) {
 			t.Fatalf("并发快照应加密：%+v", infos[i])
 		}
 	}
-	// 机器密钥只建一份且长度正确。
-	keyRaw, err := os.ReadFile(m.MachineKeyPath())
-	if err != nil || len(keyRaw) != MachineKeyLen {
-		t.Fatalf("机器密钥文件异常：len=%d err=%v", len(keyRaw), err)
-	}
+	// 机器密钥只建一份且解封后长度正确。
+	keyRaw := machineKeyForTest(t, m)
 	// 全部快照都能解密成合法 SQLite。
 	names := map[string]bool{}
 	for _, info := range infos {
@@ -679,10 +690,7 @@ func TestEncryptedExportAndDecrypt(t *testing.T) {
 		t.Fatalf("加密导出物不应能直接当 zip 打开")
 	}
 	// 用机器密钥解密 → 合法 zip，含 4 个条目。
-	keyRaw, err := os.ReadFile(m.MachineKeyPath())
-	if err != nil {
-		t.Fatal(err)
-	}
+	keyRaw := machineKeyForTest(t, m)
 	plainZip := filepath.Join(t.TempDir(), "export.zip")
 	if _, err := DecryptFile(plainZip, info.Path, keyRaw, nil); err != nil {
 		t.Fatalf("解密导出物失败：%v", err)
@@ -734,10 +742,7 @@ func TestEncryptionDoesNotLeakIntoStateJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyRaw, err := os.ReadFile(m.MachineKeyPath())
-	if err != nil {
-		t.Fatal(err)
-	}
+	keyRaw := machineKeyForTest(t, m)
 	list, _ := m.List()
 	// 所有对外结构（Info/Item）JSON 里不得出现密钥材料。
 	for _, payload := range []any{info, Items(list)} {
