@@ -56,3 +56,6 @@ docs/harness-fail-*.png
 # 部署运行产物（每次部署重写）
 scripts/deploy-result.json
 scripts/deploy-request.json
+
+# planctl 误在仓库根跑时留下的状态目录
+.overnight/

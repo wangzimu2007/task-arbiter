@@ -265,3 +265,12 @@
 - [ ] 备注：lead 已批准把 `cmd/arbiter/` 与 `docs/` 加入 T24 写范围（ticker 与文档同步需要）。
 
 - [ ] P3 T24 规则 ticker 仅在 cmd/arbiter 服务进程运行；桌面 pureLocal=true 本地库模式没有 60s 循环，纯时间/探针规则只会在 acquire/release//api/rules/run 时评估。当前生产是服务+桌面模式，不影响验收；若以后纯本地部署，需要补桌面侧 ticker。
+
+## 2026-12-02 08:4x T22（P-1 强杀）review 结论 —— 未合并
+
+独立 review 拦下两个 P1（分支 `overnight/T22-lead` 的 WIP 提交保留，worktree 已清理）：
+
+1. **并发/重试强杀会覆盖成功结果**：强杀流程与任务完成状态存在竞态；重试期间可能把已经成功/完成的记录改写回 `preempted` / `needsManual`。修法：状态迁移加 CAS（仅从运行中/让路中迁移），强杀结果只写一次，并在返回前复核任务终态。
+2. **`/api/processes` 可被只读客户端伪造进程树**：接口接受客户端上报的 PID 树，写白名单让 readonly 也能调；一个被攻破/出错的调用方可以上报无关进程的 PID → 强杀误杀。修法：服务端自行枚举进程树（只接受根 PID + 服务端校验父子关系），上报轨迹仅作参考；同时把该端点移出 readonly 白名单。
+
+实现分支：`overnight/T22-lead`（WIP commit，勿合并）。补齐上面两点 + 回归测试后才可进主树。
