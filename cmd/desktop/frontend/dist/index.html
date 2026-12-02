@@ -1708,6 +1708,21 @@
     .ent-card td.empty { color: var(--muted); text-align: center; }
     .ent-card td.wrap { white-space: normal; min-width: 160px; }
     .ent-note { margin-top: 8px; font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+
+    /* 通用卡片折叠 + 限高滚动：列表/表格变多时卡片内部滚动，不再把页面拉长；
+       每个卡片可单独收起，状态存 localStorage（arbiter.cardFold.<id>）。 */
+    .ent-fold-btn {
+      border: 1px solid var(--line); background: var(--soft); color: var(--muted);
+      border-radius: 8px; padding: 2px 9px; font-size: 11.5px; cursor: pointer; line-height: 1.6;
+    }
+    .ent-fold-btn:hover { color: var(--ink); border-color: var(--muted); }
+    .ent-foldable {
+      max-height: min(46vh, 420px); overflow-y: auto; overflow-x: hidden;
+      padding-right: 4px; margin-top: 2px; overscroll-behavior: contain;
+    }
+    .ent-foldable::-webkit-scrollbar { width: 8px; }
+    .ent-foldable::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+    [data-folded="1"] > .ent-foldable { display: none; }
     .ent-form { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
     .ent-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
     /* 只让「字段的输入控件」占满一列；复选框/单选框保持自身尺寸（否则会把文字挤成竖排）。 */
@@ -3655,6 +3670,8 @@ const I18N = {
     "common.move": "移动",
     "common.ok": "确定",
     "common.refresh": "刷新",
+      "common.collapse": "收起",
+      "common.expand": "展开",
     "common.release": "释放",
     "common.rotating": "轮换",
     "common.save": "保存",
@@ -5375,6 +5392,8 @@ const I18N = {
     "common.move": "Move",
     "common.ok": "OK",
     "common.refresh": "Refresh",
+      "common.collapse": "Collapse",
+      "common.expand": "Expand",
     "common.release": "Release",
     "common.rotating": "Rotate",
     "common.save": "Save",
@@ -13679,7 +13698,51 @@ function watchSystemLang() {
     function onboarded() {
       try { return localStorage.getItem(ONBOARD_KEY) === "1"; } catch (e) { return false; }
     }
+    // ---------- 通用卡片折叠 + 限高滚动（长列表不拉长页面，状态持久化） ----------
+    const FOLD_CARD_IDS = ["signinCard", "tokenCard", "protectedCard", "rulesCard", "newTaskCard", "forecastCard"];
+    function foldBtnText(folded) { return t(folded ? "common.expand" : "common.collapse"); }
+    function setCardFold(id, folded) {
+      const card = $(id); if (!card) return;
+      card.dataset.folded = folded ? "1" : "0";
+      const btn = card.querySelector(".ent-fold-btn");
+      if (btn) {
+        const key = folded ? "common.expand" : "common.collapse";
+        btn.dataset.i18n = key;
+        btn.textContent = foldBtnText(folded);
+        btn.setAttribute("aria-expanded", folded ? "false" : "true");
+      }
+    }
+    function toggleCardFold(id) {
+      const card = $(id); if (!card) return;
+      const folded = card.dataset.folded !== "1";
+      setCardFold(id, folded);
+      try { localStorage.setItem("arbiter.cardFold." + id, folded ? "1" : "0"); } catch (e) { /* 隐私模式忽略 */ }
+    }
+    function initCardFolds() {
+      FOLD_CARD_IDS.forEach((id) => {
+        const card = $(id); if (!card || card.dataset.foldInit === "1") return;
+        const head = card.querySelector(".ent-head") || card.querySelector(".fc-head");
+        if (!head) return;
+        const body = document.createElement("div");
+        body.className = "ent-foldable";
+        let node = head.nextSibling;
+        while (node) { const next = node.nextSibling; body.appendChild(node); node = next; }
+        card.appendChild(body);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ent-fold-btn";
+        btn.setAttribute("aria-expanded", "true");
+        btn.addEventListener("click", () => toggleCardFold(id));
+        (head.querySelector(".ent-controls") || head.querySelector(".fc-controls") || head).appendChild(btn);
+        card.dataset.foldInit = "1";
+        let saved = "0";
+        try { saved = localStorage.getItem("arbiter.cardFold." + id) || "0"; } catch (e) { /* ignore */ }
+        setCardFold(id, saved === "1");
+      });
+    }
+
     function boot() {
+      initCardFolds();
       loadLanInfo();
       // 设置卡的「服务地址」小节每次启动都要回填（不依赖向导是否打过标记）
       loadRuntimeInfo();
@@ -13692,6 +13755,7 @@ function watchSystemLang() {
         openOnboarding();
       }
     }
+    initCardFolds();          // 卡片折叠/限高立即初始化（不等 boot 的 400ms 定时器）
     setTimeout(boot, 400);   // 等壳的第一次 GetState 落地，别和 script 1/2 抢同一个初始请求
   })();
   </script>

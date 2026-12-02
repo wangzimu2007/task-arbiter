@@ -308,6 +308,39 @@ export const scenarios = [
         cpuSub === '调度槽位 1/2 · 单核峰值 88% · 本机 24 逻辑核 · 前台空闲'
       );
       check('CPU 卡文案不含「已满」', !cpuMain.includes('已满') && !cpuSub.includes('已满'));
+      // 长列表卡片：限高滚动 + 可折叠（T83 五卡 + 未来排期卡）
+      const foldInfo = await page.evaluate(() => {
+        const ids = ['signinCard', 'tokenCard', 'protectedCard', 'rulesCard', 'newTaskCard', 'forecastCard'];
+        return ids.map((id) => {
+          const card = document.getElementById(id);
+          const btn = card && card.querySelector('.ent-fold-btn');
+          const body = card && card.querySelector('.ent-foldable');
+          const st = body ? getComputedStyle(body) : null;
+          return { id, hasBtn: !!btn, hasBody: !!body, overflowY: st ? st.overflowY : '', maxH: st ? st.maxHeight : '' };
+        });
+      });
+      check(
+        '长卡都有折叠按钮 + 限高滚动容器（overflow-y:auto, max-height 非 none）',
+        foldInfo.every((x) => x.hasBtn && x.hasBody && x.overflowY === 'auto' && x.maxH !== 'none')
+      );
+      await page.click('#tokenCard .ent-fold-btn');
+      check(
+        '折叠后内容隐藏（data-folded=1 + display:none）',
+        await page.evaluate(() => {
+          const c = document.getElementById('tokenCard');
+          const b = c.querySelector('.ent-foldable');
+          return c.dataset.folded === '1' && !!b && getComputedStyle(b).display === 'none';
+        })
+      );
+      await page.click('#tokenCard .ent-fold-btn');
+      check(
+        '再次点击展开恢复',
+        await page.evaluate(() => {
+          const c = document.getElementById('tokenCard');
+          const b = c.querySelector('.ent-foldable');
+          return c.dataset.folded === '0' && !!b && getComputedStyle(b).display !== 'none';
+        })
+      );
       check('首次 GetState 成功（徽标不是连接中/读取失败）', !['连接中…', '读取失败'].includes(await page.text('#modeText')));
       check('底部统计 24 条租约 / 14 条待批准', /24 条租约 · 14 条待批准/.test(await page.text('#footer')));
       check(
