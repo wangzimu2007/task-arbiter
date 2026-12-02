@@ -2094,11 +2094,27 @@ export const scenarios = [
               ramPct: 40 + (i % 5) * 4,
               ramMax: 44 + (i % 5) * 4,
               ramUsedMB: 6000 + i * 100,
+              commitUsedMB: 12000 + i * 100,
+              commitLimitMB: 40000,
+              pagefilePct: 6 + (i % 3),
+              diskReadKBps: 1024 + i * 2048,
+              diskWriteKBps: 512 + i * 1024,
+              netRxKBps: 100 + i * 50,
+              netTxKBps: 20 + i * 10,
               vramPct: noGpu ? null : 25 + (i % 4) * 5,
               vramMax: noGpu ? null : 28 + (i % 4) * 5,
               vramUsedMB: noGpu ? null : 4000 + i * 100,
               gpuUtil: noGpu ? null : 5 + (i % 6) * 10,
               gpuMax: noGpu ? null : 8 + (i % 6) * 10,
+              gpus: noGpu ? [] : [{
+                name: 'RTX 5090 Laptop GPU', utilPct: 5 + (i % 6) * 10,
+                vramUsedMB: 4000 + i * 100, vramTotalMB: 24463, vramPct: 16 + i,
+                tempC: 50 + i, powerW: 30 + i, clockMHz: 1800 + i * 10,
+              }],
+              volumes: [
+                { name: 'C:', freeGB: 100 + i, totalGB: 500, freePct: 20 + i * 0.5 },
+                { name: 'E:', freeGB: 2000 + i * 10, totalGB: 4000, freePct: 50 + i * 0.2 },
+              ],
               samples: isWeek ? 15 : 5,
             });
           }
@@ -2115,36 +2131,36 @@ export const scenarios = [
     },
     run: async (page, { check, shot }) => {
       await page.evaluate(() => { if (window.__applyMainTab) window.__applyMainTab('overview', false); });
-    // 1) 默认 24h：卡片渲染出 SVG（3 条折线 + 3 块面积 + hover 竖线）
+    // 1) 默认 24h：按默认勾选（CPU/内存/显存）画 3 条线 + hover 竖线
       await page.waitFor(() => {
         const svg = document.querySelector('#trendChart svg');
         if (!svg) return false;
-        const paths = svg.querySelectorAll('path');
-        return paths.length >= 3 && !!paths[0].getAttribute('d');
+        return svg.querySelectorAll('path').length >= 3;
       }, 6000);
       const shape = await page.evaluate(() => {
         const svg = document.querySelector('#trendChart svg');
         const paths = Array.from(svg.querySelectorAll('path'));
         return {
           lines: paths.filter((p) => p.getAttribute('fill') === 'none').map((p) => (p.getAttribute('d') || '').length),
-          areas: paths.filter((p) => (p.getAttribute('style') || '').indexOf('url(') >= 0).length,
           guide: !!document.getElementById('trendGuide'),
           meta: document.getElementById('trendMeta').textContent,
           active: document.querySelector('#trendTabs .trend-tab.active').getAttribute('data-range'),
-          vramLegendHidden: document.getElementById('trendKeyVram').hidden,
+          legend: document.getElementById('trendLegend').textContent,
           aria: svg.getAttribute('aria-label'),
+          btnText: document.getElementById('trendSeriesBtn').textContent,
         };
       });
-      check('24h 默认：3 条折线 d 非空 + 3 块面积渐变', shape.lines.length === 3 && shape.lines.every((n) => n > 20) && shape.areas === 3, shape);
+      check('24h 默认：3 条折线 d 非空', shape.lines.length === 3 && shape.lines.every((n) => n > 20), shape);
       check('y 轴 0/50/100% 刻度', await page.evaluate(() => {
         const txt = document.querySelector('#trendChart svg').textContent;
         return txt.indexOf('0%') >= 0 && txt.indexOf('50%') >= 0 && txt.indexOf('100%') >= 0;
       }));
       check('右上显示每桶间隔与样本数（5 分钟 / 60 个样本）', /5 分钟/.test(shape.meta) && /60/.test(shape.meta), shape.meta);
-      check('默认 tab=24h、显存图例可见、hover 竖线存在', shape.active === '24h' && shape.vramLegendHidden === false && shape.guide === true, shape);
+      check('默认 tab=24h、图例含 CPU/内存/显存、hover 竖线存在', shape.active === '24h' && /CPU/.test(shape.legend) && /内存/.test(shape.legend) && /显存/.test(shape.legend) && shape.guide === true, shape);
       check('SVG 有本地化 aria-label', /资源趋势图/.test(shape.aria || ''), shape.aria);
+      check('指标按钮显示当前选中数', /\(3\)/.test(shape.btnText), shape.btnText);
 
-      // hover：图中央派发 mousemove → 竖线出现 + tooltip 有百分比数值；mouseleave 收起
+      // hover：图中央派发 mousemove → 竖线出现 + tooltip 有数值；mouseleave 收起
       await page.evaluate(() => {
         const svg = document.querySelector('#trendChart svg');
         const r = svg.getBoundingClientRect();
@@ -2170,7 +2186,35 @@ export const scenarios = [
         document.getElementById('trendTip').hidden === true));
       await shot('metrics-24h');
 
-      // 2) 切 7 天：调用 GetMetricsHistory('7d','15m')，meta/tab 跟着变
+      // 1.5) 指标勾选面板：含 GPU 每卡/磁盘/网络/卷；勾选即时增删线并持久化
+      await page.click('#trendSeriesBtn');
+      const panel = await page.evaluate(() => {
+        const el = document.getElementById('trendSeriesPanel');
+        const ids = Array.from(document.querySelectorAll('#trendSeriesGroups input[data-series]')).map((x) => x.getAttribute('data-series'));
+        return { hidden: el.hidden, ids: ids, groups: document.querySelectorAll('#trendSeriesGroups .tsp-group').length };
+      });
+      check('指标面板可打开且分组齐全', panel.hidden === false && panel.groups >= 4, panel);
+      check('面板含 GPU 每卡温度/功耗/频率与磁盘/网络/卷指标', ['gpu0.util', 'gpu0.temp', 'gpu0.power', 'gpu0.clock', 'diskRead', 'netRx', 'vol0.freePct'].every((id) => panel.ids.indexOf(id) >= 0), panel.ids.slice(0, 20));
+      await page.click('#trendSeriesGroups input[data-series="diskRead"]');
+      await page.waitFor(() => document.querySelectorAll('#trendChart svg path[fill="none"]').length === 4, 3000);
+      check('勾选磁盘读后多一条线 + 图例出现磁盘读', await page.evaluate(() =>
+        document.querySelectorAll('#trendChart svg path[fill="none"]').length === 4 &&
+        /磁盘读/.test(document.getElementById('trendLegend').textContent)));
+      const savedSel = await page.evaluate(() => {
+        try { return JSON.parse(localStorage.getItem('arbiter.trend.series') || '[]'); } catch (e) { return []; }
+      });
+      check('指标选择已持久化', Array.isArray(savedSel) && savedSel.indexOf('diskRead') >= 0, savedSel);
+      await page.click('#trendSeriesGroups input[data-series="ramPct"]');
+      await page.waitFor(() => document.querySelectorAll('#trendChart svg path[fill="none"]').length === 3, 3000);
+      check('取消内存后少一条线，图例不再含内存', await page.evaluate(() =>
+        document.querySelectorAll('#trendChart svg path[fill="none"]').length === 3 &&
+        !/内存/.test(document.getElementById('trendLegend').textContent)));
+      await page.click('#trendSeriesGroups input[data-series="ramPct"]');
+      await page.click('#trendSeriesGroups input[data-series="diskRead"]');
+      await page.click('#trendSeriesBtn');
+      check('面板可关闭', await page.evaluate(() => document.getElementById('trendSeriesPanel').hidden === true));
+
+    // 2) 切 7 天：调用 GetMetricsHistory('7d','15m')，meta/tab 跟着变
       await page.clearStubCalls();
       await page.click('#trendRange7d');
       await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetMetricsHistory'), 6000);
@@ -2189,10 +2233,11 @@ export const scenarios = [
       await page.click('#trendRange24h');
       await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetMetricsHistory'), 6000);
       await page.waitFor(() => document.getElementById('trendNoGpu').hidden === false, 4000);
-      check('无 GPU：显存图例隐藏 + 显示「无 GPU 数据」', await page.evaluate(() =>
-        document.getElementById('trendKeyVram').hidden === true &&
+      check('无 GPU：显示「无 GPU 数据」且图例/面板不再有显存与每卡指标', await page.evaluate(() =>
         document.getElementById('trendNoGpu').hidden === false &&
-        /无 GPU 数据/.test(document.getElementById('trendNoGpu').textContent)));
+        /无 GPU 数据/.test(document.getElementById('trendNoGpu').textContent) &&
+        !/显存/.test(document.getElementById('trendLegend').textContent) &&
+        !document.querySelector('#trendSeriesGroups input[data-series="gpu0.util"]')));
 
       // 4) 空数据：图表隐藏、状态区显示空态文案
       await page.evaluate(() => { window.__stubState.__metricsEmpty = true; });

@@ -46,6 +46,44 @@ type ProbeResult struct {
 	// 检测到的游戏进程（前台被占用）。空表示空闲。
 	Foreground   []string
 	ForegroundOK bool
+
+	// ---- T90 资源趋势扩展：只用于历史采样，不参与任何准入/调度判定 ----
+	// GPUs 是每张 NVIDIA 卡的明细（多卡时逐个列出，最多 4 张）。
+	GPUs []GPUStat
+	// Volumes 是固定磁盘卷的容量（最多 4 个，按盘符升序）。
+	Volumes []VolumeStat
+	// Disk* 是系统总磁盘读写速度（KB/s；PDH English counter）。
+	DiskReadKBps  float64
+	DiskWriteKBps float64
+	DiskOK        bool
+	// Net* 是系统总网络收发速度（KB/s；所有非回环接口求和）。
+	NetRxKBps float64
+	NetTxKBps float64
+	NetOK     bool
+	// Commit* 是提交内存（MB）；PagefilePct 是页面文件使用率（%）。
+	CommitUsedMB  float64
+	CommitLimitMB float64
+	CommitOK      bool
+	PagefilePct   float64
+	PagefileOK    bool
+}
+
+// GPUStat 是一张 GPU 的瞬时状态（T90 趋势采样用）。
+type GPUStat struct {
+	Name        string
+	VRAMTotalGB float64
+	VRAMUsedGB  float64
+	UtilPct     int
+	TempC       float64
+	PowerW      float64
+	ClockMHz    float64
+}
+
+// VolumeStat 是一个固定磁盘卷的容量（T90 趋势采样用）。
+type VolumeStat struct {
+	Name    string
+	TotalGB float64
+	FreeGB  float64
 }
 
 // AdmitConfig 是准入阈值，与 v1 的 POLICY 对齐。

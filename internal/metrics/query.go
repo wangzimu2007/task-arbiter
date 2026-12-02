@@ -90,6 +90,37 @@ type Point struct {
 	GPUUtil    *float64 `json:"gpuUtil"`    // GPU 利用率平均值 %
 	GPUMax     *float64 `json:"gpuMax"`     // GPU 利用率最大值 %
 	Samples    int      `json:"samples"`    // 该桶内的采样行数（含探针全挂的行）
+
+	// T90 扩展字段。
+	DiskReadKBps  *float64      `json:"diskReadKBps,omitempty"`
+	DiskWriteKBps *float64      `json:"diskWriteKBps,omitempty"`
+	NetRxKBps     *float64      `json:"netRxKBps,omitempty"`
+	NetTxKBps     *float64      `json:"netTxKBps,omitempty"`
+	CommitUsedMB  *float64      `json:"commitUsedMB,omitempty"`
+	CommitLimitMB *float64      `json:"commitLimitMB,omitempty"`
+	PagefilePct   *float64      `json:"pagefilePct,omitempty"`
+	GPUs          []GPUPoint    `json:"gpus,omitempty"`
+	Volumes       []VolumePoint `json:"volumes,omitempty"`
+}
+
+// GPUPoint 是单张 GPU 在桶内的平均值（按采样里的卡序稳定排列）。
+type GPUPoint struct {
+	Name        string   `json:"name"`
+	UtilPct     *float64 `json:"utilPct"`
+	VramUsedMB  *float64 `json:"vramUsedMB"`
+	VramTotalMB *float64 `json:"vramTotalMB"`
+	VramPct     *float64 `json:"vramPct"`
+	TempC       *float64 `json:"tempC"`
+	PowerW      *float64 `json:"powerW"`
+	ClockMHz    *float64 `json:"clockMHz"`
+}
+
+// VolumePoint 是单个磁盘卷在桶内的平均值。
+type VolumePoint struct {
+	Name    string   `json:"name"`
+	FreeGB  *float64 `json:"freeGB"`
+	TotalGB *float64 `json:"totalGB"`
+	FreePct *float64 `json:"freePct"`
 }
 
 // Aggregate 把采样行按时间桶聚合成点序列（按时间升序，跳过空桶）。
@@ -126,20 +157,30 @@ func Aggregate(samples []Sample, q Query, now time.Time) []Point {
 	loc := now.Location()
 	for _, st := range starts {
 		acc := byStart[st]
-		points = append(points, Point{
-			T:          time.Unix(st, 0).In(loc).Format(TimeLayout),
-			CPU:        avgOrNil(acc.cpuSum, acc.cpuN),
-			CPUMax:     acc.cpuMax,
-			RamPct:     avgOrNil(acc.ramSum, acc.ramN),
-			RamMax:     acc.ramMax,
-			RamUsedMB:  avgOrNil(acc.ramUsedSum, acc.ramUsedN),
-			VramPct:    avgOrNil(acc.vramSum, acc.vramN),
-			VramMax:    acc.vramMax,
-			VramUsedMB: avgOrNil(acc.vramUsedSum, acc.vramUsedN),
-			GPUUtil:    avgOrNil(acc.gpuSum, acc.gpuN),
-			GPUMax:     acc.gpuMax,
-			Samples:    acc.n,
-		})
+		pt := Point{
+			T:             time.Unix(st, 0).In(loc).Format(TimeLayout),
+			CPU:           avgOrNil(acc.cpuSum, acc.cpuN),
+			CPUMax:        acc.cpuMax,
+			RamPct:        avgOrNil(acc.ramSum, acc.ramN),
+			RamMax:        acc.ramMax,
+			RamUsedMB:     avgOrNil(acc.ramUsedSum, acc.ramUsedN),
+			VramPct:       avgOrNil(acc.vramSum, acc.vramN),
+			VramMax:       acc.vramMax,
+			VramUsedMB:    avgOrNil(acc.vramUsedSum, acc.vramUsedN),
+			GPUUtil:       avgOrNil(acc.gpuSum, acc.gpuN),
+			GPUMax:        acc.gpuMax,
+			Samples:       acc.n,
+			DiskReadKBps:  avgOrNil(acc.diskReadSum, acc.diskReadN),
+			DiskWriteKBps: avgOrNil(acc.diskWriteSum, acc.diskWriteN),
+			NetRxKBps:     avgOrNil(acc.netRxSum, acc.netRxN),
+			NetTxKBps:     avgOrNil(acc.netTxSum, acc.netTxN),
+			CommitUsedMB:  avgOrNil(acc.commitUsedSum, acc.commitUsedN),
+			CommitLimitMB: avgOrNil(acc.commitLimitSum, acc.commitLimitN),
+			PagefilePct:   avgOrNil(acc.pagefileSum, acc.pagefileN),
+			GPUs:          acc.finishGPUs(),
+			Volumes:       acc.finishVolumes(),
+		}
+		points = append(points, pt)
 	}
 	return points
 }
@@ -169,6 +210,38 @@ type bucketAcc struct {
 	gpuSum float64
 	gpuN   int
 	gpuMax *float64
+
+	diskReadSum    float64
+	diskReadN      int
+	diskWriteSum   float64
+	diskWriteN     int
+	netRxSum       float64
+	netRxN         int
+	netTxSum       float64
+	netTxN         int
+	commitUsedSum  float64
+	commitUsedN    int
+	commitLimitSum float64
+	commitLimitN   int
+	pagefileSum    float64
+	pagefileN      int
+
+	gpuAccs []*gpuAcc
+	volAccs []*volAcc
+}
+
+type gpuAcc struct {
+	name                               string
+	utilSum, vramUsedSum, vramTotalSum float64
+	utilN, vramUsedN, vramTotalN       int
+	tempSum, powerSum, clockSum        float64
+	tempN, powerN, clockN              int
+}
+
+type volAcc struct {
+	name              string
+	freeSum, totalSum float64
+	freeN, totalN     int
 }
 
 func (b *bucketAcc) add(s Sample) {
@@ -202,6 +275,92 @@ func (b *bucketAcc) add(s Sample) {
 		b.gpuN++
 		b.gpuMax = maxPtr(b.gpuMax, *s.GPUUtilPct)
 	}
+	add := func(v *float64, sum *float64, n *int) {
+		if v != nil {
+			*sum += *v
+			*n++
+		}
+	}
+	add(s.DiskReadKBps, &b.diskReadSum, &b.diskReadN)
+	add(s.DiskWriteKBps, &b.diskWriteSum, &b.diskWriteN)
+	add(s.NetRxKBps, &b.netRxSum, &b.netRxN)
+	add(s.NetTxKBps, &b.netTxSum, &b.netTxN)
+	add(s.CommitUsedMB, &b.commitUsedSum, &b.commitUsedN)
+	add(s.CommitLimitMB, &b.commitLimitSum, &b.commitLimitN)
+	add(s.PagefilePct, &b.pagefileSum, &b.pagefileN)
+
+	for i, g := range s.GPUs {
+		for len(b.gpuAccs) <= i {
+			b.gpuAccs = append(b.gpuAccs, &gpuAcc{})
+		}
+		ga := b.gpuAccs[i]
+		if ga.name == "" {
+			ga.name = g.Name
+		}
+		add(g.UtilPct, &ga.utilSum, &ga.utilN)
+		add(g.VRAMUsedMB, &ga.vramUsedSum, &ga.vramUsedN)
+		add(g.VRAMTotalMB, &ga.vramTotalSum, &ga.vramTotalN)
+		add(g.TempC, &ga.tempSum, &ga.tempN)
+		add(g.PowerW, &ga.powerSum, &ga.powerN)
+		add(g.ClockMHz, &ga.clockSum, &ga.clockN)
+	}
+	for i, v := range s.Volumes {
+		for len(b.volAccs) <= i {
+			b.volAccs = append(b.volAccs, &volAcc{})
+		}
+		va := b.volAccs[i]
+		if va.name == "" {
+			va.name = v.Name
+		}
+		add(v.FreeGB, &va.freeSum, &va.freeN)
+		add(v.TotalGB, &va.totalSum, &va.totalN)
+	}
+}
+
+func (b *bucketAcc) finishGPUs() []GPUPoint {
+	if len(b.gpuAccs) == 0 {
+		return nil
+	}
+	out := make([]GPUPoint, 0, len(b.gpuAccs))
+	for _, ga := range b.gpuAccs {
+		if ga.name == "" {
+			continue
+		}
+		used := avgOrNil(ga.vramUsedSum, ga.vramUsedN)
+		total := avgOrNil(ga.vramTotalSum, ga.vramTotalN)
+		out = append(out, GPUPoint{
+			Name:        ga.name,
+			UtilPct:     avgOrNil(ga.utilSum, ga.utilN),
+			VramUsedMB:  used,
+			VramTotalMB: total,
+			VramPct:     pctOf(used, total),
+			TempC:       avgOrNil(ga.tempSum, ga.tempN),
+			PowerW:      avgOrNil(ga.powerSum, ga.powerN),
+			ClockMHz:    avgOrNil(ga.clockSum, ga.clockN),
+		})
+	}
+	return out
+}
+
+func (b *bucketAcc) finishVolumes() []VolumePoint {
+	if len(b.volAccs) == 0 {
+		return nil
+	}
+	out := make([]VolumePoint, 0, len(b.volAccs))
+	for _, va := range b.volAccs {
+		if va.name == "" {
+			continue
+		}
+		free := avgOrNil(va.freeSum, va.freeN)
+		total := avgOrNil(va.totalSum, va.totalN)
+		out = append(out, VolumePoint{
+			Name:    va.name,
+			FreeGB:  free,
+			TotalGB: total,
+			FreePct: pctOf(free, total),
+		})
+	}
+	return out
 }
 
 // pctOf 用 已用/总量 算百分比（保留 1 位小数，夹在 0–100）。

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
 // ParseNvidiaSMI 解析：
@@ -33,6 +35,56 @@ func ParseNvidiaSMI(out string) (totalGB, usedGB float64, utilPct int, err error
 		return 0, 0, 0, fmt.Errorf("nvidia-smi 数值解析失败：%q", line)
 	}
 	return totalMiB / 1024, usedMiB / 1024, util, nil
+}
+
+// ParseNvidiaSMIMulti 解析多卡查询：
+//
+//	nvidia-smi --query-gpu=index,name,memory.total,memory.used,utilization.gpu,temperature.gpu,power.draw,clocks.sm --format=csv,noheader,nounits
+//
+// 每行一张卡；温度/功耗/频率可能是 "[N/A]"，按 0 处理（字段仍保留字符串名字）。
+func ParseNvidiaSMIMulti(out string) []core.GPUStat {
+	var stats []core.GPUStat
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		parts := strings.Split(line, ",")
+		if len(parts) < 8 {
+			continue
+		}
+		name := strings.TrimSpace(parts[1])
+		if name == "" {
+			continue
+		}
+		totalMiB, err1 := strconv.ParseFloat(strings.TrimSpace(parts[2]), 64)
+		usedMiB, err2 := strconv.ParseFloat(strings.TrimSpace(parts[3]), 64)
+		util, err3 := strconv.Atoi(strings.TrimSpace(parts[4]))
+		if err1 != nil || err2 != nil || err3 != nil {
+			continue
+		}
+		stats = append(stats, core.GPUStat{
+			Name:        name,
+			VRAMTotalGB: totalMiB / 1024,
+			VRAMUsedGB:  usedMiB / 1024,
+			UtilPct:     util,
+			TempC:       parseFloatOrZero(parts[5]),
+			PowerW:      parseFloatOrZero(parts[6]),
+			ClockMHz:    parseFloatOrZero(parts[7]),
+		})
+	}
+	return stats
+}
+
+// parseFloatOrZero 解析可缺省数值（"[N/A]" / 空 → 0）。
+func parseFloatOrZero(v string) float64 {
+	s := strings.TrimSpace(v)
+	s = strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0
+	}
+	return f
 }
 
 // ParseTasklistNames 解析 `tasklist /fo csv /nh` 的输出，返回小写进程名。

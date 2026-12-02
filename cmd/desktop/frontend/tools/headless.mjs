@@ -656,9 +656,11 @@ export class HeadlessPage {
     });
     this._on('Runtime.exceptionThrown', (p) => {
       const d = (p && p.exceptionDetails) || {};
+      const frames = (d.stackTrace && d.stackTrace.callFrames) || [];
+      const stack = frames.slice(0, 6).map((f) => (f.functionName || '?') + ' @ ' + (f.url || '') + ':' + (f.lineNumber + 1)).join(' <- ');
       this.errors.push({
         kind: 'exception',
-        text: (d.exception && (d.exception.description || d.exception.value)) || d.text || '未捕获异常',
+        text: ((d.exception && (d.exception.description || d.exception.value)) || d.text || '未捕获异常') + (stack ? ' | ' + stack : ''),
         url: d.url || '',
         line: d.lineNumber,
       });

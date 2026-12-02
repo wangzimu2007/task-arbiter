@@ -53,7 +53,7 @@ func TestAppendHeaderOnceAndFields(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("应有 表头+2 行，got %d 行：%v", len(rows), rows)
 	}
-	if rows[0] != CSVHeader {
+	if rows[0] != CSVHeaderV2 {
 		t.Fatalf("表头不对：%q", rows[0])
 	}
 	if !strings.HasPrefix(rows[1], "2026-12-02T01:00:00") {
@@ -74,7 +74,7 @@ func TestAppendProbeFailureLeavesBlankColumns(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("应有 表头+1 行，got %v", rows)
 	}
-	if rows[1] != at(2).Format(TimeLayout)+",,,,,," {
+	if !strings.HasPrefix(rows[1], at(2).Format(TimeLayout)+",,,,,,,0,") {
 		t.Fatalf("空列格式不对：%q", rows[1])
 	}
 	samples, err := Read(path)
@@ -154,10 +154,10 @@ func TestPruneRetention(t *testing.T) {
 		t.Fatalf("应删除 1 行，got %d", deleted)
 	}
 	rows := lines(readRaw(t, path))
-	if len(rows) != 3 || rows[0] != CSVHeader {
+	if len(rows) != 3 || rows[0] != CSVHeaderV2 {
 		t.Fatalf("裁剪后应为 表头+2 行：%v", rows)
 	}
-	if strings.Count(readRaw(t, path), CSVHeader) != 1 {
+	if strings.Count(readRaw(t, path), CSVHeaderV2) != 1 {
 		t.Fatalf("表头只能有一行")
 	}
 	// 临时文件不能残留
@@ -174,7 +174,7 @@ func TestPruneRetention(t *testing.T) {
 func TestPruneNoopAndKeepsBadRows(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "metrics.csv")
 	now := at(12)
-	raw := CSVHeader + "\n" +
+	raw := CSVHeaderV2 + "\n" +
 		"this-is-bad-row\n" +
 		now.Add(-time.Hour).Format(TimeLayout) + ",1,2,3,4,5,6\n"
 	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
@@ -196,7 +196,7 @@ func TestPruneNoopAndKeepsBadRows(t *testing.T) {
 		t.Fatalf("应删除 1 行：%d %v", deleted, err)
 	}
 	rows := lines(readRaw(t, path))
-	if len(rows) != 3 || rows[0] != CSVHeader || !strings.Contains(strings.Join(rows, "\n"), "this-is-bad-row") {
+	if len(rows) != 3 || rows[0] != CSVHeaderV2 || !strings.Contains(strings.Join(rows, "\n"), "this-is-bad-row") {
 		t.Fatalf("坏行应保留、表头单行：%v", rows)
 	}
 }

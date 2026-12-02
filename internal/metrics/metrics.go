@@ -21,6 +21,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,6 +66,36 @@ type Sample struct {
 	VRAMUsedMB  *float64
 	VRAMTotalMB *float64
 	GPUUtilPct  *float64
+
+	// T90 扩展字段（v2 CSV；旧 v1 文件读出来这些为空）。
+	GPUs          []GPUSample
+	Volumes       []VolumeSample
+	DiskReadKBps  *float64
+	DiskWriteKBps *float64
+	NetRxKBps     *float64
+	NetTxKBps     *float64
+	CommitUsedMB  *float64
+	CommitLimitMB *float64
+	PagefilePct   *float64
+}
+
+// GPUSample 是一张 GPU 的一次采样。
+type GPUSample struct {
+	Name        string
+	UtilPct     *float64
+	VRAMUsedMB  *float64
+	VRAMTotalMB *float64
+	TempC       *float64
+	PowerW      *float64
+	ClockMHz    *float64
+}
+
+// VolumeSample 是一个磁盘卷的一次采样。
+type VolumeSample struct {
+	Name    string
+	FreePct *float64
+	FreeGB  *float64
+	TotalGB *float64
 }
 
 // FromProbe 把一次探针结果转成采样行；ok=false 的探针字段留空。
@@ -96,6 +127,59 @@ func FromProbe(p core.ProbeResult, at time.Time) Sample {
 		s.VRAMTotalMB = floatPtr(round1(p.VramTotalGB * 1024))
 		s.GPUUtilPct = floatPtr(clampPct(float64(p.VramUtilPct)))
 	}
+	for _, g := range p.GPUs {
+		gs := GPUSample{Name: g.Name}
+		if g.VRAMTotalGB > 0 {
+			gs.VRAMTotalMB = floatPtr(round1(g.VRAMTotalGB * 1024))
+			used := g.VRAMUsedGB
+			if used < 0 {
+				used = 0
+			}
+			if used > g.VRAMTotalGB {
+				used = g.VRAMTotalGB
+			}
+			gs.VRAMUsedMB = floatPtr(round1(used * 1024))
+			gs.UtilPct = floatPtr(clampPct(float64(g.UtilPct)))
+			gs.TempC = floatPtr(round1(g.TempC))
+			gs.PowerW = floatPtr(round1(g.PowerW))
+			gs.ClockMHz = floatPtr(round1(g.ClockMHz))
+			s.GPUs = append(s.GPUs, gs)
+		}
+	}
+	for _, v := range p.Volumes {
+		if v.TotalGB <= 0 {
+			continue
+		}
+		free := v.FreeGB
+		if free < 0 {
+			free = 0
+		}
+		if free > v.TotalGB {
+			free = v.TotalGB
+		}
+		vs := VolumeSample{
+			Name:    v.Name,
+			TotalGB: floatPtr(round1(v.TotalGB)),
+			FreeGB:  floatPtr(round1(free)),
+			FreePct: floatPtr(round1(clampPct(free / v.TotalGB * 100))),
+		}
+		s.Volumes = append(s.Volumes, vs)
+	}
+	if p.DiskOK {
+		s.DiskReadKBps = floatPtr(round1(p.DiskReadKBps))
+		s.DiskWriteKBps = floatPtr(round1(p.DiskWriteKBps))
+	}
+	if p.NetOK {
+		s.NetRxKBps = floatPtr(round1(p.NetRxKBps))
+		s.NetTxKBps = floatPtr(round1(p.NetTxKBps))
+	}
+	if p.CommitOK {
+		s.CommitUsedMB = floatPtr(round1(p.CommitUsedMB))
+		s.CommitLimitMB = floatPtr(round1(p.CommitLimitMB))
+	}
+	if p.PagefileOK {
+		s.PagefilePct = floatPtr(round1(clampPct(p.PagefilePct)))
+	}
 	return s
 }
 
@@ -105,15 +189,8 @@ func (s Sample) Row() string {
 	if at.IsZero() {
 		at = time.Now()
 	}
-	return strings.Join([]string{
-		at.Format(TimeLayout),
-		formatOpt(s.CPUPct),
-		formatOpt(s.RAMUsedMB),
-		formatOpt(s.RAMTotalMB),
-		formatOpt(s.VRAMUsedMB),
-		formatOpt(s.VRAMTotalMB),
-		formatOpt(s.GPUUtilPct),
-	}, ",")
+	_ = at
+	return rowV2(s)
 }
 
 // Append 追加一行到 CSV（O_APPEND 单次写入 + fsync；文件为空时先写表头）。
@@ -124,6 +201,13 @@ func (s Sample) Row() string {
 func Append(path string, s Sample) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
+	}
+	// v1 → v2 迁移：已有文件如果是旧表头，先轮转成 metrics-v1*.csv（读取时仍会合并聚合），
+	// 再以 v2 表头新建当前文件。避免把 v2 行追加到 v1 表头下造成解析错位。
+	if h := firstLine(path); h != "" && h != CSVHeaderV2 {
+		if err := os.Rename(path, legacyPath(path)); err != nil {
+			return err
+		}
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -136,7 +220,7 @@ func Append(path string, s Sample) error {
 	}
 	var b strings.Builder
 	if st.Size() == 0 {
-		b.WriteString(CSVHeader)
+		b.WriteString(CSVHeaderV2)
 		b.WriteByte('\n')
 	}
 	b.WriteString(s.Row())
@@ -163,11 +247,52 @@ func Read(path string) ([]Sample, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return readSamples(f)
+}
 
-	rdr := csv.NewReader(f)
+// ReadAll 读取当前 v2 文件 + 轮转出来的 v1 文件，按时间升序合并。
+//
+// v1 文件保留是为了升级当天不丢 7 天历史；查询按时间范围过滤，旧协议字段照常聚合。
+func ReadAll(path string) ([]Sample, error) {
+	out, err := Read(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, legacy := range legacyFiles(path) {
+		extra, lerr := Read(legacy)
+		if lerr != nil {
+			continue // 旧文件读失败不影响主曲线
+		}
+		out = append(out, extra...)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	return out, nil
+}
+
+// readSamples 按首行表头决定 v1/v2 解析。
+func readSamples(r io.Reader) ([]Sample, error) {
+	rdr := csv.NewReader(r)
 	rdr.FieldsPerRecord = -1
 	rdr.LazyQuotes = true
 	out := make([]Sample, 0, 128)
+	first, ferr := rdr.Read()
+	if ferr == io.EOF {
+		return out, nil
+	}
+	if ferr != nil {
+		return nil, ferr
+	}
+	v2 := false
+	var idx map[string]int
+	if strings.EqualFold(strings.TrimSpace(first[0]), "at") {
+		if strings.Join(first, ",") == CSVHeaderV2 {
+			v2 = true
+			idx = headerIndex(first)
+		}
+		// v1 表头：不解析，继续读数据行
+	} else if s, ok := parseRow(first); ok {
+		out = append(out, s) // 无表头的旧文件：首行就是数据
+	}
 	for {
 		rec, rerr := rdr.Read()
 		if rerr == io.EOF {
@@ -176,9 +301,15 @@ func Read(path string) ([]Sample, error) {
 		if rerr != nil {
 			var perr *csv.ParseError
 			if errors.As(rerr, &perr) {
-				continue // 行级错误：跳过这一行继续读
+				continue
 			}
-			break // 持久错误（文件变成目录/设备掉线）：再读也是同一个错
+			break
+		}
+		if v2 {
+			if s, ok := parseRowV2(rec, idx); ok {
+				out = append(out, s)
+			}
+			continue
 		}
 		if s, ok := parseRow(rec); ok {
 			out = append(out, s)
@@ -205,6 +336,9 @@ func Prune(path string, now time.Time, retentionDays int) (int, error) {
 	}
 
 	cutoff := now.Add(-time.Duration(retentionDays) * 24 * time.Hour)
+	header := ""
+	var idx map[string]int
+	v2 := false
 	kept := make([]string, 0, 256)
 	deleted := 0
 	for _, line := range strings.Split(string(raw), "\n") {
@@ -212,30 +346,43 @@ func Prune(path string, now time.Time, retentionDays int) (int, error) {
 		if strings.TrimSpace(line) == "" {
 			continue // 丢弃空行（包括文件末尾的换行）
 		}
-		rec, perr := csv.NewReader(strings.NewReader(line)).Read()
-		if perr == nil {
-			if s, ok := parseRow(rec); ok {
-				if s.At.Before(cutoff) {
-					deleted++
-					continue
+		if header == "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "at,") {
+			header = line
+			if rec, perr := csv.NewReader(strings.NewReader(line)).Read(); perr == nil {
+				if strings.Join(rec, ",") == CSVHeaderV2 {
+					v2 = true
+					idx = headerIndex(rec)
 				}
-				kept = append(kept, line)
-				continue
 			}
-		}
-		// 表头统一重写一次；无法解析的坏行原样保留。
-		first := strings.SplitN(line, ",", 2)[0]
-		if strings.EqualFold(strings.TrimSpace(first), "at") {
 			continue
 		}
-		kept = append(kept, line)
+		rec, perr := csv.NewReader(strings.NewReader(line)).Read()
+		if perr == nil {
+			var s Sample
+			var ok bool
+			if v2 {
+				s, ok = parseRowV2(rec, idx)
+			} else {
+				s, ok = parseRow(rec)
+			}
+			if ok && s.At.Before(cutoff) {
+				deleted++
+				continue
+			}
+			kept = append(kept, line)
+			continue
+		}
+		kept = append(kept, line) // 无法解析的坏行原样保留
 	}
 	if deleted == 0 {
 		return 0, nil // 没有要删的：不碰文件（mtime 不变，避免无意义写盘）
 	}
+	if header == "" {
+		header = CSVHeaderV2
+	}
 
 	var b strings.Builder
-	b.WriteString(CSVHeader)
+	b.WriteString(header)
 	b.WriteByte('\n')
 	for _, line := range kept {
 		b.WriteString(line)

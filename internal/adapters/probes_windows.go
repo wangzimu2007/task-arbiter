@@ -59,6 +59,10 @@ type Probes struct {
 	procAt time.Time
 	procs  []string
 	cpu    cpuSample
+
+	// T90 扩展指标（磁盘/网络/提交内存/页面文件/卷容量）缓存：2s 一次。
+	extrasAt time.Time
+	extras   extrasSample
 	// util 是每核利用率的 30s 滚动窗口（T46，见 cpu_util_window_windows.go）。
 	// 与 cpu 一样由 p.mu 保护。
 	util coreUtilWindow
@@ -73,6 +77,8 @@ type gpuSample struct {
 	totalGB, usedGB float64
 	utilPct         int
 	ok              bool
+	// gpus 是每张卡的明细（T90 多卡趋势用）；无法解析明细时为空。
+	gpus []core.GPUStat
 }
 
 // cpuSample 是最近一次 CPU 采样的缓存。
@@ -95,6 +101,9 @@ func New(foregroundPatterns []string) *Probes {
 const (
 	gpuCacheTTL  = 2 * time.Second
 	procCacheTTL = 3 * time.Second
+	// extrasCacheTTL：磁盘/网络/提交内存等扩展指标 2s 一次；PDH 速率计数器需要
+	// 连续 collect，2s 的频率足够且不会成为负担。
+	extrasCacheTTL = 2 * time.Second
 	// cpuMinDelta 是 CPU 采样缓存的有效期：1 秒内重复调用直接返回上次结果。
 	cpuMinDelta = 1 * time.Second
 	// cpuSampleCount / cpuSampleInterval：每次采样取 3 个点、间隔约 100ms 再平均。
@@ -111,15 +120,26 @@ func (p *Probes) Snapshot() core.ProbeResult {
 	defer p.mu.Unlock()
 
 	if p.gpuAt.IsZero() || time.Since(p.gpuAt) >= gpuCacheTTL {
-		total, used, util, err := p.queryGPU()
+		gpus := p.queryGPUs()
 		p.gpuAt = time.Now()
-		if err != nil {
+		if len(gpus) == 0 {
 			p.gpu = gpuSample{}
 		} else {
-			p.gpu = gpuSample{totalGB: total, usedGB: used, utilPct: util, ok: true}
+			// 账本口径保持聚合：显存求和、利用率取最高（保守）。
+			var total, used float64
+			util := 0
+			for _, g := range gpus {
+				total += g.VRAMTotalGB
+				used += g.VRAMUsedGB
+				if g.UtilPct > util {
+					util = g.UtilPct
+				}
+			}
+			p.gpu = gpuSample{totalGB: total, usedGB: used, utilPct: util, ok: true, gpus: gpus}
 		}
 	}
 	r.VramTotalGB, r.VramUsedGB, r.VramUtilPct, r.VramOK = p.gpu.totalGB, p.gpu.usedGB, p.gpu.utilPct, p.gpu.ok
+	r.GPUs = p.gpu.gpus
 
 	if total, free, load, ok := queryRAM(); ok {
 		r.RamTotalGB, r.RamFreeGB, r.RamLoadPct, r.RamOK = total, free, load, true
@@ -140,6 +160,16 @@ func (p *Probes) Snapshot() core.ProbeResult {
 		r.Foreground = MatchForeground(p.procs, p.ForegroundPatterns)
 		r.ForegroundOK = true
 	}
+
+	if p.extrasAt.IsZero() || time.Since(p.extrasAt) >= extrasCacheTTL {
+		p.extrasAt = time.Now()
+		p.extras = queryExtras()
+	}
+	r.Volumes = p.extras.volumes
+	r.DiskReadKBps, r.DiskWriteKBps, r.DiskOK = p.extras.diskReadKBps, p.extras.diskWriteKBps, p.extras.diskOK
+	r.NetRxKBps, r.NetTxKBps, r.NetOK = p.extras.netRxKBps, p.extras.netTxKBps, p.extras.netOK
+	r.CommitUsedMB, r.CommitLimitMB, r.CommitOK = p.extras.commitUsedMB, p.extras.commitLimitMB, p.extras.commitOK
+	r.PagefilePct, r.PagefileOK = p.extras.pagefilePct, p.extras.pagefileOK
 	return r
 }
 
@@ -173,16 +203,16 @@ func RunHidden(ctx context.Context, name string, args ...string) ([]byte, error)
 	return runHidden(ctx, name, args...)
 }
 
-func (p *Probes) queryGPU() (float64, float64, int, error) {
+func (p *Probes) queryGPUs() []core.GPUStat {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	out, err := runHidden(ctx, "nvidia-smi",
-		"--query-gpu=memory.total,memory.used,utilization.gpu",
+		"--query-gpu=index,name,memory.total,memory.used,utilization.gpu,temperature.gpu,power.draw,clocks.sm",
 		"--format=csv,noheader,nounits")
 	if err != nil {
-		return 0, 0, 0, err
+		return nil
 	}
-	return ParseNvidiaSMI(string(out))
+	return ParseNvidiaSMIMulti(string(out))
 }
 
 // ---------- CPU 采样（T45：2–3 次短间隔平均 + 总体/单核区分）----------

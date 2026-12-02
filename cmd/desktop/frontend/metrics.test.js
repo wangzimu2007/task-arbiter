@@ -174,7 +174,7 @@ eq('三色 token 各定义两次（默认 + 深色）',
 
 // 2.3 内联 SVG：折线 + 面积渐变 + 网格 + y 轴 0/50/100 + x 轴首尾 + hover
 has('内联 SVG 生成', /'<svg viewBox="0 0 ' \+ W \+ " " \+ H/);
-has('面积渐变用三色 token', /stop-color:var\(' \+ cfg\.token \+ '\);stop-opacity:\.28/);
+has('多系列折线按选中指标绘制', /selDefs\.forEach\(\(def\) =>/);
 has('y 轴 0/50/100 网格', /\[0, 50, 100\]\.forEach/);
 has('x 轴首尾时间标签', /metricsAxisLabel\(g\.to, range, LANG\)/);
 has('24h 左端标签带日期（跨天不重复）', /range === "24h" \? metricsDateTime\(g\.from, LANG\)/);
@@ -197,7 +197,7 @@ const metricKeys = ['aria', 'bucket.15m', 'bucket.1h', 'bucket.1m', 'bucket.5m',
 eq('metrics.* key 中英各一套', metricKeys.filter((k) => count(new RegExp('"metrics\\.' + k.replace('.', '\\.') + '":', 'g')) !== 2), []);
 has('卡片/图例静态文案 key', /data-i18n="metrics\.(title|cpu|ram|vram|range24h|range7d)"/);
 has('图表 aria 走 t()', /escHtml\(t\("metrics\.aria"\)\)/);
-eq('tooltip 三行文案走 t()', /escHtml\(t\("metrics\.cpu"\)\)/.test(src) && /escHtml\(t\("metrics\.ram"\)\)/.test(src) && /escHtml\(t\("metrics\.vram"\)\)/.test(src), true);
+eq('tooltip 行按选中指标走 i18n 标签', /escHtml\(d\.label\)/.test(src) && /trendFmt\(v, d\.unit\)/.test(src), true);
 has('meta 文案走 t()', /t\("metrics\.meta", \{/);
 has('动态数值/时间过 escHtml 或纯数值函数', /escHtml\(metricsAxisLabel\(/);
 

@@ -209,7 +209,7 @@ func (s *Server) handleMetricsHistory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	path := s.MetricsLogPath()
-	samples, err := metrics.Read(path)
+	samples, err := metrics.ReadAll(path)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			// 权限/IO 错误不能假装成功（读失败时别让界面以为「没有历史」）

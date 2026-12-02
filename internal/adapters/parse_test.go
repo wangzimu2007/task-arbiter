@@ -74,3 +74,22 @@ func TestMatchForeground(t *testing.T) {
 		t.Fatalf("应大小写不敏感：%v", got)
 	}
 }
+
+func TestParseNvidiaSMIMulti(t *testing.T) {
+	out := "0, NVIDIA GeForce RTX 5090 Laptop GPU, 24463, 2468, 2, 50.66, 36.24, 1912\n" +
+		"1, NVIDIA GeForce RTX 4090, 24564, 0, 0, [N/A], [N/A], 210\n"
+	gs := ParseNvidiaSMIMulti(out)
+	if len(gs) != 2 {
+		t.Fatalf("应解析 2 张卡，got %d：%+v", len(gs), gs)
+	}
+	if gs[0].Name != "NVIDIA GeForce RTX 5090 Laptop GPU" || gs[0].UtilPct != 2 ||
+		gs[0].TempC != 50.66 || gs[0].PowerW != 36.24 || gs[0].ClockMHz != 1912 {
+		t.Fatalf("第 1 张卡字段不对：%+v", gs[0])
+	}
+	if gs[1].TempC != 0 || gs[1].PowerW != 0 || gs[1].ClockMHz != 210 {
+		t.Fatalf("[N/A] 应解析为 0：%+v", gs[1])
+	}
+	if got := ParseNvidiaSMIMulti(""); len(got) != 0 {
+		t.Fatalf("空输出应返回空切片：%+v", got)
+	}
+}
