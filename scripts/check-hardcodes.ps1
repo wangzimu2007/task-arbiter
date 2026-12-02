@@ -53,7 +53,7 @@ $Root = (Resolve-Path -LiteralPath $Root).Path
 
 # ---- 扫描范围 ----
 $extensions = @('.go', '.ps1', '.psm1', '.psd1', '.py', '.nsi', '.nsh', '.json')
-$excludeFragments = @('/.git/', '/dist/', '/node_modules/', '/frontend/wailsjs/', '/cmd/desktop/build/bin/')
+$excludeFragments = @('/.git/', '/dist/', '/deploy-artifacts/', '/node_modules/', '/frontend/wailsjs/', '/cmd/desktop/build/bin/')
 
 function Test-Excluded([string]$rel) {
     $norm = '/' + ($rel -replace '\\', '/') + '/'
