@@ -35,7 +35,6 @@ data/
 logs/
 deferred/
 # 待 GitHub token 补 workflow scope 后移除
-.github/workflows/ci.yml
 *.db
 *.db-wal
 *.db-shm
