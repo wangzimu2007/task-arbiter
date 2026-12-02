@@ -26,6 +26,29 @@ const (
 
 // ---------- 设置 ----------
 
+// accessSettingsWiden 判断一次 POST /api/settings 是否在**放宽访问边界**（T52）。
+//
+// 只比较请求里显式出现的字段（指针非 nil），且只有方向为「放宽」才算：
+//   - lanAccess false→true（打开局域网，整机暴露面扩大）；
+//   - localAuthRequired true→false（本机令牌闸门消失）；
+//   - aiAccessMode 变宽（off < readonly < readwrite，见 apibase.AccessModeRank）。
+//
+// 前端保存设置时**整份回传**是常态，所以「传了但值没变」不算放宽，不要求桌面身份；
+// 收紧（readwrite→readonly、true→true 之类）也不拦 —— 否则只读档下连降档都要桌面端，
+// 运维没法救急，且降档不扩大暴露面。
+func accessSettingsWiden(cur core.Settings, aiMode *string, strict *bool, lan *bool) bool {
+	if lan != nil && *lan && !cur.LANAccess {
+		return true
+	}
+	if strict != nil && !*strict && cur.LocalAuthRequired {
+		return true
+	}
+	if aiMode != nil && apibase.AccessModeRank(*aiMode) > apibase.AccessModeRank(cur.AIAccessMode) {
+		return true
+	}
+	return false
+}
+
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TermStart           *string `json:"termStart"`
@@ -160,6 +183,22 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	wechatClear := req.NotifyWechatClear != nil && *req.NotifyWechatClear
+	// T52 桌面身份闸：本请求是否在放宽访问边界（开 LAN / 关严格模式 / 提升 AI 写权限）？
+	// 只有放宽才要求桌面身份；整份回传但值没变、或收紧方向的请求照旧放行。
+	// 读当前设置失败时按最严格基线（空设置=readonly/仅本机）保守判断。
+	current := core.Settings{}
+	if s.Store != nil {
+		if st, err := s.Store.Settings(); err == nil {
+			current = st
+		} else {
+			log.Printf("警告：读当前设置失败，access 字段按最严格基线判断是否需桌面身份：%v", err)
+		}
+	}
+	if accessSettingsWiden(current, req.AIAccessMode, req.LocalAuthRequired, req.LANAccess) {
+		if !s.RequireDesktopIdentity(w, r) {
+			return
+		}
+	}
 	// 免打扰时段先只做 trim；格式 + 配对校验放 WithState 里（需要旧值补另一端）。
 	quietFrom, quietTo := "", ""
 	if req.QuietFrom != nil {

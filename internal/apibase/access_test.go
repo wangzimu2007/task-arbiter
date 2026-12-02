@@ -3,6 +3,7 @@ package apibase
 import (
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -617,12 +618,21 @@ func TestRotateLANToken(t *testing.T) {
 
 	// 注入的"特权身份"只是逻辑上的：普通用户测试进程写不进已被收紧的共享目录
 	// （生产上 LocalSystem/管理员有 F），先把测试目录 ACL 放宽来模拟。
+	// T52：桌面身份闸会懒生成 capability 并把它写进 ProgramData\arbiter、顺手收紧
+	// 该目录 ACL —— 必须先在放宽**之前**把 capability 落盘（缓存后不会再写），
+	// 否则请求内会重新收紧目录、导致随后同步令牌副本失败。
+	desktopHeaders := desktopHeadersFor(s)
 	relaxTestDirACL(t, filepath.Dir(ProgramDataLANTokenPath()))
 
 	// 本机 POST → 200 + 新令牌（T36 起响应**不回传令牌值**，只给 ok/rotatedAt）
+	// T52：轮换要求完整桌面身份（桌面标记 + capability；进程身份层由
+	// AllowUnverifiedDesktop 在单测里跳过 —— 真实 TCP 反查在 httptest 里没有）。
 	req := httptest.NewRequest(http.MethodPost, "/api/lan-token/rotate", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.Host = "127.0.0.1:8787"
+	for k, v := range desktopHeaders {
+		req.Header.Set(k, v)
+	}
 	rec = httptest.NewRecorder()
 	s.ServeLANTokenRotate(rec, req)
 	if rec.Code != http.StatusOK {
@@ -719,6 +729,314 @@ func TestRotateLANTokenMethodNotAllowed(t *testing.T) {
 	s.ServeLANTokenRotate(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET 轮换应 405：%d", rec.Code)
+	}
+}
+
+// ---------- T52：令牌轮换的桌面身份闸 / TTL ----------
+
+// rotateReq 构造一个本机轮换请求，headers 非 nil 时附加请求头。
+func rotateReq(t *testing.T, s *Server, body string, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	var rdr io.Reader
+	if body != "" {
+		rdr = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/lan-token/rotate", rdr)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1:8787"
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	s.ServeLANTokenRotate(rec, req)
+	return rec
+}
+
+// TestRotateLANTokenRequiresDesktopIdentity：本机普通进程（无桌面标记 / 无 capability）
+// 不能轮换令牌 —— T52 把「仅本机」收紧到「桌面身份链」，否则只读档下被投毒的脚本
+// 仍能把所有局域网设备踢下线。
+func TestRotateLANTokenRequiresDesktopIdentity(t *testing.T) {
+	s := newAccessServer(t, core.Settings{})
+	old := s.LANToken()
+
+	// 1) 无任何标记 → 403 desktop_capability_required，且令牌不变
+	rec := rotateReq(t, s, "", nil)
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != desktopCapabilityRequiredError {
+		t.Fatalf("无桌面身份轮换应 403 desktop_capability_required：%d %s", rec.Code, rec.Body.String())
+	}
+	if s.LANToken() != old {
+		t.Fatal("被拒的轮换不该改变令牌")
+	}
+
+	// 2) 伪造桌面标记但没 capability → 403
+	rec = rotateReq(t, s, "", map[string]string{HeaderClient: ClientDesktop})
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != desktopCapabilityRequiredError {
+		t.Fatalf("伪造桌面标记轮换应 403：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// 3) 正确桌面身份 → 200
+	rec = rotateReq(t, s, "", desktopHeadersFor(s))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("桌面端轮换应 200：%d %s", rec.Code, rec.Body.String())
+	}
+	if s.LANToken() == old {
+		t.Fatal("桌面端轮换后令牌应改变")
+	}
+
+	// 4) 审计事件：只记时间/TTL，不记令牌值
+	events, err := s.Store.RecentEvents(10)
+	if err != nil {
+		t.Fatalf("读审计事件失败：%v", err)
+	}
+	var found bool
+	for _, ev := range events {
+		if ev.Kind == "lan_token_rotated" {
+			found = true
+			if strings.Contains(ev.Detail, s.LANToken()) {
+				t.Fatalf("审计事件不得包含令牌值：%s", ev.Detail)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("应写一条 lan_token_rotated 审计事件：%+v", events)
+	}
+}
+
+// TestRotateLANTokenTTLExpiry：TTL 令牌到期后自动失效（LAN 请求 403），且 /api/lan-info
+// 桌面端能看到 rotatedAt/expiresAt/expired。
+func TestRotateLANTokenTTLExpiry(t *testing.T) {
+	s := newAccessServer(t, core.Settings{AIAccessMode: AccessModeReadWrite})
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.Local)
+	s.Now = func() time.Time { return now }
+
+	rec := rotateReq(t, s, `{"ttl":"1h"}`, desktopHeadersFor(s))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("带 TTL 轮换应 200：%d %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		OK        bool   `json:"ok"`
+		RotatedAt string `json:"rotatedAt"`
+		ExpiresAt string `json:"expiresAt"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("响应不是 JSON：%q", rec.Body.String())
+	}
+	if body.RotatedAt != "2026-12-02T12:00:00" || body.ExpiresAt != "2026-12-02T13:00:00" {
+		t.Fatalf("rotatedAt/expiresAt 不对：%+v", body)
+	}
+	if strings.Contains(rec.Body.String(), s.LANToken()) {
+		t.Fatalf("轮换响应不得回传令牌：%s", rec.Body.String())
+	}
+
+	newToken := s.LANToken()
+	// 未到期：LAN 请求带令牌放行
+	if rec := doAccess(s, http.MethodGet, "/api/tasks", "192.168.1.50:5000",
+		map[string]string{HeaderLANToken: newToken}); rec.Code != http.StatusOK {
+		t.Fatalf("未到期令牌应放行：%d %s", rec.Code, rec.Body.String())
+	}
+	// 过 1 秒越过 expiresAt：同一令牌立即失效
+	now = now.Add(time.Hour + time.Second)
+	rec = doAccess(s, http.MethodGet, "/api/tasks", "192.168.1.50:5000",
+		map[string]string{HeaderLANToken: newToken})
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "unauthorized" {
+		t.Fatalf("过期令牌应 403 unauthorized：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// /api/lan-info（桌面端）应显示过期；非桌面端保持旧形状（不含 lanTokenStatus）
+	infoReq := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
+	infoReq.RemoteAddr = "127.0.0.1:1234"
+	infoReq.Host = "127.0.0.1:8787"
+	for k, v := range desktopHeadersFor(s) {
+		infoReq.Header.Set(k, v)
+	}
+	rec2 := httptest.NewRecorder()
+	s.ServeLANInfo(rec2, infoReq)
+	var info struct {
+		LANTokenStatus *struct {
+			Configured bool   `json:"configured"`
+			RotatedAt  string `json:"rotatedAt"`
+			ExpiresAt  string `json:"expiresAt"`
+			Expired    bool   `json:"expired"`
+		} `json:"lanTokenStatus"`
+	}
+	if err := json.Unmarshal(rec2.Body.Bytes(), &info); err != nil {
+		t.Fatalf("/api/lan-info 解析失败：%v", err)
+	}
+	if info.LANTokenStatus == nil || !info.LANTokenStatus.Configured || !info.LANTokenStatus.Expired {
+		t.Fatalf("桌面端应看到令牌已过期：%+v", info.LANTokenStatus)
+	}
+	if info.LANTokenStatus.ExpiresAt != "2026-12-02T13:00:00" {
+		t.Fatalf("expiresAt 应回显：%+v", info.LANTokenStatus)
+	}
+
+	// 不过期的老令牌（ttl=0）永不过期：再轮换一次，时间推远也不失效
+	rec = rotateReq(t, s, `{"ttlSeconds":0}`, desktopHeadersFor(s))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ttlSeconds=0 轮换应 200：%d %s", rec.Code, rec.Body.String())
+	}
+	forever := s.LANToken()
+	now = now.Add(100 * 365 * 24 * time.Hour)
+	if rec := doAccess(s, http.MethodGet, "/api/tasks", "192.168.1.50:5000",
+		map[string]string{HeaderLANToken: forever}); rec.Code != http.StatusOK {
+		t.Fatalf("永不过期令牌不应失效：%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestRotateLANTokenTTLValidation：非法 TTL 一律 400 invalid_param，令牌不变。
+func TestRotateLANTokenTTLValidation(t *testing.T) {
+	s := newAccessServer(t, core.Settings{})
+	old := s.LANToken()
+	for _, body := range []string{
+		`{"ttl":"-1h"}`,
+		`{"ttl":"abc"}`,
+		`{"ttlSeconds":-5}`,
+		`{"ttl":"1000000h"}`,
+		`{"ttl":`,
+	} {
+		rec := rotateReq(t, s, body, desktopHeadersFor(s))
+		if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_param" {
+			t.Fatalf("非法 TTL %q 应 400 invalid_param：%d %s", body, rec.Code, rec.Body.String())
+		}
+	}
+	if s.LANToken() != old {
+		t.Fatal("被拒的 TTL 请求不该改变令牌")
+	}
+}
+
+// TestRotateBypassesTokenGateForDesktop：严格模式 + 令牌过期时，桌面端的轮换请求
+// 必须还能到达 handler（否则令牌过期 = 永久锁死，唯一的恢复入口被令牌闸门挡住）。
+// 非桌面请求不享受例外，照旧 403。
+func TestRotateBypassesTokenGateForDesktop(t *testing.T) {
+	s := newAccessServer(t, core.Settings{AIAccessMode: AccessModeReadWrite, LocalAuthRequired: true})
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.Local)
+	s.Now = func() time.Time { return now }
+
+	// 先给一个很快就过期的令牌（桌面身份轮换；此刻令牌本身仍有效，严格模式本机也要令牌，
+	// 但 rotate 的桌面豁免让这次调用不用带令牌 —— 这本身就是恢复路径的一部分）。
+	if rec := rotateReq(t, s, `{"ttl":"1s"}`, desktopHeadersFor(s)); rec.Code != http.StatusOK {
+		t.Fatalf("桌面端轮换应 200：%d %s", rec.Code, rec.Body.String())
+	}
+	now = now.Add(2 * time.Second) // 令牌过期
+
+	// 非桌面本机：严格模式下无令牌 → 403（例外只给桌面端）
+	if rec := doAccess(s, http.MethodPost, LANTokenRotatePath, "127.0.0.1:1234", nil); rec.Code != http.StatusForbidden || errorCode(t, rec) != "unauthorized" {
+		t.Fatalf("非桌面无令牌轮换应 403 unauthorized：%d %s", rec.Code, rec.Body.String())
+	}
+	// 桌面标记 + 正确 capability：令牌闸门豁免 → 中间件放行（passedHandler 200）
+	if rec := doAccess(s, http.MethodPost, LANTokenRotatePath, "127.0.0.1:1234", desktopHeadersFor(s)); rec.Code != http.StatusOK {
+		t.Fatalf("令牌过期后桌面端轮换应穿过令牌闸门：%d %s", rec.Code, rec.Body.String())
+	}
+	// 伪造桌面标记（无 cap）：豁免不生效，但会在桌面 cap 闸门被 403（不是 unauthorized）
+	rec := doAccess(s, http.MethodPost, LANTokenRotatePath, "127.0.0.1:1234",
+		map[string]string{HeaderClient: ClientDesktop})
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != desktopCapabilityRequiredError {
+		t.Fatalf("无 cap 的伪造桌面轮换应 403 desktop_capability_required：%d %s", rec.Code, rec.Body.String())
+	}
+	// 非本机桌面标记：照旧先要令牌（例外仅本机）
+	if rec := doAccess(s, http.MethodPost, LANTokenRotatePath, "192.168.1.50:5000", desktopHeadersFor(s)); rec.Code != http.StatusForbidden || errorCode(t, rec) != "unauthorized" {
+		t.Fatalf("非本机桌面标记轮换应 403 unauthorized：%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestLANInfoDesktopOnlyExtras：TLS 指纹与令牌状态只给已认证桌面端；
+// 未认证本机请求保持 T36 的旧响应形状（不多出字段）。
+func TestLANInfoDesktopOnlyExtras(t *testing.T) {
+	s := newAccessServer(t, core.Settings{LANAccess: true, LANPort: 18787})
+	s.TLSEnabled = true
+	s.TLSCertFingerprint = strings.Repeat("ab", 32)
+	s.LANToken()
+
+	// 非桌面：不含 tls / lanTokenStatus
+	req := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1:8787"
+	rec := httptest.NewRecorder()
+	s.ServeLANInfo(rec, req)
+	var plain map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &plain); err != nil {
+		t.Fatalf("响应解析失败：%v", err)
+	}
+	if _, has := plain["tls"]; has {
+		t.Fatalf("非桌面端不该看到 tls：%v", plain)
+	}
+	if _, has := plain["lanTokenStatus"]; has {
+		t.Fatalf("非桌面端不该看到 lanTokenStatus：%v", plain)
+	}
+
+	// 桌面端（cap 正确）：两块钱都出现，URL 走 https
+	req2 := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
+	req2.RemoteAddr = "127.0.0.1:1234"
+	req2.Host = "127.0.0.1:8787"
+	for k, v := range desktopHeadersFor(s) {
+		req2.Header.Set(k, v)
+	}
+	rec = httptest.NewRecorder()
+	s.ServeLANInfo(rec, req2)
+	var desktop struct {
+		TLS *struct {
+			Enabled           bool   `json:"enabled"`
+			FingerprintSHA256 string `json:"fingerprintSha256"`
+		} `json:"tls"`
+		LANTokenStatus *struct {
+			Configured bool `json:"configured"`
+		} `json:"lanTokenStatus"`
+		URLs []string `json:"urls"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &desktop); err != nil {
+		t.Fatalf("响应解析失败：%v", err)
+	}
+	if desktop.TLS == nil || !desktop.TLS.Enabled || desktop.TLS.FingerprintSHA256 != strings.Repeat("ab", 32) {
+		t.Fatalf("桌面端应看到 TLS 指纹：%+v", desktop.TLS)
+	}
+	if desktop.LANTokenStatus == nil || !desktop.LANTokenStatus.Configured {
+		t.Fatalf("桌面端应看到令牌状态：%+v", desktop.LANTokenStatus)
+	}
+	if len(desktop.URLs) == 1 && !strings.HasPrefix(desktop.URLs[0], "https://") {
+		t.Fatalf("开 TLS 后局域网 URL 应为 https：%v", desktop.URLs)
+	}
+	if len(desktop.URLs) > 1 {
+		t.Fatalf("只取一个私网地址即可，实际：%v", desktop.URLs)
+	}
+}
+
+// TestOriginAllowsHttpsWhenTLS：TLS 开启后局域网页面的 https 同源请求要放行；
+// 未开 TLS 时 https Origin 仍按旧规则拒绝（不悄悄放宽）。
+func TestOriginAllowsHttpsWhenTLS(t *testing.T) {
+	s := newAccessServer(t, core.Settings{})
+
+	newReq := func(origin, host string) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+		req.Host = host
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		return req
+	}
+
+	// 未开 TLS：https Origin 一律拒绝（服务只跑 http 时不该出现 https 同源）
+	if s.originAllowed(newReq("https://192.168.1.10:8787", "192.168.1.10:8787")) {
+		t.Fatal("未开 TLS 时 https Origin 应被拒绝")
+	}
+	// http 同源照旧放行
+	if !s.originAllowed(newReq("http://192.168.1.10:8787", "192.168.1.10:8787")) {
+		t.Fatal("http 同源 Origin 应放行")
+	}
+	// null Origin（file:// / sandbox iframe）永远拒绝
+	if s.originAllowed(newReq("null", "192.168.1.10:8787")) {
+		t.Fatal("null Origin 应被拒绝")
+	}
+
+	// 开 TLS：同源 https 放行，跨源 https 仍拒绝
+	s.TLSEnabled = true
+	if !s.originAllowed(newReq("https://192.168.1.10:8787", "192.168.1.10:8787")) {
+		t.Fatal("开 TLS 后同源 https Origin 应放行")
+	}
+	if s.originAllowed(newReq("https://evil.example", "192.168.1.10:8787")) {
+		t.Fatal("跨源 https Origin 应被拒绝")
+	}
+	// 无 Origin（脚本/桌面端）照旧放行
+	if !s.originAllowed(newReq("", "192.168.1.10:8787")) {
+		t.Fatal("不带 Origin 应放行")
 	}
 }
 

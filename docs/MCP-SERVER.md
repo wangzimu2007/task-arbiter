@@ -95,6 +95,17 @@ MCP server **启动时不读也不改设置**，运行期也不会为了完成�
 MCP server **原样透传**非 2xx 响应体（不改写文案），并把工具结果标记为 `isError: true`，
 这样客户端/模型能看到 `hint` 与 `suggested_preset`。
 
+**T52 起（重要）：放宽档位必须过桌面身份闸。** `arbiter_preset_apply` 调
+`POST /api/security/preset` 时，「放宽」方向（开 LAN / 提升 AI 写权限 / 关严格模式）
+会被服务端要求桌面 capability + 进程镜像 pin；MCP server 不发送桌面标记（§4.4），
+所以这类调用会得到 403 `desktop_capability_required` 或 403 `desktop_identity_mismatch`。
+**这是有意的**：只读档等于「AI 不能自己给自己升权」。MCP 只能：
+
+- 调「收紧/降档」方向（服务端不要求桌面身份），例如把 readwrite 收回 readonly；
+- 把 403 交给用户，让用户在**桌面端设置抽屉**里点一次档位（桌面端身份天然通过）；
+- 不要把 `desktop_capability_required` 当成「重试就能过」的错误——重试再多次也不会变。
+
+
 ### 4.3 数据进入模型上下文
 
 所有工具返回值都会进入模型上下文；如果模型在云端，这些任务/课表/设置/进程信息等于离开本机。
@@ -145,6 +156,8 @@ MCP server **不发送** `X-Arbiter-Client: desktop` 头。桌面端豁免 AI �
           │
           └─ 用户允许 ──▶ 模型调 arbiter_preset_apply {name: <suggested_preset>, confirm: true}
                               │
+                              ├── T52 起「放宽」方向被 403 desktop_capability_required
+                              │     ──▶ 提示用户在桌面端设置抽屉切档；MCP 不重试、不换档位
                               ├── 失败（如 confirm_required / 非本机）──▶ 报告用户，停止
                               └── 成功 ──▶ 重试原写操作「一次」
                                               ├── 2xx ──▶ 完成

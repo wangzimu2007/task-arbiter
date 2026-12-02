@@ -76,6 +76,19 @@ type Server struct {
 	// 局域网令牌：首次需要时生成/读取一次后缓存；tokenMu 只保护这段初始化。
 	tokenMu  sync.Mutex
 	lanToken string
+	// T52：令牌轮换元数据（lan-token-meta.json，见 lan_token_meta.go）。
+	// lanTokenMetaLoaded=false 表示还没读过磁盘元数据（首次用到时懒加载）。
+	lanTokenMetaLoaded bool
+	lanTokenRotatedAt  time.Time
+	lanTokenExpiresAt  time.Time
+
+	// ---- T52：局域网 TLS（可选，默认关闭）----
+	//
+	// 由 cmd/arbiter 在启动/测试注入：启用后只有 **LAN 通配监听**走 HTTPS，
+	// 本机回环监听仍是 HTTP（桌面端/脚本/调度器零改动）。指纹只给已认证桌面端
+	// 看（/api/lan-info 的 tls 块），用于手机/PWA 首次信任时人工核对。
+	TLSEnabled         bool
+	TLSCertFingerprint string
 
 	// ICS 订阅端点的失败计数（按来源主机）：日历客户端没法带自定义请求头，令牌
 	// 只能放 query，必须限流/防枚举。icsMu 只保护这张小表，与业务锁无关。

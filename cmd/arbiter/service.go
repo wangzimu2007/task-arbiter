@@ -60,7 +60,27 @@ func serviceInstall(args []string) {
 	workDir := fs.String("workdir", "", "服务的工作目录（绝对路径；空则取当前目录）")
 	doStart := fs.Bool("start", false, "安装后立刻启动（默认不启动，避免和占着端口的实例打架）")
 	force := fs.Bool("force", false, "端口被占用时仍然安装（默认拒绝，避免装完起不来）")
+	// T52：可选 LAN TLS。装服务时写进服务命令行（服务启动时重新加载证书）。
+	tlsOpts := addTLSFlags(fs)
 	_ = fs.Parse(args)
+
+	// 装之前先验一遍 TLS 参数：路径/证书不对时拒绝安装，别等 SCM 反复重启才发现。
+	// 服务以 LocalSystem 运行、CWD 是 workdir，所以证书路径必须固化成绝对路径。
+	tlsCertAbs, tlsKeyAbs := "", ""
+	if tlsOpts.Enabled() {
+		if _, _, err := tlsOpts.Validate(); err != nil {
+			log.Fatalf("TLS 配置无效：%v", err)
+		}
+		certAbs, err := filepath.Abs(tlsOpts.CertFile)
+		if err != nil {
+			log.Fatalf("解析 TLS 证书路径失败：%v", err)
+		}
+		keyAbs, err := filepath.Abs(tlsOpts.KeyFile)
+		if err != nil {
+			log.Fatalf("解析 TLS 私钥路径失败：%v", err)
+		}
+		tlsCertAbs, tlsKeyAbs = certAbs, keyAbs
+	}
 
 	// 工作目录先算出来：服务以 LocalSystem 运行时 CWD 是 %SystemRoot%\System32，
 	// 不显式指定 workdir 的话，相对路径（data/arbiter.db、logs/）会落到 System32 里——踩过一次。
@@ -131,8 +151,13 @@ func serviceInstall(args []string) {
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	s, err := m.CreateService(serviceName, exe, serviceInstallConfig(),
-		serviceProgramArgs(origAddr, *dbPath, wd)...)
+	// T52：TLS 参数写进服务命令行（两个都给才启用；路径已在上面固化成绝对路径）。
+	// 未启用时**不追加任何参数**，服务命令行与加 TLS 之前完全一致。
+	programArgs := serviceProgramArgs(origAddr, *dbPath, wd)
+	if tlsCertAbs != "" {
+		programArgs = append(programArgs, "-tls-cert", tlsCertAbs, "-tls-key", tlsKeyAbs)
+	}
+	s, err := m.CreateService(serviceName, exe, serviceInstallConfig(), programArgs...)
 	if err != nil {
 		log.Fatalf("创建服务失败：%v", err)
 	}
@@ -418,7 +443,23 @@ func serviceRun(args []string) {
 	addr := fs.String("addr", "auto", "监听地址；默认 auto=启动时自动挑空闲端口")
 	dbPath := fs.String("db", defaultDB(), "SQLite 路径（相对 workdir）")
 	workDir := fs.String("workdir", "", "工作目录（绝对路径）")
+	// T52：可选 LAN TLS（安装时写入服务命令行；这里只负责加载和传给 HTTP 服务）。
+	tlsOpts := addTLSFlags(fs)
 	_ = fs.Parse(args)
+
+	// 先验 TLS：证书坏掉时让 SCM 的恢复策略看到明确失败，而不是悄悄跑成 HTTP。
+	tlsCfg, tlsFingerprint, tlsErr := tlsOpts.Validate()
+	if tlsErr != nil {
+		log.Fatalf("TLS 配置无效：%v", tlsErr)
+	}
+	netOpts := serveNetOptions{
+		TLSConfig:          tlsCfg,
+		TLSFingerprint:     tlsFingerprint,
+		LoopbackCandidates: serviceCandidates(),
+	}
+	if tlsCfg != nil {
+		log.Printf("LAN TLS 已配置：证书 %s，叶证书 SHA-256 指纹 %s", tlsOpts.CertFile, tlsFingerprint)
+	}
 
 	if *workDir != "" {
 		if err := os.Chdir(*workDir); err != nil {
@@ -446,7 +487,7 @@ func serviceRun(args []string) {
 	*addr = resolved
 
 	log.Printf("task-arbiter %s 以服务方式启动 addr=%s db=%s cwd=%s", core.Version, *addr, *dbPath, *workDir)
-	if err := svc.Run(serviceName, &arbiterService{addr: *addr, dbPath: *dbPath}); err != nil {
+	if err := svc.Run(serviceName, &arbiterService{addr: *addr, dbPath: *dbPath, netOpts: netOpts}); err != nil {
 		log.Fatalf("服务运行失败：%v", err)
 	}
 }
@@ -506,6 +547,8 @@ func initServiceLog() error {
 type arbiterService struct {
 	addr   string
 	dbPath string
+	// T52：LAN TLS 配置（空 = 明文，行为与之前一致）。
+	netOpts serveNetOptions
 }
 
 func (h *arbiterService) Execute(_ []string, r <-chan svc.ChangeRequest, changes chan<- svc.Status) (bool, uint32) {
@@ -514,7 +557,7 @@ func (h *arbiterService) Execute(_ []string, r <-chan svc.ChangeRequest, changes
 	// T48：服务模式同样注入真实设备探针（只展示 + 告警，不参与准入）。
 	stopServe, err := runServe(h.addr, h.dbPath,
 		adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"}),
-		devices.NewProber())
+		devices.NewProber(), h.netOpts)
 	if err != nil {
 		log.Printf("启动失败：%v", err)
 		changes <- svc.Status{State: svc.Stopped}

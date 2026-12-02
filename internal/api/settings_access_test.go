@@ -286,6 +286,74 @@ func TestSettingsAccessModeTakesEffectImmediately(t *testing.T) {
 	}
 }
 
+// TestSettingsAccessWideningRequiresDesktop（T52）：POST /api/settings 里
+// 「放宽访问边界」的字段（开 LAN / 关严格模式 / 提升 AI 写权限）必须过桌面身份；
+// 收紧与「整份回传但值没变」照旧放行。
+//
+// 为什么用 readwrite 起点：readonly 档下 /api/settings 根本不是白名单接口，
+// 非桌面请求在中间件就被 403 read_only 了；能真正摸到 handler 的是 readwrite 档，
+// 而那正是「AI 已被允许写，再顺手开 LAN」的实际逃逸路径。
+func TestSettingsAccessWideningRequiresDesktop(t *testing.T) {
+	s := newTestServer(t, nil, core.ProbeResult{})
+	seedSettings(t, s, core.Settings{AIAccessMode: "readwrite"})
+
+	// 1) 非桌面：开 LAN = 放宽 → 403 desktop_capability_required，且不写库
+	code, body := postAgent(t, s, "/api/settings", map[string]any{"lanAccess": true})
+	if code != http.StatusForbidden || body["error"] != apibase.DesktopCapabilityRequiredError {
+		t.Fatalf("非桌面开 LAN 应 403 desktop_capability_required：%d %v", code, body)
+	}
+	stored, err := s.Store.Settings()
+	if err != nil {
+		t.Fatalf("读库失败：%v", err)
+	}
+	if stored.LANAccess {
+		t.Fatalf("被拒的请求不该写库：%+v", stored)
+	}
+
+	// 2) 非桌面：AI 访问模式的「放宽」在 readonly 档走不到 handler —— /api/settings
+	//    不在调度白名单，中间件层就 403 read_only 了（防御在更外层）。这里只断言
+	//    收紧方向与「值没变」不会被 handler 拦（见 4/5）。
+	seedSettings(t, s, core.Settings{AIAccessMode: "readwrite"})
+	if code, body := postAgent(t, s, "/api/settings", map[string]any{"aiAccessMode": "readwrite"}); code != http.StatusOK {
+		t.Fatalf("回传相同 aiAccessMode 不该被拦：%d %v", code, body)
+	}
+
+	// 3) 非桌面：关严格模式（令牌闸门消失）→ 要桌面身份
+	//    （严格模式开着，本机请求也要带令牌，否则先被令牌闸门 403 unauthorized。）
+	seedSettings(t, s, core.Settings{AIAccessMode: "readwrite", LocalAuthRequired: true})
+	code, body = postAs(t, s, "/api/settings", map[string]any{"localAuthRequired": false},
+		map[string]string{apibase.HeaderLANToken: s.LANToken()})
+	if code != http.StatusForbidden || body["error"] != apibase.DesktopCapabilityRequiredError {
+		t.Fatalf("非桌面关严格模式应 403：%d %v", code, body)
+	}
+
+	// 4) 非桌面：收紧方向不拦（readwrite → readonly）
+	seedSettings(t, s, core.Settings{AIAccessMode: "readwrite"})
+	if code, body := postAgent(t, s, "/api/settings", map[string]any{"aiAccessMode": "readonly"}); code != http.StatusOK {
+		t.Fatalf("非桌面收紧 AI 访问模式应放行：%d %v", code, body)
+	}
+
+	// 5) 非桌面：整份回传但 lanAccess 值没变 → 不算放宽，放行
+	seedSettings(t, s, core.Settings{AIAccessMode: "readwrite", LANAccess: true})
+	if code, body := postAgent(t, s, "/api/settings", map[string]any{"lanAccess": true}); code != http.StatusOK {
+		t.Fatalf("回传相同 lanAccess 不该被拦：%d %v", code, body)
+	}
+
+	// 6) 桌面端：可以开 LAN
+	seedSettings(t, s, core.Settings{AIAccessMode: "readwrite"})
+	code, body = postAsDesktop(t, s, "/api/settings", map[string]any{"lanAccess": true})
+	if code != http.StatusOK {
+		t.Fatalf("桌面端开 LAN 应 200：%d %v", code, body)
+	}
+	stored, err = s.Store.Settings()
+	if err != nil {
+		t.Fatalf("读库失败：%v", err)
+	}
+	if !stored.LANAccess {
+		t.Fatalf("桌面端请求应写库：%+v", stored)
+	}
+}
+
 // TestLANInfoRouteRegistered：/api/lan-info 真的挂在路由表上（不是只有 handler）。
 // T36 起响应不含令牌明文：只回 lanAccess/lanPort/urls/configured。
 func TestLANInfoRouteRegistered(t *testing.T) {

@@ -1102,8 +1102,8 @@ Get-Process arbiter | Select-Object Id, Path, StartTime
 # 日志里应看到：已有桌面实例，已请求唤醒窗口，本实例退出
 Get-Content .\logs\desktop.log -Tail 5
 ```
-## 20. 未来排期（T89，2026-12-02）
 
+## 20. 未来排期（T89，2026-12-02）
 **定位**：把 T88 的 `GET /api/schedule/forecast?days=7`（两层时间表达）画成一条时间轴，
 放在「设备」卡之后、「排期建议」之前。与「排期建议」的分工写在同一张卡上：
 未来排期 = 时间轴上的两层排期视图（窗口带 + 已设定 + 预计）；排期建议 = 单任务实测耗时建议。
@@ -1170,3 +1170,13 @@ Get-Content .\logs\desktop.log -Tail 5
 - 时间轴按自然日画列，`horizonStart` 不是 0 点时列数 = `days+1`；最后一列只覆盖到
   `horizonEnd`（视觉上不做半列裁切）。
 - 不做「拖拽改排期」：预测只读，`estimatedStart` 不是承诺（T88 安全边界）。
+
+## 21. T52：局域网凭据与传输强化（2026-12-02）
+
+> 完整说明见 `docs/LAN-ACCESS.md`；这里只列与桌面端相关的变化。
+
+- **设置抽屉（安全档位）**：`POST /api/security/preset` 与 `POST /api/settings` 的「放宽方向」现在要求桌面身份（capability + 进程镜像 pin）。桌面端本来就走这条路径，用户无感；但**MCP/AI 代理不能再自己升档** —— 需要用户在桌面端点一次，或用桌面端设置抽屉。收紧/降档仍可由本机脚本调用。
+- **`/api/lan-info` 新字段（仅桌面端可见）**：`tls.enabled` / `tls.fingerprintSha256`（自签证书指纹，供手机/PWA 首次信任核对）与 `lanTokenStatus`（`configured/rotatedAt/expiresAt/expired`；`expiresAt` 空 = 永不过期）。非桌面本机请求的响应形状**不变**（T36 的 `lanAccess/lanPort/configured/urls`）。
+- **令牌轮换**：`App.RotateLANToken` 仍调 `POST /api/lan-token/rotate`，服务端现在要求桌面身份；桌面端正常可用。可选 TTL 由调用方传（当前桌面 UI 不传 = 永不过期）。
+- **TLS**：桌面端**不需要**改连接方式 —— 服务开 TLS 时仍额外监听 `127.0.0.1:<端口>` 明文 HTTP，`service-addr.json` 公布的也是这条回环地址；桌面端继续连 `http://127.0.0.1:...`。证书指纹只是在设置抽屉里展示给用户抄去手机核对。
+- **启动参数**：`service install -tls-cert <pem> -tls-key <pem>` 会把绝对路径写进服务命令行；未启用时不加任何参数（行为与之前完全一致）。

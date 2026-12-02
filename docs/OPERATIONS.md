@@ -70,6 +70,32 @@ metrics CSV（`metrics.csv`）另有 **7 天裁剪**：`internal/metrics` 的 `R
 `data\backups`（详见 `docs/BACKUP.md` §7）；排查库/渠道配置需提权，或把数据复制到
 `ARBITER_DATA_DIR` 指向的用户目录。`data\logs` / `logs\` 下的日志仍可直接读（不含密钥）。
 
+## 3.1 局域网访问 / TLS / 令牌轮换（T52）
+
+> 完整方案对比（自签 + 指纹核对 / Tailscale / 反向代理）与操作步骤见 `docs/LAN-ACCESS.md`；
+> 这里只列运维要点。
+
+- **默认仍是仅本机**：不开 `lanAccess` 时服务只监听 `127.0.0.1`，局域网连不上、也不碰防火墙。
+- **放宽访问边界必须过桌面身份**：只读档下本机普通进程不能自己切到 `lan-write`、不能在
+  `POST /api/settings` 里开 LAN / 关严格模式（403 `desktop_capability_required`，见
+  `docs/LAN-ACCESS.md` §2）。收紧/降档不受限。
+- **LAN TLS 可选、默认关**：`arbiter serve|service install` 加 `-tls-cert`/`-tls-key`
+  （PEM，两个都给才启用）。启用后只有 LAN 通配监听走 HTTPS，**本机回环仍是 HTTP**，
+  桌面端/脚本/调度器无需改。证书用 `scripts\new-self-signed-cert.ps1` 生成到
+  `data\tls\`（私钥 ACL 自动收紧、不进仓库）。换证书要重启服务；手机/PWA 需按
+  `/api/lan-info`（桌面端）里的 `tls.fingerprintSha256` 人工核对后信任。
+- **令牌轮换**：`POST /api/lan-token/rotate` 现在要求**完整桌面身份**（只读档下本机普通
+  进程不能把别人的设备踢下线）。body 可带 `{"ttl":"720h"}`（也支持 `ttlSeconds`）；
+  **不传 = 永不过期**（默认，与旧行为一致）。过期后所有局域网请求 403，恢复入口是桌面端
+  的 rotate（严格模式下该请求豁免令牌闸门，避免自锁死）。
+- **凭据文件 ACL**：`data\lan-token.txt`、`data\lan-token-meta.json`、TLS 私钥都是
+  `SYSTEM(F) + Administrators(F) + 当前进程用户(R)`，**不含 `BUILTIN\Users`**；
+  交互程序要令牌读 `%PROGRAMDATA%\arbiter\lan-token.txt` 共享副本。
+- **排障**：手机连不上先看服务日志「监听 0.0.0.0:<端口>」与 `scripts\lan-firewall.ps1`；
+  403 先分 `unauthorized`（令牌）/`bad_host`/`bad_origin`/`desktop_capability_required`
+  四类（详见 `docs/LAN-ACCESS.md` §6）。
+
+
 ## 4. 常见故障
 
 **查服务状态（非管理员也能用，T85）**
