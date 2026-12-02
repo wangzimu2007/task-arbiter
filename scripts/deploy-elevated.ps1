@@ -280,15 +280,27 @@ if ($req.replaceDesktop) {
             $pinOk = $true
             Log ("身份 pin：" + $pinLine)
             AddStep 'desktop-pin' $true "$pinLine"
-            # pin 就绪后重启服务以加载新身份 pin（避免服务用旧 pin 校验新 exe 的窗口）
+            # pin 就绪后重启服务以加载新身份 pin（避免服务用旧 pin 校验新 exe 的窗口）。
+            # 注意：必须验证 **pid 真的变了**，否则 sc stop 失败时健康检查仍返回旧进程，
+            # 会误报“重启成功”（2026-12-02 实测：pin 已换但服务仍用旧 pin → 桌面 403）。
             try {
+              $oldPid = $null
+              try { $oldPid = (Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 2).pid } catch { }
               & sc.exe stop $svc | Out-Null
-              Start-Sleep -Seconds 2
+              for ($si = 0; $si -lt 20; $si++) {
+                Start-Sleep -Milliseconds 500
+                if ((& sc.exe query $svc 2>$null) -match 'STOPPED') { break }
+              }
               & sc.exe start $svc | Out-Null
               $svcOk = $false
+              $newPid = $null
               for ($ri = 0; $ri -lt 40; $ri++) {
                 Start-Sleep -Milliseconds 500
-                try { Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 2 | Out-Null; $svcOk = $true; break } catch { }
+                try {
+                  $hj = Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 2
+                  $newPid = $hj.pid
+                  if ($oldPid -eq $null -or $newPid -ne $oldPid) { $svcOk = $true; break }
+                } catch { }
               }
               Log ("服务重启以加载新 pin：ok=" + $svcOk)
               AddStep 'service-reload-pin' $svcOk 'restarted to load new desktop pin'
