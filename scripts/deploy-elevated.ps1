@@ -215,15 +215,21 @@ if ($req.replaceDesktop) {
         }
         Update-ArbiterShortcuts -FromDirs $legacyDirs -ToExe $target
       }
-      # 快捷方式可能已丢失/未创建：确保 Desktop 与开始菜单各有一条指向新路径。
+      # 快捷方式可能已丢失/未创建：**只保留一个**（优先沿用已有的 task-arbiter.lnk，
+      # 已有 arbiter.lnk 也沿用；两个都没有才新建 task-arbiter.lnk）。
+      $deskDir = [Environment]::GetFolderPath('Desktop')
+      $preferred = Join-Path $deskDir 'task-arbiter.lnk'
+      $alt = Join-Path $deskDir 'arbiter.lnk'
+      $existingLnk = @($preferred, $alt) | Where-Object { Test-Path $_ } | Select-Object -First 1
       $shell = New-Object -ComObject WScript.Shell
-      foreach ($lnk in @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'task-arbiter.lnk'),
-                         (Join-Path ([Environment]::GetFolderPath('Desktop')) 'arbiter.lnk'))) {
-        if (-not (Test-Path $lnk)) {
-          $sc = $shell.CreateShortcut($lnk); $sc.TargetPath = $target
-          $sc.WorkingDirectory = $targetDir; $sc.Save(); Log ("重建桌面快捷方式：{0}" -f $lnk)
-          break
-        }
+      if ($existingLnk) {
+        $sc = $shell.CreateShortcut($existingLnk); $sc.TargetPath = $target
+        $sc.WorkingDirectory = $targetDir; $sc.Save()
+        Log ("沿用已有桌面快捷方式：{0}" -f $existingLnk)
+      } else {
+        $sc = $shell.CreateShortcut($preferred); $sc.TargetPath = $target
+        $sc.WorkingDirectory = $targetDir; $sc.Save()
+        Log ("新建桌面快捷方式：{0}" -f $preferred)
       }
       # 桌面端延后到身份 pin 就绪后再拉起（消除启动初期 image_hash_mismatch 403 窗口）
       AddStep 'desktop' $true "installed=$target"
