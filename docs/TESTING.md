@@ -142,3 +142,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ui-headless-test.ps1
 - **PWA**：静态断言 + 端到端（见上）；安全红线 `/api` 与 token URL 不进缓存。
 
 细节与已知限制：`docs/MOBILE-PWA-ICS.md`。
+
+## 测试实例隔离（2026-12-02 事故后强制）
+
+任何启动真实二进制/临时实例的测试（A/B 对拍、冒烟、演练、手工验）：
+
+1. **必须传 `-workdir <临时目录>`** 且进程 `cwd` 也在临时目录；否则 `s.dataDir()` 会回落到相对 `data`（即生产/仓库数据目录），可能读到生产 `notify-channels.json`；
+2. **必须设置 `ARBITER_NOTIFY_DISABLED=1`**（环境级总开关，`internal/notify.Manager.Dispatch` 直接返回 `notify_disabled`，不会对外发送）；
+3. 数据库/端口/`PROGRAMDATA`/`LOCALAPPDATA` 一并指向临时目录；
+4. 生产库/服务只读、不写入。
+
+`scripts/ab_compare.py` 与 `scripts/rehearse-shadow.ps1` 已内置以上两项；新增脚本请照做。

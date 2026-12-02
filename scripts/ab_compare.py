@@ -372,10 +372,12 @@ def start_v2(tmp, port):
     # 环境**用的逃生开关：服务启动时读它，只跳过进程身份、cap 仍然必须正确。
     # 生产服务绝不设置这个环境变量（docs/API-v1.md 有说明）。
     child_env["ARBITER_ALLOW_UNVERIFIED_DESKTOP"] = "1"
+    # 事故防线：对拍实例绝不真发通知（notify-channels.json 若存在生产渠道会被读到）。
+    child_env["ARBITER_NOTIFY_DISABLED"] = "1"
     proc = subprocess.Popen(
         [str(V2_EXE), "serve", "-addr", f"127.0.0.1:{port}", "-db", str(tmp / "v2.db"),
-         "-import", str(state_file), "-probe", "fake"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env)
+         "-workdir", str(tmp), "-import", str(state_file), "-probe", "fake"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env, cwd=str(tmp))
     for _ in range(60):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1)

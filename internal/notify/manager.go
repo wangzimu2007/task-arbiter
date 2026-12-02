@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -259,10 +260,23 @@ func (m *Manager) SendChannel(ctx context.Context, ch Channel, msg Message) Deli
 }
 
 // Dispatch 按渠道策略分发一条消息。
+// notifyDisabledByEnv 检查测试隔离环境变量；值 1/true/yes 视为禁用所有对外投递。
+func notifyDisabledByEnv() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("ARBITER_NOTIFY_DISABLED")))
+	return v == "1" || v == "true" || v == "yes"
+}
+
 func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) DispatchReport {
 	msg = NormalizeMessage(msg)
 	report := DispatchReport{Deliveries: []Delivery{}}
 	if !pol.Enabled {
+		report.Reason = SkipNotifyDisabled
+		return report
+	}
+	// 环境级总开关：测试/A-B 对拍实例必须设置 ARBITER_NOTIFY_DISABLED=1，
+	// 避免夹具任务误用生产 notify-channels.json 真的对外发消息（2026-12-02 真实事故）。
+	// 只影响本进程，生产服务不设置该变量。
+	if notifyDisabledByEnv() {
 		report.Reason = SkipNotifyDisabled
 		return report
 	}

@@ -6,7 +6,8 @@
         2) 副本库没有被改动（影子=只记录不生效）
 
   前置：
-      .\bin\arbiter.exe serve -addr 127.0.0.1:8788 -db data\shadow.db -shadow
+      $env:ARBITER_NOTIFY_DISABLED = '1'  # 演练实例绝不真发通知
+.\bin\arbiter.exe serve -addr 127.0.0.1:8788 -db data\shadow.db -workdir $env:TEMP\arbiter-shadow-rehearse -shadow
 
   用法：
       .\scripts\rehearse-shadow.ps1 [-BaseUrl http://127.0.0.1:8788] [-DbPath data\shadow.db]
