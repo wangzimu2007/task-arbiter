@@ -27,8 +27,9 @@ func OrEmpty[T any](s []T) []T {
 type Server struct {
 	Store  *store.DB
 	Probes core.Probes
-	// Devices 是设备事实探针（T48）：只用于 /api/state.devices 与 /api/devices 的
-	// 展示 + 告警，**不参与任何准入判定**。nil = 未注入（返回结构完整的「不可用」快照）。
+	// Devices 是设备事实探针（T48）：/api/state.devices 与 /api/devices 的展示 + 告警，
+	// 以及 T49「多卡 / 只有核显」时的按卡准入（GPU 列表 → internal/gpucards）。
+	// nil = 未注入（返回结构完整的「不可用」快照，准入退化为旧的聚合 gpu 路径）。
 	// 生产由 cmd/arbiter（真实/禁用）与 cmd/desktop（真实）注入。
 	Devices devices.Snapshotter
 	Policy  core.AdmitConfig

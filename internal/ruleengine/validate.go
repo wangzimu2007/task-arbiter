@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/gpucards"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 )
 
@@ -50,6 +51,16 @@ var validEvents = map[string]bool{
 // validResourceNames 与 POST /api/tasks 允许的资源名一致。
 var validResourceNames = map[string]bool{
 	"foreground": true, "gpu": true, "cpu": true, "network": true,
+}
+
+// validResourceName 校验规则动作里的资源名：除固定四类外，T49 起接受 GPU 卡键语法
+// （gpu:1 / gpu:2 … / igpu）。规则引擎不知道具体机器有几张卡，**存在性**由 acquire
+// 按卡模型判定（卡不存在时 acquire 返回 resource_busy + 中文原因），这里只挡语法乱写。
+func validResourceName(name string) bool {
+	if validResourceNames[name] {
+		return true
+	}
+	return gpucards.IsCardKey(name)
 }
 
 // taskStatuses 是 taskCount 条件允许的 metric（任务状态名 + all）。
@@ -285,8 +296,8 @@ func normalizeAction(a *core.RuleAction) error {
 			a.Resources = map[string]int{"cpu": 1}
 		}
 		for k, n := range a.Resources {
-			if !validResourceNames[k] {
-				return fmt.Errorf("action.resources 未知资源 %s（只允许 foreground/gpu/cpu/network）", k)
+			if !validResourceName(k) {
+				return fmt.Errorf("action.resources 未知资源 %s（只允许 foreground/gpu/cpu/network 或 GPU 卡键 gpu:N/igpu）", k)
 			}
 			if n <= 0 {
 				return fmt.Errorf("action.resources 数量必须大于 0")

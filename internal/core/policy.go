@@ -57,6 +57,14 @@ type AdmitConfig struct {
 	SmallTaskMaxVramGB  float64 // 默认 6
 	CPUGatePct          int     // 默认 95
 
+	// IGPUSharedBudgetGB 是核显可用的共享显存预算上限（T49 按卡分配）。
+	//
+	// 核显没有独立的「已用显存」可言，走的是系统内存（Windows 的共享显存池），
+	// 所以按卡准入时用 min(IGPUSharedBudgetGB, RAM/4) 作为该卡的「可用显存」，
+	// 并只放小任务（≤ SmallTaskMaxVramGB）。0 = 用默认值（8）。
+	// 它只影响「按卡模式」下的核显判定，不改变旧聚合路径的任何阈值。
+	IGPUSharedBudgetGB float64 // 默认 8
+
 	NeedDefaults map[string]Need // kind → 预算
 }
 
@@ -75,6 +83,7 @@ func DefaultAdmitConfig() AdmitConfig {
 		GPUShareCeilingPct:  85,
 		SmallTaskMaxVramGB:  6,
 		CPUGatePct:          95,
+		IGPUSharedBudgetGB:  8,
 		NeedDefaults: map[string]Need{
 			"game":    {8, 12},
 			"game-bg": {10, 12},
@@ -106,8 +115,26 @@ func (c AdmitConfig) needFor(kind string, explicitVram, explicitRam *float64) Ne
 	return n
 }
 
+// NeedFor 是 needFor 的导出形式：按 kind + 显式 vramGB/ramGB 算任务预算。
+//
+// T49 的按卡准入要用同一个预算判断「这张卡放不放得下」，必须与 Admit 同源，
+// 不能另写一份 kind→显存 的映射。
+func (c AdmitConfig) NeedFor(kind string, explicitVram, explicitRam *float64) Need {
+	return c.needFor(kind, explicitVram, explicitRam)
+}
+
 // reservedAmount 统计未还令牌占用的资源量（v1 的"借出未还"）。
 func reservedAmount(st *State, kind string) float64 {
+	return ReservedAmount(st, kind)
+}
+
+// ReservedAmount 是「借出未还」的某类资源总量（kind = vram / ram / service）。
+//
+// v1 内部叫 reservedAmount；T49 按卡准入需要按卡扣减同一份数字，所以导出。
+func ReservedAmount(st *State, kind string) float64 {
+	if st == nil {
+		return 0
+	}
 	var sum float64
 	for _, d := range st.Debts {
 		if d.Resource.Kind == kind && (d.State == DebtOpen || d.State == DebtRepaying) {

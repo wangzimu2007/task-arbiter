@@ -10,6 +10,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/gpucards"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/ruleengine"
@@ -74,18 +75,34 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "title 必填"))
 		return
 	}
-	valid := map[string]bool{"foreground": true, "gpu": true, "cpu": true, "network": true}
+	valid := map[string]bool{"foreground": true, "cpu": true, "network": true}
 	if len(req.Resources) == 0 {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "resources 不能为空"))
 		return
 	}
+	// T49：GPU 卡键（gpu / gpu:1 / gpu:2 … / igpu）由卡模型校验存在性；
+	// 一台机器一次只能指定一张卡（两张卡=两个槽位，任务模型里没有这种语义）。
+	cardKeys := gpucards.SplitCardKeys(req.Resources)
+	if len(cardKeys) > 1 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
+			"一次只能指定一张 GPU 卡（收到 "+strings.Join(cardKeys, "、")+"）"))
+		return
+	}
+	cardModel := s.GPUCardModel()
 	for k, n := range req.Resources {
-		if !valid[k] {
-			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "未知资源 "+k))
-			return
-		}
 		if n <= 0 {
 			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "资源数量必须大于 0"))
+			return
+		}
+		if gpucards.IsCardKey(k) {
+			if ok, why := cardModel.ValidateKey(k); !ok {
+				writeJSON(w, http.StatusBadRequest, errBody("invalid_param", why))
+				return
+			}
+			continue
+		}
+		if !valid[k] {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "未知资源 "+k))
 			return
 		}
 	}
@@ -322,12 +339,41 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		// 3) 槽位 + 让路（T21：用 T20 的生效档位 + 机器分判定谁能要求谁让路，
 		//    不再只看显式 priority 字段；P-1 / 签到 / 游戏 / 手动 / 需人工 永不让）。
+		//
+		// T49 多 GPU 按卡分配：先把任务声明（可能只是 gpu）解析成「实际卡键」，
+		// 之后槽位/让路/租约全部按这张卡算。卡模型来自设备事实层；设备层不可用
+		// （-probe fake / 非 Windows / 只有一块独显）时模型是 legacy，资源键与判定
+		// 完全沿用旧路径（A/B 对拍走的就是这条）。
+		probe := core.ProbeResult{}
+		if s.Probes != nil {
+			probe = s.Probes.Snapshot()
+		}
+		cardModel := s.GPUCardModelWithProbe(probe)
+		declaredCards := gpucards.SplitCardKeys(t.Resources)
+		effective := t.Resources
+		cardDecision := gpucards.Decision{}
+		if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
+			need := s.Policy.NeedFor(t.Kind, t.VramGB, t.RamGB)
+			cardDecision = gpucards.Resolve(cardModel, t.Resources, need.VramGB, st.Leases, probe,
+				core.ReservedAmount(st, "vram"), gpucards.ConfigOf(s.Policy))
+			if cardDecision.Key == "" {
+				// 声明的卡不存在（规则/旧库里可能残留）：直接给中文原因，不排进假槽位。
+				return http.StatusConflict, errBody("resource_busy", cardDecision.Reason)
+			}
+			effective = replaceCardKey(t.Resources, cardDecision.Key)
+		}
 		capacity := map[string]int{}
-		for k, v := range st.Resources {
+		for k, v := range cardModel.ResourceView(st.Resources) {
 			capacity[k] = v.Capacity
 		}
-		if ok, why := core.Allocate(st.Leases, t.Resources, capacity); !ok {
-			blockers := core.Blockers(st.Leases, t.Resources)
+		if ok, why := core.Allocate(st.Leases, effective, capacity); !ok {
+			// 卡模式下把笼统的「gpu:1 槽位不足」换成含卡名的文案（同卡容量 1）。
+			if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
+				if reason := cardSlotReason(st.Leases, cardModel, cardDecision.Key); reason != "" {
+					why = reason
+				}
+			}
+			blockers := core.Blockers(st.Leases, effective)
 			prioCtx := apibase.PriorityContext(st, now)
 			cfg := preempt.DefaultConfig()
 			holders := make([]map[string]any, 0, len(blockers))
@@ -414,12 +460,24 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 			return http.StatusConflict, errBody("resource_busy", why)
 		}
-		// 4) 资源准入（探针 + 账本）
-		probe := core.ProbeResult{}
-		if s.Probes != nil {
-			probe = s.Probes.Snapshot()
+		// 3.5) 按卡准入：槽位过了还要看「所选卡」的显存/算力。
+		//     独显用该卡 nvidia-smi 数据（缺数据时只有整机唯一独显允许聚合探针兜底）；
+		//     核显用共享显存预算 min(igpuSharedBudgetGB, RAM/4) 且只放小任务。
+		if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 && !cardDecision.OK {
+			return http.StatusConflict, errBody("resource_busy", cardDecision.Reason)
 		}
-		if ok, why := core.Admit(st, t, probe, s.Policy); !ok {
+		// 4) 资源准入（探针 + 账本）
+		//
+		// 卡模式下 GPU 已经按卡判过，这里用去掉卡键的任务副本调 Admit：既避免聚合
+		// 探针（nvidia-smi 的 GPU 0）把 GPU 再判一遍、也避免 gpu:1 这种键被当成
+		// 「未知资源」漏判。内存/CPU/前台/非 GPU 槽位仍由 Admit 原样判定。
+		admitTask := t
+		if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
+			clone := *t
+			clone.Resources = withoutCardKeys(effective)
+			admitTask = &clone
+		}
+		if ok, why := core.Admit(st, admitTask, probe, s.Policy); !ok {
 			return http.StatusConflict, errBody("resource_busy", why)
 		}
 		// 5) 发租约
@@ -446,12 +504,20 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			ID:        "lease-" + core.NewID(8),
 			TaskID:    t.ID,
 			Title:     t.Title,
-			Resources: t.Resources,
+			Resources: effective,
 			// v1 契约：acquire 请求可带 pid（wrap-task 传自己的 PID），写进 holderPid。
 			// v2 之前漏了这个字段，导致过期宽限判活永远拿不到 PID；T46 自动绑定也依赖它。
 			HolderPID: leaseHolderPID,
 			StartedAt: core.TimeOf(now),
 			ExpiresAt: core.TimeOf(expiresAt),
+		}
+		// T49：记录实际使用的卡（卡键 + 人话名称）。没有设备事实时为空，
+		// omitempty 保证旧响应字节不变。
+		if keys := gpucards.SplitCardKeys(effective); len(keys) == 1 {
+			if card, ok := cardModel.CardByKey(keys[0]); ok {
+				lease.GPUCard = keys[0]
+				lease.GPUCardName = card.Name
+			}
 		}
 		// per-lease 上报令牌：明文只在本次响应返回一次，服务端只留 SHA-256 哈希
 		// （内存索引，lease 存活期间有效；不落库、不进 /api/state、不进日志）。
@@ -460,6 +526,9 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		st.Leases = append(st.Leases, lease)
 		t.Status = core.TaskRunning
 		t.LeaseID = lease.ID
+		// T49：任务上也记录「最近一次运行用的卡」（租约是权威占用，任务是历史解释）。
+		t.GPUCard = lease.GPUCard
+		t.GPUCardName = lease.GPUCardName
 		// T24：开始跑了，清掉失败重试等待点（下一轮失败会重新算）。
 		t.NextRetryAt = nil
 		// 复制一份响应快照：规则引擎可能给 st.Tasks 追加任务（切片扩容），
@@ -500,6 +569,53 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		body["holderPid"] = holderPID
 		return http.StatusOK, body
 	})
+}
+
+// replaceCardKey 把任务 resources 里的 GPU 卡键替换成实际落到的卡键
+// （gpu:1 / igpu …），其余资源原样保留。key 为空时原样返回。
+func replaceCardKey(res map[string]int, key string) map[string]int {
+	if key == "" {
+		return res
+	}
+	out := make(map[string]int, len(res))
+	for k, v := range res {
+		if gpucards.IsCardKey(k) {
+			continue
+		}
+		out[k] = v
+	}
+	out[key] = 1
+	return out
+}
+
+// withoutCardKeys 复制一份「去掉 GPU 卡键」的资源表：卡模式下 GPU 已按卡判定，
+// 调 core.Admit 时用它避免聚合探针把 GPU 再判一遍。
+func withoutCardKeys(res map[string]int) map[string]int {
+	out := make(map[string]int, len(res))
+	for k, v := range res {
+		if gpucards.IsCardKey(k) {
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// cardSlotReason 生成卡模式下的槽位不足文案（含卡键与卡名，capacity 恒为 1）。
+func cardSlotReason(leases []core.Lease, model gpucards.Model, key string) string {
+	card, ok := model.CardByKey(key)
+	if !ok {
+		return ""
+	}
+	used := 0
+	for i := range leases {
+		used += leases[i].Resources[key]
+	}
+	free := 1 - used
+	if free < 0 {
+		free = 0
+	}
+	return fmt.Sprintf("%s（%s）槽位不足：可用 %d/1", card.Key, card.Name, free)
 }
 
 // isBlockingLease 判断租约 id 是否在冲突列表里（让路请求只发给真正挡路的租约）。

@@ -14,7 +14,8 @@ import (
 //   - 结构见 docs/DEVICES.md：gpus[] / disks[] / power / network / session /
 //     virtualization / security / audio / warnings[]；
 //   - 每个分类带 available/known 标记，拿不到就是「不可用」，不伪造 0；
-//   - **不参与准入**：Admit/Allocate 不读这份数据，接入前后准入结果完全一致；
+//   - 这个端点本身不参与准入；但 T49 起「多卡 / 只有核显」的机器会让同一份 GPU
+//     列表参与按卡准入（见 docs/GPU-CARDS.md），单卡/无设备事实时判定不变；
 //   - 非 Windows 返回空结构（ok=false），不 panic。
 //
 // 错误：405 method_not_allowed（只支持 GET）。

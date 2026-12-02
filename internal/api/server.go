@@ -8,6 +8,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/gpucards"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/procctl"
@@ -124,6 +125,8 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"gpuShareCeilingPct":  s.Policy.GPUShareCeilingPct,
 		"smallTaskMaxVramGB":  s.Policy.SmallTaskMaxVramGB,
 		"cpuGatePct":          s.Policy.CPUGatePct,
+		// T49：核显共享显存预算上限（按卡模式下核显可用显存 = min(它, RAM/4)）。
+		"igpuSharedBudgetGB":  s.Policy.IGPUSharedBudgetGB,
 		"needDefaultsGB":      needDefaults,
 		"expiredGraceMin":     60,
 		"maxOverrunMin":       180,
@@ -161,6 +164,10 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 	// T46（只增字段）：CPU 拓扑事实 + 用户预留核 + 放置建议示例。
 	// 只提供事实与建议，不改任何准入判定；探针不支持拓扑时退化为同质核。
 	cpuTopology := s.CPUTopologyView(st, p)
+	// T49 多 GPU 按卡分配：卡模型来自设备事实层。legacy 模式下 ResourceView 原样返回、
+	// gpuCards 仍展示（只读事实），只有「多卡 / 只有核显」的机器才会多出卡键并按卡准入。
+	cardModel := s.GPUCardModelWithProbe(p)
+	gpuCards := gpucards.CardsState(cardModel, st.Leases)
 
 	return map[string]any{
 		"schemaVersion": st.SchemaVersion,
@@ -171,14 +178,17 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		// T36：settings 走脱敏副本 —— 敏感字段（notifyWechatURL）不进任何 API 响应，
 		// 只留 notifyWechatConfigured / notifyWechatHint。规则与实现见 core/redact.go。
 		"settings":  core.RedactSettings(st.Settings),
-		"resources": st.Resources,
+		"resources": cardModel.ResourceView(st.Resources),
 		"usage":     usage,
 		"cpuSlots":  cpuSlots,
 		// T46：CPU 拓扑（逻辑核/物理核/SMT 兄弟/P|E/处理器组/affinity/预留核/建议示例）。
 		"cpuTopology": cpuTopology,
+		// T49（只增字段）：GPU 卡事实 + 每卡槽位/显存/利用率/占用任务。
+		// 单卡机器也展示（只读事实）；多卡机器额外出现在 resources/usage 的卡键里。
+		"gpuCards": gpuCards,
 		// T48（只增字段）：设备事实 + 告警（GPU/磁盘/电源/网络/会话/虚拟化/安全/音频）。
-		// 纯展示：与 cpuTopology 一样不影响任何准入判定；探针未注入/非 Windows 时是
-		// 结构完整、全部分类 available=false 的快照。
+		// 纯展示为主；T49 起「多卡 / 只有核显」的机器会额外用同一份 GPU 列表做按卡
+		// 准入（见 gpuCards 与 docs/GPU-CARDS.md），单卡/无设备事实的机器判定不变。
 		"devices":         s.DeviceSnapshot(),
 		"ledger":          s.Ledger(st, p),
 		"tasks":           apibase.OrEmpty(st.Tasks),

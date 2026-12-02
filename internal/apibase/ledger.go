@@ -70,6 +70,9 @@ func (s *Server) Ledger(st *core.State, p core.ProbeResult) map[string]any {
 		"vram": vram,
 		"ram":  ram,
 		"cpu":  cpu,
+		// T49（只增字段）：每卡显存/槽位账本（与 /api/state.gpuCards 同源）。
+		// 聚合 vram 字段保持原语义（v1 兼容）；多卡机器要按卡看就取这里。
+		"vramCards": s.GPUCardsView(st, p),
 		"foreground": map[string]any{"ok": p.ForegroundOK, "detected": p.Foreground,
 			"busy": len(p.Foreground) > 0},
 		"openDebts": len(st.Debts),
