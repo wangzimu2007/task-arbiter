@@ -1534,3 +1534,9 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - ACL 收紧：`harden-data-acl.ps1` 提权执行（data/data\logs/data\backups/bin/logs），`check-data-acl.ps1` **exit 0**；普通用户对 data/bin 写探针被拒
 - 常驻提权任务 `ArbiterDeploy` 已删除（消除「改脚本→等提权执行」面）；`scripts\deploy.ps1` 已加回退：任务不存在时用 UAC 静默 RunAs 直接执行 `deploy-elevated.ps1`
 - 仓库根/`scripts` 仍为开发态可写（PENDING-FIXES 已记录：上线前需 `-IncludeRepoRoot` 收紧）
+
+## 2026-12-02 12:0x T45 合并 + ab_compare 日志降级
+
+- T45 已合并（`d3d0097`）：`cpuSlots`/`verdict`/`schedulable`、槽位文案、3×100ms 平均采样 + 单核数据、前台审批与 cpu/network 租约解耦；619 个 Go 测试全绿、A/B 46/0、16 套 JS、harness 20/20
+- ACL 收紧连带：`scripts/ab_compare.py` 的汇总日志在 `logs/` 不可写时自动降级到系统临时目录（对拍结论不变）
+- 生产服务仍是 T36/T37 版本（pid 64340）；T45+T22 将随下一批部署

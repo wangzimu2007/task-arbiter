@@ -172,3 +172,9 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - **ArbiterDeploy 常驻提权任务已删除**；`scripts\deploy.ps1` 任务缺失时回退 UAC 静默 RunAs
 - 仓库根/scripts 仍可写（开发期）；上线硬前提：`harden-data-acl.ps1 -IncludeRepoRoot` 且 check exit 0
 - T22 身份层已在分支完成（pin+cap+调用方进程路径/哈希校验），待独立复审后合并
+
+## 2026-12-02 12:0x T45 CPU 语义已合并
+
+- main 含 T36/T37 + T45（`d3d0097`）；619 个 Go 测试全绿、A/B 46/0、harness 20/20
+- CPU 语义：`cpuSlots{capacity,used,free}`、`ledger.cpu.{slotsFree,gatePct,utilTotalPct,utilMaxCorePct,verdict,schedulable}`；文案统一「槽位可用 x/y，利用率 z%」
+- 待部署：T45 桌面/服务（生产仍是 T36/T37 版 pid 64340）；T22 身份层待 review 通过后一起部署
