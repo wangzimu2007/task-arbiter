@@ -59,6 +59,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }  # 提权/中文控制台下解析 arbiter CLI 的中文输出需要 UTF-8
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $script:failures = 0
 
@@ -329,6 +330,21 @@ try {
     $null = $script:proc.WaitForExit(10000)
     Start-Sleep -Milliseconds 500
     Assert-True ($script:proc.HasExited) '临时实例已停止'
+
+# 6.5) 旧 schema 迁移：恢复旧备份（如 v1）后，DB 还是旧 schema；verify 按当前版本校验会失败。
+# 生产恢复流程同样是「重启服务 → Open 时自动迁移」。这里在隔离实例里显式演练一次：
+# 重启临时实例让 Open 执行迁移，再停掉，然后 verify 必须通过。
+$script:proc = Start-Process -FilePath $Exe `
+  -ArgumentList @('serve', '-db', $dbPath, '-addr', ('127.0.0.1:' + $port), '-probe', 'fake') `
+  -WorkingDirectory $root -PassThru -WindowStyle Hidden `
+  -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+Assert-True (Wait-Health $base $TimeoutSec) '临时实例重启（旧 schema 自动迁移窗口）'
+Start-Sleep -Milliseconds 300
+Stop-Process -Id $script:proc.Id -Force -ErrorAction SilentlyContinue
+$null = $script:proc.WaitForExit(10000)
+Start-Sleep -Milliseconds 500
+Assert-True ($script:proc.HasExited) '迁移后的临时实例已停止'
+
 
     $verifyOut = & $Exe verify -db $dbPath 2>&1
     $verifyCode = $LASTEXITCODE

@@ -991,3 +991,15 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - T69 发布工程：dist 最新 zip 仍是 12/1 的 8f32c75；当前 HEAD 未重打包、无 SBOM/sha256；
   需在无 soak/无前台自动化窗口补跑 package.ps1 -Nsis + gen-sbom。
 - 当前有真实自动化租约在跑（HSR/M7A）；后续部署/打包避免打断它们。
+
+## 2026-12-03 01:00 T69/T71 发布与恢复演练结论
+
+- T69：当前 HEAD（83f8148）已重打 zip + sha256 + NSIS + SBOM（见 docs/RELEASE-20261203.md）。
+  打包脚本需提权且 PATH 含 E:\Go\bin（wails 需要）；这两点已记录。
+- T71/T72：真实生产备份（v1 schema）恢复演练通过，但必须**重启服务触发 schema 迁移**，
+  否则 `arbiter verify` 会因 schema=1 vs expected=2 失败。恢复旧备份后必须重启，已写进演练输出；
+  建议后续把「恢复后自动迁移」做成 restore 端点的一部分（避免依赖人工重启）。
+- 自动备份：state.backupAuto.enabled=true、encrypted=true、interval=24h；最新备份
+  12/2 00:48，最近一次 00:31 因未满 24h 被跳过（正常）。下一次自动备份约 12/3 00:48 之后。
+- T55：v1 仍被两个计划任务引用（Arbiter-Deferred-Resume / Arbiter-Health），归档需用户授权迁移计划任务。
+- T65：未签名（等待用户决定是否采购证书），不做自签伪造。

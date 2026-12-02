@@ -124,3 +124,16 @@ Get-CimInstance Win32_Process | ...          # 是否存在 v1 python 进程
 - [ ] 是否为 v2 增加「服务异常通知」（替代挂掉的 v1 `Arbiter-Health` 看护；v2 目前只有 SCM 自动重启，不自带告警）
 
 > 以上 6 项本次均**未执行**；本文件只是盘点与方案。
+
+## 2026-12-03 审计更新（T55，未完成归档）
+
+生产侧仍存在 v1 使用面，**现在不能归档**：
+
+- 计划任务 `Arbiter-Deferred-Resume` → `D:\AI\task-arbiter\launch\resume-deferred.vbs`（v1）
+- 计划任务 `Arbiter-Health` → `D:\AI\task-arbiter\launch\arbiter-health.vbs`（v1）
+- `Arbiter-AB-Daily` 已指向 v2（E:\task-arbiter-v2\scripts\ab-run.vbs）
+- 服务 TaskArbiterV2 已指向 v2；MCP 也是 v2
+- v1 目录里的 `wrap-task.ps1` 仍是部分接入脚本的依赖（v2 wrapper 兼容层），不能随目录一起归档
+
+归档前置条件：① 用户明确同意迁移/停用上述两个计划任务；② 确认没有其它脚本引用 v1 wrap-task.ps1
+（或完成替代）；③ 归档时保留可回滚副本。
