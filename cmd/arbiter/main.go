@@ -36,7 +36,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|migrate|verify|audit|backup|version>\n", buildinfo.Snapshot().Version)
+		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|migrate|verify|audit|backup|support|version>\n", buildinfo.Snapshot().Version)
 		return
 	}
 	switch os.Args[1] {
@@ -54,6 +54,8 @@ func main() {
 		auditCmd(os.Args[2:])
 	case "backup":
 		backupCmd(os.Args[2:])
+	case "support":
+		os.Exit(supportBundleCmd(os.Args[2:]))
 	case "serve":
 		serveCmd(os.Args[2:])
 	case "service":
@@ -669,10 +671,11 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 		probe = probes.Snapshot()
 	}
 	var (
-		events      []preempt.Event
-		ruleEvents  []ruleengine.AuditEvent
-		transitions []core.LeaseTransition
-		rebased     bool
+		events        []preempt.Event
+		ruleEvents    []ruleengine.AuditEvent
+		transitions   []core.LeaseTransition
+		rebased       bool
+		orphanRecords []core.OrphanTaskRecord
 	)
 	// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
 	err := db.UpdateIf(func(st *core.State) bool {
@@ -690,6 +693,12 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 		if changed {
 			st.Leases = kept
 			transitions = core.Transitions(before, kept)
+			// T6：过期清理释放了租约（持有进程已死）时，把仍 running 的任务标记为 failed，
+			// 避免任务永远停在 running 泄漏统计/界面槽位。
+			released := core.ReleasedLeases(before, kept)
+			if fixed := core.ReconcileOrphanTasks(st, released); fixed > 0 {
+				orphanRecords = append(orphanRecords, core.OrphanTaskRecords(released)...)
+			}
 		}
 		changed = changed || rebased
 		sweepEvents, sweepChanged := preempt.Sweep(st, now)
@@ -727,6 +736,9 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 			srv.NotifyPreemptEvent(ev.Kind, ev.Detail)
 		}
 	}
+	for _, rec := range orphanRecords {
+		writeOrphanTaskEvent(db, rec, now)
+	}
 	for _, ev := range ruleEvents {
 		writeRuleEvent(db, ev, now)
 	}
@@ -734,6 +746,21 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 		srv.NotifyLeaseTransitions(transitions)
 		srv.CheckServiceHealth(probe, probes != nil)
 	}
+}
+
+// writeOrphanTaskEvent 记录一条任务因租约过期释放而自动转为 failed 的审计（T6）。
+func writeOrphanTaskEvent(db *store.DB, rec core.OrphanTaskRecord, now time.Time) {
+	detail, err := json.Marshal(map[string]any{
+		"taskId": rec.TaskID, "leaseId": rec.LeaseID,
+		"reason": core.OrphanTaskReason,
+	})
+	if err != nil {
+		return
+	}
+	if err := db.InsertEvent("task_orphaned", "arbiter", string(detail), core.NowRFC3339(now)); err != nil {
+		log.Printf("警告：孤儿任务清理审计写入失败（状态已生效）：%v", err)
+	}
+	log.Printf("孤儿任务清理：task=%s lease=%s 已标记 failed（租约过期且持有进程不在）", rec.TaskID, rec.LeaseID)
 }
 
 // writeClockJumpEvent 把一次墙钟跳变写进审计（T74），并打一行日志。
