@@ -785,6 +785,96 @@ func (a *App) SetTaskDeps(id string, dependsOn []string) (string, error) {
 	return a.result(out, code)
 }
 
+// ---------- T83：桌面入口补齐（签到 / 保护名单 / 令牌债务 / 新建任务）----------
+//
+// 与上面的规则/DAG 绑定同一套做法：**只做薄转发**，路径/方法/校验/状态码/错误体
+// 全在 internal/api 里（服务模式与本地库模式共用同一份实现）。桌面层不复制任何业务
+// 规则，也不改写错误体 —— 前端拿到的 {"error","detail"} 就是服务端原文，用于把
+// 「为什么被拒」（403 read_only / 409 no_window / 400 invalid_param …）直接讲清楚。
+//
+// 只读档 / 无权限 / 被拒时：result() 只把 5xx 转成 Go error，4xx 业务体原样返回，
+// 前端按 error 码显示明确提示（T75-B 的本地只读模式由 readOnlyAPI 在服务层拒绝）。
+
+// SigninDone 标记签到窗口今天已完成（POST /api/signin/done）。
+//
+// windowId 为空 = 由服务端判定（当前窗口；窗口刚结束 30 分钟内也允许补签）。
+// 没有可标记窗口时服务端回 409 no_window，前端据此显示原因而不是静默失败。
+func (a *App) SigninDone(windowId string) (string, error) {
+	body, _ := json.Marshal(map[string]string{"windowId": strings.TrimSpace(windowId)})
+	out, code := a.srv.HandleJSON("POST", "/api/signin/done", body)
+	return a.result(out, code)
+}
+
+// SigninReset 清除签到记录（POST /api/signin/reset）。
+//
+// body 与 HTTP 请求体一致：{"date":"YYYY-MM-DD","windowId":"..."}；两个字段都可空
+// （空 date = 今天，空 windowId = 该天全部窗口）。返回 {"ok":true,"removed":n}。
+func (a *App) SigninReset(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/signin/reset", []byte(body))
+	return a.result(out, code)
+}
+
+// SaveProtected 新增/更新保护名单条目（POST /api/protected）。
+//
+// body: {id?, name, match, kind?, reason?, enabled?}；name/match 必填（服务端校验）。
+// 更新已有条目时带 id 覆盖；不传 id = 新建（服务端生成 prot-xxxxxx）。
+func (a *App) SaveProtected(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/protected", []byte(body))
+	return a.result(out, code)
+}
+
+// DeleteProtected 删除保护名单条目（POST /api/protected/delete {"id":"..."}）。
+func (a *App) DeleteProtected(id string) (string, error) {
+	body, _ := json.Marshal(map[string]string{"id": strings.TrimSpace(id)})
+	out, code := a.srv.HandleJSON("POST", "/api/protected/delete", body)
+	return a.result(out, code)
+}
+
+// RestoreProtectedDefaults 恢复内置三项保护（RustDesk / ToDesk / Tailscale），
+// POST /api/protected/defaults。已存在（同 id 或同 match）的不重复添加。
+func (a *App) RestoreProtectedDefaults() (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/protected/defaults", nil)
+	return a.result(out, code)
+}
+
+// GetDebts 取令牌（债务）列表（GET /api/debts）：debts[] + ledger + check{id:{repayable,hint,...}}。
+//
+// 响应是**对象不是数组**（v1 契约）；前端同时使用 state.debts 兜底，老服务端缺
+// check 时降级为「未知是否可还」而不是把缺失当可还。
+func (a *App) GetDebts() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/debts", nil)
+	return a.result(out, code)
+}
+
+// DebtRepayStart 试还一个令牌（POST /api/debts/repay-start {"id":"debt-..."}）。
+//
+// 成功 → 返回 5 分钟「还原」租约；当前还不回去 → 409 not_repayable + detail（原因）
+// + freeRealGB，前端把 detail 直接展示（这就是「界面无法解释原因」的修复点）。
+func (a *App) DebtRepayStart(id string) (string, error) {
+	body, _ := json.Marshal(map[string]string{"id": strings.TrimSpace(id)})
+	out, code := a.srv.HandleJSON("POST", "/api/debts/repay-start", body)
+	return a.result(out, code)
+}
+
+// DebtRequestRepay 只给令牌打「请求归还」标记、不建租约（POST /api/debts/request-repay）。
+// 用于现在还不回去、但要留下明确意图的场景。
+func (a *App) DebtRequestRepay(id string) (string, error) {
+	body, _ := json.Marshal(map[string]string{"id": strings.TrimSpace(id)})
+	out, code := a.srv.HandleJSON("POST", "/api/debts/request-repay", body)
+	return a.result(out, code)
+}
+
+// CreateTask 新建任务（POST /api/tasks）。
+//
+// body 与 HTTP 请求体一致：title / resources / kind / priority / durationMin /
+// manual / preapproved / vramGB / ramGB / dependsOn[] / maxAttempts / retryDelaySec。
+// 返回 {"ok":true,"task":...}，task.status 为 pending（保留时段需批准）或 approved；
+// 参数非法 400、P-1 非桌面 403 等业务体原样返回，前端显示原因。
+func (a *App) CreateTask(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/tasks", []byte(body))
+	return a.result(out, code)
+}
+
 var (
 	appCtx    context.Context
 	quitting  atomic.Bool
