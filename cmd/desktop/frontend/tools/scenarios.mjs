@@ -116,6 +116,7 @@ export function baseState() {
     currentAway: null,
     // T45：CPU 槽位（租约名额）与利用率（探针）是两组数，状态卡要一起说清楚。
     cpuSlots: { capacity: 2, used: 1, free: 1 },
+    cpuTopology: { logicalCores: 24, physicalCores: 24, hasSmt: false },
     ledger: {
       vram: { ok: true, totalGB: 24, usedGB: 10, reservedGB: 0, freeRealGB: 14 },
       ram: { ok: true, totalGB: 64, loadPct: 20, freeRealGB: 40 },
@@ -298,12 +299,15 @@ export const scenarios = [
         })
       );
       check('当前周「第 15 周」', (await page.text('#week')) === '第 15 周');
-      // T45：状态卡的 CPU 文案把「槽位」和「利用率」分开说，不能出现「已满 1/2」。
+      // T45 + 可读性修订：主行=结论+整机利用率；次行=调度槽位/单核峰值/逻辑核+前台。
+      const cpuMain = await page.text('#cpu');
+      const cpuSub = await page.text('#fg');
+      check('CPU 卡主行：可调度 · 利用率 12%', cpuMain === '可调度 · 利用率 12%');
       check(
-        'CPU 卡文案：槽位 可用 1/2、利用率 12%、可调度（单核峰值 88%）',
-        (await page.text('#cpu')) === 'CPU 槽位 可用 1/2，利用率 12%，可调度（单核峰值 88%）'
+        'CPU 卡次行：调度槽位 1/2 · 单核峰值 88% · 本机 24 逻辑核 · 前台空闲',
+        cpuSub === '调度槽位 1/2 · 单核峰值 88% · 本机 24 逻辑核 · 前台空闲'
       );
-      check('CPU 卡文案不含「已满」', !(await page.text('#cpu')).includes('已满'));
+      check('CPU 卡文案不含「已满」', !cpuMain.includes('已满') && !cpuSub.includes('已满'));
       check('首次 GetState 成功（徽标不是连接中/读取失败）', !['连接中…', '读取失败'].includes(await page.text('#modeText')));
       check('底部统计 24 条租约 / 14 条待批准', /24 条租约 · 14 条待批准/.test(await page.text('#footer')));
       check(

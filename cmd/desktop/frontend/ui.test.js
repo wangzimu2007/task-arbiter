@@ -33,7 +33,7 @@ if (from < 0 || to < 0 || to <= from) { console.error('EXTRACT_FAIL'); process.e
 const chunk = src.slice(from, to) +
   '\n;globalThis.__ui = { hhmm, span, rangeText, badgeTextFor, parseDay, addDays, mondayOf, dayIdx,' +
   ' weekNumberFor, dayLabel, icsEsc, icsFold, icsStamp, weeksArrayFrom, weeksICS, icsFor,' +
-  ' searchHit, filterBlocks, aiModeValue, cpuCardText, WEEKDAY_CN, BYDAY_ICS, ICS_LINE_MAX };';
+  ' searchHit, filterBlocks, aiModeValue, cpuCardText, cpuCardDetail, WEEKDAY_CN, BYDAY_ICS, ICS_LINE_MAX };';
 
 const ctx = vm.createContext({ Math, String, Number, Array, Object, JSON, Date, RegExp });
 vm.runInContext(chunk, ctx);
@@ -66,25 +66,28 @@ eq('badge 上课态 title 含时间', /08:00–09:40/.test(u.badgeTextFor(away).
 // 1.2b CPU 状态卡文案（T45）：槽位（租约名额）与利用率（探针）分开说，
 // 禁止出现「已满 1/2」这类把槽位数说成 CPU 满载的措辞（2026-12-02 实测误报）。
 const CPU_I18N = {
-  'stats.cpuSlots': 'CPU 槽位 可用 {free}/{cap}',
-  'stats.cpuSep': '，',
+  'stats.cpuSlots': '调度槽位 {free}/{cap}',
+  'stats.cpuSep': ' · ',
   'stats.cpuUtil': '利用率 {pct}%',
   'stats.cpuVerdictOk': '可调度',
   'stats.cpuVerdictSlots': '槽位不足',
   'stats.cpuVerdictUtil': '利用率过高',
-  'stats.cpuMaxCore': '（单核峰值 {pct}%）',
+  'stats.cpuMaxCore': '单核峰值 {pct}%',
+  'stats.cpuCores': '本机 {n} 逻辑核',
+  'stats.cpuSlotTip': '并发调度名额：最多同时跑 {cap} 个 CPU 任务；不是物理核数（本机 {n} 逻辑核）',
   'stats.probeUnavailable': '探针不可用',
 };
 const cpuTr = (k, p) => String(CPU_I18N[k] || k).replace(/\{(\w+)\}/g, (_, n) => (p && p[n] != null ? p[n] : ''));
 const cpuSlots12 = { capacity: 2, used: 1, free: 1 };
+// 主行只给「结论 + 整机利用率」；槽位/峰值/逻辑核放次行（cpuCardDetail）。
 eq(
-  'cpuCardText：槽位可用 + 利用率 + 可调度（实测 cap2/used1/util13）',
+  'cpuCardText：可调度 + 整机利用率（实测 cap2/used1/util13）',
   u.cpuCardText(
     { ok: true, utilPct: 13, utilTotalPct: 13, slotsFree: 1, gatePct: 95, utilMaxCorePct: 88, verdict: 'ok', schedulable: true },
     cpuSlots12,
     cpuTr
   ),
-  'CPU 槽位 可用 1/2，利用率 13%，可调度（单核峰值 88%）'
+  '可调度 · 利用率 13%'
 );
 eq(
   'cpuCardText：槽位不足',
@@ -93,7 +96,7 @@ eq(
     { capacity: 2, used: 2, free: 0 },
     cpuTr
   ),
-  'CPU 槽位 可用 0/2，利用率 13%，槽位不足'
+  '槽位不足 · 利用率 13%'
 );
 eq(
   'cpuCardText：利用率过高',
@@ -102,17 +105,29 @@ eq(
     cpuSlots12,
     cpuTr
   ),
-  'CPU 槽位 可用 1/2，利用率 99%，利用率过高'
+  '利用率过高 · 利用率 99%'
 );
 eq(
-  'cpuCardText：无单核数据时不显示峰值',
-  u.cpuCardText(
-    { ok: true, utilPct: 13, slotsFree: 1, gatePct: 95, utilMaxCorePct: null, verdict: 'ok' },
+  'cpuCardDetail：槽位 + 单核峰值 + 逻辑核',
+  u.cpuCardDetail(
+    { ok: true, utilPct: 13, slotsFree: 1, utilMaxCorePct: 88, verdict: 'ok' },
     cpuSlots12,
+    24,
     cpuTr
   ),
-  'CPU 槽位 可用 1/2，利用率 13%，可调度'
+  '调度槽位 1/2 · 单核峰值 88% · 本机 24 逻辑核'
 );
+eq(
+  'cpuCardDetail：无单核数据时不显示峰值',
+  u.cpuCardDetail(
+    { ok: true, utilPct: 13, slotsFree: 1, utilMaxCorePct: null, verdict: 'ok' },
+    cpuSlots12,
+    24,
+    cpuTr
+  ),
+  '调度槽位 1/2 · 本机 24 逻辑核'
+);
+eq('cpuCardDetail：老服务端无槽位返回空', u.cpuCardDetail({ ok: true, utilPct: 13 }, {}, 24, cpuTr), '');
 // 旧服务端没有 cpuSlots 时退化为「只看利用率」，仍然不允许出现「已满」。
 eq('cpuCardText：缺槽位字段时退化', u.cpuCardText({ ok: true, utilPct: 12 }, {}, cpuTr), '利用率 12%');
 eq('cpuCardText：探针不可用', u.cpuCardText({ ok: false }, {}, cpuTr), '探针不可用');
