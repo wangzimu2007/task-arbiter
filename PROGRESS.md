@@ -1856,3 +1856,11 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 默认仍按 Windows 逻辑处理器顺序（0 起交错，与亲和性/日志一致）；按钮 tooltip 说明两种顺序。
 - 测试：新增 harness `t47-pe-group`（10 断言：默认顺序/分组前置/编号集合不变/按钮态/localStorage/恢复），harness 30/30、JS 22 套全绿。
 - 部署：`deploy -SkipServiceRebuild` 全绿（acl-check → desktop → pin `26b4188d…` → service-reload oldPid=35076 newPid=76268 → acl-post exit 0），桌面 pid 50768。
+
+## 2026-12-02 23:2x 顶部 Tab 分区（长页面分屏）
+
+- 新增顶部 5 个 Tab：总览 / 任务 / 排期 / 自动化 / 设备与历史；默认总览，选择存 localStorage（`arbiter.mainTab`）。
+- 归属：总览=4 状态卡+趋势+租约+待批准；任务=让路中断+外部占用；排期=未来排期+排期建议+今日可用时段+日历/保留段；自动化=签到/令牌/保护名单/规则/新建任务；设备与历史=CPU 拓扑+设备事实+历史。
+- 跨 Tab 跳转（如「去批准」）通过 scrollIntoView 包装自动切到目标分区；日历切到排期时重新布局。
+- 测试：新增 harness `tabs`（11 断言），harness 31/31、前端 22 套（popover 153）全绿。
+- 部署全绿：acl-check → desktop → pin `5d484669…` → service-reload oldPid=76268 newPid=76276 → acl-post exit 0；桌面 pid 33024。
