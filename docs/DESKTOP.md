@@ -1101,3 +1101,71 @@ Get-Process arbiter | Select-Object Id, Path, StartTime
 # 日志里应看到：已有桌面实例，已请求唤醒窗口，本实例退出
 Get-Content .\logs\desktop.log -Tail 5
 ```
+## 20. 未来排期（T89，2026-12-02）
+
+**定位**：把 T88 的 `GET /api/schedule/forecast?days=7`（两层时间表达）画成一条时间轴，
+放在「设备」卡之后、「排期建议」之前。与「排期建议」的分工写在同一张卡上：
+未来排期 = 时间轴上的两层排期视图（窗口带 + 已设定 + 预计）；排期建议 = 单任务实测耗时建议。
+
+**两个数据通道**（桌面端优先绑定，浏览器/自托管走 HTTP，都没有就降级）：
+
+1. `App.GetScheduleForecast(days)`（新增的只读薄绑定，`cmd/desktop/main.go`）：
+   Wails 页面从 `wails://` 资源源加载，直接 `fetch` 本机服务是跨源请求（服务端不设 CORS），
+   会被 WebView 拦掉，所以桌面壳内必须走绑定；绑定只是把 `GET /api/schedule/forecast`
+   转发进 `HandleJSON`，与服务端同一条 HTTP 客户端，不新增写操作。
+2. 普通 `GET /api/schedule/forecast?days=N`：页面同源（浏览器/自托管/反向代理）时用相对路径；
+   桌面壳里若没有绑定但 `GetRuntimeInfo().baseUrl` 存在，再试绝对 URL。
+3. 都没有 / 404 / 非 2xx / JSON 形状不符 → 整卡降级为「排期预测暂不可用」+ 一行提示，
+   其它区块不受影响；接口恢复后点「刷新」即自动可用（不需要重启）。
+
+**UI 结构**（`#forecastCard`）：
+
+- 顶部：三态切换 `已设定 / 预计 / 全部`（默认全部，`aria-pressed`）、天数 1/3/7（默认 7）、刷新；
+- 图例 + 「与排期建议的区别」一行 + **冲突条**（T88 `conflicts[]`：规则落在保留/占用/签到里、
+  多条规则同分钟触发；只展示预警，不提供自动改配置入口）；
+- 时间轴：左列 0/6/12/18/24 点刻度；每天一列（列数 = horizon 覆盖的自然日；
+  now 不在 0 点时 7 天会跨 8 个日期，最后一列只画到 horizonEnd 为止）；
+  - **窗口带**：`windows[].type` 五类底色（`class` 占用 / `reserved` 保留 / `signin` 签到 /
+    `away` 日程 / `free` 可用），按层叠放（free → away → class → signin → reserved）；
+  - **已设定 `fixed[]`**：实色块 + 左侧来源色 + 来源徽标（规则 / 窗口 / 签到 / 日程 / 日历），
+    精确 `start–end`；`kind=rule` 没有 `end` 时按 30 分钟兜底画；
+  - **预计 `projected[]`**：虚线边框 + 斜纹半透明块 + 「预计」徽标 + 置信度徽标（高/中/低）+
+    优先级色（沿用 `--prio-*`）；`earliestStart–latestStart` 画成列左缘的细虚线轨
+    （可能跨整周，铺满会压住窗口带，tooltip/详情给完整时间）；
+  - 当前时间线（今天那列的红色「现在」线）；
+  - **排不上区**（`estimatedStart` 为空）：单独列出（标题 + 置信度 + 优先级 + 中文阻塞原因），
+    点一行看详情；这是 T88 §2.2 的「预测区间内排不上」，不是空数据；
+- 详情（点块/排不上行）：标题、精确/预计时间、最近窗口、阻塞原因（6 个真实码的中文映射
+  `pending_approval / dependency_blocked / resource_conflict / window_wait / signin_window /
+  insufficient_history`，未知码原样显示）、理由列表、时长来源（历史实测/兜底估算）；
+- 交互：「去批准」只展开既有「待批准」列表并高亮对应行的批准按钮（**不代点写操作**）；
+  「查看任务列表」滚到租约区；已设定项「查看来源」滚到日程表/保留段/今日可用时段；
+- 空态三种文案：无数据 / 没有可推算的待排任务 / 当前视图没有条目；
+- i18n：所有新增 key 以 `fc.` 开头，中英各一份（占位符一致）、动态区块在语言切换后重画；
+- 主题：颜色全部引用既有主题 token（`--accent / --resv-* / --warn-* / --prio-* / --free`），
+  深色主题自动跟随，T89 样式里没有写死色值；
+- 响应式：窄屏时间轴在卡片内部横向滚动（页面不横滚），控制条换行。
+
+**测试**：
+
+- 单测 `node cmd/desktop/frontend/scheduleui.test.js`（160+ 断言）：纯函数（时间解析/日期加减/
+  块几何/区间切片/列数/优先级/置信度/窗口/来源/6 个真实阻塞码/响应解析与 404、error、形状不符
+  的降级原因/三态过滤/窗口查找）+ 结构/i18n/主题/响应式/通道源码断言；
+- 无感 GUI `scripts\ui-headless-test.ps1 -Scenario t89`：59 断言，用 **T88 真实形状 fixture**
+  （naive ISO、horizonStart/End、conflicts、summary、无 `end` 的规则、`estimatedStart` 为空的
+  排不上任务）覆盖三态/窗口带/实色 vs 虚线/置信度/区间轨/详情/去批准/空态/404 降级/恢复/
+  i18n/深色 token/窄屏；
+- 真实端点联调（2026-12-02，临时库+随机端口+fake 探针，隔离 ProgramData/LOCALAPPDATA）：
+  真实响应 `fixed=19（window/signin/calendar/away/rule 五类）`、`projected=3（含 1 条排不上；
+  blockedBy 覆盖 pending_approval/dependency_blocked/window_wait/resource_conflict）`、
+  `windows=32（free/reserved/signin/away）`、`conflicts=1（rule_in_reserved）`，
+  UI 15/15 断言通过（含停掉服务后的降级），截图见联调临时目录
+  `t89-ui-integration.json / t89-real-endpoint.png / t89-real-endpoint-degraded.png`。
+
+**已知限制**：
+
+- 桌面壳内跨源 `fetch` 不可用（服务端不发 CORS），所以桌面端依赖上面的只读绑定；
+  若只想增量上线前端而尚未更新桌面壳，桌面端会显示「排期预测暂不可用」（不会报错/白屏）。
+- 时间轴按自然日画列，`horizonStart` 不是 0 点时列数 = `days+1`；最后一列只覆盖到
+  `horizonEnd`（视觉上不做半列裁切）。
+- 不做「拖拽改排期」：预测只读，`estimatedStart` 不是承诺（T88 安全边界）。

@@ -360,6 +360,26 @@ __HANDLERS__
         ],
       });
     },
+    // T89：未来排期（只读 GET /api/schedule/forecast 的桌面薄封装）。默认返回「接口可用、
+    // 但没有条目」的空预测（日期用今天，时间轴/空态都能渲染）；t89 场景用 handlers 覆盖成
+    // 完整 fixture、错误/404 与空数据三种响应。
+    GetScheduleForecast: function (days) {
+      var d = Number(days) || 7;
+      var now = new Date();
+      var p = function (n) { return (n < 10 ? '0' : '') + n; };
+      var gen = now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()) +
+        'T' + p(now.getHours()) + ':' + p(now.getMinutes()) + ':00+08:00';
+      return JSON.stringify({
+        ok: true,
+        generatedAt: gen,
+        days: d,
+        fixed: [],
+        projected: [],
+        windows: [],
+        conflicts: [],
+        summary: {},
+      });
+    },
     // T34：资源趋势。默认从 STATE.metricsPoints 现取（空 = 空态）；t34-metrics 场景用
     // handlers 覆盖成「有数据 / 切换 / 空数据」三种响应。
     GetMetricsHistory: function (range, bucket) {
