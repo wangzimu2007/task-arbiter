@@ -1300,6 +1300,95 @@
     .set-quiet-fields { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
     .set-quiet-fields input[type="time"] { width: 96px; }
 
+    /* ---------- T43 通知渠道管理（设置 → 通知）：列表 / 弹窗 / 发送记录 ----------
+       颜色一律引用主题 token（不写死色值），深色主题下自动可读。 */
+    .nch-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nch-head h5 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .3px; }
+    .nch-head .nch-head-hint { flex: 1; min-width: 150px; font-size: 11.5px; color: var(--muted); line-height: 1.55; }
+    .nch-head button { padding: 4px 12px; font-size: 12px; border-radius: 8px; }
+    .nch-list { display: grid; gap: 8px; }
+    .nch-list:empty { display: none; }
+    .nch-row {
+      border: 1px solid var(--line); border-radius: 10px; background: var(--soft);
+      padding: 8px 10px; display: grid; gap: 6px;
+    }
+    .nch-row.off { opacity: .7; }
+    .nch-row-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nch-icon {
+      width: 26px; height: 26px; border-radius: 8px; flex: none;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 10.5px; font-weight: 700; letter-spacing: .2px;
+      background: var(--pill-bg); color: var(--pill-ink);
+    }
+    .nch-name { font-size: 13px; font-weight: 600; word-break: break-word; }
+    .nch-type { font-size: 11.5px; color: var(--muted); }
+    .nch-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+    .nch-tag {
+      font-size: 11px; line-height: 1.7; padding: 0 7px; border-radius: 999px;
+      background: var(--pill-bg); color: var(--pill-ink); white-space: nowrap;
+    }
+    .nch-tag.ok { background: var(--accent-soft); color: var(--accent); }
+    .nch-tag.warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .nch-tag.err { background: var(--resv-bg); color: var(--resv-ink); }
+    .nch-row-bot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nch-row-bot .nch-status { font-size: 11.5px; color: var(--muted); flex: 1; min-width: 140px; word-break: break-word; }
+    .nch-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+    .nch-actions button { padding: 3px 10px; font-size: 12px; border-radius: 8px; }
+    .nch-actions button:disabled { opacity: .5; cursor: default; }
+    .nch-empty {
+      border: 1px dashed var(--line); border-radius: 10px; padding: 16px 12px;
+      display: grid; justify-items: center; gap: 6px; text-align: center;
+    }
+    .nch-empty p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+    .nch-empty .nch-empty-title { color: var(--ink); font-weight: 600; }
+    .nch-deliv { border-top: 1px solid var(--line-softer); padding-top: 8px; }
+    .nch-deliv > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+    .nch-deliv > summary:hover { color: var(--ink); }
+    .nch-deliv-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0 4px; }
+    .nch-deliv-actions button { padding: 3px 10px; font-size: 12px; border-radius: 8px; }
+    .nch-deliv-list { overflow-x: auto; }
+    .nch-deliv-row {
+      display: grid; grid-template-columns: 108px 148px 66px 88px 44px minmax(180px, 1fr);
+      gap: 8px; padding: 4px 6px; border-top: 1px solid var(--line-softer);
+      font-size: 11.5px; color: var(--ink); align-items: baseline; min-width: 640px;
+    }
+    .nch-deliv-row:first-child { border-top: 0; }
+    .nch-deliv-head { color: var(--muted); font-weight: 600; }
+    .nch-deliv-row .nch-d-at, .nch-deliv-row .nch-d-ch, .nch-deliv-row .nch-d-err { color: var(--muted); }
+    .nch-deliv-row .nch-d-err { word-break: break-word; }
+    .nch-deliv-empty { font-size: 12px; color: var(--muted); padding: 6px 2px; margin: 0; }
+    /* 新增 / 编辑渠道弹窗：宽表单，窄屏全宽 */
+    .nch-mask {
+      position: fixed; inset: 0; z-index: 68; background: var(--mask-soft);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .nch-mask[hidden] { display: none; }
+    .nch-dlg {
+      width: min(700px, calc(100vw - 32px)); max-height: min(86vh, 860px);
+      display: flex; flex-direction: column; margin: auto;
+      background: var(--card); color: var(--ink); border: 1px solid var(--line);
+      border-radius: 14px; box-shadow: 0 18px 48px var(--shadow);
+    }
+    .nch-dlg-body { overflow-y: auto; padding: 14px 20px 16px; display: grid; gap: 10px; align-content: start; }
+    .nch-dlg .set-head { padding: 14px 20px 10px; }
+    .nch-fields { display: grid; gap: 10px; border-top: 1px solid var(--line-softer); padding-top: 10px; }
+    .nch-fields:empty { display: none; }
+    .nch-fields .set-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nch-fields textarea {
+      font: inherit; font-size: 12.5px; min-height: 64px; padding: 6px 8px;
+      border: 1px solid var(--line); border-radius: 8px; background: var(--field);
+      color: var(--ink); resize: vertical; width: 100%; box-sizing: border-box;
+    }
+    .nch-field-bad input, .nch-field-bad select, .nch-field-bad textarea { border-color: var(--busy); }
+    .nch-field-err { font-size: 11.5px; color: var(--busy); line-height: 1.5; }
+    .nch-field-err:empty { display: none; }
+    .nch-inline-hint { font-size: 11.5px; color: var(--muted); line-height: 1.55; margin: 0; }
+    @media (max-width: 719px) {
+      .nch-fields .set-grid { grid-template-columns: 1fr; }
+      .nch-tags { margin-left: 0; }
+      .nch-dlg { max-height: 92vh; }
+    }
+
     /* ---------- T25 离线提示 / 安装入口 / 排期建议 / ICS 订阅 ---------- */
     .offline-banner {
       display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
@@ -1844,6 +1933,64 @@
     </div>
   </div>
 
+  <!-- T43：通知渠道新增 / 编辑弹窗（先选类型 → 按类型渲染字段 → 保存）。
+       密钥字段一律 type=password、保存后不回显；编辑时留空 = 保持原值。 -->
+  <div id="notifyChMask" class="nch-mask" hidden>
+    <div class="nch-dlg" role="dialog" aria-modal="true" aria-labelledby="notifyChDlgTitle">
+      <div class="set-head">
+        <h3 id="notifyChDlgTitle" data-i18n="notifyCh.addTitle">添加通知渠道</h3>
+        <button data-i18n-title="notifyCh.closeTitle" data-i18n-aria-label="notifyCh.closeTitle" id="notifyChDlgClose" class="set-close" type="button" title="关闭" aria-label="关闭">✕</button>
+      </div>
+      <div class="nch-dlg-body">
+        <div class="set-grid">
+          <div class="set-field">
+            <label data-i18n="notifyCh.type" for="notifyChType">渠道类型</label>
+            <select id="notifyChType"></select>
+          </div>
+          <div class="set-field">
+            <label data-i18n="notifyCh.name" for="notifyChName">渠道名称</label>
+            <input id="notifyChName" type="text" maxlength="64" autocomplete="off" />
+          </div>
+        </div>
+        <p class="note" id="notifyChTypeDesc"></p>
+        <p class="note nch-inline-hint" id="notifyChTypeLocked" data-i18n="notifyCh.typeLocked" hidden>类型创建后不可修改，需要换类型请删除后重建。</p>
+        <div class="set-grid">
+          <div class="set-field">
+            <label data-i18n="notifyCh.severity" for="notifyChSeverity">最低级别</label>
+            <select id="notifyChSeverity">
+              <option value="info" data-i18n="notifyCh.sevInfo">info · 全部通知</option>
+              <option value="warn" data-i18n="notifyCh.sevWarn">warn · 警告及以上</option>
+              <option value="critical" data-i18n="notifyCh.sevCritical">critical · 仅严重</option>
+            </select>
+          </div>
+          <div class="set-field">
+            <span class="set-ro" data-i18n="notifyCh.enabled">启用</span>
+            <label class="switch"><input id="notifyChEnabled" type="checkbox" checked /><span data-i18n="notifyCh.enabledOn">启用该渠道</span></label>
+          </div>
+        </div>
+        <div class="set-grid">
+          <div class="set-field">
+            <label data-i18n="notifyCh.quietFrom" for="notifyChQuietFrom">免打扰开始</label>
+            <input id="notifyChQuietFrom" type="time" />
+          </div>
+          <div class="set-field">
+            <label data-i18n="notifyCh.quietTo" for="notifyChQuietTo">免打扰结束</label>
+            <input id="notifyChQuietTo" type="time" />
+          </div>
+        </div>
+        <p class="note" data-i18n="notifyCh.quietHint">免打扰时段内该渠道不发送（应用内通知中心仍记录）；两端都留空 = 不启用。</p>
+        <div class="nch-fields" id="notifyChFields"></div>
+        <div class="onb-msg" id="notifyChDlgMsg" role="status"></div>
+        <p class="note" data-i18n="notifyCh.dlgNote">密钥类字段保存后不再回显；编辑时留空 = 保持原值。地址必须是 https://（本机 / 私网自建服务可用 http://）。</p>
+      </div>
+      <div class="set-foot">
+        <span class="hint" data-i18n="notifyCh.footHint">保存后立即生效，不需要重启。</span>
+        <button data-i18n="common.cancel" id="notifyChDlgCancel" type="button">取消</button>
+        <button data-i18n="notifyCh.save" id="notifyChDlgSave" type="button" class="primary">保存</button>
+      </div>
+    </div>
+  </div>
+
   <!-- T22 加固第二轮：强杀密码弹窗（第三层确认；单密码 / 改密码双密码两种模式）。
        密码只在页面内存里过一手：成功后立刻清空输入框，不写 localStorage、不回显。 -->
   <div id="pwMask" class="mask" hidden>
@@ -2311,6 +2458,33 @@
               <label data-i18n-title="settings.notifyCenterTitle" class="switch" title="关掉后不再生成新通知（顶栏铃铛与未读徽标也不再变化）"><input id="setNotifyEnabled" type="checkbox" /><span data-i18n="settings.notifyEnabled">启用应用内通知</span></label>
               <p data-i18n="settings.notifyCenterNote" class="note">待批准 / 让路请求 / 备份恢复 / 安全档位变更等事件会记进铃铛里的通知中心（最多保留 100 条，存在本机 localStorage）。关掉后不再生成新通知。</p>
             </div>
+            <!-- T43：通知渠道（多渠道）。列表 / 启停 / 测试 / 发送记录都在这一张卡里；
+                 legacy 微信卡片保留下方（只加「已迁移为渠道」说明）。 -->
+            <div class="set-card" id="setCardNotifyChannels">
+              <div class="nch-head">
+                <h5 data-i18n="notifyCh.title">通知渠道</h5>
+                <span class="nch-head-hint" data-i18n="notifyCh.headHint">把重要通知发到企业微信 / 钉钉 / 飞书 / 邮件 / 手机等外部渠道。</span>
+                <button data-i18n="notifyCh.add" id="notifyChAdd" type="button" class="primary">添加渠道</button>
+              </div>
+              <div class="onb-msg" id="notifyChMsg" role="status"></div>
+              <p class="note" id="notifyChLegacyHint" data-i18n="notifyCh.legacyHint" hidden>已从旧版微信设置迁移为渠道「serverchan-legacy」，可在下方编辑或删除。</p>
+              <div class="nch-list" id="notifyChList"></div>
+              <div class="nch-empty" id="notifyChEmpty" hidden>
+                <p class="nch-empty-title" data-i18n="notifyCh.emptyTitle">还没有通知渠道</p>
+                <p data-i18n="notifyCh.emptyHint">添加一个渠道后，待批准 / 让路 / 备份恢复等重要通知会同步发到外部。</p>
+                <button data-i18n="notifyCh.emptyAdd" id="notifyChEmptyAdd" type="button">添加一个</button>
+              </div>
+              <p class="note" data-i18n="notifyCh.centerAlwaysNote">本机通知中心 / Windows Toast 始终可用，不依赖这里的渠道；渠道只负责外发。</p>
+              <details class="nch-deliv" id="notifyChDelivWrap">
+                <summary data-i18n="notifyCh.delivTitle">发送记录（最近 20 条）</summary>
+                <div class="nch-deliv-actions">
+                  <button data-i18n="notifyCh.delivRefresh" id="notifyChDelivRefresh" type="button">刷新</button>
+                  <span class="onb-msg" id="notifyChDelivMsg" role="status"></span>
+                </div>
+                <div class="nch-deliv-list" id="notifyChDelivList"></div>
+                <p class="nch-deliv-empty" id="notifyChDelivEmpty" data-i18n="notifyCh.delivEmpty">还没有发送记录。</p>
+              </details>
+            </div>
             <!-- T35：Windows 系统通知（toast），默认关；测试按钮走桌面绑定 App.Notify -->
             <div class="set-card" id="setCardNotifyToast">
               <h5 data-i18n="settings.notifyToast">Windows 系统通知</h5>
@@ -2337,6 +2511,8 @@
               <p class="note" id="setNotifyWechatState"></p>
               <p class="note" id="setNotifyWechatRemoteHint" hidden></p>
               <p data-i18n="settings.notifyWechatNote" class="note">只有「重要」通知才会推送，且免打扰时段一律不发；推送由本机服务代发（桌面端只转发），不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。</p>
+              <!-- T43：旧入口保留但已经「迁移为渠道」；新配置统一在上方「通知渠道」里管理 -->
+              <p data-i18n="notifyCh.legacyWechatNote" class="note">该旧入口已迁移到上方的「通知渠道」；新配置建议直接在渠道里管理，清空这里的地址不会删除已迁移的渠道。</p>
             </div>
             <!-- T35：免打扰（跨零点支持；应用内列表仍记录） -->
             <div class="set-card" id="setCardNotifyQuiet">
@@ -3442,6 +3618,136 @@ const I18N = {
     "settings.notifyWechatStateOn": "已配置（{hint}）；读回不回显，输入新值可更换",
     "settings.notifyWechatTest": "发送测试推送",
     "settings.notifyWechatTitle": "只接受 https:// 地址；留空 = 不推送",
+
+    // ---------- T43 通知渠道管理（设置 → 通知）----------
+    "notifyCh.title": "通知渠道",
+    "notifyCh.headHint": "把重要通知发到企业微信 / 钉钉 / 飞书 / 邮件 / 手机等外部渠道。",
+    "notifyCh.add": "添加渠道",
+    "notifyCh.addTitle": "添加通知渠道",
+    "notifyCh.editTitle": "编辑通知渠道",
+    "notifyCh.closeTitle": "关闭",
+    "notifyCh.emptyTitle": "还没有通知渠道",
+    "notifyCh.emptyHint": "添加一个渠道后，待批准 / 让路 / 备份恢复等重要通知会同步发到外部。",
+    "notifyCh.emptyAdd": "添加一个",
+    "notifyCh.centerAlwaysNote": "本机通知中心 / Windows Toast 始终可用，不依赖这里的渠道；渠道只负责外发。",
+    "notifyCh.legacyHint": "已从旧版微信设置迁移为渠道「serverchan-legacy」，可在下方编辑或删除。",
+    "notifyCh.legacyWechatNote": "该旧入口已迁移到上方的「通知渠道」；新配置建议直接在渠道里管理，清空这里的地址不会删除已迁移的渠道。",
+    "notifyCh.loadFailed": "读取渠道列表失败：{detail}",
+    "notifyCh.delivLoadFailed": "读取发送记录失败：{detail}",
+    "notifyCh.delivTitle": "发送记录（最近 20 条）",
+    "notifyCh.delivRefresh": "刷新",
+    "notifyCh.delivEmpty": "还没有发送记录。",
+    "notifyCh.delivEmptyHint": "渠道发出一条通知（或点「发送测试」）后，这里会显示结果。",
+    "notifyCh.colAt": "时间",
+    "notifyCh.colChannel": "渠道",
+    "notifyCh.colSeverity": "级别",
+    "notifyCh.colStatus": "状态",
+    "notifyCh.colAttempts": "尝试",
+    "notifyCh.colError": "错误摘要",
+    "notifyCh.statusSent": "成功",
+    "notifyCh.statusFailed": "失败",
+    "notifyCh.statusAuthFailed": "凭据失败",
+    "notifyCh.statusRateLimited": "被限流",
+    "notifyCh.statusSkippedDisabled": "已停用",
+    "notifyCh.statusSkippedSeverity": "级别不足",
+    "notifyCh.statusSkippedQuiet": "免打扰",
+    "notifyCh.statusInvalidConfig": "配置不完整",
+    "notifyCh.statusUnknown": "未知（{status}）",
+    "notifyCh.configured": "配置完整",
+    "notifyCh.notConfigured": "配置不完整",
+    "notifyCh.enabled": "启用",
+    "notifyCh.enabledOn": "启用该渠道",
+    "notifyCh.disabledTag": "已停用",
+    "notifyCh.severityTag": "级别 ≥ {level}",
+    "notifyCh.quietTag": "免打扰 {from}–{to}",
+    "notifyCh.quietFrom": "免打扰开始",
+    "notifyCh.quietTo": "免打扰结束",
+    "notifyCh.noDelivery": "还没有发送记录",
+    "notifyCh.lastStatus": "最近发送：{status} · {time}",
+    "notifyCh.lastStatusErr": "最近发送：{status} · {time} · {error}",
+    "notifyCh.type": "渠道类型",
+    "notifyCh.name": "渠道名称",
+    "notifyCh.severity": "最低级别",
+    "notifyCh.sevInfo": "info · 全部通知",
+    "notifyCh.sevWarn": "warn · 警告及以上",
+    "notifyCh.sevCritical": "critical · 仅严重",
+    "notifyCh.quietHint": "免打扰时段内该渠道不发送（应用内通知中心仍记录）；两端都留空 = 不启用。",
+    "notifyCh.dlgNote": "密钥类字段保存后不再回显；编辑时留空 = 保持原值。地址必须是 https://（本机 / 私网自建服务可用 http://）。",
+    "notifyCh.footHint": "保存后立即生效，不需要重启。",
+    "notifyCh.save": "保存",
+    "notifyCh.saving": "保存中…",
+    "notifyCh.test": "发送测试",
+    "notifyCh.testing": "发送中…",
+    "notifyCh.edit": "编辑",
+    "notifyCh.delete": "删除",
+    "notifyCh.deleteTitle": "删除通知渠道？",
+    "notifyCh.deleteBody": "删除「{name}」后它不再接收通知；已保存的密钥随渠道一起删除，无法恢复。",
+    "notifyCh.deleteOk": "删除",
+    "notifyCh.deleted": "渠道已删除",
+    "notifyCh.deleteFailed": "删除失败：{detail}",
+    "notifyCh.saved": "渠道已保存",
+    "notifyCh.saveFailed": "保存失败：{detail}",
+    "notifyCh.testOk": "「{name}」测试消息已发出",
+    "notifyCh.testFailed": "「{name}」测试失败：{detail}",
+    "notifyCh.testFailedServer": "「{name}」测试失败（服务端错误），最近一次发送记录：{detail}",
+    "notifyCh.toggleFailed": "切换开关失败：{detail}",
+    "notifyCh.required": "必填",
+    "notifyCh.invalidURL": "地址需以 https:// 开头（本机 / 私网自建服务可用 http://）",
+    "notifyCh.invalidPort": "端口必须是 1–65535 的整数",
+    "notifyCh.invalidQuiet": "免打扰开始与结束需要同时填写或同时留空",
+    "notifyCh.invalidConfig": "还有配置没填完，请看标红的字段",
+    "notifyCh.secretConfigured": "已配置（末4位 {hint}）",
+    "notifyCh.secretConfiguredPh": "已配置（末4位 {hint}）；留空 = 不修改",
+    "notifyCh.secretNotConfigured": "未配置",
+    "notifyCh.secretKeep": "留空 = 不修改",
+    "notifyCh.keepExisting": "留空 = 保持原值",
+    "notifyCh.keepValueOption": "保持原值（不修改）",
+    "notifyCh.typeLocked": "类型创建后不可修改，需要换类型请删除后重建。",
+    "notifyCh.optional": "可选",
+    "notifyCh.fieldURL": "服务地址（https://）",
+    "notifyCh.fieldMethod": "请求方法",
+    "notifyCh.fieldHeaders": "额外请求头（每行 Key: Value）",
+    "notifyCh.fieldBody": "正文模板（留空用预设/默认）",
+    "notifyCh.fieldPreset": "Webhook 预设",
+    "notifyCh.presetCustom": "自定义（自己填地址与模板）",
+    "notifyCh.presetWecom": "企业微信群机器人",
+    "notifyCh.presetDingtalk": "钉钉群机器人",
+    "notifyCh.presetFeishu": "飞书群机器人",
+    "notifyCh.presetSlack": "Slack 群机器人",
+    "notifyCh.presetDiscord": "Discord 频道 Webhook",
+    "notifyCh.quietNone": "无免打扰",
+    "notifyCh.tlsNone": "不加密（明文，仅限本机 / 私网）",
+    "notifyCh.fieldHost": "SMTP 服务器",
+    "notifyCh.fieldPort": "端口（默认 587）",
+    "notifyCh.fieldUser": "用户名（可选）",
+    "notifyCh.fieldPass": "密码",
+    "notifyCh.fieldFrom": "发件人（默认 = 用户名）",
+    "notifyCh.fieldTo": "收件人（多个用逗号分隔）",
+    "notifyCh.fieldTLS": "加密方式",
+    "notifyCh.tlsAuto": "自动（465 → SSL，其它 STARTTLS）",
+    "notifyCh.fieldToken": "访问令牌 Token",
+    "notifyCh.fieldServer": "服务地址（可留空用官方地址）",
+    "notifyCh.fieldTopic": "主题（topic）",
+    "notifyCh.fieldKey": "设备 key",
+    "notifyCh.fieldBotToken": "机器人 Token（bot token）",
+    "notifyCh.fieldChatID": "会话 chat_id",
+    "notifyCh.fieldAPIBase": "API 地址（可留空用官方）",
+    "notifyCh.type.webhook.label": "Webhook（自定义）",
+    "notifyCh.type.webhook.desc": "POST 到任意 https 地址；企业微信 / 钉钉 / 飞书 / Slack / Discord 有内置预设模板。",
+    "notifyCh.type.serverchan.label": "Server酱 微信",
+    "notifyCh.type.serverchan.desc": "推送到微信服务号；填 https://sctapi.ftqq.com/<key>.send 这种推送 URL。",
+    "notifyCh.type.smtp.label": "SMTP 邮件",
+    "notifyCh.type.smtp.desc": "发一封纯文本邮件；填服务器、端口、帐号和收件人。",
+    "notifyCh.type.pushplus.label": "PushPlus 推送",
+    "notifyCh.type.pushplus.desc": "推送到微信；填 PushPlus token 即可。",
+    "notifyCh.type.ntfy.label": "ntfy 推送",
+    "notifyCh.type.ntfy.desc": "开源推送；填服务地址与主题（本机 / 私网自建可用 http://）。",
+    "notifyCh.type.gotify.label": "Gotify 推送",
+    "notifyCh.type.gotify.desc": "自建 Gotify 服务；填服务地址与应用 token。",
+    "notifyCh.type.bark.label": "Bark 推送",
+    "notifyCh.type.bark.desc": "iPhone 推送；填 Bark key（自建服务可改服务地址）。",
+    "notifyCh.type.telegram.label": "Telegram 推送",
+    "notifyCh.type.telegram.desc": "Telegram Bot；填 bot token 与 chat_id。",
     "settings.paneAbout": "关于与更新",
     "settings.paneAccess": "访问与安全",
     "settings.paneCalendar": "日程表",
@@ -4731,6 +5037,137 @@ const I18N = {
     "settings.notifyWechatStateOn": "Configured ({hint}); reads are masked, enter a new value to replace",
     "settings.notifyWechatTest": "Send test push",
     "settings.notifyWechatTitle": "Only https:// URLs; leave empty to disable pushing",
+
+    // ---------- T43 notification channel management (Settings → Notifications) ----------
+    "notifyCh.title": "Notification channels",
+    "notifyCh.headHint": "Send important notifications to WeCom / DingTalk / Feishu / email / phones and other external channels.",
+    "notifyCh.add": "Add channel",
+    "notifyCh.addTitle": "Add notification channel",
+    "notifyCh.editTitle": "Edit notification channel",
+    "notifyCh.closeTitle": "Close",
+    "notifyCh.emptyTitle": "No notification channels yet",
+    "notifyCh.emptyHint": "Add a channel and important notifications (pending approvals, yield requests, backup restores) will also be sent externally.",
+    "notifyCh.emptyAdd": "Add one",
+    "notifyCh.centerAlwaysNote": "The in-app notification center and Windows Toast always work and do not depend on these channels; channels only handle external delivery.",
+    "notifyCh.legacyHint": "Migrated from the old WeChat setting into channel \"serverchan-legacy\"; you can edit or delete it below.",
+    "notifyCh.legacyWechatNote": "This legacy entry has been migrated to \"Notification channels\" above; manage new configuration there. Clearing the address here does not delete the migrated channel.",
+    "notifyCh.loadFailed": "Failed to load channels: {detail}",
+    "notifyCh.delivLoadFailed": "Failed to load delivery history: {detail}",
+    "notifyCh.delivTitle": "Delivery history (latest 20)",
+    "notifyCh.delivRefresh": "Refresh",
+    "notifyCh.delivEmpty": "No deliveries yet.",
+    "notifyCh.delivEmptyHint": "Once a channel sends a notification (or you click \"Send test\"), results appear here.",
+    "notifyCh.colAt": "Time",
+    "notifyCh.colChannel": "Channel",
+    "notifyCh.colSeverity": "Severity",
+    "notifyCh.colStatus": "Status",
+    "notifyCh.colAttempts": "Tries",
+    "notifyCh.colError": "Error summary",
+    "notifyCh.statusSent": "sent",
+    "notifyCh.statusFailed": "failed",
+    "notifyCh.statusAuthFailed": "auth failed",
+    "notifyCh.statusRateLimited": "rate limited",
+    "notifyCh.statusSkippedDisabled": "disabled",
+    "notifyCh.statusSkippedSeverity": "below severity",
+    "notifyCh.statusSkippedQuiet": "quiet hours",
+    "notifyCh.statusInvalidConfig": "incomplete config",
+    "notifyCh.statusUnknown": "unknown ({status})",
+    "notifyCh.configured": "Configured",
+    "notifyCh.notConfigured": "Incomplete config",
+    "notifyCh.enabled": "Enabled",
+    "notifyCh.enabledOn": "Enable this channel",
+    "notifyCh.disabledTag": "Disabled",
+    "notifyCh.severityTag": "Severity ≥ {level}",
+    "notifyCh.quietTag": "Quiet {from}–{to}",
+    "notifyCh.quietFrom": "Quiet hours start",
+    "notifyCh.quietTo": "Quiet hours end",
+    "notifyCh.noDelivery": "No deliveries yet",
+    "notifyCh.lastStatus": "Last delivery: {status} · {time}",
+    "notifyCh.lastStatusErr": "Last delivery: {status} · {time} · {error}",
+    "notifyCh.type": "Channel type",
+    "notifyCh.name": "Channel name",
+    "notifyCh.severity": "Minimum severity",
+    "notifyCh.sevInfo": "info · all notifications",
+    "notifyCh.sevWarn": "warn · warnings and above",
+    "notifyCh.sevCritical": "critical · critical only",
+    "notifyCh.quietHint": "This channel is silent during quiet hours (the in-app notification center still records); leave both empty to disable.",
+    "notifyCh.dlgNote": "Secret fields are never echoed back after saving; leaving them empty while editing keeps the stored value. URLs must use https:// (http:// is allowed for local / private self-hosted services).",
+    "notifyCh.footHint": "Takes effect immediately after saving; no restart needed.",
+    "notifyCh.save": "Save",
+    "notifyCh.saving": "Saving…",
+    "notifyCh.test": "Send test",
+    "notifyCh.testing": "Sending…",
+    "notifyCh.edit": "Edit",
+    "notifyCh.delete": "Delete",
+    "notifyCh.deleteTitle": "Delete notification channel?",
+    "notifyCh.deleteBody": "After deleting \"{name}\" it will no longer receive notifications; stored secrets are deleted with it and cannot be recovered.",
+    "notifyCh.deleteOk": "Delete",
+    "notifyCh.deleted": "Channel deleted",
+    "notifyCh.deleteFailed": "Delete failed: {detail}",
+    "notifyCh.saved": "Channel saved",
+    "notifyCh.saveFailed": "Save failed: {detail}",
+    "notifyCh.testOk": "Test message sent via \"{name}\"",
+    "notifyCh.testFailed": "Test failed for \"{name}\": {detail}",
+    "notifyCh.testFailedServer": "Test failed for \"{name}\" (server error); last delivery record: {detail}",
+    "notifyCh.toggleFailed": "Failed to toggle channel: {detail}",
+    "notifyCh.required": "Required",
+    "notifyCh.invalidURL": "URL must start with https:// (http:// is allowed for local / private self-hosted services)",
+    "notifyCh.invalidPort": "Port must be an integer between 1 and 65535",
+    "notifyCh.invalidQuiet": "Quiet hours start and end must be filled in together or both left empty",
+    "notifyCh.invalidConfig": "Some fields are still missing; see the highlighted ones",
+    "notifyCh.secretConfigured": "Configured (last 4: {hint})",
+    "notifyCh.secretConfiguredPh": "Configured (last 4: {hint}); leave empty to keep",
+    "notifyCh.secretNotConfigured": "Not configured",
+    "notifyCh.secretKeep": "Leave empty to keep",
+    "notifyCh.keepExisting": "Leave empty to keep the current value",
+    "notifyCh.keepValueOption": "Keep current value (unchanged)",
+    "notifyCh.typeLocked": "The type cannot be changed after creation; delete and recreate the channel to use another type.",
+    "notifyCh.optional": "Optional",
+    "notifyCh.fieldURL": "Endpoint URL (https://)",
+    "notifyCh.fieldMethod": "HTTP method",
+    "notifyCh.fieldHeaders": "Extra headers (one Key: Value per line)",
+    "notifyCh.fieldBody": "Body template (empty = preset/default)",
+    "notifyCh.fieldPreset": "Webhook preset",
+    "notifyCh.presetCustom": "Custom (fill URL and template yourself)",
+    "notifyCh.presetWecom": "WeCom group bot",
+    "notifyCh.presetDingtalk": "DingTalk group bot",
+    "notifyCh.presetFeishu": "Feishu group bot",
+    "notifyCh.presetSlack": "Slack incoming webhook",
+    "notifyCh.presetDiscord": "Discord channel webhook",
+    "notifyCh.quietNone": "No quiet hours",
+    "notifyCh.tlsNone": "No encryption (plaintext, local / private only)",
+    "notifyCh.fieldHost": "SMTP server",
+    "notifyCh.fieldPort": "Port (default 587)",
+    "notifyCh.fieldUser": "Username (optional)",
+    "notifyCh.fieldPass": "Password",
+    "notifyCh.fieldFrom": "From (default = username)",
+    "notifyCh.fieldTo": "Recipients (comma separated)",
+    "notifyCh.fieldTLS": "Encryption",
+    "notifyCh.tlsAuto": "Auto (465 → SSL, otherwise STARTTLS)",
+    "notifyCh.fieldToken": "Token",
+    "notifyCh.fieldServer": "Server URL (leave empty for the official host)",
+    "notifyCh.fieldTopic": "Topic",
+    "notifyCh.fieldKey": "Device key",
+    "notifyCh.fieldBotToken": "Bot token",
+    "notifyCh.fieldChatID": "chat_id",
+    "notifyCh.fieldAPIBase": "API base URL (leave empty for the official host)",
+    "notifyCh.type.webhook.label": "Webhook (custom)",
+    "notifyCh.type.webhook.desc": "POST to any https endpoint; WeCom / DingTalk / Feishu / Slack / Discord have built-in preset templates.",
+    "notifyCh.type.serverchan.label": "ServerChan WeChat",
+    "notifyCh.type.serverchan.desc": "Push to a WeChat service account; use a push URL like https://sctapi.ftqq.com/<key>.send.",
+    "notifyCh.type.smtp.label": "SMTP email",
+    "notifyCh.type.smtp.desc": "Send a plain-text email; fill in server, port, account and recipients.",
+    "notifyCh.type.pushplus.label": "PushPlus",
+    "notifyCh.type.pushplus.desc": "Push to WeChat; just fill in the PushPlus token.",
+    "notifyCh.type.ntfy.label": "ntfy",
+    "notifyCh.type.ntfy.desc": "Open-source push; fill in server URL and topic (http:// allowed for local / private self-hosted servers).",
+    "notifyCh.type.gotify.label": "Gotify",
+    "notifyCh.type.gotify.desc": "Self-hosted Gotify server; fill in server URL and app token.",
+    "notifyCh.type.bark.label": "Bark",
+    "notifyCh.type.bark.desc": "iPhone push; fill in the Bark key (self-hosted servers can override the server URL).",
+    "notifyCh.type.telegram.label": "Telegram",
+    "notifyCh.type.telegram.desc": "Telegram bot; fill in bot token and chat_id.",
+
     "settings.paneAbout": "About & updates",
     "settings.paneAccess": "Access & security",
     "settings.paneCalendar": "Calendar",
@@ -11470,6 +11907,346 @@ function watchSystemLang() {
   </script>
 
   <script>
+  // ---------- T43 通知渠道管理（纯函数）----------
+  // 抽成顶层纯函数的原因：notifych.test.js 在 vm 里直接跑成品里的同一份实现，覆盖
+  // 类型/字段 schema、必填与格式校验、编辑时「留空 = 保持原值」的 payload 语义、
+  // 密钥占位文案、发送记录归并与状态映射。DOM 与桌面绑定在下一段。
+  // 注意：这些是顶层声明（不是 IIFE 内），其它脚本与测试都按名字引用。
+
+  // 类型顺序 = 新增弹窗下拉顺序（中文名/说明见 notifyCh.type.<type>.label / .desc）。
+  const NOTIFY_CH_TYPES = [
+    { type: "webhook", icon: "{}" },
+    { type: "serverchan", icon: "SC" },
+    { type: "smtp", icon: "✉" },
+    { type: "pushplus", icon: "PP" },
+    { type: "ntfy", icon: "nt" },
+    { type: "gotify", icon: "G" },
+    { type: "bark", icon: "B" },
+    { type: "telegram", icon: "TG" },
+  ];
+  // legacy 迁移渠道的固定 id（服务端 notify.LegacyChannelID，同一份约定）。
+  const NOTIFY_CH_LEGACY_ID = "serverchan-legacy";
+  const NOTIFY_CH_SEVERITIES = ["info", "warn", "critical"];
+  // webhook 预设：与服务端 internal/notify providers.go 的 webhookPresets 是同一份模板，
+  // 改动必须两边一起改（这里只用来「选中预设 → 自动填 body/headers」）。
+  const NOTIFY_CH_WEBHOOK_PRESETS = ["", "wecom", "dingtalk", "feishu", "slack", "discord"];
+  const NOTIFY_CH_PRESET_BODY = {
+    wecom: '{"msgtype":"text","text":{"content":"{title}\\n{body}"}}',
+    dingtalk: '{"msgtype":"text","text":{"content":"{title}\\n{body}"}}',
+    feishu: '{"msg_type":"text","content":{"text":"{title}\\n{body}"}}',
+    slack: '{"text":"*{title}*\\n{body}"}',
+    discord: '{"content":"**{title}**\\n{body}"}',
+  };
+
+  // 渠道类型元信息（8 种；未知类型返回 null，不让界面崩）。
+  // 手工/API 写入的类型别名（type=wecom 等）按 webhook 处理（icon 与字段同 webhook）。
+  function notifyChTypeMeta(type) {
+    const want = notifyChCanonicalType(type);
+    for (let i = 0; i < NOTIFY_CH_TYPES.length; i++) {
+      if (NOTIFY_CH_TYPES[i].type === want) return NOTIFY_CH_TYPES[i];
+    }
+    return null;
+  }
+  // 类型文案 key：别名没有独立类型名，借用对应 webhook 预设名（都有中英文案，
+  // 否则列表会显示成裸 key "notifyCh.type.wecom.label"）。
+  function notifyChTypeLabelKey(type) {
+    const raw = String(type == null ? "" : type).trim().toLowerCase();
+    if (NOTIFY_CH_WEBHOOK_PRESETS.indexOf(raw) > 0) return notifyChPresetLabelKey(raw);
+    return "notifyCh.type." + raw + ".label";
+  }
+  function notifyChTypeDescKey(type) {
+    const raw = String(type == null ? "" : type).trim().toLowerCase();
+    if (NOTIFY_CH_WEBHOOK_PRESETS.indexOf(raw) > 0) return "notifyCh.type.webhook.desc";
+    return "notifyCh.type." + raw + ".desc";
+  }
+  // webhook 预设名的文案 key（空 = 自定义）。
+  function notifyChPresetLabelKey(preset) {
+    const p = String(preset == null ? "" : preset).trim().toLowerCase();
+    if (!p) return "notifyCh.presetCustom";
+    return "notifyCh.preset" + p.charAt(0).toUpperCase() + p.slice(1);
+  }
+  // 预设对应的正文模板（空 = 自定义/用服务端默认）。
+  function notifyChPresetBody(preset) {
+    const p = String(preset == null ? "" : preset).trim().toLowerCase();
+    return NOTIFY_CH_PRESET_BODY[p] || "";
+  }
+  // 预设对应的 Content-Type 头（空 = 自定义，不自动填）。
+  function notifyChPresetHeaders(preset) {
+    return String(preset == null ? "" : preset).trim() ? "Content-Type: application/json" : "";
+  }
+  // 类型别名收敛：webhook 的 5 个预设名（type 直接写成 wecom 等）在服务端等价于
+  // webhook provider，表单字段也按 webhook 渲染；保存时仍原样回传 type（别名不丢）。
+  function notifyChCanonicalType(type) {
+    const t0 = String(type == null ? "" : type).trim().toLowerCase();
+    if (NOTIFY_CH_WEBHOOK_PRESETS.indexOf(t0) > 0) return "webhook";
+    return t0;
+  }
+  // select 选项文案 key：preset/tls 有专门文案，POST/GET 这类字面量返回空串。
+  function notifyChSelectLabelKey(spec, opt) {
+    const key = String((spec && spec.key) || "");
+    const val = String(opt == null ? "" : opt).trim().toLowerCase();
+    if (key === "preset") return notifyChPresetLabelKey(val);
+    if (key === "tls") {
+      if (val === "auto") return "notifyCh.tlsAuto";
+      if (val === "none") return "notifyCh.tlsNone";
+      return "";
+    }
+    return "";
+  }
+
+  // 每个类型的字段 schema（键名必须与服务端 provider 的白名单一致）。
+  // kind: text / url / number / password / textarea / select；secret=true 的字段
+  // 界面一律 type=password，且编辑时留空 = 保持原值。
+  function notifyChFields(type) {
+    switch (notifyChCanonicalType(type)) {
+      case "webhook":
+        return [
+          { key: "preset", kind: "select", labelKey: "notifyCh.fieldPreset", options: NOTIFY_CH_WEBHOOK_PRESETS, optional: true },
+          { key: "url", kind: "url", labelKey: "notifyCh.fieldURL", required: true },
+          { key: "method", kind: "select", labelKey: "notifyCh.fieldMethod", options: ["POST", "GET"], literal: true, defaultValue: "POST", optional: true },
+          { key: "headers", kind: "textarea", labelKey: "notifyCh.fieldHeaders", optional: true },
+          { key: "body", kind: "textarea", labelKey: "notifyCh.fieldBody", optional: true },
+        ];
+      case "serverchan":
+        return [{ key: "url", kind: "url", labelKey: "notifyCh.fieldURL", required: true }];
+      case "smtp":
+        return [
+          { key: "host", kind: "text", labelKey: "notifyCh.fieldHost", required: true },
+          { key: "port", kind: "number", labelKey: "notifyCh.fieldPort", optional: true },
+          { key: "user", kind: "text", labelKey: "notifyCh.fieldUser", optional: true },
+          { key: "pass", kind: "password", labelKey: "notifyCh.fieldPass", secret: true, optional: true },
+          { key: "from", kind: "text", labelKey: "notifyCh.fieldFrom", optional: true },
+          { key: "to", kind: "text", labelKey: "notifyCh.fieldTo", required: true },
+          { key: "tls", kind: "select", labelKey: "notifyCh.fieldTLS", options: ["auto", "starttls", "ssl", "none"], literal: true, defaultValue: "auto", optional: true },
+        ];
+      case "pushplus":
+        return [
+          { key: "token", kind: "password", labelKey: "notifyCh.fieldToken", secret: true, required: true },
+          { key: "server", kind: "url", labelKey: "notifyCh.fieldServer", optional: true },
+        ];
+      case "ntfy":
+        return [
+          { key: "server", kind: "url", labelKey: "notifyCh.fieldServer", required: true, allowPrivateHTTP: true },
+          { key: "topic", kind: "text", labelKey: "notifyCh.fieldTopic", required: true },
+          { key: "token", kind: "password", labelKey: "notifyCh.fieldToken", secret: true, optional: true },
+        ];
+      case "gotify":
+        return [
+          { key: "server", kind: "url", labelKey: "notifyCh.fieldServer", required: true, allowPrivateHTTP: true },
+          { key: "token", kind: "password", labelKey: "notifyCh.fieldToken", secret: true, required: true },
+        ];
+      case "bark":
+        return [
+          { key: "server", kind: "url", labelKey: "notifyCh.fieldServer", optional: true, allowPrivateHTTP: true, placeholder: "https://api.day.app" },
+          { key: "key", kind: "password", labelKey: "notifyCh.fieldKey", secret: true, required: true },
+        ];
+      case "telegram":
+        return [
+          { key: "bottoken", kind: "password", labelKey: "notifyCh.fieldBotToken", secret: true, required: true },
+          { key: "chatid", kind: "text", labelKey: "notifyCh.fieldChatID", required: true },
+          { key: "apibase", kind: "url", labelKey: "notifyCh.fieldAPIBase", optional: true },
+        ];
+      default:
+        return [];
+    }
+  }
+
+  // URL 是否合法（与服务端 ValidateEndpoint 同口径：只 https；allowPrivateHTTP 时
+  // 允许本机/私网 http://）。不做 DNS 解析，只看字面量。
+  function notifyChValidEndpoint(raw, allowPrivateHTTP) {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s || s.length > 500) return false;
+    let u = null;
+    try { u = new URL(s); } catch (e) { return false; }
+    if (!u || !u.hostname) return false;
+    if (u.username || u.password) return false;
+    if (u.protocol === "https:") return true;
+    if (u.protocol !== "http:" || !allowPrivateHTTP) return false;
+    const h = String(u.hostname || "").toLowerCase();
+    if (h === "localhost" || h === "127.0.0.1" || h === "::1") return true;
+    if (/^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+    if (/^169\.254\./.test(h)) return true;
+    return false;
+  }
+
+  // 单个字段校验：返回空串 = 通过，否则返回提示用的 i18n key。
+  // 编辑时所有字段都允许留空（= 保持原值），所以只有「新建 + 必填 + 空」才报必填。
+  function notifyChValidateField(spec, value, opts) {
+    const o = opts || {};
+    const v = String(value == null ? "" : value).trim();
+    if (v === "") {
+      if (spec && spec.required && !o.editing) return "notifyCh.required";
+      return "";
+    }
+    if (spec && spec.kind === "url" && !notifyChValidEndpoint(v, notifyChAllowPrivate(spec))) {
+      return "notifyCh.invalidURL";
+    }
+    if (spec && spec.kind === "number") {
+      const num = Number(v);
+      if (!/^\d{1,5}$/.test(v) || !(num >= 1 && num <= 65535)) return "notifyCh.invalidPort";
+    }
+    return "";
+  }
+  // 取 allowPrivateHTTP 标记（拆成小函数是因为上面条件表达式会太长，读起来更清楚）。
+  function notifyChAllowPrivate(spec) {
+    return !!(spec && spec.allowPrivateHTTP);
+  }
+
+  // 免打扰时段校验（两端都空 = 不启用；只填一端/格式非法 = 报错）。
+  function notifyChValidateQuiet(from, to) {
+    const f = String(from == null ? "" : from).trim();
+    const t0 = String(to == null ? "" : to).trim();
+    if (!f && !t0) return "";
+    if (!f || !t0) return "notifyCh.invalidQuiet";
+    const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (!clock.test(f) || !clock.test(t0)) return "notifyCh.invalidQuiet";
+    return "";
+  }
+
+  // 整表校验：{ ok, errors: {key: i18nKey}, quiet: i18nKey|"" }。
+  function notifyChValidate(type, values, opts) {
+    const o = opts || {};
+    const vals = (values && typeof values === "object") ? values : {};
+    const out = { ok: true, errors: {}, quiet: "" };
+    const fields = notifyChFields(type);
+    for (let i = 0; i < fields.length; i++) {
+      const spec = fields[i];
+      const err = notifyChValidateField(spec, vals[spec.key], o);
+      if (err) { out.errors[spec.key] = err; out.ok = false; }
+    }
+    // SMTP：填了用户名却没填密码 → 服务端也会拒（新建时前端先拦，提示更直接）。
+    if (String(type == null ? "" : type).toLowerCase() === "smtp" && !o.editing) {
+      const user = String(vals.user == null ? "" : vals.user).trim();
+      const pass = String(vals.pass == null ? "" : vals.pass).trim();
+      if (user && !pass) { out.errors.pass = "notifyCh.required"; out.ok = false; }
+    }
+    out.quiet = notifyChValidateQuiet(o.quietFrom, o.quietTo);
+    if (out.quiet) out.ok = false;
+    return out;
+  }
+
+  // 组装 SaveNotifyChannel 的请求体。
+  //
+  // 关键语义（与服务端 PUT 的合并规则对齐）：config 里空值一律不传 —— 服务端
+  // 「不传 = 保持原值，传空串 = 删除该键」。所以编辑时留空不会把已存配置冲掉；
+  // 新建时必填字段已由 notifyChValidate 拦下。
+  //
+  // quietHours 也一样：编辑时如果两端都空，必须让整个对象非零值（muteAll=true）
+  // 服务端才会接受这次「清空」；muteAll 对渠道外发语义无影响（外部渠道免打扰一律不发）。
+  function notifyChPayload(opts) {
+    const o = opts || {};
+    const type = String(o.type == null ? "" : o.type).trim().toLowerCase();
+    const id = String(o.id == null ? "" : o.id).trim();
+    const vals = (o.values && typeof o.values === "object") ? o.values : {};
+    const config = {};
+    const fields = notifyChFields(type);
+    for (let i = 0; i < fields.length; i++) {
+      const spec = fields[i];
+      const v = String(vals[spec.key] == null ? "" : vals[spec.key]).trim();
+      if (v === "") continue;
+      config[spec.key] = v;
+    }
+    const from = String(o.quietFrom == null ? "" : o.quietFrom).trim();
+    const to = String(o.quietTo == null ? "" : o.quietTo).trim();
+    const severity = NOTIFY_CH_SEVERITIES.indexOf(String(o.minSeverity == null ? "" : o.minSeverity)) >= 0
+      ? o.minSeverity : "info";
+    const body = {
+      type: type,
+      name: String(o.name == null ? "" : o.name).trim(),
+      enabled: o.enabled !== false,
+      minSeverity: severity,
+      quietHours: (!from && !to && id)
+        ? { from: "", to: "", muteAll: true }
+        : { from: from, to: to, muteAll: false },
+      config: config,
+    };
+    if (id) body.id = id;
+    return body;
+  }
+
+  // 解析绑定返回的 JSON 字符串（坏 JSON / 空串都返回 {}，不抛错）。
+  function notifyChParse(raw) {
+    if (raw && typeof raw === "object") return raw;
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s) return {};
+    try {
+      const v = JSON.parse(s);
+      return (v && typeof v === "object") ? v : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  // 从响应/错误体里取可展示的脱敏原因（detail 优先，其次 error 码）。
+  function notifyChRespError(data) {
+    const d = (data && typeof data === "object") ? data : {};
+    return String(d.detail || d.message || d.error || "").trim();
+  }
+
+  // 发送记录里每个渠道的最近一条（记录本身新的在前，第一条即最近）。
+  function notifyChLatestByChannel(deliveries) {
+    const out = {};
+    const list = Array.isArray(deliveries) ? deliveries : [];
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (!d || d.channelId == null) continue;
+      const id = String(d.channelId);
+      if (!out[id]) out[id] = d;
+    }
+    return out;
+  }
+  const NOTIFY_CH_STATUS_KEYS = {
+    sent: "notifyCh.statusSent",
+    failed: "notifyCh.statusFailed",
+    auth_failed: "notifyCh.statusAuthFailed",
+    rate_limited: "notifyCh.statusRateLimited",
+    skipped_disabled: "notifyCh.statusSkippedDisabled",
+    skipped_severity: "notifyCh.statusSkippedSeverity",
+    skipped_quiet: "notifyCh.statusSkippedQuiet",
+    invalid_config: "notifyCh.statusInvalidConfig",
+  };
+  function notifyChStatusKey(status) {
+    return NOTIFY_CH_STATUS_KEYS[String(status == null ? "" : status).trim()] || "notifyCh.statusUnknown";
+  }
+  function notifyChStatusIsFailure(status) {
+    const s = String(status == null ? "" : status);
+    return s === "failed" || s === "auth_failed" || s === "rate_limited" || s === "invalid_config";
+  }
+  // 状态色档：ok / err / warn（DOM 映射到 .nch-tag.ok/.err/.warn）。
+  function notifyChStatusTone(status) {
+    const s = String(status == null ? "" : status);
+    if (s === "sent") return "ok";
+    if (notifyChStatusIsFailure(s)) return "err";
+    return "warn";
+  }
+  // 免打扰文本："23:00–07:00"；未设置返回空串。
+  function notifyChQuietText(quiet) {
+    const q = (quiet && typeof quiet === "object") ? quiet : {};
+    const from = String(q.from == null ? "" : q.from).trim();
+    const to = String(q.to == null ? "" : q.to).trim();
+    return (from && to) ? from + "–" + to : "";
+  }
+  // 渠道列表里是否有 legacy 迁移渠道。
+  function notifyChIsLegacy(channels) {
+    const list = Array.isArray(channels) ? channels : [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && String(list[i].id || "") === NOTIFY_CH_LEGACY_ID) return true;
+    }
+    return false;
+  }
+  // 时间显示：复用通知中心同一套规则（今天 HH:MM / 今年 MM-DD HH:MM / 更早 YYYY-MM-DD）。
+  function notifyChAtText(at, now) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(at == null ? "" : at));
+    if (!m) return "";
+    const n = (now instanceof Date && !isNaN(now.getTime())) ? now : new Date();
+    const today = Number(m[1]) === n.getFullYear() && Number(m[2]) === n.getMonth() + 1 && Number(m[3]) === n.getDate();
+    if (today) return m[4] + ":" + m[5];
+    if (Number(m[1]) === n.getFullYear()) return m[2] + "-" + m[3] + " " + m[4] + ":" + m[5];
+    return m[1] + "-" + m[2] + "-" + m[3];
+  }
+  // ---------- T43 通知渠道管理（纯函数结束）----------
+  </script>
+
+  <script>
   // ---------- T35 通知中心（纯函数）----------
   // 抽成顶层纯函数的原因：notify.test.js 在 vm 里直接跑成品里的同一份实现，
   // 覆盖设置规范化 / 免打扰判定（含跨零点）/ 状态差异 → 通知条目 / 审计事件映射 /
@@ -12277,6 +13054,571 @@ function watchSystemLang() {
     setTimeout(() => { pollAudit(); }, 1200);  // 审计晚一点，避开启动高峰
     setInterval(pollState, POLL_MS);
     setInterval(pollAudit, POLL_MS);
+  })();
+  </script>
+
+  <script>
+  // ---------- T43 通知渠道管理（DOM + 桌面绑定）----------
+  //
+  // 数据链：全部走桌面绑定（转发到 /api/notify/*；本地库模式进程内直达）：
+  //   ListNotifyChannels()          渠道列表（脱敏摘要 + 支持的 types）
+  //   SaveNotifyChannel(body)       新建/更新（带 id = PUT；config 按键合并，空值删键）
+  //   DeleteNotifyChannel(id)       删除
+  //   TestNotifyChannel(id)         发测试消息（不受开关/级别/免打扰影响）
+  //   ListNotifyDeliveries(limit)   最近发送记录
+  // 密钥只在服务端存储：前端只拿 configured/hint，输入框永不回填原值；
+  // 编辑时所有配置字段留空 = 保持原值（服务端合并语义），所以本段从不需要「解密回填」。
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const App = () => (window.go && window.go.main && window.go.main.App) || null;
+    const esc = escHtml;
+    const DELIV_LIMIT = 20;
+
+    let channels = [];
+    let deliveries = [];
+    let latest = {};         // channelId → 最近一条发送记录
+    let editingChannel = null;
+    let loading = false;
+    let saving = false;
+
+    // ---------- 基础工具 ----------
+    function fillBox(id, cls, text) {
+      const el = $(id);
+      if (!el) return;
+      el.className = "onb-msg" + (cls ? " " + cls : "");
+      el.textContent = text || "";
+    }
+    // 与既有 fillBox(id, cls, text) 同一参数顺序：这里只是把 id 固定住。
+    function setMsg(cls, text) { fillBox("notifyChMsg", cls, text); }
+    function setDlgMsg(cls, text) { fillBox("notifyChDlgMsg", cls, text); }
+    function setDelivMsg(cls, text) { fillBox("notifyChDelivMsg", cls, text); }
+    function errOf(data) { return notifyChRespError(data) || "—"; }
+    function channelById(id) {
+      const want = String(id == null ? "" : id);
+      for (let i = 0; i < channels.length; i++) {
+        if (String(channels[i] && channels[i].id) === want) return channels[i];
+      }
+      return null;
+    }
+    function channelName(ch) {
+      return ch ? String(ch.name || ch.id || "") : "—";
+    }
+
+    // ---------- 渠道列表 ----------
+    function statusLine(ch) {
+      const rec = latest[String(ch.id)];
+      if (!rec) return t("notifyCh.noDelivery");
+      const at = notifyChAtText(rec.at, new Date()) || String(rec.at || "");
+      const status = t(notifyChStatusKey(rec.status), { status: String(rec.status || "") });
+      if (notifyChStatusIsFailure(rec.status) && rec.lastError) {
+        return t("notifyCh.lastStatusErr", { status: status, time: at, error: String(rec.lastError) });
+      }
+      return t("notifyCh.lastStatus", { status: status, time: at });
+    }
+    function rowHTML(ch) {
+      const enabled = ch.enabled !== false;
+      const configured = ch.configured !== false;
+      const sev = String(ch.minSeverity || "info");
+      const q = (ch.quietHours && typeof ch.quietHours === "object") ? ch.quietHours : {};
+      const quietTag = notifyChQuietText(q)
+        ? t("notifyCh.quietTag", { from: String(q.from || ""), to: String(q.to || "") })
+        : t("notifyCh.quietNone");
+      const meta = notifyChTypeMeta(ch.type);
+      const icon = meta ? meta.icon : String(ch.type || "?").slice(0, 2).toUpperCase();
+      const tags = [
+        '<span class="nch-tag ' + (configured ? "ok" : "warn") + '">' +
+          esc(t(configured ? "notifyCh.configured" : "notifyCh.notConfigured")) + "</span>",
+        '<span class="nch-tag">' + esc(t("notifyCh.severityTag", { level: sev })) + "</span>",
+        '<span class="nch-tag">' + esc(quietTag) + "</span>",
+      ];
+      if (!enabled) tags.push('<span class="nch-tag warn">' + esc(t("notifyCh.disabledTag")) + "</span>");
+      return '<div class="nch-row' + (enabled ? "" : " off") + '" data-ch-id="' + esc(String(ch.id)) + '">' +
+        '<div class="nch-row-main">' +
+          '<span class="nch-icon" aria-hidden="true">' + esc(icon) + "</span>" +
+          '<span class="nch-name">' + esc(channelName(ch)) + "</span>" +
+          '<span class="nch-type">' + esc(t(notifyChTypeLabelKey(ch.type))) + "</span>" +
+          '<div class="nch-tags">' + tags.join("") + "</div>" +
+        "</div>" +
+        '<div class="nch-row-bot">' +
+          '<span class="nch-status">' + esc(statusLine(ch)) + "</span>" +
+          '<label class="switch"><input type="checkbox" data-ch-act="toggle"' + (enabled ? " checked" : "") +
+            ' aria-label="' + esc(t("notifyCh.enabledOn")) + '" /><span>' + esc(t("notifyCh.enabled")) + "</span></label>" +
+          '<div class="nch-actions">' +
+            '<button type="button" data-ch-act="test">' + esc(t("notifyCh.test")) + "</button>" +
+            '<button type="button" data-ch-act="edit">' + esc(t("notifyCh.edit")) + "</button>" +
+            '<button type="button" class="danger" data-ch-act="del">' + esc(t("notifyCh.delete")) + "</button>" +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    }
+    function renderChannels() {
+      const list = $("notifyChList");
+      if (list) list.innerHTML = channels.map(rowHTML).join("");
+      if ($("notifyChEmpty")) $("notifyChEmpty").hidden = channels.length > 0;
+      if ($("notifyChLegacyHint")) $("notifyChLegacyHint").hidden = !notifyChIsLegacy(channels);
+    }
+
+    // ---------- 发送记录 ----------
+    function deliveryRowHTML(rec) {
+      const d = (rec && typeof rec === "object") ? rec : {};
+      const ch = channelById(d.channelId);
+      const tone = notifyChStatusIsFailure(d.status) ? "err" : (String(d.status) === "sent" ? "ok" : "warn");
+      return '<div class="nch-deliv-row">' +
+        '<span class="nch-d-at">' + esc(notifyChAtText(d.at, new Date()) || String(d.at || "")) + "</span>" +
+        '<span class="nch-d-ch" title="' + esc(String(d.channelId || "")) + '">' + esc(ch ? channelName(ch) : String(d.channelId || "—")) + "</span>" +
+        '<span class="nch-d-sev">' + esc(String(d.severity || "")) + "</span>" +
+        '<span class="nch-tag ' + tone + '">' + esc(t(notifyChStatusKey(d.status), { status: String(d.status || "") })) + "</span>" +
+        '<span class="nch-d-try">' + esc(d.attempts == null ? "" : String(d.attempts)) + "</span>" +
+        '<span class="nch-d-err">' + esc(String(d.lastError || "")) + "</span>" +
+      "</div>";
+    }
+    function renderDeliveries() {
+      const list = $("notifyChDelivList");
+      if (list) {
+        if (!deliveries.length) {
+          list.innerHTML = "";
+        } else {
+          const head = '<div class="nch-deliv-row nch-deliv-head">' +
+            "<span>" + esc(t("notifyCh.colAt")) + "</span>" +
+            "<span>" + esc(t("notifyCh.colChannel")) + "</span>" +
+            "<span>" + esc(t("notifyCh.colSeverity")) + "</span>" +
+            "<span>" + esc(t("notifyCh.colStatus")) + "</span>" +
+            "<span>" + esc(t("notifyCh.colAttempts")) + "</span>" +
+            "<span>" + esc(t("notifyCh.colError")) + "</span>" +
+          "</div>";
+          list.innerHTML = head + deliveries.map(deliveryRowHTML).join("");
+        }
+      }
+      if ($("notifyChDelivEmpty")) {
+        $("notifyChDelivEmpty").hidden = deliveries.length > 0;
+        $("notifyChDelivEmpty").textContent = deliveries.length ? "" : t("notifyCh.delivEmpty");
+      }
+    }
+
+    // ---------- 读取 ----------
+    async function loadDeliveries(showError) {
+      const app = App();
+      if (!app) return;
+      try {
+        const res = notifyChParse(await app.ListNotifyDeliveries(DELIV_LIMIT));
+        deliveries = Array.isArray(res.deliveries) ? res.deliveries : [];
+        latest = notifyChLatestByChannel(deliveries);
+        renderDeliveries();
+        if (showError) setDelivMsg("", "");
+      } catch (err) {
+        if (showError) setDelivMsg("err", t("notifyCh.delivLoadFailed", { detail: String((err && err.message) || err) }));
+      }
+    }
+    async function loadChannels(showError) {
+      const app = App();
+      if (!app || loading) return;
+      loading = true;
+      try {
+        const res = notifyChParse(await app.ListNotifyChannels());
+        if (res.error) {
+          setMsg("err", t("notifyCh.loadFailed", { detail: errOf(res) }));
+          return;
+        }
+        channels = Array.isArray(res.channels) ? res.channels : [];
+        await loadDeliveries(false);
+        renderChannels();
+        if (showError) setMsg("", "");
+      } catch (err) {
+        setMsg("err", t("notifyCh.loadFailed", { detail: String((err && err.message) || err) }));
+      } finally {
+        loading = false;
+      }
+    }
+    // legacy 渠道提示：优先看列表摘要；列表里没有时再核对 /api/state.notifyChannels。
+    async function checkLegacyFromState() {
+      if (!$("notifyChLegacyHint") || notifyChIsLegacy(channels)) return;
+      const app = App();
+      if (!app) return;
+      try {
+        const st = notifyChParse(await app.GetState());
+        if (notifyChIsLegacy(st.notifyChannels)) $("notifyChLegacyHint").hidden = false;
+      } catch (err) { /* state 读不到不影响渠道列表 */ }
+    }
+
+    // ---------- 行操作：启停 / 测试 / 删除 ----------
+    async function toggleChannel(id, want) {
+      const app = App();
+      if (!app || saving) return;
+      saving = true;
+      try {
+        const res = notifyChParse(await app.SaveNotifyChannel(JSON.stringify({ id: String(id), enabled: !!want })));
+        if (res.error || !res.channel) {
+          setMsg("err", t("notifyCh.toggleFailed", { detail: errOf(res) }));
+          await loadChannels(false);
+          return;
+        }
+        channels = channels.map((c) => (String(c.id) === String(id) ? res.channel : c));
+        renderChannels();
+      } catch (err) {
+        setMsg("err", t("notifyCh.toggleFailed", { detail: String((err && err.message) || err) }));
+        await loadChannels(false);
+      } finally {
+        saving = false;
+      }
+    }
+    async function testChannel(id) {
+      const app = App();
+      if (!app) return;
+      const name = channelName(channelById(id));
+      setMsg("warn", t("notifyCh.testing"));
+      try {
+        const res = notifyChParse(await app.TestNotifyChannel(String(id)));
+        if (res.ok === true) {
+          setMsg("ok", t("notifyCh.testOk", { name: name }));
+          showToast(t("notifyCh.testOk", { name: name }));
+        } else {
+          setMsg("err", t("notifyCh.testFailed", { name: name, detail: errOf(res) }));
+        }
+      } catch (err) {
+        // result() 对 5xx 只抛「服务端错误」；真正的脱敏原因在发送记录里，拉一次再展示。
+        await loadDeliveries(false);
+        const rec = latest[String(id)];
+        setMsg("err", t("notifyCh.testFailedServer", {
+          name: name,
+          detail: (rec && rec.lastError) || String((err && err.message) || err),
+        }));
+      }
+      await loadDeliveries(false);
+      renderChannels();
+    }
+    async function deleteChannel(id) {
+      const ch = channelById(id);
+      if (!ch) return;
+      const name = channelName(ch);
+      const yes = await askConfirm(
+        t("notifyCh.deleteTitle"),
+        t("notifyCh.deleteBody", { name: name }),
+        t("notifyCh.deleteOk")
+      );
+      if (!yes) return;
+      const app = App();
+      if (!app) return;
+      try {
+        const res = notifyChParse(await app.DeleteNotifyChannel(String(id)));
+        if (res.error) {
+          setMsg("err", t("notifyCh.deleteFailed", { detail: errOf(res) }));
+          return;
+        }
+        setMsg("ok", t("notifyCh.deleted"));
+        showToast(t("notifyCh.deleted"));
+        await loadChannels(false);
+      } catch (err) {
+        setMsg("err", t("notifyCh.deleteFailed", { detail: String((err && err.message) || err) }));
+      }
+    }
+
+    // ---------- 新增 / 编辑弹窗 ----------
+    function currentType() { return $("notifyChType") ? String($("notifyChType").value || "") : ""; }
+
+    function renderTypeOptions() {
+      const sel = $("notifyChType");
+      if (!sel) return;
+      sel.innerHTML = NOTIFY_CH_TYPES.map((meta) =>
+        '<option value="' + esc(meta.type) + '">' + esc(t(notifyChTypeLabelKey(meta.type))) + "</option>"
+      ).join("");
+      const editingType = editingChannel ? String(editingChannel.type || "") : "";
+      if (editingType) {
+        // 兼容手工写的类型别名（type=wecom 等）：别名不在 8 种里时补一个选项，
+        // 否则 select.value 会落回第一项、把用户看的类型显示错。
+        const known = NOTIFY_CH_TYPES.some((meta) => meta.type === editingType);
+        if (!known) {
+          sel.innerHTML += '<option value="' + esc(editingType) + '">' +
+            esc(t(notifyChTypeLabelKey(editingType))) + "</option>";
+        }
+        sel.value = editingType;
+      }
+      sel.disabled = !!editingChannel;
+    }
+
+    function fieldHTML(spec) {
+      const id = "notifyChF_" + spec.key;
+      const required = spec.required ? " *" : "";
+      const optional = spec.optional ? ' <span class="nch-inline-hint">' + esc(t("notifyCh.optional")) + "</span>" : "";
+      const common = 'data-ch-field="' + esc(spec.key) + '" id="' + esc(id) + '"';
+      let input = "";
+      if (spec.kind === "select") {
+        const opts = [];
+        // 编辑态：不知道服务端当前值（摘要不含 config），所以 method / tls 默认给空选项
+        // =「保持原值」（空值不会被写进 config）；webhook 预设的空选项也改成同一文案。
+        if (editingChannel && spec.key !== "preset") {
+          opts.push('<option value="">' + esc(t("notifyCh.keepValueOption")) + "</option>");
+        }
+        (spec.options || []).forEach((opt) => {
+          const key = notifyChSelectLabelKey(spec, opt);
+          let text = key ? t(key) : String(opt);
+          if (editingChannel && spec.key === "preset" && String(opt) === "") text = t("notifyCh.keepValueOption");
+          opts.push('<option value="' + esc(String(opt)) + '">' + esc(text) + "</option>");
+        });
+        input = "<select " + common + ">" + opts.join("") + "</select>";
+      } else if (spec.kind === "textarea") {
+        input = "<textarea " + common + ' rows="3"></textarea>';
+      } else {
+        const typeAttr = spec.kind === "password" ? "password"
+          : (spec.kind === "number" ? "number" : (spec.kind === "url" ? "url" : "text"));
+        const extra = spec.kind === "number" ? ' min="1" max="65535"' : "";
+        input = '<input type="' + typeAttr + '" ' + common + extra + ' autocomplete="off" />';
+      }
+      return '<div class="set-field" data-ch-field-wrap="' + esc(spec.key) + '">' +
+        '<label for="' + esc(id) + '">' + esc(t(spec.labelKey)) + required + optional + "</label>" +
+        input +
+        '<div class="nch-field-err" data-ch-field-err="' + esc(spec.key) + '"></div>' +
+      "</div>";
+    }
+    function collectFieldValues() {
+      const out = {};
+      document.querySelectorAll("#notifyChFields [data-ch-field]").forEach((el) => {
+        out[el.getAttribute("data-ch-field")] = el.value;
+      });
+      return out;
+    }
+    function restoreFieldValues(values) {
+      const vals = (values && typeof values === "object") ? values : {};
+      Object.keys(vals).forEach((key) => {
+        const el = document.querySelector('#notifyChFields [data-ch-field="' + key + '"]');
+        if (el && vals[key] != null) el.value = vals[key];
+      });
+    }
+    // 密钥字段占位文案：编辑时用渠道摘要里的 configured/hint 提示（摘要不含原值）；
+    // 非密钥字段在编辑时提示「留空 = 保持原值」。
+    function applyFieldPlaceholders() {
+      const type = currentType();
+      const fields = notifyChFields(type);
+      const hint = editingChannel && editingChannel.hint ? String(editingChannel.hint) : "…";
+      fields.forEach((spec) => {
+        const el = document.querySelector('#notifyChFields [data-ch-field="' + spec.key + '"]');
+        if (!el) return;
+        let ph = "";
+        if (spec.secret) {
+          ph = (editingChannel && editingChannel.configured)
+            ? t("notifyCh.secretConfiguredPh", { hint: hint })
+            : t("notifyCh.secretNotConfigured");
+        } else if (editingChannel) {
+          ph = t("notifyCh.keepExisting");
+        } else if (spec.placeholder) {
+          ph = String(spec.placeholder);
+        }
+        if (ph) el.setAttribute("placeholder", ph);
+      });
+    }
+    // preserve=true 只在「切换语言」重画时用：保留用户已填值。打开弹窗 / 切类型必须
+    // 从空字段开始，否则会把上一个渠道（或上一个类型）的输入残值带进来 —— 编辑时
+    // 那样会误发 config，破坏「留空 = 保持原值」语义。
+    function renderFields(preserve) {
+      const wrap = $("notifyChFields");
+      if (!wrap) return;
+      const values = preserve ? collectFieldValues() : {};
+      wrap.innerHTML = notifyChFields(currentType()).map(fieldHTML).join("");
+      if (preserve) restoreFieldValues(values);
+      applyFieldPlaceholders();
+      const desc = $("notifyChTypeDesc");
+      if (desc) desc.textContent = currentType() ? t(notifyChTypeDescKey(currentType())) : "";
+    }
+    function clearFieldErrors() {
+      document.querySelectorAll("#notifyChFields [data-ch-field-wrap]").forEach((wrap) => {
+        wrap.classList.remove("nch-field-bad");
+        const err = wrap.querySelector("[data-ch-field-err]");
+        if (err) err.textContent = "";
+      });
+    }
+    function showFieldErrors(errors) {
+      Object.keys(errors || {}).forEach((key) => {
+        const wrap = document.querySelector('#notifyChFields [data-ch-field-wrap="' + key + '"]');
+        if (!wrap) return;
+        wrap.classList.add("nch-field-bad");
+        const err = wrap.querySelector("[data-ch-field-err]");
+        if (err) err.textContent = t(errors[key]);
+      });
+    }
+    // 选中 webhook 预设 → 自动填模板 / Content-Type / 方法（也允许再手改）。
+    function applyPreset() {
+      const presetEl = document.querySelector('#notifyChFields [data-ch-field="preset"]');
+      if (!presetEl) return;
+      const preset = String(presetEl.value || "");
+      const headersEl = document.querySelector('#notifyChFields [data-ch-field="headers"]');
+      const bodyEl = document.querySelector('#notifyChFields [data-ch-field="body"]');
+      const methodEl = document.querySelector('#notifyChFields [data-ch-field="method"]');
+      if (headersEl) headersEl.value = notifyChPresetHeaders(preset);
+      if (bodyEl) bodyEl.value = notifyChPresetBody(preset);
+      if (methodEl && preset) methodEl.value = "POST";
+    }
+
+    function openDialog(ch) {
+      editingChannel = ch || null;
+      if ($("notifyChDlgTitle")) $("notifyChDlgTitle").textContent = t(editingChannel ? "notifyCh.editTitle" : "notifyCh.addTitle");
+      renderTypeOptions();
+      if ($("notifyChTypeLocked")) $("notifyChTypeLocked").hidden = !editingChannel;
+      if ($("notifyChName")) $("notifyChName").value = editingChannel ? String(editingChannel.name || "") : "";
+      if ($("notifyChSeverity")) $("notifyChSeverity").value = editingChannel ? String(editingChannel.minSeverity || "info") : "info";
+      if ($("notifyChEnabled")) $("notifyChEnabled").checked = editingChannel ? editingChannel.enabled !== false : true;
+      const q = (editingChannel && editingChannel.quietHours && typeof editingChannel.quietHours === "object")
+        ? editingChannel.quietHours : {};
+      if ($("notifyChQuietFrom")) $("notifyChQuietFrom").value = String(q.from || "");
+      if ($("notifyChQuietTo")) $("notifyChQuietTo").value = String(q.to || "");
+      renderFields();
+      clearFieldErrors();
+      setDlgMsg("", "");
+      if ($("notifyChMask")) $("notifyChMask").hidden = false;
+      if ($("notifyChName")) $("notifyChName").focus();
+    }
+    function closeDialog() {
+      if ($("notifyChMask")) $("notifyChMask").hidden = true;
+      editingChannel = null;
+      clearFieldErrors();
+      setDlgMsg("", "");
+    }
+    async function saveDialog() {
+      const app = App();
+      if (!app || saving) return;
+      const type = editingChannel ? String(editingChannel.type || "") : currentType();
+      const values = collectFieldValues();
+      const name = $("notifyChName") ? String($("notifyChName").value || "").trim() : "";
+      const quietFrom = $("notifyChQuietFrom") ? String($("notifyChQuietFrom").value || "") : "";
+      const quietTo = $("notifyChQuietTo") ? String($("notifyChQuietTo").value || "") : "";
+      clearFieldErrors();
+      let bad = false;
+      if (!name) {
+        setDlgMsg("err", t("notifyCh.required") + " · " + t("notifyCh.name"));
+        bad = true;
+      }
+      const check = notifyChValidate(type, values, {
+        editing: !!editingChannel, quietFrom: quietFrom, quietTo: quietTo,
+      });
+      if (!check.ok) {
+        if (Object.keys(check.errors).length) showFieldErrors(check.errors);
+        setDlgMsg("err", check.quiet ? t(check.quiet) : t("notifyCh.invalidConfig"));
+        bad = true;
+      }
+      if (bad) return;
+      const body = notifyChPayload({
+        id: editingChannel ? String(editingChannel.id) : "",
+        type: type,
+        name: name,
+        enabled: $("notifyChEnabled") ? $("notifyChEnabled").checked : true,
+        minSeverity: $("notifyChSeverity") ? $("notifyChSeverity").value : "info",
+        quietFrom: quietFrom,
+        quietTo: quietTo,
+        values: values,
+      });
+      saving = true;
+      const saveBtn = $("notifyChDlgSave");
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = t("notifyCh.saving"); }
+      try {
+        const res = notifyChParse(await app.SaveNotifyChannel(JSON.stringify(body)));
+        if (res.error || !res.channel) {
+          setDlgMsg("err", t("notifyCh.saveFailed", { detail: errOf(res) }));
+          return;
+        }
+        closeDialog();
+        setMsg("ok", t("notifyCh.saved"));
+        showToast(t("notifyCh.saved"));
+        await loadChannels(false);
+      } catch (err) {
+        setDlgMsg("err", t("notifyCh.saveFailed", { detail: String((err && err.message) || err) }));
+      } finally {
+        saving = false;
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = t("notifyCh.save"); }
+      }
+    }
+
+    // ---------- 事件接线 ----------
+    if ($("notifyChList")) {
+      $("notifyChList").addEventListener("click", (e) => {
+        const target = e.target && e.target.closest ? e.target.closest("button[data-ch-act]") : null;
+        if (!target) return;
+        const row = target.closest("[data-ch-id]");
+        if (!row) return;
+        const id = row.getAttribute("data-ch-id");
+        const act = target.getAttribute("data-ch-act");
+        if (act === "test") {
+          target.disabled = true;
+          testChannel(id).finally(() => { target.disabled = false; });
+        } else if (act === "edit") {
+          const ch = channelById(id);
+          if (ch) openDialog(ch);
+        } else if (act === "del") {
+          deleteChannel(id);
+        }
+      });
+      $("notifyChList").addEventListener("change", (e) => {
+        const box = e.target;
+        if (!box || box.getAttribute("data-ch-act") !== "toggle") return;
+        const row = box.closest("[data-ch-id]");
+        if (!row) return;
+        toggleChannel(row.getAttribute("data-ch-id"), !!box.checked);
+      });
+    }
+    if ($("notifyChAdd")) $("notifyChAdd").addEventListener("click", () => openDialog(null));
+    if ($("notifyChEmptyAdd")) $("notifyChEmptyAdd").addEventListener("click", () => openDialog(null));
+    if ($("notifyChDlgClose")) $("notifyChDlgClose").addEventListener("click", closeDialog);
+    if ($("notifyChDlgCancel")) $("notifyChDlgCancel").addEventListener("click", closeDialog);
+    if ($("notifyChDlgSave")) $("notifyChDlgSave").addEventListener("click", saveDialog);
+    if ($("notifyChType")) {
+      $("notifyChType").addEventListener("change", () => {
+        setDlgMsg("", "");
+        renderFields();
+      });
+    }
+    if ($("notifyChMask")) {
+      $("notifyChMask").addEventListener("click", (e) => {
+        if (e.target === $("notifyChMask")) closeDialog();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const mask = $("notifyChMask");
+      if (!mask || mask.hidden) return;
+      // 只关自己这一层：不再向下传播（否则一次 Esc 连着把设置抽屉也关了）。
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeDialog();
+    });
+    if ($("notifyChDelivRefresh")) {
+      $("notifyChDelivRefresh").addEventListener("click", async () => {
+        setDelivMsg("", "");
+        await loadDeliveries(true);
+      });
+    }
+    if ($("notifyChDelivWrap")) {
+      $("notifyChDelivWrap").addEventListener("toggle", () => {
+        if ($("notifyChDelivWrap").open) loadDeliveries(false);
+      });
+    }
+
+    // ---------- 打开设置 / 切到「通知」组时拉一次 ----------
+    function loadAll() {
+      loadChannels(true).then(() => {
+        checkLegacyFromState();
+        loadDeliveries(false);
+      });
+    }
+    document.querySelectorAll("#settingsOpen, #setNavNotify").forEach((el) => {
+      el.addEventListener("click", loadAll);
+    });
+
+    // ---------- 语言切换：按新语言重画列表 / 发送记录 / 弹窗 ----------
+    if (typeof onLangChange === "function") {
+      onLangChange(() => {
+        renderChannels();
+        renderDeliveries();
+        renderTypeOptions();
+        const desc = $("notifyChTypeDesc");
+        if (desc) desc.textContent = currentType() ? t(notifyChTypeDescKey(currentType())) : "";
+        const mask = $("notifyChMask");
+        if (mask && !mask.hidden) {
+          if ($("notifyChDlgTitle")) $("notifyChDlgTitle").textContent = t(editingChannel ? "notifyCh.editTitle" : "notifyCh.addTitle");
+          renderFields(true);   // 只换语言：保留并恢复已填值，不清空用户输入
+        }
+      });
+    }
+
+    // 初始只渲染空态（抽屉第一次打开时才真正拉数据，避免启动时多一次绑定调用）。
+    renderChannels();
+    renderDeliveries();
   })();
   </script>
 

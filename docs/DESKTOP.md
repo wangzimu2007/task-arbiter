@@ -915,3 +915,77 @@ owner/ACL/哈希全部受信 → 200。
   点击预留参数 / 400 回滚 / 建议 / 策略 / 自动绑定 / 重新计算）；
   `-Scenario t47-cpu-degraded`（6 checks：无拓扑时只显示「拓扑不可用」，其它卡片不受影响）。
 - Go：`go test ./internal/cpuplace ./internal/api ./cmd/desktop`（T46 已覆盖；本次未改 Go）。
+
+## 18. 通知渠道 UI（T43，2026-12-02）
+
+> 后端契约见 `docs/NOTIFICATIONS.md` §0（T42）；本节只写桌面壳「在哪、怎么点、密钥怎么处理」。
+> 本次未改 `internal/` 任何代码，只消费 T42 的桌面绑定：
+> `ListNotifyChannels / SaveNotifyChannel / DeleteNotifyChannel / TestNotifyChannel / ListNotifyDeliveries`。
+
+### 18.1 入口与结构
+
+`设置 → 通知 → 通知渠道`（`#setCardNotifyChannels`，位于「应用内通知中心」卡之后、
+「Windows 系统通知」卡之前；通知组仍是 7 组之一，没有新增分组）：
+
+- 卡片头：标题 + 一句说明 + 「添加渠道」按钮（`#notifyChAdd`）；
+- 列表 `#notifyChList`：每行 `div.nch-row[data-ch-id]` 显示类型图标 / 名称 / 类型名 /
+  配置状态（配置完整 / 配置不完整）/ 最低级别 / 免打扰时段 / 已停用标记；底行是
+  「最近发送：<状态> · <时间>」（失败时附脱敏错误摘要）、启用开关、发送测试 / 编辑 / 删除；
+- 空态 `#notifyChEmpty`：「还没有通知渠道」+ 引导 + 「添加一个」按钮；下方固定说明
+  「本机通知中心 / Windows Toast 始终可用，不依赖这些渠道」；
+- legacy 提示 `#notifyChLegacyHint`：`/api/state.notifyChannels` 或渠道列表里出现
+  `serverchan-legacy` 时显示「已从旧版微信设置迁移，可在下方编辑/删除」；
+- 发送记录 `#notifyChDelivWrap`（`<details>`，默认折叠）：最近 20 条，列为
+  时间 / 渠道 / 级别 / 状态 / 尝试次数 / 错误摘要；有「刷新」按钮与空态文案。
+
+### 18.2 新增 / 编辑弹窗
+
+`#notifyChMask` + `#notifyChDlg`（z-index 68，Esc / 取消 / 点遮罩关闭；Esc 只关这一层，
+不会连带关掉设置抽屉）：
+
+1. 先选类型（8 种：Webhook / Server酱 / SMTP / PushPlus / ntfy / Gotify / Bark / Telegram），
+   选中后下方显示一句类型说明；
+2. 公共字段：名称、最低级别（info/warn/critical）、启用、免打扰开始/结束（可空）；
+3. 类型字段（键名与后端 provider 白名单一致）：webhook 可选预设
+   （企业微信/钉钉/飞书/Slack/Discord）→ 自动填正文模板 + `Content-Type` + POST，
+   也可自定义；smtp 是 host/port/user/pass/from/to/tls；telegram 是 bottoken/chatid/apibase 等；
+4. 客户端先做必填/格式校验（URL、端口 1–65535、免打扰成对、SMTP 用户名要配密码），
+   标红字段 + 顶部消息行；服务端 400 的中文 detail 原样显示在弹窗里；
+5. 保存成功 → 弹窗关闭并刷新列表；「添加渠道」用 `POST`（无 id），编辑用 `PUT`（带 id）。
+
+### 18.3 密钥语义（重要）
+
+- 密钥字段（webhook/Server酱 URL、token、SMTP 密码、Bark key、Telegram bot token 等）
+  一律渲染成 `type=password`，保存后**永不回显**；输入框 placeholder 显示
+  「已配置（末4位 …）；留空 = 不修改」或「未配置」；
+- 列表/摘要只有 `configured` + `hint`（服务端 `ChannelSummary`），前端拿不到、也不渲染 config；
+- 编辑时**所有配置字段留空 = 保持原值**：服务端 `PUT` 的 `config` 按键合并、空值删键，
+  前端只发送用户真正填了的键；因此改配置 = 重新填该字段，不是「回填后修改」；
+- 类型创建后锁定（下拉 disabled + 提示「需要换类型请删除后重建」），避免旧类型配置键
+  残留导致服务端「未知配置项」拒绝；
+- 清空免打扰：服务端把 `quietHours` 全零对象当作「保持原值」，所以 UI 在编辑态清空时
+  发送 `{from:"",to:"",muteAll:true}`（非零才能让服务端接受清空；muteAll 对渠道外发无影响）。
+
+### 18.4 测试 / 记录 / 失败处理
+
+- 每行「发送测试」→ `TestNotifyChannel(id)`：成功显示「<渠道名>测试消息已发出」+ toast；
+  失败显示服务端脱敏原因。若绑定层把 5xx 收敛成「服务端错误」，前端会回读
+  `ListNotifyDeliveries` 用最近一条的 `lastError` 补出真实原因；
+- 启用开关 `change` 即 `SaveNotifyChannel({id,enabled})`，不依赖底部「保存」；
+- 删除走应用内二次确认（`askConfirm`），确认后 `DeleteNotifyChannel(id)` 并刷新列表；
+- 发送记录按 `limit=20` 拉取；状态映射覆盖 `sent/failed/auth_failed/rate_limited/
+  skipped_disabled/skipped_severity/skipped_quiet/invalid_config`；
+- 所有文案 `t()`（`notifyCh.*`，中英各约 120 条，占位符一致）；样式只用主题 CSS token
+  （`--card/--ink/--muted/--line/--soft/--field/--accent*/--warn-*/--resv-*/--busy`），
+  深色主题自动可读，没有写死颜色。
+
+### 18.5 验证入口
+
+- 前端单测：`node cmd\desktop\frontend\notifych.test.js`（140 断言：8 类型字段 schema /
+  预设模板 / URL 端口免打扰校验 / 新建与编辑 payload 语义 / 密钥不回显与留空不改 /
+  发送记录归并与状态映射 / 桌面绑定接线 / i18n / 主题 token）；
+- 无感 GUI：`.\scripts\ui-headless-test.ps1 -Scenario t43-notify-channels`（38 checks：
+  2 渠道列表 + legacy 提示 / 启停捕获 SaveNotifyChannel 参数 / 测试捕获调用 /
+  新增 smtp 必填校验与保存参数 / 编辑留空不改 / 发送记录渲染 / 空态引导）；
+- 全量门禁：19+1 套前端测试、26 个 harness 场景、`go build ./...`、check-bom / hardcodes、
+  `wails build -s` 全绿（T43 验收时实测）。
