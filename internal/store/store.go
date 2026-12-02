@@ -104,11 +104,15 @@ CREATE TABLE IF NOT EXISTS rules (
   data    TEXT NOT NULL
 );
 
+-- T51：审计日志防篡改哈希链。prev_hash / event_hash 两条新列只增不改；
+-- 已部署的旧库由 Open 里的 migrateAuditChain 补列 + 按 id 顺序补链（见 audit_chain.go）。
 CREATE TABLE IF NOT EXISTS events (
-  id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  at   TEXT,
-  kind TEXT,
-  data TEXT
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  at         TEXT,
+  kind       TEXT,
+  data       TEXT,
+  prev_hash  TEXT NOT NULL DEFAULT '',
+  event_hash TEXT NOT NULL DEFAULT ''
 );
 `
 
@@ -117,6 +121,13 @@ type DB struct {
 	sql  *sql.DB
 	path string
 	mu   sync.Mutex // 串行化所有「读-改-写」，避免丢更新
+
+	// auditMu 串行化审计事件的「读上一条哈希 + 写新事件」（T51）。
+	//
+	// 为什么单独一把锁、不共用 mu：审计写入可能发生在 d.Update(fn) 的 fn 里
+	// （fn 持有 mu），共用会自锁；而 events 与业务状态是两张独立的表，
+	// 用专用锁既保证链连续，又不影响业务事务的串行化粒度。
+	auditMu sync.Mutex
 }
 
 // dsn 给 SQLite 连接串加 busy_timeout(5000)：并发写时先等 5 秒再报错，而不是立刻
@@ -146,7 +157,14 @@ func Open(path string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("建表失败：%w", err)
 	}
-	return &DB{sql: db, path: path}, nil
+	d := &DB{sql: db, path: path}
+	// T51：旧库补 prev_hash/event_hash 两列，并按 id 顺序把无哈希的历史事件接上链。
+	// 放在 Open 里做（一次性迁移）：之后所有读路径都假设列存在、历史事件有哈希。
+	if err := d.migrateAuditChain(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("审计链迁移失败：%w", err)
+	}
+	return d, nil
 }
 
 // Close 关闭数据库。
@@ -521,29 +539,21 @@ func (d *DB) UpdateAlways(fn func(*core.State)) error {
 
 // Event 是 events 表的一行：审计事件（谁在什么时候做了什么）。
 //
-// events 表在本功能之前就存在（id/at/kind/data 四列），这里只加读写方法、
-// 不改表结构 —— 已部署的库直接可用，不需要迁移。
+// events 表在 T33 之前就存在（id/at/kind/data 四列）；T51 只**新增两列**
+// （prev_hash / event_hash），老库由 Open 自动补列并补链，读侧字段只增不改：
+// id/at/kind/actor/detail 的名字、顺序、语义与 v1 完全一致。
 type Event struct {
 	ID     int64  `json:"id"`
 	At     string `json:"at"`
 	Kind   string `json:"kind"`
 	Actor  string `json:"actor,omitempty"`
 	Detail string `json:"detail,omitempty"`
-}
 
-// InsertEvent 追加一条审计事件。
-//
-// actor 与 detail 一起塞进 data 列的 JSON（{"actor":...,"detail":...}）：
-// 表结构保持原样，未来换成结构化列时读侧也只改这个方法。
-// detail 由调用方决定内容（本仓库放 JSON 字符串，便于事后解析旧值→新值）。
-// at 用 "2006-01-02T15:04:05"（与 core.Time.Format 一致）。
-func (d *DB) InsertEvent(kind, actor, detail, at string) error {
-	payload, err := json.Marshal(map[string]string{"actor": actor, "detail": detail})
-	if err != nil {
-		return err
-	}
-	_, err = d.sql.Exec(`INSERT INTO events(at,kind,data) VALUES(?,?,?)`, at, kind, string(payload))
-	return err
+	// T51：哈希链字段（omitempty：万一历史行没补链成功也不会输出空串干扰调用方）。
+	// PrevHash 是链上一条事件的 EventHash，创世事件为空串；
+	// EventHash 是本事件的 SHA-256（算法见 core.AuditEventHash）。
+	PrevHash  string `json:"prevHash,omitempty"`
+	EventHash string `json:"eventHash,omitempty"`
 }
 
 // RecentEvents 读最近 limit 条审计事件（新的在前）；limit<=0 时按 50 处理。
@@ -556,7 +566,8 @@ func (d *DB) RecentEvents(limit int) ([]Event, error) {
 		limit = 50
 	}
 	rows, err := d.sql.Query(
-		`SELECT id, COALESCE(at,''), COALESCE(kind,''), COALESCE(data,'') FROM events ORDER BY id DESC LIMIT ?`, limit)
+		`SELECT id, COALESCE(at,''), COALESCE(kind,''), COALESCE(data,''),`+
+			` COALESCE(prev_hash,''), COALESCE(event_hash,'') FROM events ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +625,8 @@ func (d *DB) Events(limit, offset int, kind, actor, since string) ([]Event, int,
 
 	pageArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := d.sql.Query(
-		"SELECT id, COALESCE(at,''), COALESCE(kind,''), COALESCE(data,'') FROM events"+where+
+		"SELECT id, COALESCE(at,''), COALESCE(kind,''), COALESCE(data,''),"+
+			" COALESCE(prev_hash,''), COALESCE(event_hash,'') FROM events"+where+
 			" ORDER BY id DESC LIMIT ? OFFSET ?", pageArgs...)
 	if err != nil {
 		return nil, 0, err
@@ -633,7 +645,7 @@ func scanEvents(rows *sql.Rows) ([]Event, error) {
 	for rows.Next() {
 		var e Event
 		var raw string
-		if err := rows.Scan(&e.ID, &e.At, &e.Kind, &raw); err != nil {
+		if err := rows.Scan(&e.ID, &e.At, &e.Kind, &raw, &e.PrevHash, &e.EventHash); err != nil {
 			return nil, err
 		}
 		var payload struct {
