@@ -737,6 +737,10 @@ export const scenarios = [
         const out = {};
         ['foldLeases', 'foldPending', 'foldAway'].forEach((id) => {
           const d = document.getElementById(id);
+          // 折叠区可能位于非当前 Tab（display:none 时 scrollHeight=0）；测量时临时显示，测完还原。
+          const host = d.closest('[data-tab]');
+          const wasHidden = host ? host.hidden : false;
+          if (host) host.hidden = false;
           d.open = true;
           const body = d.querySelector('.fold-body');
           const cs = getComputedStyle(body);
@@ -748,6 +752,7 @@ export const scenarios = [
             scrollH: body.scrollHeight,
             clientH: body.clientHeight,
           };
+          if (host) host.hidden = wasHidden;
         });
         return out;
       });
@@ -764,6 +769,7 @@ export const scenarios = [
       check('待批准内容区出现纵向滚动', folds.foldPending.scrollH > folds.foldPending.clientH, folds.foldPending);
       check('今日可用时段内容区出现纵向滚动', folds.foldAway.scrollH > folds.foldAway.clientH, folds.foldAway);
 
+      await page.evaluate(() => { if (window.__applyMainTab) window.__applyMainTab('overview', false); });
       const toggled = await page.evaluate(async () => {
         const d = document.getElementById('foldLeases');
         const s = d.querySelector('summary');
@@ -2108,7 +2114,8 @@ export const scenarios = [
       },
     },
     run: async (page, { check, shot }) => {
-      // 1) 默认 24h：卡片渲染出 SVG（3 条折线 + 3 块面积 + hover 竖线）
+      await page.evaluate(() => { if (window.__applyMainTab) window.__applyMainTab('overview', false); });
+    // 1) 默认 24h：卡片渲染出 SVG（3 条折线 + 3 块面积 + hover 竖线）
       await page.waitFor(() => {
         const svg = document.querySelector('#trendChart svg');
         if (!svg) return false;
@@ -2755,7 +2762,60 @@ export const scenarios = [
     },
   },
 
-  // ---------- 17.5. T47 P/E 分组显示（纯视觉，不改编号）----------
+  // ---------- 17.4. 顶部 Tab 分区（长页面分屏）----------
+{
+  name: 'tabs',
+  title: '顶部 Tab：5 个分区、默认总览、切换显隐、日历归排期、跨 Tab 跳转自动切页、选择持久化',
+  run: async (page, { check }) => {
+    // 固定从「总览」开始（避免上一次运行残留 localStorage）
+    await page.evaluate(() => {
+      try { localStorage.removeItem('arbiter.mainTab'); } catch (e) { /* ignore */ }
+      if (window.__applyMainTab) window.__applyMainTab('overview', false);
+    });
+    check('渲染 5 个分区 Tab', await page.evaluate(() => document.querySelectorAll('#mainTabs [data-tab-btn]').length === 5));
+    check('默认选中「总览」', await page.evaluate(() => {
+      const on = document.querySelector('#mainTabs [data-tab-btn].on');
+      return !!on && on.dataset.tabBtn === 'overview' && on.getAttribute('aria-selected') === 'true';
+    }));
+    check('总览显示状态卡与趋势，任务/排期/自动化/设备分区隐藏', await page.evaluate(() => {
+      const vis = (id) => { const el = document.getElementById(id); return !!el && el.hidden === false; };
+      const hid = (id) => { const el = document.getElementById(id); return !!el && el.hidden === true; };
+      return vis('trendCard') && vis('foldLeases') && hid('foldPreempted') && hid('forecastCard') &&
+        hid('tokenCard') && hid('cpuCard');
+    }));
+    await page.click('#mainTabs [data-tab-btn="tasks"]');
+    check('切到「任务」：让路中断/外部占用显示，总览隐藏', await page.evaluate(() => {
+      const vis = (id) => { const el = document.getElementById(id); return !!el && el.hidden === false; };
+      return vis('foldPreempted') && vis('foreignSection') && document.getElementById('trendCard').hidden === true;
+    }));
+    await page.click('#mainTabs [data-tab-btn="schedule"]');
+    check('切到「排期」：未来排期 + 日历/保留段显示', await page.evaluate(() => {
+      const vis = (id) => { const el = document.getElementById(id); return !!el && el.hidden === false; };
+      return vis('forecastCard') && vis('manageCards') && vis('foldSuggest');
+    }));
+    await page.click('#mainTabs [data-tab-btn="automation"]');
+    check('切到「自动化」：令牌/签到/规则/新建任务显示', await page.evaluate(() => {
+      const vis = (id) => { const el = document.getElementById(id); return !!el && el.hidden === false; };
+      return vis('tokenCard') && vis('signinCard') && vis('rulesCard') && vis('newTaskCard');
+    }));
+    await page.click('#mainTabs [data-tab-btn="devices"]');
+    check('切到「设备与历史」：CPU 拓扑/设备/历史显示', await page.evaluate(() => {
+      const vis = (id) => { const el = document.getElementById(id); return !!el && el.hidden === false; };
+      return vis('cpuCard') && vis('devicesCard') && vis('historySection');
+    }));
+    check('选择已持久化到 localStorage', await page.evaluate(() => localStorage.getItem('arbiter.mainTab') === 'devices'));
+    // 跨 Tab 跳转：从排期页对「待批准」（总览）调用 scrollIntoView，应自动切回总览
+    await page.click('#mainTabs [data-tab-btn="schedule"]');
+    await page.evaluate(() => { const el = document.getElementById('foldPending'); if (el) el.scrollIntoView(); });
+    await sleep(250);
+    check('跨 Tab 跳转自动切到目标分区（去批准 → 总览）', await page.evaluate(() => {
+      const on = document.querySelector('#mainTabs [data-tab-btn].on');
+      return !!on && on.dataset.tabBtn === 'overview' && document.getElementById('foldPending').hidden === false;
+    }));
+    check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+  },
+},
+// ---------- 17.5. T47 P/E 分组显示（纯视觉，不改编号）----------
 {
   name: 't47-pe-group',
   title: 'CPU 拓扑 P/E 分组：默认系统顺序 → P 组前置 → 编号不变 → 再点恢复 → localStorage 持久化',
@@ -3376,7 +3436,8 @@ export const scenarios = [
       },
     },
     run: async (page, { check }) => {
-      // 等预测渲染完（默认全部模式：5 个已设定 + 3 个已排预计 = 8 个块；另 1 项排不上）
+      await page.evaluate(() => { if (window.__applyMainTab) window.__applyMainTab('schedule', false); });
+    // 等预测渲染完（默认全部模式：5 个已设定 + 3 个已排预计 = 8 个块；另 1 项排不上）
       await page.waitFor(() => {
         const card = document.getElementById('forecastCard');
         const blocks = document.querySelectorAll('#fcGrid .fc-blk');
@@ -3609,6 +3670,7 @@ export const scenarios = [
       check('卡片背景走主题 token（深色下不再是白底）', themeSets.card !== 'rgb(255, 255, 255)', themeSets.card);
 
       // 窄屏：页面不横滚，时间轴在自己的容器里滚动
+      await page.evaluate(() => { if (window.__applyMainTab) window.__applyMainTab('schedule', false); });
       await page.setViewport(390, 844, 1);
       const narrow = await page.evaluate(() => ({
         pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,

@@ -194,9 +194,9 @@ has('保留段块先画、日程块盖在上面（不挡日程）', /const resvL
 has('未启用的保留段在列表里有标记', /r\.enabled === false \? '<span class="pill pending">' \+ esc\(t\("resv\.statusDisabled"\)\)/);
 
 // ---------- 5) 需求 2：三个小栏目可折叠 + 数量 + 滚动 ----------
-has('租约栏目可折叠', /<details class="fold" id="foldLeases" data-fold="leases" open>/);
-has('待批准栏目可折叠', /<details class="fold" id="foldPending" data-fold="pending" open>/);
-has('今日可用时段可折叠', /<details class="fold" id="foldAway" data-fold="away" open>/);
+has('租约栏目可折叠', /<details class="fold" id="foldLeases" data-fold="leases"[^>]*\bopen\b/);
+has('待批准栏目可折叠', /<details class="fold" id="foldPending" data-fold="pending"[^>]*\bopen\b/);
+has('今日可用时段可折叠', /<details class="fold" id="foldAway" data-fold="away"[^>]*\bopen\b/);
 has('租约标题带数量容器', /id="foldLeasesTitle" data-foldlabel="租约">租约（0）</);
 has('待批准标题带数量容器', /id="foldPendingTitle" data-foldlabel="待批准">待批准（0）</);
 has('今日可用时段标题带数量容器', /id="foldAwayTitle" data-foldlabel="今日可用时段">今日可用时段（0）</);

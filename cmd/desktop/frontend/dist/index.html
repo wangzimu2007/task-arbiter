@@ -1748,6 +1748,25 @@
 
     /* 带 display 的组件（.set-field / .bg-current 等）被 JS 用 hidden 收起时必须真的隐藏 */
     [hidden] { display: none !important; }
+
+    /* ---------- 顶部 Tab 分区（长页面分屏） ---------- */
+    .main-tabs {
+      position: sticky; top: var(--header-h, 57px); z-index: 19;
+      display: flex; gap: 6px; align-items: center; flex-wrap: nowrap;
+      padding: 8px 22px; background: var(--paper); border-bottom: 1px solid var(--line);
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .main-tabs::-webkit-scrollbar { display: none; }
+    .main-tabs [data-tab-btn] {
+      flex: 0 0 auto; border: 1px solid var(--line); background: var(--soft); color: var(--muted);
+      border-radius: 999px; padding: 5px 14px; font-size: 12.5px; cursor: pointer; line-height: 1.5;
+    }
+    .main-tabs [data-tab-btn]:hover { color: var(--ink); border-color: var(--muted); }
+    .main-tabs [data-tab-btn].on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+    @media (max-width: 719px) {
+      .main-tabs { padding: 7px 12px; }
+      .main-tabs [data-tab-btn] { padding: 4px 11px; font-size: 12px; }
+    }
   </style>
 </head>
 <body>
@@ -1816,8 +1835,16 @@
     <button data-i18n="update.gotIt" id="updateBannerClose" type="button">知道了</button>
   </div>
 
+  <!-- 顶部 Tab 分区：长页面按「总览/任务/排期/自动化/设备与历史」分屏；选择记忆在 localStorage -->
+  <nav id="mainTabs" class="main-tabs" role="tablist" aria-label="主分区">
+    <button type="button" data-tab-btn="overview" class="on" aria-selected="true" data-i18n="tabs.overview">总览</button>
+    <button type="button" data-tab-btn="tasks" aria-selected="false" data-i18n="tabs.tasks">任务</button>
+    <button type="button" data-tab-btn="schedule" aria-selected="false" data-i18n="tabs.schedule">排期</button>
+    <button type="button" data-tab-btn="automation" aria-selected="false" data-i18n="tabs.automation">自动化</button>
+    <button type="button" data-tab-btn="devices" aria-selected="false" data-i18n="tabs.devices">设备与历史</button>
+  </nav>
   <main>
-    <div class="row">
+    <div class="row" data-tab="overview">
       <div class="card">
         <div data-i18n="stats.vram" class="label">VRAM 真可用</div>
         <div class="value" id="vramFree">—</div>
@@ -1844,7 +1871,7 @@
     <!-- T34 资源趋势（历史采样）：放在状态卡之后、折叠列表之前。
          当前值仍看上面 4 张卡，这张只画历史曲线（24h / 7d 可切），数据来自
          GET /api/metrics/history（每 60s 采样、服务端按桶聚合）。 -->
-    <div class="card trend-card" id="trendCard">
+    <div class="card trend-card" id="trendCard" data-tab="overview">
       <div class="trend-head">
         <div class="trend-title" data-i18n="metrics.title">资源趋势</div>
         <div class="trend-controls">
@@ -1869,7 +1896,7 @@
          按物理核分组显示逻辑核（SMT 兄弟同组并标注）；点击核心切换预留（默认按物理核，
          高级选项「只预留单逻辑线程」后按单线程）；下方是放置建议 + 策略 / 自动绑定设置。
          数据来自 /api/state.cpuTopology，老服务端没有该字段时显示「拓扑不可用」。 -->
-    <section class="card cpu-card" id="cpuCard" data-state="empty">
+    <section class="card cpu-card" id="cpuCard" data-state="empty" data-tab="devices">
       <div class="cpu-head">
         <div class="cpu-title-wrap">
           <div class="cpu-title" data-i18n="cpuTopo.title">CPU 拓扑与预留核心</div>
@@ -1944,7 +1971,7 @@
     <!-- T48 设备事实（只展示 + 警告，不参与准入）：GPU / 磁盘 / 电源 / 网络 / 会话 /
          虚拟化 / 安全维护 / 音频。数据来自 /api/state.devices（老服务端没有该字段时整卡
          显示「不可用」，不会把缺失当 0）。警告逐条显示，code 稳定、文案走 i18n。 -->
-    <section class="card devices-card" id="devicesCard" data-state="empty">
+    <section class="card devices-card" id="devicesCard" data-state="empty" data-tab="devices">
       <div class="dev-head">
         <div class="dev-title-wrap">
           <div class="dev-title" data-i18n="devices.title">设备</div>
@@ -1995,7 +2022,7 @@
     <!-- ① 签到窗口：以前界面完全看不到「当前在签到窗口内」，被 acquire 拒绝时用户无法
          解释原因。这里展示 currentSignin（窗口 / 剩余时间 / 今日完成）+ 窗口列表，
          并提供「标记今天已签到」「重置今天」两个动作（POST /api/signin/done|reset）。 -->
-    <section class="card ent-card" id="signinCard">
+    <section class="card ent-card" id="signinCard" data-tab="automation">
       <div class="ent-head">
         <div class="ent-title-wrap">
           <div class="ent-title" data-i18n="signin.title">签到窗口</div>
@@ -2039,7 +2066,7 @@
     <!-- ② 令牌 / 待还恢复：局域网令牌只展示状态与本地指纹（不回显明文）；
          待还令牌列表来自 GET /api/debts（debts + check），可试还（repay-start）或
          只留归还请求（request-repay）。还不回去时把服务端 detail 原样展示。 -->
-    <section class="card ent-card" id="tokenCard">
+    <section class="card ent-card" id="tokenCard" data-tab="automation">
       <div class="ent-head">
         <div class="ent-title-wrap">
           <div class="ent-title" data-i18n="tok.title">令牌与待还</div>
@@ -2085,7 +2112,7 @@
 
     <!-- ③ 保护名单：进程/窗口命中后不会被强制结束（RustDesk / ToDesk / Tailscale
          默认三项）。列表/新增/删除/启停全部走既有 /api/protected* 接口。 -->
-    <section class="card ent-card" id="protectedCard">
+    <section class="card ent-card" id="protectedCard" data-tab="automation">
       <div class="ent-head">
         <div class="ent-title-wrap">
           <div class="ent-title" data-i18n="prot.title">保护名单</div>
@@ -2135,7 +2162,7 @@
 
     <!-- ④ 规则 / 任务 DAG：规则列表与启停、立即运行一轮（/api/rules、/api/rules/toggle、
          /api/rules/run）；DAG 只读查看（/api/dag：节点/依赖边/拓扑序/并发/环）。 -->
-    <section class="card ent-card" id="rulesCard">
+    <section class="card ent-card" id="rulesCard" data-tab="automation">
       <div class="ent-head">
         <div class="ent-title-wrap">
           <div class="ent-title" data-i18n="rule.title">规则与任务 DAG</div>
@@ -2173,7 +2200,7 @@
 
     <!-- ⑤ 新建任务：表单字段与 POST /api/tasks 一一对应；提交后按 pending/approved/400/403
          分别显示结果与原因（403 例如非桌面端建 P-1、只读档写操作）。 -->
-    <section class="card ent-card" id="newTaskCard">
+    <section class="card ent-card" id="newTaskCard" data-tab="automation">
       <div class="ent-head">
         <div class="ent-title-wrap">
           <div class="ent-title" data-i18n="nt.title">新建任务</div>
@@ -2238,7 +2265,7 @@
          GET /api/schedule/forecast（T88，只读）；端点未上线 / 404 / 出错时整卡降级成
          「排期预测暂不可用」，其它区块不受影响。与下方「排期建议」分工：这里是时间轴上的
          两层排期视图，排期建议只按实测耗时给单任务建议。 -->
-    <section class="card fc-card" id="forecastCard" data-state="loading">
+    <section class="card fc-card" id="forecastCard" data-state="loading" data-tab="schedule">
       <div class="fc-head">
         <div class="fc-title-wrap">
           <div class="fc-title" data-i18n="fc.title">未来排期</div>
@@ -2281,7 +2308,7 @@
 
     <!-- T25 自动排期建议：基于 logs/durations.csv 的实测耗时；只给建议、不自动排期。
          每条带样本数/置信度/预计耗时/建议时间窗；没样本时明确「样本不足」。 -->
-    <details class="fold" id="foldSuggest" data-fold="suggest" open>
+    <details class="fold" id="foldSuggest" data-fold="suggest" open data-tab="schedule">
       <summary class="fold-head">
         <span class="fold-arrow">▸</span>
         <span class="fold-title" id="foldSuggestTitle" data-i18n="sched.title" data-foldlabel="排期建议">排期建议（0）</span>
@@ -2305,7 +2332,7 @@
     </details>
 
     <!-- 小栏目：标题行可折叠（箭头 + 数量）；展开后内容区固定最大高度、内部滚动，页面不被列表撑长 -->
-    <details class="fold" id="foldLeases" data-fold="leases" open>
+    <details class="fold" id="foldLeases" data-fold="leases" open data-tab="overview">
       <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldLeasesTitle" data-foldlabel="租约">租约（0）</span></summary>
       <div class="fold-body" id="foldLeasesBody">
         <table>
@@ -2315,7 +2342,7 @@
       </div>
     </details>
 
-    <details class="fold" id="foldPending" data-fold="pending" open>
+    <details class="fold" id="foldPending" data-fold="pending" open data-tab="overview">
       <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldPendingTitle" data-foldlabel="待批准">待批准（0）</span></summary>
       <div class="fold-body" id="foldPendingBody">
         <table>
@@ -2325,7 +2352,7 @@
       </div>
     </details>
 
-    <details class="fold" id="foldAway" data-fold="away" open>
+    <details class="fold" id="foldAway" data-fold="away" open data-tab="schedule">
       <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldAwayTitle" data-foldlabel="今日可用时段">今日可用时段（0）</span></summary>
       <div class="fold-body" id="foldAwayBody">
         <table>
@@ -2337,7 +2364,7 @@
 
     <!-- T22 抢占阶段 2：让路中断任务（快照 + 人工恢复）。强制终止入口在「租约」行上，
          只对「P-1 请求方 + 宽限期已过 + 已上报进程树」的租约出现，并走二次确认。 -->
-    <details class="fold" id="foldPreempted" data-fold="preempted" open>
+    <details class="fold" id="foldPreempted" data-fold="preempted" open data-tab="tasks">
       <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldPreemptedTitle" data-foldlabel="让路中断">让路中断（0）</span></summary>
       <div class="fold-body" id="foldPreemptedBody">
         <table>
@@ -2347,7 +2374,7 @@
       </div>
     </details>
 
-    <section id="foreignSection">
+    <section id="foreignSection" data-tab="tasks">
       <div class="hist-head">
         <h2 data-i18n="foreign.title" >外部占用检测</h2>
         <!-- 忽略方式：仅本次 = 重启后重新提示；永久 = 写进设置（≤200 条） -->
@@ -2365,7 +2392,7 @@
       </table>
     </section>
 
-    <section id="historySection">
+    <section id="historySection" data-tab="devices">
       <div class="hist-head">
         <h2 data-i18n="history.title" >历史</h2>
         <!-- T33：历史页分两个 tabs —— 使用统计（原有内容，原样保留）/ 审计日志（events 表） -->
@@ -2574,7 +2601,7 @@
     </form>
   </div>
 
-  <div class="cards" id="manageCards">
+  <div class="cards" id="manageCards" data-tab="schedule">
     <details id="cardCalendar" open>
       <summary data-i18n="cal.cardTitle" >日程表（点击展开编辑）</summary>
       <div class="cal-toolbar">
@@ -3490,6 +3517,11 @@ const I18N = {
     "ics.revealHint": "点击「复制订阅地址」时才会回读令牌并生成地址（默认不回读）",
     "ics.bridgeError": "读取局域网信息失败：{detail}",
     "app.brand": "任务仲裁 · task-arbiter",
+    "tabs.overview": "总览",
+    "tabs.tasks": "任务",
+    "tabs.schedule": "排期",
+    "tabs.automation": "自动化",
+    "tabs.devices": "设备与历史",
     "app.docTitle": "任务仲裁",
     "app.footer": "数据来自本地 state（只读展示）",
     "app.title": "任务仲裁",
@@ -5216,6 +5248,11 @@ const I18N = {
     "ics.revealHint": "The token is read only when you click \"Copy subscription URL\" (not by default)",
     "ics.bridgeError": "Failed to read LAN info: {detail}",
     "app.brand": "Task Arbiter · task-arbiter",
+    "tabs.overview": "Overview",
+    "tabs.tasks": "Tasks",
+    "tabs.schedule": "Schedule",
+    "tabs.automation": "Automation",
+    "tabs.devices": "Devices & history",
     "app.docTitle": "Task Arbiter",
     "app.footer": "Data comes from local state (read-only)",
     "app.title": "Task Arbiter",
@@ -13784,6 +13821,54 @@ function watchSystemLang() {
       });
     }
 
+    // ---------- 顶部 Tab 分区（长页面分屏；选择记忆在 localStorage） ----------
+    const MAIN_TAB_KEYS = ["overview", "tasks", "schedule", "automation", "devices"];
+    function applyMainTab(name, persist) {
+      const tab = MAIN_TAB_KEYS.indexOf(name) >= 0 ? name : "overview";
+      document.querySelectorAll("[data-tab]").forEach((el) => {
+        if (el.closest && el.closest("#mainTabs")) return;
+        el.hidden = el.dataset.tab !== tab;
+      });
+      document.querySelectorAll("#mainTabs [data-tab-btn]").forEach((b) => {
+        const on = b.dataset.tabBtn === tab;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+        b.tabIndex = on ? 0 : -1;
+      });
+      if (persist) { try { localStorage.setItem("arbiter.mainTab", tab); } catch (e) { /* 隐私模式忽略 */ } }
+      // 日历这类依赖布局尺寸的区块，在切到排期页后重算一次。
+      if (tab === "schedule" && typeof window.__calRefresh === "function") {
+        try { window.__calRefresh(); } catch (e) { /* ignore */ }
+      }
+    }
+    function initMainTabs() {
+      const bar = $("mainTabs");
+      if (!bar) return;
+      let saved = "overview";
+      try { saved = localStorage.getItem("arbiter.mainTab") || "overview"; } catch (e) { /* ignore */ }
+      bar.querySelectorAll("[data-tab-btn]").forEach((b) => {
+        b.addEventListener("click", () => {
+          applyMainTab(b.dataset.tabBtn, true);
+          try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) { window.scrollTo(0, 0); }
+        });
+      });
+      applyMainTab(saved, false);
+      // 跨 Tab 跳转（如「去批准」→ 待批准列表）：scrollIntoView 前自动切到目标所在 Tab。
+      try {
+        const origScroll = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (...args) {
+          const host = this.closest && this.closest("[data-tab]");
+          if (host && host.hidden) applyMainTab(host.dataset.tab, true);
+          return origScroll.apply(this, args);
+        };
+      } catch (e) { /* ignore */ }
+      window.__applyMainTab = applyMainTab;
+      const header = document.querySelector("header");
+      const setHeaderH = () => { if (header) document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px"); };
+      setHeaderH();
+      window.addEventListener("resize", setHeaderH);
+    }
+
     function boot() {
       initCardFolds();
       loadLanInfo();
@@ -13799,6 +13884,7 @@ function watchSystemLang() {
       }
     }
     initCardFolds();          // 卡片折叠/限高立即初始化（不等 boot 的 400ms 定时器）
+    initMainTabs();           // 顶部 Tab 分区（立即应用上次选择）
     setTimeout(boot, 400);   // 等壳的第一次 GetState 落地，别和 script 1/2 抢同一个初始请求
   })();
   </script>
