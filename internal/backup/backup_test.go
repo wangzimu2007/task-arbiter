@@ -352,6 +352,106 @@ func TestExportZipContainsFourFilesAndUsableDB(t *testing.T) {
 	}
 }
 
+// TestExportRedactsSecrets：T36 起导出 zip 的 settings.json / events.json 脱敏：
+//   - settings.json 不含 notifyWechatURL，只留 notifyWechatConfigured / Hint；
+//   - events.json 里历史 events 的敏感 from/to 被清洗成 [REDACTED]；
+//   - arbiter.db 快照本身仍含真实值（不改库结构无法脱敏）—— 导出物必须按机密保护，
+//     见 docs/BACKUP.md；加密导出待 T38。
+func TestExportRedactsSecrets(t *testing.T) {
+	const secret = "https://sctapi.ftqq.com/EXPORT-T36-SECRET.send"
+	st := stateWithTask("导出脱敏")
+	st.Settings.NotifyWechatURL = secret
+	m, db := newTestManager(t, st)
+
+	// 旧版 settingsDiff 的历史事件：detail 里带着 from/to 原值。
+	legacy := `{"changes":[{"field":"notifyWechatURL","from":"https://old.example/EXPORT-T36-SECRET.send",` +
+		`"to":"` + secret + `"}],"source":"desktop"}`
+	if err := db.InsertEvent("settings_updated", "desktop", legacy, "2026-12-02T00:59:00"); err != nil {
+		t.Fatal(err)
+	}
+	// 新格式事件（只有标记，不含原值）。
+	fresh := `{"changes":[{"field":"notifyWechatURL","secret":true,"changed":true}],"source":"desktop"}`
+	if err := db.InsertEvent("settings_updated", "desktop", fresh, "2026-12-02T01:00:00"); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := m.Export()
+	if err != nil {
+		t.Fatalf("导出失败：%v", err)
+	}
+	zr, err := zip.OpenReader(info.Path)
+	if err != nil {
+		t.Fatalf("打开 zip 失败：%v", err)
+	}
+	defer zr.Close()
+	files := map[string]*zip.File{}
+	for _, f := range zr.File {
+		files[f.Name] = f
+	}
+	readEntry := func(name string) string {
+		t.Helper()
+		f := files[name]
+		if f == nil {
+			t.Fatalf("zip 缺少 %s", name)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("打开 %s 失败：%v", name, err)
+		}
+		defer rc.Close()
+		b, err := io.ReadAll(rc)
+		if err != nil {
+			t.Fatalf("读 %s 失败：%v", name, err)
+		}
+		return string(b)
+	}
+
+	settingsRaw := readEntry("settings.json")
+	if strings.Contains(settingsRaw, "EXPORT-T36-SECRET") {
+		t.Fatalf("settings.json 不得含微信 URL 原值：%s", settingsRaw)
+	}
+	if !strings.Contains(settingsRaw, `"notifyWechatConfigured": true`) {
+		t.Fatalf("settings.json 应带脱敏标记：%s", settingsRaw)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal([]byte(settingsRaw), &settings); err != nil {
+		t.Fatalf("settings.json 不是合法 JSON：%v", err)
+	}
+	if _, has := settings["notifyWechatURL"]; has {
+		t.Fatalf("settings.json 不得出现 notifyWechatURL：%v", settings)
+	}
+	if settings["notifyWechatHint"] != "sctapi.ftqq.com…CRET" {
+		t.Fatalf("settings.json 应带「主机+key 末 4 位」提示：%v", settings)
+	}
+
+	eventsRaw := readEntry("events.json")
+	if strings.Contains(eventsRaw, "EXPORT-T36-SECRET") {
+		t.Fatalf("events.json 不得含敏感原值：%s", eventsRaw)
+	}
+	if !strings.Contains(eventsRaw, "[REDACTED]") {
+		t.Fatalf("历史事件的敏感 from/to 应被清洗成 [REDACTED]：%s", eventsRaw)
+	}
+	// events.json 里 detail 是一个 JSON 字符串，内层引号会被转义（\"secret\":true）。
+	if !strings.Contains(eventsRaw, `secret\":true`) {
+		t.Fatalf("新格式事件应保留 secret 标记：%s", eventsRaw)
+	}
+
+	// 已知边界：zip 里的数据库快照仍含原值（T36 不做库结构改造，T38 加密导出）。
+	dbRaw, err := files["arbiter.db"].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapBytes, err := io.ReadAll(dbRaw)
+	_ = dbRaw.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(snapBytes), "EXPORT-T36-SECRET") {
+		// 这条不是失败：只是记录「DB 仍含密钥」的已知边界；若以后加密/脱敏改了这里再更新文档。
+		t.Logf("注意：快照 DB 未搜到密钥原值（可能是 SQLite 页编码/压缩），文档口径仍按“含密钥”保护")
+	}
+}
+
 // TestAutoOnlySnapshotsWhenIntervalReached：到点才拍 + 拍完按保留份数滚动。
 func TestAutoOnlySnapshotsWhenIntervalReached(t *testing.T) {
 	m, _ := newTestManager(t, stateWithTask("auto"))

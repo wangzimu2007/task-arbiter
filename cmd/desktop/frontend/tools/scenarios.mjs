@@ -273,7 +273,16 @@ export const scenarios = [
   // ---------- 3. 设置抽屉 ----------
   {
     name: 'settings',
-    title: '设置抽屉 7 组 id、Esc 关闭、保存调用 SaveSettings 且含关键字段',
+    title: '设置抽屉 7 组 id、Esc 关闭、令牌按需 reveal、保存调用 SaveSettings 且含关键字段',
+    state: () => {
+      const s = baseState();
+      // T36：服务端已配置微信推送（读回只有 configured + 末尾提示，不含原值）
+      s.settings = Object.assign({}, s.settings, {
+        notifyWechatConfigured: true,
+        notifyWechatHint: '…abcd',
+      });
+      return s;
+    },
     run: async (page, { check, meta }) => {
       await page.click('#settingsOpen');
       check('点齿轮打开设置抽屉', await page.evaluate(() => !document.getElementById('settingsMask').hidden));
@@ -292,6 +301,20 @@ export const scenarios = [
         '点分组导航切换内容面板',
         await page.evaluate(() => document.getElementById('setPaneData').classList.contains('on') && document.getElementById('setNavData').classList.contains('on'))
       );
+      // T36：令牌默认不回显——只显示「已配置」，点「显示令牌」才 reveal 明文
+      await page.click('#setNavAccess');
+      await page.waitFor(() => document.getElementById('setPaneAccess').classList.contains('on'), 3000);
+      check('令牌默认显示为已配置（不默认回读明文）', /已配置/.test(await page.text('#setToken')), await page.text('#setToken'));
+      check('未点「显示令牌」前不调 RevealLANToken', (await page.stubCalls('RevealLANToken')).length === 0);
+      await page.click('#setShowToken');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'RevealLANToken'), 4000);
+      const shownToken = (await page.text('#setToken')).trim();
+      check('点「显示令牌」调 RevealLANToken', (await page.stubCalls('RevealLANToken')).length === 1);
+      check('显示值为 64 位十六进制令牌', /^[0-9a-f]{64}$/.test(shownToken), shownToken);
+      await page.click('#setShowToken');
+      check('再点一次隐藏回掩码（不显示明文）',
+        /已配置/.test(await page.text('#setToken')) && !/^[0-9a-f]{64}$/.test((await page.text('#setToken')).trim()),
+        await page.text('#setToken'));
       await page.press('Escape');
       check('Esc 关闭设置抽屉', await page.evaluate(() => document.getElementById('settingsMask').hidden));
 
@@ -302,6 +325,8 @@ export const scenarios = [
         return !!mask && !mask.hidden;
       }, 3000);
       await page.waitFor(() => (document.getElementById('setTerm').value || '') !== '', 6000);
+      // 等页面启动后的 boot()/首次 refresh 落定（它会把设置回填一遍，避免覆盖刚改的下拉）
+      await sleep(800);
       await page.setValue('#setBefore', '25');
       await page.setValue('#setRetention', '90');
       await page.setValue('#setAi', 'readwrite');
@@ -322,6 +347,43 @@ export const scenarios = [
       await page.waitFor(() => /已保存/.test((document.getElementById('setMsg') || {}).textContent || ''), 5000);
       check('保存成功提示「已保存」', /已保存/.test(await page.text('#setMsg')));
       check('保存后抽屉保持打开（不误关）', await page.evaluate(() => !document.getElementById('settingsMask').hidden));
+
+      // T36：微信 URL 读回脱敏 + 空输入不提交（不覆盖已配置地址）
+      check('SaveSettings 未带 notifyWechatURL（空输入=不传）', !Object.prototype.hasOwnProperty.call(body, 'notifyWechatURL'), body);
+      await page.click('#setNavNotify');
+      await page.waitFor(() => document.getElementById('setPaneNotify').classList.contains('on'), 3000);
+      const wechatEcho = await page.evaluate(() => ({
+        input: document.getElementById('setNotifyWechatURL') ? document.getElementById('setNotifyWechatURL').value : null,
+        state: document.getElementById('setNotifyWechatState') ? document.getElementById('setNotifyWechatState').textContent : '',
+        configured: !!(window.__stubState.settings || {}).notifyWechatConfigured,
+      }));
+      check('设置回显不回填微信 URL 原值', wechatEcho.input === '', wechatEcho.input);
+      check('状态行显示已配置 + 末尾提示', /已配置/.test(wechatEcho.state) && /abcd/.test(wechatEcho.state), wechatEcho.state);
+      check('不输入直接保存后仍为已配置', wechatEcho.configured === true, wechatEcho.configured);
+
+      // 混版本保护：旧前端会整份回传空串 —— 服务端（与 stub）应视为「保持原值」
+      await page.evaluate(() => window.go.main.App.SaveSettings(JSON.stringify({ notifyWechatURL: '' })));
+      await page.waitFor(() => (window.__stubCalls || []).filter((c) => c.method === 'SaveSettings').length >= 2, 5000);
+      const oldBody = await page.evaluate(() => ({
+        configured: !!(window.__stubState.settings || {}).notifyWechatConfigured,
+        hint: (window.__stubState.settings || {}).notifyWechatHint || '',
+      }));
+      check('旧请求体（空串无 clear 标志）不清空已配置', oldBody.configured === true, oldBody);
+      check('旧请求体不清空末尾提示', /abcd/.test(oldBody.hint), oldBody.hint);
+
+      // 显式「清除推送地址」：二次确认 → 提交 notifyWechatClear:true → 状态变未配置
+      await page.click('#setNotifyWechatClear');
+      await page.waitFor(() => document.getElementById('mask') && !document.getElementById('mask').hidden, 3000);
+      await page.click('#dlgOk');
+      await page.waitFor(() => (window.__stubCalls || []).filter((c) => c.method === 'SaveSettings').length >= 3, 5000);
+      const clearSave = parseCall((await page.stubCalls('SaveSettings'))[2]) || {};
+      check('清除按钮提交 notifyWechatClear:true（不靠空串）', clearSave.notifyWechatClear === true, clearSave);
+      const cleared = await page.evaluate(() => ({
+        configured: !!(window.__stubState.settings || {}).notifyWechatConfigured,
+        state: document.getElementById('setNotifyWechatState') ? document.getElementById('setNotifyWechatState').textContent : '',
+      }));
+      check('清除后服务端标记未配置', cleared.configured === false, cleared.configured);
+      check('清除后状态行显示未配置', /未配置/.test(cleared.state), cleared.state);
     },
   },
 
@@ -2007,12 +2069,17 @@ export const scenarios = [
       await page.click('#setNavNotify');
       await page.waitFor(() => document.getElementById('setPaneNotify').classList.contains('on'), 3000);
       const paneIds = ['setNotifyEnabled', 'setNotifyToast', 'setNotifyToastTest', 'setNotifyWechatURL',
-        'setNotifyWechatSave', 'setNotifyWechatTest', 'setQuietFrom', 'setQuietTo', 'setQuietMuteAll'];
+        'setNotifyWechatSave', 'setNotifyWechatTest', 'setNotifyWechatClear', 'setNotifyWechatState',
+        'setQuietFrom', 'setQuietTo', 'setQuietMuteAll'];
       const missing = await page.evaluate((ids) => ids.filter((id) => !document.getElementById(id)), paneIds);
-      check('通知设置组 9 个控件齐全', missing.length === 0, missing);
+      check('通知设置组 11 个控件齐全', missing.length === 0, missing);
       check('设置组回填服务端设置（通知开 / toast 开）', await page.evaluate(() =>
         document.getElementById('setNotifyEnabled').checked === true &&
         document.getElementById('setNotifyToast').checked === true));
+      // T36：微信 URL 读回脱敏——输入框为空、状态行提示未配置（本场景初始未配置）
+      check('微信 URL 输入框不回填原值（初始未配置为空）', await page.evaluate(() =>
+        document.getElementById('setNotifyWechatURL').value === ''));
+      check('微信状态行显示未配置', /未配置/.test(await page.text('#setNotifyWechatState')));
       await page.click('#setNotifyToastTest');
       await page.waitFor(() => /已请求系统通知/.test(document.getElementById('setNotifyToastMsg').textContent), 4000);
       check('「发送测试通知」调 App.Notify 并提示结果', (await page.stubCalls('Notify')).length === 1, await page.stubCalls('Notify'));
@@ -2069,8 +2136,12 @@ export const scenarios = [
       }));
       check('免打扰时段保存成功（设置组立即保存）',
         savedQuiet.from === quiet.from && savedQuiet.to === quiet.to, { want: quiet, got: savedQuiet });
-      // 顺便配置微信 URL：免打扰时段连微信也不能发
-      await page.evaluate(() => { window.__stubState.settings.notifyWechatURL = 'https://example.invalid/hook'; });
+      // 顺便把「已配置微信推送」标上（T36：state 里只有 configured/hint，不含原值）。
+      // 免打扰时段连微信也不能发。
+      await page.evaluate(() => {
+        window.__stubState.settings.notifyWechatConfigured = true;
+        window.__stubState.settings.notifyWechatHint = '…hook';
+      });
       await page.click('#setDrawerClose');
       await page.waitFor(() => document.getElementById('settingsMask').hidden === true, 3000);
       const toastBefore = (await page.stubCalls('Notify')).length;
@@ -2181,7 +2252,7 @@ export const scenarios = [
   // ---------- 16. T25 ICS 订阅地址（服务模式 + 局域网）----------
   {
     name: 't25-ics',
-    title: 'T25 ICS 订阅：服务模式 + 局域网时拼出含令牌的只读订阅地址，可复制；安装入口在关于页',
+    title: 'T25 ICS 订阅：服务模式 + 局域网时点复制才 reveal 拼出含令牌的只读订阅地址；安装入口在关于页',
     handlers: {
       GetRuntimeInfo: function () {
         return JSON.stringify({
@@ -2194,22 +2265,32 @@ export const scenarios = [
           serviceReachable: true,
         });
       },
+      // T36：/api/lan-info 不再回传令牌，只给 configured
       GetLANInfo: function () {
-        return JSON.stringify({ lanAccess: true, lanPort: 8787, token: 'tok-abc123', urls: ['http://192.168.1.20:8787'] });
+        return JSON.stringify({ lanAccess: true, lanPort: 8787, configured: true, urls: ['http://192.168.1.20:8787'] });
+      },
+      RevealLANToken: function () {
+        return JSON.stringify({ ok: true, token: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' });
       },
     },
     run: async (page, { check }) => {
+      const icsToken = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
       await page.click('#settingsOpen');
       await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
       await page.click('#setNavAccess');
       await page.waitFor(() => document.getElementById('setPaneAccess').classList.contains('on'), 3000);
+      // T36：默认不回读令牌 → 订阅地址先为空、不调 reveal
+      const before = await page.evaluate(() => document.getElementById('icsUrl').value);
+      check('未点复制前不自动回读令牌（订阅地址为空）', before === '', before);
+      check('未点复制前不调 RevealLANToken', (await page.stubCalls('RevealLANToken')).length === 0);
+      await page.click('#icsCopy');
       await page.waitFor(() => (document.getElementById('icsUrl').value || '').indexOf('/api/ics?token=') > 0, 6000);
-      check('订阅地址使用局域网地址 + 令牌', (await page.evaluate(() => document.getElementById('icsUrl').value)) ===
-        'http://192.168.1.20:8787/api/ics?token=tok-abc123',
+      check('点复制时按需 reveal 并拼出「局域网地址 + 令牌」', (await page.evaluate(() => document.getElementById('icsUrl').value)) ===
+        'http://192.168.1.20:8787/api/ics?token=' + icsToken,
         await page.evaluate(() => document.getElementById('icsUrl').value));
+      check('reveal 恰好调用一次', (await page.stubCalls('RevealLANToken')).length === 1);
       check('局域网可用时不显示「未开启」警告', (await page.text('#icsState')) === '', await page.text('#icsState'));
       check('订阅地址是只读输入框（避免误改令牌）', await page.evaluate(() => document.getElementById('icsUrl').readOnly === true));
-      await page.click('#icsCopy');
       await page.waitFor(() => (document.getElementById('icsMsg').textContent || '').length > 0, 4000);
       check('点复制后有明确结果提示（成功或降级手动复制）', await page.evaluate(() => {
         const txt = document.getElementById('icsMsg').textContent || '';

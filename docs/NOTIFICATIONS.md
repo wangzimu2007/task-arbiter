@@ -6,13 +6,15 @@
 |---|---|---|---|---|
 | 应用内通知中心 | 顶栏铃铛 + 未读徽标 + 右侧面板 | 开 | 设置 → 通知 → 应用内通知中心 | 只落本机 `localStorage`，最多 100 条 |
 | 系统 toast | Windows 通知（PowerShell 子进程 WinRT） | 关 | 设置 → 通知 → Windows 系统通知 | best-effort，失败只写日志 |
-| 微信推送 | 用户自填 Server酱等兼容 URL | 关 | 设置 → 通知 → 微信推送 | 桌面端直接 POST，免打扰一律不发 |
+| 微信推送 | 用户自填 Server酱等兼容 URL | 关 | 设置 → 通知 → 微信推送 | **服务端读库代发**（`POST /api/notify/wechat`），桌面只转发；免打扰一律不发 |
 
 原则：
 
 - 通知**永远不阻塞主流程**：生成失败、发送失败都只影响通知本身。
 - 应用内通知是「记录」；系统 toast / 微信是「打扰」，默认关，且只对**重要**事件触发。
-- 前端不直接访问网络：微信推送统一走桌面绑定 `App.WechatPush`（避免 WebView 跨域与明文外泄）。
+- 前端不直接访问网络：微信推送走桌面绑定 `App.WechatPush` → 服务端代发端点
+  （`POST /api/notify/wechat`）。**URL 只在服务端**：T36 起 `/api/state` 读回已脱敏，
+  桌面端/前端都拿不到明文，避免跨域与密钥外泄。
 - 不做真实前台/鼠标操作；系统 toast 只是本机通知中心 API，不模拟用户操作。
 
 ## 1. 通知类型表
@@ -67,7 +69,7 @@
 |---|---|---|
 | `notifyEnabled` | 开（缺省即开） | 应用内通知中心总开关；关掉后不再生成新通知，也不调 toast/微信 |
 | `notifyToast` | 关 | 重要通知是否弹 Windows 系统 toast |
-| `notifyWechatURL` | 空 | Server酱等推送 URL；只接受 `https://`，≤ 500 字符；空 = 不推送 |
+| `notifyWechatURL` | 空 | Server酱等推送 URL；只接受 `https://`，≤ 500 字符；空 = 不推送。**服务端内部字段**：API 读回脱敏为 `notifyWechatConfigured`/`notifyWechatHint` |
 | `quietFrom` / `quietTo` | 空 | 免打扰起止（`HH:MM`，24 小时制）；都空 = 不启用；只填一端 = 400 |
 | `quietMuteAll` | 关 | 免打扰时是否连**应用内轻提示**一起静音 |
 
@@ -115,17 +117,32 @@
 - 通知内容按纯文本处理：标题截 120 字符、正文截 400 字符（只截塞进命令行的部分，
   应用内列表里的内容不截断）；单引号按 PowerShell 规则翻倍转义，不含任何注入面。
 
-## 5. 微信推送配置（Server酱）
+## 5. 微信推送配置（Server酱，T36 起服务端代发）
 
 - 打开 <https://sct.ftqq.com> 用微信扫码登录，在「SendKey」页面复制密钥；
 - 推送地址形如 `https://sctapi.ftqq.com/<SendKey>.send`，填进
   **设置 → 通知 → 微信推送（可选）→ 推送 URL**，点「保存推送地址」；
-- 点「发送测试推送」验证（等价 `App.WechatPush`）。默认只把该通知的标题与正文
-  POST 到用户填写的 URL，请求体为 JSON：`{"title": "...", "desp": "..."}`（Server酱 v3 协议）；
+- **读回脱敏**：保存后输入框清空，状态行显示「已配置（主机…key 末 4 位）；读回不回显」；
+  要更换地址直接输入新值再保存；要清除必须点「清除推送地址…」并二次确认
+  （提交 `{"notifyWechatClear":true}`，只传空串不会清除）。
+- 点「发送测试推送」验证（等价 `App.WechatPush` → 服务端 `POST /api/notify/wechat`）。
+  服务端读取 DB 里的真实 URL，只把该通知的标题与正文 POST 出去，请求体为 JSON：
+  `{"title": "...", "desp": "..."}`（Server酱 v3 协议）；
 - 超时 8 秒；HTTP 非 2xx / 网络失败 → 前端**只提示一次**（不重试、不阻塞主流程）；
   推送地址未配置 / 免打扰时段 → 返回 `{"ok":false,"skipped":true,"reason":"..."}`，不算错误；
+  每分钟最多 6 条（服务端滑动窗口限流），超过返回 429；
 - 只有「重要」通知才推送；推送内容包含任务标题与通知正文，**URL 只存在本机库里**，
-  不经过本应用的任何第三方中转。
+  不经过本应用的任何第三方中转；端点仅本机 + 桌面身份（`X-Arbiter-Client: desktop`）。
+- **远程模式不支持微信推送（T36 口径）**：`POST /api/notify/wechat` 仅本机（loopback）。
+  桌面端用 `ARBITER_REMOTE_BASE` 连另一台机器的服务时，设置页会提示
+  「远程模式不支持微信推送，请在本机桌面端配置/发送」；远程发送/配置能力另开任务，不在本轮。
+- **限流**：单实例滑动窗口每分钟最多 6 条**成功发送**；未配置 / 免打扰 / 通知总开关关闭
+  不烧额度，发送失败也不记账（可立即重试）。
+- **混版本注意**：旧桌面端（读 `/api/state` 的 `notifyWechatURL`）在服务端升级后微信推送
+  会变成 skipped —— 桌面端需随服务一起升级（此期间 toast 不受影响）；旧桌面端保存设置
+  不会清掉已配置 URL（服务端把空串当保持），新桌面端 + 旧服务时清除标志会被忽略。
+- **服务端链路**：前端/桌面都不读 URL。`App.WechatPush` → `POST /api/notify/wechat`
+  → 服务端读 DB 里的真实 URL → 8 秒超时 POST `{title,desp}`。响应/日志均不含 URL。
 
 ## 6. 设置字段与入口
 
@@ -142,7 +159,7 @@ QuietMuteAll    bool    `json:"quietMuteAll,omitempty"`
 
 `POST /api/settings` 校验（`internal/api/admin/settings.go`）：
 
-- `notifyWechatURL`：空串合法；非空必须 `https://` + 有主机名 + ≤ 500 字符；
+- `notifyWechatURL`：非空必须 `https://` + 有主机名 + ≤ 500 字符；**只传空串不再等于清除**（旧桌面端兼容），清除要传 `notifyWechatClear:true`；
 - `quietFrom` / `quietTo`：必须同时为空或同时为合法 `HH:MM`；格式错误/只填一端 → 400 `invalid_param`；
 - 改通知设置不需要重启（响应 `restartRequired=false`）；
 - 设置变更会写一条 `settings_updated` 审计事件（`settingsDiff` 反射自动覆盖新字段）。
@@ -187,8 +204,12 @@ QuietMuteAll    bool    `json:"quietMuteAll,omitempty"`
 # 纯函数（Go）：免打扰 / URL 校验
 go test ./internal/notify
 
-# 桌面绑定：toast 命令构造、开关短路、微信推送（httptest 假服务，不真联网）
+# 桌面绑定：toast 命令构造、开关短路；微信推送为**真 api.Server + 假 TLS 推送服务**
+# 的集成测试（断言服务端真的 POST 出去，不是 fakeAPI 注入原始 settings）
 go test ./cmd/desktop -run "Notify|Wechat|Toast|Quiet"
+
+# 服务端代发端点：真 POST / 跳过 / 免打扰 / 非桌面 403 / 每分钟限流
+go test ./internal/api -run "NotifyWechat"
 
 # 设置字段校验 + 审计事件（服务端）
 go test ./internal/api -run "NotifySettings"
@@ -200,13 +221,14 @@ node cmd\desktop\frontend\notify.test.js
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ui-headless-test.ps1 -Scenario t35
 ```
 
-单测里的 toast 子进程与 HTTP 客户端都是注入点（`toastRun` / `wechatHTTPClient` / `notifyNow`），
-测试不启动 PowerShell、不联网、不刷屏。
+单测里的 toast 子进程与 HTTP 客户端都是注入点（`toastRun` / `api.Server.WechatHTTPClient` /
+`notifyNow`），测试不启动 PowerShell、不联网、不刷屏。
 
 ## 10. 已知限制 / 未做
 
-- **没有**服务端推送端点（无桌面端时的服务模式不会主动通知）；如需「服务模式也能微信通知」，
-  可在后续任务加 `POST /api/notify/wechat`（只读档白名单 + 频率限制），本任务按需求优先桌面端实现；
+- 微信推送端点 `POST /api/notify/wechat` **只由桌面端发起**（本机 + 桌面身份头）；
+  服务端不会自己主动定时通知。门禁当前是软边界（头可伪造），T22 capability 加固合并后
+  应升级为真 capability；
 - 应用内列表只在本机 `localStorage`，不随「备份与恢复 / 导出」迁移；
 - 系统 toast 在非交互会话（如纯服务/计划任务）里通常无法显示，退化为日志；
 - 外部占用检测首次刷新只建名单，不补报历史进程（避免一开机刷一串）；

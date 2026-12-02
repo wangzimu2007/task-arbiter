@@ -486,13 +486,29 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 | 历史页 | 「历史（实测耗时）」：留存行 + 统计表（样本/中位数/最大/建议/最近）+ 最近记录表（时间/任务/起止/实际分钟/结果），数据来自 `/api/duration-stats` 与 `/api/history` |
 | 历史留存 | `settings.historyRetentionDays`（0=永久，0..3650）；保存时与启动时各裁一次 `logs/durations.csv`（保留表头、原子替换） |
 | 时间表导入 | `POST /api/timetable/import`（base64 文件）追加块；`GET /api/timetable/template?format=csv|xlsx` 下载模板；支持 5 种格式，坏行跳过并报行号 |
-| 局域网访问 | `settings.lanAccess/lanPort` + 令牌 `data\lan-token.txt`；服务 `-addr auto` 时按设置绑 `0.0.0.0`；非本机请求必须带 `X-Arbiter-Token`；防火墙脚本 `scripts\lan-firewall.ps1 -Action add -Port <端口>`（管理员） |
+| 局域网访问 | `settings.lanAccess/lanPort` + 令牌 `data\lan-token.txt`；服务 `-addr auto` 时按设置绑 `0.0.0.0`；非本机请求必须带 `X-Arbiter-Token`；防火墙脚本 `scripts\lan-firewall.ps1 -Action add -Port <端口>`（管理员）。**T36 起桌面端默认只显示「已配置（末尾 …xxxx）」**：点「显示令牌」才调 `App.RevealLANToken()` 回读明文（30 秒后自动隐藏），「复制」也先按需 reveal；`/api/lan-info` 只返回 `configured` |
+| 敏感读回（T36） | 微信推送 URL 等密钥**读回脱敏**：`/api/state` 不再返回 `notifyWechatURL`，只有 `notifyWechatConfigured` / `notifyWechatHint`（主机 + key 末 4 位）。桌面端设置页输入框**留空 + placeholder/状态行提示「已配置（…abcd），输入新值以更换」**；保存时只有用户真的输入新值才提交 `notifyWechatURL`（空输入 = 不传 = 不清除），清除必须点「清除推送地址…」二次确认（**提交 `notifyWechatClear:true`**）。微信实际发送由**本机服务代发** `POST /api/notify/wechat`（桌面端 `App.WechatPush` 只转发；URL 只在服务端），保存成功只提示「已保存（密钥不回显）」。**远程模式（`ARBITER_REMOTE_BASE` 连另一台机器）不支持微信推送**（代发端点仅 loopback），设置页会提示「远程模式不支持微信推送，请在本机桌面端配置/发送」 |
 | AI 访问分级 | `settings.aiAccessMode`：**`readonly`（默认）**/`readwrite`/`off`（仅 health）；带 `X-Arbiter-Client: desktop` 的桌面端豁免。默认只读下调度脚本不受影响（`/api/tasks`、`/api/tasks/delete`、`/api/yield`、`/api/acquire`、`/api/release`、`/api/renew` + GET `/api/state` 照旧放行），审批/改设置/课表/登记表/保护名单/令牌等写操作要显式切 readwrite 或用桌面端 |
 | 端口发现 | 桌面端顺序：`ARBITER_REMOTE_BASE` > `ARBITER_URL` > `ARBITER_ADDR` > `data\addr.txt` > 服务公布 `%LOCALAPPDATA%` > 服务公布 `%PROGRAMDATA%`（两处都 health 验活）> 探测 8787/8788/8790–8850 > 本地库回退 |
 | 访问控制硬校验 | 所有请求（含 `/api/health`）先过 Host 白名单（`127.0.0.1` / `[::1]` / `localhost:<服务端口>`；`lanAccess=true` 时本机私网 IPv4）→ 否则 421 `bad_host`；带 `Origin` 时必须与 `http://<Host>` 完全同源 → 否则 403 `bad_origin`。详见 §14 |
 
 运行层：服务本次已重装为 `-addr auto`（当前解析 127.0.0.1:8787），**局域网开关改动后需重启服务生效**。
 桌面端列表：安装版 exe 已替换为 19281408 B（20:49:46 构建），备份 `arbiter.exe.bak-20261201205005`。
+
+### 运行目录 ACL（T37，安全审计 P0-2）
+
+> **上线硬前提**：部署/启用服务前必须以管理员执行
+> `scripts\harden-data-acl.ps1 -IncludeRepoRoot`，且 `scripts\check-data-acl.ps1` 返回 **0**。
+> 仓库根 / `scripts\` 未收紧时，本机用户可改写部署脚本 → 提权任务（ArbiterDeploy）执行它们
+> 等于提权执行任意代码。`package.ps1` 会做只读检查并醒目告警「未收紧 ACL，禁止上线」
+> （不阻断打包）；`deploy-elevated.ps1` 记录 acl-check 步骤（不阻断，避免自锁）。
+
+`data` / `data\logs` / `data\backups` / `data\exports` 与工作目录 `bin\`（服务可执行）/
+`logs\`（生产日志）统一收紧为 `SYSTEM/Administrators F + Users RX`，凭据文件 `Users R`；
+**`bin\arbiter.exe` 收紧后普通用户不能替换**（防本机用户替换二进制拿 SYSTEM）。
+`scripts\harden-data-acl.ps1` 必须管理员执行（非管理员 exit 2）；仓库根/`scripts\` 默认
+不收紧（`-IncludeRepoRoot` 显式开）。完整基线、命令、混版本/只读查看注意事项见
+**`docs/BACKUP.md` §7**。
 
 ### 令牌文件 ACL（动态派生，2026-12-01 夜）
 
@@ -551,7 +567,8 @@ DNS rebinding 还能让攻击者域名解析到 127.0.0.1。Host 白名单是最
 ### 14.2 严格模式（`settings.localAuthRequired`，默认 false）
 
 打开后**本机请求也必须带 `X-Arbiter-Token`**（`/api/health` 仍豁免），否则 403 `unauthorized`。
-用 `/api/lan-token/rotate` 或 `data\lan-token.txt` / `%PROGRAMDATA%\arbiter\lan-token.txt` 取令牌。
+用 `/api/lan-token/reveal`（本机 + `{"confirm":true}`，T36 起默认不回读）或直接读
+`data\lan-token.txt` / `%PROGRAMDATA%\arbiter\lan-token.txt` 取令牌。
 改动**立即生效、不需要重启**（`POST /api/settings` 回 `restartRequired=false`）。
 桌面端服务模式启动时会从 `%PROGRAMDATA%\arbiter\lan-token.txt` 读一次令牌并带上
 （`cmd/desktop/remote.go`）；轮换令牌后要重启桌面端才会拿到新值。
@@ -560,7 +577,10 @@ DNS rebinding 还能让攻击者域名解析到 127.0.0.1。Host 白名单是最
 
 - **仅本机可调**（非本机 403）；只接受 POST。
 - 生成新令牌 → 覆盖 `data\lan-token.txt`（4 条 ACE）→ 同步 `%PROGRAMDATA%\arbiter\lan-token.txt`（3 条）→ 内存立即切换。
-- 返回 `{"ok":true,"token":"<新令牌>"}`；**旧令牌立即失效**（LAN 请求用旧令牌 403）。
+- **T36 起返回 `{"ok":true,"rotatedAt":"YYYY-MM-DDThh:mm:ss"}`，不再回传令牌值**；
+  需要新令牌时走 `POST /api/lan-token/reveal`（仅本机 + `{"confirm":true}`）。
+  桌面端轮换成功后会自动 reveal 刷新本地缓存，并提示「其它设备需重新配置令牌」。
+- **旧令牌立即失效**（LAN 请求用旧令牌 403）。
 - 令牌不进日志；写文件失败返回 500 且不切换（旧令牌继续有效）。
 
 ### 14.4 默认只读：调度脚本不受影响，其余写操作要显式开

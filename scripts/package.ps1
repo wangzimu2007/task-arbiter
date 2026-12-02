@@ -30,6 +30,24 @@ if (-not $SkipHardcodeCheck) {
     }
 }
 
+# 0.5) 上线硬前提提醒（非阻断：打包 ≠ 部署）。
+#     部署/启用服务前必须：管理员执行 harden-data-acl.ps1 -IncludeRepoRoot，且
+#     check-data-acl.ps1 exit 0。未收紧 ACL 时脚本/可执行文件可被本机用户改写，
+#     提权任务（ArbiterDeploy）执行它们 = 提权执行任意代码。这里只醒目告警、不阻断打包。
+$aclCheck = Join-Path $PSScriptRoot 'check-data-acl.ps1'
+if (Test-Path -LiteralPath $aclCheck) {
+    Write-Host '检查运行目录 ACL（上线硬前提；打包不阻断）…' -ForegroundColor Cyan
+    & $aclCheck 2>&1 | Select-Object -Last 8 | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ''
+        Write-Host '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!' -ForegroundColor Red
+        Write-Host '!! 未收紧 ACL，禁止上线！                                          !!' -ForegroundColor Red
+        Write-Host '!! 先以管理员运行：scripts\harden-data-acl.ps1 -IncludeRepoRoot   !!' -ForegroundColor Red
+        Write-Host '!! 并确认：scripts\check-data-acl.ps1 返回 0，再部署/启用服务。   !!' -ForegroundColor Red
+        Write-Host '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!' -ForegroundColor Red
+    }
+}
+
 # 版本号：core.Version + git 短 sha
 $version = (& (Join-Path $PSScriptRoot '..\bin\arbiter.exe') version 2>$null) -replace '^task-arbiter\s+', ''
 if (-not $version) { $version = '0.0.1-dev' }

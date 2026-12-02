@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
 const (
@@ -85,6 +86,16 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody("io_error", err.Error()))
 		return
+	}
+	// T36：历史事件里可能还留着敏感字段原值（旧版 settingsDiff 写过 from/to）。
+	// 读侧统一做防御性脱敏（新事件本来就只有 {field,secret,changed}）；
+	// 导出 zip 的 events.json 走同一个 core.RedactAuditDetail。
+	secrets := []string{}
+	if st, serr := s.Store.Settings(); serr == nil {
+		secrets = append(secrets, st.NotifyWechatURL)
+	}
+	for i := range items {
+		items[i].Detail = core.RedactAuditDetail(items[i].Detail, secrets...)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":  apibase.OrEmpty(items),
