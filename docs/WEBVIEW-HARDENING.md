@@ -33,3 +33,11 @@ CSP 在这里的作用是**收窄网络/对象/框架来源**（禁止加载远�
 `ui-headless-test.ps1 -Scenario t73-security` 覆盖：CSP 存在与关键指令、外链走系统浏览器、
 内部链接不拦截、drop 被阻止、无 console error。Wails 真实窗口仍需发布前人工冒烟（CSP 对真实
 WebView2 的影响无法由 headless 完全替代）。
+
+## 页面自检（T4，2026-12-03）
+
+- 页面加载即安装环形缓冲（最多 50 条）：`window.onerror`、`unhandledrejection`、
+  `securitypolicyviolation`；数据只在本页面内存，不上传、不新增网络端点。
+- 设置 → 关于与更新 → 「页面自检（WebView）」显示：URL、UA、CSP 内容、WebView/runtime
+  可用性、最近 20 条错误；提供刷新按钮。
+- harness `t4-diagnostics` 覆盖：错误进缓冲、面板显示 URL/CSP、错误可见、诊断本身不制造错误。
