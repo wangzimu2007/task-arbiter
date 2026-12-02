@@ -33,6 +33,12 @@ type Server struct {
 	// 数据目录跟随 DataDir / 数据库位置（见 MetricsLogPath）。
 	MetricsLog string
 
+	// AffinitySetter 是 CPU 亲和性设置器（T46 自动绑定用）。
+	// nil = 未注入：自动绑定会跳过并记日志（不会误改任何进程）。
+	// 生产由 cmd/arbiter、cmd/desktop 注入 adapters.SetProcessAffinity；
+	// 单测注入假实现来断言「调没调、用什么 mask 调」。
+	AffinitySetter AffinitySetter
+
 	// DataDir 是局域网令牌等运行时文件的落点目录；空则跟随数据库所在目录
 	// （DB.Path() 的父目录）。单测里指到 t.TempDir()，别把令牌写进仓库。
 	DataDir string

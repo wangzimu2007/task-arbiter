@@ -34,6 +34,13 @@ type ProbeResult struct {
 	// 它**不参与** CPU 门限判定：门限看的是总体 CPUUtilPct。单核峰值只用于解释
 	// 「为什么某台机器看起来有个核心很忙、但总体占用很低」，不构成拒绝准入的理由。
 	CPUMaxCorePct int
+	// CPUPerCoreAvg30s 是每个逻辑核**最近约 30 秒**的滚动平均利用率（T46）。
+	//
+	// 与 CPUPerCorePct 的区别：后者是单次采样窗口（约 200ms）的平均，
+	// 前者由探针的滚动窗口维护（采样器每 5s 一次，窗口 30s），用于放置建议里
+	// 「避开近 30s 高占用的核」。数据不足时退化为最近一次瞬时值；
+	// 非 Windows / 探针不支持时为 nil（客户端必须能容忍缺失）。
+	CPUPerCoreAvg30s []int
 
 	// 检测到的游戏进程（前台被占用）。空表示空闲。
 	Foreground   []string

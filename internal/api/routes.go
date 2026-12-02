@@ -41,6 +41,8 @@ func (s *Server) Handler() http.Handler {
 	// 这里只登记路由；/api/schedule/suggestions 只读、不写库。
 	mux.HandleFunc(apibase.ICSPath, s.handleICS)
 	mux.HandleFunc("/api/schedule/suggestions", s.handleScheduleSuggestions)
+	// 新增（T46）：CPU 放置建议（只读；只给建议，不设置亲和性、不改准入）。
+	mux.HandleFunc("/api/cpu/placement", s.handleCPUPlacement)
 	mux.HandleFunc("/api/state", s.handleState)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------

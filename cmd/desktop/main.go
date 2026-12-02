@@ -28,6 +28,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
@@ -822,6 +823,11 @@ func newLocalApp() (*App, *store.DB, string) {
 	dataDir := filepath.Dir(dbFile)
 	srv := api.New(db, probes)
 	srv.DataDir = dataDir
+	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用），
+	// 以及每核 30s 利用率滚动窗口（放置建议用；进程退出即结束）。
+	srv.AffinitySetter = adapters.SetProcessAffinity
+	go probes.StartCoreUtilSampler(context.Background())
+	log.Printf("CPU 拓扑：%s", apibase.FormatCPUTopologyLog(srv.CPUTopologyFacts()))
 	app := &App{srv: srv, db: db, dbPath: dbFile}
 	// T34：本地库模式也要起采样循环（启动即采一次，之后每 60s；保留 7 天）。
 	// 进程退出即结束（采样器只写旁路 CSV，没有需要收尾的资源）。

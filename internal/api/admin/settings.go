@@ -10,6 +10,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
 	"github.com/wangzimu2007/task-arbiter/internal/notify"
 )
 
@@ -65,6 +66,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		QuietMuteAll      *bool   `json:"quietMuteAll"`
 		// T24 任务队列 DAG：同时运行任务数上限（0=不限，1..64），改完立即生效。
 		MaxConcurrentTasks *int `json:"maxConcurrentTasks"`
+		// T46 CPU 拓扑 / 用户预留核 / 自动绑定 / 放置策略：
+		// cpuReservedCores 是逻辑核编号；默认按物理核连带 SMT 兄弟预留，
+		// cpuReservedThreads=true 时只预留单个逻辑线程；cpuAffinityAuto 默认关；
+		// cpuPlacementStrategy 见 internal/cpuplace（""=默认 balanced-stagger）。
+		CPUReservedCores     *[]int  `json:"cpuReservedCores"`
+		CPUReservedThreads   *bool   `json:"cpuReservedThreads"`
+		CPUAffinityAuto      *bool   `json:"cpuAffinityAuto"`
+		CPUPlacementStrategy *string `json:"cpuPlacementStrategy"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -114,6 +123,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if req.MaxConcurrentTasks != nil && (*req.MaxConcurrentTasks < 0 || *req.MaxConcurrentTasks > core.MaxConcurrentTasksLimit) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
 			"maxConcurrentTasks 必须在 0..64（0=不限）"))
+		return
+	}
+	// T46 放置策略：只接受 4 个枚举值（"" = 默认策略）。
+	// 预留核的具体校验放到 WithState 里：要按「物理核连带兄弟」展开后，
+	// 再检查「至少留 1 个可用核」，需要先合并本次请求里的线程语义开关。
+	if req.CPUPlacementStrategy != nil && !cpuplace.IsValidStrategy(*req.CPUPlacementStrategy) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
+			`cpuPlacementStrategy 必须是 "" / "balanced-stagger" / "prefer-p" / "background-aware" / "off"`))
 		return
 	}
 	// 外部占用检测的永久忽略名单：统一 trim + 小写 + 去重后再限长，避免同一个进程
@@ -235,6 +252,33 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// T24：全局并发上限（0=不限），改完立即生效（acquire 每次现读设置）。
 		if req.MaxConcurrentTasks != nil {
 			st.Settings.MaxConcurrentTasks = *req.MaxConcurrentTasks
+		}
+		// T46 CPU：预留核 / 预留语义 / 自动绑定 / 放置策略。全部立即生效（每次请求现读
+		// 设置），不需要重启。预留核统一去重升序保存，方便界面回显与审计 diff。
+		if req.CPUReservedCores != nil {
+			st.Settings.CPUReservedCores = cpuplace.SortIndices(*req.CPUReservedCores)
+		}
+		if req.CPUReservedThreads != nil {
+			st.Settings.CPUReservedThreads = *req.CPUReservedThreads
+		}
+		if req.CPUAffinityAuto != nil {
+			st.Settings.CPUAffinityAuto = *req.CPUAffinityAuto
+		}
+		if req.CPUPlacementStrategy != nil {
+			v := strings.TrimSpace(*req.CPUPlacementStrategy)
+			if v != "" {
+				v = cpuplace.NormalizeStrategy(v) // 已校验合法；统一存小写枚举
+			}
+			st.Settings.CPUPlacementStrategy = v
+		}
+		// 预留核校验：编号必须存在/在范围内；按物理核展开后不能把可用核全部预留
+		// （至少留 1 个）。只有本次真的改了预留核或线程语义才校验，避免历史脏数据
+		// 让任何一次设置保存都失败。
+		if req.CPUReservedCores != nil || req.CPUReservedThreads != nil {
+			topo := s.CPUTopologyFacts()
+			if _, err := cpuplace.ValidateReserved(topo, st.Settings.CPUReservedCores, st.Settings.CPUReservedThreads); err != nil {
+				return http.StatusBadRequest, errBody("invalid_param", err.Error())
+			}
 		}
 		// 免打扰时段配对校验：只有本次真的改了才校验（避免历史脏数据让任何设置保存都失败）。
 		// 规则见 internal/notify.ValidateQuietRange：都空=不启用；只填一端=400。
