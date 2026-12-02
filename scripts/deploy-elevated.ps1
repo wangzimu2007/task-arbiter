@@ -166,7 +166,7 @@ if ($req.replaceDesktop) {
       if ($running) {
         $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         Start-Sleep -Milliseconds 800
-        Log ("已关闭旧桌面端进程数：{0}" -f $running.Count)
+        Log ("已关闭旧桌面端进程数：{0}" -f @($running).Count)
       }
       New-Item -ItemType Directory -Force $targetDir | Out-Null
       if (Test-Path $target) {
@@ -213,7 +213,7 @@ if ($req.replaceDesktop) {
           break
         }
       }
-      if ($wasRunning) { Start-Process -FilePath $target -WorkingDirectory $targetDir | Out-Null; Log '已重新拉起桌面端' }
+      # 桌面端延后到身份 pin 就绪后再拉起（消除启动初期 image_hash_mismatch 403 窗口）
       AddStep 'desktop' $true "installed=$target"
     }
     if (-not (Test-Path $src)) {
@@ -224,6 +224,7 @@ if ($req.replaceDesktop) {
       # T22 第五轮（复审 P1-2）：部署 fail-safe 顺序 —— 先收紧安装目录 ACL 并**显式校验**，
       # 通过后才写身份 pin。任一步失败：不写 pin、失败步骤记入结果，部署整体 ok=false/非 0 退出。
       $installDir = Split-Path -Parent $target
+      $pinOk = $false
       $hardenScript = Join-Path $repo 'scripts\harden-install-acl.ps1'
       $aclOk = $false
       if (Test-Path $hardenScript) {
@@ -258,8 +259,25 @@ if ($req.replaceDesktop) {
           $pinCode = $LASTEXITCODE
           $pinLine = ($pinOut | Select-Object -Last 1)
           if ($pinCode -eq 0) {
+            $pinOk = $true
             Log ("身份 pin：" + $pinLine)
             AddStep 'desktop-pin' $true "$pinLine"
+            # pin 就绪后重启服务以加载新身份 pin（避免服务用旧 pin 校验新 exe 的窗口）
+            try {
+              & sc.exe stop $svc | Out-Null
+              Start-Sleep -Seconds 2
+              & sc.exe start $svc | Out-Null
+              $svcOk = $false
+              for ($ri = 0; $ri -lt 40; $ri++) {
+                Start-Sleep -Milliseconds 500
+                try { Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 2 | Out-Null; $svcOk = $true; break } catch { }
+              }
+              Log ("服务重启以加载新 pin：ok=" + $svcOk)
+              AddStep 'service-reload-pin' $svcOk 'restarted to load new desktop pin'
+            } catch {
+              Log ("警告：服务重启加载 pin 失败：" + $_.Exception.Message)
+              AddStep 'service-reload-pin' $false $_.Exception.Message
+            }
           } else {
             Log ("错误：写身份 pin 失败（桌面端将 fail-closed）：" + ($pinOut -join ' '))
             AddStep 'desktop-pin' $false ($pinOut -join ' ')
@@ -268,6 +286,11 @@ if ($req.replaceDesktop) {
           Log ("错误：缺 " + $pinScript + "，桌面端身份 pin 未写（桌面端将 fail-closed）")
           AddStep 'desktop-pin' $false 'missing write-desktop-pin.ps1'
         }
+      }
+      if ($pinOk) {
+        if ($wasRunning) { Start-Process -FilePath $target -WorkingDirectory $targetDir | Out-Null; Log '已重新拉起桌面端（pin 已就绪）' }
+      } else {
+        Log '身份 pin 未就绪：不拉起桌面端（桌面端将 fail-closed；修复 ACL/pin 后重跑部署）'
       }
     }
   } catch { AddStep 'desktop' $false $_.Exception.Message; Log ("桌面端步骤异常：{0}" -f $_.Exception.Message) }
