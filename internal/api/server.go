@@ -155,15 +155,31 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 	// dag 只给「顺序/运行数/上限/环/失败」摘要，完整节点图在 GET /api/dag。
 	dagSnap := taskqueue.Snapshot(st)
 
+	// T45（只增字段）：CPU 槽位概况。槽位是「租约名额」，不是 CPU 利用率——
+	// 以前把 usage.cpu=1 说成「CPU 1/1 满」，会让人误以为一个核心占满、不能调度前台任务。
+	cpuSlots := core.SlotsOf(st.Leases, core.CapacityOf(st), "cpu")
+	// T46（只增字段）：CPU 拓扑事实 + 用户预留核 + 放置建议示例。
+	// 只提供事实与建议，不改任何准入判定；探针不支持拓扑时退化为同质核。
+	cpuTopology := s.CPUTopologyView(st, p)
+
 	return map[string]any{
-		"schemaVersion":   st.SchemaVersion,
-		"now":             core.TimeOf(now),
-		"mode":            string(mode),
-		"currentWeek":     core.WeekOf(st.Timetable.TermStart, now),
-		"termStart":       st.Timetable.TermStart,
-		"settings":        st.Settings,
-		"resources":       st.Resources,
-		"usage":           usage,
+		"schemaVersion": st.SchemaVersion,
+		"now":           core.TimeOf(now),
+		"mode":          string(mode),
+		"currentWeek":   core.WeekOf(st.Timetable.TermStart, now),
+		"termStart":     st.Timetable.TermStart,
+		// T36：settings 走脱敏副本 —— 敏感字段（notifyWechatURL）不进任何 API 响应，
+		// 只留 notifyWechatConfigured / notifyWechatHint。规则与实现见 core/redact.go。
+		"settings":  core.RedactSettings(st.Settings),
+		"resources": st.Resources,
+		"usage":     usage,
+		"cpuSlots":  cpuSlots,
+		// T46：CPU 拓扑（逻辑核/物理核/SMT 兄弟/P|E/处理器组/affinity/预留核/建议示例）。
+		"cpuTopology": cpuTopology,
+		// T48（只增字段）：设备事实 + 告警（GPU/磁盘/电源/网络/会话/虚拟化/安全/音频）。
+		// 纯展示：与 cpuTopology 一样不影响任何准入判定；探针未注入/非 Windows 时是
+		// 结构完整、全部分类 available=false 的快照。
+		"devices":         s.DeviceSnapshot(),
 		"ledger":          s.Ledger(st, p),
 		"tasks":           apibase.OrEmpty(st.Tasks),
 		"tasksByPriority": tasksByPriority,

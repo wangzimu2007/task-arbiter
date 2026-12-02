@@ -67,23 +67,34 @@ eq('静默类型：设置/优先级/模式', u.NOTIFY_SILENT_KINDS, ['settings_u
 eq('重要类型五类', u.NOTIFY_IMPORTANT_KINDS, ['pending', 'yield', 'backup_restored', 'security_preset_applied', 'foreign']);
 
 // ---------- 3) 设置规范化 ----------
-eq('缺省设置：通知开、toast 关、微信空、免打扰空',
-  u.notifySettings({}),
-  { enabled: true, toast: false, wechatURL: '', quietFrom: '', quietTo: '', quietMuteAll: false });
+const EMPTY_NOTIFY = {
+  enabled: true, toast: false, wechatURL: '', wechatConfigured: false, wechatHint: '',
+  quietFrom: '', quietTo: '', quietMuteAll: false,
+};
+eq('缺省设置：通知开、toast 关、微信未配置、免打扰空', u.notifySettings({}), EMPTY_NOTIFY);
 eq('显式关通知 / 开 toast / 免打扰静音',
   u.notifySettings({ notifyEnabled: false, notifyToast: true, quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true }),
-  { enabled: false, toast: true, wechatURL: '', quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true });
+  { enabled: false, toast: true, wechatURL: '', wechatConfigured: false, wechatHint: '', quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true });
 eq('微信 URL 去首尾空白、字段 null 兜住', u.notifySettings({ notifyWechatURL: '  https://x/y  ', quietFrom: null, quietTo: undefined }).wechatURL, 'https://x/y');
 eq('notifyEnabled 只认显式 false', [u.notifySettings({ notifyEnabled: 0 }).enabled, u.notifySettings({ notifyEnabled: 'false' }).enabled], [true, true]);
-eq('null / 非对象输入不抛错', u.notifySettings(null), { enabled: true, toast: false, wechatURL: '', quietFrom: '', quietTo: '', quietMuteAll: false });
+eq('null / 非对象输入不抛错', u.notifySettings(null), EMPTY_NOTIFY);
+// T36：服务端读回只有 configured / hint（不含原值）时，规范化结果要能表达「已配置」
+const redacted = u.notifySettings({ notifyWechatConfigured: true, notifyWechatHint: '…abcd' });
+eq('脱敏读回：已配置 + 末尾提示，wechatURL 为空（不回显）',
+  [redacted.wechatConfigured, redacted.wechatHint, redacted.wechatURL], [true, '…abcd', '']);
+eq('未配置时 configured=false / hint 空',
+  [u.notifySettings({}).wechatConfigured, u.notifySettings({}).wechatHint], [false, '']);
+eq('旧库保留原值：仍能识别已配置并从原值推导「主机+key 末 4 位」提示',
+  (() => { const n = u.notifySettings({ notifyWechatURL: 'https://sctapi.ftqq.com/SCT123.send' }); return [n.wechatConfigured, n.wechatHint]; })(),
+  [true, 'sctapi.ftqq.com…T123']);
 // 幂等：DOM 轮询里会把规范化后的对象再喂一次（notifyExternalPlan / notifyInAppMuted），
-// 不幂等会把 toast / 微信 URL 丢了（t35 场景真实踩过）。
+// 不幂等会把 toast / 微信 URL / 已配置状态丢了（t35 场景真实踩过）。
 eq('notifySettings 幂等（再规范化一次不丢字段）',
   u.notifySettings(u.notifySettings({
     notifyToast: true, notifyWechatURL: 'https://x/y',
     quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true,
   })),
-  { enabled: true, toast: true, wechatURL: 'https://x/y', quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true });
+  { enabled: true, toast: true, wechatURL: 'https://x/y', wechatConfigured: true, wechatHint: 'x…y', quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true });
 
 // ---------- 4) 成对时间解析 / 免打扰 ----------
 eq('HH:MM 解析', [u.notifyParseClock('00:00'), u.notifyParseClock('23:59'), u.notifyParseClock(' 07:05 ')], [0, 1439, 425]);
@@ -270,6 +281,10 @@ eq('开 toast + 配微信：都发', u.notifyExternalPlan(important, { notifyToa
 const quietNow = new Date(2026, 11, 2, 3, 0, 0);
 eq('免打扰：toast 与微信都不发', u.notifyExternalPlan(important, { notifyToast: true, notifyWechatURL: 'https://x/y', quietFrom: '23:00', quietTo: '07:00' }, quietNow),
   { enabled: true, quiet: true, important: true, toast: false, wechat: false });
+// T36：读回脱敏后只有 configured——「已配置」判断不能依赖 wechatURL 原值
+eq('脱敏读回（只有 configured）→ 微信仍发', u.notifyExternalPlan(important, { notifyToast: true, notifyWechatConfigured: true }, nowDay),
+  { enabled: true, quiet: false, important: true, toast: true, wechat: true });
+eq('脱敏读回未配置 → 微信不发', u.notifyExternalPlan(important, { notifyWechatConfigured: false }, nowDay).wechat, false);
 eq('免打扰 + 全部静音 → 应用内轻提示也停', u.notifyInAppMuted({ quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true }, quietNow), true);
 eq('免打扰但未勾全部静音 → 应用内仍提示', u.notifyInAppMuted({ quietFrom: '23:00', quietTo: '07:00' }, quietNow), false);
 eq('通知总开关关掉 → 应用内也静音', u.notifyInAppMuted({ notifyEnabled: false }, nowDay), true);
@@ -309,9 +324,19 @@ lacks('通知脚本里没有直接 fetch 外网', /fetch\(\s*["']https?:/);
 has('外部检测回调接线', /__notifyForeignScan/);
 has('外部检测脚本调用通知中心', /window\.__notifyForeignScan\(data\)/);
 has('语言切换后重画面板', /onLangChange\(\(\) => \{ renderAll\(\); \}\)/);
+// T36：微信 URL 读回脱敏 / 写时才发 / 显式清除
+has('微信 URL 输入框不回填服务端值', /if \(input && document\.activeElement !== input && !wechatDirty\) input\.value = "";/);
+has('空输入不提交 notifyWechatURL（写时才发）', /if \(typed\) body\.notifyWechatURL = typed;/);
+has('显式清除提交 notifyWechatClear 标志（空串单独出现不清除）', /saveSettingsRequest\(\{ notifyWechatClear: true \}\)/);
+lacks('清除不再依赖空串', /saveSettingsRequest\(\{ notifyWechatURL: "" \}\)/);
+has('清除按钮走二次确认', /askConfirm\(t\("settings\.notifyWechatClearTitle"\)/);
+has('状态行显示已配置/末尾提示', /settings\.notifyWechatStateOn/);
+has('回填设置时保留已配置状态（body 不含密钥）', /hasWechatInfo/);
+has('保存成功提示「密钥不回显」', /settings\.notifyWechatSavedNoEcho/);
 // 设置组控件
 for (const id of ['setNotifyEnabled', 'setNotifyToast', 'setNotifyToastTest', 'setNotifyWechatURL',
-  'setNotifyWechatSave', 'setNotifyWechatTest', 'setQuietFrom', 'setQuietTo', 'setQuietMuteAll']) {
+  'setNotifyWechatSave', 'setNotifyWechatTest', 'setNotifyWechatClear', 'setNotifyWechatState',
+  'setQuietFrom', 'setQuietTo', 'setQuietMuteAll']) {
   has('通知设置控件 #' + id, new RegExp('id="' + id + '"'));
 }
 has('设置抽屉回填通知设置', /window\.__applyNotifySettings\(st\)/);

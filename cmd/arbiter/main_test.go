@@ -12,6 +12,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -250,7 +251,7 @@ func TestRunServePublishesAddr(t *testing.T) {
 	}
 	defer db.Close()
 
-	stop, err := runServeWithDB(db, "127.0.0.1:0", fakeProbes{}, false)
+	stop, err := runServeWithDB(db, "127.0.0.1:0", fakeProbes{}, devices.DisabledProber("test"), false)
 	if err != nil {
 		t.Fatalf("启动服务失败：%v", err)
 	}

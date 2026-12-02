@@ -1526,3 +1526,78 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 | U6 | 两处文档陈述已过时 | `DESKTOP.md` §9 表仍写「拉上边 / 重叠标黄 🟡 未真机验证」，实际 §9.9 已补验；HANDOFF 写「102 个提交未 push」，实际已推完 | §9 表 vs §9.9；`git rev-list --count origin/main..main` = **0**，`origin/main` 与 `main` 同为 `064f933` | 本轮已就地改 DESKTOP 两行与 HANDOFF 那句；`V2-COMPLETE-REPORT.md` 是时间点报告，保留不改 |
 
 **本轮没有动代码**：非谷时只做只读核查 + 文档。**没有暂停目标**（`get_goal` = null）。
+
+## 2026-12-02 11:46 生产落地（T36/T37 + ACL 收紧）
+
+- 服务重建 pid 64340（`bin\arbiter.exe`），`/api/lan-info` 不再返回 token（configured=true）、`/api/audit` 生效、state settings 无 wechat 字段、`/api/notify/wechat` 无桌面头 403
+- 桌面端 20,571,648 B @11:46 替换并拉起（备份 `…bak-20261202-114649`）
+- ACL 收紧：`harden-data-acl.ps1` 提权执行（data/data\logs/data\backups/bin/logs），`check-data-acl.ps1` **exit 0**；普通用户对 data/bin 写探针被拒
+- 常驻提权任务 `ArbiterDeploy` 已删除（消除「改脚本→等提权执行」面）；`scripts\deploy.ps1` 已加回退：任务不存在时用 UAC 静默 RunAs 直接执行 `deploy-elevated.ps1`
+- 仓库根/`scripts` 仍为开发态可写（PENDING-FIXES 已记录：上线前需 `-IncludeRepoRoot` 收紧）
+
+## 2026-12-02 12:0x T45 合并 + ab_compare 日志降级
+
+- T45 已合并（`d3d0097`）：`cpuSlots`/`verdict`/`schedulable`、槽位文案、3×100ms 平均采样 + 单核数据、前台审批与 cpu/network 租约解耦；619 个 Go 测试全绿、A/B 46/0、16 套 JS、harness 20/20
+- ACL 收紧连带：`scripts/ab_compare.py` 的汇总日志在 `logs/` 不可写时自动降级到系统临时目录（对拍结论不变）
+- 生产服务仍是 T36/T37 版本（pid 64340）；T45+T22 将随下一批部署
+
+## 2026-12-02 09:00–12:10 安全加固与 CPU 语义（过程补记）
+
+> 本段为「每一步都有记录」补全：此前代码提交齐全，但 PROGRESS 缺少评审/决策过程。
+
+### T22 抢占阶段 2（强杀）—— 两轮独立 review
+- 第一轮修复版：P1-1（并发 CAS）被认可，P1-2（伪造 desktop 头上报进程树 + P-1 自助 + holderPid 死代码）**REJECT**。
+- 第二轮加固（`t22-harden1`）：per-lease reportToken（服务端只存哈希）、HolderPID（GetExtendedTcpTable 反查）、P-1 建任务/钉住需桌面 capability、密码+功能开关（PBKDF2 20 万轮、独立凭据文件、限流、5 分钟 authToken）、Duplicate 语义区分成功/失败、文档。
+- 复审 **REJECT**：测试污染生产 cap 文件、规则 `queue_task` 可自助造 P-1、cap 仍是可读文件、桌面豁免未统一要求 cap、首启可被抢注、限流可 DoS。
+- 第三轮（`t22-harden2`）：TestMain 隔离 + 前后哈希断言、规则 P-1 400、**凡带 desktop 标记的请求都要 cap**、首启审计+UI 警告、限流只对 auth 计数、身份层（pin 文件 `desktop-exe.json` = 安装路径+SHA-256；cap + 调用方 PID 反查 + 镜像路径/哈希校验；fail-closed；A/B 测试用 `ARBITER_ALLOW_UNVERIFIED_DESKTOP=1`）、部署脚本 `write-desktop-pin.ps1`。真机 15/15 PASS。
+- 当前状态：分支 `overnight/T22-fix` 待**第三轮独立复审**；未合并、未部署。
+
+### T36/T37 敏感字段脱敏 + 数据目录 ACL —— 两轮 review
+- 第二轮修复：微信改为**服务端代发** `POST /api/notify/wechat`（loopback+桌面身份+限流 6 条/分钟+尊重总开关+免打扰）、混版本三态（空串=保持、`notifyWechatClear:true`=清除）、ACL 脚本覆盖 `data/logs/backups/exports + bin + logs`、非管理员 exit 2、`-IncludeRepoRoot` 可选、部署硬前提文档。
+- 复审 **APPROVE-WITH-NITS** → 清掉 3 个 P2（`-DataDir` 误判、远程模式微信口径、部署门禁）后 PASS；主树 build/vet/test、A/B 46/0、harness 20/20 全绿。
+
+### 生产落地（11:46）
+- 服务重建 pid 64340；桌面端 20,571,648 B @11:46；`data/logs/backups/bin` ACL 收紧且 `check-data-acl` exit 0（普通用户写探针被拒）；常驻提权任务 `ArbiterDeploy` 删除，`deploy.ps1` 回退 UAC 静默直接提权；主树推送 `fbd1e3f`。
+
+### 微信推送验证（12:0x）
+- 从 `wechat-notify` skill 已配置的 Server酱 通道发真消息 → 成功；
+- 把同一 URL 写入 arbiter（服务端存储）→ `/api/state` 只回 `configured=true` + `hint=sctapi.ftqq.com…48U1`（无明文）；
+- 通过 `POST /api/notify/wechat` 服务端代发 → `{"ok":true}`，第二条真消息送达。密钥全程未打印。
+
+### T45 CPU 语义（合并 `d3d0097`）
+- 根因：`Allocate` 文案「已满 used/cap」+ 状态卡只显示 utilPct + `queryCPU` 单次采样。
+- 修复：`cpuSlots{capacity,used,free}`、`ledger.cpu{slotsFree,gatePct,utilTotalPct,utilMaxCorePct,verdict,schedulable}`；文案改「槽位不足：可用 x/y」「利用率 z% ≥ 门限」；3×100ms 平均采样 + 每核数据；前台审批与 cpu/network 租约解耦（测试锁定）；UI「CPU 槽位 可用 x/y，利用率 z%，可调度」。
+- 619 个 Go 测试全绿、A/B 46/0、16 套 JS、harness 20/20；`ab_compare` 汇总日志在 ACL 收紧后降级到临时目录（修掉一个 tempfile 未绑定 bug）。
+
+### 决策登记（用户确认）
+- 通知：不只微信；保留微信并迁移为渠道之一；鸿蒙 4 可跑安卓 App，纯血鸿蒙 NEXT 不行（微信/企微/钉钉/飞书/邮件可用，ntfy 需卓易通，Web Push 华为浏览器支持未知）；T42 首批 8 provider、T43 UI、T44 华为 Push Kit 可选。
+- CPU：超线程不废（槽位优先物理核，超出物理核数才溢出用 SMT 兄弟）；预留核心默认按物理核（高级单线程）；前台优先 P 核、后台按重/轻分类（重后台仍可拿 P 核），空闲度优先；AMD/无 SMT 退化同质核；T46/T47。
+- 设备：T48 先「展示+警告」不进硬准入；T49 多卡按卡分配（gpu:0/gpu:1 + iGPU）已批准。
+- 安全权限：桌面身份走**强化路线**（cap + 调用方进程路径/哈希 pin）。
+
+## 2026-12-02 12:30–13:0x T46/T47 CPU 拓扑与预留核心（已合并）
+
+- **T46（后端，`0e949ca`）**：`GetLogicalProcessorInformationEx(RelationProcessorCore)` 探测逻辑核↔物理核↔SMT 兄弟↔P/E↔处理器组↔可用 affinity；AMD/无 SMT 退化为同质核。用户预留核 `cpuReservedCores`（默认按物理核连带兄弟，`cpuReservedThreads` 高级单线程；不可全预留）。槽位映射：先物理核、超出溢出 SMT 兄弟、同核两线程成对。可解释放置建议（前台 P、后台按重/轻分类、空闲度优先、4 策略）。可选自动绑定 `cpuAffinityAuto` 默认关 + 安全闸门 + 审计。真机：24 逻辑核=24 物理核无 SMT、P=8/E=16、预留 [0,2] 后建议排除。677 测试全绿、A/B 46/0。
+- **T47（UI，`4241f20`）**：`#cpuCard` 物理核分组/SMT 兄弟/P-E/同质三态、每核 30s 热力、可用/预留/排除着色、点选预留（物理核粒度+单线程高级）、400 回滚、建议核组+可折叠理由+置信度、策略下拉+自动绑定开关（默认关+警告）、空态降级。i18n 63 key、cpui.test 141 断言、harness t47 43+6 checks、总计 22/22。
+- 主树：677 Go 测试、17+1 套 JS、A/B 46/0、BOM/hardcodes OK。
+- 待部署：T45（CPU 语义）+ T46/T47（拓扑 UI）与 T22 一起，随下一批部署（需提权写 pin + 收紧安装目录 ACL）。
+
+## 2026-12-02 12:10–13:30 T22 身份层七轮复审 + T46/T47 合并
+
+- **T22 身份层复审循环（每轮都有真实绕过，逐层关掉）**：
+  1. REJECT：伪造 desktop 头可上报他人租约 / P-1 自助 / holderPid 死代码 → 加固（reportToken/holderPID/P-1 闸门/密码+开关）；
+  2. REJECT：测试污染生产 cap、规则 `queue_task` 可造 P-1、cap 可读文件、桌面豁免不全、首启抢注、限流 DoS → 修（TestMain 隔离、规则禁 P-1、统一 cap、首启审计、限流只对 auth）；
+  3. REJECT：pin 目标 exe 可被同用户替换（hash 缓存 path+size+mtime）→ 修（fileID+ChangeTime、部署 ACL）；
+  4. REJECT：`SetFileInformationByHandle` **可写 ChangeTime**，四项缓存键全可伪造 → 修（取消缓存、每次同句柄重哈希、部署 fail-safe、服务端 ACL 自检）；
+  5. REJECT：**祖先目录可写**（`%LOCALAPPDATA%\Programs` 用户 FullControl）→ 改名安装目录+还原受信 exe 绕过 → 修（安装迁 Program Files、服务端整条祖先链自检、refuse 硬链接/reparse）；
+  6. **APPROVE-WITH-NITS**：真实绕过已关闭；剩余 NIT 为文档矛盾/安装器退出码/备份命名/VerifyOnly 口径 → 收尾中。
+- **T46（`0e949ca`）/T47（`4241f20`）已合并**：CPU 拓扑/预留核/SMT 映射/放置建议 + `#cpuCard` UI（物理核分组、热力、三态、预留点选、建议理由、策略、自动绑定开关）；677 Go 测试、17+1 套 JS、harness 22/22、A/B 46/0。
+- **部署**：原排队的 T45/T46/T47 部署已取消（避免与 T22 Program Files 迁移混跑）；等 T22 合并后一次性提权迁移部署。
+- **T48 设备事实层**进行中（devices-facts worker）：GPU 列表/磁盘/电源/网络/会话/温度/虚拟化/Defender/音频，只展示+警告不改准入。
+
+## 2026-12-02 13:0x T48 设备事实层（已合并 `633586c`）
+
+- `internal/devices`：DXGI GPU 列表（核显/独显/多卡/LUID）+ nvidia-smi 补温度/功耗/编码解码、磁盘卷、电源/电池、网络接口/计量/VPN、会话锁屏/RDP/空闲、虚拟化（VT/Hyper-V/WHPX/WSL）、Defender/WU、音频显式 unavailable；分项并发+超时+8s 缓存 SWR。
+- **只展示+警告，不改准入**：14 类警告（磁盘低/电池/计量/锁屏/RDP/GPU 温度/Defender 扫描等）；`TestAdmissionUnaffectedByDevices` 断言准入完全不受影响。
+- 真机：RTX 5090 Laptop 独显 23.6GB + Intel 核显 + Basic Render；C/D/E/F 磁盘；电池 79% AC；8 个网络接口（有线/WSL/VPN/计量）；Defender 实时扫描被抓到并告警。
+- 前端设备卡 + i18n 113 key + `devices.test.js` 121 断言；harness 23/23（新增 `t48-devices`）；主树 720 Go 测试全绿、A/B 46/0、18+1 套 JS。

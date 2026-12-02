@@ -386,12 +386,21 @@ def main():
     print(f"\n共 {len(rows)} 项，差异 {diffs} 项")
 
     # 写一行汇总，供 build-overnight-report 读取（手动运行也要留痕）
+    # 注意：生产 data/logs 已被 ACL 收紧（普通用户只读），此时退回系统临时目录，
+    # 不让「统计写不进去」干扰对拍结论。
     try:
-        logs = pathlib.Path(__file__).resolve().parent.parent / "logs"
-        logs.mkdir(exist_ok=True)
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-        with open(logs / "ab-summary.log", "a", encoding="utf-8") as fh:
-            fh.write(f"{stamp} steps={len(rows)} diffs={diffs} result={'OK' if diffs == 0 else 'DIFF'}\n")
+        line = f"{stamp} steps={len(rows)} diffs={diffs} result={'OK' if diffs == 0 else 'DIFF'}\n"
+        logs = pathlib.Path(__file__).resolve().parent.parent / "logs"
+        try:
+            logs.mkdir(exist_ok=True)
+            with open(logs / "ab-summary.log", "a", encoding="utf-8") as fh:
+                fh.write(line)
+        except OSError:
+            fallback = pathlib.Path(tempfile.gettempdir()) / "arbiter-ab-summary.log"
+            with open(fallback, "a", encoding="utf-8") as fh:
+                fh.write(line)
+            print(f"（logs 目录不可写，汇总写入 {fallback}）")
     except Exception as exc:  # 统计写不进去不影响对拍结论
         print(f"（汇总写入失败：{exc}）")
     return 0 if diffs == 0 else 1

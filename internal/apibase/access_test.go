@@ -239,11 +239,11 @@ func TestOffMode(t *testing.T) {
 	}
 }
 
-// TestLANInfo：/api/lan-info 仅本机可读；token 是 32 字节 hex。
+// TestLANInfo：/api/lan-info 仅本机可读；T36 起响应**不含令牌明文**，只给 configured。
 func TestLANInfo(t *testing.T) {
 	s := newAccessServer(t, core.Settings{})
 
-	// 本机 GET → 200，token 32 字节 hex
+	// 本机 GET → 200：没有 token 字段、configured=false（惰性生成：只读查询不落盘）
 	localReq := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
 	localReq.RemoteAddr = "127.0.0.1:1234"
 	localReq.Host = "127.0.0.1:8787"
@@ -252,27 +252,45 @@ func TestLANInfo(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("本机 /api/lan-info 应 200：%d %s", rec.Code, rec.Body.String())
 	}
-	var body struct {
-		LANAccess bool     `json:"lanAccess"`
-		LANPort   int      `json:"lanPort"`
-		Token     string   `json:"token"`
-		URLs      []string `json:"urls"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+	var raw map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatalf("响应解析失败：%v", err)
 	}
-	if n, err := hex.DecodeString(body.Token); err != nil || len(n) != 32 {
-		t.Fatalf("token 应是 32 字节 hex（64 字符）：%q err=%v", body.Token, err)
+	if _, has := raw["token"]; has {
+		t.Fatalf("T36 起 /api/lan-info 不得返回令牌明文：%v", raw)
 	}
-	if body.LANAccess || body.LANPort != 0 || len(body.URLs) != 0 {
-		t.Fatalf("默认设置应 lanAccess=false / lanPort=0 / urls 为空：%+v", body)
+	if raw["configured"] != false {
+		t.Fatalf("未生成令牌时 configured 应为 false：%v", raw)
+	}
+	if raw["lanAccess"] != false || raw["lanPort"] != float64(0) {
+		t.Fatalf("默认设置应 lanAccess=false / lanPort=0：%v", raw)
+	}
+	if urls, ok := raw["urls"].([]any); !ok || len(urls) != 0 {
+		t.Fatalf("默认设置 urls 应是空数组：%v", raw["urls"])
+	}
+	if _, err := os.Stat(s.LANTokenPath()); !os.IsNotExist(err) {
+		t.Fatalf("只读 /api/lan-info 不应触发生成令牌文件：%v", err)
 	}
 
-	// 非本机 → 403（即使带对了令牌：令牌等同密码，不能从局域网里再取一份）
+	// 令牌生成后：configured=true，但仍然不回传值
+	tok := s.LANToken()
+	rec = httptest.NewRecorder()
+	s.ServeLANInfo(rec, localReq)
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("响应解析失败：%v", err)
+	}
+	if raw["configured"] != true {
+		t.Fatalf("令牌已生成时 configured 应为 true：%v", raw)
+	}
+	if _, has := raw["token"]; has {
+		t.Fatalf("已生成令牌也不得回传明文：%v", raw)
+	}
+
+	// 非本机 → 403（即使带对了令牌：本机专属信息不在局域网里广播）
 	remoteReq := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
 	remoteReq.RemoteAddr = "192.168.1.50:5000"
 	remoteReq.Host = "127.0.0.1:8787"
-	remoteReq.Header.Set(HeaderLANToken, s.LANToken())
+	remoteReq.Header.Set(HeaderLANToken, tok)
 	rec = httptest.NewRecorder()
 	s.ServeLANInfo(rec, remoteReq)
 	if rec.Code != http.StatusForbidden {
@@ -287,6 +305,73 @@ func TestLANInfo(t *testing.T) {
 	s.ServeLANInfo(rec, postReq)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /api/lan-info 应 405：%d", rec.Code)
+	}
+}
+
+// TestLANTokenReveal：POST /api/lan-token/reveal 本机 + confirm=true 才返回令牌；
+// 其它来源/方法/未确认一律拒绝（这是「刻意回读」，不是默认行为）。
+func TestLANTokenReveal(t *testing.T) {
+	s := newAccessServer(t, core.Settings{})
+	want := s.LANToken() // 先拿到预期的令牌值（同时也确保已生成）
+
+	// 本机 + confirm=true → 200 + 合法令牌
+	req := httptest.NewRequest(http.MethodPost, "/api/lan-token/reveal",
+		strings.NewReader(`{"confirm":true}`))
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1:8787"
+	rec := httptest.NewRecorder()
+	s.ServeLANTokenReveal(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("本机 reveal 应 200：%d %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		OK    bool   `json:"ok"`
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("reveal 响应不是 JSON：%q", rec.Body.String())
+	}
+	if !body.OK || !isLANToken(body.Token) || body.Token != want {
+		t.Fatalf("reveal 应返回当前令牌：%+v want=%q", body, want)
+	}
+
+	// 未带 confirm（或 confirm=false）→ 400；不回读令牌
+	for _, b := range []string{``, `{}`, `{"confirm":false}`} {
+		req := httptest.NewRequest(http.MethodPost, "/api/lan-token/reveal", strings.NewReader(b))
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Host = "127.0.0.1:8787"
+		rec := httptest.NewRecorder()
+		s.ServeLANTokenReveal(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("confirm 缺失时应 400（body=%q）：%d %s", b, rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("拒绝响应不得带出令牌：%s", rec.Body.String())
+		}
+	}
+
+	// 非本机 → 403（即使 body 带 confirm）
+	remoteReq := httptest.NewRequest(http.MethodPost, "/api/lan-token/reveal",
+		strings.NewReader(`{"confirm":true}`))
+	remoteReq.RemoteAddr = "192.168.1.50:5000"
+	remoteReq.Host = "127.0.0.1:8787"
+	rec = httptest.NewRecorder()
+	s.ServeLANTokenReveal(rec, remoteReq)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("非本机 reveal 应 403：%d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), want) {
+		t.Fatalf("403 响应不得带出令牌：%s", rec.Body.String())
+	}
+
+	// 非 POST → 405（避免被图片标签/预取触发）
+	getReq := httptest.NewRequest(http.MethodGet, "/api/lan-token/reveal", nil)
+	getReq.RemoteAddr = "127.0.0.1:1234"
+	getReq.Host = "127.0.0.1:8787"
+	rec = httptest.NewRecorder()
+	s.ServeLANTokenReveal(rec, getReq)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET reveal 应 405：%d", rec.Code)
 	}
 }
 
@@ -534,7 +619,7 @@ func TestRotateLANToken(t *testing.T) {
 	// （生产上 LocalSystem/管理员有 F），先把测试目录 ACL 放宽来模拟。
 	relaxTestDirACL(t, filepath.Dir(ProgramDataLANTokenPath()))
 
-	// 本机 POST → 200 + 新令牌
+	// 本机 POST → 200 + 新令牌（T36 起响应**不回传令牌值**，只给 ok/rotatedAt）
 	req := httptest.NewRequest(http.MethodPost, "/api/lan-token/rotate", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.Host = "127.0.0.1:8787"
@@ -544,20 +629,28 @@ func TestRotateLANToken(t *testing.T) {
 		t.Fatalf("本机轮换应 200：%d %s", rec.Code, rec.Body.String())
 	}
 	var body struct {
-		OK    bool   `json:"ok"`
-		Token string `json:"token"`
+		OK        bool   `json:"ok"`
+		RotatedAt string `json:"rotatedAt"`
+		Token     string `json:"token"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("轮换响应不是 JSON：%q", rec.Body.String())
 	}
-	if !body.OK || !isLANToken(body.Token) {
-		t.Fatalf("轮换响应应有 ok=true 与合法令牌：%+v", body)
+	if !body.OK {
+		t.Fatalf("轮换响应应有 ok=true：%+v", body)
 	}
-	if body.Token == oldToken {
+	if body.Token != "" || strings.Contains(rec.Body.String(), `"token"`) {
+		t.Fatalf("T36 起轮换响应不得回传令牌明文：%s", rec.Body.String())
+	}
+	if _, err := time.ParseInLocation("2006-01-02T15:04:05", body.RotatedAt, time.Local); err != nil {
+		t.Fatalf("rotatedAt 应是 2006-01-02T15:04:05：%q err=%v", body.RotatedAt, err)
+	}
+	newToken := s.LANToken()
+	if !isLANToken(newToken) {
+		t.Fatalf("轮换后内存令牌应合法：%q", newToken)
+	}
+	if newToken == oldToken {
 		t.Fatal("轮换后令牌不该与旧值相同")
-	}
-	if got := s.LANToken(); got != body.Token {
-		t.Fatalf("内存令牌应立即切到新值：%q != %q", got, body.Token)
 	}
 
 	// 落盘内容同步（数据目录那份 + ProgramData 副本）
@@ -565,16 +658,16 @@ func TestRotateLANToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读令牌文件失败：%v", err)
 	}
-	if got := strings.TrimSpace(string(raw)); got != body.Token {
-		t.Fatalf("数据目录令牌文件应更新：%q != %q", got, body.Token)
+	if got := strings.TrimSpace(string(raw)); got != newToken {
+		t.Fatalf("数据目录令牌文件应更新：%q != %q", got, newToken)
 	}
 	if shared := ProgramDataLANTokenPath(); shared != "" {
 		raw, err := os.ReadFile(shared)
 		if err != nil {
 			t.Fatalf("ProgramData 令牌副本应存在 %s：%v", shared, err)
 		}
-		if got := strings.TrimSpace(string(raw)); got != body.Token {
-			t.Fatalf("ProgramData 副本应同步新令牌：%q != %q", got, body.Token)
+		if got := strings.TrimSpace(string(raw)); got != newToken {
+			t.Fatalf("ProgramData 副本应同步新令牌：%q != %q", got, newToken)
 		}
 	}
 
@@ -585,25 +678,34 @@ func TestRotateLANToken(t *testing.T) {
 		t.Fatalf("旧令牌应立即失效（403）：%d %s", rec.Code, rec.Body.String())
 	}
 	rec = doAccess(s, http.MethodGet, "/api/tasks", "192.168.1.50:5000",
-		map[string]string{HeaderLANToken: body.Token})
+		map[string]string{HeaderLANToken: newToken})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("新令牌应放行：%d %s", rec.Code, rec.Body.String())
 	}
 
-	// /api/lan-info 返回新令牌
+	// /api/lan-info 仍不回传令牌；要值必须走 reveal
 	infoReq := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
 	infoReq.RemoteAddr = "127.0.0.1:1234"
 	infoReq.Host = "127.0.0.1:8787"
 	rec = httptest.NewRecorder()
 	s.ServeLANInfo(rec, infoReq)
-	var info struct {
+	if strings.Contains(rec.Body.String(), newToken) {
+		t.Fatalf("/api/lan-info 不得带出令牌明文：%s", rec.Body.String())
+	}
+	revealReq := httptest.NewRequest(http.MethodPost, "/api/lan-token/reveal",
+		strings.NewReader(`{"confirm":true}`))
+	revealReq.RemoteAddr = "127.0.0.1:1234"
+	revealReq.Host = "127.0.0.1:8787"
+	rec = httptest.NewRecorder()
+	s.ServeLANTokenReveal(rec, revealReq)
+	var revealed struct {
 		Token string `json:"token"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
-		t.Fatalf("/api/lan-info 响应不是 JSON：%q", rec.Body.String())
+	if err := json.Unmarshal(rec.Body.Bytes(), &revealed); err != nil {
+		t.Fatalf("reveal 响应不是 JSON：%q", rec.Body.String())
 	}
-	if info.Token != body.Token {
-		t.Fatalf("/api/lan-info 应返回新令牌：%q != %q", info.Token, body.Token)
+	if revealed.Token != newToken {
+		t.Fatalf("reveal 应返回新令牌：%q != %q", revealed.Token, newToken)
 	}
 }
 

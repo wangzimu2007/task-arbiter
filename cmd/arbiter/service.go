@@ -14,6 +14,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -314,7 +315,10 @@ type arbiterService struct {
 func (h *arbiterService) Execute(_ []string, r <-chan svc.ChangeRequest, changes chan<- svc.Status) (bool, uint32) {
 	changes <- svc.Status{State: svc.StartPending}
 
-	stopServe, err := runServe(h.addr, h.dbPath, adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"}))
+	// T48：服务模式同样注入真实设备探针（只展示 + 告警，不参与准入）。
+	stopServe, err := runServe(h.addr, h.dbPath,
+		adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"}),
+		devices.NewProber())
 	if err != nil {
 		log.Printf("启动失败：%v", err)
 		changes <- svc.Status{State: svc.Stopped}

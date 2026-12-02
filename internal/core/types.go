@@ -402,6 +402,13 @@ type Lease struct {
 	// 「leaseId → 哈希」的内存索引（apibase.Server.reportTokenHashes）在租约存活期间
 	// 做校验。服务重启会让旧令牌全部失效（fail-closed：旧租约不能上报，需重新 acquire）。
 	ReportTokenHash string `json:"-"`
+
+	// SuggestedCores 是自动绑定时**实际设置到持有进程**的核组（T46）。
+	//
+	// 只在 settings.cpuAffinityAuto=true、任务有 holderPID、且 SetProcessAffinityMask
+	// 成功时写入；之后的放置建议会避开这些核（「当前租约已占核」）。
+	// omitempty：未启用自动绑定时响应/落库字节与加字段前完全一致（A/B 契约）。
+	SuggestedCores []int `json:"suggestedCores,omitempty"`
 }
 
 // DebtState 是恢复令牌的状态。
@@ -578,6 +585,28 @@ type Settings struct {
 	// 故意**不接受**这个字段（带过来也忽略），防止绕过密码直接打开强杀。
 	// 密码哈希不在 settings 里，单独存 <数据目录>\force-kill-auth.json（ACL 收紧）。
 	ForceKillEnabled bool `json:"forceKillEnabled,omitempty"`
+	// ---- T46 CPU 拓扑 / 用户预留核 / 放置建议 ----
+	//
+	// CPUReservedCores 是用户预留的**逻辑核编号**（与 /api/state 的
+	// cpuTopology.cores[].index 一致）。默认语义是**按物理核预留**：
+	// 勾选逻辑核 N，则 N 所在物理核的全部 SMT 兄弟一起预留（用户想表达的是
+	// 「这个物理核别给我用」，而不是「只留一个线程别用」）。
+	// 高级配置 CPUReservedThreads=true 时只预留勾选的那一个逻辑线程。
+	// 预留核永不出现在放置建议里、自动绑定永不包含；且不允许把可用核全部预留
+	// （至少留 1 个）。校验语义见 internal/cpuplace 与 docs/CPU-TOPOLOGY.md。
+	CPUReservedCores []int `json:"cpuReservedCores,omitempty"`
+	// CPUReservedThreads 是预留核的高级语义开关：true = 只预留单个逻辑线程；
+	// false（默认）= 按物理核连带 SMT 兄弟一起预留。
+	CPUReservedThreads bool `json:"cpuReservedThreads,omitempty"`
+	// CPUAffinityAuto 是「自动绑定 CPU 亲和性」总开关，**默认关**。
+	// 只对 arbiter 管理的任务（有租约、holderPID>0）在 acquire 成功后设置一次；
+	// 前台任务/保护名单/系统关键进程一律跳过；失败只记日志、不阻断任务；
+	// 成功写审计事件 cpu_affinity_applied。本字段只影响建议与绑定，不改准入规则。
+	CPUAffinityAuto bool `json:"cpuAffinityAuto,omitempty"`
+	// CPUPlacementStrategy 是放置建议策略（"" = 默认 balanced-stagger）：
+	// balanced-stagger / prefer-p / background-aware / off。只影响建议，
+	// 不改任何业务准入（cpu 槽位/利用率语义保持原样）。
+	CPUPlacementStrategy string `json:"cpuPlacementStrategy,omitempty"`
 }
 
 // 通知设置的默认值（T35）：校验与前端都从这里取事实来源。

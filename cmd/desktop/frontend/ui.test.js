@@ -33,7 +33,7 @@ if (from < 0 || to < 0 || to <= from) { console.error('EXTRACT_FAIL'); process.e
 const chunk = src.slice(from, to) +
   '\n;globalThis.__ui = { hhmm, span, rangeText, badgeTextFor, parseDay, addDays, mondayOf, dayIdx,' +
   ' weekNumberFor, dayLabel, icsEsc, icsFold, icsStamp, weeksArrayFrom, weeksICS, icsFor,' +
-  ' searchHit, filterBlocks, aiModeValue, WEEKDAY_CN, BYDAY_ICS, ICS_LINE_MAX };';
+  ' searchHit, filterBlocks, aiModeValue, cpuCardText, WEEKDAY_CN, BYDAY_ICS, ICS_LINE_MAX };';
 
 const ctx = vm.createContext({ Math, String, Number, Array, Object, JSON, Date, RegExp });
 vm.runInContext(chunk, ctx);
@@ -62,6 +62,70 @@ eq('badge 空 state 不炸', u.badgeTextFor(null), { main: '保留（需批准�
 // 保留时即使有 currentAway 也不该拿 away 的时间冒充（两者语义不同）
 eq('badge 保留态忽略 currentAway', u.badgeTextFor({ mode: 'reserved', currentAway: away.currentAway }).time, '');
 eq('badge 上课态 title 含时间', /08:00–09:40/.test(u.badgeTextFor(away).title), true);
+
+// 1.2b CPU 状态卡文案（T45）：槽位（租约名额）与利用率（探针）分开说，
+// 禁止出现「已满 1/2」这类把槽位数说成 CPU 满载的措辞（2026-12-02 实测误报）。
+const CPU_I18N = {
+  'stats.cpuSlots': 'CPU 槽位 可用 {free}/{cap}',
+  'stats.cpuSep': '，',
+  'stats.cpuUtil': '利用率 {pct}%',
+  'stats.cpuVerdictOk': '可调度',
+  'stats.cpuVerdictSlots': '槽位不足',
+  'stats.cpuVerdictUtil': '利用率过高',
+  'stats.cpuMaxCore': '（单核峰值 {pct}%）',
+  'stats.probeUnavailable': '探针不可用',
+};
+const cpuTr = (k, p) => String(CPU_I18N[k] || k).replace(/\{(\w+)\}/g, (_, n) => (p && p[n] != null ? p[n] : ''));
+const cpuSlots12 = { capacity: 2, used: 1, free: 1 };
+eq(
+  'cpuCardText：槽位可用 + 利用率 + 可调度（实测 cap2/used1/util13）',
+  u.cpuCardText(
+    { ok: true, utilPct: 13, utilTotalPct: 13, slotsFree: 1, gatePct: 95, utilMaxCorePct: 88, verdict: 'ok', schedulable: true },
+    cpuSlots12,
+    cpuTr
+  ),
+  'CPU 槽位 可用 1/2，利用率 13%，可调度（单核峰值 88%）'
+);
+eq(
+  'cpuCardText：槽位不足',
+  u.cpuCardText(
+    { ok: true, utilPct: 13, slotsFree: 0, gatePct: 95, verdict: 'slots_exhausted', schedulable: false },
+    { capacity: 2, used: 2, free: 0 },
+    cpuTr
+  ),
+  'CPU 槽位 可用 0/2，利用率 13%，槽位不足'
+);
+eq(
+  'cpuCardText：利用率过高',
+  u.cpuCardText(
+    { ok: true, utilPct: 99, slotsFree: 1, gatePct: 95, verdict: 'util_gate', schedulable: false },
+    cpuSlots12,
+    cpuTr
+  ),
+  'CPU 槽位 可用 1/2，利用率 99%，利用率过高'
+);
+eq(
+  'cpuCardText：无单核数据时不显示峰值',
+  u.cpuCardText(
+    { ok: true, utilPct: 13, slotsFree: 1, gatePct: 95, utilMaxCorePct: null, verdict: 'ok' },
+    cpuSlots12,
+    cpuTr
+  ),
+  'CPU 槽位 可用 1/2，利用率 13%，可调度'
+);
+// 旧服务端没有 cpuSlots 时退化为「只看利用率」，仍然不允许出现「已满」。
+eq('cpuCardText：缺槽位字段时退化', u.cpuCardText({ ok: true, utilPct: 12 }, {}, cpuTr), '利用率 12%');
+eq('cpuCardText：探针不可用', u.cpuCardText({ ok: false }, {}, cpuTr), '探针不可用');
+for (const v of ['ok', 'slots_exhausted', 'util_gate']) {
+  const util = v === 'util_gate' ? 99 : 13;
+  const free = v === 'slots_exhausted' ? 0 : 1;
+  const text = u.cpuCardText(
+    { ok: true, utilPct: util, slotsFree: free, gatePct: 95, verdict: v },
+    { capacity: 2, used: 2 - free, free: free },
+    cpuTr
+  );
+  eq('cpuCardText 不含「已满」：' + v, /已满/.test(text), false);
+}
 
 // 1.3 第 N 周：termStart 所在周 = 第 1 周（与服务端 core.WeekOf 同规则）
 // 2026-08-24 是周一（已核对）；2026-12-01 距它 99 天 = 第 15 周；2027-01-05 距 134 天 = 第 20 周（跨年）。
@@ -230,6 +294,7 @@ hasD('局域网开关', /id="setLan" type="checkbox"/);
 hasD('局域网端口', /id="setLanPort" type="number" min="0" max="65535"/);
 hasD('令牌显示', /id="setToken"/);
 hasD('令牌复制', /id="setCopyToken"/);
+hasD('令牌按需显示按钮（默认不回读）', /id="setShowToken"/);
 hasD('令牌轮换按钮', /id="setRotateToken"/);
 hasD('防火墙脚本路径提示', /scripts\\lan-firewall\.ps1 -Action add -Port/);
 hasD('重启黄条', /id="setRestartHint" hidden/);
@@ -369,6 +434,14 @@ has('拖拽保存仍在', /if \(d\.end - d\.start < SNAP/);
 // 指针丢失兜底（docs/DESKTOP.md §9.10）不能被这次改动打掉
 has('blur 兜底仍在', /addEventListener\("blur",[\s\S]{0,400}if \(!drag\) return;/);
 has('buttons===0 兜底仍在', /e\.buttons === 0/);
+
+// T45：CPU 槽位语义的源码锚点（防止 render 退回只显示 utilization、或 i18n key 被删）
+has('render 用 cpuCardText 渲染 CPU 卡', /\$\("cpu"\)\.textContent = cpuCardText\(c, st\.cpuSlots, t\)/);
+has('i18n 有 stats.cpuSlots', /"stats\.cpuSlots":/);
+has('i18n 有 stats.cpuVerdictSlots', /"stats\.cpuVerdictSlots":/);
+has('i18n 有 stats.cpuVerdictUtil', /"stats\.cpuVerdictUtil":/);
+has('i18n 有 stats.cpuMaxCore', /"stats\.cpuMaxCore":/);
+lacks('dist 的用户可见文案里不再有「已满」', /"[^"\n]*已满[^"\n]*"/);
 
 // ---------- 6) 不引入外部资源 / 无框架 ----------
 lacks('无外链 script', /<script[^>]+src=/);

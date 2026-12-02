@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // notifyTestSettings 造一份「系统 toast 开、其余默认」的设置。
@@ -23,7 +26,7 @@ func notifyTestSettings() core.Settings {
 func stubNotify(t *testing.T) (toast *toastRecorder) {
 	t.Helper()
 	rec := &toastRecorder{}
-	oldRun, oldNow, oldClient := toastRun, notifyNow, wechatHTTPClient
+	oldRun, oldNow := toastRun, notifyNow
 	notifyNow = func() time.Time { return time.Date(2026, 12, 2, 10, 0, 0, 0, time.Local) }
 	toastRun = func(script string) error {
 		rec.calls++
@@ -31,7 +34,7 @@ func stubNotify(t *testing.T) (toast *toastRecorder) {
 		return rec.err
 	}
 	t.Cleanup(func() {
-		toastRun, notifyNow, wechatHTTPClient = oldRun, oldNow, oldClient
+		toastRun, notifyNow = oldRun, oldNow
 	})
 	return rec
 }
@@ -171,35 +174,51 @@ func TestNotifySettingsReadErrorIsSilent(t *testing.T) {
 	}
 }
 
-// ---------- WechatPush ----------
+// ---------- WechatPush（T36：真 api.Server 转发 + 真 HTTP POST 集成测试） ----------
+//
+// 为什么用真 api.Server 而不是 fakeAPI：review 指出旧测试用 fakeAPI 注入原始
+// settings，把「桌面端自己读 URL」的坏契约测成了绿。现在契约是「桌面端只转发，
+// 服务端读库里的 URL 发送」，所以必须走真 server + 真 HTTP 客户端才能测到全链路。
 
-func TestWechatPushNotConfigured(t *testing.T) {
-	_ = stubNotify(t)
-	app := &App{srv: &fakeAPI{state: map[string]any{"settings": core.Settings{}}}}
-	raw, err := app.WechatPush("t", "b")
+// newRealNotifyServer 建一个真 api.Server（临时库 + 固定时钟），settings 写进库里。
+func newRealNotifyServer(t *testing.T, settings core.Settings) *api.Server {
+	t.Helper()
+	db, err := store.Open(filepath.Join(t.TempDir(), "notify.db"))
 	if err != nil {
-		t.Fatalf("未配置不应报错：%v", err)
+		t.Fatalf("打开临时库失败：%v", err)
 	}
-	var res map[string]any
-	if json.Unmarshal([]byte(raw), &res) != nil || res["skipped"] != true {
-		t.Fatalf("未配置应返回 skipped 状态：%s", raw)
+	t.Cleanup(func() { _ = db.Close() })
+	st := &core.State{
+		SchemaVersion: store.SchemaVersion,
+		Settings:      settings,
+		Timetable:     core.Timetable{DefaultPolicy: core.PolicyFree},
+		Resources:     map[string]core.Resource{},
 	}
+	if err := db.Save(st); err != nil {
+		t.Fatalf("写入临时状态失败：%v", err)
+	}
+	srv := api.New(db, nil)
+	srv.Now = func() time.Time { return time.Date(2026, 12, 2, 10, 0, 0, 0, time.Local) }
+	return srv
 }
 
-func TestWechatPushSuccess(t *testing.T) {
-	_ = stubNotify(t)
+// newFakeWechatServer 起一个假推送服务（TLS：生产 URL 必须是 https，http 会被拒）。
+// 返回命中的 title/desp 与命中次数；调用方把它注入 api.Server.WechatHTTPClient。
+func newFakeWechatServer(t *testing.T, status int) (*httptest.Server, *int32, *string, *string) {
+	t.Helper()
 	var (
 		hits  int32
 		title string
 		desp  string
-		ct    string
 	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&hits, 1)
 		if r.Method != http.MethodPost {
 			t.Errorf("应用 POST，实际 %s", r.Method)
 		}
-		ct = r.Header.Get("Content-Type")
+		if ct := r.Header.Get("Content-Type"); !strings.Contains(ct, "application/json") {
+			t.Errorf("Content-Type 应为 JSON：%q", ct)
+		}
 		var body struct {
 			Title string `json:"title"`
 			Desp  string `json:"desp"`
@@ -208,24 +227,44 @@ func TestWechatPushSuccess(t *testing.T) {
 			t.Errorf("请求体不是 JSON：%v", err)
 		}
 		title, desp = body.Title, body.Desp
-		_, _ = w.Write([]byte(`{"code":0,"message":""}`))
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"code":0}`))
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return srv, &hits, &title, &desp
+}
 
-	s := core.Settings{NotifyWechatURL: srv.URL}
-	app := &App{srv: &fakeAPI{state: map[string]any{"settings": s}}}
+func TestWechatPushNotConfigured(t *testing.T) {
+	srv := newRealNotifyServer(t, core.Settings{})
+	app := &App{srv: srv}
+	raw, err := app.WechatPush("t", "b")
+	if err != nil {
+		t.Fatalf("未配置不应报错（skipped 走 200）：%v", err)
+	}
+	var res map[string]any
+	if json.Unmarshal([]byte(raw), &res) != nil || res["skipped"] != true {
+		t.Fatalf("未配置应返回 skipped 状态：%s", raw)
+	}
+	if reason, _ := res["reason"].(string); !strings.Contains(reason, "未配置") {
+		t.Fatalf("跳过原因应说明未配置：%s", raw)
+	}
+}
+
+func TestWechatPushSuccessEndToEnd(t *testing.T) {
+	pushSrv, hits, title, desp := newFakeWechatServer(t, http.StatusOK)
+	srv := newRealNotifyServer(t, core.Settings{NotifyWechatURL: pushSrv.URL})
+	srv.WechatHTTPClient = pushSrv.Client() // 信任 TLS 测试证书
+	app := &App{srv: srv}
+
 	raw, err := app.WechatPush("任务完成", "渲染夜景 已结束")
 	if err != nil {
 		t.Fatalf("推送应成功：%v", err)
 	}
-	if atomic.LoadInt32(&hits) != 1 {
-		t.Fatalf("应请求一次，实际 %d", hits)
+	if got := atomic.LoadInt32(hits); got != 1 {
+		t.Fatalf("应真实请求一次假推送服务，实际 %d", *hits)
 	}
-	if title != "任务完成" || desp != "渲染夜景 已结束" {
-		t.Fatalf("推送内容不对：title=%q desp=%q", title, desp)
-	}
-	if !strings.Contains(ct, "application/json") {
-		t.Fatalf("Content-Type 应为 JSON：%q", ct)
+	if *title != "任务完成" || *desp != "渲染夜景 已结束" {
+		t.Fatalf("推送内容不对：title=%q desp=%q", *title, *desp)
 	}
 	var res map[string]any
 	if json.Unmarshal([]byte(raw), &res) != nil || res["ok"] != true {
@@ -234,29 +273,26 @@ func TestWechatPushSuccess(t *testing.T) {
 }
 
 func TestWechatPushHTTPError(t *testing.T) {
-	_ = stubNotify(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer srv.Close()
-	s := core.Settings{NotifyWechatURL: srv.URL}
-	app := &App{srv: &fakeAPI{state: map[string]any{"settings": s}}}
-	if _, err := app.WechatPush("t", "b"); err == nil || !strings.Contains(err.Error(), "HTTP 500") {
+	pushSrv, _, _, _ := newFakeWechatServer(t, http.StatusInternalServerError)
+	srv := newRealNotifyServer(t, core.Settings{NotifyWechatURL: pushSrv.URL})
+	srv.WechatHTTPClient = pushSrv.Client()
+	app := &App{srv: srv}
+	_, err := app.WechatPush("t", "b")
+	if err == nil || !strings.Contains(err.Error(), "HTTP 500") {
 		t.Fatalf("非 2xx 应返回中文错误（含状态码），实际 %v", err)
 	}
 }
 
 func TestWechatPushTimeout(t *testing.T) {
-	_ = stubNotify(t)
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	slow := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(300 * time.Millisecond)
 		_, _ = w.Write([]byte(`{"code":0}`))
 	}))
 	defer slow.Close()
-	// 注入 50ms 超时的客户端（默认 8s，测试不能真等）
-	wechatHTTPClient = &http.Client{Timeout: 50 * time.Millisecond}
-	s := core.Settings{NotifyWechatURL: slow.URL}
-	app := &App{srv: &fakeAPI{state: map[string]any{"settings": s}}}
+	srv := newRealNotifyServer(t, core.Settings{NotifyWechatURL: slow.URL})
+	// 用假服务自带的 TLS 信任链，但把超时压到 50ms（默认 8s，测试不能真等）
+	srv.WechatHTTPClient = &http.Client{Timeout: 50 * time.Millisecond, Transport: slow.Client().Transport}
+	app := &App{srv: srv}
 	_, err := app.WechatPush("t", "b")
 	if err == nil || !strings.Contains(err.Error(), "超时") {
 		t.Fatalf("超时应返回中文超时错误，实际 %v", err)
@@ -264,20 +300,19 @@ func TestWechatPushTimeout(t *testing.T) {
 }
 
 func TestWechatPushQuietSkips(t *testing.T) {
-	_ = stubNotify(t)
-	var hits int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&hits, 1)
-	}))
-	defer srv.Close()
-	s := core.Settings{NotifyWechatURL: srv.URL, QuietFrom: "09:00", QuietTo: "12:00"} // notifyNow=10:00
-	app := &App{srv: &fakeAPI{state: map[string]any{"settings": s}}}
+	pushSrv, hits, _, _ := newFakeWechatServer(t, http.StatusOK)
+	// notifyNow = 10:00，免打扰 09:00–12:00
+	srv := newRealNotifyServer(t, core.Settings{
+		NotifyWechatURL: pushSrv.URL, QuietFrom: "09:00", QuietTo: "12:00",
+	})
+	srv.WechatHTTPClient = pushSrv.Client()
+	app := &App{srv: srv}
 	raw, err := app.WechatPush("t", "b")
 	if err != nil {
 		t.Fatalf("免打扰时段不应报错：%v", err)
 	}
-	if atomic.LoadInt32(&hits) != 0 {
-		t.Fatal("免打扰时段不该发外网请求（一律不发）")
+	if got := atomic.LoadInt32(hits); got != 0 {
+		t.Fatalf("免打扰时段不该发外网请求，实际命中 %d 次", got)
 	}
 	var res map[string]any
 	if json.Unmarshal([]byte(raw), &res) != nil || res["skipped"] != true {
@@ -286,11 +321,49 @@ func TestWechatPushQuietSkips(t *testing.T) {
 }
 
 func TestWechatPushBadURL(t *testing.T) {
-	_ = stubNotify(t)
-	s := core.Settings{NotifyWechatURL: "://bad url"}
-	app := &App{srv: &fakeAPI{state: map[string]any{"settings": s}}}
+	srv := newRealNotifyServer(t, core.Settings{NotifyWechatURL: "://bad url"})
+	app := &App{srv: srv}
 	if _, err := app.WechatPush("t", "b"); err == nil {
 		t.Fatal("非法 URL 应返回错误")
+	}
+}
+
+// TestWechatPushRateLimited：服务端每分钟最多 6 条（防止本机脚本刷用户微信）。
+func TestWechatPushRateLimited(t *testing.T) {
+	pushSrv, hits, _, _ := newFakeWechatServer(t, http.StatusOK)
+	srv := newRealNotifyServer(t, core.Settings{NotifyWechatURL: pushSrv.URL})
+	srv.WechatHTTPClient = pushSrv.Client()
+	app := &App{srv: srv}
+	for i := 0; i < 6; i++ {
+		if _, err := app.WechatPush("t", "b"); err != nil {
+			t.Fatalf("第 %d 条应成功：%v", i+1, err)
+		}
+	}
+	if got := atomic.LoadInt32(hits); got != 6 {
+		t.Fatalf("前 6 条应真实发出，实际 %d", got)
+	}
+	_, err := app.WechatPush("t", "b")
+	if err == nil || !strings.Contains(err.Error(), "频繁") {
+		t.Fatalf("第 7 条应被限流（中文提示），实际 %v", err)
+	}
+	if got := atomic.LoadInt32(hits); got != 6 {
+		t.Fatalf("被限流的请求不该发出，实际命中 %d", got)
+	}
+}
+
+// TestWechatPushNotDesktopForbidden：非桌面身份（缺 X-Arbiter-Client）不能触发代发。
+func TestWechatPushNotDesktopForbidden(t *testing.T) {
+	srv := newRealNotifyServer(t, core.Settings{})
+	// 直接调 handler：走中间件时只读档会先回 403 read_only（同样拒绝），
+	// 这里专门验 handler 自己的桌面身份门禁。
+	req := httptest.NewRequest(http.MethodPost, "/api/notify/wechat",
+		strings.NewReader(`{"title":"t","desp":"b"}`))
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Host = "127.0.0.1:8787"
+	rec := httptest.NewRecorder()
+	srv.ServeNotifyWechat(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "desktop_required") {
+		t.Fatalf("非桌面身份应 403 desktop_required：%d %s", rec.Code, rec.Body.String())
 	}
 }
 

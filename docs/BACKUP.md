@@ -58,12 +58,17 @@
 | 条目 | 内容 |
 |---|---|
 | `arbiter.db` | 当前库的一致性快照（可直接用 SQLite 打开/替换） |
-| `settings.json` | 当前全局设置（含备份策略字段） |
+| `settings.json` | 当前全局设置（**脱敏版**：不含 `notifyWechatURL` 等敏感字段，T36） |
 | `calendar.json` | `{blocks, defaultPolicy, termStart}` 课表数据 |
-| `events.json` | 最近 1000 条审计事件（新的在前） |
+| `events.json` | 最近 1000 条审计事件（新的在前；**敏感字段的旧值会被清洗成 `[REDACTED]`**，T36） |
 
 导出是**只读**操作：临时快照打包完立刻删除；桌面端点「导出全量数据」会弹「另存为」
 让你选保存位置（服务端生成 zip → 桌面端复制过去）。
+
+**机密性（T36 起）**：`settings.json` / `events.json` 已脱敏，但 `arbiter.db` 是完整库
+快照 —— **数据库里仍含微信推送 URL 等密钥明文**（不改库结构无法脱敏）。导出 zip 必须
+当作机密数据处理：别放网盘公开链接、别提交进仓库；后续 T38 做加密导出。备份目录
+`data\backups\*.db` 同理（权限基线见 §7）。
 
 ## 4. 保留策略（自动清理）
 
@@ -155,3 +160,62 @@
 
 `backups` 目录大小 ≈ 库大小 × 保留份数。库大时把 `backupRetention` 调小（例如 3），
 或定期清理不需要的 `pre-restore-*.db`。
+
+## 7. 数据目录权限基线（T37，安全审计 P0-2）
+
+> 背景（2026-12-02 实测）：`E:\task-arbiter-v2\data` 与 `arbiter.db` 对
+> `Authenticated Users` 有「修改（M）」→ 任意本机用户可改库 / 删库 / 篡改审计 /
+> 替换凭据文件（`lan-token.txt` 等）。
+
+基线（脚本 `scripts\harden-data-acl.ps1` 实施）：
+
+| 对象 | 断继承 | ACE |
+|---|---|---|
+| `data` / `data\logs` / `data\backups` / `data\exports`（存在才处理） | 是（`/inheritance:r`） | `SYSTEM (OI)(CI)F` + `Administrators (OI)(CI)F` + `Users (OI)(CI)RX` |
+| `<工作目录>\bin`（服务可执行）/ `<工作目录>\logs`（生产日志）（存在才处理） | 是 | 同上：`SYSTEM/Administrators F` + `Users RX`（普通用户不能替换 `arbiter.exe`） |
+| `data\lan-token.txt` / `force-kill-auth.json` / `service-addr.json`（存在才处理） | 是 | `SYSTEM F` + `Administrators F` + `Users R`（文件级，无 OI/CI） |
+| `-IncludeRepoRoot` 时：`<工作目录>` 根 + `scripts\` | 是 | 同上目录基线（**默认关**，开发环境 P0 残余） |
+
+- SID 动态派生（S-1-5-18 / S-1-5-32-544 / S-1-5-32-545），不写死用户名；同时清理
+  三个基线主体之外的显式 ACE（含 `Authenticated Users` 的显式授权）。
+- **不加 Authenticated Users 写权限**；脚本不删除任何文件，只改 ACL。
+- **上线硬前提**：部署/启用服务前必须以管理员执行
+  `scripts\harden-data-acl.ps1 -IncludeRepoRoot`，并确认 `scripts\check-data-acl.ps1` exit 0。
+  仓库根/`scripts\` 未收紧时本机用户可改写部署脚本，提权任务执行它们 = 提权执行任意代码。
+  `package.ps1` 只读检查 ACL 并醒目告警「未收紧 ACL，禁止上线」（不阻断打包）；
+  `deploy-elevated.ps1` 记录 `acl-check` 步骤（不阻断，避免自锁）。
+- `arbiter.db-wal` / `arbiter.db-shm` 是 SQLite 运行时文件，不单独设 ACL：继承 data 目录
+  基线（Users RX 只读、SYSTEM/Administrators 可写），所以库能正常写、普通用户不能篡改。
+- **必须管理员执行**：非管理员实际运行 harden 直接拒绝（exit 2 + 中文提示），避免「删掉
+  当前用户 ACE 后半途失败自锁」；`-DryRun` / `check-data-acl.ps1` 不受限。
+- 工作目录按 `-DataDir` 的父目录推导；生产部署把脚本放 `<工作目录>\scripts\` 运行即可
+  同时覆盖 data/bin/logs。仓库根/`scripts\` 默认**不收紧**（开发/agent 还要写文件），
+  生产交付时用 `-IncludeRepoRoot`；部署脚本需要写 `bin\` 时由 ArbiterDeploy 等提权任务执行。
+- 先记录 before（`icacls` 原样输出），改后记录 after；`-DryRun` 只打印命令 + 当前 ACL。
+- 幂等：重复运行不报错、结果一致。
+
+用法（先 DryRun 预览，再由管理员/服务账户实际执行）：
+
+```powershell
+# 预览（不改 ACL）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\harden-data-acl.ps1 -DryRun
+# 实际收紧（管理员；默认 data + 工作目录 bin/logs，可用 -DataDir 指定）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\harden-data-acl.ps1 -Log C:\temp\arbiter-acl.log
+# 生产/交付：连工作目录根与 scripts\ 一起收紧（开发机不要开）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\harden-data-acl.ps1 -IncludeRepoRoot -Log C:\temp\arbiter-acl.log
+# 只读复核：符合基线 exit 0，发现过宽权限 exit 1（可直接做部署门禁）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-data-acl.ps1
+```
+
+⚠️ **serve 模式若需要用「当前用户」写数据目录**（SQLite/日志）：收紧后普通用户只有
+读权限。这种部署请改用用户可写目录：
+`$env:ARBITER_DATA_DIR = Join-Path $env:LOCALAPPDATA 'arbiter\data'`。
+服务/安装器以 **SYSTEM 或管理员**运行时才适合直接收紧 `data`。
+⚠️ `-Log` 不要指向被收紧的数据目录（收紧后当前用户失去写权限），指到 `C:\temp` 之类。
+⚠️ **旧文档里的只读查看用法** `arbiter -db E:\task-arbiter-v2\data\arbiter.db ...` 在收紧后会
+失败（普通用户对 data 只有 RX，SQLite 要写 `-wal`/`-shm`）。只读查看请用
+`arbiter verify -db <路径>`，或把库复制到用户可写目录再打开。
+
+> 本轮（T36/T37）**未对生产 `E:\task-arbiter-v2\data` 执行收紧**（等 Lead 复核后提权跑）。
+> 脚本已在临时目录验证：DryRun 不改 ACL、`Authenticated Users (OI)(CI)M` 被清除、
+> 收紧后复核 exit 0、重复运行 ACL 一致、目录不存在 exit 2。

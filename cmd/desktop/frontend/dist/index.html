@@ -482,6 +482,90 @@
       white-space: nowrap; box-shadow: 0 2px 8px var(--shadow-soft); transform: translateX(-50%);
     }
     .trend-tip b { font-weight: 600; }
+    /* ---------- T47 CPU 拓扑卡（按物理核分组 + 预留核 + 放置建议 / 策略）----------
+       颜色全部引用主题 token（7 套主题 + 深色都有定义），不写死颜色：
+       可用/预留/亲和性排除/占用热力分别用 --free/--busy/--warn-*/--resv-*/--soft/--field/--ink。 */
+    .cpu-card { padding: 14px 16px 12px; }
+    .cpu-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .cpu-title { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .4px; }
+    .cpu-meta { color: var(--muted); font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .cpu-meta b { color: var(--ink); font-weight: 600; }
+    .cpu-empty { color: var(--muted); font-size: 12px; padding: 16px 0 6px; }
+    .cpu-legend { display: flex; gap: 14px; margin: 10px 0 2px; font-size: 12px; color: var(--muted); flex-wrap: wrap; align-items: center; }
+    .cpu-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .cpu-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); background: var(--field); }
+    .cpu-swatch.p { background: var(--accent-soft); border-color: var(--accent); }
+    .cpu-swatch.e { background: var(--soft-2); border-color: var(--muted); }
+    .cpu-swatch.homogeneous { background: var(--soft-2); border-color: var(--muted); }
+    .cpu-swatch.usable { background: var(--free); border-color: var(--free); }
+    .cpu-swatch.reserved { background: repeating-linear-gradient(45deg, var(--resv-line) 0 2px, transparent 2px 6px); border-color: var(--resv-line); }
+    .cpu-swatch.excluded { background: var(--soft); border-style: dashed; border-color: var(--muted); }
+    .cpu-heat { width: 12px; height: 6px; border-radius: 2px; display: inline-block; }
+    .cpu-heat.low { background: var(--field); border: 1px solid var(--line); }
+    .cpu-heat.mid { background: var(--warn-bg); border: 1px solid var(--warn-line); }
+    .cpu-heat.high { background: var(--resv-bg); border: 1px solid var(--resv-line); }
+    .cpu-rows { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .cpu-phys { border: 1px solid var(--line); border-radius: 10px; background: var(--soft); padding: 7px 8px 8px; }
+    .cpu-phys-head { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .cpu-phys-head .cpu-smt { color: var(--accent); }
+    .cpu-cores { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cpu-core {
+      font: inherit; font-size: 11px; line-height: 1.4; text-align: left;
+      min-width: 62px; padding: 4px 6px 5px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--field); color: var(--ink);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .cpu-core:hover { background: var(--hover); }
+    .cpu-core:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .cpu-core .cpu-core-id { font-weight: 600; display: flex; align-items: center; gap: 4px; }
+    .cpu-core .cpu-cls { font-size: 10px; border-radius: 999px; padding: 0 4px; background: var(--soft-2); color: var(--muted); font-weight: 400; }
+    .cpu-core .cpu-cls.p { background: var(--accent-soft); color: var(--accent); }
+    .cpu-core .cpu-cls.e { background: var(--soft-2); color: var(--muted); }
+    .cpu-core .cpu-util { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .cpu-core .cpu-util-bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+    .cpu-core .cpu-util-bar > i { display: block; height: 100%; background: var(--free); }
+    .cpu-core.heat-mid { background: var(--warn-bg); }
+    .cpu-core.heat-mid .cpu-util-bar > i { background: var(--warn-ink); }
+    .cpu-core.heat-high { background: var(--resv-bg); }
+    .cpu-core.heat-high .cpu-util-bar > i { background: var(--busy); }
+    .cpu-core.reserved {
+      border: 2px solid var(--resv-line);
+      background-color: var(--resv-bg);
+      background-image: repeating-linear-gradient(45deg, var(--resv-line) 0 2px, transparent 2px 7px);
+      color: var(--resv-ink);
+    }
+    .cpu-core.reserved .cpu-util, .cpu-core.reserved .cpu-cls { color: var(--resv-ink); }
+    .cpu-core.excluded {
+      background: var(--soft); color: var(--muted); border-style: dashed; opacity: .62;
+      cursor: not-allowed;
+    }
+    .cpu-core.excluded .cpu-util-bar > i { background: var(--muted); }
+    .cpu-core[disabled] { cursor: not-allowed; }
+    .cpu-core.busy-hint { border-color: var(--warn-line); }
+    .cpu-resv { margin-top: 12px; border-top: 1px solid var(--line-soft); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+    .cpu-resv-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+    .cpu-resv-summary { font-size: 12px; color: var(--ink); }
+    .cpu-resv-summary.none { color: var(--muted); }
+    .cpu-placement { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .cpu-place-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .cpu-sec-title { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .4px; }
+    .cpu-sec-meta { font-size: 11px; color: var(--muted); }
+    .cpu-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cpu-chip { border: 1px solid var(--line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 1px 8px; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .cpu-chip.empty { color: var(--muted); }
+    .cpu-conf { font-size: 12px; color: var(--muted); }
+    .cpu-conf b { color: var(--ink); font-weight: 600; }
+    .cpu-reasons { font-size: 12px; color: var(--muted); }
+    .cpu-reasons summary { cursor: pointer; color: var(--muted); }
+    .cpu-reasons ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.65; }
+    .cpu-policy { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 10px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .cpu-policy-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .cpu-policy select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); color: var(--ink); }
+    .cpu-warn {
+      margin-top: 8px; font-size: 12px; line-height: 1.6; color: var(--warn-ink);
+      background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 7px 10px;
+    }
+    .cpu-warn[hidden] { display: none; }
     section h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; letter-spacing: .4px; }
     table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
     th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
@@ -570,6 +654,57 @@
       opacity: 0; transition: opacity .18s ease; pointer-events: none; z-index: 60;
     }
     .toast.show { opacity: 1; }
+
+    /* ---------- T48 设备事实卡（GPU / 磁盘 / 电源 / 网络 / 会话 / 虚拟化 / 安全 / 音频 + 警告）----------
+       只展示 + 告警，不参与准入。颜色一律引用主题 token（不写死色值），
+       低空间 / GPU 高温 / 警告用 --busy / --warn-* / --resv-* 系。 */
+    .devices-card { display: grid; gap: 10px; }
+    .devices-card[data-state="empty"] .dev-body { display: none; }
+    .dev-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .dev-title { font-size: 15px; font-weight: 600; }
+    .dev-meta { color: var(--muted); font-size: 12px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .dev-empty { color: var(--muted); font-size: 12px; }
+    .dev-warns { display: grid; gap: 6px; }
+    .dev-warns[hidden] { display: none; }
+    .dev-warn {
+      display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.5;
+      padding: 7px 10px; border-radius: 9px; border: 1px solid var(--warn-line);
+      background: var(--warn-bg); color: var(--warn-ink);
+    }
+    .dev-warn.critical { border-color: var(--busy); background: var(--resv-bg); color: var(--resv-ink); }
+    .dev-warn.info { border-color: var(--line); background: var(--soft); color: var(--muted); }
+    .dev-warn .dev-warn-code {
+      flex: none; font-size: 11px; padding: 0 6px; border-radius: 999px;
+      border: 1px solid currentColor; opacity: .85; white-space: nowrap;
+    }
+    .dev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .dev-block {
+      border: 1px solid var(--line); border-radius: 10px; background: var(--field);
+      padding: 9px 11px; min-width: 0;
+    }
+    .dev-block-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .dev-row {
+      display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 12px;
+      padding: 4px 0; border-top: 1px dashed var(--line-softer);
+    }
+    .dev-row:first-of-type { border-top: 0; }
+    .dev-row .dev-name { font-weight: 600; }
+    .dev-row .dev-dim { color: var(--muted); }
+    .dev-row .dev-danger { color: var(--busy); font-weight: 600; }
+    .dev-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 6px;
+      border-radius: 999px; background: var(--soft-2); color: var(--pill-ink); white-space: nowrap;
+      border: 1px solid var(--line-soft);
+    }
+    .dev-chip.ok { background: var(--soft); color: var(--free); }
+    .dev-chip.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
+    .dev-chip.danger { background: var(--resv-bg); color: var(--resv-ink); border-color: var(--busy); }
+    .dev-chip.off { color: var(--muted); }
+    .dev-meter { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 4px; }
+    .dev-meter > i { display: block; height: 100%; background: var(--free); }
+    .dev-meter.low > i { background: var(--busy); }
+    .dev-unavailable { color: var(--muted); font-size: 12px; }
+    @media (max-width: 900px) { .dev-grid { grid-template-columns: 1fr; } }
 
     /* ---------- 保留段弹层（点击周视图保留段块 / 管理列表条目时出现在旁边） ---------- */
     /* absolute 定位：跟着页面内容走，滚动时仍贴着被编辑的块；位置由 placePopover() 算，
@@ -1397,6 +1532,131 @@
       <div class="trend-state" id="trendState" hidden></div>
     </div>
 
+    <!-- T47 CPU 拓扑与预留核心：放在资源状态区（状态卡 / 资源趋势）之后。
+         按物理核分组显示逻辑核（SMT 兄弟同组并标注）；点击核心切换预留（默认按物理核，
+         高级选项「只预留单逻辑线程」后按单线程）；下方是放置建议 + 策略 / 自动绑定设置。
+         数据来自 /api/state.cpuTopology，老服务端没有该字段时显示「拓扑不可用」。 -->
+    <section class="card cpu-card" id="cpuCard" data-state="empty">
+      <div class="cpu-head">
+        <div class="cpu-title-wrap">
+          <div class="cpu-title" data-i18n="cpuTopo.title">CPU 拓扑与预留核心</div>
+          <div class="cpu-meta" id="cpuTopoMeta"></div>
+        </div>
+        <button id="cpuTopoRefresh" type="button" data-i18n="cpuPlacement.refresh" data-i18n-title="cpuPlacement.refreshTitle" title="重新计算放置建议（只读，不会改动任何数据）">重新计算建议</button>
+      </div>
+      <div class="cpu-empty" id="cpuTopoEmpty" data-i18n="cpuTopo.unavailable">拓扑不可用</div>
+      <div id="cpuTopoBody" hidden>
+        <div class="cpu-legend" id="cpuLegend">
+          <span class="cpu-legend-item" id="cpuLegendPE" hidden>
+            <i class="cpu-swatch p"></i><span data-i18n="cpuTopo.classP">P 核</span>
+            <i class="cpu-swatch e"></i><span data-i18n="cpuTopo.classE">E 核</span>
+          </span>
+          <span class="cpu-legend-item" id="cpuLegendHomogeneous" hidden>
+            <i class="cpu-swatch homogeneous"></i><span data-i18n="cpuTopo.classUnknown">同质核</span>
+          </span>
+          <span class="cpu-legend-item"><i class="cpu-swatch usable"></i><span data-i18n="cpuTopo.legendUsable">可用</span></span>
+          <span class="cpu-legend-item"><i class="cpu-swatch reserved"></i><span data-i18n="cpuTopo.legendReserved">已预留</span></span>
+          <span class="cpu-legend-item"><i class="cpu-swatch excluded"></i><span data-i18n="cpuTopo.legendExcluded">亲和性排除</span></span>
+          <span class="cpu-legend-item">
+            <span data-i18n="cpuTopo.legendHeat">占用</span>
+            <i class="cpu-heat low"></i><span data-i18n="cpuTopo.heatLow">低</span>
+            <i class="cpu-heat mid"></i><span data-i18n="cpuTopo.heatMid">中</span>
+            <i class="cpu-heat high"></i><span data-i18n="cpuTopo.heatHigh">高</span>
+          </span>
+        </div>
+        <div class="cpu-rows" id="cpuTopoRows"></div>
+        <div class="cpu-resv">
+          <div class="cpu-resv-head">
+            <span class="cpu-resv-summary none" id="cpuResvSummary"></span>
+            <label class="switch cpu-resv-threads" data-i18n-title="cpuReserved.threadsTitle" title="高级：打开后点核心只预留被点的那一个逻辑线程（默认按物理核连带 SMT 兄弟）">
+              <input id="cpuResvThreads" type="checkbox" />
+              <span data-i18n="cpuReserved.threadsOnly">只预留单逻辑线程</span>
+            </label>
+          </div>
+          <div class="hint" id="cpuResvHint"></div>
+        </div>
+        <div class="cpu-placement">
+          <div class="cpu-place-head">
+            <span class="cpu-sec-title" data-i18n="cpuPlacement.title">放置建议</span>
+            <span class="cpu-sec-meta" id="cpuPlacementMeta"></span>
+          </div>
+          <div class="cpu-chips" id="cpuPlacementCores"></div>
+          <div class="cpu-conf" id="cpuPlacementConfidence"></div>
+          <details class="cpu-reasons" id="cpuPlacementReasons">
+            <summary id="cpuPlacementReasonsTitle"></summary>
+            <ul id="cpuPlacementReasonsList"></ul>
+          </details>
+        </div>
+        <div class="cpu-policy">
+          <label class="cpu-policy-item">
+            <span data-i18n="cpuStrategy.label">放置策略</span>
+            <select id="cpuStrategy" data-i18n-aria-label="cpuStrategy.aria" aria-label="CPU 放置策略">
+              <option value="balanced-stagger" data-i18n="cpuStrategy.balanced">均衡错开（默认）</option>
+              <option value="prefer-p" data-i18n="cpuStrategy.preferP">优先 P 核</option>
+              <option value="background-aware" data-i18n="cpuStrategy.backgroundAware">按任务类型</option>
+              <option value="off" data-i18n="cpuStrategy.off">关闭（只给拓扑事实）</option>
+            </select>
+          </label>
+          <label class="switch cpu-policy-item">
+            <input id="cpuAffinityAuto" type="checkbox" />
+            <span data-i18n="cpuAffinityAuto.label">启动时自动绑定亲和性</span>
+          </label>
+        </div>
+        <div class="cpu-warn" id="cpuAffinityWarn" hidden data-i18n="cpuAffinityAuto.warning">仅对 arbiter 管理的任务在启动时设置一次亲和性；前台 / 保护名单 / 预留核会被跳过；可在审计查看。</div>
+        <div class="cpu-warn" id="cpuAffinityOffWarn" hidden data-i18n="cpuAffinityAuto.strategyOff">当前放置策略为 off，自动绑定不会生效。</div>
+      </div>
+    </section>
+
+    <!-- T48 设备事实（只展示 + 警告，不参与准入）：GPU / 磁盘 / 电源 / 网络 / 会话 /
+         虚拟化 / 安全维护 / 音频。数据来自 /api/state.devices（老服务端没有该字段时整卡
+         显示「不可用」，不会把缺失当 0）。警告逐条显示，code 稳定、文案走 i18n。 -->
+    <section class="card devices-card" id="devicesCard" data-state="empty">
+      <div class="dev-head">
+        <div class="dev-title-wrap">
+          <div class="dev-title" data-i18n="devices.title">设备</div>
+          <div class="dev-meta" id="devicesMeta"></div>
+        </div>
+      </div>
+      <div class="dev-empty" id="devicesEmpty" data-i18n="devices.unavailable">设备信息不可用（非 Windows 或探针未启用）</div>
+      <div class="dev-body" id="devicesBody" hidden>
+        <div class="dev-warns" id="devicesWarnings" hidden></div>
+        <div class="dev-grid">
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.gpu.title">显卡（GPU）</div>
+            <div id="devGpuList"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.disk.title">磁盘</div>
+            <div id="devDiskList"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.power.title">电源</div>
+            <div id="devPower"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.network.title">网络</div>
+            <div id="devNetwork"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.session.title">会话</div>
+            <div id="devSession"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.virt.title">虚拟化</div>
+            <div id="devVirtualization"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.security.title">安全 / 维护</div>
+            <div id="devSecurity"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.audio.title">音频</div>
+            <div id="devAudio"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- T25 自动排期建议：基于 logs/durations.csv 的实测耗时；只给建议、不自动排期。
          每条带样本数/置信度/预计耗时/建议时间窗；没样本时明确「样本不足」。 -->
     <details class="fold" id="foldSuggest" data-fold="suggest" open>
@@ -2000,6 +2260,7 @@
                 <span data-i18n="onb.token" class="set-ro">访问令牌</span>
                 <code class="token" id="setToken">—</code>
                 <button data-i18n="common.copy" id="setCopyToken" type="button">复制</button>
+                <button data-i18n="settings.showToken" data-i18n-title="settings.showTokenTitle" id="setShowToken" type="button" aria-expanded="false" title="回读并明文显示令牌（30 秒后自动隐藏）">显示令牌</button>
                 <button data-i18n="settings.rotate" data-i18n-title="settings.rotateTitle" id="setRotateToken" type="button" title="生成新令牌，旧令牌立即失效">轮换令牌</button>
               </div>
               <div class="onb-urls" id="setUrls"></div>
@@ -2070,9 +2331,12 @@
                 </div>
                 <button data-i18n="settings.notifyWechatSave" id="setNotifyWechatSave" type="button">保存推送地址</button>
                 <button data-i18n="settings.notifyWechatTest" id="setNotifyWechatTest" type="button">发送测试推送</button>
+                <button data-i18n="settings.notifyWechatClear" id="setNotifyWechatClear" type="button">清除推送地址…</button>
               </div>
               <div class="onb-msg" id="setNotifyWechatMsg"></div>
-              <p data-i18n="settings.notifyWechatNote" class="note">只有「重要」通知才会推送，且免打扰时段一律不发；推送由桌面端直接 POST，不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。</p>
+              <p class="note" id="setNotifyWechatState"></p>
+              <p class="note" id="setNotifyWechatRemoteHint" hidden></p>
+              <p data-i18n="settings.notifyWechatNote" class="note">只有「重要」通知才会推送，且免打扰时段一律不发；推送由本机服务代发（桌面端只转发），不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。</p>
             </div>
             <!-- T35：免打扰（跨零点支持；应用内列表仍记录） -->
             <div class="set-card" id="setCardNotifyQuiet">
@@ -2327,6 +2591,7 @@
           <span data-i18n="onb.token" class="f">访问令牌</span>
           <code class="token" id="onbToken">—</code>
           <button data-i18n="common.copy" id="onbCopyToken">复制</button>
+          <button data-i18n="settings.showToken" data-i18n-title="settings.showTokenTitle" id="onbShowToken" type="button" aria-expanded="false" title="回读并明文显示令牌（30 秒后自动隐藏）">显示令牌</button>
         </div>
         <div class="onb-urls" id="onbUrls">—</div>
         <p class="note"><span data-i18n="onb.lanNotePrefix">开启或改端口后需要重启服务才生效，并在防火墙放行（</span><code data-i18n="onb.lanNoteCode">scripts\lan-firewall.ps1 -Action add -Port &lt;端口&gt;</code><span data-i18n="onb.lanNoteSuffix">，需管理员）。</span></p>
@@ -2421,6 +2686,7 @@ const I18N = {
     "ics.notEnabled": "局域网访问未开启：这个地址目前只能在本机使用；要在手机上订阅，先在「访问与安全」里打开「局域网访问」并重启服务。",
     "ics.localMode": "当前是本地库模式（没有连接 HTTP 服务），ICS 订阅不可用；用服务模式启动后可用。",
     "ics.tokenMissing": "还没有可用的访问令牌：先打开「访问与安全」并启用局域网访问。",
+    "ics.revealHint": "点击「复制订阅地址」时才会回读令牌并生成地址（默认不回读）",
     "ics.bridgeError": "读取局域网信息失败：{detail}",
     "app.brand": "任务仲裁 · task-arbiter",
     "app.docTitle": "任务仲裁",
@@ -2808,8 +3074,11 @@ const I18N = {
     "import.templateStarted": "模板已开始下载",
     "import.uploading": "正在导入 {name} …",
     "lan.addressesPrefix": "局域网地址：",
+    "lan.configured": "已配置（令牌不回显）",
+    "lan.configuredHint": "已配置（末尾 {hint}）",
     "lan.noToken": "（未取到令牌）",
     "lan.offPlaceholder": "（未开启局域网；开启并重启服务后这里显示访问地址）",
+    "lan.revealFailed": "读取令牌失败：{detail}",
     "lease.releaseConfirmBody": "任务会标记为已完成，租约记录不再保留。",
     "lease.releaseConfirmTitle": "释放「{name}」的租约？",
     "metrics.aria": "资源趋势图：CPU / 内存 / 显存占用百分比",
@@ -3156,11 +3425,21 @@ const I18N = {
     "settings.notifyToastTest": "发送测试通知",
     "settings.notifyToastTitle": "用 PowerShell 子进程发 Windows toast（尽力而为，失败只写日志）",
     "settings.notifyWechat": "微信推送（可选）",
+    "settings.notifyWechatClear": "清除推送地址…",
+    "settings.notifyWechatClearBody": "清除后不再推送微信通知；其它设置不受影响。",
+    "settings.notifyWechatClearOk": "清除",
+    "settings.notifyWechatClearTitle": "清除微信推送地址？",
+    "settings.notifyWechatCleared": "推送地址已清除",
+    "settings.notifyWechatConfiguredPh": "已配置（{hint}），输入新值以更换",
     "settings.notifyWechatLabel": "推送 URL（Server酱，https://）",
-    "settings.notifyWechatNote": "只有「重要」通知才会推送，且免打扰时段一律不发；推送由桌面端直接 POST，不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。",
+    "settings.notifyWechatNote": "只有「重要」通知才会推送，且免打扰时段一律不发；推送由本机服务代发（桌面端只转发），不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。",
     "settings.notifyWechatPlaceholder": "https://sctapi.ftqq.com/&lt;key&gt;.send",
     "settings.notifyWechatSave": "保存推送地址",
     "settings.notifyWechatSaved": "推送地址已保存",
+    "settings.notifyWechatSavedNoEcho": "已保存（密钥不回显）",
+    "settings.notifyWechatStateOff": "未配置微信推送（不发送）",
+    "settings.notifyWechatRemoteHint": "当前连接的是远程服务（{base}）：远程模式不支持微信推送（本机代发端点只接受本机请求）。请在本机桌面端配置/发送。",
+    "settings.notifyWechatStateOn": "已配置（{hint}）；读回不回显，输入新值可更换",
     "settings.notifyWechatTest": "发送测试推送",
     "settings.notifyWechatTitle": "只接受 https:// 地址；留空 = 不推送",
     "settings.paneAbout": "关于与更新",
@@ -3205,6 +3484,9 @@ const I18N = {
     "settings.riskTitle": "风险说明（先看再切）",
     "settings.rotate": "轮换令牌",
     "settings.rotateTitle": "生成新令牌，旧令牌立即失效",
+    "settings.showToken": "显示令牌",
+    "settings.showTokenTitle": "回读并明文显示令牌（30 秒后自动隐藏）",
+    "settings.hideToken": "隐藏令牌",
     "settings.runtimeCard": "数据源 / 服务地址",
     "settings.runtimeLoading": "正在读取运行信息…",
     "settings.save": "保存",
@@ -3259,6 +3541,13 @@ const I18N = {
     "settings.weekStart": "周起始日",
     "stats.away": "上课：{title} {range}",
     "stats.cpu": "CPU / 前台",
+    "stats.cpuMaxCore": "（单核峰值 {pct}%）",
+    "stats.cpuSep": "，",
+    "stats.cpuSlots": "CPU 槽位 可用 {free}/{cap}",
+    "stats.cpuUtil": "利用率 {pct}%",
+    "stats.cpuVerdictOk": "可调度",
+    "stats.cpuVerdictSlots": "槽位不足",
+    "stats.cpuVerdictUtil": "利用率过高",
     "stats.foregroundBusy": "前台被占：{names}",
     "stats.foregroundFree": "前台空闲",
     "stats.free": "自由时段",
@@ -3398,8 +3687,8 @@ const I18N = {
     "token.rotateConfirmBody": "旧令牌会立即失效，已经配好令牌的其它设备需要重新填；桌面端也要重启才会用上新令牌。",
     "token.rotateConfirmTitle": "轮换局域网访问令牌？",
     "token.rotateFailed": "轮换失败：{detail}",
-    "token.rotated": "已轮换 · 旧令牌立即失效；桌面端需重启",
-    "token.rotatedToast": "令牌已轮换 · 桌面端需重启",
+    "token.rotated": "已轮换 · 旧令牌立即失效；其它设备需重新配置令牌",
+    "token.rotatedToast": "令牌已轮换 · 其它设备需重新配置令牌",
     "token.rotating": "正在轮换…",
     "toolbar.modeTitle": "当前时段 · 点击查看/编辑保留段",
     "toolbar.modeTitleAway": "上课窗口 {title}{time} · 点击查看/编辑保留段",
@@ -3457,6 +3746,185 @@ const I18N = {
     "weekday.thu": "周四",
     "weekday.tue": "周二",
     "weekday.wed": "周三",
+    // ---------- T47 CPU 拓扑与预留核心 ----------
+    "cpuTopo.title": "CPU 拓扑与预留核心",
+    "cpuTopo.meta": "逻辑核 {logical} · 物理核 {physical} · 超线程 {smt} · 占用来源 {util}",
+    "cpuTopo.smtOn": "开",
+    "cpuTopo.smtOff": "关",
+    "cpuTopo.utilAvg30s": "近 30 秒平均",
+    "cpuTopo.utilInstant": "单次采样",
+    "cpuTopo.utilNone": "无数据",
+    "cpuTopo.source": "探测：{source}",
+    "cpuTopo.unavailable": "拓扑不可用（老服务端或非 Windows 后端没有 cpuTopology 数据）",
+    "cpuTopo.physGroup": "物理核 {n}",
+    "cpuTopo.samePhys": "同物理核",
+    "cpuTopo.classP": "P 核",
+    "cpuTopo.classE": "E 核",
+    "cpuTopo.classUnknown": "同质核",
+    "cpuTopo.legendUsable": "可用",
+    "cpuTopo.legendReserved": "已预留",
+    "cpuTopo.legendExcluded": "亲和性排除",
+    "cpuTopo.legendHeat": "占用",
+    "cpuTopo.heatLow": "低",
+    "cpuTopo.heatMid": "中",
+    "cpuTopo.heatHigh": "高",
+    "cpuTopo.tipReserved": "已预留：自动化不会使用这个核",
+    "cpuTopo.tipAffinity": "进程亲和性之外，永远不会被分配",
+    "cpuTopo.tipBusy": "近 30 秒平均占用较高，建议避开",
+    "cpuTopo.tipCore": "#{index} 号核 · {cls}",
+    "cpuTopo.utilText": "占用 {pct}",
+    "cpuTopo.utilUnknown": "占用 —",
+    "cpuReserved.summary": "已预留 {n} 个逻辑核（{phys} 个物理核）",
+    "cpuReserved.none": "还没有预留核心；点上面的核心即可预留（自动化不会使用它们）。",
+    "cpuReserved.threadsOnly": "只预留单逻辑线程",
+    "cpuReserved.threadsTitle": "高级：打开后点核心只预留被点的那一个逻辑线程（默认按物理核连带 SMT 兄弟）",
+    "cpuReserved.threadsHintOn": "高级模式：点核心只预留单个逻辑线程；同一物理核的另一个线程仍可被调度。",
+    "cpuReserved.threadsHintOff": "默认按物理核预留：点一个核心会连带同一物理核的 SMT 兄弟一起预留。",
+    "cpuReserved.saved": "已保存，自动化不会使用这些核",
+    "cpuReserved.saveFailed": "预留设置保存失败：{detail}",
+    "cpuReserved.threadsSaved": "已保存预留语义，自动化不会使用这些核",
+    "cpuReserved.threadsFailed": "预留语义保存失败：{detail}",
+    "cpuPlacement.title": "放置建议",
+    "cpuPlacement.refresh": "重新计算建议",
+    "cpuPlacement.refreshTitle": "重新计算放置建议（只读，不会改动任何数据）",
+    "cpuPlacement.recalculated": "已按当前拓扑与预留核重新计算建议",
+    "cpuPlacement.refreshFailed": "重新计算失败：{detail}",
+    "cpuPlacement.reasons": "理由（{n} 条）",
+    "cpuPlacement.empty": "当前没有可用核（检查亲和性或预留设置）",
+    "cpuPlacement.confidence": "置信度 {pct}%（{level}）",
+    "cpuPlacement.confHigh": "高",
+    "cpuPlacement.confMid": "中",
+    "cpuPlacement.confLow": "低",
+    "cpuPlacement.coreChip": "核 {n}",
+    "cpuPlacement.slotsHint": "示例：后台任务 · {slots} 个 CPU 槽位 · {minutes} 分钟",
+    "cpuStrategy.label": "放置策略",
+    "cpuStrategy.aria": "CPU 放置策略",
+    "cpuStrategy.balanced": "均衡错开（默认）",
+    "cpuStrategy.preferP": "优先 P 核",
+    "cpuStrategy.backgroundAware": "按任务类型",
+    "cpuStrategy.off": "关闭（只给拓扑事实）",
+    "cpuStrategy.saved": "放置策略已保存",
+    "cpuStrategy.saveFailed": "放置策略保存失败：{detail}",
+    "cpuAffinityAuto.label": "启动时自动绑定亲和性",
+    "cpuAffinityAuto.warning": "仅对 arbiter 管理的任务在启动时设置一次亲和性；前台 / 保护名单 / 预留核会被跳过；可在审计查看。",
+    "cpuAffinityAuto.strategyOff": "当前放置策略为 off，自动绑定不会生效。",
+    "cpuAffinityAuto.saved": "已保存：新启动的 arbiter 任务会尝试绑定建议核",
+    "cpuAffinityAuto.saveFailed": "自动绑定设置保存失败：{detail}",
+    // ---------- T48 设备事实（GPU / 磁盘 / 电源 / 网络 / 会话 / 虚拟化 / 安全 / 音频 + 警告）----------
+    // 只展示 + 告警，不参与准入；拿不到显示「不可用」而不是 0。
+    "devices.title": "设备",
+    "devices.meta": "采样于 {time} · 耗时 {ms} ms",
+    "devices.unavailable": "设备信息不可用（非 Windows 或探针未启用）",
+    "devices.reason": "原因：{reason}",
+    "devices.errors": "{n} 类探测失败（详见服务端日志）",
+    "devices.gpu.title": "显卡（GPU）",
+    "devices.gpu.empty": "没有 GPU 数据",
+    "devices.gpu.kindDiscrete": "独显",
+    "devices.gpu.kindIntegrated": "核显",
+    "devices.gpu.kindSoftware": "软件适配器",
+    "devices.gpu.kindUnknown": "未知类型",
+    "devices.gpu.vram": "专用显存 {gb} GB",
+    "devices.gpu.shared": "共享 {gb} GB",
+    "devices.gpu.temp": "温度 {c}°C",
+    "devices.gpu.power": "功耗 {w} W",
+    "devices.gpu.powerLimit": "功耗 {w}/{l} W",
+    "devices.gpu.util": "占用 {pct}%",
+    "devices.gpu.encoder": "编码 {pct}%",
+    "devices.gpu.decoder": "解码 {pct}%",
+    "devices.gpu.softwareHint": "软件适配器不用于 GPU 任务",
+    "devices.gpu.duplicate": "另有 {n} 个同型号重复适配器（虚拟/显示复用，未重复列出）",
+    "devices.gpu.source": "来源：{source}",
+    "devices.gpu.unavailable": "GPU 信息不可用",
+    "devices.disk.title": "磁盘",
+    "devices.disk.empty": "没有磁盘数据",
+    "devices.disk.low": "低空间",
+    "devices.disk.free": "剩余 {pct}%（可用 {free} GB）",
+    "devices.disk.size": "共 {total} GB",
+    "devices.disk.typeFixed": "固定盘",
+    "devices.disk.typeRemovable": "可移动盘",
+    "devices.disk.typeRemote": "网络盘",
+    "devices.disk.typeCdrom": "光驱",
+    "devices.disk.typeRamdisk": "内存盘",
+    "devices.disk.typeUnknown": "未知盘",
+    "devices.disk.unavailable": "磁盘信息不可用",
+    "devices.power.title": "电源",
+    "devices.power.ac": "交流电供电",
+    "devices.power.battery": "电池供电",
+    "devices.power.batteryPct": "电量 {pct}%",
+    "devices.power.charging": "充电中",
+    "devices.power.saver": "节电模式",
+    "devices.power.timeLeft": "预计剩余 {min} 分钟",
+    "devices.power.acUnknown": "供电状态未知",
+    "devices.power.unavailable": "电源信息不可用",
+    "devices.network.title": "网络",
+    "devices.network.typeEthernet": "有线",
+    "devices.network.typeWifi": "无线",
+    "devices.network.typeVpn": "VPN 接口",
+    "devices.network.typeVirtual": "虚拟接口",
+    "devices.network.typeOther": "其他类型",
+    "devices.network.connected": "已连接",
+    "devices.network.disconnected": "未连接",
+    "devices.network.up": "在线",
+    "devices.network.down": "离线",
+    "devices.network.speed": "{mbps} Mbps 链路速率",
+    "devices.network.metered": "计量",
+    "devices.network.meteredKnown": "计量识别：{source}",
+    "devices.network.sourceRegistry": "注册表媒体默认",
+    "devices.network.sourceUnknown": "不可用",
+    "devices.network.vpn": "VPN 接口",
+    "devices.network.virtual": "虚拟接口",
+    "devices.network.empty": "没有网络接口",
+    "devices.network.unavailable": "网络信息不可用",
+    "devices.session.title": "会话",
+    "devices.session.locked": "已锁屏（可安全跑前台任务）",
+    "devices.session.unlocked": "未锁屏",
+    "devices.session.remote": "远程桌面会话",
+    "devices.session.local": "本地会话",
+    "devices.session.idle": "空闲 {sec} 秒",
+    "devices.session.displayUnknown": "显示开关状态不可用",
+    "devices.session.unavailable": "会话信息不可用",
+    "devices.virt.title": "虚拟化",
+    "devices.virt.vt": "固件虚拟化",
+    "devices.virt.hyperv": "Hyper-V（微软虚拟化）",
+    "devices.virt.whpx": "WHPX 平台",
+    "devices.virt.wsl": "WSL 子系统",
+    "devices.virt.on": "开",
+    "devices.virt.off": "关",
+    "devices.virt.unknown": "未知",
+    "devices.virt.unavailable": "虚拟化信息不可用",
+    "devices.security.title": "安全 / 维护",
+    "devices.security.defenderScan": "Defender 扫描中",
+    "devices.security.defenderIdle": "Defender 未扫描",
+    "devices.security.defenderRealtime": "实时保护",
+    "devices.security.wuBusy": "Windows Update 安装中",
+    "devices.security.wuIdle": "Windows Update 空闲",
+    "devices.security.pendingReboot": "有待重启的更新",
+    "devices.security.noPendingReboot": "无待重启",
+    "devices.security.on": "开",
+    "devices.security.off": "关",
+    "devices.security.unknown": "未知",
+    "devices.security.unavailable": "安全信息不可用",
+    "devices.audio.title": "音频",
+    "devices.audio.busy": "默认输出设备被占用",
+    "devices.audio.idle": "默认输出设备空闲",
+    "devices.audio.unavailable": "音频会话信息不可用：{reason}",
+    "devices.warn.levelCritical": "严重",
+    "devices.warn.levelWarn": "警告",
+    "devices.warn.levelInfo": "提示",
+    "devices.warn.diskLow": "磁盘 {disk} 剩余 {freePct}%（可用 {freeGB} GB），低于 5% 阈值",
+    "devices.warn.diskLowTarget": "任务目标盘 {disk} 剩余 {freePct}%（可用 {freeGB} GB），低于 5% 阈值",
+    "devices.warn.batteryLow": "电池供电，电量 {pct}%，低于 30%",
+    "devices.warn.powerSaver": "当前处于节电模式，后台/GPU 性能可能受限制",
+    "devices.warn.meteredNetwork": "计量网络「{name}」正在使用，大流量任务可能产生流量费用",
+    "devices.warn.vpnActive": "VPN 接口「{name}」正在使用，网络延迟/吞吐可能受影响",
+    "devices.warn.sessionLocked": "当前已锁屏：可安全运行前台任务",
+    "devices.warn.sessionRemote": "当前是远程桌面会话：前台自动化可能影响远程操作",
+    "devices.warn.gpuHot": "GPU「{name}」温度 {tempC}°C（≥ 85°C）",
+    "devices.warn.gpuPowerHigh": "GPU「{name}」功耗 {powerW}W，已达上限 {limitW}W 的 {pct}%",
+    "devices.warn.noDiscreteGPU": "仅检测到核显/软件适配器：GPU 任务会走兼容或拒绝（只提示，不改准入）",
+    "devices.warn.gpuUnavailable": "GPU 信息不可用（DXGI 与 nvidia-smi 均未返回数据）",
+    "devices.warn.defenderScanning": "Windows Defender 正在扫描（MsMpEng 占用约 {pct}%）",
+    "devices.warn.windowsUpdateBusy": "Windows Update 正在安装更新（TrustedInstaller 占用约 {pct}%）",
   },
   en: {
     // ---------- T25 mobile & external ecosystem (PWA / calendar subscription / scheduling) ----------
@@ -3507,6 +3975,7 @@ const I18N = {
     "ics.notEnabled": "LAN access is off: this URL currently works on this machine only. To subscribe from a phone, enable LAN access under Access & Security and restart the service.",
     "ics.localMode": "Local database mode (no HTTP service connected); the ICS subscription is unavailable. Start in service mode to use it.",
     "ics.tokenMissing": "No access token yet: open Access & Security and enable LAN access first.",
+    "ics.revealHint": "The token is read only when you click \"Copy subscription URL\" (not by default)",
     "ics.bridgeError": "Failed to read LAN info: {detail}",
     "app.brand": "Task Arbiter · task-arbiter",
     "app.docTitle": "Task Arbiter",
@@ -3894,8 +4363,11 @@ const I18N = {
     "import.templateStarted": "Template download started",
     "import.uploading": "Importing {name} …",
     "lan.addressesPrefix": "LAN addresses: ",
+    "lan.configured": "Configured (token not echoed)",
+    "lan.configuredHint": "Configured (ends with {hint})",
     "lan.noToken": "(no token)",
     "lan.offPlaceholder": "(LAN is off; addresses appear here after enabling and restarting the service)",
+    "lan.revealFailed": "Failed to read the token: {detail}",
     "lease.releaseConfirmBody": "The task will be marked complete; the lease record will not be kept.",
     "lease.releaseConfirmTitle": "Release the lease for \"{name}\"?",
     "metrics.aria": "Resource trend: CPU / memory / VRAM usage percentages",
@@ -4242,11 +4714,21 @@ const I18N = {
     "settings.notifyToastTest": "Send test notification",
     "settings.notifyToastTitle": "Send Windows toast via a PowerShell child process (best effort, failures only logged)",
     "settings.notifyWechat": "WeChat push (optional)",
+    "settings.notifyWechatClear": "Clear push URL…",
+    "settings.notifyWechatClearBody": "No more WeChat pushes after clearing; other settings are unaffected.",
+    "settings.notifyWechatClearOk": "Clear",
+    "settings.notifyWechatClearTitle": "Clear the WeChat push URL?",
+    "settings.notifyWechatCleared": "Push URL cleared",
+    "settings.notifyWechatConfiguredPh": "Configured ({hint}); enter a new value to replace",
     "settings.notifyWechatLabel": "Push URL (ServerChan, https://)",
-    "settings.notifyWechatNote": "Only \"important\" notifications are pushed, and quiet hours always suppress pushes. The desktop app POSTs directly, no third-party relay. Pushed content includes the title and body; the URL is stored only in the local database.",
+    "settings.notifyWechatNote": "Only \"important\" notifications are pushed, and quiet hours always suppress pushes. Pushes are sent by the local service (the desktop app only forwards them), with no third-party relay. Pushed content includes the title and body; the URL is stored only in the local database.",
     "settings.notifyWechatPlaceholder": "https://sctapi.ftqq.com/&lt;key&gt;.send",
     "settings.notifyWechatSave": "Save push URL",
     "settings.notifyWechatSaved": "Push URL saved",
+    "settings.notifyWechatSavedNoEcho": "Saved (the secret is not echoed back)",
+    "settings.notifyWechatStateOff": "No WeChat push configured (nothing is sent)",
+    "settings.notifyWechatRemoteHint": "Connected to a remote service ({base}): WeChat push is not supported in remote mode (the local send endpoint accepts loopback only). Configure/send from the desktop app on the host machine.",
+    "settings.notifyWechatStateOn": "Configured ({hint}); reads are masked, enter a new value to replace",
     "settings.notifyWechatTest": "Send test push",
     "settings.notifyWechatTitle": "Only https:// URLs; leave empty to disable pushing",
     "settings.paneAbout": "About & updates",
@@ -4291,6 +4773,9 @@ const I18N = {
     "settings.riskTitle": "Risk notes (read before switching)",
     "settings.rotate": "Rotate token",
     "settings.rotateTitle": "Generate a new token; the old one becomes invalid immediately",
+    "settings.showToken": "Show token",
+    "settings.showTokenTitle": "Read and reveal the token in plain text (auto-hides after 30 seconds)",
+    "settings.hideToken": "Hide token",
     "settings.runtimeCard": "Data source / service address",
     "settings.runtimeLoading": "Reading runtime info…",
     "settings.save": "Save",
@@ -4345,6 +4830,13 @@ const I18N = {
     "settings.weekStart": "Week starts on",
     "stats.away": "Class: {title} {range}",
     "stats.cpu": "CPU / foreground",
+    "stats.cpuMaxCore": " (max core {pct}%)",
+    "stats.cpuSep": ", ",
+    "stats.cpuSlots": "CPU slots free {free}/{cap}",
+    "stats.cpuUtil": "utilization {pct}%",
+    "stats.cpuVerdictOk": "schedulable",
+    "stats.cpuVerdictSlots": "slots exhausted",
+    "stats.cpuVerdictUtil": "utilization too high",
     "stats.foregroundBusy": "Foreground busy: {names}",
     "stats.foregroundFree": "Foreground free",
     "stats.free": "Free time",
@@ -4484,8 +4976,8 @@ const I18N = {
     "token.rotateConfirmBody": "The old token becomes invalid immediately; other devices that have it must be updated. The desktop app also needs a restart to use the new token.",
     "token.rotateConfirmTitle": "Rotate the LAN access token?",
     "token.rotateFailed": "Rotate failed: {detail}",
-    "token.rotated": "Rotated · the old token is invalid immediately; restart the desktop app",
-    "token.rotatedToast": "Token rotated · restart the desktop app",
+    "token.rotated": "Rotated · the old token is invalid immediately; other devices must be reconfigured",
+    "token.rotatedToast": "Token rotated · other devices must be reconfigured",
     "token.rotating": "Rotating…",
     "toolbar.modeTitle": "Current window · click to view/edit reserved blocks",
     "toolbar.modeTitleAway": "Class window {title}{time} · click to view/edit reserved blocks",
@@ -4543,6 +5035,184 @@ const I18N = {
     "weekday.thu": "Thu",
     "weekday.tue": "Tue",
     "weekday.wed": "Wed",
+    // ---------- T47 CPU topology & reserved cores ----------
+    "cpuTopo.title": "CPU topology & reserved cores",
+    "cpuTopo.meta": "Logical cores {logical} · physical cores {physical} · SMT {smt} · usage source {util}",
+    "cpuTopo.smtOn": "on",
+    "cpuTopo.smtOff": "off",
+    "cpuTopo.utilAvg30s": "30s average",
+    "cpuTopo.utilInstant": "single sample",
+    "cpuTopo.utilNone": "no data",
+    "cpuTopo.source": "Detected by: {source}",
+    "cpuTopo.unavailable": "Topology unavailable (the service is old or the backend is not Windows and provides no cpuTopology data)",
+    "cpuTopo.physGroup": "Physical core {n}",
+    "cpuTopo.samePhys": "same physical core",
+    "cpuTopo.classP": "P-core",
+    "cpuTopo.classE": "E-core",
+    "cpuTopo.classUnknown": "homogeneous",
+    "cpuTopo.legendUsable": "Usable",
+    "cpuTopo.legendReserved": "Reserved",
+    "cpuTopo.legendExcluded": "Excluded by affinity",
+    "cpuTopo.legendHeat": "Usage",
+    "cpuTopo.heatLow": "low",
+    "cpuTopo.heatMid": "mid",
+    "cpuTopo.heatHigh": "high",
+    "cpuTopo.tipReserved": "Reserved: automation will not use this core",
+    "cpuTopo.tipAffinity": "Outside this process's affinity mask; never assigned",
+    "cpuTopo.tipBusy": "High 30s average usage; the placement will try to avoid it",
+    "cpuTopo.tipCore": "#{index} · {cls}",
+    "cpuTopo.utilText": "usage {pct}",
+    "cpuTopo.utilUnknown": "usage —",
+    "cpuReserved.summary": "{n} logical core(s) reserved ({phys} physical core(s))",
+    "cpuReserved.none": "No reserved cores yet; click a core above to reserve it (automation will not use it).",
+    "cpuReserved.threadsOnly": "Reserve a single logical thread",
+    "cpuReserved.threadsTitle": "Advanced: only reserve the clicked logical thread (default reserves the whole physical core incl. SMT siblings)",
+    "cpuReserved.threadsHintOn": "Advanced mode: clicking a core reserves only that logical thread; the other thread of the same physical core stays schedulable.",
+    "cpuReserved.threadsHintOff": "Default: clicking a core also reserves its SMT siblings on the same physical core.",
+    "cpuReserved.saved": "Saved; automation will not use these cores",
+    "cpuReserved.saveFailed": "Failed to save reserved cores: {detail}",
+    "cpuReserved.threadsSaved": "Reservation semantics saved; automation will not use these cores",
+    "cpuReserved.threadsFailed": "Failed to save reservation semantics: {detail}",
+    "cpuPlacement.title": "Placement suggestion",
+    "cpuPlacement.refresh": "Recalculate",
+    "cpuPlacement.refreshTitle": "Recalculate the placement suggestion (read-only)",
+    "cpuPlacement.recalculated": "Suggestion recalculated from the current topology and reserved cores",
+    "cpuPlacement.refreshFailed": "Recalculation failed: {detail}",
+    "cpuPlacement.reasons": "Reasons ({n})",
+    "cpuPlacement.empty": "No usable cores right now (check affinity or reserved cores)",
+    "cpuPlacement.confidence": "Confidence {pct}% ({level})",
+    "cpuPlacement.confHigh": "high",
+    "cpuPlacement.confMid": "medium",
+    "cpuPlacement.confLow": "low",
+    "cpuPlacement.coreChip": "core {n}",
+    "cpuPlacement.slotsHint": "Example: background task · {slots} CPU slot(s) · {minutes} min",
+    "cpuStrategy.label": "Placement strategy",
+    "cpuStrategy.aria": "CPU placement strategy",
+    "cpuStrategy.balanced": "Balanced stagger (default)",
+    "cpuStrategy.preferP": "Prefer P-cores",
+    "cpuStrategy.backgroundAware": "By task class",
+    "cpuStrategy.off": "Off (topology facts only)",
+    "cpuStrategy.saved": "Placement strategy saved",
+    "cpuStrategy.saveFailed": "Failed to save placement strategy: {detail}",
+    "cpuAffinityAuto.label": "Bind affinity at task start",
+    "cpuAffinityAuto.warning": "Only for tasks managed by the arbiter, set once when they start; foreground tasks, protected entries and reserved cores are skipped; see the audit log.",
+    "cpuAffinityAuto.strategyOff": "The placement strategy is off, so automatic binding will not take effect.",
+    "cpuAffinityAuto.saved": "Saved: newly started arbiter tasks will try to bind the suggested cores",
+    "cpuAffinityAuto.saveFailed": "Failed to save automatic binding: {detail}",
+    // ---------- T48 device facts (GPU / disks / power / network / session / virtualization / security / audio + warnings) ----------
+    "devices.title": "Devices",
+    "devices.meta": "Sampled at {time} · {ms} ms",
+    "devices.unavailable": "Device info unavailable (non-Windows or probe disabled)",
+    "devices.reason": "Reason: {reason}",
+    "devices.errors": "{n} probe(s) failed (see server log)",
+    "devices.gpu.title": "GPUs",
+    "devices.gpu.empty": "No GPU data",
+    "devices.gpu.kindDiscrete": "Discrete",
+    "devices.gpu.kindIntegrated": "Integrated",
+    "devices.gpu.kindSoftware": "Software adapter",
+    "devices.gpu.kindUnknown": "Unknown type",
+    "devices.gpu.vram": "Dedicated {gb} GB",
+    "devices.gpu.shared": "Shared {gb} GB",
+    "devices.gpu.temp": "Temp {c}°C",
+    "devices.gpu.power": "Power {w} W",
+    "devices.gpu.powerLimit": "Power {w}/{l} W",
+    "devices.gpu.util": "Util {pct}%",
+    "devices.gpu.encoder": "ENC {pct}%",
+    "devices.gpu.decoder": "DEC {pct}%",
+    "devices.gpu.softwareHint": "Software adapters are not used for GPU tasks",
+    "devices.gpu.duplicate": "{n} duplicate adapter(s) of the same model hidden (virtual/display reuse)",
+    "devices.gpu.source": "Source: {source}",
+    "devices.gpu.unavailable": "GPU info unavailable",
+    "devices.disk.title": "Disks",
+    "devices.disk.empty": "No disk data",
+    "devices.disk.low": "Low space",
+    "devices.disk.free": "{pct}% free ({free} GB available)",
+    "devices.disk.size": "{total} GB total",
+    "devices.disk.typeFixed": "Fixed",
+    "devices.disk.typeRemovable": "Removable",
+    "devices.disk.typeRemote": "Network",
+    "devices.disk.typeCdrom": "CD-ROM",
+    "devices.disk.typeRamdisk": "RAM disk",
+    "devices.disk.typeUnknown": "Unknown",
+    "devices.disk.unavailable": "Disk info unavailable",
+    "devices.power.title": "Power",
+    "devices.power.ac": "On AC power",
+    "devices.power.battery": "On battery",
+    "devices.power.batteryPct": "Battery {pct}%",
+    "devices.power.charging": "Charging",
+    "devices.power.saver": "Battery saver",
+    "devices.power.timeLeft": "~{min} min left",
+    "devices.power.acUnknown": "Power source unknown",
+    "devices.power.unavailable": "Power info unavailable",
+    "devices.network.title": "Network",
+    "devices.network.typeEthernet": "Ethernet",
+    "devices.network.typeWifi": "Wi-Fi",
+    "devices.network.typeVpn": "VPN",
+    "devices.network.typeVirtual": "Virtual",
+    "devices.network.typeOther": "Other",
+    "devices.network.connected": "Connected",
+    "devices.network.disconnected": "Disconnected",
+    "devices.network.up": "Up",
+    "devices.network.down": "Down",
+    "devices.network.speed": "{mbps} Mbps link",
+    "devices.network.metered": "Metered",
+    "devices.network.meteredKnown": "Metering: {source}",
+    "devices.network.sourceRegistry": "registry media defaults",
+    "devices.network.sourceUnknown": "unavailable",
+    "devices.network.vpn": "VPN",
+    "devices.network.virtual": "Virtual",
+    "devices.network.empty": "No network adapters",
+    "devices.network.unavailable": "Network info unavailable",
+    "devices.session.title": "Session",
+    "devices.session.locked": "Locked (safe to run foreground tasks)",
+    "devices.session.unlocked": "Unlocked",
+    "devices.session.remote": "Remote desktop session",
+    "devices.session.local": "Local session",
+    "devices.session.idle": "Idle {sec}s",
+    "devices.session.displayUnknown": "Display power state unavailable",
+    "devices.session.unavailable": "Session info unavailable",
+    "devices.virt.title": "Virtualization",
+    "devices.virt.vt": "Firmware virtualization",
+    "devices.virt.hyperv": "Hyper-V",
+    "devices.virt.whpx": "WHPX platform",
+    "devices.virt.wsl": "WSL",
+    "devices.virt.on": "On",
+    "devices.virt.off": "Off",
+    "devices.virt.unknown": "Unknown",
+    "devices.virt.unavailable": "Virtualization info unavailable",
+    "devices.security.title": "Security / maintenance",
+    "devices.security.defenderScan": "Defender scanning",
+    "devices.security.defenderIdle": "Defender idle",
+    "devices.security.defenderRealtime": "Real-time protection",
+    "devices.security.wuBusy": "Windows Update installing",
+    "devices.security.wuIdle": "Windows Update idle",
+    "devices.security.pendingReboot": "Pending reboot",
+    "devices.security.noPendingReboot": "No pending reboot",
+    "devices.security.on": "On",
+    "devices.security.off": "Off",
+    "devices.security.unknown": "Unknown",
+    "devices.security.unavailable": "Security info unavailable",
+    "devices.audio.title": "Audio",
+    "devices.audio.busy": "Default output busy",
+    "devices.audio.idle": "Default output idle",
+    "devices.audio.unavailable": "Audio session info unavailable: {reason}",
+    "devices.warn.levelCritical": "Critical",
+    "devices.warn.levelWarn": "Warning",
+    "devices.warn.levelInfo": "Info",
+    "devices.warn.diskLow": "Disk {disk} has {freePct}% free ({freeGB} GB), below the 5% threshold",
+    "devices.warn.diskLowTarget": "Target disk {disk} has {freePct}% free ({freeGB} GB), below the 5% threshold",
+    "devices.warn.batteryLow": "On battery, {pct}% left, below 30%",
+    "devices.warn.powerSaver": "Battery saver is on; background/GPU performance may be limited",
+    "devices.warn.meteredNetwork": "Metered network \"{name}\" is in use; large transfers may cost money",
+    "devices.warn.vpnActive": "VPN adapter \"{name}\" is in use; latency/throughput may be affected",
+    "devices.warn.sessionLocked": "Session is locked: safe to run foreground tasks",
+    "devices.warn.sessionRemote": "Remote desktop session: foreground automation may disturb remote users",
+    "devices.warn.gpuHot": "GPU \"{name}\" is at {tempC}°C (≥ 85°C)",
+    "devices.warn.gpuPowerHigh": "GPU \"{name}\" draws {powerW}W, {pct}% of its {limitW}W limit",
+    "devices.warn.noDiscreteGPU": "Only integrated/software adapters found: GPU tasks will use compat mode or be rejected (hint only, admission unchanged)",
+    "devices.warn.gpuUnavailable": "GPU info unavailable (neither DXGI nor nvidia-smi returned data)",
+    "devices.warn.defenderScanning": "Windows Defender is scanning (MsMpEng ~{pct}%)",
+    "devices.warn.windowsUpdateBusy": "Windows Update is installing (TrustedInstaller ~{pct}%)",
   },
 };
 const I18N_ERR_CODE_KEYS = {
@@ -5479,6 +6149,31 @@ function watchSystemLang() {
       };
     }
 
+    // CPU 状态卡文案（T45）：槽位（租约名额）与利用率（探针）分开说，
+    // 永不出现「已满 x/y」这类把槽位数说成 CPU 满载的措辞。
+    // cpu = /api/state 的 ledger.cpu；slots = 顶层 cpuSlots；tr 传 t()（本区块不依赖全局 t）。
+    function cpuCardText(cpu, slots, tr) {
+      if (!cpu || !cpu.ok) return tr("stats.probeUnavailable");
+      const util = cpu.utilTotalPct != null ? cpu.utilTotalPct : cpu.utilPct;
+      const free = slots && slots.free != null ? slots.free : cpu.slotsFree;
+      const cap = slots && slots.capacity != null ? slots.capacity : null;
+      // 老服务端没有 cpuSlots 时退化为「只看利用率」；绝不拼出「已满」。
+      if (free == null || cap == null) return util == null ? "—" : tr("stats.cpuUtil", { pct: util });
+      // 判定口径与服务端 core.CPUVerdictOf 一致：槽位耗尽优先，其次利用率门限（>=）。
+      const gate = cpu.gatePct;
+      const verdict = cpu.verdict ||
+        (free <= 0 ? "slots_exhausted" : (util != null && gate != null && util >= gate ? "util_gate" : "ok"));
+      const vkey = verdict === "slots_exhausted" ? "stats.cpuVerdictSlots"
+        : verdict === "util_gate" ? "stats.cpuVerdictUtil"
+          : "stats.cpuVerdictOk";
+      let out = tr("stats.cpuSlots", { free: free, cap: cap });
+      if (util != null) out += tr("stats.cpuSep") + tr("stats.cpuUtil", { pct: util });
+      out += tr("stats.cpuSep") + tr(vkey);
+      // 单核峰值只做解释（某核很忙 ≠ CPU 满载），不参与可调度判定。
+      if (cpu.utilMaxCorePct != null) out += tr("stats.cpuMaxCore", { pct: cpu.utilMaxCorePct });
+      return out;
+    }
+
     // ---------- UI 纯函数（结束）----------
 
     // ---------- T20 任务优先级（纯函数）----------
@@ -5896,6 +6591,374 @@ function watchSystemLang() {
       return `<div class="prio"><div class="prio-row">${badge}${pin}</div>${prioSelectHTML(task)}${box}</div>`;
     }
 
+    // ---------- T47 CPU 拓扑（纯函数）----------
+    // 拓扑分组 / 预留核展开与切换 / 热力分级 / 建议核与置信度展示。不碰 DOM，
+    // cpui.test.js 抽取同一段源码在 vm 里跑（测得就是界面用的那份实现）。
+    const CPU_STRATEGY_DEFAULT = "balanced-stagger";
+    const CPU_STRATEGY_IDS = ["balanced-stagger", "prefer-p", "background-aware", "off"];
+    const CPU_HEAT_MID_PCT = 40;   // ≥40% = 中热
+    const CPU_HEAT_HIGH_PCT = 80;  // ≥80% = 高（与服务端放置器的 DefaultBusyThresholdPct 一致）
+    function cpuNormalizeStrategy(v) {
+      const s = String(v == null ? "" : v).trim().toLowerCase();
+      return CPU_STRATEGY_IDS.indexOf(s) >= 0 ? s : CPU_STRATEGY_DEFAULT;
+    }
+    function cpuStrategyKey(v) {
+      switch (cpuNormalizeStrategy(v)) {
+        case "prefer-p": return "cpuStrategy.preferP";
+        case "background-aware": return "cpuStrategy.backgroundAware";
+        case "off": return "cpuStrategy.off";
+        default: return "cpuStrategy.balanced";
+      }
+    }
+    // 拓扑分组：按 physId 分组（保持 cores 原顺序），SMT 兄弟落在同一组里。
+    function cpuGroupByPhys(cores) {
+      const list = Array.isArray(cores) ? cores : [];
+      const groups = [];
+      const byPhys = {};
+      list.forEach((c) => {
+        const key = String(c && c.physId != null ? c.physId : "");
+        let g = byPhys[key];
+        if (!g) { g = { physId: c && c.physId, cores: [] }; byPhys[key] = g; groups.push(g); }
+        g.cores.push(c);
+      });
+      return groups;
+    }
+    // 预留核展开：settings.cpuReservedCores 是**逻辑核编号**；默认语义按物理核连带
+    // 同一物理核的 SMT 兄弟；cpuReservedThreads=true 时只留勾选的那一个逻辑线程。
+    function cpuExpandReserved(raw, cores, threadsOnly) {
+      const list = Array.isArray(raw) ? raw : [];
+      const byIndex = {};
+      (Array.isArray(cores) ? cores : []).forEach((c) => { if (c && c.index != null) byIndex[c.index] = c; });
+      const out = {};
+      list.forEach((n) => {
+        const idx = Number(n);
+        if (!Number.isFinite(idx) || !byIndex[idx]) return;
+        out[idx] = true;
+        if (!threadsOnly) {
+          (byIndex[idx].siblings || []).forEach((s) => {
+            const si = Number(s);
+            if (Number.isFinite(si) && byIndex[si]) out[si] = true;
+          });
+        }
+      });
+      return Object.keys(out).map(Number).sort((a, b) => a - b);
+    }
+    // 状态里的原始预留列表：优先 settings（保存后的真实值），老服务端退回展开后的 reservedCores。
+    function cpuStoredReserved(settings, topology) {
+      const s = settings || {};
+      const norm = (arr) => (Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isFinite(n)).sort((a, b) => a - b) : []);
+      if (Array.isArray(s.cpuReservedCores)) return norm(s.cpuReservedCores);
+      const topo = topology || {};
+      return Array.isArray(topo.reservedCores) ? norm(topo.reservedCores) : [];
+    }
+    function cpuThreadsOnlyFromState(settings, topology) {
+      const s = settings || {};
+      if (typeof s.cpuReservedThreads === "boolean") return s.cpuReservedThreads;
+      return !!(topology && topology.reservedThreads);
+    }
+    // 点一个核 = 切换它（默认连带同物理核 SMT 兄弟）的预留状态；返回新的逻辑核列表（升序）。
+    function cpuToggleReserved(current, cores, index, threadsOnly) {
+      const list = Array.isArray(cores) ? cores : [];
+      const byIndex = {};
+      list.forEach((c) => { if (c && c.index != null) byIndex[c.index] = c; });
+      const target = byIndex[index];
+      const norm = (arr) => (Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isFinite(n)) : []);
+      if (!target) return norm(current).sort((a, b) => a - b);
+      const group = [index];
+      if (!threadsOnly) {
+        (target.siblings || []).forEach((s) => {
+          const si = Number(s);
+          if (Number.isFinite(si) && byIndex[si] && group.indexOf(si) < 0) group.push(si);
+        });
+      }
+      const has = new Set(norm(current));
+      const allOn = group.every((n) => has.has(n));
+      group.forEach((n) => { if (allOn) has.delete(n); else has.add(n); });
+      return Array.from(has).sort((a, b) => a - b);
+    }
+    // 预留核覆盖了几个物理核（摘要文案用）。
+    function cpuReservedPhysCount(reserved, cores) {
+      const byIndex = {};
+      (Array.isArray(cores) ? cores : []).forEach((c) => { if (c && c.index != null) byIndex[c.index] = c; });
+      const phys = new Set();
+      (Array.isArray(reserved) ? reserved : []).forEach((n) => {
+        const c = byIndex[n];
+        if (c) phys.add(String(c.physId));
+      });
+      return phys.size;
+    }
+    // 占用热力分级：无数据 → none；低 / 中 / 高（阈值与 CSS 的 .heat-* 一致）。
+    function cpuHeatLevel(pct) {
+      if (pct === null || pct === undefined || pct === "") return "none";
+      const n = Number(pct);
+      if (!Number.isFinite(n)) return "none";
+      if (n >= CPU_HEAT_HIGH_PCT) return "high";
+      if (n >= CPU_HEAT_MID_PCT) return "mid";
+      return "low";
+    }
+    function cpuUtilPct(pct) {
+      if (pct === null || pct === undefined || pct === "") return null;
+      const n = Number(pct);
+      if (!Number.isFinite(n)) return null;
+      return Math.max(0, Math.min(100, Math.round(n)));
+    }
+    // P/E 标签只在探测到 P/E 差异时显示；AMD / 同质机器返回空串（只显示核心编号与占用）。
+    function cpuClassKey(cls, hasEfficiencyClasses) {
+      if (!hasEfficiencyClasses) return "";
+      if (cls === "P") return "cpuTopo.classP";
+      if (cls === "E") return "cpuTopo.classE";
+      return "cpuTopo.classUnknown";
+    }
+    function cpuConfidenceLevel(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return "low";
+      if (n >= 0.9) return "high";
+      if (n >= 0.6) return "mid";
+      return "low";
+    }
+    function cpuConfidenceKey(v) {
+      const lv = cpuConfidenceLevel(v);
+      return lv === "high" ? "cpuPlacement.confHigh" : lv === "mid" ? "cpuPlacement.confMid" : "cpuPlacement.confLow";
+    }
+    function cpuUtilSourceKey(src) {
+      if (src === "avg30s") return "cpuTopo.utilAvg30s";
+      if (src === "instant") return "cpuTopo.utilInstant";
+      return "cpuTopo.utilNone";
+    }
+    // 把 state.cpuTopology.placement 归一成界面要的三个值（缺字段时全部降级，不伪造）。
+    function cpuPlacementSummary(placement, topology) {
+      const p = placement || {};
+      const topo = topology || {};
+      return {
+        strategy: cpuNormalizeStrategy(p.strategy || topo.strategy),
+        cores: Array.isArray(p.suggestedCores) ? p.suggestedCores.map(Number).filter((n) => Number.isFinite(n)) : [],
+        reasons: Array.isArray(p.reasons) ? p.reasons.map(String) : [],
+        confidence: Number.isFinite(Number(p.confidence)) ? Number(p.confidence) : 0,
+      };
+    }
+    // ---------- T47 CPU 拓扑（纯函数结束）----------
+
+    // ---------- T48 设备事实（纯函数）----------
+    // 只做归一化与文案 key 映射，不碰 DOM；devices.test.js 抽这段在 vm 里跑
+    // （测得就是界面用的那份实现）。所有阈值与 docs/DEVICES.md 同一口径：
+    // 磁盘 <5%、电池 <30%、GPU 温度 >=85°C、功耗 >=90%（告警文案由服务端给 code）。
+    const DEVICE_GPU_KIND_KEYS = {
+      discrete: "devices.gpu.kindDiscrete",
+      integrated: "devices.gpu.kindIntegrated",
+      software: "devices.gpu.kindSoftware",
+      unknown: "devices.gpu.kindUnknown",
+    };
+    const DEVICE_DISK_TYPE_KEYS = {
+      fixed: "devices.disk.typeFixed",
+      removable: "devices.disk.typeRemovable",
+      remote: "devices.disk.typeRemote",
+      cdrom: "devices.disk.typeCdrom",
+      ramdisk: "devices.disk.typeRamdisk",
+      unknown: "devices.disk.typeUnknown",
+    };
+    const DEVICE_NET_TYPE_KEYS = {
+      ethernet: "devices.network.typeEthernet",
+      wifi: "devices.network.typeWifi",
+      vpn: "devices.network.typeVpn",
+      virtual: "devices.network.typeVirtual",
+      other: "devices.network.typeOther",
+    };
+    // null/undefined/"" 都表示「未知」，不能混成 0（0 是真实读数）。
+    function devicesNum(v) {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+    function devicesGB(bytes) {
+      const n = devicesNum(bytes);
+      return n === null ? null : Math.round((n / 1073741824) * 10) / 10;
+    }
+    // 设备卡是否该显示数据：ok=true 或任一分类 available=true（老服务端没字段 → false）。
+    function devicesHasData(dev) {
+      if (!dev || typeof dev !== "object") return false;
+      if (dev.ok === true) return true;
+      if (dev.gpusAvailable === true || dev.disksAvailable === true) return true;
+      const cats = ["power", "network", "session", "virtualization", "security", "audio"];
+      return cats.some((k) => dev[k] && typeof dev[k] === "object" && dev[k].available === true);
+    }
+    function devicesUnavailableReason(dev) {
+      if (!dev || typeof dev !== "object") return "";
+      const cand = [dev.gpusError, dev.disksError];
+      for (const k of ["power", "network", "session", "virtualization", "security", "audio"]) {
+        if (dev[k] && typeof dev[k] === "object" && dev[k].error) cand.push(dev[k].error);
+      }
+      const first = cand.find((x) => typeof x === "string" && x.trim().length > 0);
+      return first ? first.trim() : "";
+    }
+    // GPU 归一：过滤 duplicate（同型号重复适配器只显示一次），带 NVIDIA 细节与展示 chip。
+    function devicesGpuRows(dev) {
+      const list = Array.isArray(dev && dev.gpus) ? dev.gpus : [];
+      const rows = [];
+      list.forEach((g) => {
+        if (!g || typeof g !== "object" || g.duplicate === true) return;
+        const nv = g.nvidia && g.nvidia.available === true ? g.nvidia : null;
+        const kind = String(g.kind || "unknown");
+        rows.push({
+          index: devicesNum(g.index) === null ? rows.length : devicesNum(g.index),
+          name: String(g.name || ""),
+          vendor: String(g.vendor || "other"),
+          kind: kind,
+          kindKey: DEVICE_GPU_KIND_KEYS[kind] || "devices.gpu.kindUnknown",
+          vramGB: devicesNum(g.dedicatedVramGB),
+          sharedGB: devicesNum(g.sharedVramGB),
+          luid: String(g.luid || ""),
+          software: g.software === true,
+          available: g.available !== false,
+          tempC: nv ? devicesNum(nv.tempC) : null,
+          powerW: nv ? devicesNum(nv.powerW) : null,
+          powerLimitW: nv ? devicesNum(nv.powerLimitW) : null,
+          utilPct: nv ? devicesNum(nv.utilPct) : null,
+          encoderPct: nv ? devicesNum(nv.encoderPct) : null,
+          decoderPct: nv ? devicesNum(nv.decoderPct) : null,
+        });
+      });
+      const dupDeclared = devicesNum(dev && dev.gpuDuplicates);
+      const dupCount = Math.max(dupDeclared === null ? 0 : dupDeclared, list.length - rows.length);
+      return {
+        available: !!(dev && dev.gpusAvailable === true),
+        source: String((dev && dev.gpuSource) || ""),
+        rows: rows,
+        duplicates: dupCount > 0 ? dupCount : 0,
+      };
+    }
+    function devicesDiskRows(dev) {
+      const list = Array.isArray(dev && dev.disks) ? dev.disks : [];
+      return list
+        .filter((d) => d && typeof d === "object")
+        .map((d) => {
+          const freePct = devicesNum(d.freePct);
+          const type = String(d.driveType || "unknown");
+          return {
+            letter: String(d.letter || d.path || ""),
+            label: String(d.label || ""),
+            filesystem: String(d.filesystem || ""),
+            type: type,
+            typeKey: DEVICE_DISK_TYPE_KEYS[type] || "devices.disk.typeUnknown",
+            totalGB: devicesGB(d.totalBytes),
+            freeGB: devicesGB(d.freeBytes),
+            freePct: freePct,
+            low: d.lowSpace === true || (freePct !== null && freePct < 5),
+          };
+        });
+    }
+    function devicesPowerInfo(dev) {
+      const p = (dev && dev.power) || {};
+      return {
+        available: p.available === true,
+        ac: p.ac === true,
+        acKnown: p.acKnown === true,
+        batteryPresent: p.batteryPresent === true,
+        batteryPct: devicesNum(p.batteryPercent),
+        charging: p.batteryCharging === true,
+        saver: p.batterySaver === true,
+        timeLeftMin: devicesNum(p.batteryTimeLeftMin),
+      };
+    }
+    function devicesNetRows(dev) {
+      const n = (dev && dev.network) || {};
+      const list = Array.isArray(n.adapters) ? n.adapters : [];
+      return list
+        .filter((a) => a && typeof a === "object")
+        .map((a) => {
+          const type = String(a.type || "other");
+          const speed = devicesNum(a.linkSpeedMbps);
+          return {
+            name: String(a.name || a.description || ""),
+            type: type,
+            typeKey: DEVICE_NET_TYPE_KEYS[type] || "devices.network.typeOther",
+            up: a.up === true,
+            speedMbps: speed !== null && speed > 0 ? speed : null,
+            mac: String(a.mac || ""),
+            vpn: a.vpn === true,
+            virtual: a.virtual === true,
+            metered: a.metered === true && a.meteredKnown === true,
+            meteredKnown: a.meteredKnown === true,
+          };
+        });
+    }
+    function devicesSessionInfo(dev) {
+      const s = (dev && dev.session) || {};
+      return {
+        available: s.available === true,
+        locked: s.locked === true,
+        lockedKnown: s.lockedKnown === true,
+        remote: s.remote === true,
+        remoteKnown: s.remoteKnown === true,
+        idleSeconds: devicesNum(s.idleSeconds),
+        displayOff: s.displayOff === true,
+        displayOffKnown: s.displayOffKnown === true,
+      };
+    }
+    function devicesVirtRows(dev) {
+      const v = (dev && dev.virtualization) || {};
+      const stateKey = (on, known) => (!known ? "devices.virt.unknown" : on ? "devices.virt.on" : "devices.virt.off");
+      return [
+        { labelKey: "devices.virt.vt", stateKey: stateKey(v.vtFirmwareEnabled === true, v.vtFirmwareKnown === true), on: v.vtFirmwareEnabled === true },
+        { labelKey: "devices.virt.hyperv", stateKey: stateKey(v.hyperVPresent === true, v.hyperVKnown === true), on: v.hyperVPresent === true },
+        { labelKey: "devices.virt.whpx", stateKey: stateKey(v.whpxAvailable === true, v.whpxKnown === true), on: v.whpxAvailable === true },
+        { labelKey: "devices.virt.wsl", stateKey: stateKey(v.wslRunning === true, v.wslKnown === true), on: v.wslRunning === true },
+      ];
+    }
+    function devicesSecurityRows(dev) {
+      const sec = (dev && dev.security) || {};
+      const boolState = (val, known, onKey, offKey) => (!known ? "devices.security.unknown" : val ? onKey : offKey);
+      return [
+        {
+          labelKey: "devices.security.defenderScan",
+          stateKey: boolState(sec.defenderScanning === true, sec.defenderScanningKnown === true, "devices.security.defenderScan", "devices.security.defenderIdle"),
+          level: sec.defenderScanning === true && sec.defenderScanningKnown === true ? "warn" : "off",
+        },
+        {
+          labelKey: "devices.security.defenderRealtime",
+          stateKey: boolState(sec.defenderRealtime === true, sec.defenderRealtimeKnown === true, "devices.security.on", "devices.security.off"),
+          level: "off",
+        },
+        {
+          labelKey: "devices.security.wuBusy",
+          stateKey: boolState(sec.windowsUpdateBusy === true, sec.windowsUpdateBusyKnown === true, "devices.security.wuBusy", "devices.security.wuIdle"),
+          level: sec.windowsUpdateBusy === true && sec.windowsUpdateBusyKnown === true ? "warn" : "off",
+        },
+        {
+          labelKey: "devices.security.pendingReboot",
+          stateKey: boolState(sec.pendingReboot === true, sec.pendingRebootKnown === true, "devices.security.pendingReboot", "devices.security.noPendingReboot"),
+          level: sec.pendingReboot === true && sec.pendingRebootKnown === true ? "warn" : "off",
+        },
+      ];
+    }
+    function devicesWarningRows(dev) {
+      const list = Array.isArray(dev && dev.warnings) ? dev.warnings : [];
+      return list
+        .filter((w) => w && typeof w === "object")
+        .map((w) => ({
+          code: String(w.code || ""),
+          level: w.level === "critical" || w.level === "info" ? w.level : "warn",
+          i18nKey: String(w.i18nKey || ""),
+          params: w.params && typeof w.params === "object" ? w.params : {},
+          message: String(w.message || ""),
+        }));
+    }
+    function devicesWarningLevelKey(level) {
+      if (level === "critical") return "devices.warn.levelCritical";
+      if (level === "info") return "devices.warn.levelInfo";
+      return "devices.warn.levelWarn";
+    }
+    // 警告文案：优先前端字典（切语言跟着变），缺 key 时回退服务端中文 Message。
+    function devicesWarningText(w, tFn) {
+      if (!w || typeof w !== "object") return "";
+      const key = String(w.i18nKey || "");
+      if (key && typeof tFn === "function") {
+        const translated = tFn(key, w.params || {});
+        if (translated && translated !== key) return translated;
+      }
+      return String(w.message || "");
+    }
+    // ---------- T48 设备事实（纯函数结束）----------
+
     function render(st) {
       lastState = st;
       setMode(st);
@@ -5913,7 +6976,8 @@ function watchSystemLang() {
       $("ramFree").textContent = fmtGB(r.freeRealGB);
       $("ramSub").textContent = r.ok ? t("stats.ramSub", { total: fmtGB(r.totalGB), pct: r.loadPct ?? "—" }) : t("stats.probeUnavailable");
 
-      $("cpu").textContent = c.ok ? `${c.utilPct}%` : "—";
+      // T45：CPU 卡统一显示「槽位 + 利用率 + 判定」，不再只说 utilization。
+      $("cpu").textContent = cpuCardText(c, st.cpuSlots, t);
       $("fg").textContent = fg.busy ? t("stats.foregroundBusy", { names: (fg.detected || []).join(t("week.join")) }) : t("stats.foregroundFree");
 
       $("week").textContent = st.currentWeek ? t("stats.week", { n: st.currentWeek }) : "—";
@@ -5992,6 +7056,168 @@ function watchSystemLang() {
       setFoldCount("foldAwayTitle", t("fold.away"), today.length);
       setFoldCount("foldPreemptedTitle", t("fold.preempted"), preempted.length);
       notifyLeaseChanges(st);
+      renderCPUTopology(st);
+      renderDevices(st);
+    }
+
+    // ---------- T48 设备事实卡：渲染（只读；不写设置/任务，不参与准入）----------
+    // 空态：devicesHasData 为 false 时整卡显示「不可用」+ 原因；某分类 available=false
+    // 时该块单独显示「不可用」，绝不把缺失数据画成 0。
+    let lastDevicesState = null;
+
+    function devicesUnavailableHTML(msg) {
+      return '<div class="dev-unavailable">' + escHtml(msg) + '</div>';
+    }
+    function deviceChipHTML(chip) {
+      const cls = chip && chip.cls ? " " + chip.cls : "";
+      return '<span class="dev-chip' + cls + '">' + escHtml(chip && chip.text ? chip.text : "") + '</span>';
+    }
+
+    function renderDevices(st) {
+      lastDevicesState = st || null;
+      const card = $("devicesCard");
+      if (!card) return;
+      const dev = st && st.devices ? st.devices : null;
+      const empty = $("devicesEmpty");
+      const body = $("devicesBody");
+      const meta = $("devicesMeta");
+      const has = devicesHasData(dev);
+      card.setAttribute("data-state", has ? "ok" : "empty");
+      if (empty) empty.hidden = has;
+      if (body) body.hidden = !has;
+      if (!has) {
+        if (meta) meta.textContent = "";
+        if (empty) {
+          const reason = devicesUnavailableReason(dev);
+          empty.textContent = reason
+            ? t("devices.unavailable") + " · " + t("devices.reason", { reason: reason })
+            : t("devices.unavailable");
+        }
+        return;
+      }
+      if (meta) {
+        const at = String(dev.at || "").slice(11, 19);
+        const ms = devicesNum(dev.durationMs);
+        let text = t("devices.meta", { time: at || "—", ms: ms === null ? 0 : Math.round(ms) });
+        if (Array.isArray(dev.errors) && dev.errors.length) {
+          text += " · " + t("devices.errors", { n: dev.errors.length });
+        }
+        meta.textContent = text;
+      }
+      renderDeviceWarnings(dev);
+      renderDeviceGPUs(dev);
+      renderDeviceDisks(dev);
+      renderDevicePower(dev);
+      renderDeviceNetwork(dev);
+      renderDeviceSession(dev);
+      renderDeviceVirtualization(dev);
+      renderDeviceSecurity(dev);
+      renderDeviceAudio(dev);
+    }
+
+    function renderDeviceWarnings(dev) {
+      const box = $("devicesWarnings");
+      if (!box) return;
+      const rows = devicesWarningRows(dev);
+      if (!rows.length) {
+        box.hidden = true;
+        box.innerHTML = "";
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = rows
+        .map((w) => {
+          return (
+            '<div class="dev-warn ' + escHtml(w.level) + '" data-code="' + escHtml(w.code) + '">' +
+            '<span class="dev-warn-code">' + escHtml(t(devicesWarningLevelKey(w.level))) + '</span>' +
+            '<span>' + escHtml(devicesWarningText(w, t)) + '</span>' +
+            "</div>"
+          );
+        })
+        .join("");
+    }
+
+    function renderDeviceGPUs(dev) {
+      const box = $("devGpuList");
+      if (!box) return;
+      const g = devicesGpuRows(dev);
+      if (!g.available) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.gpu.unavailable"));
+        return;
+      }
+      if (!g.rows.length) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.gpu.empty"));
+        return;
+      }
+      const rows = g.rows.map((x) => {
+        const chips = [{ text: t(x.kindKey) }];
+        if (x.vramGB !== null) chips.push({ text: t("devices.gpu.vram", { gb: x.vramGB }) });
+        if (x.sharedGB !== null && x.sharedGB > 0) chips.push({ text: t("devices.gpu.shared", { gb: x.sharedGB }) });
+        if (x.tempC !== null) {
+          chips.push({ text: t("devices.gpu.temp", { c: x.tempC }), cls: x.tempC >= 85 ? "danger" : "" });
+        }
+        if (x.powerW !== null && x.powerLimitW !== null) {
+          const hot = x.powerLimitW > 0 && (x.powerW / x.powerLimitW) * 100 >= 90;
+          chips.push({ text: t("devices.gpu.powerLimit", { w: x.powerW, l: x.powerLimitW }), cls: hot ? "danger" : "" });
+        } else if (x.powerW !== null) {
+          chips.push({ text: t("devices.gpu.power", { w: x.powerW }) });
+        }
+        if (x.utilPct !== null) chips.push({ text: t("devices.gpu.util", { pct: Math.round(x.utilPct) }) });
+        if (x.encoderPct !== null) chips.push({ text: t("devices.gpu.encoder", { pct: Math.round(x.encoderPct) }) });
+        if (x.decoderPct !== null) chips.push({ text: t("devices.gpu.decoder", { pct: Math.round(x.decoderPct) }) });
+        if (x.software) chips.push({ text: t("devices.gpu.softwareHint"), cls: "off" });
+        return (
+          '<div class="dev-row">' +
+          '<span class="dev-name">' + escHtml(x.name || t("devices.gpu.kindUnknown")) + "</span>" +
+          '<span class="dev-dim">' + escHtml(x.vendor) + "</span>" +
+          chips.map(deviceChipHTML).join("") +
+          "</div>"
+        );
+      });
+      if (g.duplicates > 0) {
+        rows.push('<div class="dev-row"><span class="dev-dim">' + escHtml(t("devices.gpu.duplicate", { n: g.duplicates })) + "</span></div>");
+      }
+      if (g.source) {
+        rows.push('<div class="dev-row"><span class="dev-dim">' + escHtml(t("devices.gpu.source", { source: g.source })) + "</span></div>");
+      }
+      box.innerHTML = rows.join("");
+    }
+
+    function renderDeviceDisks(dev) {
+      const box = $("devDiskList");
+      if (!box) return;
+      if (!dev || dev.disksAvailable !== true) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.disk.unavailable"));
+        return;
+      }
+      const rows = devicesDiskRows(dev);
+      if (!rows.length) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.disk.empty"));
+        return;
+      }
+      box.innerHTML = rows
+        .map((d) => {
+          const chips = [{ text: t(d.typeKey) }];
+          if (d.filesystem) chips.push({ text: d.filesystem });
+          if (d.low) chips.push({ text: t("devices.disk.low"), cls: "danger" });
+          const freeText = d.freePct === null
+            ? "—"
+            : t("devices.disk.free", { pct: d.freePct, free: d.freeGB === null ? "—" : d.freeGB });
+          const meter = d.freePct === null
+            ? ""
+            : '<div class="dev-meter' + (d.low ? " low" : "") + '"><i style="width:' +
+              Math.max(0, Math.min(100, d.freePct)) + '%"></i></div>';
+          return (
+            '<div class="dev-row">' +
+            '<span class="dev-name">' + escHtml(d.letter) + "</span>" +
+            (d.label ? '<span class="dev-dim">' + escHtml(d.label) + "</span>" : "") +
+            chips.map(deviceChipHTML).join("") +
+            '<span class="' + (d.low ? "dev-danger" : "dev-dim") + '">' + escHtml(freeText) + "</span>" +
+            meter +
+            "</div>"
+          );
+        })
+        .join("");
     }
 
     // ---------- T22 抢占阶段 2（纯函数）----------
@@ -6114,6 +7340,415 @@ function watchSystemLang() {
     }
 
     // ---------- T22 抢占阶段 2（纯函数结束）----------
+    function renderDevicePower(dev) {
+      const box = $("devPower");
+      if (!box) return;
+      const p = devicesPowerInfo(dev);
+      if (!p.available) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.power.unavailable"));
+        return;
+      }
+      const chips = [];
+      if (!p.acKnown) {
+        chips.push({ text: t("devices.power.acUnknown"), cls: "off" });
+      } else if (p.ac) {
+        chips.push({ text: t("devices.power.ac"), cls: "ok" });
+      } else {
+        chips.push({ text: t("devices.power.battery"), cls: "warn" });
+      }
+      if (p.batteryPct !== null) {
+        chips.push({ text: t("devices.power.batteryPct", { pct: p.batteryPct }), cls: p.batteryPct < 30 ? "danger" : "" });
+      }
+      if (p.charging) chips.push({ text: t("devices.power.charging"), cls: "ok" });
+      if (p.saver) chips.push({ text: t("devices.power.saver"), cls: "warn" });
+      let extra = "";
+      if (p.timeLeftMin !== null) {
+        extra = '<div class="dev-row"><span class="dev-dim">' + escHtml(t("devices.power.timeLeft", { min: Math.round(p.timeLeftMin) })) + "</span></div>";
+      }
+      box.innerHTML = '<div class="dev-row">' + chips.map(deviceChipHTML).join("") + "</div>" + extra;
+    }
+
+    function renderDeviceNetwork(dev) {
+      const box = $("devNetwork");
+      if (!box) return;
+      const n = (dev && dev.network) || {};
+      if (n.available !== true) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.network.unavailable"));
+        return;
+      }
+      const rows = [];
+      const head = [{ text: n.connected === true ? t("devices.network.connected") : t("devices.network.disconnected"), cls: n.connected === true ? "ok" : "off" }];
+      const source = n.meteredKnown === true
+        ? (n.meteredSource === "registry-default-media-cost" ? t("devices.network.sourceRegistry") : String(n.meteredSource || t("devices.network.sourceUnknown")))
+        : t("devices.network.sourceUnknown");
+      head.push({ text: t("devices.network.meteredKnown", { source: source }), cls: "off" });
+      rows.push('<div class="dev-row">' + head.map(deviceChipHTML).join("") + "</div>");
+      const adapters = devicesNetRows(dev);
+      if (!adapters.length) {
+        rows.push(devicesUnavailableHTML(t("devices.network.empty")));
+      }
+      adapters.forEach((a) => {
+        const chips = [
+          { text: t(a.typeKey) },
+          { text: a.up ? t("devices.network.up") : t("devices.network.down"), cls: a.up ? "ok" : "off" },
+        ];
+        if (a.speedMbps !== null) chips.push({ text: t("devices.network.speed", { mbps: Math.round(a.speedMbps) }) });
+        if (a.metered) chips.push({ text: t("devices.network.metered"), cls: "warn" });
+        if (a.vpn) chips.push({ text: t("devices.network.vpn"), cls: "warn" });
+        if (a.virtual) chips.push({ text: t("devices.network.virtual"), cls: "off" });
+        rows.push(
+          '<div class="dev-row">' +
+            '<span class="dev-name">' + escHtml(a.name) + "</span>" +
+            chips.map(deviceChipHTML).join("") +
+            "</div>"
+        );
+      });
+      box.innerHTML = rows.join("");
+    }
+
+    function renderDeviceSession(dev) {
+      const box = $("devSession");
+      if (!box) return;
+      const s = devicesSessionInfo(dev);
+      if (!s.available) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.session.unavailable"));
+        return;
+      }
+      const chips = [];
+      if (!s.lockedKnown) {
+        chips.push({ text: t("devices.session.displayUnknown"), cls: "off" });
+      }
+      chips.push({
+        text: s.locked ? t("devices.session.locked") : t("devices.session.unlocked"),
+        cls: s.locked ? "ok" : "off",
+      });
+      chips.push({
+        text: s.remote ? t("devices.session.remote") : t("devices.session.local"),
+        cls: s.remote ? "warn" : "off",
+      });
+      let extra = "";
+      if (s.idleSeconds !== null) {
+        extra = '<div class="dev-row"><span class="dev-dim">' + escHtml(t("devices.session.idle", { sec: Math.round(s.idleSeconds) })) + "</span></div>";
+      }
+      box.innerHTML = '<div class="dev-row">' + chips.map(deviceChipHTML).join("") + "</div>" + extra;
+    }
+
+    function renderDeviceVirtualization(dev) {
+      const box = $("devVirtualization");
+      if (!box) return;
+      const v = (dev && dev.virtualization) || {};
+      if (v.available !== true) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.virt.unavailable"));
+        return;
+      }
+      box.innerHTML = devicesVirtRows(dev)
+        .map((row) => {
+          const chip = { text: t(row.stateKey), cls: row.stateKey === "devices.virt.unknown" ? "off" : row.on ? "ok" : "off" };
+          return (
+            '<div class="dev-row"><span class="dev-name">' + escHtml(t(row.labelKey)) + "</span>" +
+            deviceChipHTML(chip) + "</div>"
+          );
+        })
+        .join("");
+    }
+
+    function renderDeviceSecurity(dev) {
+      const box = $("devSecurity");
+      if (!box) return;
+      const sec = (dev && dev.security) || {};
+      if (sec.available !== true) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.security.unavailable"));
+        return;
+      }
+      box.innerHTML = devicesSecurityRows(dev)
+        .map((row) => {
+          const cls = row.level === "warn" ? "warn" : row.stateKey === "devices.security.unknown" ? "off" : "off";
+          return (
+            '<div class="dev-row"><span class="dev-name">' + escHtml(t(row.labelKey)) + "</span>" +
+            deviceChipHTML({ text: t(row.stateKey), cls: cls }) + "</div>"
+          );
+        })
+        .join("");
+    }
+
+    function renderDeviceAudio(dev) {
+      const box = $("devAudio");
+      if (!box) return;
+      const a = (dev && dev.audio) || {};
+      if (a.available !== true) {
+        const reason = String(a.error || t("devices.network.sourceUnknown"));
+        box.innerHTML = devicesUnavailableHTML(t("devices.audio.unavailable", { reason: reason }));
+        return;
+      }
+      box.innerHTML = '<div class="dev-row">' +
+        deviceChipHTML({ text: t(a.outputBusy === true ? "devices.audio.busy" : "devices.audio.idle"), cls: a.outputBusy === true ? "warn" : "ok" }) +
+        "</div>";
+    }
+
+    // 语言切换：静态文案由 applyLang 刷，动态设备行/警告文案要按新语言重画。
+    if (Array.isArray(I18N_RENDERERS)) {
+      I18N_RENDERERS.push(() => {
+        if (lastDevicesState) renderDevices(lastDevicesState);
+      });
+    }
+
+    // ---------- T47 CPU 拓扑卡：渲染 + 交互（全部写入走 App.SaveSettings → POST /api/settings）----------
+    // 预留核交互原则：
+    //   · 默认按物理核粒度：点一个核会连带它的 SMT 兄弟；勾「只预留单逻辑线程」后按单线程；
+    //   · 点击先乐观上屏，保存失败（如「不能预留全部可用核」400）→ 中文 toast + 回滚；
+    //   · 服务端 state 是事实源：5 秒 tick 会按 settings + 拓扑重新展开回显。
+    let cpuResvSel = null;         // 当前展示为「已预留」的逻辑核集合 Set<number>
+    let cpuResvOverride = null;    // 保存成功后的乐观覆盖，下一次 tick 按服务端 state 归位
+    let cpuResvSaving = false;     // 保存进行中：期间不让 5 秒 tick 把勾选状态冲掉
+    let cpuAffinitySaving = false;
+
+    // 从 state 算「展示用预留集合」：settings.cpuReservedCores + 拓扑展开。
+    function cpuCurrentReservedSet(st) {
+      if (cpuResvSaving && cpuResvSel) return cpuResvSel;
+      if (cpuResvOverride) {
+        cpuResvSel = new Set(cpuResvOverride);
+        cpuResvOverride = null;
+        return cpuResvSel;
+      }
+      const topo = (st && st.cpuTopology) || {};
+      const settings = (st && st.settings) || {};
+      const threads = cpuThreadsOnlyFromState(settings, topo);
+      cpuResvSel = new Set(cpuExpandReserved(cpuStoredReserved(settings, topo), topo.cores || [], threads));
+      return cpuResvSel;
+    }
+
+    // 单核 tooltip：编号 / 类型 / 占用 / 状态（预留 / 亲和性排除 / 高占用建议避开）。
+    function cpuCoreTitle(core, topo, tr, reserved) {
+      const clsKey = cpuClassKey(core.class, !!(topo && topo.hasEfficiencyClasses));
+      const cls = clsKey ? tr(clsKey) : tr("cpuTopo.classUnknown");
+      let text = tr("cpuTopo.tipCore", { index: core.index, cls: cls });
+      const pct = cpuUtilPct(core.utilPctAvg30s);
+      text += " · " + (pct == null ? tr("cpuTopo.utilUnknown") : tr("cpuTopo.utilText", { pct: pct + "%" }));
+      if (!core.usable) text += " · " + tr("cpuTopo.tipAffinity");
+      else if (reserved) text += " · " + tr("cpuTopo.tipReserved");
+      else if (core.excludedReason === "busy") text += " · " + tr("cpuTopo.tipBusy");
+      return text;
+    }
+
+    function cpuCoreHTML(core, topo, tr, reserved) {
+      const pct = cpuUtilPct(core.utilPctAvg30s);
+      const heat = cpuHeatLevel(core.utilPctAvg30s);
+      const clsKey = cpuClassKey(core.class, !!(topo && topo.hasEfficiencyClasses));
+      const classes = ["cpu-core", "heat-" + heat];
+      if (reserved) classes.push("reserved");
+      if (!core.usable) classes.push("excluded");
+      else if (core.excludedReason === "busy") classes.push("busy-hint");
+      const clsName = core.class === "P" ? "p" : core.class === "E" ? "e" : "";
+      const clsTag = clsKey ? `<span class="cpu-cls ${clsName}">${escHtml(tr(clsKey))}</span>` : "";
+      const utilText = pct == null ? "—" : pct + "%";
+      const bar = pct == null ? "" : `<span class="cpu-util-bar"><i style="width:${pct}%"></i></span>`;
+      return `<button type="button" class="${classes.join(" ")}" data-cpu-index="${core.index}"` +
+        ` data-util="${pct == null ? "" : pct}" data-reserved="${reserved ? "1" : "0"}"` +
+        ` data-class="${escHtml(String(core.class || "unknown"))}"` +
+        (core.usable ? "" : " disabled") +
+        ` aria-pressed="${reserved ? "true" : "false"}"` +
+        ` title="${escHtml(cpuCoreTitle(core, topo, tr, reserved))}">` +
+        `<span class="cpu-core-id">#${core.index}${clsTag}</span>` +
+        `<span class="cpu-util">${escHtml(tr("cpuTopo.utilText", { pct: utilText }))}</span>` +
+        bar +
+        `</button>`;
+    }
+
+    function cpuGroupHTML(group, topo, tr, reservedSet) {
+      const smt = Array.isArray(group.cores) && group.cores.length > 1;
+      const head = escHtml(tr("cpuTopo.physGroup", { n: group.physId })) +
+        (smt ? ` · <span class="cpu-smt">${escHtml(tr("cpuTopo.samePhys"))}</span>` : "");
+      return `<div class="cpu-phys" data-phys="${escHtml(String(group.physId))}">` +
+        `<div class="cpu-phys-head">${head}</div>` +
+        `<div class="cpu-cores">${group.cores.map((c) => cpuCoreHTML(c, topo, tr, reservedSet.has(c.index))).join("")}</div>` +
+        `</div>`;
+    }
+
+    function cpuMetaText(topo, tr) {
+      let text = tr("cpuTopo.meta", {
+        logical: topo.logicalCores != null ? topo.logicalCores : (topo.cores || []).length,
+        physical: topo.physicalCores != null ? topo.physicalCores : cpuGroupByPhys(topo.cores).length,
+        smt: topo.hasSmt ? tr("cpuTopo.smtOn") : tr("cpuTopo.smtOff"),
+        util: tr(cpuUtilSourceKey(topo.utilSource)),
+      });
+      if (topo.detectedBy) text += " · " + tr("cpuTopo.source", { source: String(topo.detectedBy) });
+      return text;
+    }
+
+    function renderCPUPlacement(topo, tr) {
+      const p = cpuPlacementSummary(topo && topo.placement, topo);
+      const chips = $("cpuPlacementCores");
+      chips.innerHTML = p.cores.length
+        ? p.cores.map((n) => `<span class="cpu-chip" data-core="${n}">${escHtml(tr("cpuPlacement.coreChip", { n: n }))}</span>`).join("")
+        : `<span class="cpu-chip empty" data-core="">${escHtml(tr("cpuPlacement.empty"))}</span>`;
+      const pct = Math.round(p.confidence * 100);
+      $("cpuPlacementConfidence").textContent =
+        tr("cpuPlacement.confidence", { pct: pct, level: tr(cpuConfidenceKey(p.confidence)) });
+      $("cpuPlacementMeta").textContent = tr(cpuStrategyKey(p.strategy)) + " · " +
+        tr("cpuPlacement.slotsHint", { slots: 1, minutes: 30 });
+      $("cpuPlacementReasonsTitle").textContent = tr("cpuPlacement.reasons", { n: p.reasons.length });
+      $("cpuPlacementReasonsList").innerHTML = p.reasons.map((r) => `<li>${escHtml(r)}</li>`).join("");
+      $("cpuPlacementReasons").hidden = p.reasons.length === 0;
+    }
+
+    // 主渲染：每次 /api/state 更新都重画（也由语言切换触发）。
+    // 没有 cpuTopology（老服务端 / 非 Windows 且探针不支持）→ 只显示「拓扑不可用」。
+    function renderCPUTopology(st) {
+      const card = $("cpuCard");
+      if (!card) return;
+      const topo = st && st.cpuTopology;
+      const ready = !!(topo && Array.isArray(topo.cores) && topo.cores.length);
+      card.dataset.state = ready ? "ready" : "empty";
+      $("cpuTopoEmpty").hidden = ready;
+      $("cpuTopoBody").hidden = !ready;
+      if (!ready) return;
+      $("cpuTopoMeta").textContent = cpuMetaText(topo, t);
+      const reserved = cpuCurrentReservedSet(st);
+      $("cpuTopoRows").innerHTML = cpuGroupByPhys(topo.cores)
+        .map((g) => cpuGroupHTML(g, topo, t, reserved)).join("");
+      $("cpuLegendPE").hidden = !topo.hasEfficiencyClasses;
+      $("cpuLegendHomogeneous").hidden = !!topo.hasEfficiencyClasses;
+      const threads = cpuThreadsOnlyFromState((st && st.settings) || {}, topo);
+      $("cpuResvThreads").checked = threads;
+      $("cpuResvHint").textContent = threads ? t("cpuReserved.threadsHintOn") : t("cpuReserved.threadsHintOff");
+      const list = Array.from(reserved).sort((a, b) => a - b);
+      const summary = $("cpuResvSummary");
+      if (list.length) {
+        summary.textContent = t("cpuReserved.summary", { n: list.length, phys: cpuReservedPhysCount(list, topo.cores) });
+        summary.className = "cpu-resv-summary";
+      } else {
+        summary.textContent = t("cpuReserved.none");
+        summary.className = "cpu-resv-summary none";
+      }
+      renderCPUPlacement(topo, t);
+      const strategy = cpuNormalizeStrategy(topo.strategy);
+      $("cpuStrategy").value = strategy;
+      const auto = !!topo.affinityAuto;
+      $("cpuAffinityAuto").checked = auto;
+      $("cpuAffinityWarn").hidden = !auto;
+      $("cpuAffinityWarn").textContent = t("cpuAffinityAuto.warning");
+      $("cpuAffinityOffWarn").hidden = !(auto && strategy === "off");
+    }
+
+    // 预留核保存：乐观上屏 → 失败回滚到**本次点击前**的已保存集合 + 中文 toast
+    // （detail 由服务端原样透传）。成功后把新值回填进 lastState，让同一会话内的
+    // 后续渲染（策略/自动绑定/语言切换）拿到一致数据；5 秒 tick 会再按服务端 state 校准。
+    async function cpuSaveReserved(next, prev, threadsOnly) {
+      cpuResvSaving = true;
+      try {
+        await saveSettingsRequest({ cpuReservedCores: next, cpuReservedThreads: !!threadsOnly });
+        cpuResvOverride = next;
+        if (lastState) {
+          if (!lastState.settings) lastState.settings = {};
+          lastState.settings.cpuReservedCores = next.slice();
+          if (lastState.cpuTopology) lastState.cpuTopology.reservedCores = next.slice();
+        }
+        showToast(t("cpuReserved.saved"));
+        return true;
+      } catch (err) {
+        cpuResvOverride = Array.isArray(prev) ? prev.slice() : null;
+        showToast(t("cpuReserved.saveFailed", { detail: String((err && err.message) || err) }));
+        return false;
+      } finally {
+        cpuResvSaving = false;
+        renderCPUTopology(lastState);
+      }
+    }
+
+    $("cpuTopoRows").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cpu-index]");
+      if (!btn || btn.disabled || cpuResvSaving) return;
+      const index = Number(btn.dataset.cpuIndex);
+      const topo = lastState && lastState.cpuTopology;
+      if (!Number.isFinite(index) || !topo || !Array.isArray(topo.cores)) return;
+      const threads = !!$("cpuResvThreads").checked;
+      const prev = cpuResvSel ? Array.from(cpuResvSel) : [];
+      const next = cpuToggleReserved(prev, topo.cores, index, threads);
+      cpuResvSel = new Set(next);
+      renderCPUTopology(lastState);   // 立即反馈（保存失败会回滚到 prev）
+      cpuSaveReserved(next, prev, threads);
+    });
+
+    // 高级语义开关：只预留单逻辑线程（partial update，不动已保存的核列表）。
+    $("cpuResvThreads").addEventListener("change", async (e) => {
+      const want = !!e.target.checked;
+      const prev = !want;
+      try {
+        await saveSettingsRequest({ cpuReservedThreads: want });
+        if (lastState) {
+          if (lastState.settings) lastState.settings.cpuReservedThreads = want;
+          if (lastState.cpuTopology) lastState.cpuTopology.reservedThreads = want;
+        }
+        showToast(t("cpuReserved.threadsSaved"));
+      } catch (err) {
+        e.target.checked = prev;
+        showToast(t("cpuReserved.threadsFailed", { detail: String((err && err.message) || err) }));
+      }
+      renderCPUTopology(lastState);
+    });
+
+    // 放置策略：4 种枚举（balanced-stagger / prefer-p / background-aware / off）。
+    $("cpuStrategy").addEventListener("change", async (e) => {
+      const want = cpuNormalizeStrategy(e.target.value);
+      const prev = e.target.value;
+      e.target.value = want;
+      try {
+        await saveSettingsRequest({ cpuPlacementStrategy: want });
+        if (lastState) {
+          if (lastState.settings) lastState.settings.cpuPlacementStrategy = want;
+          if (lastState.cpuTopology) lastState.cpuTopology.strategy = want;
+        }
+        showToast(t("cpuStrategy.saved"));
+      } catch (err) {
+        e.target.value = prev;
+        showToast(t("cpuStrategy.saveFailed", { detail: String((err && err.message) || err) }));
+      }
+      renderCPUTopology(lastState);
+    });
+
+    // 自动绑定总开关（默认关）：打开时立刻显示醒目警告。
+    if ($("cpuAffinityAuto")) $("cpuAffinityAuto").addEventListener("change", async (e) => {
+      if (cpuAffinitySaving) return;
+      const want = !!e.target.checked;
+      cpuAffinitySaving = true;
+      $("cpuAffinityWarn").hidden = !want;
+      try {
+        await saveSettingsRequest({ cpuAffinityAuto: want });
+        if (lastState) {
+          if (lastState.settings) lastState.settings.cpuAffinityAuto = want;
+          if (lastState.cpuTopology) lastState.cpuTopology.affinityAuto = want;
+        }
+        showToast(t("cpuAffinityAuto.saved"));
+      } catch (err) {
+        e.target.checked = !want;
+        $("cpuAffinityWarn").hidden = true;
+        showToast(t("cpuAffinityAuto.saveFailed", { detail: String((err && err.message) || err) }));
+      } finally {
+        cpuAffinitySaving = false;
+      }
+      renderCPUTopology(lastState);
+    });
+
+    // 重新计算放置建议：桌面壳没有 /api/cpu/placement 绑定，这里重拉 state
+    // （state.cpuTopology.placement 就是 slots=1 / durationMin=30 / manual=false 的同一份建议）。
+    $("cpuTopoRefresh").addEventListener("click", async () => {
+      const btn = $("cpuTopoRefresh");
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const raw = await window.go.main.App.GetState();
+        const st = JSON.parse(raw);
+        lastState = st;
+        render(st);
+        showToast(t("cpuPlacement.recalculated"));
+      } catch (err) {
+        showToast(t("cpuPlacement.refreshFailed", { detail: String((err && err.message) || err) }));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    onLangChange(() => { renderCPUTopology(lastState || {}); });
 
     // 应用内确认框：替代原生 confirm（原生弹窗和这套米色风格不搭）
     const mask = $("mask"), dlgTitle = $("dlgTitle"), dlgBody = $("dlgBody");
@@ -8474,6 +10109,8 @@ function watchSystemLang() {
         restartRequired = res.restartRequired === true;
         // T35：保存成功后把服务端返回的 settings 回填到通知设置组（开关/免打扰立即生效）
         if (window.__applyNotifySettings) window.__applyNotifySettings(res.settings || body);
+        // T36：微信 URL 已提交（或本次没改）→ 清空输入框，密钥不留在 DOM 里
+        if (window.__notifyAfterSave) window.__notifyAfterSave();
       } catch (err) {
         showToast(t("err.save", { detail: (err && err.message) || err }));
         if ($("setMsg")) { $("setMsg").className = "onb-msg err"; $("setMsg").textContent = t("err.save", { detail: (err && err.message) || err }); }
@@ -8481,7 +10118,8 @@ function watchSystemLang() {
       }
       // 监听地址是启动时定的：改了局域网/服务端口必须重启服务才生效，明确提示别让人以为开关坏了
       if ($("setRestartHint")) $("setRestartHint").hidden = !restartRequired;
-      showToast(restartRequired ? t("settings.saveOkRestart") : t("editor.saved"));
+      showToast(restartRequired ? t("settings.saveOkRestart")
+        : (body.notifyWechatURL ? t("settings.notifyWechatSavedNoEcho") : t("editor.saved")));
       if ($("setMsg")) {
         $("setMsg").className = "onb-msg " + (restartRequired ? "warn" : "ok");
         $("setMsg").textContent = restartRequired ? t("settings.saveOkRestartLan") : t("editor.saved");
@@ -9136,7 +10774,12 @@ function watchSystemLang() {
     const ONBOARD_KEY = "arbiter.onboarded.v2";
     const App = () => window.go.main.App;
     let importTarget = "onb";   // 导入按钮来源：onb=向导 / set=设置卡
-    let lanToken = "";          // 最近一次 GetLANInfo 拿到的令牌（复制按钮用）
+    // T36：局域网令牌默认不回读。/api/lan-info 只给 configured，令牌按需 reveal。
+    let lanToken = "";           // 已回读到的令牌（复制 / 显示 / ICS 用；不持久化）
+    let lanConfigured = false;   // 服务端是否已生成令牌（/api/lan-info 的 configured）
+    let lanTokenVisible = false; // 「显示令牌」是否处于明文展示状态
+    let lanRevealTimer = null;   // 明文展示 30 秒后自动隐藏
+    const LAN_TOKEN_SHOW_MS = 30000;
 
     // ---------- 通用小工具 ----------
     // 业务错误体是 {"error":"code","detail":"..."}：detail 更具体，优先展示
@@ -9193,6 +10836,18 @@ function watchSystemLang() {
       }
     }
 
+    // P2-2：判断当前是不是「远程服务」（连另一台机器），远程模式不支持微信推送。
+    // 只看 baseUrl 的主机：本机字面量（127.0.0.1 / localhost / ::1）= 本机服务；其它 = 远程。
+    function isRemoteDesktopService(info) {
+      if (!info || info.dataSource === "local") return false;
+      const base = String(info.baseUrl || "");
+      if (!base) return false;
+      const m = /^[a-z]+:\/\/([^/?#]+)/i.exec(base);
+      if (!m) return false;
+      const host = m[1].replace(/^\[|\]$/g, "").replace(/:\d+$/, "").toLowerCase();
+      return !(host === "127.0.0.1" || host === "localhost" || host === "::1");
+    }
+
     // 读一次运行信息，同时刷新向导与设置卡（数据源 + 服务地址）。
     async function loadRuntimeInfo() {
       let info = {};
@@ -9205,9 +10860,86 @@ function watchSystemLang() {
       }
       renderRuntime(info);
       renderServiceAddr(info);
+      // P2-2：远程模式不支持微信推送（本机代发端点只接受 loopback），给用户明确提示。
+      const remoteHint = $("setNotifyWechatRemoteHint");
+      if (remoteHint) {
+        const remote = isRemoteDesktopService(info);
+        remoteHint.hidden = !remote;
+        remoteHint.textContent = remote
+          ? t("settings.notifyWechatRemoteHint", { base: String(info.baseUrl || "") })
+          : "";
+      }
     }
     // 设置抽屉「关于与更新」也用这两个加载函数（同一份渲染逻辑，别维护第二套）
     window.__loadRuntimeInfo = loadRuntimeInfo;
+
+    // ---------- T36 令牌：默认只显示「已配置」，按需 reveal（不持久化明文） ----------
+    function lanHintOf(tok) {
+      const s = String(tok || "");
+      return s.length > 4 ? "…" + s.slice(-4) : "";
+    }
+    // 令牌显示三态：明文（显示中）/ 已配置（掩码 + 末尾提示）/ 未配置。
+    // 动态值进 innerHTML 前统一过 escHtml（令牌来自后端）。
+    function renderLanToken() {
+      let html;
+      if (lanTokenVisible && lanToken) html = esc(lanToken);
+      else if (lanConfigured) html = esc(lanToken ? t("lan.configuredHint", { hint: lanHintOf(lanToken) }) : t("lan.configured"));
+      else html = esc(t("lan.noToken"));
+      if ($("setToken")) $("setToken").innerHTML = html;
+      if ($("onbToken")) $("onbToken").innerHTML = html;
+      const shown = !!(lanTokenVisible && lanToken);
+      ["setShowToken", "onbShowToken"].forEach((id) => {
+        const btn = $(id);
+        if (!btn) return;
+        btn.textContent = shown ? t("settings.hideToken") : t("settings.showToken");
+        btn.setAttribute("aria-expanded", shown ? "true" : "false");
+      });
+    }
+    function hideLanToken(keepCache) {
+      lanTokenVisible = false;
+      if (lanRevealTimer) { clearTimeout(lanRevealTimer); lanRevealTimer = null; }
+      if (!keepCache) lanToken = "";
+      renderLanToken();
+    }
+    function startLanTokenHideTimer() {
+      if (lanRevealTimer) clearTimeout(lanRevealTimer);
+      lanRevealTimer = setTimeout(() => { hideLanToken(true); }, LAN_TOKEN_SHOW_MS);
+    }
+    // 按需回读令牌：走桌面绑定 App.RevealLANToken（服务端仅本机 + confirm）。
+    // 失败抛错交给调用方提示；错误文本里只有异常信息，不含令牌。
+    async function revealLanToken(force) {
+      if (!force && lanToken) return lanToken;
+      const app = App();
+      if (!app || typeof app.RevealLANToken !== "function") {
+        throw new Error(t("common.unknownError"));
+      }
+      const res = JSON.parse(await app.RevealLANToken() || "{}");
+      if (!res || res.ok !== true || !res.token) {
+        // 只抛裸原因（不回读 URL/令牌）；外层统一 t("lan.revealFailed", {detail})
+        throw new Error(errText(res) || t("common.unknownError"));
+      }
+      lanToken = String(res.token);
+      lanConfigured = true;
+      renderLanToken();
+      return lanToken;
+    }
+    async function ensureLanToken() { return lanToken || await revealLanToken(false); }
+    async function showLanToken() {
+      try {
+        await revealLanToken(false);
+        lanTokenVisible = true;
+        renderLanToken();
+        startLanTokenHideTimer();
+      } catch (err) {
+        showToast(t("lan.revealFailed", { detail: String((err && err.message) || err) }));
+      }
+    }
+    // 给其它 IIFE（轮换 / ICS）用的桥：不把明文令牌挂到 window 上，只暴露动作。
+    window.__ensureLanToken = ensureLanToken;
+    window.__showLanToken = showLanToken;
+    window.__hideLanToken = hideLanToken;
+    window.__resetLanToken = () => { lanToken = ""; lanTokenVisible = false; };
+    window.__lanTokenCached = () => lanToken;
 
     // ---------- 局域网信息：向导与设置卡共用（令牌 / 局域网 URL） ----------
     async function loadLanInfo() {
@@ -9218,12 +10950,14 @@ function watchSystemLang() {
         if ($("onbUrls")) $("onbUrls").innerHTML = t("err.readLan", { detail: esc(err) });
         return;
       }
-      lanToken = String(info.token || "");
+      // T36：响应不再含令牌明文，只有 configured；令牌按需 reveal（见 revealLanToken）。
+      // 兼容旧版后端：万一还回 token（升级过渡），缓存起来但仍按「显示状态」渲染。
+      // 混版本兼容：旧服务（部署滞后）仍会在 /api/lan-info 里回 token；
+      // 新服务只给 configured。两者任一为真都算「已配置」。
+      lanConfigured = info.configured === true || !!info.token;
+      if (!lanToken && info.token) lanToken = String(info.token);
+      renderLanToken();
       const urls = Array.isArray(info.urls) ? info.urls : [];
-      // 令牌 / 地址都来自后端，拼进 innerHTML 前统一 escHtml
-      const tokenHtml = lanToken ? esc(lanToken) : esc(t("lan.noToken"));
-      if ($("onbToken")) $("onbToken").innerHTML = tokenHtml;
-      if ($("setToken")) $("setToken").innerHTML = tokenHtml;
       const urlsHtml = urls.length
         ? urls.map((u) => esc(u)).join(" · ")
         : esc(t("lan.offPlaceholder"));
@@ -9356,9 +11090,15 @@ function watchSystemLang() {
       }
     }
 
-    // ---------- 复制令牌：Wails 剪贴板 → 浏览器 API → execCommand 三级兜底 ----------
-    function copyToken() {
-      const tok = String(lanToken || "");
+    // ---------- 复制令牌：先按需 reveal，再 Wails 剪贴板 → 浏览器 API → execCommand 三级兜底 ----------
+    async function copyToken() {
+      let tok = "";
+      try {
+        tok = String(await ensureLanToken() || "");
+      } catch (err) {
+        showToast(t("lan.revealFailed", { detail: String((err && err.message) || err) }));
+        return;
+      }
       if (!tok) { showToast(t("token.noToken")); return; }
       try {
         if (window.runtime && window.runtime.ClipboardSetText) {
@@ -9459,6 +11199,12 @@ function watchSystemLang() {
     });
     if ($("onbCopyToken")) $("onbCopyToken").addEventListener("click", copyToken);
     if ($("setCopyToken")) $("setCopyToken").addEventListener("click", copyToken);
+    // T36：「显示令牌」才 reveal（30 秒后自动隐藏；再点一次立即隐藏）
+    ["onbShowToken", "setShowToken"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("click", () => {
+        if (lanTokenVisible) hideLanToken(true); else showLanToken();
+      });
+    });
     if ($("setReopenOnb")) $("setReopenOnb").addEventListener("click", () => {
       try { localStorage.removeItem(ONBOARD_KEY); } catch (e) { /* 清不掉也能打开 */ }
       openOnboarding();
@@ -9759,16 +11505,42 @@ function watchSystemLang() {
   // 入参既可以是 /api/state 的原始 settings（notifyXxx 长字段名），也可以是本函数
   // 的返回值（enabled/toast/... 短字段名）—— 幂等，避免「规范化后的对象再喂一次
   // 把 toast 丢掉」这种坑（DOM 轮询里确实会用到）。
+  //
+  // T36：服务端读回已脱敏——`notifyWechatURL` 不会再出现在响应里，只有
+  // `notifyWechatConfigured`（是否已配置）与 `notifyWechatHint`（主机 + key 末 4 位）。
+  // `wechatURL` 只用于兼容旧库/旧 fixture 的「是否已配置」判断，**不回显到输入框**。
+  // 旧服务（部署滞后）仍回原值时，用下面的同规则推导提示，避免显示无意义的 "…send"。
+  function notifyWechatHintFromURL(raw) {
+    const src = String(raw || "").trim();
+    if (!src) return "";
+    const m = /^[a-z]+:\/\/([^/?#]+)([^?#]*)/i.exec(src);
+    if (!m) return "…";
+    const host = m[1] || "";
+    let key = String(m[2] || "").replace(/\/+$/, "").replace(/\.send$/i, "");
+    key = key.slice(key.lastIndexOf("/") + 1);
+    if (!key) {
+      const q = /[?&]key=([^&]+)/i.exec(src);
+      key = q ? q[1] : "";
+    }
+    return host + (key ? "…" + (key.length > 4 ? key.slice(-4) : key) : "");
+  }
   function notifySettings(settings) {
     const s = (settings && typeof settings === "object") ? settings : {};
     const pick = (a, b) => (a !== undefined ? a : b);
-    const rawURL = pick(s.notifyWechatURL, s.wechatURL);
+    const rawURLRaw = pick(s.notifyWechatURL, s.wechatURL);
+    const rawURL = String(rawURLRaw == null ? "" : rawURLRaw).trim();
     const rawFrom = pick(s.quietFrom, undefined);
     const rawTo = pick(s.quietTo, undefined);
+    const rawHintRaw = pick(s.notifyWechatHint, s.wechatHint);
+    const rawHint = String(rawHintRaw == null ? "" : rawHintRaw).trim();
+    const suppliedConfigured = pick(s.notifyWechatConfigured, s.wechatConfigured);
+    const configured = suppliedConfigured === true || rawURL.length > 0;
     return {
       enabled: pick(s.notifyEnabled, s.enabled) !== false,
       toast: pick(s.notifyToast, s.toast) === true,
-      wechatURL: String(rawURL == null ? "" : rawURL).trim(),
+      wechatURL: rawURL,
+      wechatConfigured: configured,
+      wechatHint: rawHint || (rawURL ? notifyWechatHintFromURL(rawURL) : ""),
       quietFrom: String(rawFrom == null ? "" : rawFrom).trim(),
       quietTo: String(rawTo == null ? "" : rawTo).trim(),
       quietMuteAll: pick(s.quietMuteAll, undefined) === true,
@@ -10082,7 +11854,8 @@ function watchSystemLang() {
     };
     if (!st.enabled || !important.length) return plan;
     plan.toast = st.toast && !quiet;
-    plan.wechat = !!st.wechatURL && !quiet;
+    // T36：配置状态以 notifyWechatConfigured 为准；wechatURL 兼容旧 fixture。
+    plan.wechat = (st.wechatConfigured || !!st.wechatURL) && !quiet;
     return plan;
   }
 
@@ -10224,34 +11997,82 @@ function watchSystemLang() {
       el.className = "onb-msg" + (cls ? " " + cls : "");
       el.textContent = text || "";
     }
+    // T36：微信 URL 读回已脱敏——这里只渲染「是否已配置 / 末尾提示」，永不回显原值。
+    let wechatDirty = false;   // 用户是否正在输入新 URL（避免轮询/刷新把输入清掉）
+    function renderWechatState() {
+      const configured = !!(nsettings && nsettings.wechatConfigured);
+      const hint = (nsettings && nsettings.wechatHint) || "";
+      const input = $("setNotifyWechatURL");
+      if (input) {
+        input.placeholder = configured
+          ? t("settings.notifyWechatConfiguredPh", { hint: hint })
+          : t("settings.notifyWechatPlaceholder");
+      }
+      const state = $("setNotifyWechatState");
+      if (state) {
+        state.textContent = configured
+          ? t("settings.notifyWechatStateOn", { hint: hint })
+          : t("settings.notifyWechatStateOff");
+      }
+      if ($("setNotifyWechatClear")) $("setNotifyWechatClear").disabled = !configured;
+    }
+    function clearWechatInput() {
+      wechatDirty = false;
+      if ($("setNotifyWechatURL")) $("setNotifyWechatURL").value = "";
+    }
     function applyNotifySettings(settings) {
-      nsettings = notifySettings(settings);
+      const s = settings || {};
+      const prev = nsettings;
+      const hasWechatInfo = Object.prototype.hasOwnProperty.call(s, "notifyWechatConfigured") ||
+        Object.prototype.hasOwnProperty.call(s, "notifyWechatURL") ||
+        Object.prototype.hasOwnProperty.call(s, "wechatURL") ||
+        Object.prototype.hasOwnProperty.call(s, "wechatConfigured");
+      nsettings = notifySettings(s);
+      if (!hasWechatInfo && prev) {
+        // 底部「保存」回传的 body 不含密钥字段：保留上一次的已配置状态，别误显示成未配置
+        nsettings.wechatConfigured = prev.wechatConfigured;
+        nsettings.wechatHint = prev.wechatHint;
+        nsettings.wechatURL = prev.wechatURL;
+      }
       const setChecked = (id, v) => { if ($(id) && document.activeElement !== $(id)) $(id).checked = !!v; };
       const setValue = (id, v) => { if ($(id) && document.activeElement !== $(id)) $(id).value = v; };
       setChecked("setNotifyEnabled", nsettings.enabled);
       setChecked("setNotifyToast", nsettings.toast);
       setChecked("setQuietMuteAll", nsettings.quietMuteAll);
-      setValue("setNotifyWechatURL", nsettings.wechatURL);
+      // 密钥框：读回值不回填；只保留用户尚未提交的输入。
+      const input = $("setNotifyWechatURL");
+      if (input && document.activeElement !== input && !wechatDirty) input.value = "";
       setValue("setQuietFrom", nsettings.quietFrom);
       setValue("setQuietTo", nsettings.quietTo);
+      renderWechatState();
     }
     window.__applyNotifySettings = applyNotifySettings;
+    // 底部「保存」成功后调用：清掉输入框并刷新状态（已提交的密钥不留在 DOM 里）
+    window.__notifyAfterSave = () => {
+      clearWechatInput();
+      renderWechatState();
+    };
 
+    // T36：微信 URL「写时才发」——只有用户真的输入了新值（trim 非空）才放进提交体；
+    // 空输入 = 不传（服务端「不传 = 保持原值」，不会清掉已配置的地址）。
     function readNotifyForm() {
-      return {
+      const body = {
         notifyEnabled: !!($("setNotifyEnabled") && $("setNotifyEnabled").checked),
         notifyToast: !!($("setNotifyToast") && $("setNotifyToast").checked),
-        notifyWechatURL: $("setNotifyWechatURL") ? $("setNotifyWechatURL").value.trim() : "",
         quietFrom: $("setQuietFrom") ? $("setQuietFrom").value : "",
         quietTo: $("setQuietTo") ? $("setQuietTo").value : "",
         quietMuteAll: !!($("setQuietMuteAll") && $("setQuietMuteAll").checked),
       };
+      const typed = $("setNotifyWechatURL") ? String($("setNotifyWechatURL").value || "").trim() : "";
+      if (typed) body.notifyWechatURL = typed;
+      return body;
     }
     // 底部「保存」也带上通知字段（通知脚本可能还没加载完，故做存在性判断）。
     window.__notifyFormBody = () => (($("setNotifyEnabled") || $("setQuietFrom")) ? readNotifyForm() : {});
 
     async function saveNotifySettings() {
       const body = readNotifyForm();
+      const typedURL = body.notifyWechatURL || "";
       // 客户端先挡「只填一端」：不用等服务端 400，提示更直接
       if ((body.quietFrom && !body.quietTo) || (!body.quietFrom && body.quietTo)) {
         fillBox("setNotifyQuietMsg", "warn", t("settings.quietPairRequired"));
@@ -10259,14 +12080,46 @@ function watchSystemLang() {
       }
       try {
         const res = await saveSettingsRequest(body);   // script 1 的全局函数：统一提交 + 错误文本
-        applyNotifySettings(res.settings || body);
+        if (res.settings) {
+          applyNotifySettings(res.settings);
+        } else if (typedURL) {
+          // 假/旧后端不回 settings：本地把「已配置」标上（只存末尾提示，不存原值）
+          nsettings = Object.assign({}, nsettings, {
+            wechatConfigured: true,
+            wechatHint: "…" + typedURL.slice(-4),
+          });
+          renderWechatState();
+        }
+        clearWechatInput();
         fillBox("setNotifyQuietMsg", "ok", t("settings.notifySaved"));
-        fillBox("setNotifyWechatMsg", "ok", t("settings.notifySaved"));
-        showToast(t("settings.notifySaved"));
+        // 密钥不回显：只提示「已保存」，输入框已清空
+        fillBox("setNotifyWechatMsg", "ok", typedURL ? t("settings.notifyWechatSavedNoEcho") : t("settings.notifySaved"));
+        showToast(typedURL ? t("settings.notifyWechatSavedNoEcho") : t("settings.notifySaved"));
       } catch (err) {
         const detail = (err && err.message) || err;
         fillBox("setNotifyWechatMsg", "err", t("settings.notifyInvalid", { detail: String(detail) }));
         fillBox("setNotifyQuietMsg", "err", t("settings.notifyInvalid", { detail: String(detail) }));
+      }
+    }
+
+    // T36：清除推送地址是**显式动作**（二次确认 + 传空串）；空输入保存不会清。
+    async function clearWechatSettings() {
+      const yes = await askConfirm(t("settings.notifyWechatClearTitle"),
+        t("settings.notifyWechatClearBody"), t("settings.notifyWechatClearOk"));
+      if (!yes) return;
+      try {
+        // 必须带 notifyWechatClear:true：空串单独出现会被服务端视为「保持原值」
+        // （保护旧前端整份回传空串时不误清配置）。
+        const res = await saveSettingsRequest({ notifyWechatClear: true });
+        nsettings = Object.assign({}, nsettings, { wechatConfigured: false, wechatHint: "", wechatURL: "" });
+        clearWechatInput();
+        if (res.settings) applyNotifySettings(res.settings); else renderWechatState();
+        fillBox("setNotifyWechatMsg", "ok", t("settings.notifyWechatCleared"));
+        showToast(t("settings.notifyWechatCleared"));
+      } catch (err) {
+        fillBox("setNotifyWechatMsg", "err", t("settings.notifyInvalid", {
+          detail: String((err && err.message) || err),
+        }));
       }
     }
 
@@ -10302,6 +12155,9 @@ function watchSystemLang() {
       if ($(id)) $(id).addEventListener("change", saveNotifySettings);
     });
     if ($("setNotifyWechatSave")) $("setNotifyWechatSave").addEventListener("click", saveNotifySettings);
+    if ($("setNotifyWechatClear")) $("setNotifyWechatClear").addEventListener("click", clearWechatSettings);
+    // 用户开始输入新 URL 时标记 dirty：轮询回填不许清掉未提交的输入
+    if ($("setNotifyWechatURL")) $("setNotifyWechatURL").addEventListener("input", () => { wechatDirty = true; });
     if ($("setNotifyToastTest")) $("setNotifyToastTest").addEventListener("click", testToast);
     if ($("setNotifyWechatTest")) $("setNotifyWechatTest").addEventListener("click", testWechat);
 
@@ -10802,10 +12658,15 @@ function watchSystemLang() {
       try {
         const res = JSON.parse(await App().RotateLANToken() || "{}");
         if (res.ok !== true) { fillBox("setTokenMsg", "err", t("err.rotate", { detail: esc(res.detail || res.error || "") })); return; }
-        if ($("setToken")) $("setToken").textContent = String(res.token || "");
+        // T36：轮换响应不再回传新令牌。丢弃旧缓存后重新 reveal，保证复制/显示/ICS 都是新值。
+        if (window.__resetLanToken) window.__resetLanToken();
+        try {
+          if (window.__showLanToken) await window.__showLanToken();
+        } catch (e) { /* reveal 失败不挡「已轮换」：提示里已说明其它设备需重新配置 */ }
         fillBox("setTokenMsg", "ok", t("token.rotated"));
         showToast(t("token.rotatedToast"));
         if (window.__loadLanInfo) window.__loadLanInfo();
+        if (window.__loadICSInfo) window.__loadICSInfo(false);
       } catch (err) {
         fillBox("setTokenMsg", "err", t("err.rotate", { detail: esc((err && err.message) || err) }));
       }
@@ -11484,8 +13345,10 @@ function watchSystemLang() {
     }
     setTimeout(loadSchedule, 900);
 
-    // ---------- 5) ICS 只读订阅地址（含令牌；不持久化）----------
-    async function loadICSInfo() {
+    // ---------- 5) ICS 只读订阅地址（含令牌；默认不回读，点复制时才 reveal）----------
+    // allowReveal=false：只渲染「已缓存令牌」拼出的地址/提示，不触发 reveal；
+    // allowReveal=true：复制前按需回读一次令牌再生成地址。
+    async function loadICSInfo(allowReveal) {
       const input = $("icsUrl");
       if (!input) return;
       const app = App();
@@ -11507,10 +13370,20 @@ function watchSystemLang() {
         const lanBase = Array.isArray(lan.urls) && lan.urls.length ? String(lan.urls[0]) : "";
         const loopbackBase = rt.baseUrl ? String(rt.baseUrl) : "";
         const base = lanBase || loopbackBase;
-        const url = icsSubscriptionURL(base, lan.token);
+        let tok = window.__lanTokenCached ? window.__lanTokenCached() : "";
+        if (!tok && allowReveal && window.__ensureLanToken) {
+          try {
+            tok = await window.__ensureLanToken();
+          } catch (err) {
+            input.value = "";
+            setMsg("icsState", t("lan.revealFailed", { detail: String((err && err.message) || err) }), "err");
+            return;
+          }
+        }
+        const url = icsSubscriptionURL(base, tok);
         input.value = url;
         if (!url) {
-          setMsg("icsState", t("ics.tokenMissing"), "warn");
+          setMsg("icsState", tok ? t("ics.notEnabled") : t("ics.revealHint"), "warn");
         } else if (!lanBase) {
           setMsg("icsState", t("ics.notEnabled"), "warn");
         } else {
@@ -11521,11 +13394,17 @@ function watchSystemLang() {
         setMsg("icsState", t("ics.bridgeError", { detail: (err && err.message) || err }), "err");
       }
     }
+    window.__loadICSInfo = loadICSInfo;
 
     if ($("icsCopy")) {
       $("icsCopy").addEventListener("click", async () => {
         const input = $("icsUrl");
-        const text = input ? input.value : "";
+        let text = input ? input.value : "";
+        // 默认不回读令牌：第一次点「复制订阅地址」时才 reveal 并生成地址
+        if (!text) {
+          await loadICSInfo(true);
+          text = input ? input.value : "";
+        }
         if (!text) {
           setMsg("icsMsg", t("ics.tokenMissing"), "warn");
           return;

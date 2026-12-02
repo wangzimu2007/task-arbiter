@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
@@ -286,29 +287,51 @@ func TestSettingsAccessModeTakesEffectImmediately(t *testing.T) {
 }
 
 // TestLANInfoRouteRegistered：/api/lan-info 真的挂在路由表上（不是只有 handler）。
+// T36 起响应不含令牌明文：只回 lanAccess/lanPort/urls/configured。
 func TestLANInfoRouteRegistered(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 	code, body := get(t, s, "/api/lan-info")
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/lan-info 应 200：%d %v", code, body)
 	}
-	token, _ := body["token"].(string)
-	if len(token) != 64 {
-		t.Fatalf("token 应是 64 个 hex 字符：%q", token)
+	if _, has := body["token"]; has {
+		t.Fatalf("T36 起 /api/lan-info 不得返回 token：%v", body)
+	}
+	if body["configured"] != false {
+		t.Fatalf("未生成令牌时 configured 应为 false：%v", body)
 	}
 	if urls, ok := body["urls"].([]any); !ok || len(urls) != 0 {
 		t.Fatalf("默认设置 urls 应是空数组：%v", body["urls"])
 	}
 
 	// 非本机（带合法令牌也不行）：本机专属信息
+	tok := s.LANToken()
 	req := httptest.NewRequest(http.MethodGet, "/api/lan-info", nil)
 	req.RemoteAddr = "192.168.1.50:5000"
 	req.Host = "127.0.0.1:8787" // Host 白名单过了才轮到 handler 判"非本机"
-	req.Header.Set(apibase.HeaderLANToken, token)
+	req.Header.Set(apibase.HeaderLANToken, tok)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("非本机 GET /api/lan-info 应 403：%d %s", rec.Code, rec.Body.String())
+	}
+
+	// reveal 路由也真的挂在路由表上。注意它是写方法（POST），默认只读档下
+	// **非桌面端**会被 AI 访问模式拦成 403 —— 这是有意的：显式回读令牌只给
+	// 用户自己的桌面界面或显式切到 readwrite 的调用方（不让只读 AI 顺手取密码）。
+	nonDesktop := httptest.NewRecorder()
+	s.Handler().ServeHTTP(nonDesktop, localReq(httptest.NewRequest(http.MethodPost,
+		"/api/lan-token/reveal", strings.NewReader(`{"confirm":true}`))))
+	if nonDesktop.Code != http.StatusForbidden {
+		t.Fatalf("只读档下非桌面 reveal 应 403：%d %s", nonDesktop.Code, nonDesktop.Body.String())
+	}
+
+	code, revealed := postAsDesktop(t, s, "/api/lan-token/reveal", map[string]any{"confirm": true})
+	if code != http.StatusOK {
+		t.Fatalf("桌面端 POST /api/lan-token/reveal 应 200：%d %v", code, revealed)
+	}
+	if revealed["token"] != tok {
+		t.Fatalf("reveal 应返回当前令牌：%v want=%q", revealed, tok)
 	}
 }
 

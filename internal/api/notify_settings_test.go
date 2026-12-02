@@ -44,25 +44,33 @@ func TestNotifySettingsRoundTrip(t *testing.T) {
 	_, body := get(t, s, "/api/state")
 	saved := settingsMap(t, body)
 	for k, want := range map[string]any{
-		"notifyEnabled":   false,
-		"notifyToast":     true,
-		"notifyWechatURL": "https://sctapi.ftqq.com/SCT123.send",
-		"quietFrom":       "23:00",
-		"quietTo":         "07:00",
-		"quietMuteAll":    true,
+		"notifyEnabled":    false,
+		"notifyToast":      true,
+		"quietFrom":        "23:00",
+		"quietTo":          "07:00",
+		"quietMuteAll":     true,
+		"notifyWechatHint": "sctapi.ftqq.com…T123", // T36：读回只给「主机+key 末 4 位」，不含原值
 	} {
 		if saved[k] != want {
 			t.Fatalf("%s 没存对：got %v want %v（%v）", k, saved[k], want, saved)
 		}
 	}
-	// 再改回默认：notifyEnabled=true 显式存下；toast/URL/免打扰清空后带 omitempty 省略
+	if saved["notifyWechatConfigured"] != true {
+		t.Fatalf("配置了微信 URL 应回 notifyWechatConfigured=true：%v", saved)
+	}
+	// T36：原始 URL 不再出现在任何 API 响应里
+	if _, exists := saved["notifyWechatURL"]; exists {
+		t.Fatalf("T36 起 /api/state 不得返回 notifyWechatURL：%v", saved)
+	}
+	// 再改回默认：notifyEnabled=true 显式存下；toast/免打扰清空后带 omitempty 省略。
+	// T36：清密钥必须带 notifyWechatClear:true（空串单独出现 = 保持原值）。
 	code, resp = postAsDesktop(t, s, "/api/settings", map[string]any{
-		"notifyEnabled":   true,
-		"notifyToast":     false,
-		"notifyWechatURL": "",
-		"quietFrom":       "",
-		"quietTo":         "",
-		"quietMuteAll":    false,
+		"notifyEnabled":     true,
+		"notifyToast":       false,
+		"notifyWechatClear": true,
+		"quietFrom":         "",
+		"quietTo":           "",
+		"quietMuteAll":      false,
 	})
 	if code != http.StatusOK {
 		t.Fatalf("清空通知设置应 200：%d %v", code, resp)

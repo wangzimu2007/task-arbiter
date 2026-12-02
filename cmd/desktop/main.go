@@ -28,8 +28,10 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -108,12 +110,27 @@ func (a *App) GetRuntimeInfo() (string, error) {
 }
 
 // GetLANInfo 取局域网接入信息（GET /api/lan-info，仅本机可读）：
-// 令牌 + 按当前设置拼出的局域网 URL。
+// 接入开关/端口、按当前设置拼出的局域网 URL、令牌是否已生成（configured）。
 //
+// T36 起响应**不再含令牌明文**（默认不回读）；前端「显示/复制令牌」改调
+// RevealLANToken（POST /api/lan-token/reveal），桌面端设置页已接入（默认掩码，
+// 点「显示令牌」才回读明文）。
 // 走 HandleJSON 而不是直接调 apibase：服务模式（8787）与本地库模式自动适配，
 // 前端拿到的字段完全一样。响应原样转成 JSON 字符串，字段含义见服务端注释。
 func (a *App) GetLANInfo() (string, error) {
 	out, code := a.srv.HandleJSON("GET", "/api/lan-info", nil)
+	return a.result(out, code)
+}
+
+// RevealLANToken 显式回读局域网令牌（POST /api/lan-token/reveal，仅本机）：
+// 请求体 {"confirm":true} 是刻意的二次确认（把「回读密码」从默认行为变成用户动作）。
+//
+// 仅本机可调（服务端按 RemoteAddr 判定）；服务端不写日志、不进错误信息。
+// 返回 {"ok":true,"token":"<64 hex>"}；失败时形状与其它绑定一致（error 字段）。
+func (a *App) RevealLANToken() (string, error) {
+	// map[string]bool 的 Marshal 不会失败，错误可以忽略；保持与其它绑定同样的返回形状。
+	body, _ := json.Marshal(map[string]bool{"confirm": true})
+	out, code := a.srv.HandleJSON("POST", "/api/lan-token/reveal", body)
 	return a.result(out, code)
 }
 
@@ -892,7 +909,15 @@ func newLocalApp() (*App, *store.DB, string) {
 	// 连服务模式时由服务进程采样，桌面壳不重复采。
 	dataDir := filepath.Dir(dbFile)
 	srv := api.New(db, probes)
+	// T48：本机库模式也注入真实设备探针（只用于展示 + 告警，不参与准入）。
+	// 连服务模式时数据由服务端 /api/state 提供，桌面壳不重复探测。
+	srv.Devices = devices.NewProber()
 	srv.DataDir = dataDir
+	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用），
+	// 以及每核 30s 利用率滚动窗口（放置建议用；进程退出即结束）。
+	srv.AffinitySetter = adapters.SetProcessAffinity
+	go probes.StartCoreUtilSampler(context.Background())
+	log.Printf("CPU 拓扑：%s", apibase.FormatCPUTopologyLog(srv.CPUTopologyFacts()))
 	app := &App{srv: srv, db: db, dbPath: dbFile}
 	// T34：本地库模式也要起采样循环（启动即采一次，之后每 60s；保留 7 天）。
 	// 进程退出即结束（采样器只写旁路 CSV，没有需要收尾的资源）。

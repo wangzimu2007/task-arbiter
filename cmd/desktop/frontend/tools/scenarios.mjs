@@ -114,10 +114,15 @@ export function baseState() {
     currentWeek: 15,
     currentReserved: { title: '晚自习保留', start: today + 'T19:00:00', end: today + 'T22:00:00' },
     currentAway: null,
+    // T45：CPU 槽位（租约名额）与利用率（探针）是两组数，状态卡要一起说清楚。
+    cpuSlots: { capacity: 2, used: 1, free: 1 },
     ledger: {
       vram: { ok: true, totalGB: 24, usedGB: 10, reservedGB: 0, freeRealGB: 14 },
       ram: { ok: true, totalGB: 64, loadPct: 20, freeRealGB: 40 },
-      cpu: { ok: true, utilPct: 12 },
+      cpu: {
+        ok: true, utilPct: 12, utilTotalPct: 12, slotsFree: 1, gatePct: 95,
+        utilMaxCorePct: 88, verdict: 'ok', schedulable: true,
+      },
       foreground: { busy: false, detected: [] },
     },
     leases,
@@ -179,6 +184,7 @@ async function confirmDialog(page) {
   }, 4000);
   return { title: await page.text('#dlgTitle'), body: await page.text('#dlgBody') };
 }
+
 // T22 加固：强杀密码弹窗（第三层确认）。等它出现并回报可见字段，供场景断言。
 async function pwDialog(page) {
   await page.waitFor(() => {
@@ -292,6 +298,12 @@ export const scenarios = [
         })
       );
       check('当前周「第 15 周」', (await page.text('#week')) === '第 15 周');
+      // T45：状态卡的 CPU 文案把「槽位」和「利用率」分开说，不能出现「已满 1/2」。
+      check(
+        'CPU 卡文案：槽位 可用 1/2、利用率 12%、可调度（单核峰值 88%）',
+        (await page.text('#cpu')) === 'CPU 槽位 可用 1/2，利用率 12%，可调度（单核峰值 88%）'
+      );
+      check('CPU 卡文案不含「已满」', !(await page.text('#cpu')).includes('已满'));
       check('首次 GetState 成功（徽标不是连接中/读取失败）', !['连接中…', '读取失败'].includes(await page.text('#modeText')));
       check('底部统计 24 条租约 / 14 条待批准', /24 条租约 · 14 条待批准/.test(await page.text('#footer')));
       check(
@@ -350,7 +362,16 @@ export const scenarios = [
   // ---------- 3. 设置抽屉 ----------
   {
     name: 'settings',
-    title: '设置抽屉 7 组 id、Esc 关闭、保存调用 SaveSettings 且含关键字段',
+    title: '设置抽屉 7 组 id、Esc 关闭、令牌按需 reveal、保存调用 SaveSettings 且含关键字段',
+    state: () => {
+      const s = baseState();
+      // T36：服务端已配置微信推送（读回只有 configured + 末尾提示，不含原值）
+      s.settings = Object.assign({}, s.settings, {
+        notifyWechatConfigured: true,
+        notifyWechatHint: '…abcd',
+      });
+      return s;
+    },
     run: async (page, { check, meta }) => {
       await page.click('#settingsOpen');
       check('点齿轮打开设置抽屉', await page.evaluate(() => !document.getElementById('settingsMask').hidden));
@@ -369,6 +390,20 @@ export const scenarios = [
         '点分组导航切换内容面板',
         await page.evaluate(() => document.getElementById('setPaneData').classList.contains('on') && document.getElementById('setNavData').classList.contains('on'))
       );
+      // T36：令牌默认不回显——只显示「已配置」，点「显示令牌」才 reveal 明文
+      await page.click('#setNavAccess');
+      await page.waitFor(() => document.getElementById('setPaneAccess').classList.contains('on'), 3000);
+      check('令牌默认显示为已配置（不默认回读明文）', /已配置/.test(await page.text('#setToken')), await page.text('#setToken'));
+      check('未点「显示令牌」前不调 RevealLANToken', (await page.stubCalls('RevealLANToken')).length === 0);
+      await page.click('#setShowToken');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'RevealLANToken'), 4000);
+      const shownToken = (await page.text('#setToken')).trim();
+      check('点「显示令牌」调 RevealLANToken', (await page.stubCalls('RevealLANToken')).length === 1);
+      check('显示值为 64 位十六进制令牌', /^[0-9a-f]{64}$/.test(shownToken), shownToken);
+      await page.click('#setShowToken');
+      check('再点一次隐藏回掩码（不显示明文）',
+        /已配置/.test(await page.text('#setToken')) && !/^[0-9a-f]{64}$/.test((await page.text('#setToken')).trim()),
+        await page.text('#setToken'));
       await page.press('Escape');
       check('Esc 关闭设置抽屉', await page.evaluate(() => document.getElementById('settingsMask').hidden));
 
@@ -379,6 +414,8 @@ export const scenarios = [
         return !!mask && !mask.hidden;
       }, 3000);
       await page.waitFor(() => (document.getElementById('setTerm').value || '') !== '', 6000);
+      // 等页面启动后的 boot()/首次 refresh 落定（它会把设置回填一遍，避免覆盖刚改的下拉）
+      await sleep(800);
       await page.setValue('#setBefore', '25');
       await page.setValue('#setRetention', '90');
       await page.setValue('#setAi', 'readwrite');
@@ -399,6 +436,43 @@ export const scenarios = [
       await page.waitFor(() => /已保存/.test((document.getElementById('setMsg') || {}).textContent || ''), 5000);
       check('保存成功提示「已保存」', /已保存/.test(await page.text('#setMsg')));
       check('保存后抽屉保持打开（不误关）', await page.evaluate(() => !document.getElementById('settingsMask').hidden));
+
+      // T36：微信 URL 读回脱敏 + 空输入不提交（不覆盖已配置地址）
+      check('SaveSettings 未带 notifyWechatURL（空输入=不传）', !Object.prototype.hasOwnProperty.call(body, 'notifyWechatURL'), body);
+      await page.click('#setNavNotify');
+      await page.waitFor(() => document.getElementById('setPaneNotify').classList.contains('on'), 3000);
+      const wechatEcho = await page.evaluate(() => ({
+        input: document.getElementById('setNotifyWechatURL') ? document.getElementById('setNotifyWechatURL').value : null,
+        state: document.getElementById('setNotifyWechatState') ? document.getElementById('setNotifyWechatState').textContent : '',
+        configured: !!(window.__stubState.settings || {}).notifyWechatConfigured,
+      }));
+      check('设置回显不回填微信 URL 原值', wechatEcho.input === '', wechatEcho.input);
+      check('状态行显示已配置 + 末尾提示', /已配置/.test(wechatEcho.state) && /abcd/.test(wechatEcho.state), wechatEcho.state);
+      check('不输入直接保存后仍为已配置', wechatEcho.configured === true, wechatEcho.configured);
+
+      // 混版本保护：旧前端会整份回传空串 —— 服务端（与 stub）应视为「保持原值」
+      await page.evaluate(() => window.go.main.App.SaveSettings(JSON.stringify({ notifyWechatURL: '' })));
+      await page.waitFor(() => (window.__stubCalls || []).filter((c) => c.method === 'SaveSettings').length >= 2, 5000);
+      const oldBody = await page.evaluate(() => ({
+        configured: !!(window.__stubState.settings || {}).notifyWechatConfigured,
+        hint: (window.__stubState.settings || {}).notifyWechatHint || '',
+      }));
+      check('旧请求体（空串无 clear 标志）不清空已配置', oldBody.configured === true, oldBody);
+      check('旧请求体不清空末尾提示', /abcd/.test(oldBody.hint), oldBody.hint);
+
+      // 显式「清除推送地址」：二次确认 → 提交 notifyWechatClear:true → 状态变未配置
+      await page.click('#setNotifyWechatClear');
+      await page.waitFor(() => document.getElementById('mask') && !document.getElementById('mask').hidden, 3000);
+      await page.click('#dlgOk');
+      await page.waitFor(() => (window.__stubCalls || []).filter((c) => c.method === 'SaveSettings').length >= 3, 5000);
+      const clearSave = parseCall((await page.stubCalls('SaveSettings'))[2]) || {};
+      check('清除按钮提交 notifyWechatClear:true（不靠空串）', clearSave.notifyWechatClear === true, clearSave);
+      const cleared = await page.evaluate(() => ({
+        configured: !!(window.__stubState.settings || {}).notifyWechatConfigured,
+        state: document.getElementById('setNotifyWechatState') ? document.getElementById('setNotifyWechatState').textContent : '',
+      }));
+      check('清除后服务端标记未配置', cleared.configured === false, cleared.configured);
+      check('清除后状态行显示未配置', /未配置/.test(cleared.state), cleared.state);
     },
   },
 
@@ -2080,12 +2154,17 @@ export const scenarios = [
       await page.click('#setNavNotify');
       await page.waitFor(() => document.getElementById('setPaneNotify').classList.contains('on'), 3000);
       const paneIds = ['setNotifyEnabled', 'setNotifyToast', 'setNotifyToastTest', 'setNotifyWechatURL',
-        'setNotifyWechatSave', 'setNotifyWechatTest', 'setQuietFrom', 'setQuietTo', 'setQuietMuteAll'];
+        'setNotifyWechatSave', 'setNotifyWechatTest', 'setNotifyWechatClear', 'setNotifyWechatState',
+        'setQuietFrom', 'setQuietTo', 'setQuietMuteAll'];
       const missing = await page.evaluate((ids) => ids.filter((id) => !document.getElementById(id)), paneIds);
-      check('通知设置组 9 个控件齐全', missing.length === 0, missing);
+      check('通知设置组 11 个控件齐全', missing.length === 0, missing);
       check('设置组回填服务端设置（通知开 / toast 开）', await page.evaluate(() =>
         document.getElementById('setNotifyEnabled').checked === true &&
         document.getElementById('setNotifyToast').checked === true));
+      // T36：微信 URL 读回脱敏——输入框为空、状态行提示未配置（本场景初始未配置）
+      check('微信 URL 输入框不回填原值（初始未配置为空）', await page.evaluate(() =>
+        document.getElementById('setNotifyWechatURL').value === ''));
+      check('微信状态行显示未配置', /未配置/.test(await page.text('#setNotifyWechatState')));
       await page.click('#setNotifyToastTest');
       await page.waitFor(() => /已请求系统通知/.test(document.getElementById('setNotifyToastMsg').textContent), 4000);
       check('「发送测试通知」调 App.Notify 并提示结果', (await page.stubCalls('Notify')).length === 1, await page.stubCalls('Notify'));
@@ -2142,8 +2221,12 @@ export const scenarios = [
       }));
       check('免打扰时段保存成功（设置组立即保存）',
         savedQuiet.from === quiet.from && savedQuiet.to === quiet.to, { want: quiet, got: savedQuiet });
-      // 顺便配置微信 URL：免打扰时段连微信也不能发
-      await page.evaluate(() => { window.__stubState.settings.notifyWechatURL = 'https://example.invalid/hook'; });
+      // 顺便把「已配置微信推送」标上（T36：state 里只有 configured/hint，不含原值）。
+      // 免打扰时段连微信也不能发。
+      await page.evaluate(() => {
+        window.__stubState.settings.notifyWechatConfigured = true;
+        window.__stubState.settings.notifyWechatHint = '…hook';
+      });
       await page.click('#setDrawerClose');
       await page.waitFor(() => document.getElementById('settingsMask').hidden === true, 3000);
       const toastBefore = (await page.stubCalls('Notify')).length;
@@ -2254,7 +2337,7 @@ export const scenarios = [
   // ---------- 16. T25 ICS 订阅地址（服务模式 + 局域网）----------
   {
     name: 't25-ics',
-    title: 'T25 ICS 订阅：服务模式 + 局域网时拼出含令牌的只读订阅地址，可复制；安装入口在关于页',
+    title: 'T25 ICS 订阅：服务模式 + 局域网时点复制才 reveal 拼出含令牌的只读订阅地址；安装入口在关于页',
     handlers: {
       GetRuntimeInfo: function () {
         return JSON.stringify({
@@ -2267,22 +2350,32 @@ export const scenarios = [
           serviceReachable: true,
         });
       },
+      // T36：/api/lan-info 不再回传令牌，只给 configured
       GetLANInfo: function () {
-        return JSON.stringify({ lanAccess: true, lanPort: 8787, token: 'tok-abc123', urls: ['http://192.168.1.20:8787'] });
+        return JSON.stringify({ lanAccess: true, lanPort: 8787, configured: true, urls: ['http://192.168.1.20:8787'] });
+      },
+      RevealLANToken: function () {
+        return JSON.stringify({ ok: true, token: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' });
       },
     },
     run: async (page, { check }) => {
+      const icsToken = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
       await page.click('#settingsOpen');
       await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
       await page.click('#setNavAccess');
       await page.waitFor(() => document.getElementById('setPaneAccess').classList.contains('on'), 3000);
+      // T36：默认不回读令牌 → 订阅地址先为空、不调 reveal
+      const before = await page.evaluate(() => document.getElementById('icsUrl').value);
+      check('未点复制前不自动回读令牌（订阅地址为空）', before === '', before);
+      check('未点复制前不调 RevealLANToken', (await page.stubCalls('RevealLANToken')).length === 0);
+      await page.click('#icsCopy');
       await page.waitFor(() => (document.getElementById('icsUrl').value || '').indexOf('/api/ics?token=') > 0, 6000);
-      check('订阅地址使用局域网地址 + 令牌', (await page.evaluate(() => document.getElementById('icsUrl').value)) ===
-        'http://192.168.1.20:8787/api/ics?token=tok-abc123',
+      check('点复制时按需 reveal 并拼出「局域网地址 + 令牌」', (await page.evaluate(() => document.getElementById('icsUrl').value)) ===
+        'http://192.168.1.20:8787/api/ics?token=' + icsToken,
         await page.evaluate(() => document.getElementById('icsUrl').value));
+      check('reveal 恰好调用一次', (await page.stubCalls('RevealLANToken')).length === 1);
       check('局域网可用时不显示「未开启」警告', (await page.text('#icsState')) === '', await page.text('#icsState'));
       check('订阅地址是只读输入框（避免误改令牌）', await page.evaluate(() => document.getElementById('icsUrl').readOnly === true));
-      await page.click('#icsCopy');
       await page.waitFor(() => (document.getElementById('icsMsg').textContent || '').length > 0, 4000);
       check('点复制后有明确结果提示（成功或降级手动复制）', await page.evaluate(() => {
         const txt = document.getElementById('icsMsg').textContent || '';
@@ -2300,8 +2393,363 @@ export const scenarios = [
     },
   },
 
+  // ---------- 17. T47 CPU 拓扑与预留核心 ----------
+  // 覆盖：按物理核分组（SMT 同组）/ P-E 标签 / 可用·预留·亲和性排除三态 / 热力着色 /
+  // 点击预留（默认物理核粒度、高级单线程、服务端 400 回滚）/ 放置建议 + 理由 + 置信度 /
+  // 策略下拉与自动绑定开关（含警告）/ 重新计算。
+  {
+    name: 't47-cpu-topology',
+    title: 'CPU 拓扑：物理核分组 / P-E / 三态着色 / 点击预留（物理核粒度·单线程·400 回滚）/ 建议 / 策略·自动绑定',
+    state: () => {
+      const s = baseState();
+      s.settings = Object.assign({}, s.settings, {
+        cpuReservedCores: [4],
+        cpuReservedThreads: false,
+        cpuPlacementStrategy: '',
+        cpuAffinityAuto: false,
+      });
+      // 4 个物理核（P/P/E/E 各一对 SMT 兄弟）+ 1 个亲和性之外的核（8 号）：
+      //   0/1 = P 物理核 0；2/3 = P 物理核 1；4/5 = E 物理核 2（用户预留）；
+      //   6/7 = E 物理核 3（7 号近 30s 96% 高占用）；8 号无兄弟且 usable=false。
+      s.cpuTopology = {
+        logicalCores: 9,
+        physicalCores: 5,
+        groupCount: 1,
+        groups: [{ index: 0, logicalCores: 9, usableCores: 8 }],
+        hasSmt: true,
+        hasEfficiencyClasses: true,
+        allowedMask: '0x1ff',
+        detectedBy: 'GetLogicalProcessorInformationEx (headless fixture)',
+        strategy: 'balanced-stagger',
+        reservedCores: [4, 5],
+        reservedThreads: false,
+        affinityAuto: false,
+        utilSource: 'avg30s',
+        cores: [
+          { index: 0, group: 0, physId: 0, coreId: 0, class: 'P', siblings: [1], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 12 },
+          { index: 1, group: 0, physId: 0, coreId: 0, class: 'P', siblings: [0], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 20 },
+          { index: 2, group: 0, physId: 1, coreId: 1, class: 'P', siblings: [3], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 66 },
+          { index: 3, group: 0, physId: 1, coreId: 1, class: 'P', siblings: [2], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 72 },
+          { index: 4, group: 0, physId: 2, coreId: 2, class: 'E', siblings: [5], usable: true, reserved: true, excludedReason: 'reserved', utilPctAvg30s: 5 },
+          { index: 5, group: 0, physId: 2, coreId: 2, class: 'E', siblings: [4], usable: true, reserved: true, excludedReason: 'reserved', utilPctAvg30s: 9 },
+          { index: 6, group: 0, physId: 3, coreId: 3, class: 'E', siblings: [7], usable: true, reserved: false, excludedReason: '', utilPctAvg30s: 30 },
+          { index: 7, group: 0, physId: 3, coreId: 3, class: 'E', siblings: [6], usable: true, reserved: false, excludedReason: 'busy', utilPctAvg30s: 96 },
+          { index: 8, group: 0, physId: 4, coreId: 4, class: 'unknown', siblings: [], usable: false, reserved: false, excludedReason: 'affinity', utilPctAvg30s: null },
+        ],
+        placement: {
+          strategy: 'balanced-stagger',
+          suggestedCores: [0],
+          mask: '0x1',
+          reasons: [
+            '策略=balanced-stagger（默认）：空闲度优先，再按物理核错开',
+            '核0 近30s 平均12% 且独占物理核 0',
+            '用户预留核 4/5（永不参与放置）',
+          ],
+          confidence: 1,
+        },
+      };
+      return s;
+    },
+    handlers: {
+      // 模拟服务端：成功时把设置与展开后的拓扑写回 stub state；
+      // 预留「全部可用核」时 400 invalid_param（至少保留 1 个可用核）。
+      SaveSettings: function (body) {
+        var b = JSON.parse(body);
+        var st = window.__stubState;
+        var topo = st.cpuTopology;
+        if (Array.isArray(b.cpuReservedCores) && topo) {
+          var usable = topo.cores.filter(function (c) { return c.usable; }).length;
+          if (b.cpuReservedCores.length >= usable) {
+            return JSON.stringify({
+              error: 'invalid_param',
+              detail: '不能预留全部可用核（至少保留 1 个可用核给调度）',
+            });
+          }
+        }
+        var next = Object.assign({}, st.settings || {});
+        Object.keys(b).forEach(function (k) { next[k] = b[k]; });
+        st.settings = next;
+        if (topo) {
+          var byIdx = {};
+          topo.cores.forEach(function (c) { byIdx[c.index] = c; });
+          if (Array.isArray(b.cpuReservedCores)) {
+            var sel = {};
+            b.cpuReservedCores.forEach(function (n) {
+              var c = byIdx[n];
+              if (!c) return;
+              sel[n] = true;
+              if (b.cpuReservedThreads === true) return;
+              (c.siblings || []).forEach(function (sib) { if (byIdx[sib]) sel[sib] = true; });
+            });
+            topo.reservedCores = Object.keys(sel).map(Number).sort(function (a, b2) { return a - b2; });
+            topo.cores.forEach(function (c) { c.reserved = !!sel[c.index]; });
+          }
+          if (typeof b.cpuReservedThreads === 'boolean') topo.reservedThreads = b.cpuReservedThreads;
+          if (typeof b.cpuAffinityAuto === 'boolean') topo.affinityAuto = b.cpuAffinityAuto;
+          if (typeof b.cpuPlacementStrategy === 'string') topo.strategy = b.cpuPlacementStrategy || 'balanced-stagger';
+        }
+        return JSON.stringify({ ok: true, restartRequired: false, settings: next });
+      },
+    },
+    run: async (page, { check }) => {
+      // 1) 卡片位置：资源趋势卡之后、排期建议之前（资源状态区）
+      check('CPU 拓扑卡在资源状态区内（趋势卡之后、排期建议之前）', await page.evaluate(() => {
+        const card = document.getElementById('cpuCard');
+        const trend = document.getElementById('trendCard');
+        const fold = document.getElementById('foldSuggest');
+        if (!card || !trend || !fold) return false;
+        const afterTrend = !!(trend.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const beforeFold = !!(card.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return afterTrend && beforeFold && card.dataset.state === 'ready';
+      }));
+      check('卡片标题', (await page.text('#cpuCard .cpu-title')) === 'CPU 拓扑与预留核心');
 
-  // ---------- 17. T22 抢占阶段 2 + 加固第二轮：让路中断 / 快照恢复 / 强杀三层确认 ----------
+      // 2) 按物理核分组：SMT 兄弟同组并标注「同物理核」
+      check('物理核分组数 = 5', (await page.count('#cpuTopoRows .cpu-phys')) === 5);
+      check('SMT 兄弟在同一组（物理核 0 有 0/1 两个逻辑核）',
+        (await page.count('#cpuTopoRows .cpu-phys[data-phys="0"] .cpu-core')) === 2);
+      check('组头标注「同物理核」',
+        (await page.text('#cpuTopoRows .cpu-phys[data-phys="0"] .cpu-phys-head')).indexOf('同物理核') >= 0);
+      check('单逻辑核物理核不标注「同物理核」',
+        (await page.text('#cpuTopoRows .cpu-phys[data-phys="4"] .cpu-phys-head')).indexOf('同物理核') < 0);
+
+      // 3) P/E 标签 + 占用热力（低 / 中 / 高）
+      const cls = await page.evaluate(() => {
+        const q = (i, sel) => {
+          const el = document.querySelector('[data-cpu-index="' + i + '"]' + (sel || ''));
+          return el ? el.textContent : '';
+        };
+        return {
+          p: q(0, ' .cpu-cls'), e: q(4, ' .cpu-cls'),
+          low: document.querySelector('[data-cpu-index="0"]').className,
+          mid: document.querySelector('[data-cpu-index="2"]').className,
+          high: document.querySelector('[data-cpu-index="7"]').className,
+        };
+      });
+      check('P 核类型标签', cls.p === 'P 核', cls.p);
+      check('E 核类型标签', cls.e === 'E 核', cls.e);
+      check('占用热力低/中/高三档（12% / 66% / 96%）',
+        /heat-low/.test(cls.low) && /heat-mid/.test(cls.mid) && /heat-high/.test(cls.high), cls);
+
+      // 4) 三种状态：可用 / 用户预留（斜纹+边框）/ 亲和性排除（灰化+原因）
+      const states = await page.evaluate(() => {
+        const get = (i) => {
+          const el = document.querySelector('[data-cpu-index="' + i + '"]');
+          return el ? { cls: el.className, res: el.dataset.reserved, dis: el.disabled, title: el.getAttribute('title') || '' } : null;
+        };
+        return { c0: get(0), c4: get(4), c5: get(5), c7: get(7), c8: get(8) };
+      });
+      check('可用核：未预留、可点击', states.c0 && states.c0.res === '0' && states.c0.dis === false, states.c0);
+      check('用户预留核：data-reserved=1 且有斜纹样式', states.c4 && states.c4.res === '1' && /reserved/.test(states.c4.cls), states.c4);
+      check('预留回显按物理核成对（4/5 都预留）', states.c5 && states.c5.res === '1', states.c5);
+      check('预留核 tooltip 写明自动化不会使用',
+        states.c4 && states.c4.title.indexOf('预留') >= 0 && states.c4.title.indexOf('自动化') >= 0, states.c4 && states.c4.title);
+      check('亲和性排除核：灰化 + disabled + 原因 tooltip',
+        states.c8 && /excluded/.test(states.c8.cls) && states.c8.dis === true && states.c8.title.indexOf('亲和性') >= 0, states.c8);
+      check('高占用核仍可用但 tooltip 建议避开',
+        states.c7 && states.c7.dis === false && states.c7.title.indexOf('避开') >= 0, states.c7);
+
+      // 5) 图例：P/E、可用/预留/排除、占用色阶
+      const legend = await page.text('#cpuLegend');
+      check('图例含 P/E/可用/预留/排除/占用色阶',
+        ['P 核', 'E 核', '可用', '已预留', '亲和性排除', '占用', '低', '中', '高'].every((x) => legend.indexOf(x) >= 0), legend);
+      check('有 P/E 差异时显示 P/E 图例、隐藏「同质核」图例', await page.evaluate(() =>
+        document.getElementById('cpuLegendPE').hidden === false &&
+        document.getElementById('cpuLegendHomogeneous').hidden === true));
+
+      // 6) 已有预留核在页面加载时回显
+      const summary = await page.text('#cpuResvSummary');
+      check('加载时回显已有预留（2 个逻辑核 / 1 个物理核）',
+        summary.indexOf('2 个逻辑核') >= 0 && summary.indexOf('1 个物理核') >= 0, summary);
+      check('默认语义提示按物理核', (await page.text('#cpuResvHint')).indexOf('物理核') >= 0);
+
+      // 7) 点击 2 号 P 核：默认按物理核粒度（连带 SMT 兄弟 3）提交 cpuReservedCores
+      await page.clearStubCalls();
+      await page.click('#cpuTopoRows [data-cpu-index="2"]');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'SaveSettings'), 4000);
+      let calls = await page.stubCalls('SaveSettings');
+      let body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('点 P 核按物理核粒度提交（2 连带兄弟 3）',
+        JSON.stringify(body.cpuReservedCores) === JSON.stringify([2, 3, 4, 5]), body);
+      check('同时提交 cpuReservedThreads=false', body.cpuReservedThreads === false, body);
+      check('保存成功提示「已保存，自动化不会使用这些核」',
+        (await page.text('#toast')).indexOf('已保存') >= 0, await page.text('#toast'));
+      check('成功后 2/3 号核立即显示已预留', await page.evaluate(() =>
+        document.querySelector('[data-cpu-index="2"]').dataset.reserved === '1' &&
+        document.querySelector('[data-cpu-index="3"]').dataset.reserved === '1'));
+
+      // 8) 再点同一个核 = 取消预留（物理核整对移除）
+      await page.clearStubCalls();
+      await page.click('#cpuTopoRows [data-cpu-index="2"]');
+      await sleep(250);
+      calls = await page.stubCalls('SaveSettings');
+      body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('再点同一个核取消预留（物理核整对移除）',
+        JSON.stringify(body.cpuReservedCores) === JSON.stringify([4, 5]), body);
+
+      // 9) 服务端 400：预留全部可用核 → 中文 toast + 回滚本次点击
+      await page.clearStubCalls();
+      await page.click('#cpuTopoRows [data-cpu-index="0"]');   // 物理核 0（0/1）
+      await sleep(220);
+      await page.click('#cpuTopoRows [data-cpu-index="2"]');   // 物理核 1（2/3）
+      await sleep(220);
+      await page.click('#cpuTopoRows [data-cpu-index="7"]');   // 物理核 3（6/7）→ 全部 8 个可用核
+      await sleep(350);
+      check('预留全部可用核：服务端拒绝并透传中文原因',
+        (await page.text('#toast')).indexOf('不能预留全部可用核') >= 0, await page.text('#toast'));
+      const after400 = await page.evaluate(() => ({
+        c7: document.querySelector('[data-cpu-index="7"]').dataset.reserved,
+        c0: document.querySelector('[data-cpu-index="0"]').dataset.reserved,
+        c4: document.querySelector('[data-cpu-index="4"]').dataset.reserved,
+      }));
+      check('400 后回滚本次点击（7 号未变成已预留）', after400.c7 === '0', after400);
+      check('400 后保留之前已保存的预留（0/4 号仍预留）', after400.c0 === '1' && after400.c4 === '1', after400);
+
+      // 10) 高级选项：只预留单逻辑线程
+      await page.clearStubCalls();
+      await page.click('#cpuResvThreads');
+      await sleep(300);
+      calls = await page.stubCalls('SaveSettings');
+      body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('勾选「只预留单逻辑线程」提交 cpuReservedThreads=true', body.cpuReservedThreads === true, body);
+      check('勾选后提示切换为高级模式文案',
+        (await page.text('#cpuResvHint')).indexOf('高级模式') >= 0, await page.text('#cpuResvHint'));
+
+      // 11) 策略下拉 → 提交 cpuPlacementStrategy
+      await page.clearStubCalls();
+      await page.setValue('#cpuStrategy', 'background-aware');
+      await sleep(300);
+      calls = await page.stubCalls('SaveSettings');
+      body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('策略下拉提交 cpuPlacementStrategy=background-aware', body.cpuPlacementStrategy === 'background-aware', body);
+      check('策略下拉保留选中值',
+        (await page.evaluate(() => document.getElementById('cpuStrategy').value)) === 'background-aware');
+
+      // 12) 自动绑定开关：默认关；打开显示醒目警告（含跳过项与审计）
+      check('自动绑定默认关', await page.evaluate(() => document.getElementById('cpuAffinityAuto').checked === false));
+      await page.clearStubCalls();
+      await page.click('#cpuAffinityAuto');
+      await sleep(300);
+      calls = await page.stubCalls('SaveSettings');
+      body = calls.length ? JSON.parse(calls[calls.length - 1].args[0]) : {};
+      check('打开自动绑定提交 cpuAffinityAuto=true', body.cpuAffinityAuto === true, body);
+      const warn = await page.evaluate(() => {
+        const el = document.getElementById('cpuAffinityWarn');
+        return { hidden: el.hidden, text: el.textContent || '' };
+      });
+      check('打开后显示警告（仅启动时一次 / 前台 / 保护名单 / 预留核 / 审计）',
+        warn.hidden === false && ['一次', '前台', '保护名单', '预留核', '审计'].every((x) => warn.text.indexOf(x) >= 0), warn);
+
+      // 13) 放置建议：建议核组 chip + 理由（可折叠）+ 置信度
+      check('建议核组 chip 显示「核 0」', (await page.text('#cpuPlacementCores')) === '核 0', await page.text('#cpuPlacementCores'));
+      const placeMeta = await page.text('#cpuPlacementMeta');
+      check('放置建议说明示例参数（1 槽位 / 30 分钟）',
+        placeMeta.indexOf('1 个 CPU 槽位') >= 0 && placeMeta.indexOf('30 分钟') >= 0, placeMeta);
+      check('理由列表 3 条且默认折叠', (await page.count('#cpuPlacementReasonsList li')) === 3 &&
+        (await page.evaluate(() => document.getElementById('cpuPlacementReasons').open === false)));
+      await page.click('#cpuPlacementReasons summary');
+      check('展开理由显示具体核号与数字',
+        (await page.text('#cpuPlacementReasonsList')).indexOf('核0 近30s 平均12%') >= 0,
+        await page.text('#cpuPlacementReasonsList'));
+      const conf = await page.text('#cpuPlacementConfidence');
+      check('置信度显示 100%（高）', conf.indexOf('100%') >= 0 && conf.indexOf('高') >= 0, conf);
+
+      // 14) 重新计算建议：重拉 state（桌面壳没有 /api/cpu/placement 绑定）
+      await page.clearStubCalls();
+      await page.click('#cpuTopoRefresh');
+      await sleep(300);
+      check('点「重新计算建议」重拉 GetState', (await page.stubCalls('GetState')).length >= 1);
+      check('重新计算后有提示', (await page.text('#toast')).indexOf('重新计算') >= 0, await page.text('#toast'));
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
+  // ---------- 18. T47 CPU 拓扑降级（老服务端 / 探针不提供拓扑）----------
+  {
+    name: 't47-cpu-degraded',
+    title: 'CPU 拓扑降级：state 无 cpuTopology 时显示「拓扑不可用」，隐藏主体、不影响其它卡片',
+    run: async (page, { check }) => {
+      check('无拓扑数据时显示「拓扑不可用」', (await page.text('#cpuTopoEmpty')).indexOf('拓扑不可用') >= 0,
+        await page.text('#cpuTopoEmpty'));
+      check('空态隐藏拓扑主体', await page.evaluate(() => document.getElementById('cpuTopoBody').hidden === true));
+      check('卡片标记为空态（不撑坏布局）', await page.evaluate(() => {
+        const card = document.getElementById('cpuCard');
+        return !!card && card.dataset.state === 'empty';
+      }));
+      check('四张状态卡仍正常渲染（不互相影响）', await page.evaluate(() => ['vramFree', 'ramFree', 'cpu', 'week']
+        .every((id) => { const el = document.getElementById(id); return !!el && !!el.textContent && el.textContent !== '—'; })));
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+  {
+    name: 't48-devices',
+    title: 'T48 设备事实：GPU 独显/核显+温度功耗、磁盘低空间、电源/网络/会话/虚拟化/安全、警告逐条、旧服务端空态',
+    state: () => t48DevicesState(),
+    run: async (page, { check }) => {
+      check('设备卡标记为有数据', await page.evaluate(() => {
+        const card = document.getElementById('devicesCard');
+        return !!card && card.dataset.state === 'ok';
+      }));
+      check('有数据时不显示空态', await page.evaluate(() => {
+        const empty = document.getElementById('devicesEmpty');
+        const body = document.getElementById('devicesBody');
+        return !!empty && !!body && empty.hidden === true && body.hidden === false;
+      }));
+      const gpuText = await page.text('#devGpuList');
+      check('GPU 列表含 NVIDIA 独显与 Intel 核显', gpuText.indexOf('RTX 5090') >= 0 && gpuText.indexOf('Intel') >= 0, gpuText);
+      check('GPU 标出独显/核显标签', gpuText.indexOf('独显') >= 0 && gpuText.indexOf('核显') >= 0, gpuText);
+      check('GPU 显示显存/温度/功耗', gpuText.indexOf('GB') >= 0 && gpuText.indexOf('温度 51') >= 0 && gpuText.indexOf('功耗') >= 0, gpuText);
+      check('同型号重复适配器只列一次并提示', (gpuText.match(/RTX 5090/g) || []).length === 1 && gpuText.indexOf('重复适配器') >= 0, gpuText);
+      const diskText = await page.text('#devDiskList');
+      check('磁盘列表含低空间盘', diskText.indexOf('D:') >= 0 && diskText.indexOf('低空间') >= 0, diskText);
+      check('低空间行用危险色 class（不写死颜色）',
+        await page.evaluate(() => !!document.querySelector('#devDiskList .dev-danger')));
+      const powerText = await page.text('#devPower');
+      check('电源：电池供电/电量/节电模式', powerText.indexOf('电池供电') >= 0 && powerText.indexOf('20%') >= 0 &&
+        powerText.indexOf('节电模式') >= 0, powerText);
+      const netText = await page.text('#devNetwork');
+      check('网络：计量与 VPN 接口有标签', netText.indexOf('WLAN') >= 0 && netText.indexOf('计量') >= 0 &&
+        netText.indexOf('VPN') >= 0 && netText.indexOf('Tailscale') >= 0, netText);
+      const sessText = await page.text('#devSession');
+      check('会话：锁屏/本地/空闲秒数', sessText.indexOf('已锁屏') >= 0 && sessText.indexOf('本地会话') >= 0 &&
+        sessText.indexOf('空闲 3 秒') >= 0, sessText);
+      const virtText = await page.text('#devVirtualization');
+      check('虚拟化：VT/Hyper-V/WHPX/WSL 四行', virtText.indexOf('固件虚拟化') >= 0 && virtText.indexOf('Hyper-V') >= 0 &&
+        virtText.indexOf('WHPX') >= 0 && virtText.indexOf('WSL') >= 0, virtText);
+      const secText = await page.text('#devSecurity');
+      check('安全：Defender/WU/待重启', secText.indexOf('Defender 未扫描') >= 0 && secText.indexOf('实时保护') >= 0 &&
+        secText.indexOf('有待重启的更新') >= 0, secText);
+      const audioText = await page.text('#devAudio');
+      check('音频不可用时显示「不可用」而不是 0 个会话', audioText.indexOf('不可用') >= 0, audioText);
+      const warnText = await page.text('#devicesWarnings');
+      check('警告逐条显示（6 条）',
+        await page.evaluate(() => document.querySelectorAll('#devicesWarnings .dev-warn').length === 6));
+      check('警告文案走 i18n（含参数替换）', warnText.indexOf('任务目标盘 D:') >= 0 &&
+        warnText.indexOf('1.9%') >= 0, warnText);
+      check('critical 警告有独立样式 class',
+        await page.evaluate(() => !!document.querySelector('#devicesWarnings .dev-warn.critical')));
+      check('meta 显示采样耗时', (await page.text('#devicesMeta')).indexOf('73 ms') >= 0, await page.text('#devicesMeta'));
+
+      // 旧服务端 / 非 Windows：state 里没有 devices → 整卡显示「不可用」，不留假 0，也不影响其它卡片。
+      await page.evaluate(() => {
+        const next = JSON.parse(JSON.stringify(window.__stubState || {}));
+        delete next.devices;
+        window.__stubReset(next);
+      });
+      const emptyOk = await page.waitFor(() => {
+        const card = document.getElementById('devicesCard');
+        return !!card && card.dataset.state === 'empty';
+      }, 8000);
+      check('旧服务端无 devices 字段时降级为空态', emptyOk);
+      check('空态显示「不可用」而不是 0', (await page.text('#devicesEmpty')).indexOf('不可用') >= 0,
+        await page.text('#devicesEmpty'));
+      check('空态隐藏设备主体', await page.evaluate(() => document.getElementById('devicesBody').hidden === true));
+      check('其它状态卡不受影响', await page.evaluate(() => ['vramFree', 'ramFree', 'cpu', 'week']
+        .every((id) => { const el = document.getElementById(id); return !!el && !!el.textContent && el.textContent !== '—'; })));
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
   {
     name: 't22-preempt',
     title: '让路中断快照 / 恢复入口 / P-1 强杀三层确认（密码换令牌 + 令牌复用 + guard 卡片）',
@@ -2436,7 +2884,6 @@ export const scenarios = [
     },
   },
 
-  // ---------- 17b. T22 加固：guard 默认关闭时的界面（按钮禁用 + 卡片未启用 + 启用弹密码） ----------
   {
     name: 't22-force-kill-off',
     title: '强杀 guard 默认关：租约行按钮禁用、设置卡片未启用、启用流程弹密码框',
@@ -2509,7 +2956,83 @@ export const scenarios = [
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
+
 ];
+
+// t48DevicesState：在 baseState 上补一份「与真机同形」的 devices 数据（含 warnings），
+// 供 harness 验证设备卡渲染、警告文案与空态降级。数值与 internal/devices 的 JSON 字段一致。
+function t48DevicesState() {
+  const st = baseState();
+  st.devices = {
+    ok: true,
+    platform: 'windows',
+    at: st.now,
+    durationMs: 73,
+    gpuSource: 'dxgi',
+    gpuDuplicates: 2,
+    gpusAvailable: true,
+    gpus: [
+      {
+        index: 0, name: 'NVIDIA GeForce RTX 5090 Laptop GPU', vendor: 'nvidia', vendorId: 4318, deviceId: 1,
+        kind: 'discrete', integrated: false, software: false, dedicatedVramGB: 23.6, sharedVramGB: 32,
+        luid: '0x0000000000015108', available: true,
+        nvidia: { available: true, index: 0, tempC: 51, powerW: 51.7, powerLimitW: 175, utilPct: 9, encoderPct: 0, decoderPct: 0 },
+      },
+      {
+        index: 1, name: 'Intel(R) Graphics', vendor: 'intel', vendorId: 32902, deviceId: 2,
+        kind: 'integrated', integrated: true, software: false, dedicatedVramGB: 0.1, sharedVramGB: 16,
+        luid: '0x0000000000018715', available: true,
+      },
+      { index: 2, name: 'NVIDIA GeForce RTX 5090 Laptop GPU', vendor: 'nvidia', kind: 'discrete',
+        dedicatedVramGB: 23.6, duplicate: true, available: true },
+    ],
+    disksAvailable: true,
+    disks: [
+      { path: 'C:\\', letter: 'C:', label: 'OS', filesystem: 'NTFS', driveType: 'fixed',
+        totalBytes: 878 * 1024 * 1024 * 1024, freeBytes: 345 * 1024 * 1024 * 1024, freePct: 39.3, lowSpace: false, available: true },
+      { path: 'D:\\', letter: 'D:', label: '', filesystem: 'NTFS', driveType: 'fixed',
+        totalBytes: 1000 * 1024 * 1024 * 1024, freeBytes: 19 * 1024 * 1024 * 1024, freePct: 1.9, lowSpace: true, available: true },
+    ],
+    power: { available: true, ac: false, acKnown: true, batteryPresent: true, batteryPercent: 20,
+      batteryCharging: false, batterySaver: true, batteryTimeLeftMin: 95 },
+    network: {
+      available: true, connected: true, meteredKnown: true, meteredSource: 'registry-default-media-cost',
+      adapters: [
+        { name: '以太网', description: 'Realtek PCIe 2.5GbE', type: 'ethernet', up: true, linkSpeedMbps: 1000,
+          mac: 'AA-BB-CC-DD-EE-FF', vpn: false, virtual: false, metered: false, meteredKnown: true },
+        { name: 'WLAN', description: 'Intel Wi-Fi', type: 'wifi', up: true, linkSpeedMbps: 144,
+          mac: '11-22-33-44-55-66', vpn: false, virtual: false, metered: true, meteredKnown: true },
+        { name: 'Tailscale', description: 'Tailscale Tunnel', type: 'vpn', up: true, linkSpeedMbps: 0,
+          mac: '', vpn: true, virtual: true, metered: false, meteredKnown: false },
+      ],
+    },
+    session: { available: true, locked: true, lockedKnown: true, remote: false, remoteKnown: true,
+      idleSeconds: 3, displayOff: false, displayOffKnown: false, connectState: 4 },
+    virtualization: { available: true, vtFirmwareEnabled: true, vtFirmwareKnown: true,
+      hyperVPresent: true, hyperVKnown: true, hyperVInstalled: true, whpxAvailable: true, whpxKnown: true,
+      wslRunning: false, wslKnown: false, processes: ['vmcompute.exe'] },
+    security: { available: true, defenderScanning: false, defenderScanningKnown: true,
+      defenderRealtime: true, defenderRealtimeKnown: true, windowsUpdateBusy: false,
+      windowsUpdateBusyKnown: true, pendingReboot: true, pendingRebootKnown: true },
+    audio: { available: false, error: 'WASAPI stub', outputBusy: false, outputBusyKnown: false, sessions: 0, source: 'unavailable' },
+    warnings: [
+      { code: 'disk_low_target', level: 'critical', i18nKey: 'devices.warn.diskLowTarget',
+        message: '任务目标盘 D: 剩余 1.9%（可用 19.0 GB），低于 5% 阈值',
+        params: { disk: 'D:', freePct: 1.9, freeGB: 19 } },
+      { code: 'battery_low', level: 'warn', i18nKey: 'devices.warn.batteryLow',
+        message: '电池供电，电量 20%，低于 30%', params: { pct: 20 } },
+      { code: 'power_saver', level: 'info', i18nKey: 'devices.warn.powerSaver', message: '当前处于节电模式', params: {} },
+      { code: 'metered_network', level: 'warn', i18nKey: 'devices.warn.meteredNetwork',
+        message: '计量网络「WLAN」正在使用', params: { name: 'WLAN' } },
+      { code: 'session_locked', level: 'info', i18nKey: 'devices.warn.sessionLocked', message: '当前已锁屏', params: {} },
+      { code: 'gpu_hot', level: 'warn', i18nKey: 'devices.warn.gpuHot',
+        message: 'GPU「NVIDIA GeForce RTX 5090 Laptop GPU」温度 88°C', params: { name: 'NVIDIA GeForce RTX 5090 Laptop GPU', tempC: 88 } },
+    ],
+    errors: [],
+  };
+  return st;
+}
+
 // 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
 async function contrastOf(page, selector) {
   return page.evaluate((sel) => {

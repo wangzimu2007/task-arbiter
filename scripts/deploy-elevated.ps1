@@ -25,6 +25,34 @@ function AddStep([string]$name, [bool]$ok, [string]$detail) { [void]$steps.Add(@
 $startedAt = (Get-Date).ToString('o')
 Log '=== deploy-elevated start ==='
 
+# 0) 上线硬前提（只读检查，**不阻断**部署：避免 ACL 检查本身把提权流程卡死/自锁）。
+#    但 ACL 未收紧时部署/启用服务是不允许上线的，必须写进日志与步骤结果。
+$aclCheck = Join-Path $PSScriptRoot 'check-data-acl.ps1'
+$aclOk = $true
+$aclDetail = 'skipped'
+if (Test-Path -LiteralPath $aclCheck) {
+  try {
+    $aclOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $aclCheck 2>&1
+    $aclCode = $LASTEXITCODE
+    $aclOk = ($aclCode -eq 0)
+    $aclDetail = if ($aclOk) { 'ok' } else { 'ACL 未达标（禁止上线；部署不阻断）' }
+    Log ("ACL 基线检查 exit={0}（上线硬前提）" -f $aclCode)
+    if (-not $aclOk) {
+      Log '!!! 警告：ACL 未收紧 / 不合基线，禁止上线！先跑 harden-data-acl.ps1 -IncludeRepoRoot 并确认 check exit 0。'
+      foreach ($line in @($aclOut)) { Log ("  acl> " + "$line") }
+    }
+  } catch {
+    $aclOk = $false
+    $aclDetail = 'ACL 检查异常（上线前须人工复核）'
+    Log ("警告：ACL 基线检查异常（部署继续，但上线前须复核）：{0}" -f $_.Exception.Message)
+  }
+} else {
+  $aclOk = $false
+  $aclDetail = '缺少 check-data-acl.ps1（无法验证 ACL）'
+  Log '警告：缺少 scripts\check-data-acl.ps1，无法验证 ACL 基线'
+}
+AddStep 'acl-check' $aclOk $aclDetail
+
 # 1) 读请求（缺省：只做桌面端替换）
 $reqPath = Join-Path $repo 'scripts\deploy-request.json'
 $req = @{ rebuildService = $false; replaceDesktop = $true; repackage = $false }

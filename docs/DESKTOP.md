@@ -20,7 +20,8 @@
 
 ```
 header      品牌 + 状态胶囊（可用 / 保留（需批准））
-四张指标卡  VRAM 真可用 · 内存可用 · CPU/前台 · 当前时段（第 N 周 + 上课或保留）
+四张指标卡  VRAM 真可用 · 内存可用 · CPU（槽位/利用率/判定） · 当前时段（第 N 周 + 上课或保留）
+CPU 拓扑卡  按物理核分组的逻辑核网格（点击预留）+ 放置建议 + 策略 / 自动绑定（T47，见 §17）
 租约表      任务 / 资源 / 到期 / 状态 / 操作（释放）
 待批准表    任务 / 原因 / 资源 / 操作（批准、删除）
 今日可用时段 时段（HH:MM-HH:MM）/ 标题
@@ -28,6 +29,14 @@ footer      更新于 HH:MM:SS · N 条租约 · M 条待批准
 三张折叠卡  课表（**周视图网格**，2026-12-01 改）/ 保留段 / 设置（默认收起，在页面最下方，需要往下滚）
 浮层        应用内确认框（#mask，取消默认聚焦）+ 轻量 toast（4 秒消失）
 ```
+
+CPU 指标卡（T45，2026-12-02 修）：值统一为
+`CPU 槽位 可用 1/2，利用率 13%，可调度`（不可调度时判定显示 `槽位不足` / `利用率过高`），
+有单核数据时末尾追加 `（单核峰值 88%）`；副行 `#fg` 仍是前台状态。
+**槽位是租约名额，不是 CPU 占用率**：`usage.cpu=1`、`capacity=2` 表示「2 个 CPU 槽位占了 1 个」，
+不等于 CPU 满载，也绝不显示「已满 1/2」。数据源是 `/api/state` 的 `cpuSlots` + `ledger.cpu`
+（字段与判定口径见 `docs/API-v1.md`）。i18n key：`stats.cpuSlots` / `stats.cpuUtil` /
+`stats.cpuVerdictOk|Slots|Util` / `stats.cpuMaxCore`。
 
 课表卡内部（周视图）：
 
@@ -486,13 +495,29 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 | 历史页 | 「历史（实测耗时）」：留存行 + 统计表（样本/中位数/最大/建议/最近）+ 最近记录表（时间/任务/起止/实际分钟/结果），数据来自 `/api/duration-stats` 与 `/api/history` |
 | 历史留存 | `settings.historyRetentionDays`（0=永久，0..3650）；保存时与启动时各裁一次 `logs/durations.csv`（保留表头、原子替换） |
 | 时间表导入 | `POST /api/timetable/import`（base64 文件）追加块；`GET /api/timetable/template?format=csv|xlsx` 下载模板；支持 5 种格式，坏行跳过并报行号 |
-| 局域网访问 | `settings.lanAccess/lanPort` + 令牌 `data\lan-token.txt`；服务 `-addr auto` 时按设置绑 `0.0.0.0`；非本机请求必须带 `X-Arbiter-Token`；防火墙脚本 `scripts\lan-firewall.ps1 -Action add -Port <端口>`（管理员） |
+| 局域网访问 | `settings.lanAccess/lanPort` + 令牌 `data\lan-token.txt`；服务 `-addr auto` 时按设置绑 `0.0.0.0`；非本机请求必须带 `X-Arbiter-Token`；防火墙脚本 `scripts\lan-firewall.ps1 -Action add -Port <端口>`（管理员）。**T36 起桌面端默认只显示「已配置（末尾 …xxxx）」**：点「显示令牌」才调 `App.RevealLANToken()` 回读明文（30 秒后自动隐藏），「复制」也先按需 reveal；`/api/lan-info` 只返回 `configured` |
+| 敏感读回（T36） | 微信推送 URL 等密钥**读回脱敏**：`/api/state` 不再返回 `notifyWechatURL`，只有 `notifyWechatConfigured` / `notifyWechatHint`（主机 + key 末 4 位）。桌面端设置页输入框**留空 + placeholder/状态行提示「已配置（…abcd），输入新值以更换」**；保存时只有用户真的输入新值才提交 `notifyWechatURL`（空输入 = 不传 = 不清除），清除必须点「清除推送地址…」二次确认（**提交 `notifyWechatClear:true`**）。微信实际发送由**本机服务代发** `POST /api/notify/wechat`（桌面端 `App.WechatPush` 只转发；URL 只在服务端），保存成功只提示「已保存（密钥不回显）」。**远程模式（`ARBITER_REMOTE_BASE` 连另一台机器）不支持微信推送**（代发端点仅 loopback），设置页会提示「远程模式不支持微信推送，请在本机桌面端配置/发送」 |
 | AI 访问分级 | `settings.aiAccessMode`：**`readonly`（默认）**/`readwrite`/`off`（仅 health）；带 `X-Arbiter-Client: desktop` 的桌面端豁免。默认只读下调度脚本不受影响（`/api/tasks`、`/api/tasks/delete`、`/api/yield`、`/api/acquire`、`/api/release`、`/api/renew` + GET `/api/state` 照旧放行），审批/改设置/课表/登记表/保护名单/令牌等写操作要显式切 readwrite 或用桌面端 |
 | 端口发现 | 桌面端顺序：`ARBITER_REMOTE_BASE` > `ARBITER_URL` > `ARBITER_ADDR` > `data\addr.txt` > 服务公布 `%LOCALAPPDATA%` > 服务公布 `%PROGRAMDATA%`（两处都 health 验活）> 探测 8787/8788/8790–8850 > 本地库回退 |
 | 访问控制硬校验 | 所有请求（含 `/api/health`）先过 Host 白名单（`127.0.0.1` / `[::1]` / `localhost:<服务端口>`；`lanAccess=true` 时本机私网 IPv4）→ 否则 421 `bad_host`；带 `Origin` 时必须与 `http://<Host>` 完全同源 → 否则 403 `bad_origin`。详见 §14 |
 
 运行层：服务本次已重装为 `-addr auto`（当前解析 127.0.0.1:8787），**局域网开关改动后需重启服务生效**。
 桌面端列表：安装版 exe 已替换为 19281408 B（20:49:46 构建），备份 `arbiter.exe.bak-20261201205005`。
+
+### 运行目录 ACL（T37，安全审计 P0-2）
+
+> **上线硬前提**：部署/启用服务前必须以管理员执行
+> `scripts\harden-data-acl.ps1 -IncludeRepoRoot`，且 `scripts\check-data-acl.ps1` 返回 **0**。
+> 仓库根 / `scripts\` 未收紧时，本机用户可改写部署脚本 → 提权任务（ArbiterDeploy）执行它们
+> 等于提权执行任意代码。`package.ps1` 会做只读检查并醒目告警「未收紧 ACL，禁止上线」
+> （不阻断打包）；`deploy-elevated.ps1` 记录 acl-check 步骤（不阻断，避免自锁）。
+
+`data` / `data\logs` / `data\backups` / `data\exports` 与工作目录 `bin\`（服务可执行）/
+`logs\`（生产日志）统一收紧为 `SYSTEM/Administrators F + Users RX`，凭据文件 `Users R`；
+**`bin\arbiter.exe` 收紧后普通用户不能替换**（防本机用户替换二进制拿 SYSTEM）。
+`scripts\harden-data-acl.ps1` 必须管理员执行（非管理员 exit 2）；仓库根/`scripts\` 默认
+不收紧（`-IncludeRepoRoot` 显式开）。完整基线、命令、混版本/只读查看注意事项见
+**`docs/BACKUP.md` §7**。
 
 ### 令牌文件 ACL（动态派生，2026-12-01 夜）
 
@@ -551,7 +576,8 @@ DNS rebinding 还能让攻击者域名解析到 127.0.0.1。Host 白名单是最
 ### 14.2 严格模式（`settings.localAuthRequired`，默认 false）
 
 打开后**本机请求也必须带 `X-Arbiter-Token`**（`/api/health` 仍豁免），否则 403 `unauthorized`。
-用 `/api/lan-token/rotate` 或 `data\lan-token.txt` / `%PROGRAMDATA%\arbiter\lan-token.txt` 取令牌。
+用 `/api/lan-token/reveal`（本机 + `{"confirm":true}`，T36 起默认不回读）或直接读
+`data\lan-token.txt` / `%PROGRAMDATA%\arbiter\lan-token.txt` 取令牌。
 改动**立即生效、不需要重启**（`POST /api/settings` 回 `restartRequired=false`）。
 桌面端服务模式启动时会从 `%PROGRAMDATA%\arbiter\lan-token.txt` 读一次令牌并带上
 （`cmd/desktop/remote.go`）；轮换令牌后要重启桌面端才会拿到新值。
@@ -560,7 +586,10 @@ DNS rebinding 还能让攻击者域名解析到 127.0.0.1。Host 白名单是最
 
 - **仅本机可调**（非本机 403）；只接受 POST。
 - 生成新令牌 → 覆盖 `data\lan-token.txt`（4 条 ACE）→ 同步 `%PROGRAMDATA%\arbiter\lan-token.txt`（3 条）→ 内存立即切换。
-- 返回 `{"ok":true,"token":"<新令牌>"}`；**旧令牌立即失效**（LAN 请求用旧令牌 403）。
+- **T36 起返回 `{"ok":true,"rotatedAt":"YYYY-MM-DDThh:mm:ss"}`，不再回传令牌值**；
+  需要新令牌时走 `POST /api/lan-token/reveal`（仅本机 + `{"confirm":true}`）。
+  桌面端轮换成功后会自动 reveal 刷新本地缓存，并提示「其它设备需重新配置令牌」。
+- **旧令牌立即失效**（LAN 请求用旧令牌 403）。
 - 令牌不进日志；写文件失败返回 500 且不切换（旧令牌继续有效）。
 
 ### 14.4 默认只读：调度脚本不受影响，其余写操作要显式开
@@ -830,3 +859,59 @@ owner/ACL/哈希全部受信 → 200。
 - **迁移/升级流程**：安装或升级桌面端必须提权（UAC/计划任务 ArbiterDeploy），
   走 `scripts\deploy.ps1` → `deploy-elevated.ps1`（替换 exe + 迁移 + ACL + pin）；
   普通用户不能改 Program Files 内容，也不能替换 exe。
+## 17. CPU 拓扑与预留核心（T47，2026-12-02）
+
+> 数据契约见 `docs/CPU-TOPOLOGY.md`；本节只写桌面壳「卡片在哪、怎么点、失败怎么办」。
+> 后端（T46）未改动；UI 只消费 `/api/state.cpuTopology` 与 `/api/settings`。
+
+### 17.1 卡片位置与结构
+
+主面板「资源趋势」卡之后、「排期建议」之前新增 `#cpuCard`（`section.card.cpu-card`）：
+
+- 头部：标题 + 运行概览 `#cpuTopoMeta`（逻辑核 / 物理核 / 超线程 / 占用来源 / 探测方式）；
+- 拓扑网格 `#cpuTopoRows`：**每个物理核一组**（`.cpu-phys[data-phys]`），组头写「物理核 N」，
+  组内有 SMT 兄弟时追加「同物理核」；每个逻辑核一个按钮 `.cpu-core`：编号、P/E 标签
+  （只有 `hasEfficiencyClasses=true` 才显示；AMD/同质机器只显示编号与占用）、占用百分比 +
+  小占用条（低/中/高三档热力，走主题 token）；
+- 图例 `#cpuLegend`：P/E（按需）、可用 / 已预留 / 亲和性排除、占用色阶；
+- 预留摘要 `#cpuResvSummary` + 高级选项 `#cpuResvThreads`「只预留单逻辑线程」+ 提示 `#cpuResvHint`；
+- 放置建议：建议核组 chip `#cpuPlacementCores` / 策略 + 示例参数 `#cpuPlacementMeta` /
+  置信度 `#cpuPlacementConfidence` / 可折叠理由 `#cpuPlacementReasons`；
+- 策略与自动绑定：`#cpuStrategy`（4 种枚举）、`#cpuAffinityAuto`；打开自动绑定后
+  `#cpuAffinityWarn` 显示醒目警告（仅启动时设一次 / 前台 / 保护名单 / 预留核跳过 / 可在审计查看）；
+  策略=off 时另显示 `#cpuAffinityOffWarn`。
+
+### 17.2 操作与语义
+
+| 操作 | 行为 | 提交字段 |
+|---|---|---|
+| 点一个逻辑核 | 切换「预留 / 不预留」；默认按**物理核粒度**（点 P 核连带 SMT 兄弟一起选中） | `cpuReservedCores`（展开到兄弟、去重升序）+ `cpuReservedThreads` |
+| 勾「只预留单逻辑线程」 | 高级语义：点核心只预留被点的那一个逻辑线程（同一物理核的另一线程仍可调度） | `cpuReservedThreads` |
+| 策略下拉 | 4 种：balanced-stagger（默认）/ prefer-p / background-aware / off | `cpuPlacementStrategy` |
+| 自动绑定开关 | 默认关；打开后显示警告。只对 arbiter 管理任务在 acquire 成功后设置一次 | `cpuAffinityAuto` |
+| 「重新计算建议」 | 重拉 `App.GetState` 重算并重画；桌面壳没有 `/api/cpu/placement` 绑定，而 state 里的 `placement` 就是 slots=1 / durationMin=30 / manual=false 的同一份建议 | 只读 |
+
+- 已有预留核在页面加载时按 `settings.cpuReservedCores` + 拓扑展开回显（成对显示）。
+- 保存成功 toast「已保存，自动化不会使用这些核」；失败（如预留全部可用核的 400）→ 中文
+  toast（服务端 detail 原样透传）+ **回滚本次点击**到点击前的已保存集合（不是初始 state）。
+- 预留核只影响**建议与自动绑定**：不改变 `resources.cpu` 槽位语义 / 利用率门限
+  （见 `docs/CPU-TOPOLOGY.md` §2）。
+
+### 17.3 三种状态与降级
+
+- **可用**：正常底色；近 30s 平均 ≥80% 加暖色边框提示「建议避开」（仍然是可用核）。
+- **用户预留**：红色边框 + 斜纹底 + tooltip「已预留：自动化不会使用这个核」。
+- **亲和性排除**（`usable=false`）：灰化 + 虚线边框 + `disabled`，tooltip 写明原因；不可点击。
+- 无 `cpuTopology`（老服务端 / 探针不提供拓扑）：整卡只显示「拓扑不可用」，主体隐藏；
+  P/E 标签在 `hasEfficiencyClasses=false`（AMD/同质）时完全不渲染。
+- 深色主题：卡片所有颜色引用主题变量（`--ink/--muted/--line/--field/--free/--busy/--warn-*/--resv-*`），
+  没有写死颜色；深色主题下预留 / 热力色有亮色变体。
+
+### 17.4 测试
+
+- 前端：`cmd/desktop/frontend/cpui.test.js`（141 断言：物理核分组 / 预留展开与切换 / 热力分级 /
+  P-E 标签 / 置信度 / 源码接线 / 400 回滚 / 主题 token / i18n 双语）；17 套前端测试全绿。
+- 无感 GUI：`scripts\ui-headless-test.ps1 -Scenario t47-cpu-topology`（43 checks：分组 / 三态 /
+  点击预留参数 / 400 回滚 / 建议 / 策略 / 自动绑定 / 重新计算）；
+  `-Scenario t47-cpu-degraded`（6 checks：无拓扑时只显示「拓扑不可用」，其它卡片不受影响）。
+- Go：`go test ./internal/cpuplace ./internal/api ./cmd/desktop`（T46 已覆盖；本次未改 Go）。

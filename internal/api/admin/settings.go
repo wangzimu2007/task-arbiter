@@ -10,6 +10,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
 	"github.com/wangzimu2007/task-arbiter/internal/notify"
 )
 
@@ -55,11 +56,24 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		NotifyEnabled   *bool   `json:"notifyEnabled"`
 		NotifyToast     *bool   `json:"notifyToast"`
 		NotifyWechatURL *string `json:"notifyWechatURL"`
-		QuietFrom       *string `json:"quietFrom"`
-		QuietTo         *string `json:"quietTo"`
-		QuietMuteAll    *bool   `json:"quietMuteAll"`
+		// NotifyWechatClear 是「清除推送地址」的显式标志（T36 混版本保护）。
+		// 为什么需要：旧桌面端整份回传 settings 时永远带 notifyWechatURL:""，
+		// 若把空串直接当清除，旧桌面 + 新服务一开设置就抹掉用户配置。现在空串
+		// 单独出现 = 保持原值；只有 notifyWechatClear:true 才清除。
+		NotifyWechatClear *bool   `json:"notifyWechatClear"`
+		QuietFrom         *string `json:"quietFrom"`
+		QuietTo           *string `json:"quietTo"`
+		QuietMuteAll      *bool   `json:"quietMuteAll"`
 		// T24 任务队列 DAG：同时运行任务数上限（0=不限，1..64），改完立即生效。
 		MaxConcurrentTasks *int `json:"maxConcurrentTasks"`
+		// T46 CPU 拓扑 / 用户预留核 / 自动绑定 / 放置策略：
+		// cpuReservedCores 是逻辑核编号；默认按物理核连带 SMT 兄弟预留，
+		// cpuReservedThreads=true 时只预留单个逻辑线程；cpuAffinityAuto 默认关；
+		// cpuPlacementStrategy 见 internal/cpuplace（""=默认 balanced-stagger）。
+		CPUReservedCores     *[]int  `json:"cpuReservedCores"`
+		CPUReservedThreads   *bool   `json:"cpuReservedThreads"`
+		CPUAffinityAuto      *bool   `json:"cpuAffinityAuto"`
+		CPUPlacementStrategy *string `json:"cpuPlacementStrategy"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -111,6 +125,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			"maxConcurrentTasks 必须在 0..64（0=不限）"))
 		return
 	}
+	// T46 放置策略：只接受 4 个枚举值（"" = 默认策略）。
+	// 预留核的具体校验放到 WithState 里：要按「物理核连带兄弟」展开后，
+	// 再检查「至少留 1 个可用核」，需要先合并本次请求里的线程语义开关。
+	if req.CPUPlacementStrategy != nil && !cpuplace.IsValidStrategy(*req.CPUPlacementStrategy) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
+			`cpuPlacementStrategy 必须是 "" / "balanced-stagger" / "prefer-p" / "background-aware" / "off"`))
+		return
+	}
 	// 外部占用检测的永久忽略名单：统一 trim + 小写 + 去重后再限长，避免同一个进程
 	// 因大小写/空格在名单里重复占位。上限与 POST /api/foreign-processes/ignore 一致。
 	var ignoredProcesses []string
@@ -121,16 +143,23 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// T35 通知：微信推送 URL 只收 https（正文可能含任务标题与内部状态，不明文外发）。
-	// 空串 = 未配置，合法；长度上限 500。
+	// T35/T36 通知：微信推送 URL 只收 https（正文可能含任务标题与内部状态，不明文外发）。
+	// 三态（混版本部署关键）：
+	//   不传（或传 null）              = 保持原值；
+	//   传非空新值                     = 更换；
+	//   notifyWechatClear=true         = 清除；
+	//   只传空串、没有 clear 标志       = **保持原值**（旧桌面端整份回传的兼容）。
 	var notifyWechatURL string
 	if req.NotifyWechatURL != nil {
 		notifyWechatURL = strings.TrimSpace(*req.NotifyWechatURL)
-		if err := notify.ValidateWechatURL(notifyWechatURL); err != nil {
-			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
-			return
+		if notifyWechatURL != "" {
+			if err := notify.ValidateWechatURL(notifyWechatURL); err != nil {
+				writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
+				return
+			}
 		}
 	}
+	wechatClear := req.NotifyWechatClear != nil && *req.NotifyWechatClear
 	// 免打扰时段先只做 trim；格式 + 配对校验放 WithState 里（需要旧值补另一端）。
 	quietFrom, quietTo := "", ""
 	if req.QuietFrom != nil {
@@ -204,7 +233,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if req.NotifyToast != nil {
 			st.Settings.NotifyToast = *req.NotifyToast
 		}
-		if req.NotifyWechatURL != nil {
+		if wechatClear {
+			// 显式清除（优先级最高：即使同一次请求里带了 URL 也以清除为准）。
+			st.Settings.NotifyWechatURL = ""
+		} else if req.NotifyWechatURL != nil && notifyWechatURL != "" {
+			// 只有非空新值才覆盖；空串没有 clear 标志 = 保持原值（旧桌面端兼容）。
 			st.Settings.NotifyWechatURL = notifyWechatURL
 		}
 		if req.QuietFrom != nil {
@@ -219,6 +252,33 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// T24：全局并发上限（0=不限），改完立即生效（acquire 每次现读设置）。
 		if req.MaxConcurrentTasks != nil {
 			st.Settings.MaxConcurrentTasks = *req.MaxConcurrentTasks
+		}
+		// T46 CPU：预留核 / 预留语义 / 自动绑定 / 放置策略。全部立即生效（每次请求现读
+		// 设置），不需要重启。预留核统一去重升序保存，方便界面回显与审计 diff。
+		if req.CPUReservedCores != nil {
+			st.Settings.CPUReservedCores = cpuplace.SortIndices(*req.CPUReservedCores)
+		}
+		if req.CPUReservedThreads != nil {
+			st.Settings.CPUReservedThreads = *req.CPUReservedThreads
+		}
+		if req.CPUAffinityAuto != nil {
+			st.Settings.CPUAffinityAuto = *req.CPUAffinityAuto
+		}
+		if req.CPUPlacementStrategy != nil {
+			v := strings.TrimSpace(*req.CPUPlacementStrategy)
+			if v != "" {
+				v = cpuplace.NormalizeStrategy(v) // 已校验合法；统一存小写枚举
+			}
+			st.Settings.CPUPlacementStrategy = v
+		}
+		// 预留核校验：编号必须存在/在范围内；按物理核展开后不能把可用核全部预留
+		// （至少留 1 个）。只有本次真的改了预留核或线程语义才校验，避免历史脏数据
+		// 让任何一次设置保存都失败。
+		if req.CPUReservedCores != nil || req.CPUReservedThreads != nil {
+			topo := s.CPUTopologyFacts()
+			if _, err := cpuplace.ValidateReserved(topo, st.Settings.CPUReservedCores, st.Settings.CPUReservedThreads); err != nil {
+				return http.StatusBadRequest, errBody("invalid_param", err.Error())
+			}
 		}
 		// 免打扰时段配对校验：只有本次真的改了才校验（避免历史脏数据让任何设置保存都失败）。
 		// 规则见 internal/notify.ValidateQuietRange：都空=不启用；只填一端=400。
@@ -255,8 +315,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			st.Settings.LANPort != oldLANPort ||
 			st.Settings.ServicePort != oldServicePort
 		return http.StatusOK, map[string]any{
-			"ok":              true,
-			"settings":        st.Settings,
+			"ok": true,
+			// T36：与 /api/state 用同一个脱敏函数 —— 读回不含 notifyWechatURL，
+			// 只有 notifyWechatConfigured / notifyWechatHint。客户端不能拿读回值做 diff。
+			"settings":        core.RedactSettings(st.Settings),
 			"restartRequired": restartRequired,
 		}
 	})
@@ -284,6 +346,16 @@ func settingsDiff(old, next core.Settings) []map[string]any {
 		name := strings.Split(f.Tag.Get("json"), ",")[0]
 		if name == "" || name == "-" {
 			name = f.Name
+		}
+		// T36：敏感字段只记「变了」，不写 from/to（events 会进 /api/audit 与导出 zip，
+		// 写原值等于把 Server酱 key 泄漏到审计里）。集合见 core.SensitiveSettingFields。
+		if core.IsSensitiveSettingField(name) {
+			changes = append(changes, map[string]any{
+				"field":   name,
+				"secret":  true,
+				"changed": true,
+			})
+			continue
 		}
 		changes = append(changes, map[string]any{
 			"field": name,

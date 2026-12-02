@@ -43,8 +43,10 @@ type remoteAPI struct {
 // newRemoteAPI 建一个服务模式数据源；超时 8 秒，避免服务端卡住时把 UI 一起拖死。
 func newRemoteAPI(base string) *remoteAPI {
 	return &remoteAPI{
-		base:  strings.TrimRight(base, "/"),
-		hc:    &http.Client{Timeout: 8 * time.Second},
+		base: strings.TrimRight(base, "/"),
+		// T36：微信推送由服务端代发（服务端超时 8s），桌面转发留 12s 余量，
+		// 避免「服务端其实已经发出、桌面端先报超时」的假失败。
+		hc:    &http.Client{Timeout: 12 * time.Second},
 		token: apibase.LoadSharedLANToken(),
 	}
 }

@@ -22,10 +22,16 @@ func (s *Server) Handler() http.Handler {
 
 	// ---------- 基础（本包）----------
 	mux.HandleFunc("/api/health", s.handleHealth)
-	// 新增：局域网接入信息（本机可读，含令牌；局域网访问的入口，只增不改）
+	// 新增：局域网接入信息（本机可读，**不含令牌明文**；要令牌走 reveal，T36）
 	mux.HandleFunc("/api/lan-info", s.ServeLANInfo)
-	// 新增：轮换局域网令牌（仅本机可调；生成新令牌并立即生效，只增不改）
+	// 新增：轮换局域网令牌（仅本机可调；生成新令牌并立即生效，不返回令牌值）
 	mux.HandleFunc("/api/lan-token/rotate", s.ServeLANTokenRotate)
+	// 新增（T36）：显式回读局域网令牌（仅本机；body {"confirm":true}）——
+	// 默认不回读是止血，这条是「刻意动作」，防顺手把令牌带进日志/模型上下文。
+	mux.HandleFunc("/api/lan-token/reveal", s.ServeLANTokenReveal)
+	// 新增（T36 补）：服务端代发微信推送（本机 + 桌面身份 + 每分钟限流）。
+	// 桌面端 App.WechatPush 转发到这条；URL 只存在服务端，不再经前端/桌面读回。
+	mux.HandleFunc("/api/notify/wechat", s.ServeNotifyWechat)
 	// 新增：实测耗时聚合（v1 没有这个端点，只增不改）
 	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
 	// 新增：资源趋势历史（CPU / 内存 / 显存每 60s 采样，分桶聚合；v1 没有，只增不改）
@@ -35,6 +41,10 @@ func (s *Server) Handler() http.Handler {
 	// 这里只登记路由；/api/schedule/suggestions 只读、不写库。
 	mux.HandleFunc(apibase.ICSPath, s.handleICS)
 	mux.HandleFunc("/api/schedule/suggestions", s.handleScheduleSuggestions)
+	// 新增（T46）：CPU 放置建议（只读；只给建议，不设置亲和性、不改准入）。
+	mux.HandleFunc("/api/cpu/placement", s.handleCPUPlacement)
+	// 新增（T48）：设备事实（只读；展示 + 告警，不参与准入）。
+	mux.HandleFunc("/api/devices", s.handleDevices)
 	mux.HandleFunc("/api/state", s.handleState)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------

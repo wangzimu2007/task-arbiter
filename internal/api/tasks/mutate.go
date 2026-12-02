@@ -201,8 +201,16 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID     string `json:"id"`
 		TTLMin *int   `json:"ttlMin"`
+		// PID 是持有者进程（v1 契约：wrap-task 在 acquire 时带 pid，服务端写进
+		// lease.holderPid，过期宽限判定会用它判活）。T46 的自动 CPU 亲和性绑定
+		// 也用它作为目标进程；0 = 未提供（旧客户端/手工调用），自动绑定会跳过。
+		PID int `json:"pid"`
 	}
 	if !s.Decode(w, r, &req) {
+		return
+	}
+	if req.PID < 0 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "pid 必须是非负整数"))
 		return
 	}
 	s.WithStatePersist(w, func(st *core.State) (int, map[string]any) {
@@ -426,15 +434,24 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		// 反查失败 = 0：租约照发（调度不因此中断），但后续进程树上报与强杀会以
 		// holder_unknown fail-closed 拒绝 —— 绝不把「没记录」当成「谁都行」。
 		holderPID := s.RequestHolderPID(r.RemoteAddr)
+		// T22 安全语义：holderPid 以服务端按 TCP 源端口反查为准，客户端自报 PID 不可信。
+		// 反查不可用（0：非 Windows/测试环境/失败）时保留 v1 兼容回退到请求 pid，
+		// 供 T46 自动绑定/过期判活使用；生产 Windows 服务模式反查正常，不会走回退。
+		leaseHolderPID := holderPID
+		if leaseHolderPID <= 0 {
+			leaseHolderPID = req.PID
+		}
 		expiresAt := now.Add(time.Duration(ttl) * time.Minute)
 		lease := core.Lease{
 			ID:        "lease-" + core.NewID(8),
 			TaskID:    t.ID,
 			Title:     t.Title,
 			Resources: t.Resources,
+			// v1 契约：acquire 请求可带 pid（wrap-task 传自己的 PID），写进 holderPid。
+			// v2 之前漏了这个字段，导致过期宽限判活永远拿不到 PID；T46 自动绑定也依赖它。
+			HolderPID: leaseHolderPID,
 			StartedAt: core.TimeOf(now),
 			ExpiresAt: core.TimeOf(expiresAt),
-			HolderPID: holderPID,
 		}
 		// per-lease 上报令牌：明文只在本次响应返回一次，服务端只留 SHA-256 哈希
 		// （内存索引，lease 存活期间有效；不落库、不进 /api/state、不进日志）。
@@ -457,16 +474,31 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
 		s.RecordRuleEvents(ruleEvents, "arbiter")
-		// 响应只增字段（v1 客户端忽略多余字段；A/B 对 /api/acquire 只比较 ok）：
+
+		// T46：任务启动（租约已发）→ 可选自动绑定 CPU 亲和性。
+		// 默认关；只对 holderPID>0 的 arbiter 管理任务生效；前台/保护名单/系统进程跳过；
+		// 失败只记日志、绝不阻断任务。设置成功会把实际核组写进租约 SuggestedCores，
+		// 外层 WithStatePersist 的收尾 Save 负责持久化。
+		leaseOut := lease
+		placement, applied := s.ApplyCPUAutoAffinity(st, taskOut, leaseOut, probe, ActorOfRequest(r))
+		body := map[string]any{"ok": true, "lease": leaseOut, "task": taskOut}
+		if applied {
+			leaseOut.SuggestedCores = append([]int(nil), placement.SuggestedCores...)
+			body["lease"] = leaseOut
+			// 只增字段：告诉调用方实际绑了哪些核（wrap-task 日志/排障用）。
+			body["cpuAffinity"] = map[string]any{
+				"applied":  true,
+				"cores":    placement.SuggestedCores,
+				"mask":     placement.Mask,
+				"strategy": placement.Strategy,
+			}
+		}
+		// T22：响应只增字段（v1 客户端忽略多余字段；A/B 对 /api/acquire 只比较 ok）：
 		//   reportToken —— 进程树上报的唯一凭据（明文只此一次）；
 		//   holderPid   —— 本次租约记录的调用方 PID（0 = 反查失败，后续上报会被拒）。
-		return http.StatusOK, map[string]any{
-			"ok":          true,
-			"lease":       lease,
-			"task":        taskOut,
-			"reportToken": reportToken,
-			"holderPid":   holderPID,
-		}
+		body["reportToken"] = reportToken
+		body["holderPid"] = holderPID
+		return http.StatusOK, body
 	})
 }
 

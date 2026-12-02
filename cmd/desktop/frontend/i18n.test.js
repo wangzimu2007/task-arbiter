@@ -46,7 +46,7 @@ eq('没有空 key', zhKeys.every((k) => k.length > 0), true);
 eq('zh 值全部非空', zhKeys.every((k) => typeof u.I18N.zh[k] === 'string' && u.I18N.zh[k].trim().length > 0), true);
 eq('en 值全部非空', enKeys.every((k) => typeof u.I18N.en[k] === 'string' && u.I18N.en[k].trim().length > 0), true);
 // zh 侧允许不含汉字的只有：标点/分隔符/占位模板，以及专有名词（GitHub / English / 域名）
-const ZH_NO_CJK = ['bulk.deleteConfirmFull', 'cat.bettergi', 'editor.deleteNoteSuffix', 'fold.titleCount', 'misc.none', 'preset.join', 'preset.period', 'settings.ghOwner', 'settings.ghRepo', 'settings.languageEn', 'settings.manifestPlaceholder', 'settings.notifyWechatPlaceholder', 'settings.updateGitHub', 'week.1-8', 'week.9-16', 'week.join', 'week.quote'];
+const ZH_NO_CJK = ['bulk.deleteConfirmFull', 'cat.bettergi', 'editor.deleteNoteSuffix', 'fold.titleCount', 'misc.none', 'preset.join', 'preset.period', 'settings.ghOwner', 'settings.ghRepo', 'settings.languageEn', 'settings.manifestPlaceholder', 'settings.notifyWechatPlaceholder', 'settings.updateGitHub', 'stats.cpuSep', 'week.1-8', 'week.9-16', 'week.join', 'week.quote'];
 eq('zh 值里不含汉字的是已知的标点/专有名词', zhKeys.filter((k) => !/[\u4e00-\u9fff]/.test(u.I18N.zh[k])), ZH_NO_CJK);
 // en 里允许保留中文的只有「语言选项」本身（中文 / English 两个选项要显示各自文字）
 const enCJK = enKeys.filter((k) => /[\u4e00-\u9fff]/.test(u.I18N.en[k]));

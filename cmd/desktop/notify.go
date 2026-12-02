@@ -1,26 +1,24 @@
 //go:build windows
 
-// 桌面通知绑定（T35）：Windows 系统 toast + 微信推送（Server酱等兼容服务）。
+// 桌面通知绑定（T35；T36 起微信改为服务端代发）。
 //
 // 分工：
 //   - 规则（免打扰时段 / URL 校验）在 internal/notify，纯函数可测；
-//   - 开关与配置存在 core.Settings（服务端 settings），桌面端每次发通知现读一次
-//     /api/state 的 settings，所以改完立即生效、不需要重启；
+//   - 开关与配置存在 core.Settings（服务端 settings）；**T36 起 URL 读回已脱敏**，
+//     桌面端只发 toast；微信推送改为 `App.WechatPush` 转发到服务端
+//     `POST /api/notify/wechat`（服务端读库里的真实 URL 发送，见 internal/apibase）；
 //   - 系统 toast 用 PowerShell 子进程发（WinRT ToastNotificationManager，失败退化
 //     NotifyIcon 气泡）—— 不引入新依赖，Best-effort；
 //   - 通知失败绝不阻塞主流程：发送失败只写 desktop.log，不把错误抛给调用方。
 //
-// 注入点（本文件顶部的 var）只给单测用：测试不真起 PowerShell、不真联网。
+// 注入点（本文件顶部的 var）只给单测用：测试不真起 PowerShell。
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -33,10 +31,6 @@ import (
 const (
 	// toastRunTimeout 是发一条系统 toast 的子进程超时（PowerShell 启动就有 1–3 秒开销）。
 	toastRunTimeout = 20 * time.Second
-	// wechatTimeout 是微信推送单次请求超时（需求硬约束 8 秒）。
-	wechatTimeout = 8 * time.Second
-	// maxWechatRespBytes 是推送响应读取上限（正常响应只有几十字节，防呆）。
-	maxWechatRespBytes = 1 << 20
 	// toastTitleMax / toastBodyMax 是塞进 PowerShell 命令行的文本上限：
 	// 应用内通知中心不受限，这里只保护「子进程命令行」不被超长文本撑爆。
 	toastTitleMax = 120
@@ -46,8 +40,6 @@ const (
 var (
 	// toastRun 是发系统 toast 的注入点：默认起 PowerShell 子进程；测试替换成记录器。
 	toastRun = runPowerShellToast
-	// wechatHTTPClient 是微信推送的注入点：默认 8 秒超时；测试换成 httptest / 短超时。
-	wechatHTTPClient = &http.Client{Timeout: wechatTimeout}
 	// notifyNow 是「现在几点」的注入点：免打扰按本机墙上时间判断。
 	notifyNow = time.Now
 )
@@ -178,59 +170,32 @@ func (a *App) Notify(title, body string) error {
 	return nil
 }
 
-// WechatPush 把一条通知推送到用户配置的 URL（Server酱 v3 等兼容服务，JSON {title,desp}）。
+// WechatPush 把一条通知推送到用户配置的微信 URL（Server酱 v3 等兼容服务）。
 //
-// 返回 JSON 状态串给前端展示（{"ok":true} 或 {"ok":false,"skipped":true,"reason":"..."}）；
-// error 只在「真的调用失败」时给出中文原因，前端只提示一次（不重试、不阻塞）。
+// T36 起改为**服务端代发**：settings.notifyWechatURL 已从所有 API 响应脱敏，
+// 桌面端再也读不到真实 URL；这里只把 {title,desp} 转发给服务端
+// `POST /api/notify/wechat`，由服务端读库里的 URL 发送（本机 + 桌面身份 +
+// 每分钟 6 条限流）。URL 不经过桌面进程/日志，前端调用方式不变。
 //
-// 硬规则：免打扰时段一律不发（即使 QuietMuteAll=false 也不发外网请求）。
+// 返回 JSON 状态串给前端展示（{"ok":true} 或
+// {"ok":false,"skipped":true,"reason":"..."}）；发送失败（429/5xx）转成 error
+// 给前端提示一次，不重试、不阻塞任何主流程。
 func (a *App) WechatPush(title, body string) (string, error) {
-	st, err := a.loadNotifySettings()
-	if err != nil {
-		return "", fmt.Errorf("读取通知设置失败：%v", err)
-	}
-	rawURL := strings.TrimSpace(st.NotifyWechatURL)
-	if rawURL == "" {
-		return jsonString(map[string]any{"ok": false, "skipped": true, "reason": "未配置微信推送 URL"}), nil
-	}
-	if notify.InQuietHours(st.QuietFrom, st.QuietTo, notifyNow()) {
-		return jsonString(map[string]any{"ok": false, "skipped": true, "reason": "免打扰时段，未推送"}), nil
-	}
-	title = clipRunes(strings.TrimSpace(title), 100)
-	body = clipRunes(strings.TrimSpace(body), 2000)
-	if title == "" {
-		title = "任务仲裁"
-	}
 	payload, err := json.Marshal(map[string]string{"title": title, "desp": body})
 	if err != nil {
 		return "", fmt.Errorf("微信推送失败：构造请求体失败：%v", err)
 	}
-	req, err := http.NewRequest(http.MethodPost, rawURL, bytes.NewReader(payload))
-	if err != nil {
-		return "", fmt.Errorf("微信推送失败：URL 不合法（%v）", err)
+	out, code := a.srv.HandleJSON("POST", "/api/notify/wechat", payload)
+	raw := jsonString(out)
+	if code == 200 {
+		return raw, nil
 	}
-	req.Header.Set("Content-Type", "application/json; charset=utf-8")
-	req.Header.Set("User-Agent", "task-arbiter-desktop/"+core.Version)
-	resp, err := wechatHTTPClient.Do(req)
-	if err != nil {
-		if isTimeoutErr(err) {
-			return "", errors.New("微信推送失败：请求超时（8 秒），请检查网络或推送地址")
-		}
-		return "", fmt.Errorf("微信推送失败：%v", err)
+	detail := ""
+	if s, ok := out["error"].(string); ok {
+		detail = s
 	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxWechatRespBytes))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("微信推送失败：服务返回 HTTP %d", resp.StatusCode)
+	if detail == "" {
+		detail = fmt.Sprintf("服务端返回 %d", code)
 	}
-	return jsonString(map[string]any{"ok": true}), nil
-}
-
-// isTimeoutErr 判断是否超时（context deadline 或 net.Error.Timeout）。
-func isTimeoutErr(err error) bool {
-	if errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-	var ne interface{ Timeout() bool }
-	return errors.As(err, &ne) && ne.Timeout()
+	return "", errors.New(detail)
 }

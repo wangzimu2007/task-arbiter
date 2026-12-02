@@ -230,7 +230,9 @@ var tools = []tool{
 		Name: "arbiter_settings_get",
 		Description: withSafety("读取当前设置（通过 GET /api/state 提取 settings 字段；服务没有独立的 " +
 			"GET /api/settings）：aiAccessMode / localAuthRequired / lanAccess / lanPort / termStart / " +
-			"历史留存 / 外部检测开关等。只要安全档位请用 arbiter_presets_list。只读。"),
+			"历史留存 / 外部检测开关等。**敏感字段已脱敏**：notifyWechatURL 不返回，只给 " +
+			"notifyWechatConfigured / notifyWechatHint（末尾 4 位），读回值不能用于回填或 diff。" +
+			"只要安全档位请用 arbiter_presets_list。只读。"),
 		InputSchema: schema(nil),
 		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
 			return c.stateSettings(ctx)
@@ -268,9 +270,10 @@ var tools = []tool{
 	},
 	{
 		Name: "arbiter_lan_info",
-		Description: withSafety("读取局域网接入信息（GET /api/lan-info）：lanAccess / lanPort / urls / token。" +
-			"⚠️ 响应里的 token 是局域网接入密码明文，会进入模型上下文并可能离开本机；" +
-			"只在用户明确要求配置局域网接入时调用，不要主动读取、不要复述 token。仅本机可调。"),
+		Description: withSafety("读取局域网接入信息（GET /api/lan-info）：lanAccess / lanPort / urls / " +
+			"configured。**T36 起响应不再含令牌明文**（默认不回读是防泄漏的止血：令牌不该进入模型上下文）；" +
+			"configured 只表示令牌是否已生成。确需令牌值时由用户在本机桌面端显式回读" +
+			"（POST /api/lan-token/reveal，本工具不提供）。仅本机可调。"),
 		InputSchema: schema(nil),
 		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
 			return c.toolRequest(ctx, http.MethodGet, "/api/lan-info", nil, nil)

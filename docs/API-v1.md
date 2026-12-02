@@ -139,12 +139,25 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
   "debts": [...],
   "ledger": {...},
   "usage": {"foreground":0,"gpu":0,"cpu":0,"network":0},
+  "cpuSlots": {"capacity":2,"used":0,"free":2},
   "resources": {...},
   "settings": {...},
   "awayWindows": [...],
   "policy": {...}
 }
 ```
+
+**敏感字段脱敏（T36 起）**：`settings` 是**脱敏副本** —— 微信推送地址
+`notifyWechatURL` **不会**出现在任何 API 响应里（`/api/state`、`POST /api/settings`
+返回、导出 zip 都算），只返回两个派生字段：
+
+| 字段 | 含义 |
+|---|---|
+| `notifyWechatConfigured` | 服务端是否已配置推送 URL（未配置时省略） |
+| `notifyWechatHint` | 核对提示：主机 + key 末 4 位，如 `sctapi.ftqq.com…CRET`（未配置时省略；不足还原密钥） |
+
+因此客户端**不能**依赖读回值做 diff 或回填（写语义见 §6 设置）。规则与实现集中在
+`internal/core/redact.go`，任何返回 settings 的端点都走同一个 `core.RedactSettings`。
 
 **`ledger` 是准入的唯一依据**（不要用 `freeNowGB`）：
 
@@ -164,6 +177,53 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 - `freeRealGB = 总量 − 已用 − 借出未还`（已扣除恢复令牌）
 - **不包含** headroom；准入时由服务端加 `headroomGB`（2GB）
 - `degraded=true` 时所有数值为 `null`，**客户端必须当作不可用（fail-closed）**
+
+**T45：CPU 槽位 vs 利用率（只增字段，老客户端忽略即可）**
+
+`usage.cpu` / `cpuSlots` 是**租约槽位（名额）**，不是 CPU 占用率；CPU 占用率看 `ledger.cpu.utilTotalPct`。
+2026-12-02 实测误报：机器 24 逻辑核、总 CPU 12.6%、单核 core12 88%，arbiter 账面
+`resources.cpu.capacity=2`、`usage.cpu=1`，旧文案把它写成「CPU 已满 1/2」，被读成「CPU 1/1 满 /
+一个核心占满」，于是误判不能调度前台任务——实际 CPU 槽位还剩 1 个、总体利用率 13% 远低于门限 95%。
+
+```json
+{
+  "cpuSlots": {"capacity": 2, "used": 1, "free": 1},
+  "ledger": {
+    "cpu": {
+      "ok": true,
+      "utilPct": 13,
+      "utilTotalPct": 13,
+      "utilMaxCorePct": 88,
+      "slotsFree": 1,
+      "gatePct": 95,
+      "verdict": "ok",
+      "schedulable": true
+    }
+  }
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `usage.cpu` / `cpuSlots.used` | 当前租约占用的 CPU 槽位数（名额） |
+| `cpuSlots.capacity` / `cpuSlots.free` | CPU 槽位总量 / 剩余（`free = capacity − used`，clamp ≥ 0；与 `ledger.cpu.slotsFree` 同源） |
+| `ledger.cpu.utilPct` | 兼容字段，**等于** `utilTotalPct`（保留给老客户端） |
+| `ledger.cpu.utilTotalPct` | 总体 CPU 利用率（0–100）：探针取 3 个约 100ms 样本、相邻 delta 求平均；不是单核数据 |
+| `ledger.cpu.utilMaxCorePct` | 单核峰值（0–100）；无单核数据（非 Windows / `NtQuerySystemInformation` 失败）时为 `null`。**只做解释，不参与准入** |
+| `ledger.cpu.slotsFree` | CPU 槽位剩余，与 `cpuSlots.free` 同源 |
+| `ledger.cpu.gatePct` | 当前 CPU 门限，与 `policy.cpuGatePct` 同源（默认 95） |
+| `ledger.cpu.verdict` | 唯一判定口径：`slots_exhausted` / `util_gate` / `ok` |
+| `ledger.cpu.schedulable` | `verdict == "ok"`（只由槽位与总体利用率决定） |
+
+**判定顺序（唯一口径）**：`slotsFree <= 0` → `slots_exhausted`；否则 `utilTotalPct >= gatePct` →
+`util_gate`；否则 `ok`。槽位不足与利用率门限是两件事，不能互相替代；单核峰值不参与判定。
+
+**拒绝文案（`acquire` 的 `detail`，T45 起统一）**：
+
+- 槽位不足：`CPU 槽位不足：可用 0/2`（其它资源同理：`GPU 槽位不足：可用 0/1`、`network 槽位不足：可用 0/1`）
+- 利用率门限：`CPU 利用率 99% ≥ 门限 95%，拒绝准入`
+- 禁止再把「使用中的槽位数」写成「CPU 已满 / 占满 / 1/1 满」。服务端没有单独的 acquire/deny
+  日志行（拒绝原因只经 HTTP `detail` 返回、再由桌面端展示），所以没有第二套日志措辞需要对齐。
 
 **T21 抢占阶段 1 的新增读字段**（只增不改，老客户端忽略即可）：
 
@@ -589,6 +649,72 @@ POST /api/settings
 {"termStart":"2026-08-24","defaultBufferBefore":10,"defaultBufferAfter":30}
 ```
 
+字段语义（与当前实现一致）：
+
+- **不传 / 传 `null` = 保持原值**（`null` 不会报 400）；**未知字段静默忽略**（不报 400）。
+- `notifyWechatURL`：**非空新值 = 更换**；只传空串 = **保持原值**（旧桌面端整份回传的兼容）。
+- **清除**必须显式传 `{"notifyWechatClear":true}`（可同时带空串，清除优先级最高）。
+  只传空串、没有 clear 标志 → 保持原值，不报错。
+- **混版本部署顺序**：桌面端必须先（或随服务）升级。
+  - 旧桌面端 + 新服务：微信推送在桌面升级前不工作（旧桌面从 `/api/state` 读不到 URL，
+    返回 `skipped`），但**打开设置点保存不会清掉已配置的 URL**；
+  - 新桌面端 + 旧服务：旧服务不认 `notifyWechatClear`，清除会无效（提示成功但值仍在），
+    请先升级服务再清除。
+
+**读回是脱敏的**（见 §2）：`POST /api/settings` 的返回里也没有 `notifyWechatURL`，
+只有 `notifyWechatConfigured` / `notifyWechatHint`。所以：
+
+- 不要「读回整份 settings → 原样回传」来保存（URL 已经不在读回值里，回传等于不传）；
+- 要改 URL 就显式传 `{"notifyWechatURL":"https://..."}`；要清就传
+  `{"notifyWechatClear":true}`（**不要**只传空串）；
+- 桌面端底部保存整份回传时，前端对 URL 输入框**只在该字段实际被编辑后**才提交。
+- 桌面端实现（T36）：输入框回显**留空**，用 `notifyWechatConfigured`/`notifyWechatHint`
+  在 placeholder 与状态行提示「已配置（…abcd），输入新值以更换」；空输入保存 =
+  不传（服务端保持原值）；清除地址必须点「清除推送地址…」二次确认，提交
+  `{"notifyWechatClear":true}`。保存成功只提示「已保存（密钥不回显）」。
+
+`settings_updated` 审计对敏感字段只记 `{"field","secret":true,"changed":true}`，
+**不写 from/to**（见 `docs/AUDIT-LOG.md`）。
+
+### 局域网接入与令牌（T36 起）
+
+| 端点 | 方法 | 说明 |
+|---|---|---|
+| `/api/lan-info` | GET | **仅本机**。返回 `{lanAccess, lanPort, configured, urls}`；**不含令牌明文** |
+| `/api/lan-token/reveal` | POST | **仅本机**；body `{"confirm":true}`；返回 `{"ok":true,"token":"<64 hex>"}` |
+| `/api/lan-token/rotate` | POST | **仅本机**；返回 `{"ok":true,"rotatedAt":"YYYY-MM-DDThh:mm:ss"}`；**不返回令牌值** |
+
+- 默认不回读令牌：只读 AI / MCP / 局域网调用方都拿不到令牌明文；要值必须显式 reveal。
+  这是防「顺手把令牌带进日志/模型上下文」的止血。
+- `configured` 只表示令牌是否已生成（惰性生成：只读 `/api/lan-info` 不会落盘令牌）。
+- reveal 是 POST：默认只读档下**非桌面端**会被 AI 访问模式拦成
+  `403 {"error":"read_only",...}`（桌面壳带 `X-Arbiter-Client: desktop` 豁免；
+  脚本要调需显式切到 `aiAccessMode=readwrite`）。
+- reveal 属**软边界**：本机任意程序都能加 `confirm:true` 调用（伪造桌面头也拦不住），
+  它只防无意识的顺手读取；真正防泄露靠默认不回读 + 后续 capability / DPAPI 加固（T38）。
+- 令牌只落盘（`<数据目录>\lan-token.txt` + `%PROGRAMDATA%\arbiter\lan-token.txt` 副本），
+  不进日志、不进任何错误信息。
+- 桌面端行为（T36）：令牌默认显示「已配置（末尾 …xxxx）」掩码；点「显示令牌」才
+  调 `App.RevealLANToken()`（桌面绑定 → 本接口）取明文，30 秒后自动隐藏；「复制」
+  与 ICS 订阅地址生成都先按需 reveal。轮换按钮成功后自动重新 reveal 刷新缓存，
+  不再从轮换响应里取令牌。
+
+### 微信推送代发（T36 补）
+
+| 端点 | 方法 | 说明 |
+|---|---|---|
+| `/api/notify/wechat` | POST | **仅本机** + `X-Arbiter-Client: desktop`；body `{"title":"...","desp":"..."}` |
+
+- 为什么存在：T36 把 `notifyWechatURL` 从所有 API 响应脱敏后，桌面端读不到真实 URL；
+  改由**服务端读库里的真实 URL 发送**，桌面端 `App.WechatPush` 只转发（前端调用方式不变）。
+- 响应语义：`200 {"ok":true}`（已发送）/ `200 {"ok":false,"skipped":true,"reason":"..."}`
+  （未配置或免打扰）/ `403 {"error":"desktop_required"}`（非桌面身份）/
+  `429 {"ok":false,"error":"..."}`（超过每分钟 6 条限流）/
+  `502 {"ok":false,"error":"..."}`（发送失败，错误文本不含 URL/密钥）。
+- **不提供任何回读 URL 的接口**；URL 只在服务端内存/DB，服务端日志与响应均不含它。
+- 门禁是软边界（当前 = 桌面身份头；T22 capability 加固合并后升级为真 capability）。
+  限流：单实例滑动窗口每分钟 ≤6 条，防本机脚本狂刷用户微信。
+
 ---
 
 ## 7. 任务登记表
@@ -796,6 +922,10 @@ POST /api/registry
 
 - v1 路径与字段**只增不改**
 - 新增字段客户端应忽略
+- **安全例外（T36）**：`settings.notifyWechatURL` 不再回传（改回脱敏派生字段）、
+  `POST /api/settings` 的空串单独出现不再等于「清除」（需 `notifyWechatClear:true`）、
+  `/api/lan-info` 默认不再返回令牌明文 —— 这是有意的安全收紧，不属于「字段只增不改」
+  的兼容承诺范围；旧客户端若依赖这些值，改用 reveal 端点或让服务端自己使用。
 - 数值型资源字段保持 GB（浮点，两位小数）
 - 时间格式保持 naive 本地时间；**不要**给客户端发带时区的时间戳
 - 迁移期（v1 Python → v2 Go）两版可并行，端口不同即可；`state.json` 提供导入命令
