@@ -378,3 +378,17 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 最终发布：commit 1abd954，zip sha256 506a8d33…，NSIS+SBOM；生产库外锚 total=21。
 - 计划剩余：T54 soak（00:54 起 7h 连续监控）、T55/T65/T66（待用户授权）。
 - 早报：docs/MORNING-REPORT-20261203.md；发布：docs/RELEASE-20261203.md；过夜状态：docs/OVERNIGHT-STATUS-20261203.md。
+
+- 2026-12-03 08:20 自动收尾早报：docs/MORNING-REPORT-20261203.md（soak 结论见 docs/SOAK-ANALYSIS-20261203.md）
+
+
+## 2026-12-03 第二轮通宵（P0–P2 + 运维优化）完成
+
+- 计划：D:\AI\overnight-dev\plan.json（9 任务全部 done；简报/规格见 BRIEF.md/SPEC.md）。
+- 发布：dist/arbiter-0.0.1-dev-59aa0b7-win64.zip（sha256 88793ef1…）+ NSIS + SBOM；
+  部署 service pid 38248、desktop sha 0809F8A4；support bundle CLI 可用。
+- 交付：通知审计/归属/去重、通知历史 UI/静音/关联、ADB 增强/可选准入、页面自检、
+  渠道健康/dead-letter、support bundle、孤儿任务清理。
+- 早报：docs/MORNING-REPORT-20261203.md（08:20 由后台收尾器自动更新最终 soak 结果）；
+  soak 原始分析 docs/SOAK-ANALYSIS-20261203.md，监控/看门狗运行到约 08:27。
+- 仍需用户：T55 v1 退役、T65 签名、T66 服务账号。

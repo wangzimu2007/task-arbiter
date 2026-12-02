@@ -1924,3 +1924,10 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 计划状态：剩余仅 T54（soak 进行中）+ T55/T65/T66 三个待授权项。
 - soak：最终稳定实例 00:54 起 7h 监控（此前因部署重启不连续，已如实记录）。
 - 全量门禁：Go build/vet/test、A/B 49/0、JS 22 套全绿。
+
+## 2026-12-03 02:20 第二轮通宵完成（P0–P2 + 优化）
+
+- 9 个长任务全部 done；全量门禁全绿；发布 59aa0b7 + 部署验证。
+- 新增：notifylog/归属/去重、通知历史/静音/关联、ADB 增强+准入、页面自检、渠道健康/dead-letter、
+  support bundle、孤儿任务清理。
+- 早报将在 08:20 自动更新 docs/MORNING-REPORT-20261203.md；soak 监控到 08:27。
