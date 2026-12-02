@@ -21,6 +21,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/ruleengine"
@@ -186,6 +187,15 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	go startExpiryLoop(db, probes)
 
 	srv := api.New(db, probes)
+	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用）。
+	srv.AffinitySetter = adapters.SetProcessAffinity
+	// T46：每核 30s 利用率滚动窗口（放置建议用）。每 5s 两次 WinAPI 调用，开销可忽略；
+	// 探针是真实 Windows 实现时才需要（fake 探针没有每核数据）。
+	coreUtilCtx, stopCoreUtil := context.WithCancel(context.Background())
+	if ap, ok := probes.(*adapters.Probes); ok {
+		go ap.StartCoreUtilSampler(coreUtilCtx)
+	}
+	log.Printf("CPU 拓扑：%s", apibase.FormatCPUTopologyLog(srv.CPUTopologyFacts()))
 	// 局域网令牌落到"数据目录"（ARBITER_DATA_DIR 或默认 data），与 addr.txt 同级；
 	// 不显式指定的话 base 会跟随数据库目录 —— -db 指到别处时两个目录会分家。
 	srv.DataDir = dataDir()
@@ -245,7 +255,8 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	}()
 
 	return func() {
-		// 先停资源趋势采样循环：它只写旁路 CSV，停了就不必等它。
+		// 先停每核利用率采样器与资源趋势采样循环：它们只写旁路数据，停了就不必等。
+		stopCoreUtil()
 		stopMetrics()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -413,6 +424,12 @@ func (fakeProbes) Snapshot() core.ProbeResult {
 		RamTotalGB: 64, RamFreeGB: 48, RamLoadPct: 20, RamOK: true,
 		CPUUtilPct: 10, CPUOK: true, ForegroundOK: true,
 	}
+}
+
+// CPUTopology 给 A/B / 演示用的固定同质拓扑（4 逻辑核），
+// 保证 -probe fake 下 /api/state.cpuTopology 结构稳定、不依赖跑对拍的机器。
+func (fakeProbes) CPUTopology() cpuplace.Topology {
+	return cpuplace.Homogeneous(4, "fake-probe")
 }
 
 // listenOn 绑定地址；失败直接返回错误（调用方据此 fail-fast）。

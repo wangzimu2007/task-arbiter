@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
 )
 
 var (
@@ -58,6 +59,14 @@ type Probes struct {
 	procAt time.Time
 	procs  []string
 	cpu    cpuSample
+	// util 是每核利用率的 30s 滚动窗口（T46，见 cpu_util_window_windows.go）。
+	// 与 cpu 一样由 p.mu 保护。
+	util coreUtilWindow
+
+	// 拓扑只探测一次（T46，见 topology_windows.go）：处理器拓扑在进程生命周期内
+	// 基本不变，探测本身要走 GetLogicalProcessorInformationEx，没必要每次请求都付。
+	topoOnce sync.Once
+	topo     cpuplace.Topology
 }
 
 type gpuSample struct {
@@ -117,6 +126,11 @@ func (p *Probes) Snapshot() core.ProbeResult {
 	}
 
 	r.CPUUtilPct, r.CPUPerCorePct, r.CPUMaxCorePct, r.CPUOK = p.queryCPU()
+	// T46：每核 30s 滚动平均（放置建议用）。queryCPU 的 1s 缓存会被这里按
+	// coreUtilMinInterval 去重，不会把同一个缓存值重复计进窗口。
+	if len(r.CPUPerCorePct) > 0 {
+		r.CPUPerCoreAvg30s = p.recordCoreUtilLocked(r.CPUPerCorePct)
+	}
 
 	if p.procAt.IsZero() || time.Since(p.procAt) >= procCacheTTL {
 		p.procAt = time.Now()
