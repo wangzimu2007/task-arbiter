@@ -1444,6 +1444,152 @@
     #icsState:empty { display: none; }
     .set-tools-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 
+    /* ---------- T89 未来排期（两层时间轴：已设定 / 预计）----------
+       与 T25「排期建议」区分：这里把窗口（上课 / 保留 / 签到 / 日程 / 可用）铺成时间轴底色，
+       已设定项画实色块，预计项画虚线斜纹块并带置信度与 earliest–latest 区间条。
+       所有颜色引用主题 token（--accent / --resv-* / --warn-* / --prio-* / --free），
+       深色主题自动跟随；卡片本身不写死任何浅色，也不引外部字体/图片。 */
+    .fc-card { --fc-h: 320px; display: grid; gap: 9px; }
+    .fc-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .fc-title-wrap { min-width: 0; }
+    .fc-title { font-size: 14px; font-weight: 700; }
+    .fc-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+    .fc-controls { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .fc-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--field); }
+    .fc-seg button { border: 0; border-radius: 0; padding: 5px 11px; font-size: 12px; background: transparent; color: var(--muted); }
+    .fc-seg button + button { border-left: 1px solid var(--line); }
+    .fc-seg button.active { background: var(--strong); color: var(--strong-ink); }
+    .fc-legend { display: flex; align-items: center; gap: 7px 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+    .fc-lg { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .fc-lg i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; border: 1px solid var(--line); }
+    .fc-lg .lg-fixed { background: var(--accent-soft); border-color: var(--accent); }
+    .fc-lg .lg-proj {
+      border: 1px dashed var(--prio-p1-ink);
+      background: repeating-linear-gradient(45deg, var(--prio-p1-bg), var(--prio-p1-bg) 3px, var(--field) 3px, var(--field) 6px);
+    }
+    .fc-lg .lg-class { background: var(--prio-p1-bg); }
+    .fc-lg .lg-reserved { background: var(--resv-bg); border-color: var(--resv-line); }
+    .fc-lg .lg-signin { background: var(--warn-bg); border-color: var(--warn-line); }
+    .fc-lg .lg-away { background: var(--pill-bg); }
+    .fc-lg .lg-free { background: var(--accent-soft); border-style: dashed; border-color: var(--free); }
+    .fc-meta { margin-left: auto; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .fc-meta:empty { display: none; }
+    .fc-note { font-size: 11.5px; color: var(--muted); }
+    .fc-state {
+      padding: 16px 10px; text-align: center; font-size: 12.5px; color: var(--muted);
+      border: 1px dashed var(--line); border-radius: 10px; background: var(--soft);
+    }
+    .fc-state[hidden] { display: none; }
+    .fc-state.unavailable { color: var(--warn-ink); background: var(--warn-bg); border-color: var(--warn-line); }
+    .fc-state-hint { display: block; margin-top: 4px; font-size: 11.5px; opacity: .92; }
+    /* 冲突条（T88 conflicts[]：规则落在保留/占用/签到里、多条规则同分钟触发） */
+    .fc-conflicts { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--warn-ink); }
+    .fc-conflicts[hidden] { display: none; }
+    .fc-conflict-chip { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 999px; padding: 1px 8px; }
+    /* 预测区间内排不上的任务（estimatedStart 为空）：单独列出，点开看阻塞原因 */
+    .fc-unscheduled { border: 1px dashed var(--line); border-radius: 10px; background: var(--soft); padding: 8px 10px; display: grid; gap: 5px; }
+    .fc-unscheduled[hidden] { display: none; }
+    .fc-unsched-head { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .fc-unsched-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; cursor: pointer; border-radius: 6px; padding: 3px 5px; }
+    .fc-unsched-row:hover { background: var(--hover); }
+    .fc-unsched-row[data-fcsel="1"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .fc-unsched-reasons { color: var(--warn-ink); }
+    .fc-timeline { overflow-x: auto; padding-bottom: 4px; }
+    .fc-grid { display: grid; grid-template-columns: 38px repeat(var(--fc-days, 7), minmax(104px, 1fr)); min-width: 640px; }
+    .fc-axis { position: relative; height: var(--fc-h); margin-top: 24px; }
+    .fc-axis span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .fc-day { min-width: 0; }
+    .fc-day-head { height: 24px; display: flex; align-items: center; gap: 5px; padding: 0 4px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+    .fc-day-head .fc-dow { color: var(--ink); font-weight: 600; }
+    .fc-day-head .fc-date { font-variant-numeric: tabular-nums; }
+    .fc-day-head.today .fc-dow, .fc-day-head.today .fc-date { color: var(--accent); }
+    .fc-col {
+      position: relative; height: var(--fc-h);
+      border-top: 1px solid var(--line-soft); border-left: 1px solid var(--line-soft);
+      background-color: var(--field);
+      background-image: repeating-linear-gradient(to bottom, transparent, transparent calc(var(--fc-h) / 8 - 1px), var(--line-softer) calc(var(--fc-h) / 8 - 1px), var(--line-softer) calc(var(--fc-h) / 8));
+    }
+    .fc-day:first-of-type .fc-col { border-left: 0; }
+    .fc-win { position: absolute; left: 0; right: 0; opacity: .62; pointer-events: none; }
+    .fc-win.win-class { background: var(--prio-p1-bg); }
+    .fc-win.win-reserved { background: var(--resv-bg); border-top: 1px solid var(--resv-line); border-bottom: 1px solid var(--resv-line); }
+    .fc-win.win-signin { background: var(--warn-bg); }
+    .fc-win.win-away { background: var(--pill-bg); }
+    .fc-win.win-free { background: var(--accent-soft); opacity: .35; }
+    /* earliest–latest 不确定区间：跨天时可能是整周，铺满会压住窗口带 → 画成列左缘的细轨，
+       tooltip（最早/最晚）与详情里仍给出完整时间。 */
+    .fc-range {
+      position: absolute; left: 1px; right: auto; width: 6px; border-radius: 3px;
+      pointer-events: none; opacity: .8;
+      background: var(--prio-p1-bg);
+      border: 1px dashed var(--prio-p1-ink);
+    }
+    .fc-blk {
+      position: absolute; left: 3px; right: 3px; box-sizing: border-box; padding: 0 4px;
+      border-radius: 5px; overflow: hidden; cursor: pointer;
+    }
+    .fc-blk:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .fc-blk[data-fcsel="1"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .fc-blk.compact > * { display: none; }
+    .fc-blk-line { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 10px; line-height: 1.5; white-space: nowrap; overflow: hidden; }
+    .fc-blk-title { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+    .fc-blk-time { font-size: 9.5px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; opacity: .92; }
+    .fc-blk .fc-badge {
+      display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+      border-radius: 999px; padding: 0 5px; font-size: 9.5px; line-height: 1.6; white-space: nowrap;
+    }
+    .fc-badge.src { background: var(--accent-soft); color: var(--accent); }
+    .fc-badge.proj { background: var(--prio-p1-bg); color: var(--prio-p1-ink); border: 1px dashed var(--prio-p1-ink); }
+    .fc-badge.conf-high { background: var(--prio-p1-bg); color: var(--prio-p1-ink); }
+    .fc-badge.conf-medium { background: var(--prio-p0-bg); color: var(--prio-p0-ink); }
+    .fc-badge.conf-low { background: var(--prio-p2-bg); color: var(--prio-p2-ink); }
+    .fc-blk.fixed { background: var(--accent-soft); color: var(--ink); border-left: 3px solid var(--accent); box-shadow: 0 1px 0 var(--shadow-soft); }
+    .fc-blk.fixed[data-fcsrc="reserved"] { border-left-color: var(--resv-line); background: var(--resv-bg); }
+    .fc-blk.fixed[data-fcsrc="signin"] { border-left-color: var(--warn-ink); background: var(--warn-bg); }
+    .fc-blk.fixed[data-fcsrc="class"] { border-left-color: var(--prio-p1-ink); background: var(--prio-p1-bg); }
+    .fc-blk.fixed[data-fcsrc="away"] { border-left-color: var(--accent); background: var(--pill-bg); }
+    .fc-blk.projected {
+      border: 1px dashed var(--prio-p1-ink); opacity: .92;
+      background-color: var(--prio-p1-bg); color: var(--prio-p1-ink);
+      background-image: repeating-linear-gradient(45deg, var(--field) 0, var(--field) 3px, transparent 3px, transparent 7px);
+    }
+    .fc-blk.projected.prio-p-1 { background-color: var(--prio-p-1-bg); border-color: var(--prio-p-1-ink); color: var(--prio-p-1-ink); }
+    .fc-blk.projected.prio-p0 { background-color: var(--prio-p0-bg); border-color: var(--prio-p0-ink); color: var(--prio-p0-ink); }
+    .fc-blk.projected.prio-p1 { background-color: var(--prio-p1-bg); border-color: var(--prio-p1-ink); color: var(--prio-p1-ink); }
+    .fc-blk.projected.prio-p2 { background-color: var(--prio-p2-bg); border-color: var(--prio-p2-ink); color: var(--prio-p2-ink); }
+    .fc-blk.projected.prio-p3 { background-color: var(--prio-p3-bg); border-color: var(--prio-p3-ink); color: var(--prio-p3-ink); }
+    .fc-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); z-index: 6; pointer-events: none; }
+    .fc-now::before {
+      content: ""; position: absolute; left: -3px; top: -3px; width: 8px; height: 8px;
+      border-radius: 50%; background: var(--accent);
+    }
+    .fc-now-label {
+      position: absolute; right: 3px; top: -15px; padding: 0 4px; border-radius: 3px;
+      background: var(--card); color: var(--accent); font-size: 10px; line-height: 1.4; white-space: nowrap;
+    }
+    .fc-detail { border: 1px solid var(--line); border-radius: 10px; background: var(--soft); padding: 10px 12px; display: grid; gap: 7px; }
+    .fc-detail[hidden] { display: none; }
+    .fc-d-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .fc-d-title { font-size: 13px; font-weight: 700; }
+    .fc-d-close { margin-left: auto; }
+    .fc-d-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 5px 14px; }
+    .fc-kv { display: flex; gap: 6px; font-size: 12px; min-width: 0; }
+    .fc-kv .k { color: var(--muted); white-space: nowrap; }
+    .fc-kv .v { color: var(--ink); overflow-wrap: anywhere; }
+    .fc-d-blocked { color: var(--warn-ink); font-weight: 600; }
+    .fc-d-reasons { margin: 0; padding-left: 16px; font-size: 12px; color: var(--ink); display: grid; gap: 2px; }
+    .fc-d-reasons li { overflow-wrap: anywhere; }
+    .fc-d-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .fc-flash { outline: 2px solid var(--accent) !important; outline-offset: 2px; border-radius: 4px; }
+    /* 窄屏：时间轴在自己的容器里横向滚动（页面不横滚），控制条换行 */
+    @media (max-width: 719px) {
+      .fc-card { --fc-h: 268px; }
+      .fc-controls { margin-left: 0; width: 100%; }
+      .fc-meta { margin-left: 0; width: 100%; }
+      .fc-grid { min-width: 560px; }
+      .fc-d-grid { grid-template-columns: 1fr; }
+    }
+
     /* ---------- T25 响应式：小窗口/手机（不改变桌面端任何尺寸）----------
        目标：手机上不出现整页横向滚动；表格/日历各自在自己的容器里横向滚动；
        设置抽屉全宽、导航横向滚动；触控目标不小于 ~34px。 */
@@ -1750,6 +1896,52 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- T89 未来排期（两层可视化）：已设定 = 精确时间（实色块）；预计 = 按优先级/资源/DAG
+         推算（虚线斜纹 + 置信度 + earliest–latest 区间条）。数据来自
+         GET /api/schedule/forecast（T88，只读）；端点未上线 / 404 / 出错时整卡降级成
+         「排期预测暂不可用」，其它区块不受影响。与下方「排期建议」分工：这里是时间轴上的
+         两层排期视图，排期建议只按实测耗时给单任务建议。 -->
+    <section class="card fc-card" id="forecastCard" data-state="loading">
+      <div class="fc-head">
+        <div class="fc-title-wrap">
+          <div class="fc-title" data-i18n="fc.title">未来排期</div>
+          <div class="fc-sub" data-i18n="fc.subtitle">已设定是精确时间；预计按优先级、资源与依赖推算。点色块看详情。</div>
+        </div>
+        <div class="fc-controls">
+          <div class="fc-seg" id="fcSeg" role="group" data-i18n-aria-label="fc.segAria" aria-label="排期显示模式">
+            <button type="button" id="fcModeFixed" data-fcmode="fixed" data-i18n="fc.modeFixed" aria-pressed="false">已设定</button>
+            <button type="button" id="fcModeProjected" data-fcmode="projected" data-i18n="fc.modeProjected" aria-pressed="false">预计</button>
+            <button type="button" id="fcModeAll" class="active" data-fcmode="all" data-i18n="fc.modeAll" aria-pressed="true">全部</button>
+          </div>
+          <select id="fcDays" data-i18n-aria-label="fc.daysAria" aria-label="未来排期覆盖天数">
+            <option value="1" data-i18n="fc.days1">1 天</option>
+            <option value="3" data-i18n="fc.days3">3 天</option>
+            <option value="7" selected data-i18n="fc.days7">7 天</option>
+          </select>
+          <button id="fcRefresh" type="button" data-i18n="fc.refresh" data-i18n-title="fc.refreshTitle" title="刷新未来排期（只读，不改动任何数据）">刷新</button>
+        </div>
+      </div>
+      <div class="fc-legend" id="fcLegend">
+        <span class="fc-lg"><i class="lg-fixed"></i><span data-i18n="fc.legendFixed">已设定</span></span>
+        <span class="fc-lg"><i class="lg-proj"></i><span data-i18n="fc.legendProjected">预计</span></span>
+        <span class="fc-lg"><i class="lg-class"></i><span data-i18n="fc.legendClass">上课</span></span>
+        <span class="fc-lg"><i class="lg-reserved"></i><span data-i18n="fc.legendReserved">保留</span></span>
+        <span class="fc-lg"><i class="lg-signin"></i><span data-i18n="fc.legendSignin">签到</span></span>
+        <span class="fc-lg"><i class="lg-away"></i><span data-i18n="fc.legendAway">日程</span></span>
+        <span class="fc-lg"><i class="lg-free"></i><span data-i18n="fc.legendFree">可用</span></span>
+        <span class="fc-meta" id="fcMeta"></span>
+      </div>
+      <div class="fc-note" data-i18n="fc.note">与「排期建议」的区别：这里把已设定项与推算项放在同一条时间轴上（含窗口带）；排期建议只按实测耗时给单任务建议。</div>
+      <div class="fc-conflicts" id="fcConflicts" hidden></div>
+      <div class="fc-state" id="fcState" data-i18n="fc.loading">正在读取排期预测…</div>
+      <div class="fc-timeline" id="fcTimeline" hidden>
+        <div class="fc-grid" id="fcGrid"></div>
+      </div>
+      <div class="fc-unscheduled" id="fcUnscheduled" hidden></div>
+      <div class="fc-state" id="fcEmpty" hidden data-i18n="fc.emptyNoData">未来这几天还没有排期项。</div>
+      <div class="fc-detail" id="fcDetail" hidden></div>
     </section>
 
     <!-- T25 自动排期建议：基于 logs/durations.csv 的实测耗时；只给建议、不自动排期。
@@ -2859,6 +3051,95 @@ const I18N = {
     "sched.sourceRegistry": "登记表",
     "sched.sourceQueue": "任务队列",
     "sched.updated": "更新于 {time}",
+    // ---------- T89 未来排期（已设定 / 预计 两层时间轴）----------
+    "fc.title": "未来排期",
+    "fc.subtitle": "已设定是精确时间；预计按优先级、资源与依赖推算。点色块看详情。",
+    "fc.note": "与「排期建议」的区别：这里把已设定项与推算项放在同一条时间轴上（含窗口带）；排期建议只按实测耗时给单任务建议。",
+    "fc.segAria": "排期显示模式",
+    "fc.modeFixed": "已设定",
+    "fc.modeProjected": "预计",
+    "fc.modeAll": "全部",
+    "fc.daysAria": "未来排期覆盖天数",
+    "fc.days1": "1 天",
+    "fc.days3": "3 天",
+    "fc.days7": "7 天",
+    "fc.refresh": "刷新",
+    "fc.refreshTitle": "刷新未来排期（只读，不改动任何数据）",
+    "fc.legendFixed": "已设定",
+    "fc.legendProjected": "预计",
+    "fc.legendClass": "上课",
+    "fc.legendReserved": "保留",
+    "fc.legendSignin": "签到",
+    "fc.legendAway": "日程",
+    "fc.legendFree": "可用",
+    "fc.loading": "正在读取排期预测…",
+    "fc.unavailable": "排期预测暂不可用",
+    "fc.unavailableHint": "后端还没有提供预测接口（或返回 404 / 出错）。其它功能不受影响，接口上线后会自动出现。",
+    "fc.emptyNoData": "未来这几天还没有排期项。",
+    "fc.emptyNoTasks": "没有可推算的待排任务（已设定项按精确时间显示）。",
+    "fc.emptyMode": "当前视图没有条目。",
+    "fc.meta": "已设定 {fixed} 项 · 预计 {projected} 项（已排 {scheduled} / 阻塞 {blocked}）· 覆盖 {days} 天",
+    "fc.metaUnscheduled": " · {n} 项未排定",
+    "fc.conflictsTitle": "冲突",
+    "fc.conflictCount": "冲突 {n} 条",
+    "fc.unscheduledTitle": "预测区间内排不上（{n} 项）",
+    "fc.unscheduledShort": "预测区间内排不上",
+    "fc.unscheduledHint": "预测区间内没有足够窗口/资源；点一行看阻塞原因。",
+    "fc.now": "现在",
+    "fc.projBadge": "预计",
+    "fc.confidence": "置信度",
+    "fc.confHigh": "高置信度",
+    "fc.confMedium": "中置信度",
+    "fc.confLow": "低置信度",
+    "fc.srcRule": "规则",
+    "fc.srcWindow": "窗口",
+    "fc.srcSignin": "签到",
+    "fc.srcAway": "日程",
+    "fc.srcCalendar": "日历",
+    "fc.srcOther": "其它",
+    "fc.winClass": "上课",
+    "fc.winReserved": "保留",
+    "fc.winSignin": "签到",
+    "fc.winAway": "日程",
+    "fc.winFree": "可用",
+    "fc.winOther": "其它",
+    "fc.nextDay": "次日",
+    "fc.estimatedRange": "预计 {start}–{end}",
+    "fc.rangeLabel": "最早 {earliest} · 最晚 {latest}",
+    "fc.rangeTitle": "最早 {earliest} – 最晚 {latest}",
+    "fc.dFieldTime": "时间",
+    "fc.dFieldConf": "置信度",
+    "fc.dFieldWindow": "窗口",
+    "fc.dFieldDuration": "时长",
+    "fc.dFieldSource": "来源",
+    "fc.dFieldBlocked": "阻塞原因",
+    "fc.dFieldReasons": "理由",
+    "fc.durationHistory": "历史实测",
+    "fc.durationFallback": "兜底估算",
+    "fc.durationUnknown": "未知",
+    "fc.durationValue": "{n} 分钟",
+    "fc.goApprove": "去批准",
+    "fc.goTasks": "查看任务列表",
+    "fc.goSource": "查看来源",
+    "fc.close": "关闭",
+    "fc.none": "无",
+    "fc.whyPendingApproval": "待批准",
+    "fc.whyReserved": "保留时段",
+    "fc.whyForeground": "前台被占用",
+    "fc.whyGpu": "显存不足",
+    "fc.whyResource": "资源不足",
+    "fc.whyDependency": "等待前置任务",
+    "fc.whyDependencyBlocked": "依赖未完成（前驱失败/缺失/排不上）",
+    "fc.whyResourceConflict": "资源槽位等不到释放",
+    "fc.whyWindowWait": "没有足够长的连续可用窗口",
+    "fc.whyInsufficientHistory": "历史样本不足，按兜底时长估算",
+    "fc.whySignin": "签到窗口",
+    "fc.whyClass": "上课时段",
+    "fc.whyPriority": "优先级让路",
+    "fc.whyPreempted": "被高优先级抢占",
+    "fc.whyWindow": "没有合适的时间窗",
+    "fc.whyFallbackDuration": "时长按兜底估算",
+    "fc.whyLowConfidence": "置信度偏低",
     "ics.title": "日历订阅（ICS）",
     "ics.hint": "只读订阅：日程表 / 保留段 / 运行中任务 / 排期建议（TENTATIVE）。把下面的地址添加到手机或系统日历的「订阅日历」即可，拉取频率建议 1 小时。",
     "ics.urlLabel": "订阅地址（含访问令牌，等同于密码，别外传）",
@@ -4287,6 +4568,95 @@ const I18N = {
     "sched.sourceRegistry": "Registry",
     "sched.sourceQueue": "Task queue",
     "sched.updated": "Updated {time}",
+    // ---------- T89 future schedule (fixed / projected two-layer timeline) ----------
+    "fc.title": "Future schedule",
+    "fc.subtitle": "Fixed items have exact times; projected items are estimated from priority, resources and dependencies. Click a block for details.",
+    "fc.note": "Difference from 'Suggested schedule' below: this view puts fixed and projected items on one timeline (with window bands); suggested schedule only estimates per-task durations from history.",
+    "fc.segAria": "Schedule display mode",
+    "fc.modeFixed": "Fixed",
+    "fc.modeProjected": "Projected",
+    "fc.modeAll": "All",
+    "fc.daysAria": "Future schedule horizon",
+    "fc.days1": "1 day",
+    "fc.days3": "3 days",
+    "fc.days7": "7 days",
+    "fc.refresh": "Refresh",
+    "fc.refreshTitle": "Refresh the future schedule (read-only, changes nothing)",
+    "fc.legendFixed": "Fixed",
+    "fc.legendProjected": "Projected",
+    "fc.legendClass": "Class",
+    "fc.legendReserved": "Reserved",
+    "fc.legendSignin": "Sign-in",
+    "fc.legendAway": "Away",
+    "fc.legendFree": "Free",
+    "fc.loading": "Loading schedule forecast…",
+    "fc.unavailable": "Schedule forecast unavailable",
+    "fc.unavailableHint": "The backend does not provide the forecast endpoint yet (or returned 404 / an error). Other features are unaffected; it will appear once the endpoint ships.",
+    "fc.emptyNoData": "No schedule entries in the coming days.",
+    "fc.emptyNoTasks": "No pending tasks to project (fixed items are shown at their exact times).",
+    "fc.emptyMode": "No entries in this view.",
+    "fc.meta": "{fixed} fixed · {projected} projected ({scheduled} scheduled / {blocked} blocked) · {days}-day horizon",
+    "fc.metaUnscheduled": " · {n} unscheduled",
+    "fc.conflictsTitle": "Conflicts",
+    "fc.conflictCount": "{n} conflicts",
+    "fc.unscheduledTitle": "Can't be scheduled within the horizon ({n})",
+    "fc.unscheduledShort": "cannot be scheduled within the horizon",
+    "fc.unscheduledHint": "No suitable window/resources within the forecast horizon; click a row for the blocking reasons.",
+    "fc.now": "now",
+    "fc.projBadge": "Projected",
+    "fc.confidence": "Confidence",
+    "fc.confHigh": "High confidence",
+    "fc.confMedium": "Medium confidence",
+    "fc.confLow": "Low confidence",
+    "fc.srcRule": "Rule",
+    "fc.srcWindow": "Window",
+    "fc.srcSignin": "Sign-in",
+    "fc.srcAway": "Away",
+    "fc.srcCalendar": "Calendar",
+    "fc.srcOther": "Other",
+    "fc.winClass": "Class",
+    "fc.winReserved": "Reserved",
+    "fc.winSignin": "Sign-in",
+    "fc.winAway": "Away",
+    "fc.winFree": "Free",
+    "fc.winOther": "Other",
+    "fc.nextDay": "next day",
+    "fc.estimatedRange": "Estimated {start}–{end}",
+    "fc.rangeLabel": "Earliest {earliest} · latest {latest}",
+    "fc.rangeTitle": "Earliest {earliest} – latest {latest}",
+    "fc.dFieldTime": "Time",
+    "fc.dFieldConf": "Confidence",
+    "fc.dFieldWindow": "Window",
+    "fc.dFieldDuration": "Duration",
+    "fc.dFieldSource": "Source",
+    "fc.dFieldBlocked": "Blocked by",
+    "fc.dFieldReasons": "Reasons",
+    "fc.durationHistory": "measured history",
+    "fc.durationFallback": "fallback estimate",
+    "fc.durationUnknown": "unknown",
+    "fc.durationValue": "{n} min",
+    "fc.goApprove": "Go approve",
+    "fc.goTasks": "View task list",
+    "fc.goSource": "View source",
+    "fc.close": "Close",
+    "fc.none": "none",
+    "fc.whyPendingApproval": "pending approval",
+    "fc.whyReserved": "reserved window",
+    "fc.whyForeground": "foreground busy",
+    "fc.whyGpu": "not enough VRAM",
+    "fc.whyResource": "not enough resources",
+    "fc.whyDependency": "waiting on prerequisite task",
+    "fc.whyDependencyBlocked": "dependency not met (predecessor failed/missing/unschedulable)",
+    "fc.whyResourceConflict": "resource slots never free up",
+    "fc.whyWindowWait": "no long enough free window",
+    "fc.whyInsufficientHistory": "insufficient history, fallback duration used",
+    "fc.whySignin": "sign-in window",
+    "fc.whyClass": "class window",
+    "fc.whyPriority": "lower priority yields",
+    "fc.whyPreempted": "preempted by higher priority",
+    "fc.whyWindow": "no suitable time window",
+    "fc.whyFallbackDuration": "duration estimated by fallback",
+    "fc.whyLowConfidence": "low confidence",
     "ics.title": "Calendar subscription (ICS)",
     "ics.hint": "Read-only feed: timetable / reserved blocks / running tasks / suggested schedule (TENTATIVE). Add the URL below as a subscribed calendar on your phone or system calendar; about one refresh per hour is recommended.",
     "ics.urlLabel": "Subscription URL (contains the access token — treat it like a password)",
@@ -14840,6 +15210,931 @@ function watchSystemLang() {
     }
     // 启动后补一次订阅地址（设置抽屉可能一直没打开，但用户可能直接来复制）
     setTimeout(loadICSInfo, 1200);
+  })();
+  </script>
+
+  <script>
+  // ---------- T89 未来排期（两层可视化：已设定 / 预计）----------
+  // 安全边界（与 AGENTS §1 一致）：
+  //   · 只读：只发 GET /api/schedule/forecast（或桌面绑定 GetScheduleForecast），
+  //     不创建任务、不改日程表/保留段/设置；「去批准」只把用户带到既有待批准按钮，不代点；
+  //   · 端点缺失 / 404 / 网络失败 / 响应形状不符都只把整卡降级成「排期预测暂不可用」，
+  //     其它区块照常工作（T88 合入端点后自动可用）；
+  //   · 任何来自后端的动态文本（标题/理由/来源）一律先过 escHtml 再进 innerHTML。
+  (function () {
+    "use strict";
+    function fcEl(id) { return document.getElementById(id); }
+    function fcApp() { return (window.go && window.go.main && window.go.main.App) || null; }
+
+    // ---------- T89 未来排期纯函数（开始）----------
+    // 这段不碰 DOM、不联网、不读 localStorage；scheduleui.test.js 抽出同一份源码跑断言。
+    const FC_CONF_KEYS = { high: "fc.confHigh", medium: "fc.confMedium", low: "fc.confLow" };
+    // 置信度 → i18n key；未知/空值按「低」显示（不吹成高置信度）。
+    function fcConfidenceKey(conf) {
+      return FC_CONF_KEYS[String(conf == null ? "" : conf).toLowerCase()] || "fc.confLow";
+    }
+    // 置信度 → 徽标 class 后缀（high / medium / low）。
+    function fcConfClass(conf) {
+      const k = String(conf == null ? "" : conf).toLowerCase();
+      return FC_CONF_KEYS[k] ? k : "low";
+    }
+    const FC_WIN_KEYS = {
+      free: "fc.winFree", reserved: "fc.winReserved", signin: "fc.winSignin",
+      away: "fc.winAway", class: "fc.winClass",
+    };
+    function fcWindowKey(type) {
+      return FC_WIN_KEYS[String(type == null ? "" : type).toLowerCase()] || "fc.winOther";
+    }
+    // 窗口类型 → CSS class 后缀（只允许已知类型，未知按 other）。
+    function fcWinClass(type) {
+      const k = String(type == null ? "" : type).toLowerCase();
+      return FC_WIN_KEYS[k] ? k : "other";
+    }
+    const FC_SRC_KEYS = {
+      rule: "fc.srcRule", window: "fc.srcWindow", signin: "fc.srcSignin",
+      away: "fc.srcAway", calendar: "fc.srcCalendar",
+    };
+    function fcSourceKey(kind) {
+      return FC_SRC_KEYS[String(kind == null ? "" : kind).toLowerCase()] || "fc.srcOther";
+    }
+    // 服务端 ISO 时间串 → { date, hhmm, minutes }；只做字符串切片（展示与定位都用墙上时间）。
+    function fcISOFields(iso) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(iso == null ? "" : iso));
+      if (!m) return null;
+      return {
+        date: m[1] + "-" + m[2] + "-" + m[3],
+        hhmm: m[4] + ":" + m[5],
+        minutes: Number(m[4]) * 60 + Number(m[5]),
+      };
+    }
+    function fcDateUTC(dateStr) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr == null ? "" : dateStr));
+      if (!m) return NaN;
+      return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+    // 日期加减（纯日期，按本地日历，不跨时区）。
+    function fcAddDays(dateStr, n) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr == null ? "" : dateStr));
+      if (!m) return "";
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(n || 0));
+      const p = (x) => (x < 10 ? "0" : "") + x;
+      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+    }
+    function fcToday() {
+      const d = new Date();
+      const p = (x) => (x < 10 ? "0" : "") + x;
+      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+    }
+    // 时间轴起点：优先 horizonStart（服务端预测区间的真实起点），其次 generatedAt，
+    // 都没有就本地今天。T88 的时间是本地 naive ISO8601（不带时区）。
+    function fcDayStart(data) {
+      const h = fcISOFields(data && data.horizonStart);
+      if (h) return h.date;
+      const g = fcISOFields(data && data.generatedAt);
+      return g ? g.date : fcToday();
+    }
+    // 覆盖天数：响应里的 days 优先，其次界面选择，夹到 1..14（画不下更多列）。
+    function fcHorizonDays(data, requested) {
+      const fromData = Number(data && data.days);
+      const fromReq = Number(requested);
+      let n = (isFinite(fromData) && fromData > 0) ? fromData
+        : ((isFinite(fromReq) && fromReq > 0) ? fromReq : 7);
+      n = Math.round(n);
+      return Math.max(1, Math.min(14, n));
+    }
+    // 日期在时间轴里的列下标；不在范围内返回 -1。
+    function fcDayIndex(dateStr, dayStart, days) {
+      const a = fcDateUTC(dateStr);
+      const b = fcDateUTC(dayStart);
+      if (!isFinite(a) || !isFinite(b)) return -1;
+      const idx = Math.round((a - b) / 86400000);
+      return (idx >= 0 && idx < days) ? idx : -1;
+    }
+    function fcClampPct(p) {
+      const n = Number(p);
+      if (!isFinite(n)) return 0;
+      return Math.max(0, Math.min(100, n));
+    }
+    // 解析服务端响应 → { ok:true, data } / { ok:false, reason, detail }。
+    // reason：notfound（404 / 端点未实现）| server（响应带 error）| badjson | noshape | network。
+    function fcParseForecast(raw) {
+      if (raw && typeof raw === "object") return fcParseForecastObject(raw);
+      const text = String(raw == null ? "" : raw);
+      if (!text.trim()) return { ok: false, reason: "noshape" };
+      let obj = null;
+      try { obj = JSON.parse(text); } catch (err) { return { ok: false, reason: "badjson" }; }
+      return fcParseForecastObject(obj);
+    }
+    function fcParseForecastObject(obj) {
+      if (!obj || typeof obj !== "object") return { ok: false, reason: "noshape" };
+      const code = String(obj.error || "").toLowerCase();
+      if (code) {
+        if (code.indexOf("404") >= 0 || code === "not_found" || code === "notfound") {
+          return { ok: false, reason: "notfound" };
+        }
+        return { ok: false, reason: "server", detail: String(obj.detail || obj.error) };
+      }
+      const shape = Array.isArray(obj.fixed) || Array.isArray(obj.projected) ||
+        Array.isArray(obj.windows) || Number(obj.days) > 0;
+      if (!shape) return { ok: false, reason: "noshape" };
+      return { ok: true, data: obj };
+    }
+    // 块几何：start/end → 当天列里的百分比位置。跨天的 end 截到 24:00（只画在开始那天）；
+    // 起点早于预测区间（例如跨零点保留段从昨天 23:00 开始）时从区间首日 00:00 开始画。
+    // 已设定项用 start/end，预计项用 estimatedStart/estimatedEnd，这里统一兼容两种字段。
+    function fcBlockGeom(item, dayStart, days) {
+      const s = fcISOFields(item && (item.start || item.estimatedStart));
+      if (!s) return null;
+      let startDate = s.date;
+      let startMin = s.minutes;
+      if (fcDateUTC(startDate) < fcDateUTC(dayStart)) {
+        startDate = dayStart;
+        startMin = 0;
+      }
+      const day = fcDayIndex(startDate, dayStart, days);
+      if (day < 0) return null;
+      const e = fcISOFields(item && (item.end || item.estimatedEnd));
+      let endMin = e ? e.minutes : startMin + 30;
+      let crossDay = false;
+      if (e) {
+        if (e.date < startDate) {
+          endMin = startMin + 30;
+        } else if (e.date > startDate) {
+          endMin = 1440;
+          crossDay = true;
+        }
+      }
+      startMin = Math.max(0, Math.min(1439, startMin));
+      endMin = Math.max(startMin + 1, Math.min(1440, endMin));
+      return {
+        day: day,
+        startMin: startMin,
+        endMin: endMin,
+        topPct: fcClampPct((startMin / 1440) * 100),
+        heightPct: fcClampPct(((endMin - startMin) / 1440) * 100),
+        crossDay: crossDay,
+      };
+    }
+    // earliest–latest 区间条（T88）：earliestStart / latestStart 可能跨好几天（典型是
+    // 「今天就能开始 / 最晚下周某天」），所以按天切片：每天列里画该区间落在当天的部分。
+    // 返回 [{ day, topPct, heightPct }]（可能跨多天、可能为空）。零宽区间按 1 分钟画。
+    function fcRangeSegments(item, dayStart, days) {
+      const a = fcISOFields(item && item.earliestStart);
+      const b = fcISOFields(item && item.latestStart);
+      if (!a || !b) return [];
+      const baseUTC = fcDateUTC(dayStart);
+      if (!isFinite(baseUTC)) return [];
+      const absOf = (f) => Math.round((fcDateUTC(f.date) - baseUTC) / 86400000) * 1440 + f.minutes;
+      let startAbs = absOf(a);
+      let endAbs = absOf(b);
+      if (endAbs < startAbs) { const tmp = startAbs; startAbs = endAbs; endAbs = tmp; }
+      if (endAbs === startAbs) endAbs = startAbs + 1;
+      const out = [];
+      const span = Math.max(0, days) * 1440;
+      startAbs = Math.max(0, startAbs);
+      endAbs = Math.min(span, endAbs);
+      if (endAbs <= startAbs) return out;
+      const firstDay = Math.floor(startAbs / 1440);
+      const lastDay = Math.ceil(endAbs / 1440) - 1;
+      for (let day = firstDay; day <= lastDay && day < days; day++) {
+        if (day < 0) continue;
+        const segStart = Math.max(startAbs, day * 1440);
+        const segEnd = Math.min(endAbs, (day + 1) * 1440);
+        if (segEnd <= segStart) continue;
+        out.push({
+          day: day,
+          topPct: fcClampPct(((segStart - day * 1440) / 1440) * 100),
+          heightPct: fcClampPct(((segEnd - segStart) / 1440) * 100),
+        });
+      }
+      return out;
+    }
+    // 时间轴列数：horizon 跨几个自然日就画几列（now 不是 0 点时，days=7 会跨 8 个日期，
+    // 最后一列只覆盖到 horizonEnd 为止）；没有 horizonStart/End 时退回 days。
+    function fcColumnDays(data, requested) {
+      const days = fcHorizonDays(data, requested);
+      const s = fcISOFields(data && data.horizonStart);
+      const e = fcISOFields(data && data.horizonEnd);
+      if (!s || !e) return days;
+      const dayDiff = Math.round((fcDateUTC(e.date) - fcDateUTC(s.date)) / 86400000);
+      if (!isFinite(dayDiff) || dayDiff < 0) return days;
+      // 结束时间不在 0 点 → 末日也要占一列（如 12-02 20:27 → 12-09 20:27 跨 8 个日期）。
+      const cols = dayDiff + (e.minutes > 0 ? 1 : 0);
+      return Math.max(1, Math.min(14, cols));
+    }
+    // 优先级（P-1 / P0 / P1 / P2 / P3）→ 现有优先级徽标色 class；未知按 P2。
+    function fcTierClass(priority, tier) {
+      const raw = String(priority == null || priority === "" ? tier : priority)
+        .toUpperCase().replace(/\s+/g, "");
+      if (raw === "P-1" || raw === "-1") return "prio-p-1";
+      if (raw === "P0" || raw === "0") return "prio-p0";
+      if (raw === "P1" || raw === "1") return "prio-p1";
+      if (raw === "P2" || raw === "2") return "prio-p2";
+      if (raw === "P3" || raw === "3") return "prio-p3";
+      return "prio-p2";
+    }
+    // 阻塞原因 code → i18n key。T88 的 6 个稳定码（见 docs/SCHEDULE-FORECAST.md §3.6）
+    // 全部覆盖，旧/别名码也保留（后端将来只增字段不改码，这里多认几个不影响）；
+    // 不认识的 code 由调用方原样显示（后端可能直接给中文）。
+    const FC_WHY_KEYS = {
+      pending_approval: "fc.whyPendingApproval",
+      needs_approval: "fc.whyPendingApproval",
+      approval: "fc.whyPendingApproval",
+      dependency_blocked: "fc.whyDependencyBlocked",
+      dependency: "fc.whyDependencyBlocked",
+      depends_on: "fc.whyDependencyBlocked",
+      blocked_by_dependency: "fc.whyDependencyBlocked",
+      resource_conflict: "fc.whyResourceConflict",
+      resource: "fc.whyResourceConflict",
+      resource_busy: "fc.whyResourceConflict",
+      gpu: "fc.whyGpu",
+      gpu_busy: "fc.whyGpu",
+      vram: "fc.whyGpu",
+      window_wait: "fc.whyWindowWait",
+      window: "fc.whyWindowWait",
+      no_window: "fc.whyWindowWait",
+      reserved: "fc.whyReserved",
+      reserved_window: "fc.whyReserved",
+      foreground: "fc.whyForeground",
+      foreground_busy: "fc.whyForeground",
+      signin: "fc.whySignin",
+      signin_window: "fc.whySignin",
+      class: "fc.whyClass",
+      class_window: "fc.whyClass",
+      priority: "fc.whyPriority",
+      preempted: "fc.whyPreempted",
+      insufficient_history: "fc.whyInsufficientHistory",
+      fallback_duration: "fc.whyInsufficientHistory",
+      low_confidence: "fc.whyLowConfidence",
+    };
+    function fcReasonKey(code) {
+      return FC_WHY_KEYS[String(code == null ? "" : code).toLowerCase()] || "";
+    }
+    // 窗口带绘制层：free 在最底，away 落在 free 内，class（占用）/signin 再往上，reserved 最上。
+    // 服务端允许各层重叠（docs/SCHEDULE-FORECAST.md §2.3），按层叠放才不会互相盖掉。
+    const FC_WIN_LAYERS = { free: 0, away: 1, class: 2, signin: 3, reserved: 4 };
+    function fcWindowLayer(type) {
+      const k = String(type == null ? "" : type).toLowerCase();
+      return Object.prototype.hasOwnProperty.call(FC_WIN_LAYERS, k) ? FC_WIN_LAYERS[k] : 5;
+    }
+    // 预计项是否排上了（estimatedStart 为空 = 预测区间内排不上，单独列在「排不上」区）。
+    function fcIsScheduled(item) {
+      return !!fcISOFields(item && item.estimatedStart);
+    }
+    // 时长来源（assumedDuration）→ i18n key。
+    function fcDurationKey(src) {
+      const s = String(src == null ? "" : src).toLowerCase();
+      if (s === "history") return "fc.durationHistory";
+      if (s === "fallback") return "fc.durationFallback";
+      return "fc.durationUnknown";
+    }
+    // 三态过滤：fixed / projected / all。
+    function fcVisible(mode, kind) {
+      const m = String(mode == null ? "all" : mode).toLowerCase();
+      if (m === "fixed") return kind === "fixed";
+      if (m === "projected") return kind === "projected";
+      return true;
+    }
+    // 详情里的「窗口」：找包含该日期 + 分钟点的窗口（跨天窗口保守跳过）。
+    function fcWindowAt(windows, dateStr, minute) {
+      const list = Array.isArray(windows) ? windows : [];
+      for (let i = list.length - 1; i >= 0; i--) {
+        const w = list[i];
+        const s = fcISOFields(w && w.start);
+        if (!s || s.date !== String(dateStr || "")) continue;
+        const e = fcISOFields(w && w.end);
+        const endMin = (e && e.date === s.date) ? e.minutes : 1440;
+        if (minute >= s.minutes && minute < endMin) return w;
+      }
+      return null;
+    }
+    // ---------- T89 未来排期纯函数（结束）----------
+
+    // ---------- 1) 状态与工具 ----------
+    let fcData = null;          // 最近一次成功的预测数据
+    let fcReason = "";          // 降级原因（unavailable 文案用）
+    let fcSeq = 0;              // 只认最后一次请求
+    let fcMode = "all";         // 三态：fixed / projected / all
+    let fcSel = null;           // { kind:"fixed"|"projected", idx } 当前选中的块
+    let fcPending = [];         // 待批准任务（用于「去批准」定位）
+    let fcPendingReady = false;
+
+    function fcT(key, params) {
+      try { return t(key, params); } catch (err) { return key; }
+    }
+    function fcSetHidden(el, hidden) { if (el) el.hidden = !!hidden; }
+    function fcSetState(state) {
+      const card = fcEl("forecastCard");
+      if (card) card.setAttribute("data-state", state);
+    }
+    // 时间文本：同日 "09:00–10:40"，跨天 "23:00 – 次日 01:00"（i18n）。
+    function fcTimeText(startIso, endIso) {
+      const s = fcISOFields(startIso);
+      const e = fcISOFields(endIso);
+      if (!s || !e) return "";
+      const st = formatTime(s.hhmm, LANG);
+      const et = formatTime(e.hhmm, LANG);
+      if (e.date !== s.date) return st + " – " + fcT("fc.nextDay") + " " + et;
+      return st + "–" + et;
+    }
+    // 日期头：周几 + M/D（数字不翻译；周几走 i18n）。
+    function fcDayLabelHTML(dateStr) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ""));
+      if (!m) return "";
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      const wd = d.getDay() === 0 ? 7 : d.getDay();
+      return '<span class="fc-dow">' + escHtml(formatWeekday(wd - 1)) + '</span>' +
+        '<span class="fc-date">' + escHtml((d.getMonth() + 1) + "/" + d.getDate()) + '</span>';
+    }
+    // 动态节点的 title 文本：窗口类型/来源等先本地化，再整体转义（escHtml 覆盖双引号）。
+    function fcAttr(text) {
+      return ' title="' + escHtml(text) + '"';
+    }
+
+    // ---------- 2) 取数：桌面绑定 → HTTP GET → 降级 ----------
+    // 桌面壳里页面走 wails:// 资源，优先用桌面绑定（T88 若同时提供 GetScheduleForecast）；
+    // 浏览器/局域网打开时页面同源，直接相对路径 GET；桌面壳没绑定但服务模式有基址时再试绝对 URL。
+    function fcJoinURL(base, days) {
+      const q = "/api/schedule/forecast?days=" + encodeURIComponent(String(days));
+      const b = String(base == null ? "" : base).trim().replace(/\/+$/, "");
+      // base 为空 = 同源相对路径（浏览器/自托管场景）；否则拼绝对 URL（桌面壳服务基址）。
+      return b ? b + q : q;
+    }
+    async function fcForecastURL(days) {
+      // 同源（http / https 打开）：相对路径最稳，也不会把令牌带进 URL。
+      try {
+        if (/^https?:$/.test(location.protocol)) return fcJoinURL("", days);
+      } catch (err) { /* 非浏览器环境：继续 */ }
+      const app = fcApp();
+      if (app && typeof app.GetRuntimeInfo === "function") {
+        try {
+          const info = JSON.parse((await app.GetRuntimeInfo()) || "{}");
+          if (info && info.dataSource === "service" && info.baseUrl) {
+            return fcJoinURL(info.baseUrl, days);
+          }
+        } catch (err) { /* 读不到运行信息：按无地址降级 */ }
+      }
+      return "";
+    }
+    async function fcFetchForecast(days) {
+      const app = fcApp();
+      // 通道 1：桌面绑定（只读 GET 的 Wails 薄封装）
+      if (app && typeof app.GetScheduleForecast === "function") {
+        try {
+          const parsed = fcParseForecast(await app.GetScheduleForecast(String(days)));
+          if (parsed.ok) return parsed;
+          if (parsed.reason === "server" || parsed.reason === "notfound") return parsed;
+          // noshape / badjson：老壳不认识该方法时继续走 HTTP
+        } catch (err) { /* 绑定失败：继续走 HTTP */ }
+      }
+      // 通道 2：普通 HTTP GET（只读，不需要桌面能力令牌）
+      const url = await fcForecastURL(days);
+      if (!url) return { ok: false, reason: "nobridge" };
+      try {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+          credentials: "omit",
+        });
+        if (res.status === 404) return { ok: false, reason: "notfound" };
+        if (!res.ok) return { ok: false, reason: "http", detail: String(res.status) };
+        return fcParseForecast(await res.text());
+      } catch (err) {
+        return { ok: false, reason: "network", detail: String((err && err.message) || err) };
+      }
+    }
+    async function fcLoadPending() {
+      if (fcPendingReady) return fcPending;
+      fcPendingReady = true;
+      const app = fcApp();
+      if (!app || typeof app.GetState !== "function") return fcPending;
+      try {
+        const st = JSON.parse((await app.GetState()) || "{}");
+        fcPending = Array.isArray(st.pending) ? st.pending : [];
+      } catch (err) { fcPending = []; }
+      return fcPending;
+    }
+    function fcIsPending(taskId) {
+      const id = String(taskId == null ? "" : taskId);
+      if (!id) return false;
+      return fcPending.some((p) => String((p && p.id) || "") === id);
+    }
+
+    // ---------- 3) 渲染：窗口带 + 已设定实色块 + 预计虚线块 ----------
+    function fcWindowHTML(w, geom) {
+      const label = (w && w.title) ? String(w.title) : fcT(fcWindowKey(w && w.type));
+      const time = fcTimeText(w && w.start, w && w.end);
+      return '<div class="fc-win win-' + escHtml(fcWinClass(w && w.type)) + '"' +
+        ' style="top:' + geom.topPct.toFixed(2) + '%;height:' + geom.heightPct.toFixed(2) + '%"' +
+        ' data-wtype="' + escHtml(String((w && w.type) || "")) + '"' +
+        fcAttr(label + (time ? " " + time : "")) + "></div>";
+    }
+    // 块内文字按高度分级：太矮只留色条（tooltip/详情里仍有完整信息）。
+    function fcBlockHTML(kind, idx, item, geom, dayStart, days) {
+      const isFixed = kind === "fixed";
+      const title = String((item && (item.title || item.taskId)) || "");
+      const startISO = isFixed ? item && item.start : item && item.estimatedStart;
+      const endISO = isFixed ? item && item.end : item && item.estimatedEnd;
+      const time = isFixed ? fcTimeText(startISO, endISO) : fcTimeText(startISO, endISO);
+      const compact = geom.heightPct < 2.4;
+      const showBadge = geom.heightPct >= 4.8;
+      const showTime = geom.heightPct >= 9.7;
+      const parts = [];
+      if (isFixed) {
+        parts.push('<span class="fc-blk-line">' +
+          (showBadge ? '<span class="fc-badge src">' + escHtml(fcT(fcSourceKey(item && item.kind))) + "</span>" : "") +
+          '<span class="fc-blk-title">' + escHtml(title) + "</span></span>");
+        if (showTime) parts.push('<div class="fc-blk-time">' + escHtml(time) + "</div>");
+        const srcKind = escHtml(String((item && item.kind) || "rule"));
+        return '<div class="fc-blk fixed' + (compact ? " compact" : "") + '"' +
+          ' style="top:' + geom.topPct.toFixed(2) + '%;height:' + geom.heightPct.toFixed(2) + '%"' +
+          ' data-fck="fixed:' + idx + '" data-fcsrc="' + srcKind + '" tabindex="0" role="button"' +
+          fcAttr(title + (time ? " " + time : "")) + ">" + parts.join("") + "</div>";
+      }
+      const tierCls = fcTierClass(item && item.priority, item && item.tier);
+      const confCls = fcConfClass(item && item.confidence);
+      parts.push('<span class="fc-blk-line">' +
+        '<span class="fc-badge proj">' + escHtml(fcT("fc.projBadge")) + "</span>" +
+        '<span class="fc-badge conf-' + confCls + '">' + escHtml(fcT(fcConfidenceKey(item && item.confidence))) + "</span>" +
+        '<span class="fc-blk-title">' + escHtml(title) + "</span></span>");
+      if (showTime) {
+        parts.push('<div class="fc-blk-time">' + escHtml(fcT("fc.estimatedRange", {
+          start: (fcISOFields(startISO) || {}).hhmm ? formatTime(fcISOFields(startISO).hhmm, LANG) : "",
+          end: (fcISOFields(endISO) || {}).hhmm ? formatTime(fcISOFields(endISO).hhmm, LANG) : "",
+        })) + "</div>");
+      }
+      const conf = escHtml(String((item && item.confidence) || ""));
+      return '<div class="fc-blk projected ' + tierCls + (compact ? " compact" : "") + '"' +
+        ' style="top:' + geom.topPct.toFixed(2) + '%;height:' + geom.heightPct.toFixed(2) + '%"' +
+        ' data-fck="projected:' + idx + '" data-fcconf="' + conf + '" data-fctier="' + escHtml(tierCls) + '"' +
+        ' tabindex="0" role="button" aria-label="' + escHtml(fcT("fc.projBadge") + " " + title) + '"' +
+        fcAttr(title + (time ? " " + time : "")) + ">" +
+        parts.join("") + "</div>";
+    }
+    function fcRangeHTML(item, geom, idx) {
+      const a = fcISOFields(item && item.earliestStart);
+      const b = fcISOFields(item && item.latestStart);
+      const label = fcT("fc.rangeLabel", {
+        earliest: a ? formatTime(a.hhmm, LANG) : "",
+        latest: b ? formatTime(b.hhmm, LANG) : "",
+      });
+      return '<div class="fc-range" style="top:' + geom.topPct.toFixed(2) + '%;height:' +
+        Math.max(geom.heightPct, 0.4).toFixed(2) + '%" data-fcr="' + idx + '"' + fcAttr(label) + "></div>";
+    }
+    function fcGridHTML(data) {
+      const dayStart = fcDayStart(data);
+      // 列数按 horizon 覆盖的自然日算（now 不在 0 点时 days=7 会跨 8 个日期）。
+      const days = fcColumnDays(data, fcEl("fcDays") ? fcEl("fcDays").value : 7);
+      const windows = Array.isArray(data.windows) ? data.windows : [];
+      const fixed = Array.isArray(data.fixed) ? data.fixed : [];
+      const projected = Array.isArray(data.projected) ? data.projected : [];
+      const showFixed = fcVisible(fcMode, "fixed");
+      const showProj = fcVisible(fcMode, "projected");
+      const today = fcToday();
+      // 窗口按层叠放（free → away → class → signin → reserved），稳定排序保证同层顺序不变。
+      const layerOrder = windows
+        .map((w, i) => ({ w: w, i: i, layer: fcWindowLayer(w && w.type) }))
+        .sort((a, b) => (a.layer - b.layer) || (a.i - b.i))
+        .map((x) => x.w);
+      const nowMinutes = (() => {
+        const d = new Date();
+        return d.getHours() * 60 + d.getMinutes();
+      })();
+      const nowTop = fcClampPct((nowMinutes / 1440) * 100);
+      let grid = '<div class="fc-axis" aria-hidden="true">';
+      [0, 6, 12, 18, 24].forEach((h) => {
+        grid += '<span style="top:' + ((h / 24) * 100).toFixed(2) + '%">' +
+          escHtml(formatTime((h < 10 ? "0" : "") + h + ":00", LANG)) + "</span>";
+      });
+      grid += "</div>";
+      for (let i = 0; i < days; i++) {
+        const date = fcAddDays(dayStart, i);
+        const isToday = date === today;
+        let inner = "";
+        layerOrder.forEach((w) => {
+          const g = fcBlockGeom(w, dayStart, days);
+          if (!g || g.day !== i) return;
+          inner += fcWindowHTML(w, g);
+        });
+        if (showProj) {
+          projected.forEach((p, idx) => {
+            if (!fcIsScheduled(p)) return; // 排不上的在下方「预测区间内排不上」区单独列
+            const segs = fcRangeSegments(p, dayStart, days);
+            for (let k = 0; k < segs.length; k++) {
+              if (segs[k].day === i) inner += fcRangeHTML(p, segs[k], idx);
+            }
+          });
+        }
+        if (showFixed) {
+          fixed.forEach((f, idx) => {
+            const g = fcBlockGeom(f, dayStart, days);
+            if (!g || g.day !== i) return;
+            inner += fcBlockHTML("fixed", idx, f, g, dayStart, days);
+          });
+        }
+        if (showProj) {
+          projected.forEach((p, idx) => {
+            if (!fcIsScheduled(p)) return; // 排不上的在下方「预测区间内排不上」区单独列
+            const g = fcBlockGeom(p, dayStart, days);
+            if (!g || g.day !== i) return;
+            inner += fcBlockHTML("projected", idx, p, g, dayStart, days);
+          });
+        }
+        if (isToday) {
+          inner += '<div class="fc-now" style="top:' + nowTop.toFixed(2) + '%">' +
+            '<span class="fc-now-label">' + escHtml(fcT("fc.now")) + "</span></div>";
+        }
+        grid += '<div class="fc-day" data-fcday="' + i + '">' +
+          '<div class="fc-day-head' + (isToday ? " today" : "") + '">' + fcDayLabelHTML(date) + "</div>" +
+          '<div class="fc-col">' + inner + "</div></div>";
+      }
+      return { html: grid, days: days, fixed: fixed, projected: projected, windows: windows };
+    }
+    function fcCounts() {
+      const data = fcData || {};
+      const fixed = Array.isArray(data.fixed) ? data.fixed : [];
+      const projected = Array.isArray(data.projected) ? data.projected : [];
+      const summary = (data && data.summary) || {};
+      // 排不上 = estimatedStart 为空（T88 §2.2）；summary 存在时以服务端计数为准。
+      const unscheduled = projected.filter((p) => !fcIsScheduled(p)).length;
+      const num = (v) => (isFinite(Number(v)) ? Number(v) : null);
+      const fixedCount = num(summary.fixed) != null ? num(summary.fixed) : fixed.length;
+      const projectedCount = num(summary.projected) != null ? num(summary.projected) : projected.length;
+      const scheduledCount = num(summary.scheduled) != null
+        ? num(summary.scheduled) : (projected.length - unscheduled);
+      const blockedCount = num(summary.blocked) != null ? num(summary.blocked) : unscheduled;
+      return {
+        fixed: fixedCount,
+        projected: projectedCount,
+        scheduled: scheduledCount,
+        blocked: blockedCount,
+        unscheduled: unscheduled,
+      };
+    }
+    function fcUpdateMeta() {
+      const meta = fcEl("fcMeta");
+      if (!meta) return;
+      if (!fcData) { meta.textContent = ""; return; }
+      const c = fcCounts();
+      const days = fcHorizonDays(fcData, fcEl("fcDays") ? fcEl("fcDays").value : 7);
+      meta.textContent = fcT("fc.meta", {
+        fixed: c.fixed, projected: c.projected, scheduled: c.scheduled, blocked: c.blocked, days: days,
+      });
+    }
+    // T88 conflicts[]：规则触发落在保留/占用/签到带里、或多条规则同分钟触发。
+    // 只展示（只读预警），不提供「自动改配置」入口。
+    function fcConflictsHTML(conflicts) {
+      const box = fcEl("fcConflicts");
+      if (!box) return;
+      const list = Array.isArray(conflicts) ? conflicts : [];
+      if (!list.length) { box.hidden = true; box.innerHTML = ""; return; }
+      const chips = list.slice(0, 20).map((c) => {
+        const s = fcISOFields(c && c.start);
+        const when = s ? (formatDate(s.date, LANG) + " " + formatTime(s.hhmm, LANG)) : "";
+        const msg = String((c && c.message) || (c && c.kind) || "");
+        return '<span class="fc-conflict-chip"' + fcAttr(msg + (when ? " · " + when : "")) + ">" +
+          escHtml((c && c.kind ? String(c.kind) + "：" : "") + msg) + "</span>";
+      }).join("");
+      box.innerHTML = '<span>' + escHtml(fcT("fc.conflictsTitle")) + ' · ' +
+        escHtml(fcT("fc.conflictCount", { n: list.length })) + "</span>" + chips;
+      box.hidden = false;
+    }
+    // 预测区间内排不上的任务：列表单独呈现（estimatedStart 为空），点一行看阻塞原因。
+    function fcUnscheduledHTML(projected) {
+      const box = fcEl("fcUnscheduled");
+      if (!box) return;
+      const list = Array.isArray(projected) ? projected : [];
+      const unsched = list
+        .map((p, idx) => ({ p: p, idx: idx }))
+        .filter((x) => !fcIsScheduled(x.p));
+      if (!fcVisible(fcMode, "projected") || !unsched.length) {
+        box.hidden = true;
+        box.innerHTML = "";
+        return;
+      }
+      const rows = unsched.map((x) => {
+        const p = x.p || {};
+        const tierCls = fcTierClass(p.priority, p.tier);
+        const confCls = fcConfClass(p.confidence);
+        const blocked = Array.isArray(p.blockedBy) ? p.blockedBy : [];
+        const why = blocked.map(fcWhyText).join(" · ");
+        return '<div class="fc-unsched-row" data-fck="projected:' + x.idx + '" tabindex="0" role="button">' +
+          '<span class="fc-badge conf-' + confCls + '">' + escHtml(fcT(fcConfidenceKey(p.confidence))) + "</span>" +
+          '<span class="fc-badge ' + tierCls + '">' + escHtml(String(p.tier || p.priority || "P2")) + "</span>" +
+          '<span class="fc-blk-title">' + escHtml(String(p.title || p.taskId || "")) + "</span>" +
+          (why ? '<span class="fc-unsched-reasons">' + escHtml(why) + "</span>" : "") +
+          "</div>";
+      }).join("");
+      box.innerHTML = '<div class="fc-unsched-head">' +
+        escHtml(fcT("fc.unscheduledTitle", { n: unsched.length })) + " · " +
+        escHtml(fcT("fc.unscheduledHint")) + "</div>" + rows;
+      box.hidden = false;
+    }
+    // 空态三种文案：无数据 / 无待排任务 / 当前视图没有条目。
+    function fcEmptyText(visibleCount) {
+      if (!fcData) return "";
+      const c = fcCounts();
+      if (c.fixed === 0 && c.projected === 0) return fcT("fc.emptyNoData");
+      if (c.projected === 0) return fcT("fc.emptyNoTasks");
+      if (visibleCount === 0) return fcT("fc.emptyMode");
+      return "";
+    }
+    function renderForecast(data) {
+      fcData = data && typeof data === "object" ? data : {};
+      fcReason = "";
+      const loaded = fcGridHTML(fcData);
+      const gridEl = fcEl("fcGrid");
+      if (gridEl) {
+        gridEl.style.setProperty("--fc-days", String(loaded.days));
+        gridEl.innerHTML = loaded.html;
+      }
+      fcUpdateMeta();
+      fcConflictsHTML(fcData.conflicts);
+      fcUnscheduledHTML(loaded.projected);
+      const placed = gridEl ? gridEl.querySelectorAll(".fc-blk").length : 0;
+      const unschedRows = fcVisible(fcMode, "projected")
+        ? loaded.projected.filter((p) => !fcIsScheduled(p)).length : 0;
+      const noData = loaded.fixed.length === 0 && loaded.projected.length === 0 && loaded.windows.length === 0;
+      const emptyEl = fcEl("fcEmpty");
+      const timelineEl = fcEl("fcTimeline");
+      const stateEl = fcEl("fcState");
+      fcSetHidden(stateEl, true);
+      fcSetHidden(timelineEl, noData);
+      if (noData) {
+        fcSetState("empty");
+        if (emptyEl) { emptyEl.textContent = fcT("fc.emptyNoData"); fcSetHidden(emptyEl, false); }
+        fcSetHidden(fcEl("fcDetail"), true);
+        fcSel = null;
+        return;
+      }
+      fcSetState("ok");
+      const emptyText = fcEmptyText(placed + unschedRows);
+      if (emptyEl) {
+        if (emptyText) { emptyEl.textContent = emptyText; fcSetHidden(emptyEl, false); }
+        else fcSetHidden(emptyEl, true);
+      }
+      if (fcSel) fcRenderDetail();
+    }
+    // 降级：端点缺失 / 404 / 网络失败 / 形状不符 → 整卡显示「排期预测暂不可用」。
+    function fcShowUnavailable(reason, detail) {
+      fcReason = String(reason || "noshape");
+      fcData = null;
+      fcSel = null;
+      fcSetState("unavailable");
+      fcSetHidden(fcEl("fcTimeline"), true);
+      fcSetHidden(fcEl("fcEmpty"), true);
+      fcSetHidden(fcEl("fcDetail"), true);
+      fcSetHidden(fcEl("fcConflicts"), true);
+      fcSetHidden(fcEl("fcUnscheduled"), true);
+      const state = fcEl("fcState");
+      if (state) {
+        state.className = "fc-state unavailable";
+        state.textContent = fcT("fc.unavailable");
+        if (detail) {
+          const hint = document.createElement("span");
+          hint.className = "fc-state-hint";
+          hint.textContent = String(detail);
+          state.appendChild(hint);
+        }
+      }
+      const meta = fcEl("fcMeta");
+      if (meta) meta.textContent = "";
+    }
+
+    // ---------- 4) 详情：点击块显示完整信息 + 跳转入口 ----------
+    function fcKV(labelKey, value) {
+      return '<div class="fc-kv"><span class="k">' + escHtml(fcT(labelKey)) + '</span>' +
+        '<span class="v">' + escHtml(String(value == null ? "" : value)) + "</span></div>";
+    }
+    function fcWhyText(code) {
+      const key = fcReasonKey(code);
+      if (key) return fcT(key);
+      return String(code == null ? "" : code);
+    }
+    function fcRenderDetail() {
+      const box = fcEl("fcDetail");
+      if (!box) return;
+      if (!fcSel || !fcData) { fcSetHidden(box, true); return; }
+      const list = fcSel.kind === "fixed" ? (fcData.fixed || []) : (fcData.projected || []);
+      const item = list[fcSel.idx];
+      if (!item) { fcSetHidden(box, true); fcSel = null; return; }
+      const isFixed = fcSel.kind === "fixed";
+      const title = String(item.title || item.taskId || "");
+      const dayStart = fcDayStart(fcData);
+      const days = fcHorizonDays(fcData, fcEl("fcDays") ? fcEl("fcDays").value : 7);
+      const rows = [];
+      let actions = "";
+      if (isFixed) {
+        rows.push(fcKV("fc.dFieldTime", fcTimeText(item.start, item.end)));
+        rows.push(fcKV("fc.dFieldSource", fcT(fcSourceKey(item.kind))));
+        const s = fcISOFields(item.start);
+        const win = s ? fcWindowAt(fcData.windows, s.date, s.minutes) : null;
+        rows.push(fcKV("fc.dFieldWindow", win
+          ? ((win.title ? String(win.title) + " · " : "") + fcT(fcWindowKey(win.type)))
+          : fcT("fc.none")));
+        actions = '<button type="button" data-fcact="source">' + escHtml(fcT("fc.goSource")) + "</button>";
+      } else {
+        const est = fcTimeText(item.estimatedStart, item.estimatedEnd);
+        rows.push(fcKV("fc.dFieldTime", est || fcT("fc.unscheduledShort")));
+        const e = fcISOFields(item.estimatedStart) || fcISOFields(item.earliestStart);
+        if (e) {
+          const win = fcWindowAt(fcData.windows, e.date, e.minutes);
+          rows.push(fcKV("fc.dFieldWindow", win
+            ? ((win.title ? String(win.title) + " · " : "") + fcT(fcWindowKey(win.type)))
+            : fcT("fc.none")));
+        }
+        rows.push(fcKV("fc.dFieldConf", fcT(fcConfidenceKey(item.confidence))));
+        const a = fcISOFields(item.earliestStart);
+        const b = fcISOFields(item.latestStart);
+        if (a && b) {
+          rows.push(fcKV("fc.rangeTitle", fcT("fc.rangeTitle", {
+            earliest: formatTime(a.hhmm, LANG),
+            latest: formatTime(b.hhmm, LANG),
+          })));
+        }
+        const dur = Number(item.durationMin);
+        rows.push(fcKV("fc.dFieldDuration",
+          (isFinite(dur) && dur > 0 ? fcT("fc.durationValue", { n: dur }) + " · " : "") +
+          fcT(fcDurationKey(item.assumedDuration))));
+        if (fcIsPending(item.taskId)) {
+          actions = '<button type="button" class="primary" data-fcact="approve">' + escHtml(fcT("fc.goApprove")) + "</button>";
+        } else {
+          actions = '<button type="button" data-fcact="tasks">' + escHtml(fcT("fc.goTasks")) + "</button>";
+        }
+      }
+      const blocked = Array.isArray(item.blockedBy) ? item.blockedBy.filter((x) => x != null && x !== "") : [];
+      const blockedHTML = blocked.length
+        ? '<div class="fc-kv"><span class="k">' + escHtml(fcT("fc.dFieldBlocked")) + '</span>' +
+          '<span class="v fc-d-blocked">' + escHtml(blocked.map(fcWhyText).join(" · ")) + "</span></div>"
+        : "";
+      const reasons = Array.isArray(item.reasons) ? item.reasons.filter((x) => x != null && x !== "") : [];
+      const reasonsHTML = reasons.length
+        ? '<ul class="fc-d-reasons" aria-label="' + escHtml(fcT("fc.dFieldReasons")) + '">' +
+          reasons.map((r) => "<li>" + escHtml(String(r)) + "</li>").join("") + "</ul>"
+        : "";
+      box.innerHTML = '<div class="fc-d-head">' +
+        '<span class="fc-d-title">' + escHtml(title) + "</span>" +
+        (isFixed
+          ? '<span class="fc-badge src">' + escHtml(fcT(fcSourceKey(item.kind))) + "</span>"
+          : '<span class="fc-badge proj">' + escHtml(fcT("fc.projBadge")) + "</span>" +
+            '<span class="fc-badge conf-' + fcConfClass(item.confidence) + '">' + escHtml(fcT(fcConfidenceKey(item.confidence))) + "</span>") +
+        '<button type="button" class="fc-d-close" data-fcact="close" aria-label="' + escHtml(fcT("fc.close")) + '" title="' + escHtml(fcT("fc.close")) + '">✕</button>' +
+        "</div>" +
+        '<div class="fc-d-grid">' + rows.join("") + "</div>" +
+        blockedHTML + reasonsHTML +
+        '<div class="fc-d-actions">' + actions + "</div>";
+      fcSetHidden(box, false);
+      const blocks = document.querySelectorAll("#fcGrid .fc-blk[data-fcsel]");
+      for (let i = 0; i < blocks.length; i++) blocks[i].removeAttribute("data-fcsel");
+      const uRows = document.querySelectorAll("#fcUnscheduled .fc-unsched-row[data-fcsel]");
+      for (let i = 0; i < uRows.length; i++) uRows[i].removeAttribute("data-fcsel");
+      const key = fcSel.kind + ":" + fcSel.idx;
+      const sel = document.querySelector('#fcGrid .fc-blk[data-fck="' + key + '"]');
+      if (sel) sel.setAttribute("data-fcsel", "1");
+      const uSel = document.querySelector('#fcUnscheduled .fc-unsched-row[data-fck="' + key + '"]');
+      if (uSel) uSel.setAttribute("data-fcsel", "1");
+    }
+    function fcFlush(el) {
+      if (!el || typeof el.scrollIntoView !== "function") return;
+      try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (err) { el.scrollIntoView(); }
+    }
+    function fcScrollTo(id) {
+      const el = fcEl(id);
+      if (!el) return false;
+      if (el.tagName === "DETAILS") el.open = true;
+      fcFlush(el);
+      return true;
+    }
+    // 去批准：只把用户带到既有「待批准」行并高亮，不代为点按（写操作留给用户）。
+    function fcGoApprove(taskId) {
+      const fold = fcEl("foldPending");
+      if (fold) fold.open = true;
+      let hit = null;
+      const buttons = document.querySelectorAll("#pending button[data-approve]");
+      for (let i = 0; i < buttons.length; i++) {
+        if (buttons[i].getAttribute("data-approve") === String(taskId == null ? "" : taskId)) {
+          hit = buttons[i];
+          break;
+        }
+      }
+      if (hit) {
+        hit.classList.add("fc-flash");
+        fcFlush(hit);
+        setTimeout(() => { try { hit.classList.remove("fc-flash"); } catch (err) { /* ignore */ } }, 2600);
+        return true;
+      }
+      return fcScrollTo("foldPending");
+    }
+    // 已设定项的来源跳转：日程表 → 日程表卡；保留段 → 保留段卡；规则/签到/日程 → 今日可用时段。
+    function fcGoSource(item) {
+      const kind = String((item && item.kind) || "rule").toLowerCase();
+      if (kind === "calendar") return fcScrollTo("cardCalendar");
+      if (kind === "window") return fcScrollTo("cardReserved");
+      return fcScrollTo("foldAway");
+    }
+
+    // ---------- 5) 事件接线 ----------
+    function fcSetMode(mode) {
+      const next = (mode === "fixed" || mode === "projected") ? mode : "all";
+      if (fcMode === next) return;
+      fcMode = next;
+      ["fixed", "projected", "all"].forEach((m) => {
+        const btn = fcEl("fcMode" + m.charAt(0).toUpperCase() + m.slice(1));
+        if (!btn) return;
+        const on = m === next;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      if (fcData) renderForecast(fcData);
+    }
+    if (fcEl("fcSeg")) {
+      fcEl("fcSeg").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-fcmode]");
+        if (btn) fcSetMode(btn.getAttribute("data-fcmode"));
+      });
+    }
+    if (fcEl("fcDays")) {
+      fcEl("fcDays").addEventListener("change", () => loadForecast());
+    }
+    if (fcEl("fcRefresh")) {
+      fcEl("fcRefresh").addEventListener("click", () => loadForecast());
+    }
+    // 点击（或键盘 Enter/空格）时间轴块 / 「排不上」行 → 打开详情；两处共用一套选择逻辑。
+    function fcPickBlock(e) {
+      const blk = e.target.closest("[data-fck]");
+      if (!blk) return;
+      const parts = String(blk.getAttribute("data-fck") || "").split(":");
+      if (parts.length !== 2) return;
+      fcSel = { kind: parts[0], idx: Number(parts[1]) };
+      fcRenderDetail();
+    }
+    function fcBindPick(container) {
+      if (!container) return;
+      container.addEventListener("click", fcPickBlock);
+      container.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fcPickBlock(e); }
+      });
+    }
+    fcBindPick(fcEl("fcGrid"));
+    fcBindPick(fcEl("fcUnscheduled"));
+    if (fcEl("fcDetail")) {
+      fcEl("fcDetail").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-fcact]");
+        if (!btn) return;
+        const act = btn.getAttribute("data-fcact");
+        if (act === "close") { fcSel = null; fcRenderDetail(); return; }
+        if (!fcSel || !fcData) return;
+        const list = fcSel.kind === "fixed" ? (fcData.fixed || []) : (fcData.projected || []);
+        const item = list[fcSel.idx];
+        if (act === "approve") fcGoApprove(item && item.taskId);
+        else if (act === "tasks") fcScrollTo("foldLeases");
+        else if (act === "source") fcGoSource(item);
+      });
+    }
+    // 语言切换后重画动态区块（静态文案由 applyLang 统一刷新）。
+    if (typeof onLangChange === "function") {
+      onLangChange(() => {
+        if (fcData) renderForecast(fcData);
+        else if (fcReason) fcShowUnavailable(fcReason, "");
+        else if (fcEl("fcState") && fcEl("forecastCard") &&
+          fcEl("forecastCard").getAttribute("data-state") === "loading") {
+          fcEl("fcState").textContent = fcT("fc.loading");
+        }
+      });
+    }
+
+    // ---------- 6) 加载入口 ----------
+    async function loadForecast() {
+      const card = fcEl("forecastCard");
+      if (!card) return;
+      const seq = ++fcSeq;
+      const days = fcEl("fcDays") ? String(fcEl("fcDays").value || "7") : "7";
+      // 首次加载显示 loading；已有数据时静默刷新，避免整卡闪一下。
+      if (!fcData) {
+        fcSetState("loading");
+        const state = fcEl("fcState");
+        if (state) { state.className = "fc-state"; state.textContent = fcT("fc.loading"); }
+        fcSetHidden(state, false);
+        fcSetHidden(fcEl("fcTimeline"), true);
+        fcSetHidden(fcEl("fcEmpty"), true);
+      }
+      const res = await fcFetchForecast(days);
+      if (seq !== fcSeq) return; // 只认最后一次请求
+      if (!res.ok) {
+        if (res.reason === "nobridge") fcShowUnavailable(res.reason, "");
+        else if (res.reason === "notfound") fcShowUnavailable(res.reason, "");
+        else if (res.reason === "network") fcShowUnavailable(res.reason, "");
+        else fcShowUnavailable(res.reason, res.detail ? String(res.detail) : "");
+        return;
+      }
+      const state = fcEl("fcState");
+      if (state) { state.className = "fc-state"; }
+      await fcLoadPending();
+      renderForecast(res.data);
+    }
+    window.__fcLoad = loadForecast;
+    setTimeout(loadForecast, 1300);
   })();
   </script>
 </body>

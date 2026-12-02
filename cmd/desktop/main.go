@@ -159,6 +159,29 @@ func (a *App) GetScheduleSuggestions(days, hourFrom, hourTo string) (string, err
 	return a.result(out, code)
 }
 
+// GetScheduleForecast 取两层未来排期预测（GET /api/schedule/forecast，T88）。
+//
+// days 是可选字符串参数（空 = 服务端默认 7；合法 1..30，非法值由服务端 400 原样透传）。
+// 端点只读：返回 fixed[]（精确层）+ projected[]（推算层）+ windows/conflicts/summary，
+// 不会创建任务、不改课表/保留段/租约，也不构成排期承诺（见 docs/SCHEDULE-FORECAST.md）。
+//
+// 为什么要有这条薄绑定：Wails 桌面壳的页面从 wails:// 资源源加载，直接 fetch
+// http://127.0.0.1:<port>/api/... 是跨源请求（服务端不设 CORS），会被 WebView 拦掉；
+// 桌面端必须经绑定走服务端进程内（本地库模式）或同一个 HTTP 客户端（服务模式）。
+// 浏览器/自托管场景没有这条绑定时，前端会自动退回普通 HTTP GET。
+func (a *App) GetScheduleForecast(days string) (string, error) {
+	q := url.Values{}
+	if v := strings.TrimSpace(days); v != "" {
+		q.Set("days", v)
+	}
+	path := "/api/schedule/forecast"
+	if encoded := q.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	out, code := a.srv.HandleJSON("GET", path, nil)
+	return a.result(out, code)
+}
+
 // ---------- 设置抽屉：令牌轮换 + 目录展示（只增，不动既有方法与结构）----------
 
 // RotateLANToken 轮换局域网访问令牌（POST /api/lan-token/rotate，仅本机可调）。

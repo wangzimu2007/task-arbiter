@@ -54,3 +54,56 @@ func TestGetScheduleSuggestionsBinding(t *testing.T) {
 		t.Fatalf("应透传 invalid_param：%s", raw3)
 	}
 }
+
+// GetScheduleForecast 绑定（T89）：days 透传到 GET /api/schedule/forecast、
+// JSON 原样返回（T88 两层结构）、非法 days 的 400 原样透传。
+func TestGetScheduleForecastBinding(t *testing.T) {
+	app, _ := newTestApp(t)
+	t.Setenv("ARBITER_LOG_DIR", t.TempDir())
+
+	raw, err := app.GetScheduleForecast("")
+	if err != nil {
+		t.Fatalf("绑定返回错误：%v", err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		t.Fatalf("返回不是 JSON：%v %s", err, raw)
+	}
+	if body["ok"] != true {
+		t.Fatalf("ok 应为 true：%v", body)
+	}
+	// T88 契约：days 缺省 7，fixed/projected/windows/conflicts 都是数组，summary 是对象。
+	if body["days"] != float64(7) {
+		t.Fatalf("days 缺省应为 7：%v", body["days"])
+	}
+	for _, key := range []string{"fixed", "projected", "windows", "conflicts"} {
+		if _, ok := body[key].([]any); !ok {
+			t.Fatalf("%s 应是数组：%v", key, body[key])
+		}
+	}
+	if _, ok := body["summary"].(map[string]any); !ok {
+		t.Fatalf("summary 应是对象：%v", body["summary"])
+	}
+
+	// days 透传：3 天 → horizonEnd 比 7 天更早（同一时刻下）。
+	raw3, err := app.GetScheduleForecast("3")
+	if err != nil {
+		t.Fatalf("绑定返回错误：%v", err)
+	}
+	var body3 map[string]any
+	if err := json.Unmarshal([]byte(raw3), &body3); err != nil {
+		t.Fatalf("返回不是 JSON：%v %s", err, raw3)
+	}
+	if body3["days"] != float64(3) {
+		t.Fatalf("days 参数没透传：%v", body3["days"])
+	}
+
+	// 非法参数：服务端 400 的 JSON 原样透传。
+	bad, err := app.GetScheduleForecast("0")
+	if err != nil {
+		t.Fatalf("400 不应升级成 error：%v", err)
+	}
+	if !strings.Contains(bad, "invalid_param") {
+		t.Fatalf("应透传 invalid_param：%s", bad)
+	}
+}

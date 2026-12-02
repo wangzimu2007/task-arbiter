@@ -3164,6 +3164,332 @@ export const scenarios = [
     },
   },
 
+  // ---------- 27. T89 未来排期（两层可视化）----------
+  // 覆盖：三态切换（已设定/预计/全部）、窗口带五类底色、fixed 实色 vs projected 虚线斜纹、
+  // 来源徽标 / 预计徽标 / 置信度徽标、earliest–latest 区间条、优先级色、当前时间线、
+  // 详情（精确/预计时间、窗口、阻塞原因中文映射、理由、时长来源）、去批准定位、
+  // 天数切换、空态 / 端点错误降级 / 自动恢复、i18n、深色主题 token、窄屏不溢出。
+  // 后端 T88 的 GET /api/schedule/forecast 还没合入时，前端走桌面绑定
+  // GetScheduleForecast（headless 用 stub handler 模拟）；真实桌面端没有该绑定且没有
+  // 同源 HTTP 时整卡降级为「排期预测暂不可用」，其它区块不受影响。
+  {
+    name: 't89-schedule-forecast',
+    title: '未来排期：三态/窗口带/fixed 实色 vs projected 虚线/置信度/区间条/详情/去批准/降级/i18n/主题/窄屏',
+    handlers: {
+      GetScheduleForecast: function (days) {
+        var mode = window.__t89mode || 'full';
+        var d = Number(days) || 7;
+        var now = new Date();
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        // T88 真实契约：本地 naive ISO8601，不带时区偏移（docs/SCHEDULE-FORECAST.md §2.1）。
+        var iso = function (offset, h, m) {
+          var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, h, m, 0);
+          return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()) +
+            'T' + p(dt.getHours()) + ':' + p(dt.getMinutes()) + ':00';
+        };
+        if (mode === 'error') return JSON.stringify({ error: 'not_found', detail: '404 Not Found' });
+        if (mode === 'empty') {
+          return JSON.stringify({
+            ok: true, generatedAt: iso(0, 8, 0), days: d,
+            horizonStart: iso(0, 8, 0), horizonEnd: iso(d, 8, 0),
+            fixed: [], projected: [], windows: [], conflicts: [],
+            summary: { fixed: 0, projected: 0, scheduled: 0, blocked: 0, byConfidence: {}, byReason: {} },
+          });
+        }
+        return JSON.stringify({
+          ok: true,
+          generatedAt: iso(0, 8, 0),
+          days: d,
+          horizonStart: iso(0, 8, 0),
+          horizonEnd: iso(d, 8, 0),
+          fixed: [
+            { id: 'f-class', kind: 'calendar', title: '高等代数', start: iso(0, 8, 0), end: iso(0, 9, 40), sourceId: 'c1', editable: true, confidence: 'exact' },
+            { id: 'f-signin', kind: 'signin', title: '早间签到', start: iso(0, 7, 20), end: iso(0, 7, 40), sourceId: 'signin-1', editable: false, confidence: 'exact' },
+            { id: 'f-resv', kind: 'window', title: '晚自习保留', start: iso(0, 19, 0), end: iso(0, 22, 0), sourceId: 'r1', editable: true, confidence: 'exact' },
+            { id: 'f-away', kind: 'away', title: '社团活动', start: iso(1, 14, 0), end: iso(1, 15, 0), sourceId: 'aw1', editable: true, confidence: 'exact' },
+            // 规则触发时刻没有 end（T88 明确允许省略）——UI 必须按 30 分钟兜底画出来。
+            { id: 'f-rule', kind: 'rule', title: '每日备份规则', start: iso(0, 20, 0), sourceId: 'r-rule', editable: false, confidence: 'exact' },
+          ],
+          projected: [
+            { taskId: 'Daily-All', title: 'Daily-All', priority: 'P1', tier: 'P1', estimatedStart: iso(0, 10, 0), estimatedEnd: iso(0, 12, 0), earliestStart: iso(0, 9, 30), latestStart: iso(0, 11, 0), confidence: 'high', blockedBy: [], reasons: ['耗时依据：历史实测样本 5 条'], durationMin: 120, assumedDuration: 'history' },
+            { taskId: 'pending2', title: '待批准任务 2', priority: 'P0', tier: 'P0', estimatedStart: iso(0, 13, 0), estimatedEnd: iso(0, 14, 30), earliestStart: iso(0, 12, 30), latestStart: iso(0, 15, 0), confidence: 'medium', blockedBy: ['pending_approval'], reasons: ['任务待批准'], durationMin: 90, assumedDuration: 'fallback' },
+            // 已排上的任务也可以带 blockedBy（T88 §3.3：语义是「为什么不是现在」）。
+            { taskId: 'task-gpu', title: '训练任务', priority: 'P3', tier: 'P3', estimatedStart: iso(1, 10, 0), estimatedEnd: iso(1, 11, 30), earliestStart: iso(1, 9, 0), latestStart: iso(1, 12, 0), confidence: 'low', blockedBy: ['resource_conflict'], reasons: ['资源槽位被高优先级任务占用'], durationMin: 90, assumedDuration: 'fallback' },
+            // estimatedStart 为空 = 预测区间内排不上（单独列在「排不上」区）。
+            { taskId: 'task-dep', title: '等待前驱任务', priority: 'P2', tier: 'P2', earliestStart: iso(1, 9, 0), latestStart: iso(3, 18, 0), confidence: 'low', blockedBy: ['dependency_blocked', 'insufficient_history'], reasons: ['依赖未完成', '历史样本不足'], durationMin: 30, assumedDuration: 'fallback' },
+          ],
+          windows: [
+            { type: 'free', start: iso(0, 0, 0), end: iso(0, 7, 0), title: '谷时' },
+            { type: 'signin', start: iso(0, 7, 20), end: iso(0, 7, 40), title: '签到窗口' },
+            { type: 'class', start: iso(0, 8, 0), end: iso(0, 9, 40), title: '高等代数' },
+            { type: 'away', start: iso(0, 14, 0), end: iso(0, 15, 0), title: '社团活动' },
+            { type: 'reserved', start: iso(0, 19, 0), end: iso(0, 22, 0), title: '晚自习保留' },
+          ],
+          conflicts: [
+            { kind: 'rule_in_reserved', start: iso(0, 20, 0), sources: ['r-rule', 'r1'], message: '规则「每日备份规则」触发时刻落在保留段「晚自习保留」内' },
+          ],
+          summary: {
+            fixed: 5, projected: 4, scheduled: 3, blocked: 1,
+            byConfidence: { high: 1, medium: 1, low: 2 },
+            byReason: { pending_approval: 1, dependency_blocked: 1, resource_conflict: 1, window_wait: 0, signin_window: 0, insufficient_history: 1 },
+            freeMinutes: 5000, reservedMinutes: 1260, signinMinutes: 140, classMinutes: 100,
+          },
+        });
+      },
+    },
+    run: async (page, { check }) => {
+      // 等预测渲染完（默认全部模式：5 个已设定 + 3 个已排预计 = 8 个块；另 1 项排不上）
+      await page.waitFor(() => {
+        const card = document.getElementById('forecastCard');
+        const blocks = document.querySelectorAll('#fcGrid .fc-blk');
+        const unsched = document.querySelectorAll('#fcUnscheduled .fc-unsched-row');
+        return !!card && card.getAttribute('data-state') === 'ok' && blocks.length >= 8 && unsched.length === 1;
+      }, 10000);
+      check('未来排期卡渲染成功（data-state=ok）', await page.evaluate(() => document.getElementById('forecastCard').getAttribute('data-state') === 'ok'));
+      check('时间轴按 horizon 自然日列数出列（7 天从 08:00 起 → 8 列）', (await page.count('#fcGrid .fc-day')) === 8, await page.count('#fcGrid .fc-day'));
+      check('已设定块 5 个（含无 end 的规则触发）/ 已排预计块 3 个',
+        (await page.count('#fcGrid .fc-blk.fixed')) === 5 && (await page.count('#fcGrid .fc-blk.projected')) === 3,
+        { fixed: await page.count('#fcGrid .fc-blk.fixed'), projected: await page.count('#fcGrid .fc-blk.projected') });
+      check('预测区间内排不上的任务单独列出（1 项）',
+        (await page.count('#fcUnscheduled .fc-unsched-row')) === 1, await page.text('#fcUnscheduled'));
+
+      // 窗口带：上课 / 保留 / 签到 / 日程 / 可用五类底色都渲染
+      const winCounts = await page.evaluate(() => {
+        const out = {};
+        ['class', 'reserved', 'signin', 'away', 'free'].forEach((t) => {
+          out[t] = document.querySelectorAll('#fcGrid .fc-win.win-' + t).length;
+        });
+        return out;
+      });
+      check('窗口带五类（上课/保留/签到/日程/可用）都渲染',
+        Object.keys(winCounts).every((k) => winCounts[k] > 0), winCounts);
+      check('窗口按层叠放（free → away → class → signin → reserved，后者在上）', await page.evaluate(() => {
+        const types = Array.from(document.querySelectorAll('#fcGrid .fc-day[data-fcday="0"] .fc-win'))
+          .map((el) => el.getAttribute('data-wtype'));
+        const idx = (t) => types.indexOf(t);
+        return idx('free') >= 0 && idx('away') >= 0 && idx('class') >= 0 &&
+          idx('free') < idx('away') && idx('away') < idx('class') &&
+          idx('class') < idx('signin') && idx('signin') < idx('reserved');
+      }), await page.evaluate(() => Array.from(document.querySelectorAll('#fcGrid .fc-day[data-fcday="0"] .fc-win')).map((el) => el.getAttribute('data-wtype'))));
+
+      // 冲突条（T88 conflicts[]）：显示条数与 message，不提供自动改配置入口
+      check('conflicts 渲染冲突条（1 条 + 消息）', await page.evaluate(() => {
+        const box = document.getElementById('fcConflicts');
+        return !!box && box.hidden === false && /冲突/.test(box.textContent) &&
+          /rule_in_reserved/.test(box.textContent) && box.querySelectorAll('.fc-conflict-chip').length === 1;
+      }), await page.text('#fcConflicts'));
+
+      // fixed 实色块：实线左边框 + 来源徽标（日历）；projected：虚线边框 + 斜纹 + 预计徽标
+      const styles = await page.evaluate(() => {
+        const fixed = document.querySelector('#fcGrid .fc-blk.fixed');
+        const proj = document.querySelector('#fcGrid .fc-blk.projected');
+        const csF = fixed ? getComputedStyle(fixed) : null;
+        const csP = proj ? getComputedStyle(proj) : null;
+        return {
+          fixedBorder: csF ? csF.borderLeftStyle : '',
+          fixedBg: csF ? csF.backgroundImage : '',
+          projBorder: csP ? csP.borderTopStyle : '',
+          projBg: csP ? csP.backgroundImage : '',
+          projBadge: proj ? !!proj.querySelector('.fc-badge.proj') : false,
+          projBadgeText: proj && proj.querySelector('.fc-badge.proj') ? proj.querySelector('.fc-badge.proj').textContent : '',
+          srcBadge: fixed && fixed.querySelector('.fc-badge.src') ? fixed.querySelector('.fc-badge.src').textContent : '',
+        };
+      });
+      check('已设定块是实线左边框', styles.fixedBorder === 'solid', styles.fixedBorder);
+      check('已设定块无斜纹背景（实色）', styles.fixedBg === 'none', styles.fixedBg);
+      check('已设定块有来源徽标（日历）', /日历/.test(styles.srcBadge), styles.srcBadge);
+      check('预计块是虚线边框 + 斜纹背景', styles.projBorder === 'dashed' && /gradient/.test(styles.projBg), styles);
+      check('预计块带「预计」徽标', styles.projBadge && /预计/.test(styles.projBadgeText), styles.projBadgeText);
+
+      // 置信度三档 + 优先级色（P1/P0/P3 → 现有优先级 token class）
+      const confTiers = await page.evaluate(() => ({
+        high: document.querySelectorAll('#fcGrid .fc-badge.conf-high').length,
+        medium: document.querySelectorAll('#fcGrid .fc-badge.conf-medium').length,
+        low: document.querySelectorAll('#fcGrid .fc-badge.conf-low').length,
+        p0: document.querySelectorAll('#fcGrid .fc-blk.projected.prio-p0').length,
+        p1: document.querySelectorAll('#fcGrid .fc-blk.projected.prio-p1').length,
+        p3: document.querySelectorAll('#fcGrid .fc-blk.projected.prio-p3').length,
+        ranges: document.querySelectorAll('#fcGrid .fc-range').length,
+      }));
+      check('置信度高/中/低三档徽标都渲染',
+        confTiers.high > 0 && confTiers.medium > 0 && confTiers.low > 0, confTiers);
+      check('预计块按优先级上色（P1/P0/P3）',
+        confTiers.p0 > 0 && confTiers.p1 > 0 && confTiers.p3 > 0, confTiers);
+      check('预计项有 earliest–latest 区间条（3 条）', confTiers.ranges === 3, confTiers.ranges);
+      check('区间条有 top/height 定位', await page.evaluate(() => {
+        const r = document.querySelector('#fcGrid .fc-range');
+        return !!r && /%/.test(r.style.top) && /%/.test(r.style.height);
+      }));
+      check('当前时间线渲染', (await page.count('#fcGrid .fc-now')) === 1, await page.count('#fcGrid .fc-now'));
+      check('meta 用 summary 计数（已设定/预计/已排/阻塞/天数）',
+        /已设定 5 项 · 预计 4 项（已排 3 \/ 阻塞 1）· 覆盖 7 天/.test(await page.text('#fcMeta')), await page.text('#fcMeta'));
+
+      // 三态切换
+      await page.click('#fcModeFixed');
+      await page.waitFor(() => document.querySelectorAll('#fcGrid .fc-blk.projected').length === 0, 4000);
+      check('切「已设定」只留实色块（预计块 / 区间条 / 排不上区隐藏）',
+        (await page.count('#fcGrid .fc-blk.fixed')) === 5 && (await page.count('#fcGrid .fc-blk.projected')) === 0 &&
+        (await page.count('#fcGrid .fc-range')) === 0 &&
+        (await page.evaluate(() => document.getElementById('fcUnscheduled').hidden === true)));
+      check('已设定按钮 aria-pressed=true', await page.evaluate(() => document.getElementById('fcModeFixed').getAttribute('aria-pressed') === 'true'));
+      await page.click('#fcModeProjected');
+      await page.waitFor(() => document.querySelectorAll('#fcGrid .fc-blk.fixed').length === 0, 4000);
+      check('切「预计」只留虚线块（已设定块隐藏）',
+        (await page.count('#fcGrid .fc-blk.fixed')) === 0 && (await page.count('#fcGrid .fc-blk.projected')) === 3);
+      check('切「预计」时排不上区仍可见',
+        await page.evaluate(() => document.getElementById('fcUnscheduled').hidden === false));
+      await page.click('#fcModeAll');
+      await page.waitFor(() => document.querySelectorAll('#fcGrid .fc-blk').length === 8, 4000);
+      check('切「全部」两层都显示（8 个块）', (await page.count('#fcGrid .fc-blk')) === 8);
+
+      // 详情：点击预计块 → 时间 / 置信度 / 时长来源（历史实测）/ 区间
+      await page.evaluate(() => { document.querySelector('#fcGrid .fc-blk[data-fck="projected:0"]').click(); });
+      await page.waitFor(() => document.getElementById('fcDetail').hidden === false, 4000);
+      const detail1 = await page.text('#fcDetail');
+      check('详情显示标题 + 预计时间', detail1.indexOf('Daily-All') >= 0 && /预计/.test(detail1) && /10:00/.test(detail1), detail1.slice(0, 200));
+      check('详情显示置信度（高置信度）', /高置信度/.test(detail1), detail1.slice(0, 200));
+      check('详情显示 earliest–latest 区间', /最早 09:30/.test(detail1) && /最晚 11:00/.test(detail1), detail1.slice(0, 260));
+      check('详情显示时长来源（历史实测）', /历史实测/.test(detail1) && /120 分钟/.test(detail1), detail1.slice(0, 260));
+      check('非待批准任务的入口是「查看任务列表」',
+        await page.evaluate(() => !!document.querySelector('#fcDetail [data-fcact="tasks"]')));
+
+      // 详情：资源冲突（真实码 resource_conflict）→ 中文映射
+      await page.evaluate(() => { document.querySelector('#fcGrid .fc-blk[data-fck="projected:2"]').click(); });
+      await page.waitFor(() => /训练任务/.test(document.getElementById('fcDetail').textContent), 4000);
+      check('详情把 resource_conflict 映射成中文（资源槽位等不到释放）',
+        /资源槽位等不到释放/.test(await page.text('#fcDetail')), await page.text('#fcDetail'));
+
+      // 详情：待批准任务 → 阻塞原因中文映射 + 理由 + 去批准（只定位到既有审批按钮，不代点）
+      await page.evaluate(() => { document.querySelector('#fcGrid .fc-blk[data-fck="projected:1"]').click(); });
+      await page.waitFor(() => /待批准任务 2/.test(document.getElementById('fcDetail').textContent), 4000);
+      const detail2 = await page.text('#fcDetail');
+      check('详情把阻塞原因映射成中文（pending_approval → 待批准）', /阻塞原因/.test(detail2) && /待批准/.test(detail2), detail2.slice(0, 280));
+      check('详情列出理由', /理由/.test(detail2) || /任务待批准/.test(detail2), detail2.slice(0, 280));
+      check('详情显示兜底时长来源', /兜底估算/.test(detail2), detail2.slice(0, 280));
+      await page.click('#fcDetail [data-fcact="approve"]');
+      await page.waitFor(() => !!document.querySelector('#pending button[data-approve="pending2"].fc-flash'), 4000);
+      check('「去批准」展开待批准列表并高亮对应行',
+        await page.evaluate(() => document.getElementById('foldPending').open === true &&
+          !!document.querySelector('#pending button[data-approve="pending2"].fc-flash')));
+
+      // 详情：排不上的任务（estimatedStart 为空）→ 时间显示「预测区间内排不上」+ 多条真实阻塞码
+      await page.evaluate(() => { document.querySelector('#fcUnscheduled .fc-unsched-row[data-fck="projected:3"]').click(); });
+      await page.waitFor(() => /等待前驱任务/.test(document.getElementById('fcDetail').textContent), 4000);
+      const detailU = await page.text('#fcDetail');
+      check('排不上的任务详情：明确「预测区间内排不上」', /预测区间内排不上/.test(detailU), detailU.slice(0, 280));
+      check('排不上的任务详情：dependency_blocked / insufficient_history 映射成中文',
+        /依赖未完成/.test(detailU) && /历史样本不足/.test(detailU), detailU.slice(0, 320));
+      check('排不上的行被选中高亮',
+        await page.evaluate(() => !!document.querySelector('#fcUnscheduled .fc-unsched-row[data-fcsel="1"]')));
+
+      // 详情：已设定项 → 来源 + 窗口；查看来源入口
+      await page.evaluate(() => { document.querySelector('#fcGrid .fc-blk[data-fck="fixed:0"]').click(); });
+      await page.waitFor(() => /高等代数/.test(document.getElementById('fcDetail').textContent), 4000);
+      const detail3 = await page.text('#fcDetail');
+      check('已设定详情显示精确时间与来源徽标', /08:00/.test(detail3) && /09:40/.test(detail3) && /日历/.test(detail3), detail3.slice(0, 220));
+      check('已设定详情显示所属窗口', /窗口/.test(detail3), detail3.slice(0, 220));
+      check('已设定详情有「查看来源」入口',
+        await page.evaluate(() => !!document.querySelector('#fcDetail [data-fcact="source"]')));
+      await page.click('#fcDetail [data-fcact="close"]');
+      check('详情可关闭', await page.evaluate(() => document.getElementById('fcDetail').hidden === true));
+
+      // 天数切换 → 请求参数跟着变，列数随之变化
+      await page.evaluate(() => {
+        const sel = document.getElementById('fcDays');
+        sel.value = '3';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await page.waitFor(() => document.querySelectorAll('#fcGrid .fc-day').length === 4, 6000);
+      check('切 3 天后时间轴 4 列（3 天从 08:00 起跨 4 个自然日）', (await page.count('#fcGrid .fc-day')) === 4, await page.count('#fcGrid .fc-day'));
+      const fcCalls = await page.stubCalls('GetScheduleForecast');
+      check('天数选择传给预测接口（days=3）', fcCalls.length > 0 && fcCalls[fcCalls.length - 1].args[0] === '3',
+        fcCalls.map((c) => c.args[0]));
+
+      // 空态：接口可用但没有条目（不是「暂不可用」）
+      await page.evaluate(() => { window.__t89mode = 'empty'; document.getElementById('fcDays').value = '7'; });
+      await page.click('#fcRefresh');
+      await page.waitFor(() => document.getElementById('forecastCard').getAttribute('data-state') === 'empty', 6000);
+      check('空数据 → 空态文案（不是暂不可用）',
+        await page.evaluate(() => {
+          const card = document.getElementById('forecastCard').getAttribute('data-state');
+          const empty = document.getElementById('fcEmpty');
+          return card === 'empty' && empty.hidden === false && /没有排期项/.test(empty.textContent);
+        }), await page.text('#fcEmpty'));
+
+      // 端点缺失 / 404 → 整卡降级；其它区块照常
+      await page.evaluate(() => { window.__t89mode = 'error'; });
+      await page.click('#fcRefresh');
+      await page.waitFor(() => document.getElementById('forecastCard').getAttribute('data-state') === 'unavailable', 6000);
+      check('端点 404/错误 → 显示「排期预测暂不可用」',
+        /排期预测暂不可用/.test(await page.text('#fcState')), await page.text('#fcState'));
+      check('降级时隐藏时间轴与空态', await page.evaluate(() =>
+        document.getElementById('fcTimeline').hidden === true && document.getElementById('fcEmpty').hidden === true));
+      check('降级时冲突条与排不上区也隐藏', await page.evaluate(() =>
+        document.getElementById('fcConflicts').hidden === true &&
+        document.getElementById('fcUnscheduled').hidden === true));
+      check('降级不影响其它区块（状态卡仍在）', await page.evaluate(() => {
+        const el = document.getElementById('vramFree');
+        return !!el && !!el.textContent && el.textContent !== '—';
+      }));
+
+      // 后端恢复 → 自动可用
+      await page.evaluate(() => { window.__t89mode = 'full'; });
+      await page.click('#fcRefresh');
+      await page.waitFor(() => document.getElementById('forecastCard').getAttribute('data-state') === 'ok', 6000);
+      check('接口恢复后自动可用（无需刷新页面）',
+        (await page.count('#fcGrid .fc-blk')) === 8, await page.count('#fcGrid .fc-blk'));
+
+      // i18n：切英文后静态标题与动态 meta 都变英文；切回中文恢复
+      await page.evaluate(() => {
+        const sel = document.getElementById('setLanguage');
+        sel.value = 'en';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await page.waitFor(() => document.querySelector('.fc-title').textContent === 'Future schedule', 6000);
+      check('i18n：卡片标题切英文', (await page.text('.fc-title')) === 'Future schedule', await page.text('.fc-title'));
+      check('i18n：动态 meta 也切英文', /fixed/.test(await page.text('#fcMeta')) && /projected/.test(await page.text('#fcMeta')), await page.text('#fcMeta'));
+      check('i18n：图例/按钮文案切英文',
+        (await page.text('#fcModeFixed')) === 'Fixed' && (await page.text('#fcLegend')).indexOf('Projected') >= 0);
+      await page.evaluate(() => {
+        const sel = document.getElementById('setLanguage');
+        sel.value = 'zh';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await page.waitFor(() => document.querySelector('.fc-title').textContent === '未来排期', 6000);
+      check('i18n：切回中文', (await page.text('.fc-title')) === '未来排期');
+
+      // 深色主题：颜色全部走 token（优先级底色换成深色变体）
+      const themeSets = await page.evaluate(() => {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        const dark = getComputedStyle(document.documentElement).getPropertyValue('--prio-p-1-bg').trim();
+        const card = getComputedStyle(document.getElementById('forecastCard')).backgroundColor;
+        document.documentElement.setAttribute('data-theme', 'paper');
+        const light = getComputedStyle(document.documentElement).getPropertyValue('--prio-p-1-bg').trim();
+        return { dark: dark, light: light, card: card };
+      });
+      check('深色主题下优先级 token 换成深色变体', themeSets.dark === '#43242a' && themeSets.light === '#fbe3e3', themeSets);
+      check('卡片背景走主题 token（深色下不再是白底）', themeSets.card !== 'rgb(255, 255, 255)', themeSets.card);
+
+      // 窄屏：页面不横滚，时间轴在自己的容器里滚动
+      await page.setViewport(390, 844, 1);
+      const narrow = await page.evaluate(() => ({
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+        inner: (() => {
+          const el = document.getElementById('fcTimeline');
+          return el ? el.scrollWidth > el.clientWidth : false;
+        })(),
+        cardRight: document.getElementById('forecastCard').getBoundingClientRect().right,
+        innerWidth: window.innerWidth,
+      }));
+      check('窄屏 390px：页面无横向溢出', narrow.pageOverflow === false, narrow);
+      check('窄屏：时间轴在卡片内部横向滚动（不撑破页面）', narrow.inner === true, narrow);
+      check('窄屏：卡片右边界不超出视口', narrow.cardRight <= narrow.innerWidth + 1, narrow);
+      await page.setViewport(1440, 900, 1);
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
 ];
 
 // t48DevicesState：在 baseState 上补一份「与真机同形」的 devices 数据（含 warnings），
