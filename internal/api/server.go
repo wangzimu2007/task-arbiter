@@ -10,6 +10,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
+	"github.com/wangzimu2007/task-arbiter/internal/procctl"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 	"github.com/wangzimu2007/task-arbiter/internal/taskqueue"
 )
@@ -24,8 +25,20 @@ type Server struct {
 }
 
 // New 创建 Server。
+//
+// Proc 默认注入平台进程控制器（Windows 才能真正终止进程；其它平台返回「不支持」，
+// 强制终止端点会明确失败而不是假装成功）。单测可覆盖 s.Proc 为假实现。
 func New(db *store.DB, probes core.Probes) *Server {
-	return &Server{Server: apibase.Server{Store: db, Probes: probes, Policy: core.DefaultAdmitConfig(), Now: time.Now}}
+	return &Server{Server: apibase.Server{
+		Store:  db,
+		Probes: probes,
+		Policy: core.DefaultAdmitConfig(),
+		Now:    time.Now,
+		Proc:   procctl.Default(),
+		// T22 加固：acquire 用 TCP 表反查调用方 PID 记到租约上（holderPid）；
+		// 反查失败返回 0，后续进程树上报/强杀 fail-closed 拒绝。
+		HolderPIDLookup: procctl.HolderPID,
+	}}
 }
 
 // 路由表在 routes.go（Handler）；本文件只留基础端点的 handler 与 /api/state 组装。
@@ -122,6 +135,20 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"yieldGraceSec":     preempt.DefaultYieldGraceSeconds,
 		"preemptRequeueSec": preempt.DefaultRequeueDelaySeconds,
 		"maxPreempts":       preempt.MaxPreemptsBeforeManual,
+		// T22 抢占阶段 2：强制终止的能力边界（UI 据此显示「强制终止」入口与风险文案）。
+		"forceKillP1Only":                true,
+		"forceKillConfirmRequired":       true,
+		"forceKillRequiresProcessReport": true,
+		// T22 加固第一轮：强杀默认关闭，必须先用密码在桌面端点开；入口只给桌面 capability，
+		// 且上报必须带 per-lease reportToken、root 必须是 holderPid 的后代（四层归属证明）。
+		"forceKillEnabled":           st.Settings.ForceKillEnabled,
+		"forceKillRequiresPassword":  true,
+		"forceKillRequiresAuthToken": true,
+		"forceKillLocalDesktopOnly":  true,
+		"reportTokenRequired":        true,
+		"holderPidRequired":          true,
+		"desktopCapabilitySensitive": []string{"settings-write", "processes", "force-kill", "preempt-guard", "p1-priority"},
+		"preemptAuthTokenTTLSeconds": int(apibase.PreemptTokenTTL / time.Second),
 	}
 
 	// T24：规则列表（含运行时事实 LastFiredAt/FireCount）与任务队列 DAG 摘要。

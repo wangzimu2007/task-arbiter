@@ -103,6 +103,26 @@ def start_v1(tmp, port):
     return httpd
 
 
+def _read_desktop_cap(local_appdata, timeout_s=5.0):
+    """读 v2 写出的桌面 capability（T22 加固：敏感操作要带 X-Arbiter-Desktop-Cap）。
+
+    start_v2 里 PROGRAMDATA 被清空、LOCALAPPDATA 指到临时目录，所以 capability
+    落在 <local_appdata>\\arbiter\\desktop-cap.txt。服务启动时生成，健康检查通过后
+    通常已就绪；这里留几秒重试吸收文件落盘延迟。
+    """
+    path = local_appdata / "arbiter" / "desktop-cap.txt"
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        try:
+            value = path.read_text(encoding="utf-8").strip()
+            if value:
+                return value
+        except OSError:
+            pass
+        time.sleep(0.1)
+    return ""
+
+
 def start_v2(tmp, port):
     state_file = tmp / "v2-state.json"
     state_file.write_text(json.dumps(initial_state(), ensure_ascii=False), encoding="utf-8")
@@ -113,6 +133,11 @@ def start_v2(tmp, port):
     child_env = dict(os.environ)
     child_env["PROGRAMDATA"] = ""
     child_env["LOCALAPPDATA"] = str(local_appdata)
+    # T22 身份层（P1）：A/B 的 v2 子进程由本脚本直接发 HTTP，不是桌面端 exe，
+    # 「调用方进程路径+哈希」身份校验必然不通过（敏感步骤会被 403）。这是**仅测试
+    # 环境**用的逃生开关：服务启动时读它，只跳过进程身份、cap 仍然必须正确。
+    # 生产服务绝不设置这个环境变量（docs/API-v1.md 有说明）。
+    child_env["ARBITER_ALLOW_UNVERIFIED_DESKTOP"] = "1"
     proc = subprocess.Popen(
         [str(V2_EXE), "serve", "-addr", f"127.0.0.1:{port}", "-db", str(tmp / "v2.db"),
          "-import", str(state_file), "-probe", "fake"],
@@ -125,13 +150,23 @@ def start_v2(tmp, port):
             time.sleep(0.2)
     # 默认 AI 访问模式已改成 readonly（安全默认，2026-12-01）：本对拍比的是 v1 业务契约，
     # 不是访问控制差异，所以先用桌面端标记把 v2 置成 readwrite（v1 没有这个开关，不受影响）。
+    # T22 加固：settings 写是敏感操作，伪造 X-Arbiter-Client: desktop 不再够用，
+    # 还要带服务启动时生成的 capability（桌面端/脚本从 ProgramData 或 LOCALAPPDATA 读）。
+    cap = _read_desktop_cap(local_appdata)
+    if not cap:
+        print("警告：读不到 v2 desktop-cap.txt，settings 初始化可能被 403 拦（对拍会偏）")
+    headers = {"Content-Type": "application/json", "X-Arbiter-Client": "desktop"}
+    if cap:
+        headers["X-Arbiter-Desktop-Cap"] = cap
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/settings",
         data=json.dumps({"aiAccessMode": "readwrite"}).encode(),
         method="POST",
-        headers={"Content-Type": "application/json", "X-Arbiter-Client": "desktop"},
+        headers=headers,
     )
-    urllib.request.urlopen(req, timeout=5).read()
+    resp = urllib.request.urlopen(req, timeout=5).read()
+    if b'"ok":true' not in resp:
+        print(f"警告：v2 settings 初始化返回 {resp[:200]!r}（对拍会偏）")
     return proc
 
 

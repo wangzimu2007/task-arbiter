@@ -31,6 +31,15 @@ func newTestServer(t *testing.T, st *core.State, p core.ProbeResult) *Server {
 	}
 	s := New(db, fakeProbes{p})
 	s.Now = func() time.Time { return time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local) }
+	// T22：单测默认注入空进程快照的假控制器 —— 任何用例都不可能真的枚举/终止
+	// 本机进程；需要特定进程树的用例自己覆盖 s.Proc。
+	s.Proc = &fakeProcController{}
+	// T22 加固：调用方 PID 反查也注入假实现（真实反查要真 TCP 连接；httptest 里没有）。
+	// 4000 是测试里假进程树的「wrapper 进程」PID，root 进程的 ParentPID 都挂到它下面。
+	s.HolderPIDLookup = func(string) int { return 4000 }
+	// T22 身份层：httptest 没有真实 TCP 连接，进程身份反查必然失败。测试统一跳过
+	// 「进程身份」这一层（cap 仍然必须正确）；身份层本身有注入式专项测试。
+	s.AllowUnverifiedDesktop = true
 	return s
 }
 
@@ -148,6 +157,8 @@ func TestMethodNotAllowed(t *testing.T) {
 	req := localReq(httptest.NewRequest(http.MethodPost, "/api/state", nil))
 	// 默认 AI 访问模式是 readonly：先加桌面端豁免，才测得到"方法不对 → 405"这一层。
 	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	// T22 复审 A：凡带桌面标记的请求都要正确 capability（这里验的是 405，不是豁免）。
+	req.Header.Set(apibase.HeaderDesktopCap, s.DesktopCapability())
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /api/state 应 405，got %d", rec.Code)

@@ -41,6 +41,15 @@
 | `task_requeued` | preempted 冷却到期，自动重新排队（T21） | `{"taskId","title","at","preemptCount","detail"}` | `internal/api/tasks/mutate.go`、`cmd/arbiter/main.go` |
 | `task_resumed` | 人工 resume：preempted 任务回排队；或清除 running 任务的 needsManual（T21） | `{"taskId","title","at"}`；clear-manual 分支额外带 `"mode":"clear_manual"` | `internal/api/tasks/mutate.go` |
 | `task_preempt_needs_manual` | 连续让路超限 / 让路超时，停止自动重排队、等人工（T21） | `{"taskId","title","reason","at"}` | `internal/api/tasks/mutate.go`、`cmd/arbiter/main.go` |
+| `task_force_killed` | P-1 请求方显式确认后，宽限期过后强制终止了持有者进程树并释放租约（T22） | `{"taskId","title","leaseId","by","byTitle","actor","killedCount","failedCount","preemptCount"}` | `internal/api/tasks/processes.go`（`POST /api/preempt/force-kill`） |
+| `task_force_kill_failed` | 强制终止部分/全部失败：任务标 needsManual、保留租约，不假装成功（T22） | `{"taskId","title","by","byTitle","actor","killedCount","failedCount","needsManual","detail"}` | 同上 |
+| `task_force_kill_superseded` | 强杀执行期间任务已完成/释放/进入下一轮：结果不能覆盖终态，只留审计、不改任务状态（T22 review P1-1 修复） | `{"taskId","title","leaseId","status","reason","killedCount","failedCount"}` | 同上 |
+| `task_force_kill_duplicate` | 重复强杀请求命中已落库的结果（幂等：不重复终止/不重复迁移状态，仅留痕）（T22 review P1-1 修复） | `{"taskId","title","leaseId","status","alreadyApplied","reason"}` | 同上 |
+| `force_kill_guard_enabled` | 密码验证通过、强制终止总开关被打开（T22 加固第一轮） | `{"enabled":true}` | `internal/api/tasks/guard.go`（`POST /api/preempt/guard/enable`） |
+| `force_kill_guard_first_enabled` | **首次**设置强制终止密码并启用（T22 复审 B：首启抢注可发现性；detail 只记来源 IP/actor，不含密码） | `{"firstTime":true,"source":"<来源 IP>"}` | 同上（`POST /api/preempt/guard/enable`，仅在尚未配置密码时） |
+| `force_kill_guard_disabled` | 密码验证通过、强制终止总开关被关闭（T22 加固第一轮） | `{"enabled":false}` | 同上（`.../disable`） |
+| `force_kill_password_changed` | 强制终止密码被修改；改完即撤销全部已签发短时令牌（T22 加固第一轮） | `{"passwordChanged":true}` | 同上（`.../password`） |
+| `preempt_auth_failed` | 强制终止密码校验失败（含 enable/disable/password/auth 四种入口；T22 加固第一轮） | `{"action":"enable|disable|password|auth","source":"<来源 IP>","lockedSeconds":0}` | 同上 |
 | `settings_updated` | 保存设置且**字段真的发生变化**时（值没变不写） | 普通字段：`{"changes":[{"field","from","to"}...],"source"}`；**敏感字段**：`{"field","secret":true,"changed":true}`（不写 from/to，T36） | `internal/api/admin/settings.go` |
 | `task_retry_scheduled` | 任务声明了重试策略、release 失败后自动重排（T24） | `{"taskId","title","attempts","at"}` | `internal/api/tasks/mutate.go` |
 | `task_failed` | 重试次数用尽，任务转 `failed` 放弃（T24） | `{"taskId","title","attempts","at"}` | 同上 |
@@ -62,6 +71,21 @@
   `task_preempt_needs_manual` 是 T21（抢占阶段 1）新增的让路状态机事件；
   由 `internal/preempt` 产生、API 与 ticker 写入，actor 分别是请求方（`api`/`desktop`）
   或定时器（`arbiter`）。
+- `task_force_killed` / `task_force_kill_failed` 是 T22（抢占阶段 2）的强制终止事件：
+  只在 P-1 请求方显式确认后由 `POST /api/preempt/force-kill` 写入；被拒绝的强杀
+  （保护名单、归属不明、宽限未过等）**不写事件**，与「失败操作不留痕」的既有约定一致。
+- `task_force_kill_superseded` / `task_force_kill_duplicate` 是 T22 review P1-1 修复后
+  新增的两条：前者表示强杀执行期间任务已经结束/释放/进入下一轮，强杀结果被丢弃
+  （任务终态不改写，但仍能从审计查到实际终止了几个进程）；后者表示重复请求命中
+  已落库结果（幂等，只留痕）。两条都由 `internal/api/tasks/processes.go` 写入。
+- `force_kill_guard_first_enabled` 是 T22 复审 B 新增：服务首次被设置强杀密码时单独留痕，
+  用户若没做过这个操作，说明本机有其它程序调过接口（配合桌面端身份层封闭首启抢注）。
+- `force_kill_guard_enabled` / `force_kill_guard_disabled` / `force_kill_password_changed` /
+  `preempt_auth_failed` 是 T22 加固第一轮（2026-12-02）新增的强制终止开关/密码事件
+  （`internal/api/tasks/guard.go`）。**detail 里绝不出现密码、密码哈希、短时令牌或
+  capability**：只记动作、来源 IP、锁定剩余秒数。失败的操作通常不写事件，但这四条是
+  例外（安全配置变更/认证失败本身就要留痕，便于事后解释「谁在什么时候试图打开强杀」）。
+
 - T24 的 `task_retry_scheduled` / `task_failed` / `task_dep_failed` 由任务队列 DAG
   在 release 失败时产生，actor=`arbiter`；`rule_*` 由规则引擎/规则域写入，
   actor 是调用方（`api`/`desktop`）或引擎推进点（`arbiter`）。

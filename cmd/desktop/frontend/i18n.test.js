@@ -215,8 +215,8 @@ while ((m = TOKEN.exec(body)) !== null) {
   if (!/[\u4e00-\u9fff]/.test(text)) continue;
   if (!stack.some((f) => f.i18n)) uncovered.push(text.slice(0, 30));
 }
-// 4 个动态节点（三个折叠标题的初始计数 + 批量操作条初始「已选 0 项」）由 JS 渲染时重写，允许中文兜底
-const DYN_FALLBACK = ['租约（0）', '待批准（0）', '今日可用时段（0）', '已选 0 项'];
+// 动态节点（折叠标题的初始计数 + 批量操作条初始「已选 0 项」）由 JS 渲染时重写，允许中文兜底
+const DYN_FALLBACK = ['租约（0）', '待批准（0）', '今日可用时段（0）', '让路中断（0）', '已选 0 项'];
 eq('静态中文文本节点全部带 data-i18n（仅动态兜底节点除外）', uncovered.filter((x) => DYN_FALLBACK.indexOf(x) < 0), []);
 
 // 关键渲染函数里不再有裸中文（抽样：这些函数改坏了这里会红）

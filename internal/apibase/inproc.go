@@ -22,6 +22,15 @@ import (
 // 用法：path 必须是已注册的路由（如 "/api/calendar"），body 与 HTTP 请求体一致。
 // 返回解析后的 JSON 与状态码；非 JSON 响应体返回空 map。
 func DoJSON(h http.Handler, method, path string, body []byte) (map[string]any, int) {
+	return DoJSONWithHeaders(h, method, path, body, nil)
+}
+
+// DoJSONWithHeaders 与 DoJSON 相同，但允许调用方附加请求头（Nil = 不加）。
+//
+// 用途（T22 加固）：api.Server.HandleJSON 会把当前进程的桌面 capability 自动带上，
+// 这样桌面壳的进程内写操作（设置/优先级/强杀等敏感路由）继续可用；真实 HTTP 调用
+// 没有这个特权，必须自己从 ProgramData 读文件。
+func DoJSONWithHeaders(h http.Handler, method, path string, body []byte, headers map[string]string) (map[string]any, int) {
 	if len(body) == 0 {
 		body = []byte("{}")
 	}
@@ -37,6 +46,9 @@ func DoJSON(h http.Handler, method, path string, body []byte) (map[string]any, i
 	req.RemoteAddr = "127.0.0.1:0"
 	req.Host = "127.0.0.1"
 	req.Header.Set(HeaderClient, ClientDesktop)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 

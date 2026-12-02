@@ -23,6 +23,9 @@ func desktopPostJSON(t *testing.T, srv *api.Server, path, body string) (map[stri
 	req.Header.Set("Content-Type", "application/json")
 	// 桌面端标记：只读档下 /api/approve 这类写操作只对桌面端放行（模拟用户在界面上点）。
 	req.Header.Set("X-Arbiter-Client", "desktop")
+	// T22 加固：敏感操作还要带 capability（进程内桌面绑定的真实实现由 api.Server.HandleJSON
+	// 自动带上；测试直接走 Handler 时要自己补，等价于同进程的桌面壳）。
+	req.Header.Set("X-Arbiter-Desktop-Cap", srv.DesktopCapability())
 	srv.Handler().ServeHTTP(rec, req)
 	var out map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {

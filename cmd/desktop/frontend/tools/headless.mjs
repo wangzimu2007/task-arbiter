@@ -454,6 +454,22 @@ __HANDLERS__
     ExportData: function () {
       return JSON.stringify({ ok: true, path: 'arbiter-export-20261202-005000.zip', size: 4096 });
     },
+    // T22 加固：强杀 guard 状态与密码/令牌（默认关；启用态与错误路径由场景 handlers 覆盖）。
+    GetForceKillGuard: function () {
+      return JSON.stringify({ enabled: false, configured: false, lockedSeconds: 0 });
+    },
+    EnableForceKillGuard: function () {
+      return JSON.stringify({ ok: true, enabled: true, configured: true });
+    },
+    DisableForceKillGuard: function () {
+      return JSON.stringify({ ok: true, enabled: false, configured: true });
+    },
+    ChangeForceKillGuardPassword: function () {
+      return JSON.stringify({ ok: true, configured: true });
+    },
+    PreemptAuth: function () {
+      return JSON.stringify({ ok: true, token: 'stub-preempt-token', expiresAt: '2099-01-01T00:00:00' });
+    },
     // T20：钉住/清除任务优先级（真正改 STATE，失败路径由场景的 handlers 覆盖）
     SetTaskPriority: function (id, pinned) {
       var hit = findById(ensureList('tasks'), id);

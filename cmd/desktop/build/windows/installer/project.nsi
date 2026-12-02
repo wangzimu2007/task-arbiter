@@ -1,4 +1,4 @@
-﻿Unicode true
+Unicode true
 
 ####
 ## Please note: Template replacements don't work in this file. They are provided with default defines like
@@ -32,10 +32,10 @@
 ####
 ## Include the wails tools
 ####
-## 按用户安装（2026-12-01）：装到 %LOCALAPPDATA%\Programs\arbiter，不需要管理员权限。
-## Wails 模板已支持该分支（见 InstallDir 的 !ifdef WAILS_INSTALL_SCOPE），这里显式启用。
-!define WAILS_INSTALL_SCOPE "user"
-!define REQUEST_EXECUTION_LEVEL "user"
+## T22 第七轮（P1-A）：**必须**安装到 Program Files（祖先链全部 SYSTEM/Administrators/
+## TrustedInstaller 所有、Users 不可写）。LOCALAPPDATA 安装不满足服务端 pin 路径祖先链
+## 自检，会被 fail-closed 403，因此安装器改回机器级、需提权（UAC）。
+!define REQUEST_EXECUTION_LEVEL "admin"
 !include "wails_tools.nsh"
 
 # The version information for this two must consist of 4 parts
@@ -63,7 +63,7 @@ ManifestDPIAware true
 !insertmacro MUI_PAGE_WELCOME # Welcome to the installer page.
 # !insertmacro MUI_PAGE_LICENSE "resources\eula.txt" # Adds a EULA page to the installer
 ## 目录页顶部说明（2026-12-01）：允许用户自选目录，并提前说清权限边界。
-!define MUI_DIRECTORYPAGE_TEXT_TOP "安装位置可以自己选。$\r$\n默认装到当前用户目录 %LOCALAPPDATA%\Programs\arbiter，不需要管理员权限。$\r$\n选 Program Files 这类受保护目录时会因权限不足失败，安装器会当场提示。"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "桌面端必须装在 Program Files 下（默认 $PROGRAMFILES64\arbiter）。$\r$\n这是安全要求：服务端会校验安装路径的祖先目录不可被普通用户改写；$\r$\n装到用户目录（如 %LOCALAPPDATA%）会被判定不可信并拒绝桌面请求。"
 !insertmacro MUI_PAGE_DIRECTORY # In which folder install page.
 !insertmacro MUI_PAGE_INSTFILES # Installing page.
 !insertmacro MUI_PAGE_FINISH # Finished installation page.
@@ -78,33 +78,25 @@ ManifestDPIAware true
 
 Name "${INFO_PRODUCTNAME}"
 OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the installer's file.
-!ifdef WAILS_INSTALL_SCOPE
-  !if "${WAILS_INSTALL_SCOPE}" == "user"
-    InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
-  !else
-    InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
-  !endif
-!else
-  InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
-!endif # Default installing folder ($PROGRAMFILES is Program Files folder).
+InstallDir "$PROGRAMFILES64\arbiter" # T22 第七轮：固定 Program Files 下的受保护路径。
 ShowInstDetails show # This will always show the installation details.
 
-## 目录校验（2026-12-01）：用户改安装目录时真实探测一次可写性。
-## 不预提权（RequestExecutionLevel user），所以选到 Program Files 这类目录会写失败；
-## 这里在点「下一步」时就提示，而不是装到一半报错。
-Var PermProbe
-
+## 目录校验（T22 第七轮）：只允许 Program Files 下的路径（服务端要求 pin 路径祖先链受保护）。
+## 拒绝用户可写目录（LOCALAPPDATA、自建用户目录等），否则服务端会判定 desktop_image_untrusted。
+## 说明：这里只做 $PROGRAMFILES64 前缀比较，不做完整路径规范化（`..`/短名等极端输入依赖
+## NSIS 自身对 $INSTDIR 的处理；最终可信性由 write-desktop-pin.ps1 的祖先链校验与服务端
+## desktop_acl_windows.go 的祖先链自检兜底 —— 即使绕过本页也无法让用户可写路径通过）。
 Function .onVerifyInstDir
-  ClearErrors
-  CreateDirectory "$INSTDIR"
-  FileOpen $PermProbe "$INSTDIR\.wails-perm-test" w
-  IfErrors 0 permOk
-    MessageBox MB_ICONEXCLAMATION|MB_OK "这个目录当前用户没有写权限（例如 Program Files 等受保护目录）。$\r$\n$\r$\n请点「浏览」换一个自己能写的目录（例如 D:\Apps\arbiter），$\r$\n或者直接点「下一步」使用默认的用户目录。"
-    Goto permDone
-  permOk:
-    FileClose $PermProbe
-    Delete "$INSTDIR\.wails-perm-test"
-  permDone:
+  StrLen $0 "$PROGRAMFILES64"
+  StrCpy $1 "$INSTDIR" $0
+  StrCmp $1 "$PROGRAMFILES64" 0 instdirReject
+  StrCpy $1 "$INSTDIR" 1 $0
+  StrCmp $1 "\" 0 instdirReject
+  Goto instdirOk
+  instdirReject:
+    MessageBox MB_ICONEXCLAMATION|MB_OK "桌面端必须安装在 Program Files 下（例如 $PROGRAMFILES64\arbiter）。$\r$\n$\r$\n装到用户目录会被服务端身份层判定为不可信（403 desktop_image_untrusted），$\r$\n因此安装器不允许继续。请点「浏览」选择 Program Files 下的目录。"
+    Abort
+  instdirOk:
 FunctionEnd
 Function .onInit
    !insertmacro wails.checkArchitecture

@@ -35,6 +35,15 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/release", s.handleRelease)
 	mux.HandleFunc("/api/renew", s.handleRenew)
 	mux.HandleFunc("/api/yield", s.handleYield)
+	// T22 抢占阶段 2：进程树上报 + 宽限期后强制终止（只增端点，v1 客户端不会调用）。
+	mux.HandleFunc("/api/processes", s.handleProcessReport)
+	mux.HandleFunc("/api/preempt/force-kill", s.handleForceKill)
+	// T22 加固第一轮：强制终止的开关/密码/短时令牌（全部只允许桌面 capability）。
+	mux.HandleFunc("/api/preempt/guard", s.handlePreemptGuardStatus)
+	mux.HandleFunc("/api/preempt/guard/enable", s.handlePreemptGuardEnable)
+	mux.HandleFunc("/api/preempt/guard/disable", s.handlePreemptGuardDisable)
+	mux.HandleFunc("/api/preempt/guard/password", s.handlePreemptGuardPassword)
+	mux.HandleFunc("/api/preempt/auth", s.handlePreemptAuth)
 }
 
 // writeJSON / errBody 是基座同名函数的包内薄别名：让搬过来的 handler 正文

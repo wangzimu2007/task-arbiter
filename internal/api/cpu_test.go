@@ -73,6 +73,8 @@ func newCPUServer(t *testing.T, st *core.State, probe core.ProbeResult, topo cpu
 		}
 	}
 	s := New(db, fakeTopoProbes{probe: probe, topo: topo})
+	// 测试环境跳过桌面进程身份（cap 仍由各请求自带头；身份层另有专项测试）。
+	s.AllowUnverifiedDesktop = true
 	s.Now = func() time.Time { return time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local) }
 	return s, db
 }

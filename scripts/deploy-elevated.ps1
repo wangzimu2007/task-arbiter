@@ -116,20 +116,65 @@ if ($req.rebuildService) {
 if ($req.replaceDesktop) {
   try {
     $src = Join-Path $repo 'cmd\desktop\build\bin\arbiter.exe'
-    $targets = @(
-      (Join-Path $env:LOCALAPPDATA 'Programs\wangzimu2007\arbiter\arbiter.exe'),
-      (Join-Path $env:LOCALAPPDATA 'Programs\arbiter\arbiter.exe'),
-      (Join-Path $env:ProgramFiles 'wangzimu2007\arbiter\arbiter.exe')
-    )
-    $target = $targets | Where-Object { Test-Path $_ } | Select-Object -First 1
+    # T22 第七轮（P1-A）：桌面端固定安装到 Program Files（祖先链全部受保护、Users 不可写）。
+    # 旧版本可能装在 LOCALAPPDATA / Program Files\wangzimu2007，本步骤会**幂等迁移**：
+    # 停旧进程 → 备份旧目录到 ProgramData → 复制新 exe 到 Program Files → 更新快捷方式 → 删旧目录。
+    $targetDir = Join-Path $env:ProgramFiles 'arbiter'
+    $target = Join-Path $targetDir 'arbiter.exe'
+    $legacyDirs = @(
+      (Join-Path $env:LOCALAPPDATA 'Programs\wangzimu2007\arbiter'),
+      (Join-Path $env:LOCALAPPDATA 'Programs\arbiter'),
+      (Join-Path $env:ProgramFiles 'wangzimu2007\arbiter')
+    ) | Where-Object { $_ -and (Test-Path $_) }
+
+    function Update-ArbiterShortcuts([string[]]$FromDirs, [string]$ToExe) {
+      $shell = New-Object -ComObject WScript.Shell
+      $roots = @(
+        ([Environment]::GetFolderPath('Desktop')),
+        (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
+        (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs')
+      )
+      foreach ($root in $roots) {
+        if (-not $root -or -not (Test-Path $root)) { continue }
+        Get-ChildItem $root -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
+          try {
+            $sc = $shell.CreateShortcut($_.FullName)
+            $tp = $sc.TargetPath
+            if (-not $tp) { return }
+            foreach ($d in $FromDirs) {
+              if ($tp -like (($d.TrimEnd('\')) + '\*')) {
+                $sc.TargetPath = $ToExe
+                $sc.WorkingDirectory = (Split-Path -Parent $ToExe)
+                $sc.Save()
+                Log ("更新快捷方式：{0} → {1}" -f $_.FullName, $ToExe)
+                break
+              }
+            }
+          } catch { }
+        }
+      }
+    }
+
     if (-not (Test-Path $src)) { AddStep 'desktop' $false "缺构建产物 $src" }
-    elseif (-not $target) { AddStep 'desktop' $false '未找到已安装桌面端' }
     else {
-      Log ("目标桌面端：{0}" -f $target)
-      $running = Get-CimInstance Win32_Process -Filter "Name='arbiter.exe'" | Where-Object { $_.ExecutablePath -eq $target }
+      Log ("源构建产物：{0}" -f $src)
+      Log ("目标安装位置：{0}" -f $target)
+      $running = Get-CimInstance Win32_Process -Filter "Name='arbiter.exe'" | Where-Object {
+        $_.ExecutablePath -and (($_.ExecutablePath -like "$targetDir\*") -or ($legacyDirs | Where-Object { $_.ExecutablePath -like (($_ + '\*')) }))
+      }
       $wasRunning = [bool]$running
-      if ($running) { $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 800 }
-      # 源文件稳定性检查：连续 2 次间隔 1s 大小与时间戳一致才复制，避免构建中途拿到半成品
+      if ($running) {
+        $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Milliseconds 800
+        Log ("已关闭旧桌面端进程数：{0}" -f $running.Count)
+      }
+      New-Item -ItemType Directory -Force $targetDir | Out-Null
+      if (Test-Path $target) {
+        $bak = "$target.bak-$(Get-Date -Format yyyyMMdd-HHmmss)"
+        Copy-Item $target $bak -Force
+        Log ("备份原桌面端：{0}" -f $bak)
+      }
+      # 源文件稳定性检查：连续两次间隔 1s 大小/时间戳一致才复制（避免构建中途拿到半成品）
       $stable = $false
       for ($i = 0; $i -lt 8; $i++) {
         $a = Get-Item $src
@@ -138,12 +183,92 @@ if ($req.replaceDesktop) {
         if ($a.Length -eq $b.Length -and $a.LastWriteTimeUtc -eq $b.LastWriteTimeUtc) { $stable = $true; break }
       }
       if (-not $stable) { Log '警告：构建产物 8 秒内仍在变化，仍尝试复制' }
-      $bak = "$target.bak-$(Get-Date -Format yyyyMMdd-HHmmss)"
-      Copy-Item $target $bak -Force
       Copy-Item $src $target -Force
-      Log ("桌面端已替换：{0} B；备份 {1}" -f (Get-Item $target).Length, $bak)
-      if ($wasRunning) { Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) | Out-Null; Log '已重新拉起桌面端' }
-      AddStep 'desktop' $true "replaced=$target"
+      Log ("桌面端已复制到 Program Files：{0}（{1} B）" -f $target, (Get-Item $target).Length)
+
+      # 迁移：备份旧安装目录（ProgramData）后删除，并更新所有旧快捷方式指向新路径。
+      if ($legacyDirs.Count -gt 0) {
+        $backupRoot = Join-Path $env:ProgramData ('arbiter\backup\desktop-' + (Get-Date -Format yyyyMMdd-HHmmss))
+        foreach ($dir in $legacyDirs) {
+          try {
+            New-Item -ItemType Directory -Force $backupRoot | Out-Null
+            $leaf = Split-Path -Leaf $dir
+            $srcTag = if ($dir -like "$env:ProgramFiles\*") { 'PF' } elseif ($dir -like "$env:LOCALAPPDATA\*") { 'LOCALAPPDATA' } else { 'OTHER' }
+            $dest = Join-Path $backupRoot ($srcTag + '-' + $leaf)
+            Copy-Item $dir $dest -Recurse -Force -ErrorAction Stop
+            Log ("已备份旧安装目录：{0} → {1}" -f $dir, $dest)
+            Remove-Item $dir -Recurse -Force -ErrorAction Stop
+            Log ("已删除旧安装目录：{0}" -f $dir)
+          } catch { Log ("警告：旧安装目录备份/删除失败（需手动处理）：{0}" -f $_.Exception.Message) }
+        }
+        Update-ArbiterShortcuts -FromDirs $legacyDirs -ToExe $target
+      }
+      # 快捷方式可能已丢失/未创建：确保 Desktop 与开始菜单各有一条指向新路径。
+      $shell = New-Object -ComObject WScript.Shell
+      foreach ($lnk in @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'task-arbiter.lnk'),
+                         (Join-Path ([Environment]::GetFolderPath('Desktop')) 'arbiter.lnk'))) {
+        if (-not (Test-Path $lnk)) {
+          $sc = $shell.CreateShortcut($lnk); $sc.TargetPath = $target
+          $sc.WorkingDirectory = $targetDir; $sc.Save(); Log ("重建桌面快捷方式：{0}" -f $lnk)
+          break
+        }
+      }
+      if ($wasRunning) { Start-Process -FilePath $target -WorkingDirectory $targetDir | Out-Null; Log '已重新拉起桌面端' }
+      AddStep 'desktop' $true "installed=$target"
+    }
+    if (-not (Test-Path $src)) {
+      Log '缺构建产物：跳过 ACL/pin 步骤（不触碰既有安装，避免误记失败步骤）'
+      AddStep 'desktop-acl' $false 'skipped: missing build artifact'
+      AddStep 'desktop-pin' $false 'skipped: missing build artifact'
+    } else {
+      # T22 第五轮（复审 P1-2）：部署 fail-safe 顺序 —— 先收紧安装目录 ACL 并**显式校验**，
+      # 通过后才写身份 pin。任一步失败：不写 pin、失败步骤记入结果，部署整体 ok=false/非 0 退出。
+      $installDir = Split-Path -Parent $target
+      $hardenScript = Join-Path $repo 'scripts\harden-install-acl.ps1'
+      $aclOk = $false
+      if (Test-Path $hardenScript) {
+        try {
+          $hardenOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $hardenScript -Path $installDir 2>&1
+          $hardenCode = $LASTEXITCODE
+          $hardenLine = ($hardenOut | Select-Object -Last 1)
+          if ($hardenCode -eq 0) {
+            $aclOk = $true
+            Log ("安装目录 ACL 已收紧并校验：" + $hardenLine)
+            AddStep 'desktop-acl' $true "$hardenLine"
+          } else {
+            Log ("错误：安装目录 ACL 收紧/校验失败（exit=$hardenCode）：" + ($hardenOut -join ' '))
+            AddStep 'desktop-acl' $false ("exit=$hardenCode " + ($hardenOut -join ' '))
+          }
+        } catch {
+          Log ("错误：安装目录 ACL 步骤异常：" + $_.Exception.Message)
+          AddStep 'desktop-acl' $false $_.Exception.Message
+        }
+      } else {
+        Log ("错误：缺 " + $hardenScript + "，无法收紧安装目录 ACL")
+        AddStep 'desktop-acl' $false 'missing harden-install-acl.ps1'
+      }
+      if (-not $aclOk) {
+        # fail-safe：ACL 未收紧绝不写 pin（否则服务端自检会拒绝桌面身份，且误导排障）。
+        Log 'ACL 未收紧：跳过写身份 pin（fail-safe，桌面端将 fail-closed）'
+        AddStep 'desktop-pin' $false 'skipped: ACL not hardened'
+      } else {
+        $pinScript = Join-Path $repo 'scripts\write-desktop-pin.ps1'
+        if (Test-Path $pinScript) {
+          $pinOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $pinScript -ExePath $target 2>&1
+          $pinCode = $LASTEXITCODE
+          $pinLine = ($pinOut | Select-Object -Last 1)
+          if ($pinCode -eq 0) {
+            Log ("身份 pin：" + $pinLine)
+            AddStep 'desktop-pin' $true "$pinLine"
+          } else {
+            Log ("错误：写身份 pin 失败（桌面端将 fail-closed）：" + ($pinOut -join ' '))
+            AddStep 'desktop-pin' $false ($pinOut -join ' ')
+          }
+        } else {
+          Log ("错误：缺 " + $pinScript + "，桌面端身份 pin 未写（桌面端将 fail-closed）")
+          AddStep 'desktop-pin' $false 'missing write-desktop-pin.ps1'
+        }
+      }
     }
   } catch { AddStep 'desktop' $false $_.Exception.Message; Log ("桌面端步骤异常：{0}" -f $_.Exception.Message) }
 }

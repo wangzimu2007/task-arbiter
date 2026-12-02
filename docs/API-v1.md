@@ -32,6 +32,16 @@
 | 409 | `yield_requested` | 已请求对方让路（带 `retryAfterSec`、`graceSec`、`holders`；T21 带宽限期） | 重试 |
 | 409 | `blocked_by_non_yieldable` | 占用方不可让路（带 `holders`；含签到/游戏/手动/P-1/让路超时转人工） | **不跑** |
 | 409 | `no_yield_request` | 主动让路（`POST /api/yield`）时没有待处理请求（T21） | 忽略 |
+| 400 | `confirmation_required` | 强制终止缺显式确认（`confirm:true`，T22） | 用户二次确认后重试 |
+| 409 | `not_p1` | 强制终止的发起方不是人工钉住的 P-1（T22） | **不杀** |
+| 409 | `grace_not_expired` | 让路宽限期还没过，不能强制终止（T22） | 等持有者主动让路 |
+| 409 | `kill_forbidden` | 持有者本身是签到/游戏/手动/P-1，绝不终止（T22） | **不杀** |
+| 409 | `no_process_report` | 租约没有进程树上报，无法确认归属（T22） | 让 wrapper 先上报 |
+| 409 | `process_not_owned` | 根进程启动时间与上报不符（疑似 PID 复用，T22） | **不杀** |
+| 409 | `no_live_process` | 上报的进程树已全部退出，无需强杀（T22） | 等其自行释放 |
+| 409 | `protected_process` | 进程树命中保护名单/系统关键进程（T22） | **不杀** |
+| 409 | `force_kill_failed` | 强制终止部分/全部失败，任务转 needsManual（T22） | 人工处理或重试 |
+| 409 | `no_active_lease` | 强制终止时任务没有活跃租约（T22） | 刷新状态 |
 | 409 | `resource_busy` | 槽位/显存/内存/算力不足（带 `detail`） | 重试或等待 |
 | 409 | `lease_expired` | 续租时租约已过期 | 重新 acquire |
 | 409 | `not_repayable` | 归还令牌时资源不够 | 稍后再试 |
@@ -65,6 +75,18 @@ T21 说明：`preempted` = 「让路中断」。**阶段 1 不杀进程**，只�
 才进入；任务释放租约、留中断快照，按冷却（默认 120s，指数退避，上限 15min）自动重排队，
 累计让路 3 次转人工。超时（宽限期 180s 未让路）的持有者被标 `needsManual=true`，
 同样等人工处理。
+
+T22（阶段 2，已实现）在阶段 1 之上增加强制终止路径：
+
+```
+running ──P-1 请求方显式确认 + 让路宽限期已过──▶ 强制终止持有者进程树 ──▶ preempted（自动重排队）
+                                                  └─部分/全部失败──▶ 保持 running + needsManual（租约不释放，不假装成功）
+```
+
+边界：只有**人工钉住的 P-1 任务**能发起、调用方必须显式 `confirm=true`；持有者是
+签到/游戏/手动/P-1 时绝不杀；必须先上报进程树且根进程启动时间对得上（防 PID 复用）；
+命中保护名单/系统关键进程整单拒绝；签到窗口/游戏窗口的前台进程天然不可让路，因此
+也走不到强制终止。
 
 ### 租约（lease）
 
@@ -214,6 +236,18 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
 - `policy` 块追加 `yieldGraceSec`（默认 180）、`preemptRequeueSec`（基础冷却 120）、
   `maxPreempts`（连续让路上限 3）。
 
+**T22 抢占阶段 2 的新增读字段**（只增不改）：
+
+- `leases[].processReport`：持有者上报的进程树（`taskId` / `leaseId` / `root{pid,name,startedAt}` /
+  `children[]` / `reportedAt` / `source`）；没有上报的租约不出现该字段；
+- `tasks[].forceKill` 与 `preempted[].forceKill`：最近一次强制终止结果
+  （`at` / `byTaskId` / `byTitle` / `actor` / `confirmed` / `success` / `partial` /
+  `alreadyExited` / `killed[]` / `failed[]` / `rejected[]` / `reason`）；
+- `interrupt` 快照追加 `forceKilled`（是否强杀产生）、`forceKill`（同上）、
+  `processReport`（强杀时依赖的进程树）；恢复后仍有 `recoveredAt` / `requeueReason`；
+- `policy` 块追加 `forceKillP1Only: true`、`forceKillConfirmRequired: true`、
+  `forceKillRequiresProcessReport: true`（UI 据此显示强杀入口与风险文案）。
+
 ### `GET /api/free-slots`
 
 ```json
@@ -347,8 +381,9 @@ open ──repay-start──▶ repaying ──done(ok)──▶ 删除
   `preempted:true`、`task`、`interrupt`、`requeueAt`（只增不改）。
 
 阶段 1 **不杀进程**：服务器只会「请求让路」，是否让、什么时候让由持有者决定；
-宽限期（默认 180s）过了仍未让路，持有者被标 `needsManual=true`（不杀、不抢占），
-等人工处理（阶段 2 T22 才做进程树上报与强制终止）。
+宽限期（默认 180s）过了仍未让路，持有者被标 `needsManual=true`（不杀、不抢占）。
+阶段 2（T22）在此之上提供 `POST /api/preempt/force-kill`：只有 P-1 请求方显式确认、
+且持有者上报过进程树时，才会强制终止进程树（保护名单/签到/游戏/手动/P-1 绝不杀）。
 
 ### `POST /api/renew`
 
@@ -409,8 +444,168 @@ acquire 在「状态 approved」之后、签到/保留时段判定之前，还�
 - 任务不存在 → 404 `task_not_found`；既非 `preempted` 也非 `needsManual` → 400 `invalid_param`
 - 属于桌面/人工操作：**不在只读档的调度脚本白名单里**（桌面端自动豁免）。
 
+### `POST /api/processes`　`{"taskId","leaseId","rootPid","rootName","rootStartedAt","children":[...]}`
+
+持有者上报**本次运行的进程树**（T22）。服务端填 `reportedAt`（不信客户端时间），
+同一租约多次上报以最新一次为准（覆盖式）：
+
+```json
+{"taskId":"task-xxx","leaseId":"lease-yyy","rootPid":12345,"rootName":"powershell.exe",
+ "rootStartedAt":"2026-12-02T03:00:00","source":"wrap-task",
+ "children":[{"pid":12346,"name":"python.exe","startedAt":"2026-12-02T03:00:01"}]}
+```
+
+- `children` 里的重复 PID / 根 PID / 非法 PID 会被忽略；上限 256 个；
+- 上报内容只用于强制终止前的归属校验（根进程启动时间必须对得上，防 PID 复用），
+  不影响任何调度判定；
+- 成功：`{"ok":true,"taskId":...,"leaseId":...,"rootPid":...,"processCount":N,"reportedAt":...,"source":"wrap-task"}`
+- 参数错误 → 400 `invalid_param`；任务不存在 → 404 `task_not_found`；
+  任务没有活跃租约 → 404 `lease_not_found`（没有租约的进程树无法绑定到一次运行）；
+- 仓库内提供了一个上报脚本 `scripts/report-process-tree.ps1`（支持独立调用或 dot-source），
+  v1 原版 `wrap-task.ps1` 不在本仓库、未改动，接入层需要显式调用它。
+- **权限与身份（T22 加固后）**：`/api/processes` 只认 per-lease `reportToken` + `holderPID`
+  归属校验，**不需要桌面标记**。readonly 档不在白名单（403 `read_only`），调用方需要显式切
+  `readwrite`；带 `X-Arbiter-Client: desktop` 但进程身份不符会被 403
+  `desktop_identity_mismatch`。上报脚本已改为 readwrite + `-ReportToken`、**不带 desktop 头**
+  （普通进程冒充桌面端会被身份层拒绝）。
+
+### `POST /api/preempt/force-kill`　`{"taskId","leaseId","byTaskId","confirm":true,"reason"?}`
+
+宽限期后**强制终止**持有者进程树（T22）。仅限人工钉住的 P-1 请求方，且必须显式确认：
+
+```json
+{"taskId":"task-holder","leaseId":"lease-yyy","byTaskId":"task-p1",
+ "confirm":true,"reason":"P-1 紧急任务等不及"}
+```
+
+前置条件（任一不满足直接 4xx，**不杀任何进程**）：
+
+1. 租约存在且任务在跑；
+2. 租约上有让路请求，且 `yieldRequested.timedOut=true`（宽限期已过）；
+3. 发起方（`byTaskId`，缺省取租约上的 `yieldRequested.by`）必须是 **P-1** 且仍在排队；
+4. 持有者本身不是 签到 / 游戏 / 手动 / P-1（`kill_forbidden`）；
+5. 租约上报过进程树，根进程启动时间与上报吻合；租约上有 `holderPid`（wrap-task 自身）时，
+   根进程还必须是它本身或其后代（`no_process_report` / `process_not_owned`）；
+6. 进程树里没有保护名单成员/系统关键进程（`protected_process`，整单拒绝，不杀一半）。
+
+成功：进程树终止后租约释放、任务进入 `preempted`（带中断快照 + 强杀记录），
+按冷却自动重排队；P-1 请求方可以立刻 acquire：
+
+```json
+{"ok":true,"preempted":true,"killed":[{"pid":12346,"name":"python.exe"},{"pid":12345,"name":"powershell.exe"}],
+ "failed":[],"rejected":[],"task":{...},"interrupt":{...},"requeueAt":"2026-12-02T03:05:00","forceKill":{...}}
+```
+
+部分/全部终止失败（例如 Access denied）→ 409 `force_kill_failed`，任务保持 `running`
+并标 `needsManual=true`、租约**不释放**，逐 PID 失败原因在 `failed[]`（**不假装成功**）；
+修好后可用同样请求重试。已经成功强杀过的任务重复请求 → 200 `{"ok":true,"alreadyKilled":true}`
+（幂等，不重复终止）。
+
+写审计事件：成功 `task_force_killed`，失败 `task_force_kill_failed`；重复/被并发覆盖
+`task_force_kill_duplicate` / `task_force_kill_superseded`。
+
+**T22 加固（默认关闭 + 密码 + 桌面身份）**：强杀默认**关闭**，必须先由用户在桌面端用密码
+打开，并用密码换短时令牌；`{"authToken":"<...>"}` 必填（也可放 `X-Arbiter-Preempt-Token` 头，
+默认 5 分钟，改密码/关开关即撤销）。请求还要通过四层闸门（顺序固定）：
+
+1. 本机 + 桌面标记 + 正确 capability + **可信桌面身份**（调用方进程镜像路径/哈希 = 部署 pin）
+   → 否则 403 `desktop_capability_required` / `desktop_identity_mismatch` /
+   `desktop_image_untrusted`；
+2. 功能开关 `settings.forceKillEnabled=true` → 否则 403 `force_kill_disabled`；
+3. 来源未被密码失败限流锁定 → 否则 429 `preempt_locked`（`retryAfterSec`）；
+4. `authToken` 有效 → 否则 401 `bad_auth_token`。
+
+> **当前实际不可达（fail-closed）**：`wrap-task.ps1` 还未接入 `/api/processes` 上报进程树
+> （仓库里只有工具脚本 `scripts\report-process-tree.ps1`，包装器没有调用它），所以租约没有
+> `processReport` → 强杀停在前置条件 5，返回 409 `no_process_report`。包装器接入前阶段 2
+> 不会误杀任何进程。
+
 ---
 
+## 4.5 T22 加固：强制终止开关 / 密码 / capability / 桌面身份
+
+> 本节覆盖 T22 加固后（第一~五轮）的全部新增语义；旧版「只有 X-Arbiter-Client 头」的口径
+> 全部作废。
+
+### guard 端点（桌面 capability + 桌面身份，默认关闭）
+
+| 端点 | 请求 | 成功响应 |
+|---|---|---|
+| `GET /api/preempt/guard` | — | `{"enabled":false,"configured":false,"lockedSeconds":0}` |
+| `POST /api/preempt/guard/enable` | `{"password"}` | `{"ok":true,"enabled":true,"configured":true,"firstTime":bool,"settings":{...}}` |
+| `POST /api/preempt/guard/disable` | `{"password"}` | `{"ok":true,"enabled":false,"configured":true,"settings":{...}}` |
+| `POST /api/preempt/guard/password` | `{"oldPassword","newPassword"}` | `{"ok":true,"configured":true}` |
+| `POST /api/preempt/auth` | `{"password"}` | `{"ok":true,"token":"<...>","expiresAt":"..."}` |
+
+- 密码哈希存 `<服务数据目录>\force-kill-auth.json`（PBKDF2-HMAC-SHA256、20 万次迭代、
+  16B 随机盐；文件 ACL 收紧），**不可找回**：服务模式（LocalSystem）需管理员删除；本地库
+  模式归当前用户、通常可直接删除。
+- `enable` 首次 = 设置密码并启用（响应 `firstTime=true`，写审计
+  `force_kill_guard_first_enabled`）；已配置 = 校验密码后启用。
+- 失败限流（复审 C）：**同一来源 IP 在 `/api/preempt/auth` 连续失败 8 次 → 锁定 90 秒**；
+  guard 管理端点的密码校验**不计数、也不受锁定影响**（被刷锁时仍能改密/关闭）。
+- 错误码：400 `weak_password` / 401 `bad_password`（auth 第 8 次起带 `retryAfterSec`）/
+  403 `desktop_capability_required` / 404 无 / 409 `not_configured` / 429 `preempt_locked`。
+- 审计：`force_kill_guard_enabled` / `force_kill_guard_first_enabled` /
+  `force_kill_guard_disabled` / `force_kill_password_changed` / `preempt_auth_failed`
+  （不含密码/令牌/哈希）。
+
+### capability + 桌面身份（P1）
+
+- **capability**：服务启动时生成 32B 随机 capability（64 hex），优先写
+  `%PROGRAMDATA%\arbiter\desktop-cap.txt`（回落 `%LOCALAPPDATA%`），**服务重启即轮换**。
+  **凡带 `X-Arbiter-Client: desktop` 的请求（读+写、全部路径）都必须带正确
+  `X-Arbiter-Desktop-Cap`**，否则 403 `desktop_capability_required`。普通无标记读请求不受影响。
+- **桌面身份**：cap 之外还要求调用方进程可信 —— 服务按「监听端口 + RemoteAddr」反查客户端
+  PID（只接受回环），`QueryFullProcessImageNameW` 取镜像路径，必须等于 pin 的安装路径，且
+  **该路径文件内容 SHA-256 = pin 哈希**。任一失败 → 403 `desktop_identity_mismatch`
+  （响应不含路径/哈希/PID）。
+- **pin**：`%PROGRAMDATA%\arbiter\desktop-exe.json`（回落 LOCALAPPDATA），内容
+  `{"path","sha256","updatedAt"}`；服务启动加载、按 mtime 重载；**fail-closed**：pin 缺失/
+  不合法 → 所有桌面标记请求 403（桌面端整体不可用；本地库模式进程内不受影响）。
+- **ACL 是主边界，身份校验是第二道防线（第五轮复审）**：
+  - 文件属性（size/mtime/fileID/ChangeTime）**都可被同用户伪造**（
+    `SetFileInformationByHandle(FileBasicInfo)` 能写 ChangeTime），因此**不缓存哈希**：
+    每次身份校验都重新打开 pin 目标、在**同一句柄**上读完内容算 SHA-256；读前后同句柄各
+    Stat 一次，size/mtime 变化重试一次、仍不稳定 fail-closed。
+  - **服务端自检**：每次校验检查 pin 目标是否可被非管理员身份写（owner 必须
+    SYSTEM/Administrators/TrustedInstaller；DACL 无非受信写 ACE；reparse point 拒绝）。
+    可写 → 403 `desktop_image_untrusted`（部署漏收紧即 fail-closed），启动日志醒目告警。
+- **安装位置与祖先链（第七轮复审 P1-A/P1-B）**：pin 路径不只看叶子文件 —— **从盘根到叶子的
+  每一级**都必须是 SYSTEM/Administrators/TrustedInstaller 所有、无 reparse point、无「非受信
+  写 ACE」（目录级看 DELETE / WRITE_DAC / WRITE_OWNER / FILE_DELETE_CHILD；文件级看内容/
+  属性/ACL/DELETE），叶子文件还必须 NumberOfLinks=1（硬链接拒绝）。任一不满足 → 403
+  `desktop_image_untrusted`。原因：祖先目录可被同用户改写时，攻击者可以「改名已收紧的安装
+  目录 → 原路径放 payload 启动 → 再改回来」，此时进程镜像路径仍是 pin 路径、叶子哈希也对。
+  **因此桌面端必须安装在 Program Files**（`$PROGRAMFILES64\arbiter`）：LOCALAPPDATA 等
+  用户可写位置一律不满足前提，会被 fail-closed。安装器需提权（UAC），升级必须走提权部署。
+- **性能开销（第七轮 P3）**：每次桌面请求都要重新打开 pin 目标并算一遍 SHA-256（无缓存）。
+  以 20MB 镜像估算约几十 ms/次（本机 NVMe 实测远低于 100ms）；桌面端 5s tick 轮询下
+  平均 CPU 占用很低，若镜像异常大（>100MB）需在部署时评估。安全与可伪造属性的取舍：不缓存。- **部署 fail-safe**：`scripts\harden-install-acl.ps1` 收紧安装目录 ACL 并**显式校验**
+  （owner/断继承/无非受信写 ACE/路径无 reparse point），失败非 0 退出；
+  `deploy-elevated.ps1` / `setup-deploy-task.ps1` 按 **ACL → 校验 → 写 pin** 顺序执行，
+  任一步失败不写 pin；`write-desktop-pin.ps1` 写 pin 前再独立校验安装目录/exe 不可被
+  非管理员改写。收紧后仍允许桌面运行与用户读取；**以后桌面升级必须走提权部署**。
+- **进程内模式**（本地库模式 `App.*` → `api.Server.HandleJSON`）：RemoteAddr 源端口约定为 0
+  （真实 TCP 不可能出现），视为用户自己的桌面壳，不做 PID 反查。
+- **测试/A-B 逃生开关**：`ARBITER_ALLOW_UNVERIFIED_DESKTOP=1`，且**只在
+  `arbiter serve -probe fake` 时生效**（`service run` 永不生效），只跳过进程身份、cap 仍必须
+  正确。**仅测试/A-B 环境设置**，生产服务绝不设置。A/B 脚本同时使用 `-probe fake` + 该变量。
+- **测试隔离要求**：`go test ./...` 不得改写真实 `%PROGRAMDATA%`/`%LOCALAPPDATA%` 的
+  `desktop-cap.txt` / `desktop-exe.json`；`cmd/desktop`、`internal/api`、`internal/apibase`
+  的 TestMain 都把环境变量指到临时根，`cmd/desktop` 还在测试前后断言真实文件哈希/mtime 未变。
+
+### 残余风险（如实记录）
+
+- capability 是软秘密（同用户可读）；**ACL 是主边界，身份校验每次重新哈希**；
+  「注入桌面进程 / 读取其内存 / 在校验瞬间替换内容」等更高权限或竞态类攻击不在本层防护范围；
+- **LOCALAPPDATA 等用户可写安装位置不满足主边界前提**：服务端祖先链自检会判定
+  `desktop_image_untrusted`（fail-closed，所有带 desktop 标记的请求含 GET 全部 403；
+  **桌面端整体不可用，不是仅部分功能受影响**；本地库模式进程内除外）；
+  生产必须 Program Files 安装 + LocalSystem 服务 + 提权部署；
+- 桌面端数据/配置仍放 `%LOCALAPPDATA%\arbiter`（用户可写，属于数据不涉及身份）；
+- pin 缺失 → 桌面端整体不可用（fail-closed），部署流程必须生成 pin；
+- `wrap-task.ps1` 未接入进程树上报前，强杀实际不可达（409 `no_process_report`）。
 ## 5. 签到
 
 | 端点 | 请求 | 说明 |
@@ -616,8 +811,14 @@ POST /api/registry
 | `POST /api/rules/run` | — | 立即推进一轮（探针/时间规则），返回 `{ok,changed,fired,rules}` |
 
 **权限**：规则写接口（POST / delete / toggle / run）**不在** readonly 档的调度脚本白名单里——
-本机 AI 代理在只读档下 403 `read_only`，桌面端（`X-Arbiter-Client: desktop`）照常可用。
-GET 始终可读。
+本机 AI 代理在只读档下 403 `read_only`；带桌面标记的请求还必须带正确 capability 并通过
+桌面身份校验；GET 始终可读。
+
+**P-1 禁止（T22 复审 P0-2）**：`queue_task` 动作的 `action.priority=P-1` 在保存时直接
+400 `invalid_param`（P-1 只能由人工在桌面端设置）。升级前存下的历史规则若仍带 P-1，运行期
+自动降档到 P0，并在 `/api/rules/run` 的 `fired[].detail` 里标
+`priorityDowngraded:true` + `warning`。其它动作不建任务/不改优先级；`queue_task` 建任务仍走
+与 `POST /api/tasks` 相同的批准规则，不能绕过审批。
 
 ## 11. 任务队列 DAG（T24）
 

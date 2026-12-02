@@ -634,6 +634,17 @@
       background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
     }
     .dialog button.primary-danger:hover { filter: brightness(.94); }
+    /* T22 加固：强杀密码弹窗的输入区（密码只在本机内存里过一手，不回显、不落盘） */
+    .pw-fields { display: flex; flex-direction: column; gap: 10px; margin: 0 0 12px; }
+    .pw-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    .pw-field[hidden] { display: none; }
+    .pw-field input {
+      padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--field); color: var(--ink); font-size: 13px;
+    }
+    .pw-field input:focus { outline: none; border-color: var(--busy); }
+    .pw-fields + .onb-msg { margin: 0 0 8px; }
+    .dialog .note { margin: 0 0 14px; font-size: 12px; color: var(--muted); line-height: 1.6; }
 
     /* 轻量提示，替代 alert */
     .toast {
@@ -1702,6 +1713,18 @@
       </div>
     </details>
 
+    <!-- T22 抢占阶段 2：让路中断任务（快照 + 人工恢复）。强制终止入口在「租约」行上，
+         只对「P-1 请求方 + 宽限期已过 + 已上报进程树」的租约出现，并走二次确认。 -->
+    <details class="fold" id="foldPreempted" data-fold="preempted" open>
+      <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldPreemptedTitle" data-foldlabel="让路中断">让路中断（0）</span></summary>
+      <div class="fold-body" id="foldPreemptedBody">
+        <table>
+          <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="task.priority.label" >优先级</th><th data-i18n="table.reason" >原因</th><th data-i18n="preempt.colSnapshot" >中断快照</th><th data-i18n="table.actions" >操作</th></tr></thead>
+          <tbody id="preempted"><tr><td data-i18n="fold.emptyPreempted" colspan="5" class="empty">没有让路中断的任务</td></tr></tbody>
+        </table>
+      </div>
+    </details>
+
     <section id="foreignSection">
       <div class="hist-head">
         <h2 data-i18n="foreign.title" >外部占用检测</h2>
@@ -1817,6 +1840,35 @@
       <div class="actions">
         <button data-i18n="bulk.cancel" id="dlgCancel">取消</button>
         <button data-i18n="common.ok" id="dlgOk" class="primary-danger">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- T22 加固第二轮：强杀密码弹窗（第三层确认；单密码 / 改密码双密码两种模式）。
+       密码只在页面内存里过一手：成功后立刻清空输入框，不写 localStorage、不回显。 -->
+  <div id="pwMask" class="mask" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+      <h3 id="pwTitle"></h3>
+      <p id="pwBody"></p>
+      <div class="pw-fields">
+        <label class="pw-field" id="pwOldWrap" hidden>
+          <span data-i18n="forcekill.oldLabel" id="pwOldLabel">当前密码</span>
+          <input id="pwOld" type="password" autocomplete="off" maxlength="128" />
+        </label>
+        <label class="pw-field" id="pwNewWrap" hidden>
+          <span data-i18n="forcekill.newLabel" id="pwNewLabel">新密码</span>
+          <input id="pwNew" type="password" autocomplete="new-password" maxlength="128" />
+        </label>
+        <label class="pw-field" id="pwOneWrap" hidden>
+          <span data-i18n="forcekill.oneLabel" id="pwOneLabel">密码</span>
+          <input id="pwOne" type="password" autocomplete="current-password" maxlength="128" />
+        </label>
+      </div>
+      <div class="onb-msg" id="pwMsg" role="status"></div>
+      <p data-i18n="forcekill.hint" class="note" id="pwHint">密码只存本机（哈希），不可找回；忘记需管理员删除凭据文件 force-kill-auth.json。</p>
+      <div class="actions">
+        <button data-i18n="bulk.cancel" id="pwCancel" type="button">取消</button>
+        <button data-i18n="forcekill.confirmPassword" id="pwOk" type="button" class="primary-danger">确定</button>
       </div>
     </div>
   </div>
@@ -2143,6 +2195,24 @@
               <label data-i18n-title="settings.foreignScanTitle" class="switch" title="外部占用检测只提示疑似自动化进程，不会结束任何进程"><input id="setForeignScan" type="checkbox" /><span data-i18n="settings.foreignScan">启用外部占用检测</span></label>
               <label data-i18n-title="settings.foreignUnknownTitle" class="switch" title="也列出内存 ≥ 512MB 或正在前台、但没命中已知签名的进程"><input id="setForeignUnknown" type="checkbox" /><span data-i18n="settings.foreignUnknown">同时显示高占用未知进程</span></label>
               <p data-i18n="settings.foreignNote" class="note">只提示、不会结束任何进程；勾选后立即保存。</p>
+            </div>
+            <!-- T22 加固第二轮：抢占强制终止（默认关闭；启用/改密/关闭都要密码；状态由 JS 接线） -->
+            <div class="set-card" id="setCardForceKill">
+              <h5 data-i18n="settings.forceKillTitle">抢占强制终止</h5>
+              <p data-i18n="settings.forceKillRisk" class="note">可强制结束持有者的整棵进程树（含未保存进度），操作不可撤销；建议只在 P-1 抢占场景使用。</p>
+              <div class="set-row">
+                <span data-i18n="settings.forceKillStatus">状态</span>
+                <span class="pill" id="setForceKillStatus">—</span>
+                <span data-i18n="settings.forceKillDefaultOff" class="note">默认关闭，启用后仍需密码解锁。</span>
+              </div>
+              <div class="sched-actions">
+                <button id="setForceKillEnable" type="button" data-i18n="settings.forceKillEnable">启用…</button>
+                <button id="setForceKillChange" type="button" data-i18n="settings.forceKillChange">修改密码…</button>
+                <button id="setForceKillDisable" type="button" class="danger" data-i18n="settings.forceKillDisable">关闭…</button>
+              </div>
+              <div class="onb-msg" id="setForceKillMsg"></div>
+              <p data-i18n="settings.forceKillPasswordNote" class="note">密码哈希只存本机数据目录，不可找回；忘记密码需管理员删除凭据文件 force-kill-auth.json。</p>
+              <p data-i18n="settings.forceKillCapNote" class="note">服务模式下敏感操作需要桌面 capability：服务重启会轮换，桌面端收到 403 会自动重读文件并重试一次。</p>
             </div>
           </section>
 
@@ -2645,6 +2715,7 @@ const I18N = {
     "audit.kindPriority": "优先级",
     "audit.kindRestore": "恢复",
     "audit.kindSecurityPreset": "安全档位",
+    "audit.kindForceKillFirstEnabled": "强杀首启",
     "audit.kindSettings": "设置",
     "audit.loading": "加载中…",
     "audit.nextPage": "下一页",
@@ -2923,8 +2994,10 @@ const I18N = {
     "fold.emptyAway": "今天没有日程",
     "fold.emptyLeases": "暂无租约",
     "fold.emptyPending": "没有待批准任务",
+    "fold.emptyPreempted": "没有让路中断的任务",
     "fold.leases": "租约",
     "fold.pending": "待批准",
+    "fold.preempted": "让路中断",
     "fold.titleCount": "{label}（{n}）",
     "footer.updated": "更新于 {time} · {leases} 条租约 · {pending} 条待批准",
     "foreign.catEmulator": "模拟器",
@@ -3285,6 +3358,15 @@ const I18N = {
     "settings.footHint": "保存会提交周期 / 缓冲 / 留存 / 访问控制等设置",
     "settings.foreign": "外部占用检测",
     "settings.foreignNote": "只提示、不会结束任何进程；勾选后立即保存。",
+    "settings.forceKillCapNote": "服务模式下敏感操作需要桌面 capability：服务重启会轮换，桌面端收到 403 会自动重读文件并重试一次。",
+    "settings.forceKillChange": "修改密码…",
+    "settings.forceKillDefaultOff": "默认关闭，启用后仍需密码解锁。",
+    "settings.forceKillDisable": "关闭…",
+    "settings.forceKillEnable": "启用…",
+    "settings.forceKillPasswordNote": "密码哈希只存本机数据目录，不可找回；忘记密码需管理员删除凭据文件 force-kill-auth.json。",
+    "settings.forceKillRisk": "可强制结束持有者的整棵进程树（含未保存进度），操作不可撤销；建议只在 P-1 抢占场景使用。",
+    "settings.forceKillStatus": "状态",
+    "settings.forceKillTitle": "抢占强制终止",
     "settings.foreignScan": "启用外部占用检测",
     "settings.foreignScanTitle": "外部占用检测只提示疑似自动化进程，不会结束任何进程",
     "settings.foreignUnknown": "同时显示高占用未知进程",
@@ -3477,6 +3559,64 @@ const I18N = {
     "stats.vram": "VRAM 真可用",
     "stats.vramSub": "总 {total} · 已用 {used} · 借出未还 {reserved}",
     "stats.week": "第 {n} 周",
+    "preempt.colSnapshot": "中断快照",
+    "preempt.confirmRequired": "强制终止需要显式确认",
+    "preempt.forceKill": "强制终止",
+    "preempt.forceKilled": "已强制终止 {n} 个进程",
+    "preempt.graceNotExpired": "让路宽限期未过，等持有者主动让路",
+    "preempt.killConfirmBody": "将强制结束「{name}」及其进程树（{n} 个进程）。这是破坏性操作：未保存的进度会丢失；仅对人工钉住的 P-1 任务、且让路宽限期已过时开放。",
+    "preempt.killConfirmTitle": "强制终止（仅 P-1）",
+    "preempt.killContinue": "继续",
+    "preempt.killDone": "已强制终止 {n} 个进程，任务进入让路中断并自动重排队",
+    "preempt.killFailed": "强制终止失败：{detail}",
+    "preempt.killFinalBody": "再次确认：真的强制结束「{name}」的进程树吗？此操作不可撤销。",
+    "preempt.killFinalTitle": "再次确认",
+    "preempt.needsManual": "需人工处理",
+    "preempt.noProcessReport": "未上报进程树，无法确认进程归属",
+    "preempt.noRequest": "没有让路请求",
+    "preempt.noSnapshot": "无快照",
+    "preempt.notP1": "只有 P-1 任务可以强制终止",
+    "preempt.processTree": "根进程 {root} · 子进程 {n} 个",
+    "preempt.recover": "恢复",
+    "preempt.recoverFailed": "恢复失败：{detail}",
+    "preempt.recovered": "已恢复，任务重新进入排队",
+    "preempt.requeueAt": "自动重排 {time}",
+    "preempt.resumeHint": "恢复后任务立即重新排队（不会自动执行，等再次 acquire）",
+    "preempt.timedOut": "让路超时",
+    "preempt.timedOutHint": "让路宽限期已过：P-1 任务可在二次确认后强制终止",
+    "forcekill.authBody": "强制终止需要密码解锁：解锁后 5 分钟内有效，期间再次强杀不用重输。",
+    "forcekill.authTitle": "输入强杀密码",
+    "forcekill.badPassword": "密码错误，请重试",
+    "forcekill.badToken": "授权令牌已失效，请重新输入密码",
+    "forcekill.capMissing": "桌面 capability 不可用：{detail}",
+    "forcekill.changeBody": "先输入当前密码，再输入两次新密码（至少 8 个字符）。",
+    "forcekill.changeTitle": "修改强杀密码",
+    "forcekill.confirmPassword": "确定",
+    "forcekill.disableBody": "关闭后租约行不再提供强制终止；密码会保留，下次启用不用重设。",
+    "forcekill.disableDone": "强制终止已关闭",
+    "forcekill.disableTitle": "关闭强制终止",
+    "forcekill.disabledHint": "强制终止未启用：请先在「设置 → 资源与准入」里启用",
+    "forcekill.enableBody": "输入密码以启用强制终止。",
+    "forcekill.enableDone": "强制终止已启用",
+    "forcekill.enableTitle": "启用强制终止",
+    "forcekill.enabled": "已启用",
+    "forcekill.hint": "密码只存本机（哈希），不可找回；忘记需管理员删除凭据文件 force-kill-auth.json。",
+    "forcekill.locked": "密码错误次数过多，请 {sec} 秒后再试",
+    "forcekill.lockedStatus": "已锁定（{sec} 秒）",
+    "forcekill.newLabel": "新密码",
+    "forcekill.newRequired": "请输入新密码",
+    "forcekill.notEnabled": "未启用",
+    "forcekill.oldLabel": "当前密码",
+    "forcekill.oldRequired": "请输入当前密码",
+    "forcekill.oneLabel": "密码",
+    "forcekill.passwordChanged": "强杀密码已修改",
+    "forcekill.passwordRequired": "请输入密码",
+    "forcekill.setBody": "第一次启用需要设置密码：密码哈希只存本机，不可找回；忘记后需管理员删除凭据文件。",
+    "forcekill.firstEnableWarning": "注意：该密码将成为唯一凭据。如果你没做过这个操作，说明本机有其它程序调用过接口，请立即修改密码或关闭并检查。",
+    "forcekill.setTitle": "设置强杀密码",
+    "forcekill.tooShort": "密码至少 {n} 个字符",
+    "forcekill.unknown": "未知（读不到状态）",
+    "forcekill.working": "验证中…",
     "status.expired": "已过期",
     "status.running": "运行中",
     "svc.clearFailed": "清除失败：{detail}",
@@ -3864,6 +4004,7 @@ const I18N = {
     "audit.kindPriority": "Priority",
     "audit.kindRestore": "Restore",
     "audit.kindSecurityPreset": "Security preset",
+    "audit.kindForceKillFirstEnabled": "Force-kill first enabled",
     "audit.kindSettings": "Settings",
     "audit.loading": "Loading…",
     "audit.nextPage": "Next",
@@ -4142,8 +4283,10 @@ const I18N = {
     "fold.emptyAway": "No schedule today",
     "fold.emptyLeases": "No leases",
     "fold.emptyPending": "No tasks awaiting approval",
+    "fold.emptyPreempted": "No preempted tasks",
     "fold.leases": "Leases",
     "fold.pending": "Pending approval",
+    "fold.preempted": "Preempted",
     "fold.titleCount": "{label} ({n})",
     "footer.updated": "Updated {time} · {leases} leases · {pending} pending",
     "foreign.catEmulator": "Emulator",
@@ -4504,6 +4647,15 @@ const I18N = {
     "settings.footHint": "Save submits cycle / buffers / retention / access control and other settings",
     "settings.foreign": "External process detection",
     "settings.foreignNote": "Hints only, never kills processes; saved immediately on change.",
+    "settings.forceKillCapNote": "In service mode, sensitive actions need the desktop capability: a service restart rotates it, and the desktop app re-reads the file and retries once after a 403.",
+    "settings.forceKillChange": "Change password…",
+    "settings.forceKillDefaultOff": "Off by default; once enabled it still needs a password unlock.",
+    "settings.forceKillDisable": "Disable…",
+    "settings.forceKillEnable": "Enable…",
+    "settings.forceKillPasswordNote": "Only a salted password hash is stored in the local data directory and it cannot be recovered; if forgotten, an administrator must delete force-kill-auth.json.",
+    "settings.forceKillRisk": "Force-stops the holder's whole process tree (unsaved work is lost) and cannot be undone. Intended only for P-1 preemption.",
+    "settings.forceKillStatus": "Status",
+    "settings.forceKillTitle": "Preemption force kill",
     "settings.foreignScan": "Enable external process detection",
     "settings.foreignScanTitle": "External process detection only hints at automation-like processes and never kills anything",
     "settings.foreignUnknown": "Also show high-usage unknown processes",
@@ -4696,6 +4848,64 @@ const I18N = {
     "stats.vram": "VRAM free (real)",
     "stats.vramSub": "Total {total} · used {used} · lent {reserved}",
     "stats.week": "Week {n}",
+    "preempt.colSnapshot": "Interrupt snapshot",
+    "preempt.confirmRequired": "Force kill requires explicit confirmation",
+    "preempt.forceKill": "Force kill",
+    "preempt.forceKilled": "Force-killed {n} process(es)",
+    "preempt.graceNotExpired": "Yield grace has not expired; wait for the holder to yield",
+    "preempt.killConfirmBody": "This will force-stop \"{name}\" and its process tree ({n} process(es)). It is destructive: unsaved progress is lost. Only available for manually pinned P-1 tasks after the yield grace period expired.",
+    "preempt.killConfirmTitle": "Force kill (P-1 only)",
+    "preempt.killContinue": "Continue",
+    "preempt.killDone": "Force-killed {n} process(es); the task is preempted and will be requeued",
+    "preempt.killFailed": "Force kill failed: {detail}",
+    "preempt.killFinalBody": "Confirm again: really force-stop the process tree of \"{name}\"? This cannot be undone.",
+    "preempt.killFinalTitle": "Confirm again",
+    "preempt.needsManual": "Needs manual handling",
+    "preempt.noProcessReport": "No process tree reported; ownership cannot be verified",
+    "preempt.noRequest": "No yield request",
+    "preempt.noSnapshot": "No snapshot",
+    "preempt.notP1": "Only P-1 tasks may force-kill",
+    "preempt.processTree": "Root {root} · {n} child process(es)",
+    "preempt.recover": "Resume",
+    "preempt.recoverFailed": "Resume failed: {detail}",
+    "preempt.recovered": "Resumed; the task is queued again",
+    "preempt.requeueAt": "Auto-requeue at {time}",
+    "preempt.resumeHint": "Resuming queues the task again immediately (it will not run until the next acquire)",
+    "preempt.timedOut": "Yield timed out",
+    "preempt.timedOutHint": "Yield grace expired: a P-1 task may force-kill after double confirmation",
+    "forcekill.authBody": "Force kill needs a password unlock. One unlock stays valid for 5 minutes, so repeated force-kills within that window do not ask again.",
+    "forcekill.authTitle": "Enter force-kill password",
+    "forcekill.badPassword": "Wrong password; try again",
+    "forcekill.badToken": "Authorization token expired; enter the password again",
+    "forcekill.capMissing": "Desktop capability unavailable: {detail}",
+    "forcekill.changeBody": "Enter the current password, then the new password twice (at least 8 characters).",
+    "forcekill.changeTitle": "Change force-kill password",
+    "forcekill.confirmPassword": "Confirm",
+    "forcekill.disableBody": "After disabling, lease rows no longer offer force kill. The password is kept for the next enable.",
+    "forcekill.disableDone": "Force kill disabled",
+    "forcekill.disableTitle": "Disable force kill",
+    "forcekill.disabledHint": "Force kill is not enabled: enable it in Settings → Resources & admission first",
+    "forcekill.enableBody": "Enter the password to enable force kill.",
+    "forcekill.enableDone": "Force kill enabled",
+    "forcekill.enableTitle": "Enable force kill",
+    "forcekill.enabled": "Enabled",
+    "forcekill.hint": "Only a salted hash is stored locally; it cannot be recovered. If forgotten, an administrator must delete the credential file force-kill-auth.json.",
+    "forcekill.locked": "Too many wrong passwords; try again in {sec} seconds",
+    "forcekill.lockedStatus": "Locked ({sec}s)",
+    "forcekill.newLabel": "New password",
+    "forcekill.newRequired": "Enter the new password",
+    "forcekill.notEnabled": "Not enabled",
+    "forcekill.oldLabel": "Current password",
+    "forcekill.oldRequired": "Enter the current password",
+    "forcekill.oneLabel": "Password",
+    "forcekill.passwordChanged": "Force-kill password changed",
+    "forcekill.passwordRequired": "Enter the password",
+    "forcekill.setBody": "The first enable sets the password. Only a salted hash is stored locally and it cannot be recovered; an administrator must delete the credential file if it is forgotten.",
+    "forcekill.firstEnableWarning": "Note: this password becomes the only credential. If you did not do this, another local program called the API: change the password or disable it and investigate immediately.",
+    "forcekill.setTitle": "Set force-kill password",
+    "forcekill.tooShort": "Password must be at least {n} characters",
+    "forcekill.unknown": "Unknown (status unavailable)",
+    "forcekill.working": "Verifying…",
     "status.expired": "Expired",
     "status.running": "Running",
     "svc.clearFailed": "Clear failed: {detail}",
@@ -6334,6 +6544,12 @@ function watchSystemLang() {
       return hit ? (hit.title || hit.taskId || id) : id;
     };
 
+    // T22：按租约 id 从最近一次 state 里找租约（表格行每 5 秒重画，按钮用事件委托）。
+    function findLease(leaseId) {
+      const leases = (lastState && Array.isArray(lastState.leases)) ? lastState.leases : [];
+      return leases.find((l) => (l.id || "") === leaseId) || null;
+    }
+
     // 小栏目折叠标题带数量：租约（0）/ 待批准（0）/ 今日可用时段（3），数量随数据实时更新。
     // 定义在 script 1（render 在这里），数量格式化复用 UI 纯函数 foldTitle（script 2 的折叠逻辑也用它）。
     function setFoldCount(id, label, n) {
@@ -6778,9 +6994,24 @@ function watchSystemLang() {
         const res = Object.entries(l.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
         const exp = hhmm(l.expiresAt);
         const tid = escHtml(l.taskId || "");
+        // T22：让路超时的租约显示「让路超时」徽标；只有 P-1 请求方 + 宽限期已过 +
+        // 已上报进程树时才出现「强制终止」入口（服务端会再独立校验一遍）。
+        const yieldTimedOut = !!(l.yieldRequested && l.yieldRequested.timedOut);
+        const yieldTag = yieldTimedOut
+          ? ' <span class="pill pending" title="' + escHtml(t("preempt.timedOutHint")) + '">' + escHtml(t("preempt.timedOut")) + '</span>'
+          : "";
+        const fk = p2ForceKillEligible(l, taskById);
+        // T22 加固：guard 未启用时按钮禁用（附提示），不给用户「点了才失败」的挫败感；
+        // 服务端仍独立校验（禁用只是界面口径）。
+        const fkEnabled = !!(typeof fkGuard !== "undefined" && fkGuard && fkGuard.enabled);
+        const fkBtn = fk.eligible
+          ? (fkEnabled
+            ? ` <button data-forcekill="${tid}" data-lease="${escHtml(l.id || "")}" class="danger">${escHtml(t("preempt.forceKill"))}</button>`
+            : ` <button data-forcekill="${tid}" data-lease="${escHtml(l.id || "")}" class="danger" disabled title="${escHtml(t("forcekill.disabledHint"))}">${escHtml(t("preempt.forceKill"))}</button>`)
+          : "";
         return `<tr><td>${escHtml(l.title || l.taskId)}</td><td>${prioCellHTML(taskById[l.taskId] || {})}</td><td>${escHtml(res)}</td><td>${escHtml(exp)}</td>
-          <td>${l.expired ? '<span class="pill pending">' + escHtml(t("status.expired")) + '</span>' : '<span class="pill">' + escHtml(t("status.running")) + '</span>'}</td>
-          <td><button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button></td></tr>`;
+          <td>${l.expired ? '<span class="pill pending">' + escHtml(t("status.expired")) + '</span>' : '<span class="pill">' + escHtml(t("status.running")) + '</span>'}${yieldTag}</td>
+          <td><button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button>${fkBtn}</td></tr>`;
       }).join("") : '<tr><td colspan="6" class="empty">' + escHtml(t("fold.emptyLeases")) + '</td></tr>';
 
       // 待批准列表按服务端给的 tasksByPriority 排（优先级是下游排期的事实源）；
@@ -6794,6 +7025,25 @@ function watchSystemLang() {
               <button data-delete="${id}" class="danger">${escHtml(t("common.delete"))}</button></td></tr>`;
       }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPending")) + '</td></tr>';
 
+      // T22：让路中断（preempted）任务 —— 展示中断快照 + 人工恢复入口。
+      // 快照里带强杀结果（forceKilled/killed）、进程树与自动重排队时间。
+      const preempted = st.preempted || [];
+      $("preempted").innerHTML = preempted.length ? preempted.map((it) => {
+        const info = p2InterruptInfo(it);
+        const bits = [];
+        if (it.preemptReason) bits.push(escHtml(it.preemptReason));
+        if (info.forceKilled) bits.push(escHtml(t("preempt.forceKilled", { n: info.killedCount })));
+        if (info.requeueAt) bits.push(escHtml(t("preempt.requeueAt", { time: p2ShortTime(info.requeueAt) })));
+        if (info.processTree.rootPid) {
+          bits.push(escHtml(t("preempt.processTree", { root: info.processTree.rootPid, n: info.processTree.childCount })));
+        }
+        if (it.needsManual) bits.push('<span class="pill pending">' + escHtml(t("preempt.needsManual")) + '</span>');
+        const id = escHtml(it.id || "");
+        return `<tr><td>${escHtml(it.title)}</td><td>${prioCellHTML(it)}</td><td>${escHtml(it.reason || "")}</td>
+          <td class="preempt-snap">${bits.join("<br>") || escHtml(t("preempt.noSnapshot"))}</td>
+          <td><button data-resume="${id}" title="${escHtml(t("preempt.resumeHint"))}">${escHtml(t("preempt.recover"))}</button></td></tr>`;
+      }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPreempted")) + '</td></tr>';
+
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
       $("away").innerHTML = today.length ? today.map((w) => {
         return `<tr><td>${escHtml(span(w.start, w.end))}</td><td>${escHtml(w.title || "")}</td></tr>`;
@@ -6804,6 +7054,7 @@ function watchSystemLang() {
       setFoldCount("foldLeasesTitle", t("fold.leases"), leases.length);
       setFoldCount("foldPendingTitle", t("fold.pending"), pending.length);
       setFoldCount("foldAwayTitle", t("fold.away"), today.length);
+      setFoldCount("foldPreemptedTitle", t("fold.preempted"), preempted.length);
       notifyLeaseChanges(st);
       renderCPUTopology(st);
       renderDevices(st);
@@ -6969,6 +7220,126 @@ function watchSystemLang() {
         .join("");
     }
 
+    // ---------- T22 抢占阶段 2（纯函数）----------
+    // 强制终止入口条件（与 Go 端 internal/api/tasks.prepareForceKill 同口径）：
+    //   1) 租约上已有让路请求、且宽限期已过（timedOut）；
+    //   2) 发起方是人工钉住的 P-1（priorityTier=explicit P-1）；
+    //   3) 租约上报过进程树（没有上报就无法确认归属，服务端也会拒绝）。
+    // 不碰 DOM、不调 t()：preempt.test.js 会把这一段原样抽到 vm 里测同一份实现。
+    function p2ForceKillEligible(lease, taskById) {
+      if (!lease || !lease.yieldRequested) return { eligible: false, code: "no_request" };
+      if (!lease.yieldRequested.timedOut) return { eligible: false, code: "grace_not_expired" };
+      if (!lease.processReport) return { eligible: false, code: "no_process_report" };
+      const by = lease.yieldRequested.by || "";
+      const req = taskById ? taskById[by] : null;
+      const tier = req && req.priorityTier ? String(req.priorityTier) : "";
+      // 老服务端没有 priorityTier 时退回显式 priority（P-1 只能人工设置，见 T20 契约）。
+      const explicit = req && req.priority ? String(req.priority).toUpperCase() : "";
+      if (tier !== "P-1" && explicit !== "P-1") return { eligible: false, code: "not_p1" };
+      return { eligible: true, code: "", byTaskId: by, byTitle: (req && req.title) || "" };
+    }
+
+    // 进程树摘要（界面展示与确认弹窗共用）：根 PID + 上报的子进程数。
+    function p2ProcessTreeSummary(report) {
+      const root = report && report.root ? report.root : null;
+      const children = report && Array.isArray(report.children) ? report.children : [];
+      return { rootPid: root && root.pid ? Number(root.pid) : 0, childCount: children.length };
+    }
+
+    // 中断快照的展示事实：是否强杀、杀了几个、自动重排队/恢复信息、进程树。
+    function p2InterruptInfo(task) {
+      const snap = (task && task.interrupt) || null;
+      const fk = (task && task.forceKill) || (snap && snap.forceKill) || null;
+      return {
+        forceKilled: !!(snap && snap.forceKilled),
+        killedCount: fk && Array.isArray(fk.killed) ? fk.killed.length : 0,
+        failedCount: fk && Array.isArray(fk.failed) ? fk.failed.length : 0,
+        requeueAt: (snap && snap.requeueAt) || "",
+        recoveredAt: (snap && snap.recoveredAt) || "",
+        requeueReason: (snap && snap.requeueReason) || "",
+        processTree: p2ProcessTreeSummary(snap && snap.processReport),
+      };
+    }
+
+    // 强杀请求的三个参数（桌面绑定 App.ForceKillTask 与 HTTP 端点共用这一份口径）。
+    function p2ForceKillArgs(lease) {
+      if (!lease) return { taskId: "", leaseId: "", byTaskId: "" };
+      return {
+        taskId: lease.taskId || "",
+        leaseId: lease.id || "",
+        byTaskId: (lease.yieldRequested && lease.yieldRequested.by) || "",
+      };
+    }
+
+    // 服务端时间是 naive 本地时间串，只取 HH:MM:SS（与 footer 的取值方式一致）。
+    function p2ShortTime(v) {
+      return typeof v === "string" && v.length >= 19 ? v.slice(11, 19) : "";
+    }
+
+    // ---------- T22 加固第二轮：强杀 guard 状态 / 密码解锁 / 短时令牌 ----------
+    // 数据流：
+    //   1) tick() 每次拉一次 GET /api/preempt/guard → fkGuard（未启用时租约行按钮禁用）；
+    //   2) 点「强制终止」→ 原有二次确认 → 第三层密码（本会话已解锁则跳过）；
+    //   3) 密码 → PreemptAuth 换 token（服务端默认 5 分钟）→ ForceKillTask(..., token)；
+    //      bad_auth_token → 清本地 token、重输一次密码后重试。
+    // 令牌只放本页内存（不进 localStorage），刷新页面即失效；密码同样不落盘。
+    let fkGuard = { enabled: false, configured: false, lockedSeconds: 0, known: false };
+    let preemptToken = null;   // { token: "…", expiresAt: Date }
+    const PREEMPT_TOKEN_SKEW_MS = 2000;   // 提前 2 秒视为过期，避免边界上白跑一次
+
+    // core.Time 是无时区的本地时间串（2026-12-01T10:05:00），按本地时间解析。
+    function p2ParseNaiveTime(v) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(String(v == null ? "" : v));
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
+    }
+    function p2SetPreemptToken(token, expiresAt) {
+      const exp = p2ParseNaiveTime(expiresAt);
+      preemptToken = token && exp ? { token: String(token), expiresAt: exp } : null;
+    }
+    // 本会话内可用的令牌；过期/没有返回空串（调用方据此决定是否弹密码）。
+    function p2ValidPreemptToken() {
+      if (!preemptToken) return "";
+      if (!(preemptToken.expiresAt instanceof Date) ||
+          preemptToken.expiresAt.getTime() - PREEMPT_TOKEN_SKEW_MS <= Date.now()) {
+        preemptToken = null;
+        return "";
+      }
+      return preemptToken.token;
+    }
+    function p2ClearPreemptToken() { preemptToken = null; }
+
+    // guard 状态（设置卡片与租约行共用同一份；读不到按「未启用」处理，破坏性按钮宁可不给）。
+    function p2GuardState() { return fkGuard; }
+    async function p2RefreshGuard() {
+      try {
+        const g = JSON.parse(await window.go.main.App.GetForceKillGuard() || "{}");
+        fkGuard = {
+          enabled: g.enabled === true,
+          configured: g.configured === true,
+          lockedSeconds: Number(g.lockedSeconds) || 0,
+          known: true,
+        };
+      } catch (err) {
+        fkGuard = { enabled: false, configured: false, lockedSeconds: 0, known: false };
+      }
+      return fkGuard;
+    }
+    // 密码/令牌类错误 → 单行本地化提示（bad_password / 锁定倒计时优先）。
+    function p2GuardErrText(out) {
+      const code = (out && (out.error || out.code)) || "";
+      const detail = (out && out.detail) || "";
+      if (code === "bad_password") return t("forcekill.badPassword");
+      if (code === "preempt_locked") return t("forcekill.locked", { sec: Number(out.retryAfterSec) || 0 });
+      if (code === "bad_auth_token") return t("forcekill.badToken");
+      if (code === "force_kill_disabled") return t("forcekill.disabledHint");
+      if (code === "desktop_capability_required" || code === "desktop_capability_unavailable") {
+        return t("forcekill.capMissing", { detail: detail || code });
+      }
+      return detail || code || t("common.unknownError");
+    }
+
+    // ---------- T22 抢占阶段 2（纯函数结束）----------
     function renderDevicePower(dev) {
       const box = $("devPower");
       if (!box) return;
@@ -7414,6 +7785,136 @@ function watchSystemLang() {
       }
     });
 
+    // ---------- T22 加固第二轮：强杀密码弹窗（第三层确认 / 设置里的启用、改密、关闭）----------
+    // 与 askConfirm 分开一层：密码框不能被文本确认框替代，且提交是异步校验（失败要留在弹窗里重试）。
+    const pwMask = $("pwMask"), pwTitle = $("pwTitle"), pwBody = $("pwBody");
+    const pwOldWrap = $("pwOldWrap"), pwNewWrap = $("pwNewWrap"), pwOneWrap = $("pwOneWrap");
+    const pwOld = $("pwOld"), pwNew = $("pwNew"), pwOne = $("pwOne");
+    const pwMsg = $("pwMsg"), pwCancel = $("pwCancel"), pwOk = $("pwOk");
+    let pwResolve = null, pwSubmit = null, pwTrigger = null, pwBusy = false;
+
+    // mode: "one" = 单密码（解锁/启用/关闭）；"two" = 旧密码 + 新密码（改密）。
+    function pwShowFields(mode) {
+      const two = mode === "two";
+      if (pwOldWrap) pwOldWrap.hidden = !two;
+      if (pwNewWrap) pwNewWrap.hidden = !two;
+      if (pwOneWrap) pwOneWrap.hidden = two;
+      if (pwOld) pwOld.value = "";
+      if (pwNew) pwNew.value = "";
+      if (pwOne) pwOne.value = "";
+    }
+    function pwSetMsg(text, cls) {
+      if (!pwMsg) return;
+      pwMsg.className = "onb-msg" + (cls ? " " + cls : "");
+      pwMsg.textContent = text || "";
+    }
+    // 只在这几个可交互元素之间循环（隐藏模式的输入框排除在焦点链外）。
+    function pwFocusables() {
+      return [pwOld, pwNew, pwOne, pwCancel, pwOk].filter((el) => {
+        if (!el || el.disabled) return false;
+        return !(el.closest && el.closest("[hidden]"));
+      });
+    }
+    function pwFocusFirst() {
+      const target = !!(pwOldWrap && !pwOldWrap.hidden) ? pwOld
+        : !!(pwNewWrap && !pwNewWrap.hidden) ? pwNew : pwOne;
+      if (target && target.focus) target.focus();
+    }
+    function pwClose(ok) {
+      if (!pwMask) return;
+      pwMask.hidden = true;
+      pwBusy = false;
+      if (pwOk) { pwOk.disabled = false; pwOk.textContent = t("forcekill.confirmPassword"); }
+      const r = pwResolve; pwResolve = null; pwSubmit = null;
+      if (pwTrigger && pwTrigger.focus) pwTrigger.focus();
+      pwTrigger = null;
+      // 密码不在 DOM 里滞留：关闭即清空（成功/取消都清）。
+      if (pwOld) pwOld.value = "";
+      if (pwNew) pwNew.value = "";
+      if (pwOne) pwOne.value = "";
+      pwSetMsg("");
+      if (r) r(!!ok);
+    }
+    // askPassword(opts)：opts = {title, body, mode, hint, submit(values)→{ok,error,detail,lockedSeconds}}。
+    // 返回 true = submit 成功（调用方已从全局 token/响应拿到需要的东西）；false = 取消。
+    function askPassword(opts) {
+      if (!pwMask) return Promise.resolve(false);
+      const o = opts || {};
+      if (pwTitle) pwTitle.textContent = o.title || t("forcekill.authTitle");
+      if (pwBody) pwBody.textContent = o.body || "";
+      pwShowFields(o.mode || "one");
+      const hintEl = $("pwHint");
+      if (hintEl) hintEl.textContent = o.hint || t("forcekill.hint");
+      pwSetMsg("");
+      pwSubmit = typeof o.submit === "function" ? o.submit : null;
+      pwTrigger = document.activeElement;
+      pwMask.hidden = false;
+      if (pwOk) { pwOk.disabled = false; pwOk.textContent = t("forcekill.confirmPassword"); }
+      pwFocusFirst();
+      return new Promise((resolve) => { pwResolve = resolve; });
+    }
+    async function pwDoSubmit() {
+      if (pwBusy || !pwSubmit) return;
+      const two = !!(pwOldWrap && !pwOldWrap.hidden);
+      const values = two
+        ? { old: pwOld ? pwOld.value : "", next: pwNew ? pwNew.value : "" }
+        : { one: pwOne ? pwOne.value : "" };
+      // 空值/长度先在客户端挡一层：服务端仍会校验，这里只为少消耗一次失败计数。
+      if (two) {
+        if (!values.old) { pwSetMsg(t("forcekill.oldRequired"), "err"); if (pwOld) pwOld.focus(); return; }
+        if (!values.next) { pwSetMsg(t("forcekill.newRequired"), "err"); if (pwNew) pwNew.focus(); return; }
+        if (values.next.length < 8) { pwSetMsg(t("forcekill.tooShort", { n: 8 }), "err"); if (pwNew) pwNew.focus(); return; }
+      } else if (!values.one) {
+        pwSetMsg(t("forcekill.passwordRequired"), "err"); if (pwOne) pwOne.focus(); return;
+      }
+      pwBusy = true;
+      if (pwOk) { pwOk.disabled = true; pwOk.textContent = t("forcekill.working"); }
+      let res;
+      try {
+        res = (await pwSubmit(values)) || { ok: false, error: "internal_error" };
+      } catch (err) {
+        res = { ok: false, error: String((err && err.message) || err) };
+      }
+      pwBusy = false;
+      if (pwOk) { pwOk.disabled = false; pwOk.textContent = t("forcekill.confirmPassword"); }
+      if (res.ok) { pwClose(true); return; }
+      // 失败：清空输入、错误就地显示，允许重试（锁定显示倒计时）。
+      if (pwOld) pwOld.value = "";
+      if (pwNew) pwNew.value = "";
+      if (pwOne) pwOne.value = "";
+      let msg = p2GuardErrText(res);
+      if (res.lockedSeconds && res.error !== "preempt_locked") msg = t("forcekill.locked", { sec: res.lockedSeconds });
+      pwSetMsg(msg, "err");
+      pwFocusFirst();
+    }
+    if (pwOk) pwOk.addEventListener("click", pwDoSubmit);
+    if (pwCancel) pwCancel.addEventListener("click", () => pwClose(false));
+    if (pwMask) pwMask.addEventListener("click", (e) => { if (e.target === pwMask) pwClose(false); });
+    [pwOne, pwOld, pwNew].forEach((el) => {
+      if (!el) return;
+      el.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        if (el === pwOld && pwNew) { pwNew.focus(); return; }   // 旧密码回车 → 跳到新密码
+        pwDoSubmit();
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!pwMask || pwMask.hidden) return;
+      // 密码弹窗的 Esc 只关自己，不再向下传播（避免一次 Esc 又关掉设置抽屉/弹层）。
+      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); pwClose(false); return; }
+      if (e.key === "Tab") {
+        const list = pwFocusables();
+        if (!list.length) return;
+        e.preventDefault();
+        const idx = list.indexOf(document.activeElement);
+        const next = e.shiftKey
+          ? list[(idx <= 0 ? list.length : idx) - 1]
+          : list[(idx + 1) % list.length];
+        if (next) next.focus();
+      }
+    });
+
     // 轻量提示：替代 alert
     let toastTimer = null;
     function showToast(msg) {
@@ -7424,11 +7925,82 @@ function watchSystemLang() {
       toastTimer = setTimeout(() => t.classList.remove("show"), 4000);
     }
 
+    // ---------- T22 加固第二轮：强杀解锁与执行 ----------
+    // 密码换令牌：成功把 token 存进本会话（5 分钟），失败留在弹窗里显示原因。
+    function p2AskPreemptToken() {
+      return askPassword({
+        title: t("forcekill.authTitle"),
+        body: t("forcekill.authBody"),
+        mode: "one",
+        submit: async (v) => {
+          try {
+            const out = JSON.parse(await window.go.main.App.PreemptAuth(v.one) || "{}");
+            if (out.ok !== true) {
+              return {
+                ok: false,
+                error: out.error || "internal_error",
+                detail: out.detail || "",
+                lockedSeconds: Number(out.retryAfterSec) || 0,
+              };
+            }
+            p2SetPreemptToken(out.token, out.expiresAt);
+            p2RefreshGuard();   // 顺带刷新锁定/启用状态（不阻塞强杀）
+            return { ok: true };
+          } catch (err) {
+            return { ok: false, error: String((err && err.message) || err) };
+          }
+        },
+      }).then((ok) => (ok ? p2ValidPreemptToken() : ""));
+    }
+
+    // 执行强杀（带令牌）；bad_auth_token = 令牌过期/被撤销 → 清掉、重输一次密码后重试。
+    async function p2RunForceKill(args, tokenIn) {
+      let token = tokenIn || p2ValidPreemptToken();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!token) {
+          token = await p2AskPreemptToken();
+          if (!token) return;
+        }
+        let res;
+        try {
+          res = await window.go.main.App.ForceKillTask(args.taskId, args.leaseId, args.byTaskId, token);
+        } catch (err) {
+          showToast(t("preempt.killFailed", { detail: String((err && err.message) || err) }));
+          return;
+        }
+        let out = null;
+        try { out = JSON.parse(res); } catch (e2) { out = null; }
+        if (out && out.ok === true) {
+          showToast(t("preempt.killDone", { n: (out.killed || []).length }));
+          p2RefreshGuard();
+          return;
+        }
+        const code = (out && (out.error || out.code)) || "";
+        if (code === "bad_auth_token" && attempt === 0) {
+          // 令牌过期（或改密码/关开关撤销了）：清本地令牌，重输一次密码再试。
+          p2ClearPreemptToken();
+          showToast(t("forcekill.badToken"));
+          token = "";
+          continue;
+        }
+        if (code === "force_kill_disabled" || code === "preempt_locked" ||
+            code === "desktop_capability_required" || code === "desktop_capability_unavailable") {
+          showToast(p2GuardErrText(out));
+          p2RefreshGuard();
+          return;
+        }
+        showToast(t("preempt.killFailed", { detail: (out && (out.detail || out.error)) || errText(res) }));
+        return;
+      }
+    }
+
     document.addEventListener("click", async (e) => {
       const a = e.target.closest("[data-approve]");
       const r = e.target.closest("[data-release]");
       const d = e.target.closest("[data-delete]");
-      if (!a && !r && !d) return;
+      const rv = e.target.closest("[data-resume]");
+      const fk = e.target.closest("[data-forcekill]");
+      if (!a && !r && !d && !rv && !fk) return;
       try {
         if (a) {
           const res = await window.go.main.App.ApproveTask(a.dataset.approve);
@@ -7445,6 +8017,38 @@ function watchSystemLang() {
           if (!yes) return;
           const res = await window.go.main.App.DeleteTask(d.dataset.delete);
           if (res && res.indexOf('"ok":true') < 0) showToast(t("task.deleteFailed", { detail: res }));
+        } else if (rv) {
+          // T22：人工恢复让路中断的任务（非破坏性，直接执行；失败给出原因）。
+          const res = await window.go.main.App.ResumeTask(rv.dataset.resume);
+          if (res && res.indexOf('"ok":true') < 0) {
+            let rout = null;
+            try { rout = JSON.parse(res); } catch (e3) { rout = null; }
+            showToast(t("preempt.recoverFailed", { detail: errText(rout || res) }));
+          } else {
+            showToast(t("preempt.recovered"));
+          }
+        } else if (fk) {
+          // T22：强制终止（仅 P-1 的破坏性操作）—— 二次确认 + 第三层密码解锁才真正调用。
+          // 按钮在 guard 未启用时是 disabled（点击不会走到这里）；这里再兜一层给提示。
+          const lease = findLease(fk.dataset.lease);
+          if (!lease) return;
+          if (!fkGuard || !fkGuard.enabled) { showToast(t("forcekill.disabledHint")); return; }
+          const name = taskTitle(lease.taskId);
+          const tree = p2ProcessTreeSummary(lease.processReport);
+          const yes1 = await askConfirm(t("preempt.killConfirmTitle"),
+            t("preempt.killConfirmBody", { name: name, n: tree.childCount + 1 }), t("preempt.killContinue"));
+          if (!yes1) return;
+          const yes2 = await askConfirm(t("preempt.killFinalTitle"),
+            t("preempt.killFinalBody", { name: name }), t("preempt.forceKill"));
+          if (!yes2) return;
+          const args = p2ForceKillArgs(lease);
+          // 第三层：本会话已有未过期的令牌 → 免输密码；否则弹密码框换 token。
+          let token = p2ValidPreemptToken();
+          if (!token) {
+            token = await p2AskPreemptToken();
+            if (!token) return;
+          }
+          await p2RunForceKill(args, token);
         }
         tick();
       } catch (err) { showToast(String(err)); }
@@ -7480,7 +8084,11 @@ function watchSystemLang() {
 
     async function tick() {
       try {
-        const raw = await window.go.main.App.GetState();
+        // T22 加固：租约行的「强制终止」按钮是否可用取决于 guard 状态，两者并行拉取。
+        // p2RefreshGuard 自己吞错（读不到按未启用处理），不会把状态渲染一起拖挂。
+        const jobs = [window.go.main.App.GetState(), p2RefreshGuard()];
+        const raw = await jobs[0];
+        await jobs[1];
         render(JSON.parse(raw));
       } catch (e) {
         $("modeText").textContent = t("mode.readFailed");
@@ -9651,6 +10259,8 @@ function watchSystemLang() {
     export_created: "audit.kindExport",
     backup_restored: "audit.kindRestore",
     security_preset_applied: "audit.kindSecurityPreset",
+    // T22 复审 B：首次设置强杀密码并启用（首启抢注的可发现性）
+    force_kill_guard_first_enabled: "audit.kindForceKillFirstEnabled",
     task_priority_pinned: "audit.kindPriority",
     task_approved: "audit.kindApproval",
     task_deleted: "audit.kindDeletion",
@@ -11754,6 +12364,8 @@ function watchSystemLang() {
         renderRuntimeLine();
         // T19：安全档位表 / 当前匹配（后端单一事实源；失败时前端用兜底表继续显示）
         if (window.__loadSecurityPresets) window.__loadSecurityPresets();
+        // T22 加固：强杀 guard 状态（资源与准入卡片；读不到按未启用展示）
+        if (window.__loadForceKillGuard) window.__loadForceKillGuard();
       } catch (err) {
         fillBox("setMsg", "err", t("err.readSettings", { detail: (err && err.message) || err }));
       }
@@ -12218,6 +12830,122 @@ function watchSystemLang() {
       if ($(id)) $(id).addEventListener("change", onAccessControlChanged);
     });
 
+    // ---------- T22 加固第二轮：抢占强制终止（guard 卡片） ----------
+    // 数据流：打开抽屉 / 改完 → App.GetForceKillGuard()（桌面绑定，服务/本地双模式）
+    // → 状态行 + 按钮可见性；启用/改密/关闭都弹密码框，失败留在弹窗里显示
+    // （bad_password / preempt_locked 倒计时），成功后刷新状态并让租约行按钮同步。
+    let fkLockTicker = null;
+    function fkGuardCardState() {
+      return (typeof p2GuardState === "function") ? p2GuardState()
+        : { enabled: false, configured: false, lockedSeconds: 0, known: false };
+    }
+    function renderForceKillCard() {
+      const pill = $("setForceKillStatus");
+      if (!pill) return;
+      const g = fkGuardCardState();
+      pill.className = "pill";
+      if (g.lockedSeconds > 0) {
+        pill.className = "pill pending";
+        pill.textContent = t("forcekill.lockedStatus", { sec: g.lockedSeconds });
+      } else if (!g.known) {
+        pill.textContent = t("forcekill.unknown");
+      } else {
+        pill.textContent = g.enabled ? t("forcekill.enabled") : t("forcekill.notEnabled");
+      }
+      const enableBtn = $("setForceKillEnable");
+      const changeBtn = $("setForceKillChange");
+      const disableBtn = $("setForceKillDisable");
+      if (enableBtn) enableBtn.hidden = !!g.enabled;
+      if (disableBtn) disableBtn.hidden = !g.enabled;
+      if (changeBtn) changeBtn.disabled = !g.configured;   // 没设过密码就没有可改的
+      // 锁定倒计时：本地每秒递减（不再请求服务端），归零时重拉一次真实状态。
+      clearTimeout(fkLockTicker);
+      if (g.lockedSeconds > 0) {
+        g.lockedSeconds -= 1;
+        fkLockTicker = setTimeout(renderForceKillCard, 1000);
+        if (g.lockedSeconds <= 0 && typeof p2RefreshGuard === "function") p2RefreshGuard();
+      }
+    }
+    // 打开抽屉时拉一次 guard 状态（设置卡片与租约行共用 script 1 的同一份缓存）。
+    async function refreshForceKillCard() {
+      if (typeof p2RefreshGuard === "function") {
+        try { await p2RefreshGuard(); } catch (e) { /* 读不到按未启用展示 */ }
+      }
+      renderForceKillCard();
+      // 租约行的「强制终止」按钮跟着 guard 状态一起刷新（不额外轮询）。
+      if (typeof tick === "function") { try { await tick(); } catch (e) { /* 主界面刷新失败不影响设置卡片 */ } }
+    }
+    window.__loadForceKillGuard = refreshForceKillCard;
+
+    // 三个动作共用一套「密码 → 绑定调用 → 失败留在弹窗」的提交函数。
+    function forceKillSubmit(call) {
+      return async (v) => {
+        try {
+          const out = JSON.parse(await call(v) || "{}");
+          if (out.ok !== true) {
+            return {
+              ok: false,
+              error: out.error || "internal_error",
+              detail: out.detail || "",
+              lockedSeconds: Number(out.retryAfterSec) || 0,
+            };
+          }
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: String((err && err.message) || err) };
+        }
+      };
+    }
+    async function openForceKillEnable() {
+      const g = fkGuardCardState();
+      const firstTime = !g.configured;
+      fillBox("setForceKillMsg", "", "");
+      const ok = await askPassword({
+        title: firstTime ? t("forcekill.setTitle") : t("forcekill.enableTitle"),
+        // 复审 B：首次设置密码时额外警告「该密码将成为唯一凭据」——首启抢注场景
+        // 用户如果没做过这个操作，只能在弹窗里当场发现（后端同时写 first_enabled 审计）。
+        body: firstTime
+          ? t("forcekill.setBody") + " " + t("forcekill.firstEnableWarning")
+          : t("forcekill.enableBody"),
+        mode: "one",
+        submit: forceKillSubmit((v) => App().EnableForceKillGuard(v.one)),
+      });
+      if (!ok) return;
+      fillBox("setForceKillMsg", "ok", t("forcekill.enableDone"));
+      await refreshForceKillCard();
+    }
+    async function openForceKillDisable() {
+      fillBox("setForceKillMsg", "", "");
+      const ok = await askPassword({
+        title: t("forcekill.disableTitle"),
+        body: t("forcekill.disableBody"),
+        mode: "one",
+        submit: forceKillSubmit((v) => App().DisableForceKillGuard(v.one)),
+      });
+      if (!ok) return;
+      // 服务端关闭开关时撤销全部已发令牌，本地也一并清掉（fail-closed）。
+      if (typeof p2ClearPreemptToken === "function") p2ClearPreemptToken();
+      fillBox("setForceKillMsg", "ok", t("forcekill.disableDone"));
+      await refreshForceKillCard();
+    }
+    async function openForceKillChangePassword() {
+      fillBox("setForceKillMsg", "", "");
+      const ok = await askPassword({
+        title: t("forcekill.changeTitle"),
+        body: t("forcekill.changeBody"),
+        mode: "two",
+        submit: forceKillSubmit((v) => App().ChangeForceKillGuardPassword(v.old, v.next)),
+      });
+      if (!ok) return;
+      // 改密码后服务端撤销全部令牌：本会话解锁状态失效，下次强杀要重输。
+      if (typeof p2ClearPreemptToken === "function") p2ClearPreemptToken();
+      fillBox("setForceKillMsg", "ok", t("forcekill.passwordChanged"));
+      await refreshForceKillCard();
+    }
+    if ($("setForceKillEnable")) $("setForceKillEnable").addEventListener("click", openForceKillEnable);
+    if ($("setForceKillChange")) $("setForceKillChange").addEventListener("click", openForceKillChangePassword);
+    if ($("setForceKillDisable")) $("setForceKillDisable").addEventListener("click", openForceKillDisable);
+
     // ---------- 事件绑定 ----------
     if ($("settingsOpen")) $("settingsOpen").addEventListener("click", openDrawer);
     if ($("setDrawerClose")) $("setDrawerClose").addEventListener("click", closeDrawer);
@@ -12241,6 +12969,9 @@ function watchSystemLang() {
     document.addEventListener("keydown", (e) => {
       if ($("settingsMask").hidden) return;
       if (!$("mask").hidden) return;                       // 确认框优先（script 1 自己处理）
+      // T22 加固：强杀密码弹窗也优先于设置抽屉（它自己的 Esc 处理器会 stopImmediatePropagation，
+      // 这里兜一层，避免焦点/注册顺序差异导致一次 Esc 连抽屉一起关）。
+      if ($("pwMask") && !$("pwMask").hidden) return;
       if (e.key !== "Escape") return;
       if (calendarEscOwns()) return;                       // 日历弹层/选择模式优先，不抢它们的 Esc
       e.preventDefault();
@@ -12350,6 +13081,7 @@ function watchSystemLang() {
       try { buildTextureGrid(); } catch (e) {}
       try { syncPrefsToUI(); } catch (e) {}
       try { renderRiskRows(); } catch (e) {}
+      try { renderForceKillCard(); } catch (e) {}
       try { if (window.__syncSecurityPresetUI) window.__syncSecurityPresetUI(accessSettingsFromUI()); } catch (e) {}
       try { renderUpdateResult(langUpdateResult); } catch (e) {}
       try { renderUpdateBanner(langUpdateBannerRes); } catch (e) {}

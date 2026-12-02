@@ -355,3 +355,29 @@ func TestResolveListenAddrPrefersServicePort(t *testing.T) {
 		}
 	})
 }
+
+// TestAllowUnverifiedDesktopForServe（复审 P2-3）：逃生开关必须同时满足
+// `-probe fake` 与 ARBITER_ALLOW_UNVERIFIED_DESKTOP=1/true；service 模式不经过
+// serveCmd，因此永远不会允许跳过桌面进程身份。
+func TestAllowUnverifiedDesktopForServe(t *testing.T) {
+	cases := []struct {
+		probe, env string
+		want       bool
+	}{
+		{"fake", "1", true},
+		{"fake", "true", true},
+		{"fake", "TRUE", true},
+		{"FAKE", " 1 ", true},
+		{"fake", "0", false},
+		{"fake", "", false},
+		{"fake", "yes", false},
+		{"real", "1", false},
+		{"", "1", false},
+		{"real", "true", false},
+	}
+	for _, c := range cases {
+		if got := allowUnverifiedDesktopForServe(c.probe, c.env); got != c.want {
+			t.Fatalf("allowUnverifiedDesktopForServe(%q, %q) = %v，期望 %v", c.probe, c.env, got, c.want)
+		}
+	}
+}

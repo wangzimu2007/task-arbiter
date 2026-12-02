@@ -5,7 +5,8 @@
 >
 > 本文件主体是 T20 的「模型 + 排序数据 + 界面展示与钉住」。**T21 阶段 1 的让路判定
 > 已经接上这份优先级事实**（`priority.CanPreempt`，规则见 §5），不再按裸 `task.priority`
-> 字段比较；抢占的进程处理（杀进程/进程树）仍留给 T22。
+> 字段比较；**T22 阶段 2 的强制终止也以它为准**：只有人工钉住的 P-1 能发起强杀，
+> 且必须显式确认 + 持有者上报过进程树（§5 阶段 2.5）。
 >
 > 事实源：机器分/生效档位在 `/api/state` 里**现场计算**（不落库）；人工钉住存在
 > `task.priority` 字段（空 = 交给机器）。下游「让路/排期」只读这份结果，不再自己猜。
@@ -146,6 +147,53 @@ POST /api/tasks/priority
 让路落地细节（宽限期 180s、`preempted` 状态、中断快照、冷却/指数退避、超时转人工）
 在 `internal/preempt` 与 `docs/API-v1.md` 的状态机/租约小节；本文件只定义「谁让谁」。
 
+**阶段 2.5（T22 阶段 2，已完成）：宽限期后强制终止。**
+P-1 请求方显式确认后，可以强制终止「让路超时」持有者的进程树：
+
+1. **只在 P-1 且显式确认**：`POST /api/preempt/force-kill` 的发起方必须是人工钉住的
+   P-1（`core.PriorityRank(task.Priority) < 0`），且请求体 `confirm=true`；
+2. **宽限期已过**：租约上的 `yieldRequested.timedOut=true` 才允许（宽限期内只能等）；
+3. **持有者绝不杀的边界**：签到 / 游戏 / 手动 / P-1 自己（`kill_forbidden`）；
+   保护名单（RustDesk/ToDesk/Tailscale…）与系统关键进程命中即**整单拒绝**，不杀一半；
+4. **归属校验**：租约必须带 `reportToken`（acquire 下发的 per-lease 令牌）上报过根进程
+   （`POST /api/processes`，只报 `rootPid` + `rootStartedAt` + `reportToken`）；**子树由
+   服务端从真实进程快照按 PPID 枚举**（客户端 `children` 一律不信任），根进程启动时间要
+   与上报吻合、且必须落在本次租约窗口内（`acquiredAt-5s`~now）；acquire 时服务端从 TCP
+   源端口反查调用方 PID 记为 `holderPid`，**根必须是 holderPid 本身或其后代**（`holderPid=0`
+   时 fail-closed `holder_unknown`）；报告来源不是 `server` 的旧数据一律拒绝
+   （`no_process_report`）。对不上（疑似 PID 复用/上报了别人的进程）就拒绝，避免误杀；
+5. **结果**：全部终止 → 任务进 `preempted`（快照标记 `forceKilled`）按冷却自动重排队，
+   P-1 请求方可以立刻 acquire；部分/全部失败 → 任务保持 running + `needsManual`，
+   保留租约、逐 PID 记失败原因（**不假装成功**）。状态迁移有 CAS：强杀执行期间任务已完成/
+   释放/进入下一轮时，结果只写 `task_force_kill_superseded` 审计、不改终态（200
+   `{superseded:true,status}`）；重复请求幂等：此前成功 → 200 `alreadyKilled`，此前失败 →
+   409 `ok:false/alreadyApplied/needsManual`（都写 `task_force_kill_duplicate`）。
+
+**阶段 2.5 加固（T22 加固第一轮，2026-12-02）：威胁模型 + 默认关闭的开关。**
+
+review 实测过一条完整攻击链：任意本机程序伪造 `X-Arbiter-Client: desktop` 头绕开只读档
+→ 把与租约无关的进程写成该租约的 `processReport` → 自助建 P-1 任务/钉优先级触发让路 →
+180s 后伪造桌面头强杀那棵「被指定」的进程树。**教训：「root 由调用方指定 + 启动时间窗」
+不是归属证明**，它只排除 PID 复用，不排除「调用方本来就想杀别人」。加固后的口径：
+
+- **归属证明由服务端给出**：per-lease `reportToken`（只有持有者拿到）+ 服务端 TCP 表
+  反查的 `holderPid` + OS 父进程链（root 必须是 holderPid 后代）+ 服务端自己枚举的树；
+- **桌面能力不可伪造（软边界）**：`X-Arbiter-Client: desktop` 不再是授权，敏感操作还要
+  服务启动时随机生成、写到 ProgramData/LOCALAPPDATA 的 `X-Arbiter-Desktop-Cap`
+  （服务重启即轮换）。同用户程序仍能读文件，属残余风险；它挡的是「不知道文件的本机进程」；
+- **强杀默认关闭**：`settings.forceKillEnabled=false`；只有用户本人用密码
+  （PBKDF2-HMAC-SHA256 哈希存独立文件、连续失败 5 次锁 60 秒）在桌面端点开，
+  再用密码换 5 分钟短时令牌才能调用；`POST /api/settings` 不接受这个字段；
+- **P-1 不能自助**：建任务 `priority=P-1` / 钉住 `pinned=P-1` 必须桌面 capability，
+  否则 403 `p1_requires_desktop`（这两条接口在只读白名单里，不能只靠访问模式兜底）。
+- **Duplicates 语义**：成功重复 = ok:true/alreadyKilled；失败重复 = ok:false/needsManual，
+  不把「上次失败」伪装成「已经杀好了」。
+
+
+为什么只给 P-1：强制终止会丢未保存进度，是用户级「否决权」的最后一档；P0 及以下
+仍走「请求让路 + 宽限 + 超时转人工」，避免自动化互相残杀。UI 上的入口也只在
+「P-1 请求方 + 宽限已过 + 有进程树上报」的租约行出现，并强制两次确认。
+
 **阶段 3（建议/排期）：给出「现在该跑什么」的建议。**
 用 `tasksByPriority[0]` + 资源/时段可行性，给出「建议先跑 X」的提示（仍然不自动抢占）。
 此时优先级已经同时被「人（钉住）」「机器（打分）」表达，建议可信度高于纯手工排序。
@@ -173,10 +221,19 @@ POST /api/tasks/priority
 | `internal/api/tasks/mutate.go` | `acquire` 的让路判定（生效档位 + 宽限期）/ `release result=yielded` 进 preempted / `POST /api/yield` ack / `POST /api/tasks/resume` |
 | `internal/core/policy.go` | `IsYieldable`（签到/游戏/手动/P-1/需人工不让）与 `CanPreemptWith`（唯一机械比较规则） |
 | `internal/preempt/preempt.go` | 让路宽限期、preempted 状态机、中断快照、自动重排队冷却/退避、超时转人工（纯函数） |
-| `internal/core/types.go` | `TaskPreempted` 状态、`InterruptSnapshot` 快照、`YieldRequest.deadline/timedOut`、任务上的 preempted 字段 |
+| `internal/preempt/process.go` | **T22** 进程树归属校验 / 服务端进程树枚举（`BuildProcessTree`）/ 保护名单 / 强杀计划（纯函数，不枚举真实进程） |
+| `internal/preempt/force.go` | **T22** 强杀状态迁移 CAS（`CheckForceKillCAS`）/ 成功 → preempted 自动重排队 / 部分失败 → needsManual（纯函数 + 事件） |
+| `internal/procctl/windows.go` | **T22** Windows 进程枚举（父 PID/启动时间）+ TerminateProcess；**T22 加固** 调用方 PID 反查（`GetExtendedTcpTable`）；非 Windows 明确不支持 |
+| `internal/apibase/guard.go` | **T22 加固** 强制终止密码（PBKDF2-HMAC-SHA256）/失败限流/短时令牌/per-lease reportToken 索引（纯内存，秘密不进 state/日志） |
+| `internal/apibase/capability.go` | **T22 加固** 桌面 capability：启动生成、ProgramData/LOCALAPPDATA 落盘（ACL 收紧）、重启轮换、恒定时间比较 |
+| `internal/api/tasks/guard.go` | **T22 加固** `/api/preempt/guard` 与 `/api/preempt/auth` 端点（本机 + 桌面 capability + 密码/限流 + 审计） |
+| `internal/core/types.go` | `TaskPreempted` 状态、`InterruptSnapshot` 快照、`YieldRequest.deadline/timedOut`、任务上的 preempted 字段；**T22** `ProcessReport` / `ForceKillRecord` / `Lease.processReport` |
 | `cmd/arbiter/main.go` | 每分钟 ticker：过期租约 + `preempt.Sweep`（让路超时 / 自动重排队）+ 审计事件 |
-| `cmd/desktop/main.go` | 桌面绑定 `App.SetTaskPriority` / `App.ResumeTask` |
-| `cmd/desktop/frontend/dist/index.html` | 徽标 / 钉住标记 / 行内下拉 / 评分依据展开 + 主题 token（T21 未改 UI） |
+| `cmd/desktop/main.go` | 桌面绑定 `App.SetTaskPriority` / `App.ResumeTask` / **`App.ForceKillTask`（T22）** |
+| `cmd/desktop/frontend/dist/index.html` | 徽标 / 钉住标记 / 行内下拉 / 评分依据展开 + 主题 token；**T22** 让路中断折叠区 / 恢复按钮 / 强杀二次确认 |
 | `cmd/desktop/frontend/priority.test.js` | 前端纯函数 + 源码 + i18n key 回归 |
-| `cmd/desktop/frontend/tools/scenarios.mjs` | harness 场景 `t20-priority` |
+| `cmd/desktop/frontend/preempt.test.js` | **T22** 强杀入口条件 / 快照事实 / 二次确认 / 文案与安全断言 |
+| `cmd/desktop/frontend/tools/scenarios.mjs` | harness 场景 `t20-priority`、**`t22-preempt`** |
+| `scripts/report-process-tree.ps1` | **T22** wrapper 接入层：上报根进程 PID + 启动时间 + **reportToken**（`POST /api/processes`；服务端枚举子树，脚本不再上报 children；自动读 capability 以通过只读档，fail-open） |
 | `internal/api/preempt_test.go`、`internal/preempt/preempt_test.go` | T21 端到端与状态机回归（让路/P-1/签到/preempted 恢复/超时转人工/冷却防循环） |
+| `internal/api/forcekill_test.go`、`internal/preempt/process_test.go` | **T22** 端到端与纯函数回归（服务端枚举/伪造 children 无效/root 时间窗/归属校验/PID 复用/保护名单/部分失败/CAS superseded/幂等/恢复排队）；**T22 加固** reportToken/holderPid/开关+密码/capability/P-1 防自助/重复失败语义 |

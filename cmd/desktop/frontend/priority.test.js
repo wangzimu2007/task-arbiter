@@ -119,7 +119,7 @@ has('失败提示走 t()', /t\("task\.priority\.setFailed", \{ detail: errText\(
 has('待批准列表按 tasksByPriority 排序', /prioSortTasks\(st\.pending \|\| \[\], st\.tasksByPriority \|\| \[\]\)/);
 has('租约行按 taskId 找回任务', /prioCellHTML\(taskById\[l\.taskId\] \|\| \{\}\)/);
 has('待批准表头加优先级列', /data-i18n="task\.priority\.label" >优先级<\/th>/);
-eq('两个任务表都加优先级列（租约 + 待批准）', count(/data-i18n="task\.priority\.label" >优先级<\/th>/g), 2);
+eq('三个任务表都加优先级列（租约 + 待批准 + 让路中断）', count(/data-i18n="task\.priority\.label" >优先级<\/th>/g), 3);
 has('主题 token：P-1 红色徽标', /--prio-p-1-bg: #fbe3e3;\s*--prio-p-1-ink: #a32020;/);
 has('主题 token：P0 橙色徽标', /--prio-p0-bg:/);
 has('主题 token：P3 浅灰徽标', /--prio-p3-bg:/);

@@ -277,7 +277,7 @@
 
 ## 2026-12-02 09:00（谷时收工，只记录不动手）
 
-- [ ] **P1 线上部署落后**：`bin\arbiter.exe` 01:57:17、`%LOCALAPPDATA%\Programs\arbiter\arbiter.exe`
+- [ ] **P1 线上部署落后**：`bin\arbiter.exe` 01:57:17、旧版用户级安装目录下的 arbiter.exe
   01:57:08、`/api/health` pid=58024，而 T21（02:27）/ T24（04:26）/ T25（05:25）已合并 ——
   只读探测 `/api/rules`、`/api/dag`、`/api/ics` 均 **404**。下一步：谷时跑 `scripts\deploy.ps1`
   （自带空闲闸），部署后复测三条端点与 pid。详见 `PROGRESS.md` 09:00 段 U1。
@@ -310,6 +310,412 @@
 
 结论：**T22 阶段 2（强制终止）不得上线**；分支 `overnight/T22-fix` 保留（未提交工作区），或按上述 6 项加固后重审。阶段 1（让路/宽限/快照/恢复）已在主树，不受影响。
 
+## 2026-12-02 10:4x T22 加固第一轮（Implementer 完成，待第二轮 UI + 独立复审）
+
+**状态：P1-2 已加固，待第二轮 UI + 复审。** 分支 `overnight/T22-fix`（工作区改动，未
+commit/push；worker 不执行 git 操作）。加固后强杀默认**关闭**，需用户在桌面端用密码
+打开 + 换短时令牌；六层闸门见 `docs/API-v1.md` 的「T22 加固第一轮」一节。
+
+### review 必须修复项逐条状态
+
+| # | 修复项 | 状态 | 实现 | 测试 |
+|---|---|---|---|---|
+| 1 | per-lease `reportToken`（32B 随机、服务端只存 SHA-256、acquire 下发、上报必须携带且只能用于该 lease） | ✅ 完成 | `internal/apibase/guard.go` 的 `IssueLeaseReportToken`/`ValidateLeaseReportToken`（恒定时间比较；内存索引，释放/强杀即删；不进 state/日志/DB） | `TestLeaseReportToken`（apibase）、`TestProcessReportRequiresReportToken`（api） |
+| 2 | root 归属可验证：acquire 记录调用方 PID（`GetExtendedTcpTable` 反查），`/api/processes` 与 `PlanForceKill` 要求 `holderPID>0` 且 root 是其本身/后代 | ✅ 完成 | `internal/procctl/windows.go` 的 `HolderPID`（IPv4/IPv6 回环 TCP 表按源端口反查）；acquire 写 `Lease.HolderPID`；`/api/processes` 校验 `preempt.IsSelfOrDescendant`；`PlanForceKill` 删除「wrapperPID=0 视为通过」 | `TestHolderPIDFromLoopbackConnection` / `TestHolderPIDNonLoopbackReturnsZero`（procctl，真机回环）、`TestPlanForceKillWrapperAncestry` / `TestIsSelfOrDescendant`（preempt）、`TestProcessReportHolderUnknownAndNotDescendant`（api） |
+| 3 | 桌面豁免改为不可伪造 capability | ✅ 完成（按用户新要求改为「服务启动生成 + ProgramData 落盘 + 服务重启轮换」） | `internal/apibase/capability.go`；`AccessMiddleware` 对敏感操作校验 `X-Arbiter-Desktop-Cap`；本轮**桌面端读文件接线留第二轮**（本地库模式 `HandleJSON` 已自动带） | `TestDesktopCapability`（apibase）、`TestGuardStatusRequiresCapability` / `TestForceKillGateOrder`（api）、真机：伪造头 403 |
+| 4 | P-1 不能自助 | ✅ 完成（第二轮复审追加关闭规则绕过） | `POST /api/tasks`（`priority=P-1`）与 `POST /api/tasks/priority`（`pinned=P-1`）必须桌面 capability，否则 403 `p1_requires_desktop`；**复审实测另一条路：`POST /api/rules` 的 `queue_task.action.priority=P-1` 可自助造 P-1，已修**（保存 400 invalid_param；历史规则运行期降档 P0 并在 fired detail 标记 `priorityDowngraded`）；其它档位行为不变 | `TestP1RequiresDesktopCapability`、`TestRuleQueueTaskRejectsP1Entry`、`TestRuleRunLegacyP1NeverCreatesP1`、`TestRuleP1EscalationChainClosed`（api） |
+| 5 | Duplicate 响应区分此前成功/此前失败 + API 级测试 | ✅ 完成 | 成功重复 → 200 `{ok:true,alreadyApplied:true,alreadyKilled:true,status}`；失败重复 → 409 `{ok:false,alreadyApplied:true,needsManual:true,status}`（`duplicateFailureBody`） | `TestForceKillDuplicateFailureSemantics`、`TestForceKillDuplicateSuccessSemanticsStillOk`（api） |
+| 6 | 文档纠正（P1-2 名实不符；API-v1/PRIORITY 威胁模型与 holderPid 休眠说明） | ✅ 完成 | 本节 + `docs/API-v1.md`「T22 加固第一轮」+ `docs/PRIORITY.md` 威胁模型 + `docs/AUDIT-LOG.md` 新事件 + `docs/DESKTOP.md` capability 说明；reportToken/holderPid 已从「休眠」变为强制 | 文档 review |
+
+### 用户新增要求：功能开关（默认关）+ 密码保护
+
+- ✅ `core.Settings.ForceKillEnabled`（默认 false；`POST /api/settings` 不接受该字段）；
+- ✅ 密码文件 `<数据目录>\force-kill-auth.json`（PBKDF2-HMAC-SHA256、20 万次迭代、16B
+  随机盐；ACL 与局域网令牌同款收紧）；密码策略 8..128 字符；错误 8 次锁 90 秒（复审 C 后**只有 `/api/preempt/auth` 计数/受锁定影响**，guard 管理端点不锁）；
+- ✅ 端点：`GET /api/preempt/guard`、`POST /api/preempt/guard/{enable,disable,password}`、
+  `POST /api/preempt/auth`（短时令牌默认 5 分钟）；全部要求本机 + 桌面 capability；
+- ✅ 强杀四层闸门：capability → 开关 → 限流 → 短时令牌 + confirm；
+- ✅ 审计：`force_kill_guard_enabled` / `force_kill_guard_disabled` /
+  `force_kill_password_changed` / `preempt_auth_failed`（不记密码/令牌）。
+
+### 本轮验证
+
+- `go build ./...` / `go vet ./...` / `go test -p 1 -count=1 ./...` 全绿；
+- A/B 对拍 **46 项 0 差异**（`ARBITER_V2_EXE` 指向本轮构建；A/B 脚本 setup 改为读
+  capability 后再写 settings，业务对照步骤未改）；
+- 真机（临时库 + 随机端口 + 临时 PROGRAMDATA/LOCALAPPDATA）**21 项全 PASS**：
+  guard 未启用强杀 403、启用+密码+令牌后可达业务校验、错误密码第 6 次 429、
+  伪造桌面头（无 capability）403、P-1 自助 403、无/错 reportToken 403、
+  `holderPid` 反查 = 调用方进程 PID、伪造 children 被忽略、state 不含令牌；
+- gofmt / BOM / hardcodes 检查通过；**未改** `cmd/desktop/frontend/dist/index.html`
+  与前端逻辑（桌面绑定测试按新闸门语义更新，仍全绿）。
+
+### 第二轮项（已完成，见下方 11:0x 小节）
+
+- [x] **桌面端 UI**：密码输入/启用/关闭/改密码弹窗 + 强杀前用密码换令牌 + 服务模式
+      HTTP 客户端（`cmd/desktop/remote.go`）从 ProgramData 读 capability 并加
+      `X-Arbiter-Desktop-Cap` 头；`App.ForceKillTask` 传递 `authToken`；
+- [x] **桌面绑定单测 / 前端单测 / harness 场景**（`t22-preempt` + `t22-force-kill-off`）；
+- [x] **文档同步**（`docs/DESKTOP.md` §17、`docs/API-v1.md` capability 接线说明）。
+
+### 仍待（不得视为已完成）
+
+- [ ] **真机验证**：本轮未做真实强杀（沿用第一轮假进程控制器）；需在真机/临时库上用
+      临时 `PROGRAMDATA`/`LOCALAPPDATA` 走一遍「设置密码 → 启用 → auth 换令牌 →
+      force-kill 四层闸门」，并验证服务重启后 capability 轮换 → 桌面端 403 重读重试；
+- [ ] **独立复审**：按本文件 09:1x 的攻击链逐条复测（伪造头、跨租约上报、holderPid、
+      P-1 自助、capability 文件读取残余风险），并复核本轮新增的桌面端 capability 读取/
+      重试逻辑与密码 UI；
+- [ ] **部署**：本轮只改分支工作区，未部署生产（阶段 2 仍不得上线）；`go test ./...` 不得写真实 `%PROGRAMDATA%`/`%LOCALAPPDATA%` 的 cap/pin 文件（见 11:5x 小节 P0-1）。
+
+## 2026-12-02 11:0x T22 加固第二轮（桌面端 + UI 接线，Implementer 完成，待独立复审）
+
+**状态：第二轮完成，待真机验证 + 独立复审。** 分支 `overnight/T22-fix`（工作区改动，
+未 commit/push；worker 不执行 git 操作）。第一轮后端未改动语义，本轮只做桌面端与前端接线。
+
+### 本轮交付
+
+| # | 交付 | 实现 | 测试 |
+|---|---|---|---|
+| 1 | 桌面端 capability 读取/发送/重读 | 新增 `cmd/desktop/capability.go`（ProgramData → LOCALAPPDATA 顺序读、缓存、`Reload`、错误不含秘密）；`remote.go` 统一加 `X-Arbiter-Desktop-Cap`，敏感路径读不到文件时返回可读错误 `desktop_capability_unavailable`，403 `desktop_capability_required` 重读并只重试一次；普通读不受影响 | `guard_binding_test.go`：候选顺序/空白/全空、路径只跟随环境变量、缓存+Reload、远程带头发送+403 重试+敏感操作可读错误 |
+| 2 | 新增 guard/auth 桌面绑定 | `App.GetForceKillGuard` / `EnableForceKillGuard` / `DisableForceKillGuard` / `ChangeForceKillGuardPassword` / `PreemptAuth`，全部走 `a.srv.HandleJSON`（本地/远程双模式） | `TestGuardBindingsForward`：首次启用=设密、弱密码、错误旧密、改密、关闭保留密码、重复启用、token 有效期 ≈5 分钟、5 次失败锁定 429 |
+| 3 | `App.ForceKillTask` 签名 | 改为 `ForceKillTask(id, leaseId, byTaskId, authToken)`，body 带 `authToken` + `confirm:true`；令牌只进请求体 | `TestAppForceKillTaskGated`：默认关 403 → 开但无令牌 401 → 密码换令牌后通过四层闸门进入业务校验 |
+| 4 | 设置 → 资源与准入「抢占强制终止」卡片 | 状态行（未启用/已启用/已锁定倒计时）、默认关闭 + 风险文案、启用/改密/关闭三个入口；密码弹窗（单输入 / 改密双输入）+「只存本机、不可找回、忘记需管理员删凭据文件」提示；错误就地显示（bad_password / 锁定倒计时）；改密/关闭后清本地令牌并刷新租约行按钮 | 前端 `preempt.test.js`（63 断言，新增 guard 状态/三层确认/令牌复用/错误码/不落盘断言）+ harness `t22-force-kill-off`（默认关态） |
+| 5 | 强杀三层确认 + 错误码处理 | 二次确认 → 第三层密码（本会话 token 未过期则免输）→ `ForceKillTask(..., token)`；`bad_auth_token` 清令牌重输一次重试；`force_kill_disabled`/`preempt_locked`/capability 错误分别提示；未启用时按钮 disabled | harness `t22-preempt`（启用态：错误密码就地报错、正确密码换 token、四参调用、令牌复用不重输、卡片已启用态） |
+| 6 | i18n / 主题 / 既有 UI | 新增 `settings.forceKill.*` / `forcekill.*` 中英 key（占位符一致），全部 `t()`；样式走现有 CSS 变量；未改既有 T17/T18/T19/T20/T21/T26/T28/T31/T32/T33/T34/T35 行为 | 19 套前端测试全绿（含 i18n 84 断言）；harness 全量 22 场景 PASS |
+
+### 本轮验证
+
+- `go build ./...` / `go vet ./...` / `go test -p 1 -count=1 ./...` 全绿；
+- A/B 对拍 **46 项 0 差异**（v2 用本轮构建）；
+- 19 套前端测试全绿；无感 harness **22/22 PASS**（含新 `t22-preempt` 25 断言、
+  `t22-force-kill-off` 12 断言）；
+- gofmt / BOM / hardcodes 检查通过；`wails build -s` 通过（未重建 `bin\arbiter.exe`）；
+- 未做真实强杀真机测试、未部署生产。
+
+
+## 2026-12-02 11:5x T22 加固第二轮复审 REJECT 修复（P0/A/B/C + P1 身份层）
+
+**状态：复审指出的 P0 与免决策项、以及 Lead 确认的 P1 身份层全部完成；待最终独立复审 / 合并验证。**
+分支 `overnight/T22-fix` 工作区改动，未 commit/push。
+
+### P0-1 测试污染生产 cap 文件（已修）
+
+- `cmd/desktop/main_test.go` 新增 TestMain：`PROGRAMDATA` 清空 + `LOCALAPPDATA` 指本次测试的临时根
+  （与 `internal/api`、`internal/apibase` 既有 TestMain 同款）；跑测试前后分别快照真实
+  `desktop-cap.txt` / `desktop-exe.json`（存在则内容哈希+mtime），任一被改写则整个包失败；
+  测试内另有断言：capability 落点必须在临时根下。
+- 实测：`go test ./cmd/desktop` 前后本机 `%LOCALAPPDATA%\arbiter\desktop-cap.txt` 哈希与 mtime
+  不变；清理了上一轮单测写脏的本机 cap 文件（只删该文件，未动服务数据；生产服务是旧版本、
+  ProgramData 侧本来就没有 cap 文件）。
+- 测试隔离要求写进 `docs/API-v1.md`。
+
+### P0-2 规则入口可自助造 P-1（已修）
+
+- `ruleengine.normalizeAction`：`queue_task` 的 `priority=P-1` 直接 400 `invalid_param`
+  （中文原因 `RuleP1ForbiddenReason`）；P0 及以下照常。
+- 运行期兜底：历史规则（升级前存的）或绕过 API 直接改库带 P-1 → 降档 P0，fired detail 带
+  `priorityDowngraded:true` + `warning`（绝不产出 P-1 任务）。
+- 其它规则动作复核：notify / pause_rules / resume_rules / yield 都不能建任务或改优先级；
+  queue_task 建任务仍与 `POST /api/tasks` 同一套批准规则（保留时段 pending）。
+- 测试：`TestNormalizeRejectsQueueTaskP1`、`TestActionQueueTaskLegacyP1Downgraded`（ruleengine）；
+  `TestRuleQueueTaskRejectsP1Entry`、`TestRuleRunLegacyP1NeverCreatesP1`、
+  `TestRuleP1EscalationChainClosed`（api，含「伪造 desktop 头 → 建 P-1 规则 → run」全链路）。
+
+### A 桌面豁免统一要求 cap（已修）
+
+- `AccessMiddleware`：凡带 `X-Arbiter-Client: desktop` 的请求（**读+写、全部路径**）都必须带
+  正确 `X-Arbiter-Desktop-Cap`，否则 403 `desktop_capability_required`；普通无标记请求不变。
+- 覆盖 review 实测可绕过的 rules / protected / restore / calendar / signin* / security/preset /
+  lan-token/rotate，以及读请求。
+- 测试：`TestDesktopClaimRequiresCapabilityEverywhere`（apibase）、
+  `TestDesktopClaimRequiresCapabilityEverywhereAPI`（api）；A/B 仍 46/0。
+- 真机（临时库+随机端口）：rules / protected / restore / calendar / signin / security/preset /
+  lan-token/rotate / GET state / GET rules 带 desktop 头但无 cap **9 项全部 403**
+  `desktop_capability_required`。
+
+### B 首启抢注（审计 + UI 可发现，已做）
+
+- 新审计事件 `force_kill_guard_first_enabled`（actor=desktop、来源 IP、firstTime）；enable 响应
+  增加 `firstTime` 字段。
+- 设置卡片首次启用弹窗追加告警：「该密码将成为唯一凭据；若你没做过此操作，说明本机有其它
+  程序调用过接口，请立即修改密码/关闭并检查」；审计类型映射 + 中英文案齐全。
+- 测试：`TestGuardFirstEnableAudit`（api）；harness `t22-force-kill-off` 13 断言（含告警文案）。
+- 身份层落地后，首启抢注已被关闭：非桌面进程（镜像路径/哈希不匹配）过不了身份校验。
+
+### C 限流 DoS 缓解（已做）
+
+- 阈值改为 **连续 8 次 / 90 秒**；**只有 `POST /api/preempt/auth` 计数并受锁定影响**。
+- guard 管理端点（enable/disable/password）使用「不查锁定、不计数」的密码校验：本机程序刷错
+  密码不能把用户关在「关闭强制终止 / 修改密码」外面；管理端点本来就要求桌面身份。
+- 常量导出 `apibase.GuardMaxFailures` / `GuardLockWindow`（测试/文档共用）。
+- 测试：`TestForceKillPasswordRateLimit`、`TestManagementVerifyNotCountedAndNotLocked`（apibase）、
+  `TestPreemptAuthRateLimit`（api：8 次锁 429、锁定期间管理端点仍可用）、
+  `TestForceKillLockedSourceRejected`；桌面绑定测试同步。
+
+### P1 身份层：cap + 调用方 PID 镜像路径 / 哈希 pin（已实现）
+
+- `internal/procctl`：`CallerPIDForLoopback(serverPort, remoteAddr)`（TCP 表客户端侧行：本地端口 =
+  客户端源端口、远端端口 = 服务监听端口、两端回环）；`ProcessImagePath(pid)`
+  （QueryFullProcessImageNameW）。
+- `internal/apibase/desktop_identity.go`：pin 文件 `desktop-exe.json {path,sha256,updatedAt}`
+  （`%PROGRAMDATA%\arbiter` → 回落 `%LOCALAPPDATA%\arbiter`；按 mtime 变化重载；镜像哈希按
+  path+size+mtime 缓存）。`VerifyDesktopIdentity`：desktop 标记 + cap（中间件先验）+
+  调用方 PID 反查 + 镜像路径归一（大小写/分隔符/`\\?\` 前缀）+ 文件 SHA-256；任一失败 403
+  `desktop_identity_mismatch`（响应不含路径/哈希/PID 细节）；pin 缺失/损坏 **fail-closed**。
+- 进程内 `api.Server.HandleJSON`（RemoteAddr 源端口 0，真实 TCP 不可能出现）保持可信，不做反查；
+  本地库模式不受影响。
+- **测试/A-B 逃生开关**：`ARBITER_ALLOW_UNVERIFIED_DESKTOP=1`（`cmd/arbiter` 启动时读，只跳过
+  进程身份、cap 仍必须正确；生产服务绝不设置，启动日志会告警）。`scripts/ab_compare.py` 启动
+  v2 时设置该变量。
+- 部署：新增 `scripts/write-desktop-pin.ps1`（SHA-256 + 原子写 + `icacls` SYSTEM/Admins F +
+  Users R，ProgramData → LOCALAPPDATA 回落）；`deploy-elevated.ps1` 替换桌面端 exe 后、
+  `setup-deploy-task.ps1` 迁移完成后各调用一次。服务启动加载 pin 并按 mtime 自动重载。
+- 测试：`desktop_identity_test.go`（pin 解析 / 路径归一 / 五类 fail-closed / in-process /
+  中间件不泄露身份细节 / pin 与哈希缓存失效重算）、`TestDesktopIdentityRequiredForDesktopRoutes`
+  （api 真实路由：cap+身份都对 200、身份不符 403 identity_mismatch、缺 cap 先报 capability）；
+  `cmd/desktop` TestMain 快照同时覆盖 pin 文件。
+- 真机（临时库 + 随机端口 + 临时 PROGRAMDATA/LOCALAPPDATA）**15 项全 PASS**：
+  pin 缺失 → 403 identity_mismatch；cap 错 → 403 capability_required；首次 enable 非桌面 → 403；
+  pin 指向测试进程 exe+hash → 身份通过 200；python 进程冒充（不同 exe）→ 403；
+  规则 P-1 → 400 invalid_param；首启审计落库；8 次 auth 错密码 → 锁定 429；锁定期间
+  guard/disable 仍 200。
+
+### 本轮验证
+
+- `go build ./...` / `go vet ./...` / `go test -p 1 -count=1 ./...` 全绿；
+- A/B 对拍 **46 项 0 差异**（v2 子进程由 `ARBITER_ALLOW_UNVERIFIED_DESKTOP=1` 启动，仅测试环境）；
+- 17 套前端单测、无感 harness 22 场景、BOM/hardcodes、`wails build -s` 全绿；
+- `go test ./...` 前后本机 cap/pin 文件哈希与 mtime 不变（TestMain 断言 + 外部复核）。
+
+### 仍待（不得视为已完成）
+
+- [ ] **最终独立复审**：攻击链逐条复测 + 本轮身份层/限流/规则修复复核；
+- [ ] **真机强杀仍不可达（fail-closed 预期）**：`D:\AI\task-arbiter\wrap-task.ps1` 未接入
+  `/api/processes`（仓库只有 `scripts\report-process-tree.ps1` 工具，包装器没有调用它），
+  租约没有 `processReport` → 强杀在业务前置条件 5 直接 409 `no_process_report`。接入前阶段 2 不可用。
+- [ ] **部署**：仍未部署生产；部署时必须跑一次 `setup-deploy-task.ps1` / `deploy-elevated.ps1`
+  生成 `desktop-exe.json` pin，否则桌面端敏感功能一律 fail-closed。
+- [ ] **残余风险（如实记录）**：注入桌面进程 / 读取其内存可绕过身份校验；pin 的路径+哈希对
+  Users 可读（用于比对，本身不是秘密）；本地库模式没有网络身份校验（进程内可信）；
+  capability 仍是软秘密（同用户可读文件）。
+
+## 2026-12-02 12:3x T22 第四轮：第三轮复审 REJECT 修复（身份缓存加强 / 部署 ACL / 上报脚本 / escape 收紧）
+
+**状态：第三轮复审的 P1-1 同用户绕过与 P1-2/P2 各项全部修复，待第四轮复审。**
+分支 `overnight/T22-fix` 工作区改动，未 commit/push；未动主树/生产服务，未对生产执行 ACL 收紧。
+
+### P1-1 身份缓存可被「同尺寸+mtime 恢复」绕过（第四轮已修；**第五轮复审推翻其缓存方案**）
+
+> **第五轮复审实测**：`SetFileInformationByHandle(FileBasicInfo)` **可以写 ChangeTime**，
+> 把 size/mtime/fileID/ChangeTime 四项全部恢复后仍能命中缓存 → 200。第四轮的「缓存键加强」
+> 因此作废：第五轮**直接取消身份哈希缓存**（每次校验单句柄重新读文件算 SHA-256），并新增
+> 「pin 目标可写 → 403 desktop_image_untrusted」服务端自检 + 部署 fail-safe（ACL→校验→pin）。
+> 见下方 12:5x 第五轮小节；本节以下内容仅记录第四轮历史。
+
+- **复现确认**：旧缓存键 `path+size+mtime` 下，pin 指向用户可写目录 → 预热缓存 → 同尺寸不同
+  哈希 payload 替换 + 恢复 mtime → 身份 200（reviewer 实测）。
+- **缓存键加强**（`internal/apibase/desktop_fileattrs_windows.go` +
+  `desktop_identity.go`）：键改为 **path + size + mtime + fileID（卷序列号+FileIndex，
+  `GetFileInformationByHandle`）+ ChangeTime（`FILE_BASIC_INFO`）**。Windows `SetFileTime`
+  改不了 ChangeTime；替换文件（新 FileIndex）或原地写入都会让它变。哈希计算前后各取一次
+  属性做 **TOCTOU 二次确认**：期间变化重试一次，仍不稳定 → fail-closed。
+  非 Windows 平台 reduced 实现（size+mtime）仅供编译，相关回归测试用 windows build tag。
+- **部署收紧安装目录**：`deploy-elevated.ps1`（替换桌面端 exe 后）与
+  `setup-deploy-task.ps1`（迁移完成后）执行
+  `takeown /F <dir> /R /A` + `icacls <dir> /inheritance:r /grant:r "SYSTEM:(OI)(CI)F"
+  "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX"`；仍允许桌面运行与用户读取；
+  **以后桌面升级必须走提权部署（`scripts\deploy.ps1`）**。
+- **回归测试**（真实文件 + 真实 Windows 属性 API，非 mock）：
+  `TestDesktopIdentitySameSizeReplacementRestoredMtime`（同尺寸替换+恢复 mtime → 403）、
+  `TestDesktopIdentityInPlaceRewriteSameFileID`（原地改写同 fileID → 403）、
+  `TestDesktopIdentityCacheHitSkipsRehash`（正常文件两次校验只算一次哈希：缓存命中）、
+  `TestDesktopFileAttrsDetectReplacementWithSameSizeMtime`（属性层可区分）。
+- **真机 E2E**：把 `powershell.exe` 复制成「桌面 exe」并 pin 它，用该副本启动子进程发请求
+  → 第一次 200（预热缓存）；把运行中的镜像改名、在原名放同尺寸不同内容 + 恢复 mtime →
+  同一个子进程再请求 **403**（复现 reviewer 手法，修复生效）。
+
+### P1-2 文档口径（已修）
+
+- 删除「同用户无法冒充桌面」类绝对表述；明确残余：**注入桌面进程 / 读取其内存**仍可绕过；
+- **LOCALAPPDATA pin 回落目录用户可写**：普通用户自跑 serve 时身份层防护有限；
+  生产应使用 **LocalSystem 服务模式**（ProgramData pin + 安装目录 ACL 收紧，同用户不可写）；
+- pin 缺失/不合法 → **所有桌面标记请求（含 GET /api/state）403**，桌面端整体不可用
+  （本地库模式进程内不受影响）——API-v1 / DESKTOP §17 / 本文同步改准。
+
+### P2-1 `report-process-tree.ps1` 与身份层冲突（已修）
+
+- 脚本不再带 desktop 头（普通进程冒充桌面会被 403 `desktop_identity_mismatch`），
+  删除 `-DesktopCap` 参数与自动读 cap 逻辑；改为 **readwrite 模式 + `-ReportToken`** 上报
+  （服务端 `/api/processes` 只认 reportToken+holderPID，不需要桌面身份）。
+- API-v1 同步：`/api/processes` 需要 readwrite（不在 readonly 白名单），包装器接入前强杀仍
+  409 `no_process_report`。
+- 真机：普通进程（无 desktop 头）带 reportToken 经脚本上报 → **上报成功**（进程数 2）；
+  坏 token → 403 `bad_report_token`；desktop 头无 cap → 403 `desktop_capability_required`。
+
+### P2-2 注释/文档纠正（已修）
+
+- 「pin 未生成 → 桌面敏感功能 fail-closed」改为「**所有桌面标记请求 403，桌面端整体不可用**」；
+- `cmd/desktop/remote.go` 过期注释改写：桌面壳对所有服务模式请求都带 desktop 标记，
+  因此 cap 不可读期间整体 403；403 `desktop_capability_required` 的**重读重试扩展到所有请求**
+  （不再只限敏感路径），cap 文件出现/轮换后可自愈。
+
+### P2-3 escape 开关收紧（已修）
+
+- `ARBITER_ALLOW_UNVERIFIED_DESKTOP=1` 只在 **`arbiter serve -probe fake`** 时生效
+  （`allowUnverifiedDesktopForServe`）；`service run` 模式永不生效；用户自跑 serve 时
+  HKCU 环境被污染也不会跳过（除非同时用测试探针模式）。
+- A/B 脚本启动 v2 已同时使用 `-probe fake` + 该环境变量；文档写明生产禁用。
+- 测试：`TestAllowUnverifiedDesktopForServe`（cmd/arbiter，9 种组合）；真机：
+  `-probe real` + env=1 → 桌面请求仍 403 identity_mismatch；`-probe fake` + env=1 → 200。
+
+### P3（已做）
+
+- 删除死代码 `Server.VerifyDesktopClaim`（中间件已改用 `IsDesktopRequest` +
+  `DesktopCapabilityMatches` + `VerifyDesktopIdentity`）；
+- harness `t33-audit` 偶发竞态：定位为「切过滤条件时 in-flight 的旧 GetAuditLog 请求晚到，
+  `calls[0]` 断言到旧参数」；改为 `waitAuditCall` 按参数等新请求（首次查询/翻页/actor/kind/
+  range 全部改写），连跑两次验证稳定；
+- 清理评审产生的失败截图；harness 正常截图在最后一轮跑完后还原为 main 版本（减少 diff 噪声）。
+
+### 本轮验证
+
+- `go build ./...` / `go vet ./...` / `go test -p 1 -count=1 ./...` 全绿；
+- A/B 对拍 **46 项 0 差异**（`-probe fake` + `ARBITER_ALLOW_UNVERIFIED_DESKTOP=1`）；
+- 17 套前端测试全绿；无感 harness **22/22 PASS**（连跑两次）；BOM/hardcodes、
+  `wails build -s` 全绿；
+- 真机（临时库 + 随机端口 + 临时 PROGRAMDATA/LOCALAPPDATA）**14/14 PASS**：
+  pin 缺失 403、cap 错 403、正常身份 200、同尺寸替换+恢复 mtime → 403、escape gating 两态、
+  普通进程 reportToken 上报成功、坏 token 403、desktop 头无 cap 403；
+- `go test ./...` 前后本机 cap/pin 文件哈希与 mtime 不变。
+
+### 仍待（不得视为已完成）
+
+- [ ] **第四轮独立复审**；
+- [ ] **部署**：仍未部署生产；部署时必须走提权部署写 pin + 收紧安装目录 ACL；
+  以后桌面升级也只能走提权部署；
+- [ ] **包装器接入**：`wrap-task.ps1` 仍未调用 `/api/processes`（仓库脚本已修好但无人调用），
+  强杀实际仍不可达（409 `no_process_report`，fail-closed 预期）；
+- [ ] 残余风险：注入桌面进程/读内存可绕过身份；LOCALAPPDATA pin 回落模式防护有限；
+  注入/调试权限等更高权限攻击不在本层防护范围。
+
+## 2026-12-02 12:5x T22 第五轮：第三轮复审 REJECT 修复（无缓存哈希 / ACL 主边界 / 部署 fail-safe）
+
+**状态：P1-1/P1-2/P1-3 与 P2/P3 全部修复，待第五轮复审。** 分支工作区改动，未 commit/push；
+未动主树/生产服务，未对生产执行 ACL 收紧。
+
+### P1-1 身份校验不再依赖可伪造属性（已修）
+
+- 复现确认（reviewer）：第四轮缓存键把 ChangeTime 当「不可伪造」，但
+  `SetFileInformationByHandle(FileBasicInfo)` 可以写 ChangeTime；四项全部恢复后仍 200。
+- 修复：**取消身份哈希缓存**。`internal/apibase/desktop_identity.go` 每次校验都 `os.Open`
+  目标文件 → 在**同一句柄**上 stat（前后各一次）→ `io.Copy` 到 SHA-256 → 与 pin 比对；
+  读前后 size/mtime 变化则重试一次、仍不稳定 fail-closed。删除 `desktop_fileattrs_*.go`
+  与缓存结构；错误只报原因码，不回显哈希/路径/PID。
+- 回归测试（真实文件 + 真实 Windows API）：
+  `TestDesktopIdentityInPlaceRewriteRestoredBasicInfo`（原地改写 + 恢复 mtime/ChangeTime →
+  403 image_hash_mismatch）、
+  `TestDesktopIdentitySameSizeReplacementRestoredBasicInfo`（同尺寸替换 + 恢复
+  mtime/ChangeTime → 403）、
+  `TestDesktopIdentityRehashesEveryCheck`（注入 OpenFile 计数：两次校验 = 两次 open，
+  内容变化后第三次仍重新读盘）、`TestDesktopFileWritableRealACL`（用户文件可写=true、
+  系统文件不可写=false）。
+
+### P1-2 部署 fail-safe + 服务自检（已修）
+
+- 新脚本 `scripts\install-acl-lib.ps1`（ACL 判定库：owner 受信 / 断继承 / 无非受信写 ACE /
+  reparse point 检测）与 `scripts\harden-install-acl.ps1`（收紧+显式校验；退出码 2/10/11/12/13
+  区分参数/`takeown`/`icacls`/校验/重定向失败）。
+- `deploy-elevated.ps1`：**ACL 收紧+校验成功后才写 pin**；检查 `takeown`/`icacls` 退出码并
+  显式校验；任一步失败 → AddStep 失败、不写 pin、部署结果 ok=false / 非 0 退出。
+- `setup-deploy-task.ps1`：ACL 失败直接 `exit 1`（不再只 Log），通过后才写 pin。
+- `write-desktop-pin.ps1`：写 pin 前再独立验证安装目录/exe 不可被非管理员改写，否则拒绝
+  写 pin（fail-safe）。
+- **服务端自检**（`internal/apibase/desktop_acl_windows.go`）：每次身份校验解析 pin 目标
+  DACL —— owner 必须是 SYSTEM/Administrators/TrustedInstaller、无非受信写 ACE、拒绝
+  reparse point；可写 → 403 `desktop_image_untrusted`（部署漏收紧即 fail-closed），启动
+  日志醒目告警。
+- 测试/演练：ACL 库对系统目录/文件判定可信、对用户目录判定不可信；harden `-DryRun` 成功；
+  不存在的目录非 0 退出；pin writer 对未收紧目录拒绝写 pin。真机证据见下。
+
+### P1-3 / P2 / P3（已修）
+
+- 文档删除「SetFileTime 改不了 ChangeTime ⇒ 不可伪造」「原地改写→403（靠缓存）」等表述；
+  改为「ACL 是主边界；每次重新哈希；部署必须 fail-safe；服务自检可写则 fail-closed」，
+  如实写注入/读内存/竞态残余。
+- `report-process-tree.ps1` 已在第四轮去掉 desktop 头（readwrite + reportToken）；本轮无新增。
+- escape 开关保持「`-probe fake` + env 才生效」，service run 永不生效。
+- P3：死代码 `VerifyDesktopClaim` 保持删除；t33-audit 竞态已用 `waitAuditCall` 修复；
+  评审失败截图清理、harness 截图还原 main。
+
+### 本轮验证
+
+- `go build/vet/test -p 1` 全绿；A/B 46/0；17 前端；harness 22/22 连跑两次；BOM/hardcodes；
+  `wails build -s`；测试前后真实 cap/pin 哈希+mtime 不变。
+- 真机（临时库+随机端口+临时 PROGRAMDATA/LOCALAPPDATA）：
+  - pin 目标为用户可写副本 → 403 `desktop_image_untrusted`；
+  - pin 指向系统受信 exe（owner TrustedInstaller、Users 只读）+ 真实系统 powershell 子进程
+    发桌面请求 → 200；
+  - pin 缺失 → 403 `desktop_identity_mismatch`；cap 错 → 403 capability_required；
+  - harden `-DryRun` 0、不存在目录非 0、pin writer 对用户可写安装目录拒绝写 pin；
+  - 原地改写/同尺寸替换 + 恢复 mtime+ChangeTime → 403 由真实文件单测覆盖（真机无法对受信
+    只读 exe 做替换；可写目标会先被自检 `desktop_image_untrusted` 拦下，同样是 403）。
+- 清理：临时服务/临时目录全部清理；生产服务未触碰。
+
+### 仍待
+
+- [ ] 第五轮独立复审；
+- [ ] 部署：仍未部署生产（必须走提权部署：harden ACL + 写 pin）；以后桌面升级只能走提权部署；
+- [ ] 包装器接入：`wrap-task.ps1` 仍未调用 `/api/processes`，强杀仍不可达（409，fail-closed）；
+- [ ] 残余：注入桌面进程/读内存/校验瞬间替换内容等高权限或竞态攻击不在本层防护范围；
+  LOCALAPPDATA pin 回落模式被自检拒绝，不作为生产方案。
+
+## 2026-12-02 13:2x T22 第七轮：第六轮复审 REJECT 修复（Program Files 安装 / 祖先链自检）
+
+**状态：P1-A/P1-B/P2/P3 已修，待复审。** 分支工作区改动，未 commit/push；未部署生产，
+未对生产执行 ACL 收紧或迁移（迁移由 Lead 复审通过后统一执行）。
+
+### P1-A 安装位置迁到受保护祖先链（已改）
+
+- `project.nsi`：`InstallDir "$PROGRAMFILES64\arbiter"`、`RequestExecutionLevel admin`、
+  目录页只许 Program Files 路径（用户目录会 Abort）；快捷方式仍指向安装目录。
+- `setup-deploy-task.ps1` / `deploy-elevated.ps1`：迁移目标 `$env:ProgramFiles\arbiter`；
+  顺序 = 停旧桌面 → 备份旧目录（`%ProgramData%\arbiter\backup\desktop-<时间戳>`）→
+  安装/复制到 Program Files → WScript.Shell 更新桌面/开始菜单 .lnk TargetPath（缺则重建）→
+  备份成功后才删旧目录 → harden ACL → 写 pin。**幂等**：重复执行覆盖 exe、重新备份、
+  旧目录不存在则跳过；旧版用户级安装（LOCALAPPDATA 下）与旧版 Program Files 子目录安装都会自动迁移。
+- `write-desktop-pin.ps1`：写 pin 前用祖先链判定，**LOCALAPPDATA 目标被拒绝**并打印原因。
+- 数据/配置仍用 `%LOCALAPPDATA%\arbiter`（用户可写，不参与身份判定）。
+
+### P1-B 服务端祖先链自检（已修）
+
+- `desktop_acl_windows.go` 改为整条链校验：逐级 owner=SYSTEM/Administrators/TrustedInstaller、
+  无 reparse point、目录级无 DELETE/WRITE_DAC/WRITE_OWNER/FILE_DELETE_CHILD、叶子无内容/
+  属性/ACL/DELETE 写、叶子 NumberOfLinks=1；INHERIT_ONLY ACE 跳过（C:\ 的 Authenticated
+  Users 继承 ACE）、CREATOR OWNER/OWNER RIGHTS 豁免（owner 已受信兜底）。
+- 真机/单测：用户可写祖先链（含 temp 目录）→ untrusted；Program Files 单链接 exe
+  （gh.exe/dotnet.exe）→ trusted；System32 文件整链逐级 trusted（叶子因 WinSxS 硬链接按
+  规则 untrusted）；hardlink 测试覆盖 NumberOfLinks>1 拒绝。
+- PS 侧同口径：`install-acl-lib.ps1` 增 `Get-PathChainReport`；
+  `harden-install-acl.ps1` 收紧后校验链 + 新增 `-VerifyOnly`；
+  `write-desktop-pin.ps1` 写前链校验。
+
+### P2/P3（已改）
+
+- 文档纠正：桌面端 fail-closed 时**所有 desktop 标记请求（含 GET）403、整体不可用**，
+  删除「仅部分功能受影响」类表述（明确桌面端整体不可用）；写明主边界前提（pin 路径含祖先不可被非管理员改写）、
+  用户级安装不满足、生产必须 Program Files；写明迁移/升级流程与「升级必须提权部署」。
+- 性能说明写入 API-v1/DESKTOP：每次请求重新哈希 ~几十 ms（20MB 镜像），5s tick 轮询可接受。
+- `hashDesktopImageOnce` 读前后增加同句柄 fileID/size/mtime/ChangeTime/NumberOfLinks 比较。
+- CREATOR OWNER/OWNER RIGHTS 口径：Go 与 PS 都豁免（理由：只对创建者/所有者生效，
+  owner 已要求受信）；INHERIT_ONLY ACE 两边都跳过。
+
+### 本轮验证（待补跑全量后回填）
+
+- Go build/vet/test、A/B、前端、harness×2、BOM/hardcodes；
+- 真机：pin → Program Files 受信 exe + 由该 exe 发请求 200；pin 目标在用户可写路径 →
+  403 `desktop_image_untrusted`；pin writer 拒绝 LOCALAPPDATA；harden `-VerifyOnly` 对
+  用户目录 exit 12；部署脚本 Program Files 目标 / 幂等迁移代码经语法与静态检查。
 ## 2026-12-02 10:5x 安全审计 P0 项修复（T36 脱敏 + T37 ACL）
 
 > 修复分支 `overnight/sec-redact`（基于 main `f4e56cc`）。只解 P0-1/P0-2/P0-3，
