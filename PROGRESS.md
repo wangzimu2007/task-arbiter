@@ -1873,3 +1873,11 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 测试：metrics v2 往返/旧文件合并/聚合、多卡 nvidia-smi 解析单测；前端 22 套 + harness 31/31（t34 扩到 21 断言）。
 - 部署全绿：service rebuilt+restarted、desktop sha 34031D8C、pin 同步、acl-post exit 0；实测最新采样行含 net_rx_kbps/net_tx_kbps/commit/pagefile/GPU 温度等。
 - 限制：Intel 核显无 nvidia-smi 指标（只覆盖 NVIDIA）；CPU 温度需额外驱动，暂不做。
+
+## 2026-12-03 00:0x 设备/历史拆分 + 历史事件分类
+
+- 顶部 Tab：设备与历史拆开为「设备」「历史」，共 6 个分区；`historySection` 独立到历史页，选择记忆/跨 Tab 跳转不变。
+- 历史审计：新增分类 chips（全部/任务/安全/备份与导出/规则与通知/设置/系统）+ 每行分类徽标；保留原有细类型/操作者/时间/关键字过滤，分类与细类型互斥。
+- 后端：audit `kind` 支持逗号分隔多模式（SQL OR），供跨前缀分类使用；store 单测覆盖多模式/空白容错。
+- 测试：harness t33 扩到 39 断言（分类传参/高亮/徽标/恢复/互斥）、tabs 改 6 分区断言；Go 全量、JS 22 套、harness 31/31、A/B 49/0 全绿。
+- 部署全绿：service rebuilt+restarted、desktop sha BB1FD32A、pin 同步、acl-post exit 0。

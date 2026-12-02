@@ -343,3 +343,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - UI：趋势卡「指标」勾选面板（localStorage 记忆）；单图多系列，绝对值按各自峰值缩放、悬停实际值。
 - 部署：service+desktop 已更新（desktop sha 34031D8C）；验证采样行 net_rx/tx 等已有值。
 - 待办：CPU 频率/温度（需驱动）、iGPU 指标、调度曲线（租约/待批准）可选下一批。
+
+## 2026-12-03 00:0x 设备/历史拆分 + 历史分类上线
+
+- 顶部 Tab 现为 6 个：总览/任务/排期/自动化/设备/历史。
+- 历史审计分类 chips（任务/安全/备份与导出/规则与通知/设置/系统）+ 行内徽标；后端 audit kind 支持逗号多模式。
+- 部署：service+desktop 已更新（desktop sha BB1FD32A）；Go/JS/harness/A-B 全绿。
+- 待办无新增；分类映射如需调整改 AUDIT_CATEGORY_PATTERNS 即可。
