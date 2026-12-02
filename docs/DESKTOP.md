@@ -416,7 +416,7 @@ Start-Process cmd\desktop\build\bin\arbiter.exe -WorkingDirectory E:\task-arbite
 | | 便携 zip | NSIS 安装包 |
 |---|---|---|
 | 产物 | `dist\arbiter-<版本>-<sha>-win64.zip`（6.5MB） | `cmd\desktop\build\bin\arbiter-amd64-installer.exe`（8.2MB） |
-| 怎么用 | 解压到任意目录，双击 `arbiter.exe`；数据落在同目录 `data\`、日志 `logs\` | 双击 → 向导 → 装到 **`C:\Program Files\wangzimu2007\arbiter`**（NSIS 用 `info.companyName` 建目录）→ 开始菜单快捷方式 + 控制面板卸载项 |
+| 怎么用 | 解压到任意目录，双击 `arbiter.exe`；数据落在同目录 `data\`、日志 `logs\` | 双击 → 向导（提权/UAC）→ 装到 **`%ProgramFiles%\arbiter`** → 开始菜单快捷方式 + 控制面板卸载项 |
 | 数据目录 | 同目录 `data\`、`logs\` | Program Files 不可写 → 自动退到 **`%LOCALAPPDATA%\arbiter\data`** 与 `%LOCALAPPDATA%\arbiter\logs`（2026-12-01 修复，见下行注意） |
 | 适合 | 自己临时跑、换机器、不想留痕迹、要指定数据目录（配 `ARBITER_DB`） | 长期装在一台机器上、要快捷方式和正规卸载 |
 | 注意 | 解压即用，无注册表、无快捷方式 | **未签名**：首次运行会弹 SmartScreen「未知发布者」，需点「更多信息→仍要运行」；安装包 `FileVersion=0.0.1`（已与 wails.json 对齐；2026-12-01 起 **exe 自身**也带版本资源，见下行注 1），`arbiter --version` 报的是 `0.0.1-dev` |
@@ -468,12 +468,12 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 
 | 项 | 行为 |
 |---|---|
-| 权限 | **按用户安装**：`RequestExecutionLevel user`，**不弹 UAC**（`asInvoker`）；卸载项写 `HKCU` |
-| 默认位置 | `%LOCALAPPDATA%\Programs\arbiter` |
-| 目录可选 | 目录页可自由改路径；顶部有说明文案 |
-| 权限提示 | `.onVerifyInstDir` 会真实试写目标目录：不可写（如 Program Files）时弹提示，叫用户换目录，**不会装到一半才失败** |
-| 数据落点 | 装到可写目录 → `data\` 在程序旁边；装到只读目录 → 自动退到 `%LOCALAPPDATA%\arbiter\data`（见 §10） |
-| 已验证 | 静默装自定义目录（D:\TempTest\...）与默认目录均成功、HKCU 卸载项正确、卸载后零残留 |
+| 权限 | **机器级安装（admin）**：`RequestExecutionLevel admin`，安装时弹 UAC；卸载项写 `HKLM` |
+| 默认位置 | `%ProgramFiles%\arbiter`（T22 第七轮：安装位置必须位于受保护祖先链下） |
+| 目录可选 | 目录页只允许 Program Files 下的路径；选用户目录会弹窗并 `Abort`（用户级安装不满足祖先链前提，服务端会 403 `desktop_image_untrusted`） |
+| 路径校验 | `.onVerifyInstDir` 只做 Program Files 前缀检查；路径规范化/最终可信性由 pin 写出前的祖先链校验与服务端自检兜底 |
+| 数据落点 | Program Files 不可写 → `data\`/`logs\` 自动退到 `%LOCALAPPDATA%\arbiter\`（见 §10） |
+| 已验证 | 安装器 NSIS 脚本语法通过；迁移/升级路径由提权部署脚本执行（见 §17.8）；卸载项、快捷方式随安装位置更新 |
 
 > NSIS 侧注意：`project.nsi` 含中文，必须是 **UTF-8 with BOM**（NSIS 3 以 ACP 读无 BOM 文件会报 `Bad text encoding`）；
 > `wails build` 直接跑找不到 makensis，要走 `scripts\package.ps1 -Nsis`（它会把 NSIS 目录临时加进 PATH）。
@@ -707,3 +707,126 @@ MCP 插件将来直接调这两个接口：先 `GET /api/security/presets` 让�
   抽屉全宽、安装按钮隐藏、建议两态渲染、切天数传参）；
   `-Scenario t25-ics`（服务模式 + 局域网时订阅地址含令牌、只读、复制提示、安装卡片位置）。
 - Go：`go test ./internal/ics ./internal/schedule ./internal/apibase ./internal/api ./cmd/desktop`。
+
+## 17. T22 加固：桌面身份（cap + 进程路径/哈希 pin）+ 强杀密码/三层确认
+
+状态（2026-12-02）：第一轮后端、第二轮桌面端 + UI、以及复审后的 P0/A/B/C、P1 身份层、
+第五轮 ACL fail-safe 修复均已完成；分支工作区改动、未提交/未部署。剩余：最终独立复审、
+真机强杀（包装器尚未接入进程树上报）与部署。
+
+### 17.1 capability（后端：生成 / 落盘 / 轮换）
+
+- 服务启动时生成 32B 随机 capability（64 hex），优先写
+  `%PROGRAMDATA%\arbiter\desktop-cap.txt`（SYSTEM/Admins F + Users R，回落
+  `%LOCALAPPDATA%\arbiter\`），**服务重启即轮换**；
+- **凡带 `X-Arbiter-Client: desktop` 的请求（读+写、全部路径）都必须带正确
+  `X-Arbiter-Desktop-Cap`**；普通无标记读写不受影响；P-1 建任务/钉优先级无条件要求；
+- 本地库模式（进程内 `HandleJSON`）自动带本进程 capability。
+
+### 17.2 桌面身份（P1）：调用方进程镜像路径 + 内容 SHA-256 pin
+
+- 判定（`internal/apibase/desktop_identity.go`）：桌面标记 + 正确 cap → 按「监听端口 +
+  RemoteAddr」反查客户端 PID（只回环）→ `QueryFullProcessImageNameW` 取镜像路径 → 与 pin
+  路径比对（Clean/大小写不敏感/忽略 `\\?\`）→ **每次重新打开该文件、同一句柄读完内容算
+  SHA-256** → 与 pin 比对。**不缓存哈希**：size/mtime/fileID/ChangeTime 都可被同用户伪造
+  （`SetFileInformationByHandle(FileBasicInfo)` 能写 ChangeTime），属性不可作安全判据。
+  读前后同句柄各 Stat 一次，size/mtime 变化重试一次、仍不稳定 fail-closed。
+- **目标可写自检**：每次校验检查 pin 目标是否可被非管理员写（owner 必须
+  SYSTEM/Administrators/TrustedInstaller；DACL 无非受信写 ACE；reparse point 拒绝）→
+  可写则 403 `desktop_image_untrusted` 并在启动日志醒目告警。
+- pin 文件：`%PROGRAMDATA%\arbiter\desktop-exe.json`（回落 LOCALAPPDATA），
+  `{"path","sha256","updatedAt"}`，按 mtime 重载。**fail-closed**：pin 缺失/不合法 →
+  所有桌面标记请求 403（桌面端整体不可用；本地库模式进程内不受影响）。
+- 进程内模式：RemoteAddr 源端口 0（真实 TCP 不可能出现）→ 视为用户自己的桌面壳，
+  不做 PID 反查。
+- 错误码：`desktop_capability_required` / `desktop_identity_mismatch` /
+  `desktop_image_untrusted`（均不在响应里回显路径/哈希/PID）。
+
+### 17.3 部署 fail-safe（ACL 主边界）
+
+- `scripts\harden-install-acl.ps1`：拒绝 reparse point 路径链 → `takeown /F <dir> /R /A`
+  → `icacls <dir> /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
+  "Users:(OI)(CI)RX"` → **显式校验** owner/断继承/无非受信写 ACE；失败非 0 退出。
+- `deploy-elevated.ps1`（替换桌面端 exe 后）与 `setup-deploy-task.ps1`（迁移后）按
+  **ACL → 校验 → 才写 pin** 顺序执行；任一步失败：不写 pin、部署结果 ok=false /
+  setup 非 0 退出。
+- `scripts\write-desktop-pin.ps1`：写 pin 前再独立校验安装目录/exe 不可被非管理员改写
+  （fail-safe），通过后才算 SHA-256、原子写 pin、收紧 pin 文件 ACL。
+- 收紧后仍允许桌面端运行与用户读取；**以后桌面升级必须走提权部署（scripts\deploy.ps1）**。
+
+### 17.4 桌面端读取与发送
+
+- `cmd/desktop/capability.go`：ProgramData → LOCALAPPDATA 顺序读 `desktop-cap.txt`（环境
+  变量推导路径，不写死），缓存 + `Reload()`；capability 值不进日志/错误/前端；
+- `cmd/desktop/remote.go`：所有服务模式请求带 `X-Arbiter-Client: desktop` +
+  `X-Arbiter-Desktop-Cap`；收到 403 `desktop_capability_required` → 重读文件 → **所有请求
+  只重试一次**（cap 出现/轮换后自愈）；敏感路径读不到 cap 时返回可读错误
+  `desktop_capability_unavailable`。
+- 桌面端无需为身份层改代码：服务端按连接反查 PID；exe 升级时由部署脚本重写 pin。
+- `App.ForceKillTask(id, leaseId, byTaskId, authToken)`：body 带 `confirm:true` +
+  `authToken`；令牌只进请求体，不记日志、不回显。
+
+### 17.5 强杀密码 UI / 三层确认
+
+- 设置 → 资源与准入「抢占强制终止」卡片：状态行（未启用/已启用/已锁定倒计时）、默认关闭 +
+  不可撤销风险文案、启用/改密/关闭；密码弹窗（单输入/改密双输入）+「只存本机、不可找回、
+  忘记需删凭据文件」提示；首次启用额外告警「该密码将成为唯一凭据，若非本人操作请立即检查」。
+- 租约行「强制终止」：二次确认 → 第三层密码（本会话 token 未过期免输）→
+  `ForceKillTask(..., token)`；`bad_auth_token` 清令牌重输一次；`force_kill_disabled` /
+  `preempt_locked` / `desktop_image_untrusted` 分别提示；guard 未启用时按钮 disabled。
+- 限流：8 次/90 秒，仅 auth 计数；管理端点不锁（被刷锁仍可改密/关闭）。
+
+### 17.6 测试
+
+- Go：capability 读取/重读、身份层（pin 解析/路径归一/每次重新哈希/真实 SetFileInformation
+  恢复 mtime+ChangeTime 仍 403/ACL 自检双向/不可信 fail-closed）、guard 绑定与限流、
+  cmd/desktop TestMain 隔离 + 真实 cap/pin 哈希不变断言；
+- 前端 17 套测试（preempt 64 断言含 guard 卡片/三层确认/令牌复用/错误码/不落盘）；
+- harness 22 场景（t22-preempt 25、t22-force-kill-off 13）；
+- 真机（临时库+随机端口+临时 PROGRAMDATA/LOCALAPPDATA）：pin 缺失 403、cap 错 403、
+  正常身份 200、目标可写 403 `desktop_image_untrusted`、escape gating 两态、
+  普通进程 reportToken 上报成功、坏 token 403；ACL 脚本 dry-run / ACL 失败非 0 且不写 pin；
+- 全量：gofmt/build/vet/test -p 1、A/B 46/0、BOM、hardcodes、`wails build -s` 全绿；
+  `go test ./...` 前后真实 cap/pin 哈希与 mtime 不变。
+
+### 17.7 残余风险
+
+- 身份校验每次重新哈希，但**注入桌面进程/读取其内存/在校验瞬间替换内容**仍可绕过；
+- ACL 是主边界：LOCALAPPDATA pin 回落模式（用户自跑 serve）会被自检拒绝，不作为生产方案；
+  生产用 LocalSystem 服务 + 提权部署收紧安装目录；
+- 部署 ACL 收紧依赖提权；失败时**所有带 desktop 标记的请求（含 GET /api/state）都会 403，桌面端整体不可用**（不是只有部分功能受影响；本地库模式进程内除外）；
+- `wrap-task.ps1` 未接入进程树上报前，强杀实际不可达（409 `no_process_report`）；
+- 服务重启作废 reportToken/强杀令牌（内存索引）是 fail-closed 预期行为。
+
+### 17.8 第七轮复审修复：安装位置迁到 Program Files + 祖先链自检
+
+**绕过链条（reviewer 实测，历史旧安装位置）**：桌面端曾按用户安装（安装在用户可写的 LOCALAPPDATA 下），父目录
+`Programs` 对当前用户 FullControl（含 FILE_DELETE_CHILD）→ 改名已收紧的 `arbiter` 目录、
+原路径放 payload 启动、再把原目录改回来 → 进程镜像路径仍是 pin 路径、叶子文件
+owner/ACL/哈希全部受信 → 200。
+
+- **P1-A 安装位置**：`cmd\desktop\build\windows\installer\project.nsi` 改为
+  `InstallDir "$PROGRAMFILES64\arbiter"` + `RequestExecutionLevel admin`，目录页只允许
+  Program Files 路径（选用户目录会 Abort）；快捷方式仍指向 `$INSTDIR` 新路径。
+  `setup-deploy-task.ps1` / `deploy-elevated.ps1` 迁移顺序：停旧桌面 → 备份旧目录到
+  `%ProgramData%\arbiter\backup\desktop-<时间戳>` → 安装/复制到 `Program Files\arbiter` →
+  用 WScript.Shell 把桌面/开始菜单里指向旧路径的 .lnk TargetPath 改成新 exe（缺则重建）→
+  删除旧目录（先备份成功才删）→ 收紧新目录 ACL → 写 pin。**幂等**：重复执行会重新覆盖 exe、
+  再次备份、旧目录不存在则跳过迁移；旧版用户级安装（LOCALAPPDATA 下）与旧版 Program Files 子目录安装均自动迁移。
+- **P1-B 服务端祖先链自检**（`desktop_acl_windows.go`）：从盘根到叶子逐级校验 owner /
+  reparse / 写 ACE（目录级 DELETE+WRITE_DAC+WRITE_OWNER+FILE_DELETE_CHILD；叶子级内容/
+  属性/ACL/DELETE）；INHERIT_ONLY ACE 不参与本对象判定；CREATOR OWNER/OWNER RIGHTS 豁免
+  （只对创建者/所有者生效，owner 已要求受信）；叶子 NumberOfLinks>1（硬链接）拒绝。
+  任一不满足 → 403 `desktop_image_untrusted`，日志提示迁移到 Program Files。
+- **PS 侧同口径**：`install-acl-lib.ps1` 新增 `Get-PathChainReport`（同 Go 规则），
+  `harden-install-acl.ps1` 收紧后校验祖先链并支持 `-VerifyOnly`（**仅用于「已收紧之后」的
+  验收/演练**：它同时要求目标目录 DACL 已断继承，因此对未收紧的用户目录必然 exit 12，
+  不是通用祖先链检查器）；`write-desktop-pin.ps1` 写 pin 前用祖先链判定，
+  **LOCALAPPDATA 目标直接拒绝**（fail-safe）。
+- **P3**：`hashDesktopImageOnce` 读前后额外比较同句柄 fileID/size/mtime/ChangeTime/
+  NumberOfLinks；每次请求哈希开销写入文档（20MB 约几十 ms、5s 轮询无压力）。
+- **文档口径**：桌面端 fail-closed 时**所有带 desktop 标记的请求（含 GET /api/state）都 403**，
+  桌面端整体不可用（不是仅部分功能受影响）；数据/配置仍在 LOCALAPPDATA。
+- **迁移/升级流程**：安装或升级桌面端必须提权（UAC/计划任务 ArbiterDeploy），
+  走 `scripts\deploy.ps1` → `deploy-elevated.ps1`（替换 exe + 迁移 + ACL + pin）；
+  普通用户不能改 Program Files 内容，也不能替换 exe。

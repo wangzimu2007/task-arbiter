@@ -51,8 +51,13 @@ const (
 	// maxTreeDepth / maxTreeNodes 防止异常快照（父 PID 成环/超大树）把遍历拖死。
 	maxTreeDepth = 64
 	maxTreeNodes = 1024
-	// MaxReportedChildren 是一次进程树上报允许的最大子进程数（防止接口被灌爆）。
-	MaxReportedChildren = 256
+	// MaxServerTreeChildren 是服务端自行枚举进程树时最多收录的子进程数：超过就截断
+	// 并在报告里标记 Truncated（防异常快照把状态/响应灌爆）。
+	MaxServerTreeChildren = 500
+	// LeaseStartTolerance 是「根进程启动时间必须落在本次租约窗口内」的容差：
+	// 根启动时间 >= 租约 acquiredAt - 5s（允许 acquire 与 Start-Process 之间的毫秒级
+	// 颠倒/时钟抖动），且 <= now。早于这个窗口的进程不可能是本次运行启动的。
+	LeaseStartTolerance = 5 * time.Second
 )
 
 // 强制终止计划的错误分类。API 层据此返回不同的 4xx 错误码与说明。
@@ -65,7 +70,94 @@ var (
 	ErrRootNotOwned = errors.New("根进程已不属于该租约（PID 复用或启动时间不符）")
 	// ErrNoLiveProcess 表示上报的进程树里已经没有存活进程（无需强杀）。
 	ErrNoLiveProcess = errors.New("上报的进程树里没有存活进程")
+	// ErrRootNotFound 表示进程快照里没有这个根 PID（进程已退出或 PID 不存在）。
+	ErrRootNotFound = errors.New("根进程不在当前进程快照里（已退出或 PID 不存在）")
+	// ErrHolderUnknown 表示租约没有记录调用方 PID（holderPid）：无法证明进程归属，
+	// 上报/强杀一律拒绝（fail-closed，绝不把「未知」当成「通过」）。
+	ErrHolderUnknown = errors.New("租约没有记录调用方进程 PID（holderPid 未知），无法证明进程归属")
+	// ErrRootNotDescendant 表示根进程不是 holderPid 本身/后代（客户端上报了别人的进程树）。
+	ErrRootNotDescendant = errors.New("根进程不是租约调用方（holderPid）本身或其后代，拒绝记录/终止")
 )
+
+// ProcessTree 是服务端从**真实进程快照**枚举出的「本次运行进程树」（P1-2）。
+//
+// 客户端上报的 children 只作兼容保留、一律不信任：服务端只接受 rootPID +
+// rootStartedAt，用 PPID 关系自己重建子树，避免伪造 PID 树去强杀无关进程。
+type ProcessTree struct {
+	// Root 是根进程的实测快照（名称/启动时间都以服务端枚举为准）。
+	Root ProcInfo
+	// Children 是子树里的子进程（BFS 顺序、按父进程分组内 PID 升序），不含根。
+	Children []ProcInfo
+	// Total 是枚举到的子树节点数（含根；截断时仍继续计数）。
+	Total int
+	// Truncated 表示子进程数超过上限、只保留了前 MaxServerTreeChildren 个。
+	Truncated bool
+}
+
+// BuildProcessTree 从全量进程快照里以 rootPID 为根重建子树（PPID 关系，BFS）。
+//
+// 规则：
+//   - rootPID <= 0 → ErrProcessReportInvalid；快照里没有根 → ErrRootNotFound；
+//   - 最多收录 max 个子进程（<=0 用 MaxServerTreeChildren），到达上限后继续计数但
+//     不再收录，并置 Truncated=true；
+//   - 同一 PID 只出现一次；父 PID 成环/深度超限时停止，不会死循环；
+//   - 输出顺序稳定（同一父进程的子节点按 PID 升序），便于测试与审计复现。
+func BuildProcessTree(procs []ProcInfo, rootPID, max int) (ProcessTree, error) {
+	if rootPID <= 0 {
+		return ProcessTree{}, ErrProcessReportInvalid
+	}
+	if max <= 0 {
+		max = MaxServerTreeChildren
+	}
+	byPID := make(map[int]ProcInfo, len(procs))
+	children := make(map[int][]int, len(procs))
+	for _, p := range procs {
+		if p.PID <= 0 {
+			continue
+		}
+		byPID[p.PID] = p
+		if p.ParentPID > 0 && p.ParentPID != p.PID {
+			children[p.ParentPID] = append(children[p.ParentPID], p.PID)
+		}
+	}
+	root, ok := byPID[rootPID]
+	if !ok {
+		return ProcessTree{}, ErrRootNotFound
+	}
+	for _, pids := range children {
+		sort.Ints(pids)
+	}
+
+	tree := ProcessTree{Root: root, Total: 1}
+	type node struct {
+		pid   int
+		depth int
+	}
+	queue := []node{{rootPID, 0}}
+	visited := map[int]bool{rootPID: true}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		if cur.depth >= maxTreeDepth {
+			continue
+		}
+		for _, pid := range children[cur.pid] {
+			if visited[pid] {
+				continue
+			}
+			visited[pid] = true
+			p := byPID[pid]
+			tree.Total++
+			if len(tree.Children) < max {
+				tree.Children = append(tree.Children, p)
+			} else {
+				tree.Truncated = true
+			}
+			queue = append(queue, node{pid: pid, depth: cur.depth + 1})
+		}
+	}
+	return tree, nil
+}
 
 // ProtectedError 表示进程树里命中保护名单/系统关键进程调用方不能强杀。
 //
@@ -134,9 +226,14 @@ type Plan struct {
 //  6. 一个存活目标都没有 → ErrNoLiveProcess（调用方按「已退出」处理，不假装杀过）。
 //
 // procs 是当前系统进程快照；selfPID 是本进程 PID（绝不终止自己）；
-// wrapperPID 是租约上的 holderPid（wrap-task 自身 PID，0 = 未上报）：>0 时要求
-// 根进程就是它、或是它的后代 —— 这样「属于该租约」不只依赖客户端上报的内容。
+// wrapperPID 是租约上的 holderPid（调用方进程 PID）：
+//   - **必须 > 0**（T22 加固：以前 0 会跳过父链校验，等于客户端说了算；现在未知即拒绝）；
+//   - 根进程必须就是它、或是它的后代 —— 这样「属于该租约」由操作系统父进程链证明，
+//     而不是由客户端上报的内容决定。
 func PlanForceKill(report *core.ProcessReport, procs []ProcInfo, protected []core.Protected, selfPID, wrapperPID int) (Plan, error) {
+	if wrapperPID <= 0 {
+		return Plan{}, ErrHolderUnknown
+	}
 	if report == nil {
 		return Plan{}, ErrProcessReportMissing
 	}
@@ -166,10 +263,10 @@ func PlanForceKill(report *core.ProcessReport, procs []ProcInfo, protected []cor
 		if err := checkProcessOwned(&report.Root, root, reportedAt); err != nil {
 			return Plan{}, ErrRootNotOwned
 		}
-		// 租约上记录了 wrapper PID 时，根进程必须是 wrapper 本身或其后代：
-		// 否则（例如客户端上报了别人的 PID）即使启动时间对得上也不允许强杀。
-		if wrapperPID > 0 && !isDescendantOf(report.Root.PID, wrapperPID, byPID) {
-			return Plan{}, ErrRootNotOwned
+		// 根进程必须是 holderPid 本身或其后代：否则（例如客户端上报了别人的 PID）
+		// 即使启动时间对得上也不允许强杀。
+		if !isDescendantOf(report.Root.PID, wrapperPID, byPID) {
+			return Plan{}, ErrRootNotDescendant
 		}
 		rootLive = true
 	}
@@ -306,12 +403,15 @@ func checkProcessOwned(ref *core.ProcessRef, live ProcInfo, reportedAt time.Time
 
 // isDescendantOf 判断 pid 是否就是 wrapperPID 本身、或它的后代（沿父进程链，带深度上限）。
 //
-// wrapperPID = 租约上的 holderPid（wrap-task 自身）。这条校验把「进程属于该租约」
+// wrapperPID = 租约上的 holderPid（调用方进程）。这条校验把「进程属于该租约」
 // 从「客户端说了算」变成「操作系统父进程链说了算」：即使客户端上报了别人的 PID、
-// 启动时间也能伪造（省略上报时间时只要求早于上报），父进程链也对不上 wrapper。
+// 启动时间也能伪造（省略上报时间时只要求早于上报），父进程链也对不上 holder。
+//
+// wrapperPID <= 0 一律返回 false（fail-closed）：调用方必须先拒绝「holder 未知」，
+// 绝不能把「没记录」当成「通过」（T22 加固前的漏洞就是这句 if 返回 true）。
 func isDescendantOf(pid, wrapperPID int, byPID map[int]ProcInfo) bool {
-	if wrapperPID <= 0 {
-		return true
+	if wrapperPID <= 0 || pid <= 0 {
+		return false
 	}
 	cur := pid
 	for depth := 0; depth <= maxTreeDepth; depth++ {
@@ -325,6 +425,24 @@ func isDescendantOf(pid, wrapperPID int, byPID map[int]ProcInfo) bool {
 		cur = p.ParentPID
 	}
 	return false
+}
+
+// IsSelfOrDescendant 判断 pid 是否就是 ancestor 本身、或它的后代（T22 加固：API 层用）。
+//
+// 与 PlanForceKill 内部是同一套判据（父进程链 + 深度上限 + 防环），单独导出给
+// /api/processes 做「rootPid 必须是 holderPid 本身/后代」的校验。任一侧 <= 0 返回
+// false（未知即拒绝）。
+func IsSelfOrDescendant(procs []ProcInfo, pid, ancestor int) bool {
+	if pid <= 0 || ancestor <= 0 {
+		return false
+	}
+	byPID := make(map[int]ProcInfo, len(procs))
+	for _, p := range procs {
+		if p.PID > 0 {
+			byPID[p.PID] = p
+		}
+	}
+	return isDescendantOf(pid, ancestor, byPID)
 }
 
 // IsProtectedProc 判断进程名是否命中保护名单（只算 enabled，包含匹配、不区分大小写）。

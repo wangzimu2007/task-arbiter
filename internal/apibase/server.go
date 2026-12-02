@@ -49,6 +49,14 @@ type Server struct {
 	// nil 时强制终止端点返回「进程控制器不可用」，不会静默成功。
 	Proc preempt.Controller
 
+	// HolderPIDLookup 从请求的 RemoteAddr 反查「调用方进程 PID」（T22 加固）。
+	//
+	// 生产由 api.New 注入 procctl.HolderPID（Windows: GetExtendedTcpTable 按源端口
+	// 反查；非 Windows / 反查失败返回 0）。acquire 用它记录租约的 holderPid，
+	// /api/processes 与 PlanForceKill 都要求「root 是 holderPid 本身或其后代」。
+	// 0 = 未知 → 后续上报/强杀一律 fail-closed 拒绝（错误码 holder_unknown）。
+	HolderPIDLookup func(remoteAddr string) int
+
 	mu sync.Mutex // 串行化写操作（SQLite 单连接，简单可靠）
 
 	// 局域网令牌：首次需要时生成/读取一次后缓存；tokenMu 只保护这段初始化。
@@ -59,6 +67,42 @@ type Server struct {
 	// 只能放 query，必须限流/防枚举。icsMu 只保护这张小表，与业务锁无关。
 	icsMu    sync.Mutex
 	icsFails map[string]icsFailureState
+
+	// ---- T22 加固第一轮：桌面 capability ----
+	//
+	// desktopCap 是服务启动时生成的 32B 随机 capability（hex，64 字符），
+	// 同时写进 %PROGRAMDATA%\arbiter\desktop-cap.txt（ACL: SYSTEM/Admins F + Users R）。
+	// 桌面端读文件后放 X-Arbiter-Desktop-Cap 头；服务重启即轮换。
+	desktopCapMu   sync.Mutex
+	desktopCap     string
+	desktopCapPath string
+	desktopCapErr  error
+
+	// ---- T22 加固第一轮：强制终止密码 + 短时令牌 ----
+	//
+	// guardMu 保护失败计数表与令牌表；密码哈希本身在 <数据目录>\force-kill-auth.json。
+	guardMu       sync.Mutex
+	guardFails    map[string]guardFailState
+	preemptSecret []byte
+	preemptTokens map[string]time.Time
+
+	// ---- T22 加固第一轮：per-lease 上报令牌（服务端只存哈希） ----
+	// 状态每次请求从 DB 重新 Load（Lease.ReportTokenHash 是 json:"-"，不落库），
+	// 所以哈希单独放内存索引，租约存活期间有效；释放/强杀时删除，过期时间兜底。
+	reportTokMu       sync.Mutex
+	reportTokenHashes map[string]reportTokenRecord
+
+	// ---- T22 加固第二轮（P1 身份层）：桌面端进程身份（cap + 镜像路径/哈希 pin） ----
+	//
+	// DesktopIdentity 是测试/特殊部署的注入点（nil = 真实实现：procctl 反查 PID +
+	// QueryFullProcessImageNameW + 文件 SHA-256 + ProgramData/LOCALAPPDATA 的 pin）。
+	DesktopIdentity *DesktopIdentity
+	// AllowUnverifiedDesktop 只跳过「进程身份」这一层（cap 仍必须正确），
+	// 仅供测试/AB 对拍使用：由 cmd/arbiter 从 ARBITER_ALLOW_UNVERIFIED_DESKTOP=1 读取，
+	// 生产服务不设置。启动日志会明确警告。
+	AllowUnverifiedDesktop bool
+	// desktopID 是 pin 与镜像哈希的进程内缓存（见 desktop_identity.go）。
+	desktopID desktopIdentityState
 }
 
 // CurTime 返回当前时间（原来的未导出 now()）；Now 为测试注入点，未注入时用 time.Now。

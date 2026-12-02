@@ -47,12 +47,26 @@ func newAccessServer(t *testing.T, settings core.Settings) *Server {
 		Now:     time.Now,
 		// Host 校验里 localhost 要看服务端口：固定 8787 让用例可断言。
 		ListenAddr: "127.0.0.1:8787",
+		// T22 身份层：httptest 没有真实 TCP 连接，进程身份反查必然失败。测试统一跳过
+		// 「进程身份」这一层（cap 仍然必须正确）；身份层本身有注入式专项测试。
+		AllowUnverifiedDesktop: true,
 	}
 }
 
 // doAccess 经 AccessMiddleware 发一次请求（Host 用 127.0.0.1:8787）。
 func doAccess(s *Server, method, path, remoteAddr string, headers map[string]string) *httptest.ResponseRecorder {
 	return doAccessHost(s, method, path, remoteAddr, "127.0.0.1:8787", headers)
+}
+
+// desktopHeadersFor 返回「本机桌面端标记 + 正确 capability」的请求头。
+//
+// T22 加固第二轮复审 A：中间件对**所有**带桌面端标记的请求都要求 capability，
+// 所以「桌面端豁免访问模式」的用例必须同时给标记与 capability。
+func desktopHeadersFor(s *Server) map[string]string {
+	return map[string]string{
+		HeaderClient:     ClientDesktop,
+		HeaderDesktopCap: s.DesktopCapability(),
+	}
 }
 
 // doAccessHost 同 doAccess，但可指定 Host 头（Host/Origin 校验用例用）。
@@ -145,7 +159,6 @@ func TestReadOnlyMode(t *testing.T) {
 		{http.MethodPost, "/api/acquire"}, // 租约不算数据写
 		{http.MethodPost, "/api/release"},
 		{http.MethodPost, "/api/renew"},
-		{http.MethodPost, "/api/processes"}, // T22：wrap-task 上报进程树
 	}
 	for _, c := range allow {
 		if rec := doAccess(s, c.method, c.path, "127.0.0.1:1234", nil); rec.Code != http.StatusOK {
@@ -161,6 +174,10 @@ func TestReadOnlyMode(t *testing.T) {
 		{http.MethodPost, "/api/registry"},
 		{http.MethodPost, "/api/lan-token/rotate"},
 		{http.MethodDelete, "/api/tasks/delete"},
+		// T22：进程树上报只能看到服务端自己枚举的进程树（rootPid 是服务端枚举的
+		// 起点），允许 readonly 的本机代理调用等于让它把任意进程树挂到租约上，
+		// 强杀随后可能据此误杀无关进程 —— 必须显式切 readwrite 或用桌面端。
+		{http.MethodPost, "/api/processes"},
 		// T22：强制终止是 P-1 的人工破坏性操作，只允许桌面端，调度脚本不能自己杀进程。
 		{http.MethodPost, "/api/preempt/force-kill"},
 	}
@@ -173,7 +190,7 @@ func TestReadOnlyMode(t *testing.T) {
 
 	// 桌面端豁免：同一批写请求带桌面头就放行（不能把用户自己的界面锁死）。
 	rec := doAccess(s, http.MethodPost, "/api/approve", "127.0.0.1:1234",
-		map[string]string{HeaderClient: ClientDesktop})
+		desktopHeadersFor(s))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("桌面端写请求应豁免 readonly：%d %s", rec.Code, rec.Body.String())
 	}
@@ -211,12 +228,12 @@ func TestOffMode(t *testing.T) {
 
 	// 桌面端豁免
 	rec = doAccess(s, http.MethodGet, "/api/tasks", "127.0.0.1:1234",
-		map[string]string{HeaderClient: ClientDesktop})
+		desktopHeadersFor(s))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("桌面端 GET 应豁免 off：%d %s", rec.Code, rec.Body.String())
 	}
 	rec = doAccess(s, http.MethodPost, "/api/approve", "127.0.0.1:1234",
-		map[string]string{HeaderClient: ClientDesktop})
+		desktopHeadersFor(s))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("桌面端 POST 应豁免 off：%d %s", rec.Code, rec.Body.String())
 	}
@@ -623,5 +640,54 @@ func TestProgramDataTokenCopy(t *testing.T) {
 	}
 	if got := LoadSharedLANToken(); got != tok {
 		t.Fatalf("LoadSharedLANToken 应读回同一份令牌：%q != %q", got, tok)
+	}
+}
+
+// TestDesktopClaimRequiresCapabilityEverywhere（T22 加固第二轮复审 A）：
+// 凡是带 X-Arbiter-Client: desktop 标记的请求，不论读/写/路径，一律要求正确 capability。
+//
+// 旧实现只对 7 条敏感 POST 路径校验，review 实测伪造桌面头即可写
+// /api/rules、/api/protected、/api/restore、/api/calendar、/api/signin*、
+// /api/security/preset、/api/lan-token/rotate（均 200）。
+func TestDesktopClaimRequiresCapabilityEverywhere(t *testing.T) {
+	s := newAccessServer(t, core.Settings{})
+	cases := []struct{ method, path string }{
+		// review 实测可绕过的写接口
+		{http.MethodPost, "/api/rules"},
+		{http.MethodPost, "/api/rules/run"},
+		{http.MethodPost, "/api/rules/delete"},
+		{http.MethodPost, "/api/protected"},
+		{http.MethodPost, "/api/protected/defaults"},
+		{http.MethodPost, "/api/restore"},
+		{http.MethodPost, "/api/calendar"},
+		{http.MethodPost, "/api/signin"},
+		{http.MethodPost, "/api/signin/done"},
+		{http.MethodPost, "/api/security/preset"},
+		{http.MethodPost, "/api/lan-token/rotate"},
+		// 读请求同样要求（桌面端会在所有请求上带标记）
+		{http.MethodGet, "/api/rules"},
+		{http.MethodGet, "/api/state"},
+	}
+	for _, c := range cases {
+		rec := doAccess(s, c.method, c.path, "127.0.0.1:1234", map[string]string{HeaderClient: ClientDesktop})
+		if rec.Code != http.StatusForbidden || errorCode(t, rec) != desktopCapabilityRequiredError {
+			t.Fatalf("伪造桌面头（无 capability）%s %s 应 403 desktop_capability_required：%d %s",
+				c.method, c.path, rec.Code, rec.Body.String())
+		}
+		// capability 不对 → 同样 403（不用猜前缀）
+		rec = doAccess(s, c.method, c.path, "127.0.0.1:1234", map[string]string{
+			HeaderClient: ClientDesktop, HeaderDesktopCap: "not-the-capability",
+		})
+		if rec.Code != http.StatusForbidden || errorCode(t, rec) != desktopCapabilityRequiredError {
+			t.Fatalf("错误 capability %s %s 应 403：%d %s", c.method, c.path, rec.Code, rec.Body.String())
+		}
+		// 正确 capability → 中间件放行（末端 handler 200）
+		if rec := doAccess(s, c.method, c.path, "127.0.0.1:1234", desktopHeadersFor(s)); rec.Code != http.StatusOK {
+			t.Fatalf("正确 capability 的桌面请求 %s %s 应放行：%d %s", c.method, c.path, rec.Code, rec.Body.String())
+		}
+	}
+	// 无桌面标记的普通请求不受这条规则影响：读照常放行。
+	if rec := doAccess(s, http.MethodGet, "/api/state", "127.0.0.1:1234", nil); rec.Code != http.StatusOK {
+		t.Fatalf("无标记普通 GET 不应受桌面 capability 规则影响：%d %s", rec.Code, rec.Body.String())
 	}
 }

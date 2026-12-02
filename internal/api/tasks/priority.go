@@ -55,6 +55,13 @@ func (s *Server) handleTaskPriority(w http.ResponseWriter, r *http.Request) {
 		}
 		pinned = tier
 	}
+	// T22 加固：钉住 P-1 = 把任务抬成「人工钦定最高档」，只有桌面端（capability）能做。
+	// 这个接口在只读白名单里（调度脚本要按天改档），所以不能只靠访问模式兜底。
+	if pinned == "P-1" {
+		if !s.allowP1Desktop(w, r) {
+			return
+		}
+	}
 
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		t := FindTask(st, id)

@@ -97,10 +97,29 @@ has('强杀入口条件走 p2ForceKillEligible', /const fk = p2ForceKillEligible
 has('中断快照渲染走 p2InterruptInfo', /const info = p2InterruptInfo\(it\);/);
 has('恢复按钮（data-resume）', /data-resume="\$\{id\}"/);
 has('恢复调用 App.ResumeTask', /App\.ResumeTask\(rv\.dataset\.resume\)/);
-has('强杀调用桌面绑定 ForceKillTask（三个参数）', /App\.ForceKillTask\(args\.taskId, args\.leaseId, args\.byTaskId\)/);
+has('强杀调用桌面绑定 ForceKillTask（四个参数，含短时令牌）', /App\.ForceKillTask\(args\.taskId, args\.leaseId, args\.byTaskId, token\)/);
 has('强杀前第二次确认（askConfirm 两次）', /const yes1 = await askConfirm\([\s\S]{0,260}const yes2 = await askConfirm\(/);
 has('折叠数量随数据更新（让路中断）', /setFoldCount\("foldPreemptedTitle", t\("fold\.preempted"\), preempted\.length\)/);
 has('中断任务从 tasksByPriority 之外单独渲染（读 st.preempted）', /const preempted = st\.preempted \|\| \[\];/);
+
+// ---------- 7.1) T22 加固第二轮：guard 状态 / 第三层密码 / 令牌复用 / 错误码处理 ----------
+has('tick 会并行刷新 guard 状态（按钮可用性依赖它）', /const jobs = \[window\.go\.main\.App\.GetState\(\), p2RefreshGuard\(\)\];/);
+has('guard 未启用时强制终止按钮 disabled（附提示）', /data-forcekill="\$\{tid\}" data-lease="\$\{escHtml\(l\.id \|\| ""\)\}" class="danger" disabled title=/);
+has('点击强杀入口先看 guard 是否启用', /if \(!fkGuard \|\| !fkGuard\.enabled\) \{ showToast\(t\("forcekill\.disabledHint"\)\); return; \}/);
+has('第三层密码 → PreemptAuth 换令牌', /window\.go\.main\.App\.PreemptAuth\(v\.one\)/);
+has('密码弹窗：单密码 / 旧+新密码两种模式', /title: firstTime \? t\("forcekill\.setTitle"\) : t\("forcekill\.enableTitle"\)/);
+has('首次启用弹窗额外警告「唯一凭据 / 其它程序调用」', /firstTime[\s\S]{0,260}forcekill\.firstEnableWarning/);
+has('改密码弹窗用双输入框（旧 + 新）', /mode: "two",\s*\n\s*submit: forceKillSubmit\(\(v\) => App\(\)\.ChangeForceKillGuardPassword\(v\.old, v\.next\)\)/);
+has('令牌保存进本会话（p2SetPreemptToken）', /p2SetPreemptToken\(out\.token, out\.expiresAt\)/);
+has('本会话令牌有效则跳过密码', /let token = p2ValidPreemptToken\(\);[\s\S]{0,160}token = await p2AskPreemptToken\(\);/);
+has('bad_auth_token → 清令牌并重输一次密码重试', /code === "bad_auth_token" && attempt === 0/);
+has('force_kill_disabled → 提示去设置启用', /code === "force_kill_disabled"/);
+has('preempt_locked → 显示锁定倒计时', /t\("forcekill\.locked", \{ sec:/);
+has('bad_password → 弹窗里显示本地化错误', /if \(code === "bad_password"\) return t\("forcekill\.badPassword"\);/);
+has('密码弹窗关闭时清空输入（不滞留 DOM）', /if \(pwOne\) pwOne\.value = "";/);
+has('设置卡片有启用 / 改密 / 关闭三个入口', /id="setForceKillEnable"[\s\S]{0,320}id="setForceKillChange"[\s\S]{0,220}id="setForceKillDisable"/);
+has('guard 卡片状态行（未启用 / 已启用 / 锁定倒计时）', /t\("forcekill\.lockedStatus", \{ sec: g\.lockedSeconds \}\)/);
+has('启用/关闭/改密都走密码弹窗', /App\(\)\.EnableForceKillGuard\(v\.one\)[\s\S]{0,1200}App\(\)\.DisableForceKillGuard\(v\.one\)[\s\S]{0,1200}App\(\)\.ChangeForceKillGuardPassword\(v\.old, v\.next\)/);
 
 // ---------- 8) i18n：新增 key 中英都在、占位符一致、风险文案说清「仅 P-1」----------
 const I18N_START = '// ---------- T26 i18n';
@@ -118,6 +137,17 @@ const KEYS = [
   'preempt.killConfirmTitle', 'preempt.killConfirmBody', 'preempt.killFinalTitle', 'preempt.killFinalBody',
   'preempt.killDone', 'preempt.killFailed', 'preempt.recoverFailed', 'preempt.recovered',
   'preempt.noProcessReport', 'preempt.notP1', 'preempt.graceNotExpired', 'preempt.noSnapshot',
+  // T22 加固第二轮：guard 卡片 / 密码弹窗 / 错误码
+  'settings.forceKillTitle', 'settings.forceKillRisk', 'settings.forceKillStatus', 'settings.forceKillDefaultOff',
+  'settings.forceKillEnable', 'settings.forceKillChange', 'settings.forceKillDisable',
+  'settings.forceKillPasswordNote', 'settings.forceKillCapNote',
+  'forcekill.authTitle', 'forcekill.authBody', 'forcekill.setTitle', 'forcekill.setBody',
+  'forcekill.enableTitle', 'forcekill.enableBody', 'forcekill.disableTitle', 'forcekill.disableBody',
+  'forcekill.changeTitle', 'forcekill.changeBody', 'forcekill.hint', 'forcekill.confirmPassword',
+  'forcekill.badPassword', 'forcekill.badToken', 'forcekill.locked', 'forcekill.lockedStatus',
+  'forcekill.disabledHint', 'forcekill.enabled', 'forcekill.notEnabled', 'forcekill.passwordRequired',
+  'forcekill.oldRequired', 'forcekill.newRequired', 'forcekill.tooShort', 'forcekill.working',
+  'forcekill.enableDone', 'forcekill.disableDone', 'forcekill.passwordChanged', 'forcekill.capMissing',
 ];
 eq('新增 key 在 zh/en 两份字典都有', KEYS.filter((k) => !(k in dict.zh) || !(k in dict.en)), []);
 const ph = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
@@ -132,6 +162,13 @@ has('二次确认文案英文说不可撤销', /This cannot be undone/);
 has('强杀确认弹窗里的任务名来自 taskTitle（不裸拼）', /const name = taskTitle\(lease\.taskId\);/);
 has('进程树/强杀结果渲染走 escHtml', /\$\{bits\.join\("<br>"\) \|\| escHtml\(t\("preempt\.noSnapshot"\)\)\}/);
 has('动态渲染仍用 escHtml', /\$\{escHtml\(it\.title\)\}/);
+
+// T22 加固第二轮：密码 / 令牌的安全约定（不许落持久存储、不许回显）
+eq('强杀令牌不写 localStorage（只放本页内存，刷新即失效）', /localStorage[\s\S]{0,80}preemptToken/.test(src), false);
+eq('密码不写 localStorage / sessionStorage', /(localStorage|sessionStorage)[\s\S]{0,90}password/i.test(src), false);
+has('密码弹窗输入框 type=password（不回显）', /<input id="pwOne" type="password" autocomplete="current-password"/);
+has('密码弹窗关闭/失败后清空输入', /if \(pwOld\) pwOld\.value = "";[\s\S]{0,140}if \(pwNew\) pwNew\.value = "";[\s\S]{0,140}if \(pwOne\) pwOne\.value = "";/);
+has('强杀按钮点击前有 guard 启用闸门（未启用直接提示）', /if \(!fkGuard \|\| !fkGuard\.enabled\) \{ showToast\(t\("forcekill\.disabledHint"\)\); return; \}/);
 
 console.log(`preempt.test.js: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -35,6 +35,9 @@ func New(db *store.DB, probes core.Probes) *Server {
 		Policy: core.DefaultAdmitConfig(),
 		Now:    time.Now,
 		Proc:   procctl.Default(),
+		// T22 加固：acquire 用 TCP 表反查调用方 PID 记到租约上（holderPid）；
+		// 反查失败返回 0，后续进程树上报/强杀 fail-closed 拒绝。
+		HolderPIDLookup: procctl.HolderPID,
 	}}
 }
 
@@ -136,6 +139,16 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"forceKillP1Only":                true,
 		"forceKillConfirmRequired":       true,
 		"forceKillRequiresProcessReport": true,
+		// T22 加固第一轮：强杀默认关闭，必须先用密码在桌面端点开；入口只给桌面 capability，
+		// 且上报必须带 per-lease reportToken、root 必须是 holderPid 的后代（四层归属证明）。
+		"forceKillEnabled":           st.Settings.ForceKillEnabled,
+		"forceKillRequiresPassword":  true,
+		"forceKillRequiresAuthToken": true,
+		"forceKillLocalDesktopOnly":  true,
+		"reportTokenRequired":        true,
+		"holderPidRequired":          true,
+		"desktopCapabilitySensitive": []string{"settings-write", "processes", "force-kill", "preempt-guard", "p1-priority"},
+		"preemptAuthTokenTTLSeconds": int(apibase.PreemptTokenTTL / time.Second),
 	}
 
 	// T24：规则列表（含运行时事实 LastFiredAt/FireCount）与任务队列 DAG 摘要。

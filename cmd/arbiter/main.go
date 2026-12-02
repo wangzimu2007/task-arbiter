@@ -59,6 +59,22 @@ func dataDir() string {
 	return "data"
 }
 
+// serveAllowUnverifiedDesktop 表示本次进程是否允许「测试/A-B 逃生开关」生效。
+//
+// 只有 serveCmd 在 `-probe fake` + 环境变量为真时才置 true；service 模式不经过
+// serveCmd → 永远 false（生产不允许跳过桌面进程身份校验）。
+var serveAllowUnverifiedDesktop bool
+
+// allowUnverifiedDesktopForServe 判定逃生开关是否可以生效：必须同时是 fake 探针与
+// 环境变量真值（1/true）。与 cmd/desktop 的 A/B 场景配套，生产服务不满足任一条件。
+func allowUnverifiedDesktopForServe(probeMode, envVal string) bool {
+	if !strings.EqualFold(strings.TrimSpace(probeMode), "fake") {
+		return false
+	}
+	v := strings.TrimSpace(envVal)
+	return v == "1" || strings.EqualFold(v, "true")
+}
+
 func logDir() string {
 	if v := os.Getenv("ARBITER_LOG_DIR"); v != "" {
 		return v
@@ -138,6 +154,11 @@ func serveCmd(args []string) {
 		probes = adapters.New([]string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"})
 	}
 
+	// T22 第四轮（复审 P2-3）：测试/A-B 逃生开关收紧 —— 必须同时满足
+	// 「serve -probe fake」与「ARBITER_ALLOW_UNVERIFIED_DESKTOP=1」。用户自跑 serve 时
+	// 即使 HKCU 环境被污染，只要不是 -probe fake 也不会生效；service 模式永不生效。
+	serveAllowUnverifiedDesktop = allowUnverifiedDesktopForServe(*probeMode, os.Getenv(apibase.DesktopAllowUnverifiedEnv))
+
 	// Ctrl+C / 关窗口时先收尾再退出，别把 SQLite 写到一半
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -203,6 +224,19 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	tokenPath := srv.LANTokenPath()
 	srv.LANToken()
 	log.Printf("局域网令牌已就绪：%s（机器级副本在 %%PROGRAMDATA%%\\arbiter\\lan-token.txt）", tokenPath)
+	// T22 加固：桌面 capability —— 服务启动即生成并落盘（服务重启即轮换），
+	// 桌面端/敏感操作要用。日志只给路径，绝不打印 capability 值（Ensure 内部已打）。
+	srv.EnsureDesktopCapability()
+	// T22 加固第二轮（P1 身份层）：桌面端进程身份 pin（部署脚本在替换 exe 后写入）。
+	// fail-closed：pin 缺失/不合法时带桌面标记的请求 403，普通读与调度脚本不受影响。
+	// 测试/A-B 专用逃生开关：只跳过「进程身份」，cap 仍必须正确。
+	// 是否允许生效由 serveCmd 判定（必须 -probe fake + 环境变量=1）；service 模式永不生效。
+	if serveAllowUnverifiedDesktop {
+		srv.AllowUnverifiedDesktop = true
+		log.Printf("警告：%s=1 且 -probe fake —— 带桌面标记但未验证进程身份的请求将被放行（仅供测试/A-B 对拍，生产禁用）",
+			apibase.DesktopAllowUnverifiedEnv)
+	}
+	srv.EnsureDesktopIdentity()
 	// T32：启动时立即检查一次自动快照，之后每小时检查（距上次满 interval 小时才真的拍）。
 	// 数据目录与服务端运行时文件同源（ARBITER_DATA_DIR 或默认 data），不写死。
 	backupCtx, stopBackup := context.WithCancel(context.Background())

@@ -35,6 +35,9 @@ type remoteAPI struct {
 	// 启动时从 %PROGRAMDATA%\arbiter\lan-token.txt（服务写的机器级副本）读一次；
 	// 默认模式不需要令牌，读不到就是空串。服务轮换令牌后壳要重启才能拿到新值。
 	token string
+	// cap 是服务下发的桌面 capability（X-Arbiter-Desktop-Cap）。敏感操作必须带上；
+	// 服务重启即轮换，收到 403 desktop_capability_required 时重读文件重试一次。
+	cap desktopCapability
 }
 
 // newRemoteAPI 建一个服务模式数据源；超时 8 秒，避免服务端卡住时把 UI 一起拖死。
@@ -46,11 +49,86 @@ func newRemoteAPI(base string) *remoteAPI {
 	}
 }
 
+// desktopCapRequiredPaths 是「服务端无条件要求桌面 capability」的路径（T22 加固）。
+//
+// 与服务端 internal/apibase.desktopSensitivePostPaths + guard 的 RequireDesktopCapability
+// 保持同一口径；这里只用于**读不到 capability 文件**时提前给出可读错误，不承担鉴权。
+// 注意 P-1 相关（/api/tasks、/api/tasks/priority）是条件性的：普通优先级修改不需要
+// capability，所以不列进来（列进来会让「读不到能力文件」时连普通操作都误报）。
+var desktopCapRequiredPaths = map[string]bool{
+	"/api/settings":               true,
+	"/api/processes":              true,
+	"/api/preempt/force-kill":     true,
+	"/api/preempt/guard":          true,
+	"/api/preempt/guard/enable":   true,
+	"/api/preempt/guard/disable":  true,
+	"/api/preempt/guard/password": true,
+	"/api/preempt/auth":           true,
+}
+
+// desktopCapRequiredPath 判断该路径是否无条件要求桌面 capability。
+func desktopCapRequiredPath(path string) bool {
+	return desktopCapRequiredPaths[path]
+}
+
+// desktopCapUnavailableBody 是「桌面端读不到 capability」的可读错误体。
+//
+// 这是客户端侧错误（请求都没发出去）：敏感操作在服务端必然 403，提前说清楚原因比
+// 让用户看到一个裸 403 好。detail 只含原因，不含 capability 值本身。
+func desktopCapUnavailableBody(err error) map[string]any {
+	detail := "未读到桌面 capability 文件：服务可能没运行，或需要重启桌面端以读取新值"
+	if err != nil {
+		detail += "（" + err.Error() + "）"
+	}
+	return map[string]any{
+		"error":  "desktop_capability_unavailable",
+		"detail": detail,
+		"hint":   "只有桌面端能执行该操作；请确认服务在运行，然后重启桌面端",
+	}
+}
+
+// isDesktopCapFailure 判断响应是不是「声称桌面端但 capability 缺失/不对」的 403。
+func isDesktopCapFailure(out map[string]any) bool {
+	if out == nil {
+		return false
+	}
+	s, _ := out["error"].(string)
+	return strings.EqualFold(s, "desktop_capability_required")
+}
+
 // do 发请求并解析 JSON 响应。
 //
 // 语义与本地实现保持一致：**非 2xx 不是 error**，业务错误（400/404/409）把 body 与
 // code 一起交给上层，由 App.result() 决定怎么展示；只有网络/编解码失败才返回 error。
+//
+// T22 加固：桌面端所有服务模式请求都带 `X-Arbiter-Client: desktop`（服务端对**任何**
+// 桌面标记请求都要求正确 capability + 桌面身份），因此：
+//   - 敏感路径读不到 capability 时直接返回可读错误（不发必被拒的请求）；
+//   - 收到 403 `desktop_capability_required` → 重读 capability 文件 → **只重试一次**
+//     （重试覆盖所有请求：cap 文件出现/服务重启轮换后，普通读也能自愈）；
+//   - 普通读不带 desktop 标记的**非桌面**客户端才不受这条规则影响；桌面壳在 cap 不可读
+//     期间整体不可用（本地库模式进程内不受影响）。
 func (r *remoteAPI) do(method, path string, body []byte) (map[string]any, int, error) {
+	needsCap := desktopCapRequiredPath(path)
+	if needsCap && r.cap.Get() == "" {
+		return desktopCapUnavailableBody(r.cap.Err()), http.StatusForbidden, nil
+	}
+	out, code, err := r.doOnce(method, path, body)
+	if err != nil {
+		return out, code, err
+	}
+	// 任何桌面请求都可能因 cap 轮换/缺失收到 403：重读一次再试（只重试一次，
+	// 连续 403 说明不是「值过期」，重试再多次也没用）。
+	if code == http.StatusForbidden && isDesktopCapFailure(out) {
+		if cap := r.cap.Reload(); cap != "" {
+			return r.doOnce(method, path, body)
+		}
+	}
+	return out, code, nil
+}
+
+// doOnce 是 do 的单次实现（从缓存取 capability，不做重试）。
+func (r *remoteAPI) doOnce(method, path string, body []byte) (map[string]any, int, error) {
 	var rdr io.Reader
 	if body != nil {
 		rdr = bytes.NewReader(body)
@@ -65,6 +143,10 @@ func (r *remoteAPI) do(method, path string, body []byte) (map[string]any, int, e
 	// 标记"这是我自己的桌面界面"：服务的 AI 访问模式（readonly/off）只限制本机
 	// 代理/脚本，不能把用户自己的桌面壳一起锁掉。服务端 AccessMiddleware 认这个头。
 	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	// T22 加固：敏感操作还要证明自己是桌面端（服务端比较 capability）。
+	if cap := r.cap.Get(); cap != "" {
+		req.Header.Set(apibase.HeaderDesktopCap, cap)
+	}
 	// 严格模式（localAuthRequired）：本机请求也要令牌。默认模式服务端不校验，
 	// 带上无害；读不到副本（没开过 LAN/权限不够）就是空串，不阻塞默认用法。
 	if r.token != "" {
@@ -158,6 +240,12 @@ func (r *remoteAPI) TimetableTemplate(format string) (string, int) {
 	req, err := http.NewRequest(http.MethodGet, r.base+path, nil)
 	if err != nil {
 		return remoteErrBody(err), http.StatusServiceUnavailable
+	}
+	// 与 do() 保持同一套桌面端标记（模板是只读端点、不需要 capability 也能用；
+	// 带上头只是为了「每个服务模式请求都能被服务端认出是桌面壳」这一条口径一致）。
+	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	if cap := r.cap.Get(); cap != "" {
+		req.Header.Set(apibase.HeaderDesktopCap, cap)
 	}
 	resp, err := r.hc.Do(req)
 	if err != nil {

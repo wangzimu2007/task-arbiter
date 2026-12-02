@@ -29,3 +29,18 @@ func (unsupportedController) Processes() ([]preempt.ProcInfo, error) {
 
 // Terminate 在非 Windows 上不可用（永远不真的终止任何进程）。
 func (unsupportedController) Terminate(pid int) error { return errUnsupported }
+
+// HolderPID 在非 Windows 上无法反查调用方进程 PID，恒返回 0。
+//
+// API 层把 0 当「holder 未知」：进程树上报与强杀一律 fail-closed 拒绝
+// （错误码 holder_unknown），不猜、不降级成「谁都行」。
+func HolderPID(remoteAddr string) int { return 0 }
+
+// CallerPIDForLoopback 在非 Windows 上无法反查客户端 PID，恒返回 0。
+//
+// 身份层把 0 当「客户端身份不可信」：带桌面标记的请求一律 403 desktop_identity_mismatch
+// （fail-closed；不猜、不降级成「谁都行」）。
+func CallerPIDForLoopback(serverPort int, remoteAddr string) int { return 0 }
+
+// ProcessImagePath 在非 Windows 上不可用。
+func ProcessImagePath(pid int) (string, error) { return "", errUnsupported }

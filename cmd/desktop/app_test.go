@@ -48,6 +48,8 @@ func newTestApp(t *testing.T) (*App, *api.Server) {
 		t.Fatalf("初始化失败：%v", err)
 	}
 	srv := api.New(db, fakeProbes{goodProbe()})
+	// T22 身份层：测试用 httptest 没有真实 TCP 连接，跳过「进程身份」这一层（cap 仍校验）。
+	srv.AllowUnverifiedDesktop = true
 	srv.Now = func() time.Time { return time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local) }
 	return &App{srv: srv, db: db, dbPath: dbFile}, srv
 }

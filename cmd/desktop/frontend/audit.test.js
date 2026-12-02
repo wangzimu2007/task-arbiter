@@ -58,12 +58,13 @@ if (!u) { console.error('NO_EXPORTS'); process.exit(1); }
 
 // ---------- 2) 常量 / 类型映射 ----------
 eq('每页 50 条', u.AUDIT_PAGE_SIZE, 50);
-eq('已认识 8 种事件类型', Object.keys(u.AUDIT_KIND_KEYS).length, 8);
+eq('已认识 9 种事件类型', Object.keys(u.AUDIT_KIND_KEYS).length, 9);
 const KIND_CASES = [
   ['backup_created', 'audit.kindBackup'],
   ['backup_restored', 'audit.kindRestore'],
   ['export_created', 'audit.kindExport'],
   ['security_preset_applied', 'audit.kindSecurityPreset'],
+  ['force_kill_guard_first_enabled', 'audit.kindForceKillFirstEnabled'],
   ['task_priority_pinned', 'audit.kindPriority'],
   ['task_approved', 'audit.kindApproval'],
   ['task_deleted', 'audit.kindDeletion'],

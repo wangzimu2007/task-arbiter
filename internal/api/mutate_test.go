@@ -16,11 +16,17 @@ import (
 // 不是访问控制。默认 AI 访问模式已改成 readonly，非桌面端的审批/改设置/课表类写
 // 请求会被 403 read_only 拦掉；桌面端标记是服务端明确豁免的"用户自己的界面"路径。
 //
+// T22 加固：敏感操作（settings 写 / processes / force-kill / guard / P-1）在桌面端
+// 标记之外还要带本进程的 capability —— 这里统一带上，业务用例不必各自处理。
+//
 // 访问控制本身由 internal/apibase 的 access_test + settings_access_test 覆盖；
 // 这里需要验证"非桌面端被拦"的用例请用 postAgent。
 func post(t *testing.T, s *Server, path string, body any) (int, map[string]any) {
 	t.Helper()
-	return postAs(t, s, path, body, map[string]string{apibase.HeaderClient: apibase.ClientDesktop})
+	return postAs(t, s, path, body, map[string]string{
+		apibase.HeaderClient:     apibase.ClientDesktop,
+		apibase.HeaderDesktopCap: s.DesktopCapability(),
+	})
 }
 
 // postAgent 以**普通本机 AI 代理**身份发 POST（不带桌面端标记），用于验证访问模式。

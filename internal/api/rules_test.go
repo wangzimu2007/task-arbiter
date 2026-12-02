@@ -754,3 +754,94 @@ func TestRuleYieldRequestInvalidated(t *testing.T) {
 		t.Fatalf("规则删除后遗留让路请求应被清掉：%v", l["yieldRequested"])
 	}
 }
+
+// ---------- T22 加固第二轮复审 P0-2：规则入口不能自助造 P-1 ----------
+
+// TestRuleQueueTaskRejectsP1Entry：POST /api/rules 带 action.priority=P-1 → 400 invalid_param。
+//
+// review 实测攻击链：伪造 X-Arbiter-Client: desktop（无 cap）→ 建 P-1 规则 → run
+// 产生 P-1 任务。P-1 是人工钦定的最高档、独占强杀发起权，规则（自动化）一律不能
+// 设置；这条测试钉住保存入口的拒绝。
+func TestRuleQueueTaskRejectsP1Entry(t *testing.T) {
+	s, _ := newRuleClock(t)
+	code, out := post(t, s, "/api/rules", ruleBody("自助 P-1 规则",
+		map[string]any{"kind": "probe", "probe": "cpuPct", "op": "lt", "value": 90},
+		map[string]any{"kind": "queue_task", "taskTitle": "越权 P-1", "resources": map[string]int{"cpu": 1},
+			"durationMin": 10, "priority": "P-1"},
+		map[string]any{"cooldownSeconds": 0},
+	))
+	if code != 400 || out["error"] != "invalid_param" {
+		t.Fatalf("规则带 P-1 应 400 invalid_param：%d %v", code, out)
+	}
+	if detail, _ := out["detail"].(string); !strings.Contains(detail, "不允许 P-1") {
+		t.Fatalf("错误原因应说明 P-1 被禁：%v", out)
+	}
+	// 校验失败不能落库；P0（及以下）仍然允许，规则照常能建普通任务。
+	_, st := listRules(t, s)
+	if rules, _ := st["rules"].([]any); len(rules) != 0 {
+		t.Fatalf("被拒绝的规则不应落库：%v", rules)
+	}
+	code, out = post(t, s, "/api/rules", ruleBody("正常 P0 规则",
+		map[string]any{"kind": "probe", "probe": "cpuPct", "op": "lt", "value": 90},
+		map[string]any{"kind": "queue_task", "taskTitle": "普通任务", "resources": map[string]int{"cpu": 1},
+			"durationMin": 10, "priority": "P0"},
+		map[string]any{"cooldownSeconds": 0},
+	))
+	if code != 200 {
+		t.Fatalf("P0 规则应允许：%d %v", code, out)
+	}
+}
+
+// TestRuleRunLegacyP1NeverCreatesP1：升级前存下的历史规则即使带 P-1，
+// 运行期也必须降档到 P0（不产出 P-1 任务），并在 fired detail 里写明。
+func TestRuleRunLegacyP1NeverCreatesP1(t *testing.T) {
+	s, _ := newRuleClock(t)
+	st, err := s.Store.Load()
+	if err != nil {
+		t.Fatalf("读状态失败：%v", err)
+	}
+	// 绕过 API/Normalize 直接塞进状态：模拟升级前的历史规则或直接改库。
+	st.Rules = append(st.Rules, core.Rule{
+		ID: "rule-legacy-p1", Name: "历史 P-1 规则", Enabled: true, CooldownSeconds: 0,
+		Trigger: core.RuleTrigger{Kind: core.RuleTriggerProbe, Probe: "cpuPct", Op: core.RuleOpLT, Value: func() *float64 { v := 90.0; return &v }()},
+		Action: core.RuleAction{
+			Kind: core.RuleActionQueueTask, TaskTitle: "历史越权任务",
+			Resources: map[string]int{"cpu": 1}, DurationMin: 10, Priority: "P-1",
+		},
+	})
+	if err := s.Store.Save(st); err != nil {
+		t.Fatalf("写状态失败：%v", err)
+	}
+
+	code, out := post(t, s, "/api/rules/run", nil)
+	if code != 200 {
+		t.Fatalf("推进规则应 200：%d %v", code, out)
+	}
+	// 从 state 复核：规则建的任务必须是 P0，且全库没有任何 P-1 任务。
+	_, state := get(t, s, "/api/state")
+	found := false
+	for _, raw := range state["tasks"].([]any) {
+		task := raw.(map[string]any)
+		if task["priority"] == "P-1" {
+			t.Fatalf("规则运行不得产出 P-1 任务：%v", task)
+		}
+		if task["origin"] == core.RuleOriginPrefix+"rule-legacy-p1" {
+			found = true
+			if task["priority"] != "P0" {
+				t.Fatalf("历史规则的 P-1 应降档到 P0，实际 %v", task["priority"])
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("历史规则应触发并建任务：%v", state["tasks"])
+	}
+	// fired detail 里能看到降档原因（审计/排障可发现）。
+	fired, _ := out["fired"].([]any)
+	if len(fired) == 0 {
+		t.Fatalf("应有一条规则触发：%v", out)
+	}
+	detail, _ := fired[0].(map[string]any)["detail"].(map[string]any)
+	if detail["priorityDowngraded"] != true {
+		t.Fatalf("fired detail 应标记 priorityDowngraded：%v", fired[0])
+	}
+}

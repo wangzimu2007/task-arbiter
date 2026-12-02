@@ -76,6 +76,9 @@ const (
 	// lanTokenBytes 是令牌随机字节数：32 字节 → 64 个 hex 字符。
 	lanTokenBytes = 32
 
+	// desktopCapabilityRequiredError 是「声称桌面端但没带对 capability」的错误码。
+	desktopCapabilityRequiredError = "desktop_capability_required"
+
 	// ICSPath 是只读日历订阅端点（GET /api/ics）。
 	//
 	// 为什么单独标出来：日历客户端（Google 日历 / Apple 日历 / Thunderbird）不能加
@@ -158,6 +161,71 @@ func tokenRequiredBody() map[string]any {
 	}
 }
 
+// desktopCapabilityRequiredBody 是「声称桌面端但 capability 缺失/不对」的响应体（T22 加固）。
+//
+// 为什么要有这一层：X-Arbiter-Client: desktop 只是约定头，任何本机程序都能加；
+// 以前它等于「绕过只读档的通行证」，伪造后就能调 /api/processes、/api/settings 等
+// 敏感接口。现在敏感操作额外要求服务启动时随机生成、桌面端从 ProgramData 读到的
+// capability（服务重启即轮换），伪造头不再有用。
+func desktopCapabilityRequiredBody() map[string]any {
+	return map[string]any{
+		"error": desktopCapabilityRequiredError,
+		"hint":  "敏感操作需要桌面 capability（X-Arbiter-Desktop-Cap）；桌面端重启后请重读 %PROGRAMDATA%\\arbiter\\desktop-cap.txt",
+	}
+}
+
+// desktopIdentityMismatchBody 是「capability 对但调用方进程身份不可信」的响应体。
+//
+// 不回显 pin 路径、哈希、反查到的 PID：这些都属于身份层内部细节，泄露只会方便攻击者
+// 校准伪造目标。原因码只写服务端日志。
+func desktopIdentityMismatchBody() map[string]any {
+	return map[string]any{
+		"error": DesktopIdentityMismatchError,
+		"hint":  "桌面端进程身份未通过校验：请使用安装的桌面端访问；若刚升级桌面端，运行部署脚本生成 desktop-exe pin",
+	}
+}
+
+// desktopImageUntrustedBody 是「pin 目标 exe 可被非管理员改写（部署 ACL 未收紧）」的响应体。
+//
+// 这是部署失败态，不是客户端问题：不引导用户重试，而是提示用提权部署收紧 ACL 并重写 pin。
+func desktopImageUntrustedBody() map[string]any {
+	return map[string]any{
+		"error": DesktopImageUntrustedError,
+		"hint":  "桌面端安装目录未被正确收紧（pin 目标可被非管理员改写）：请用提权部署（scripts\\deploy.ps1）重装/重写 pin",
+	}
+}
+
+// IsDesktopRequest 判断请求是否携带桌面端标记（X-Arbiter-Client: desktop）。
+func IsDesktopRequest(r *http.Request) bool {
+	return r != nil && strings.EqualFold(strings.TrimSpace(r.Header.Get(HeaderClient)), ClientDesktop)
+}
+
+// RequireDesktopCapability 是 handler 级的桌面 capability 强制闸门（T22 加固）。
+//
+// 与中间件里的检查不同，这里**无条件**要求：本机 + X-Arbiter-Client: desktop +
+// 正确 capability。用于 guard 管理、force-kill、P-1 相关这些「只允许用户自己的桌面
+// 界面触发」的操作 —— 即使 AI 访问模式是 readwrite，也不能由普通本机脚本调用。
+//
+// 返回 true = 放行；false = 已写 4xx 响应，调用方直接 return。
+func (s *Server) RequireDesktopCapability(w http.ResponseWriter, r *http.Request) bool {
+	if !IsLoopback(r.RemoteAddr) {
+		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+		return false
+	}
+	if !IsDesktopRequest(r) {
+		WriteJSON(w, http.StatusForbidden, map[string]any{
+			"error": desktopCapabilityRequiredError,
+			"hint":  "该操作只允许桌面端（X-Arbiter-Client: desktop + X-Arbiter-Desktop-Cap）",
+		})
+		return false
+	}
+	if !s.DesktopCapabilityMatches(r.Header.Get(HeaderDesktopCap)) {
+		WriteJSON(w, http.StatusForbidden, desktopCapabilityRequiredBody())
+		return false
+	}
+	return true
+}
+
 // readonlyPostPaths 是 readonly 模式下仍放行的 POST 接口。
 //
 // 为什么放行：调度脚本（wrap-task.ps1）只靠这几条 + GET /api/state
@@ -172,10 +240,11 @@ var readonlyPostPaths = map[string]bool{
 	"/api/acquire":        true, // 租约三条：租约本身不算业务数据写
 	"/api/release":        true,
 	"/api/renew":          true,
-	// T22：wrap-task 上报进程树（只写租约上的运行事实，供强制终止前校验归属）。
-	// 强制终止（/api/preempt/force-kill）故意**不**在白名单里：那是 P-1 的人工破坏性操作，
+	// T22：进程树上报**不在**白名单里（review P1-2）。该端点的安全前提是「服务端
+	// 自己枚举进程树」，一旦允许 readonly 的本机代理/脚本调用，就等于允许它指定
+	// rootPid 让服务端去枚举任意进程树；强制终止随后可能据此误杀无关进程。
+	// 强制终止（/api/preempt/force-kill）同样不在白名单：那是 P-1 的人工破坏性操作，
 	// 只允许桌面端（或显式切 readwrite）调用，调度脚本不能自己杀进程。
-	"/api/processes": true,
 }
 
 // ValidAccessMode 校验 AI 访问模式取值（空串 = 默认 readonly）。
@@ -469,8 +538,29 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 				return
 			}
 		}
-		// 2) 桌面端豁免访问模式。
-		if strings.EqualFold(r.Header.Get(HeaderClient), ClientDesktop) {
+		// 2) 桌面端豁免访问模式 —— 但**凡声称桌面端的请求都必须同时通过两道闸**：
+		//    a) 正确 capability（服务启动生成、文件下发、重启轮换的软秘密）；
+		//    b) 可信的调用方进程身份（P1 身份层：按连接反查 PID → 镜像路径 + 哈希
+		//       必须等于部署脚本写的 desktop-exe pin）。
+		//    X-Arbiter-Client 只是约定头，任何本机程序都能伪造；cap 同用户可读，
+		//    只靠它挡不住「知道文件的本机程序」，所以再加进程身份。
+		if IsDesktopRequest(r) {
+			if !s.DesktopCapabilityMatches(r.Header.Get(HeaderDesktopCap)) {
+				WriteJSON(w, http.StatusForbidden, desktopCapabilityRequiredBody())
+				return
+			}
+			if trusted, reason := s.VerifyDesktopIdentity(r); !trusted {
+				// 日志只记原因码（不含路径/哈希/PID），既能排障又不泄露身份细节。
+				log.Printf("桌面身份校验失败：来源 %s，原因 %s", GuardSourceForAudit(r.RemoteAddr), reason)
+				switch reason {
+				case "image_writable", "image_acl_unavailable":
+					// 部署 ACL 没收紧 / 无法确认：属于部署失败态，返回专属错误码。
+					WriteJSON(w, http.StatusForbidden, desktopImageUntrustedBody())
+				default:
+					WriteJSON(w, http.StatusForbidden, desktopIdentityMismatchBody())
+				}
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}

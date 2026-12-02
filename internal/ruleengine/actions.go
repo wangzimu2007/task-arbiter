@@ -98,6 +98,15 @@ func queueTaskAction(st *core.State, now time.Time, r *core.Rule) actionOutcome 
 	if kind == "" {
 		kind = "file"
 	}
+	// T22 加固第二轮复审 P0-2：保存入口已拒绝 P-1，但历史规则（升级前存的）或绕过
+	// API 直接改库的规则仍可能带 P-1。运行期再兜一刀：降档到 P0 并写进 detail，
+	// 保证规则**永远**产不出 P-1 任务（P-1 只能人工在桌面端设置）。
+	prio := r.Action.Priority
+	priorityDowngraded := false
+	if tier, ok := priority.NormalizeTier(prio); ok && tier == priority.TierPinned {
+		prio = "P0"
+		priorityDowngraded = true
+	}
 	res := make(map[string]int, len(r.Action.Resources))
 	for k, v := range r.Action.Resources {
 		res[k] = v
@@ -106,7 +115,7 @@ func queueTaskAction(st *core.State, now time.Time, r *core.Rule) actionOutcome 
 		ID:          "task-" + core.NewID(8),
 		Title:       title,
 		Kind:        kind,
-		Priority:    r.Action.Priority,
+		Priority:    prio,
 		Resources:   res,
 		DurationMin: r.Action.DurationMin,
 		Status:      core.TaskApproved,
@@ -127,12 +136,18 @@ func queueTaskAction(st *core.State, now time.Time, r *core.Rule) actionOutcome 
 		t.Reason = "规则触发，但当前是保留时段，需要批准"
 	}
 	st.Tasks = append(st.Tasks, t)
-	return actionOutcome{
-		Applied: true,
-		Detail: map[string]any{
-			"queued": true, "taskId": t.ID, "title": t.Title, "status": string(t.Status),
-		},
+	detail := map[string]any{
+		"queued": true, "taskId": t.ID, "title": t.Title, "status": string(t.Status),
 	}
+	if t.Priority != "" {
+		detail["priority"] = t.Priority
+	}
+	if priorityDowngraded {
+		// 让调用方/审计能看到「这条历史规则想设 P-1 但被降档」，而不是悄悄改掉。
+		detail["priorityDowngraded"] = true
+		detail["warning"] = "规则 queue_task 不允许 P-1：已按 P0 入队（历史规则请更新 action.priority）"
+	}
+	return actionOutcome{Applied: true, Detail: detail}
 }
 
 // toggleRulesAction 暂停/恢复规则（目标为空或包含 "*" = 全部）。

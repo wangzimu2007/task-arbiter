@@ -18,12 +18,14 @@ import (
 // fakeProcController 是可注入的假进程控制器。
 //
 // Terminate 成功时会从快照里移除该 PID（模拟进程真的被杀），这样「部分失败后重试」
-// 能像真实环境一样按剩余进程重新生成计划。
+// 能像真实环境一样按剩余进程重新生成计划。onTerminate 供并发/竞态用例注入
+// 「强杀执行期间任务被 release/完成」的动作（在锁外执行，安全）。
 type fakeProcController struct {
-	procs      []preempt.ProcInfo
-	processErr error
-	termErr    map[int]error
-	terminated []int
+	procs       []preempt.ProcInfo
+	processErr  error
+	termErr     map[int]error
+	terminated  []int
+	onTerminate func(pid int)
 }
 
 func (f *fakeProcController) Processes() ([]preempt.ProcInfo, error) {
@@ -35,6 +37,9 @@ func (f *fakeProcController) Processes() ([]preempt.ProcInfo, error) {
 
 func (f *fakeProcController) Terminate(pid int) error {
 	f.terminated = append(f.terminated, pid)
+	if f.onTerminate != nil {
+		f.onTerminate(pid)
+	}
 	if err, ok := f.termErr[pid]; ok && err != nil {
 		return err
 	}
@@ -67,22 +72,37 @@ type fkFixture struct {
 	holder    string
 	requester string
 	rootStart time.Time
+	// reportToken 是 acquire 下发的 per-lease 上报令牌（T22 加固后上报必须携带）。
+	reportToken string
 }
 
 // setupForceKill 建场景：P3 持有者拿租约 → 高优先请求者 acquire 被 409 yield_requested
 // →（advance=true 时）推进 181s 让宽限期过期、持有者被标 needsManual
-// → 持有者上报进程树（根 5000 / 子 5001；另有一个活孙进程 5002 只存在于真实快照里）。
+// → 持有者上报进程树（服务端从假快照枚举出根 5000 / 子 5001 / 孙 5002）。
+//
+// 注意顺序：P1-2 之后进程树由**服务端**枚举，所以假快照必须先于上报准备好；
+// 根进程启动时间必须落在租约窗口内（acquire 时间 -5s ~ now），否则上报会被 409 拒绝。
+// T22 加固后还要求：根进程是 holderPid（假反查器固定 4000）的后代，所以根的
+// ParentPID 挂到 4000；上报必须带 acquire 返回的 reportToken。
 func setupForceKill(t *testing.T, requesterPriority string, advance bool) *fkFixture {
 	t.Helper()
 	s, clock, fc := newForceKillServer(t)
-	holder := createTaskT21(t, s, map[string]any{
+	holderTask := createTaskT21(t, s, map[string]any{
 		"title": "低优先持有者", "resources": map[string]int{"gpu": 1},
 		"durationMin": 30, "priority": "P3",
 	})
-	if code, body := acquireTaskT21(t, s, holder); code != 200 {
-		t.Fatalf("持有者应拿到租约：%d %v", code, body)
+	code, acq := acquireTaskT21(t, s, holderTask)
+	if code != 200 {
+		t.Fatalf("持有者应拿到租约：%d %v", code, acq)
 	}
-	f := &fkFixture{s: s, clock: clock, fc: fc, holder: holder}
+	f := &fkFixture{s: s, clock: clock, fc: fc, holder: holderTask}
+	f.reportToken, _ = acq["reportToken"].(string)
+	if f.reportToken == "" {
+		t.Fatalf("acquire 必须返回 reportToken：%v", acq)
+	}
+	if apid, _ := acq["holderPid"].(float64); int(apid) != 4000 {
+		t.Fatalf("acquire 应记录 holderPid=4000（假反查器），got %v", acq["holderPid"])
+	}
 	if requesterPriority != "" {
 		f.requester = createTaskT21(t, s, map[string]any{
 			"title": "P-1 抢占方", "resources": map[string]int{"gpu": 1},
@@ -100,27 +120,31 @@ func setupForceKill(t *testing.T, requesterPriority string, advance bool) *fkFix
 			}
 		}
 	}
-	f.rootStart = clock.Add(-10 * time.Minute)
-	reportProcessTree(t, s, holder, f.rootStart)
+	// 根进程在「租约开始后」启动（advance 与否都落在 [acquiredAt-5s, now] 内）。
+	// ParentPID=4000 即假 holderPid：父进程链证明「这棵树属于该租约」。
+	f.rootStart = clock.Add(-2 * time.Second)
 	f.fc.procs = []preempt.ProcInfo{
-		{PID: 5000, ParentPID: 1, Name: "powershell.exe", StartedAt: f.rootStart},
+		{PID: 5000, ParentPID: 4000, Name: "powershell.exe", StartedAt: f.rootStart},
 		{PID: 5001, ParentPID: 5000, Name: "cmd.exe", StartedAt: f.rootStart.Add(time.Second)},
 		{PID: 5002, ParentPID: 5001, Name: "python.exe", StartedAt: f.rootStart.Add(2 * time.Second)},
+	}
+	if code, body := reportProcessTree(t, s, holderTask, f.rootStart, f.reportToken); code != 200 {
+		t.Fatalf("持有者上报进程树应成功：%d %v", code, body)
 	}
 	return f
 }
 
-// reportProcessTree 以持有者身份上报进程树。
-func reportProcessTree(t *testing.T, s *Server, taskID string, rootStart time.Time) (int, map[string]any) {
+// reportProcessTree 以持有者身份上报进程树（服务端只信 rootPid + rootStartedAt，
+// 由它自己枚举子树；参数里的 children 仅用于兼容旧脚本，不参与存储）。
+// T22 加固：必须带 acquire 下发的 reportToken。
+func reportProcessTree(t *testing.T, s *Server, taskID string, rootStart time.Time, reportToken string) (int, map[string]any) {
 	t.Helper()
 	return post(t, s, "/api/processes", map[string]any{
 		"taskId":        taskID,
 		"rootPid":       5000,
 		"rootName":      "powershell.exe",
 		"rootStartedAt": core.TimeOf(rootStart),
-		"children": []map[string]any{
-			{"pid": 5001, "name": "cmd.exe", "startedAt": core.TimeOf(rootStart.Add(time.Second))},
-		},
+		"reportToken":   reportToken,
 	})
 }
 
@@ -128,39 +152,107 @@ func forceKillReq(taskID string, confirm bool) map[string]any {
 	return map[string]any{"taskId": taskID, "confirm": confirm}
 }
 
+// enableForceKillGuardForTest 打开强制终止功能开关（直接落库，不经过密码端点）。
+//
+// 为什么直接落库：密码/令牌端点本身由 guard_test.go 覆盖；业务用例只需要「开关已开」
+// 这个前提，不应该为了测强杀去反复走 PBKDF2（20 万次迭代，每个用例几十毫秒）。
+func enableForceKillGuardForTest(t *testing.T, s *Server) {
+	t.Helper()
+	if err := s.Store.Update(func(st *core.State) error {
+		st.Settings.ForceKillEnabled = true
+		return nil
+	}); err != nil {
+		t.Fatalf("打开强杀开关失败：%v", err)
+	}
+}
+
+// forceKillAuthForTest 直接签发一枚短时令牌（等价于密码验证通过后的 /api/preempt/auth）。
+func forceKillAuthForTest(t *testing.T, s *Server) string {
+	t.Helper()
+	tok, _ := s.IssuePreemptToken()
+	if tok == "" {
+		t.Fatalf("签发强杀令牌失败")
+	}
+	return tok
+}
+
+// doForceKill 发强杀请求，并自动满足「开关已开 + 携带有效短时令牌」两个前置条件。
+//
+// 业务用例（P-1 校验/归属/保护名单/CAS/幂等）关心的是强杀本身的语义；开关与令牌
+// 的闸门由 hardening_test.go 单独覆盖。body 里显式给了 authToken 时不覆盖。
 func doForceKill(t *testing.T, s *Server, body map[string]any) (int, map[string]any) {
+	t.Helper()
+	enableForceKillGuardForTest(t, s)
+	req := make(map[string]any, len(body)+1)
+	for k, v := range body {
+		req[k] = v
+	}
+	if _, ok := req["authToken"]; !ok {
+		req["authToken"] = forceKillAuthForTest(t, s)
+	}
+	return post(t, s, "/api/preempt/force-kill", req)
+}
+
+// doForceKillRaw 发「原样」强杀请求（不补开关/令牌），用于验证加固闸门本身。
+func doForceKillRaw(t *testing.T, s *Server, body map[string]any) (int, map[string]any) {
 	t.Helper()
 	return post(t, s, "/api/preempt/force-kill", body)
 }
 
-// TestProcessReportEndpoint：进程树上报落到租约上，/api/state 能读到。
+// TestProcessReportEndpoint（P1-2）：客户端只能给 rootPid + rootStartedAt；
+// 客户端 children 原样忽略，存储的进程树来自服务端快照枚举。
 func TestProcessReportEndpoint(t *testing.T) {
-	s, clock, _ := newForceKillServer(t)
+	s, clock, fc := newForceKillServer(t)
 	holder := createTaskT21(t, s, map[string]any{
 		"title": "要上报进程树的任务", "resources": map[string]int{"gpu": 1},
 	})
-	if code, _ := acquireTaskT21(t, s, holder); code != 200 {
+	code, acq := acquireTaskT21(t, s, holder)
+	if code != 200 {
 		t.Fatalf("申请租约失败")
 	}
-	rootStart := clock.Add(-time.Minute)
+	reportToken, _ := acq["reportToken"].(string)
+	if reportToken == "" {
+		t.Fatalf("acquire 必须返回 reportToken：%v", acq)
+	}
+	rootStart := clock.Add(-2 * time.Second)
+	fc.procs = []preempt.ProcInfo{
+		{PID: 4321, ParentPID: 4000, Name: "powershell.exe", StartedAt: rootStart},
+		{PID: 4322, ParentPID: 4321, Name: "cmd.exe", StartedAt: rootStart.Add(time.Second)},
+		{PID: 4323, ParentPID: 4322, Name: "python.exe", StartedAt: rootStart.Add(2 * time.Second)},
+	}
+	// 客户端伪造的 children：9999/9998 根本不在快照里，4321 是根，重复 PID 也一样。
 	code, body := post(t, s, "/api/processes", map[string]any{
 		"taskId":        holder,
 		"rootPid":       4321,
 		"rootName":      "powershell.exe",
 		"rootStartedAt": core.TimeOf(rootStart),
+		"reportToken":   reportToken,
 		"children": []map[string]any{
-			{"pid": 4322, "name": "cmd.exe", "startedAt": core.TimeOf(rootStart.Add(time.Second))},
-			{"pid": 4322, "name": "重复 PID 会被去重"},
-			{"pid": 0, "name": "非法 PID 被忽略"},
+			{"pid": 9999, "name": "not-ours.exe"},
+			{"pid": 9998, "name": "also-not-ours.exe"},
+			{"pid": 4322, "name": "cmd.exe"},
 			{"pid": 4321, "name": "根 PID 不算子进程"},
 		},
 	})
 	if code != 200 {
 		t.Fatalf("上报应成功：%d %v", code, body)
 	}
-	if body["processCount"].(float64) != 2 {
-		t.Fatalf("应上报根 + 1 个有效子进程：%v", body["processCount"])
+	if body["childrenSource"] != "server" || body["source"] != "server" {
+		t.Fatalf("响应应注明进程树来自服务端：%v", body)
 	}
+	if body["ignoredChildren"].(float64) != 4 {
+		t.Fatalf("应报告忽略了多少客户端 children：%v", body["ignoredChildren"])
+	}
+	if body["processCount"].(float64) != 3 { // 根 4321 + 服务端枚举出的 4322/4323
+		t.Fatalf("进程数应由服务端枚举决定（根+2 子）：%v", body["processCount"])
+	}
+	if body["truncated"] != false {
+		t.Fatalf("小进程树不应标截断：%v", body)
+	}
+	if warns := body["warnings"].([]any); len(warns) == 0 {
+		t.Fatalf("应警告客户端 children 被忽略：%v", body)
+	}
+
 	_, out := get(t, s, "/api/state")
 	leases := out["leases"].([]any)
 	if len(leases) != 1 {
@@ -170,21 +262,43 @@ func TestProcessReportEndpoint(t *testing.T) {
 	if rep["taskId"] != holder || rep["root"].(map[string]any)["pid"].(float64) != 4321 {
 		t.Fatalf("上报内容不对：%v", rep)
 	}
-	if rep["reportedAt"] == nil || rep["source"] != "wrap-task" {
-		t.Fatalf("应记录上报时间与来源：%v", rep)
+	if rep["source"] != "server" {
+		t.Fatalf("存储的报告来源必须是 server：%v", rep["source"])
 	}
-	if children := rep["children"].([]any); len(children) != 1 || children[0].(map[string]any)["pid"].(float64) != 4322 {
-		t.Fatalf("子进程列表不对：%v", rep["children"])
+	if rep["reportedAt"] == nil {
+		t.Fatalf("应记录上报时间：%v", rep)
 	}
-	// 参数校验：缺 taskId / rootPid 非法 → 400；没有租约 → 404。
+	children := rep["children"].([]any)
+	if len(children) != 2 {
+		t.Fatalf("应存储服务端枚举出的 2 个子进程：%v", children)
+	}
+	seen := map[float64]bool{}
+	for _, raw := range children {
+		seen[raw.(map[string]any)["pid"].(float64)] = true
+	}
+	if !seen[4322] || !seen[4323] {
+		t.Fatalf("子进程应来自服务端 PPID 枚举（4322/4323）：%v", children)
+	}
+	if seen[9999] || seen[9998] {
+		t.Fatalf("客户端伪造的 children 绝不能进存储：%v", children)
+	}
+
+	// 参数校验：缺 taskId / rootPid 非法 / 缺 rootStartedAt → 400；没有租约 → 404。
 	if code, _ := post(t, s, "/api/processes", map[string]any{"rootPid": 1}); code != 400 {
 		t.Fatalf("缺 taskId 应 400，got %d", code)
 	}
 	if code, _ := post(t, s, "/api/processes", map[string]any{"taskId": holder, "rootPid": 0}); code != 400 {
 		t.Fatalf("rootPid 非法应 400，got %d", code)
 	}
+	if code, _ := post(t, s, "/api/processes", map[string]any{
+		"taskId": holder, "rootPid": 4321,
+	}); code != 400 {
+		t.Fatalf("缺 rootStartedAt 应 400（防 PID 复用的必填项），got %d", code)
+	}
 	other := createTaskT21(t, s, map[string]any{"title": "没有租约", "resources": map[string]int{"cpu": 1}})
-	if code, _ := post(t, s, "/api/processes", map[string]any{"taskId": other, "rootPid": 1}); code != 404 {
+	if code, _ := post(t, s, "/api/processes", map[string]any{
+		"taskId": other, "rootPid": 1, "rootStartedAt": core.TimeOf(rootStart),
+	}); code != 404 {
 		t.Fatalf("没有租约应 404，got %d", code)
 	}
 	// state policy 里声明的强杀边界。
@@ -192,6 +306,96 @@ func TestProcessReportEndpoint(t *testing.T) {
 	if policy["forceKillP1Only"] != true || policy["forceKillConfirmRequired"] != true ||
 		policy["forceKillRequiresProcessReport"] != true {
 		t.Fatalf("state.policy 应声明强制终止边界：%v", policy)
+	}
+}
+
+// TestProcessReportRootValidation（P1-2）：根进程必须存在、启动时间与上报吻合，
+// 且落在本次租约窗口内；否则 409 且绝不记录报告。
+func TestProcessReportRootValidation(t *testing.T) {
+	s, clock, fc := newForceKillServer(t)
+	holder := createTaskT21(t, s, map[string]any{
+		"title": "根校验任务", "resources": map[string]int{"gpu": 1},
+	})
+	code0, acq := acquireTaskT21(t, s, holder)
+	if code0 != 200 {
+		t.Fatalf("申请租约失败")
+	}
+	reportToken, _ := acq["reportToken"].(string)
+	rootStart := clock.Add(-2 * time.Second)
+	fc.procs = []preempt.ProcInfo{
+		{PID: 6000, ParentPID: 4000, Name: "powershell.exe", StartedAt: rootStart},
+	}
+
+	// 1) 根进程不在快照里（已退出/PID 不对）→ 409 root_mismatch。
+	code, body := post(t, s, "/api/processes", map[string]any{
+		"taskId": holder, "rootPid": 6999, "rootStartedAt": core.TimeOf(rootStart),
+		"reportToken": reportToken,
+	})
+	if code != 409 || body["error"] != "root_mismatch" {
+		t.Fatalf("根不存在应 409 root_mismatch：%d %v", code, body)
+	}
+
+	// 2) 上报启动时间与实测不符（PID 复用/伪造）→ 409 root_mismatch。
+	wrongStart := rootStart.Add(-30 * time.Minute)
+	code, body = post(t, s, "/api/processes", map[string]any{
+		"taskId": holder, "rootPid": 6000, "rootStartedAt": core.TimeOf(wrongStart),
+		"reportToken": reportToken,
+	})
+	if code != 409 || body["error"] != "root_mismatch" {
+		t.Fatalf("启动时间不符应 409 root_mismatch：%d %v", code, body)
+	}
+
+	// 3) 根进程早于租约窗口（不是本次运行启动的）→ 409 root_too_old。
+	oldStart := clock.Add(-2 * time.Minute) // 租约 acquiredAt=10:00，-5s = 09:59:55；09:58 太老
+	fc.procs[0].StartedAt = oldStart
+	code, body = post(t, s, "/api/processes", map[string]any{
+		"taskId": holder, "rootPid": 6000, "rootStartedAt": core.TimeOf(oldStart),
+		"reportToken": reportToken,
+	})
+	if code != 409 || body["error"] != "root_too_old" {
+		t.Fatalf("根进程早于租约窗口应 409 root_too_old：%d %v", code, body)
+	}
+
+	// 校验失败时不得写入报告。
+	_, st := get(t, s, "/api/state")
+	lease := st["leases"].([]any)[0].(map[string]any)
+	if lease["processReport"] != nil {
+		t.Fatalf("校验失败不应写入进程树报告：%v", lease["processReport"])
+	}
+}
+
+// TestProcessReportTruncatesHugeTree（P1-2）：超过 500 个子进程截断并标记。
+func TestProcessReportTruncatesHugeTree(t *testing.T) {
+	s, clock, fc := newForceKillServer(t)
+	holder := createTaskT21(t, s, map[string]any{
+		"title": "大树任务", "resources": map[string]int{"gpu": 1},
+	})
+	code0, acq := acquireTaskT21(t, s, holder)
+	if code0 != 200 {
+		t.Fatalf("申请租约失败")
+	}
+	reportToken, _ := acq["reportToken"].(string)
+	rootStart := clock.Add(-2 * time.Second)
+	fc.procs = []preempt.ProcInfo{{PID: 7000, ParentPID: 4000, Name: "powershell.exe", StartedAt: rootStart}}
+	for i := 0; i < 520; i++ {
+		fc.procs = append(fc.procs, preempt.ProcInfo{
+			PID: 7100 + i, ParentPID: 7000, Name: "worker.exe", StartedAt: rootStart.Add(time.Second),
+		})
+	}
+	code, body := post(t, s, "/api/processes", map[string]any{
+		"taskId": holder, "rootPid": 7000, "rootStartedAt": core.TimeOf(rootStart),
+		"reportToken": reportToken,
+	})
+	if code != 200 {
+		t.Fatalf("大树上报应成功（截断而非拒绝）：%d %v", code, body)
+	}
+	if body["truncated"] != true || body["processCount"].(float64) != 501 {
+		t.Fatalf("应截断到 500 个子进程：%v", body)
+	}
+	_, st := get(t, s, "/api/state")
+	rep := st["leases"].([]any)[0].(map[string]any)["processReport"].(map[string]any)
+	if got := len(rep["children"].([]any)); got != preempt.MaxServerTreeChildren {
+		t.Fatalf("存储的子进程应截断到 %d，got %d", preempt.MaxServerTreeChildren, got)
 	}
 }
 
@@ -238,17 +442,19 @@ func TestForceKillP1HolderNeverKilled(t *testing.T) {
 	holder := createTaskT21(t, s, map[string]any{
 		"title": "P-1 持有者", "resources": map[string]int{"gpu": 1}, "priority": "P-1",
 	})
-	if code, _ := acquireTaskT21(t, s, holder); code != 200 {
+	code0, acq := acquireTaskT21(t, s, holder)
+	if code0 != 200 {
 		t.Fatalf("P-1 持有者应拿到租约")
 	}
+	holderToken, _ := acq["reportToken"].(string)
 	req := createTaskT21(t, s, map[string]any{
 		"title": "普通请求者", "resources": map[string]int{"gpu": 1}, "priority": "P0",
 	})
 	if code, body := acquireTaskT21(t, s, req); code != 409 || body["error"] != "blocked_by_non_yieldable" {
 		t.Fatalf("P-1 持有者不可让路：%d %v", code, body)
 	}
-	reportProcessTree(t, s, holder, clock.Add(-time.Minute))
-	fc.procs = []preempt.ProcInfo{{PID: 5000, ParentPID: 1, Name: "powershell.exe", StartedAt: clock.Add(-time.Minute)}}
+	reportProcessTree(t, s, holder, clock.Add(-time.Minute), holderToken)
+	fc.procs = []preempt.ProcInfo{{PID: 5000, ParentPID: 4000, Name: "powershell.exe", StartedAt: clock.Add(-time.Minute)}}
 	code, body := doForceKill(t, s, map[string]any{"taskId": holder, "confirm": true})
 	if code != 409 || body["error"] != "kill_forbidden" {
 		t.Fatalf("P-1 持有者绝不能被强制终止：%d %v", code, body)
@@ -262,17 +468,19 @@ func TestForceKillP1HolderNeverKilled(t *testing.T) {
 	signin := createTaskT21(t, s2, map[string]any{
 		"title": "签到持有者", "kind": "signin", "resources": map[string]int{"gpu": 1},
 	})
-	if code, _ := acquireTaskT21(t, s2, signin); code != 200 {
+	code0, acq2 := acquireTaskT21(t, s2, signin)
+	if code0 != 200 {
 		t.Fatalf("签到任务应拿到租约")
 	}
+	signinToken, _ := acq2["reportToken"].(string)
 	req2 := createTaskT21(t, s2, map[string]any{
 		"title": "P-1 请求者", "resources": map[string]int{"gpu": 1}, "priority": "P-1",
 	})
 	if code, body := acquireTaskT21(t, s2, req2); code != 409 || body["error"] != "blocked_by_non_yieldable" {
 		t.Fatalf("签到持有者不可让路：%d %v", code, body)
 	}
-	reportProcessTree(t, s2, signin, clock2.Add(-time.Minute))
-	fc2.procs = []preempt.ProcInfo{{PID: 5000, ParentPID: 1, Name: "powershell.exe", StartedAt: clock2.Add(-time.Minute)}}
+	reportProcessTree(t, s2, signin, clock2.Add(-time.Minute), signinToken)
+	fc2.procs = []preempt.ProcInfo{{PID: 5000, ParentPID: 4000, Name: "powershell.exe", StartedAt: clock2.Add(-time.Minute)}}
 	if code, body := doForceKill(t, s2, map[string]any{"taskId": signin, "confirm": true}); code != 409 || body["error"] != "kill_forbidden" {
 		t.Fatalf("签到类持有者绝不能被强制终止：%d %v", code, body)
 	}
@@ -293,7 +501,8 @@ func TestForceKillGraceNotExpired(t *testing.T) {
 	}
 }
 
-// TestForceKillOwnershipRejectsPIDReuse：根进程启动时间与上报不符（PID 复用）→ 拒绝。
+// TestForceKillOwnershipRejectsPIDReuse：根进程启动时间与上报不符（PID 复用）→ 拒绝；
+// 租约 holderPid 未知或根不在 holderPid 的父链上 → 也一律拒绝（fail-closed）。
 func TestForceKillOwnershipRejectsPIDReuse(t *testing.T) {
 	f := setupForceKill(t, "P-1", true)
 	// 真实快照里的 5000 是一个「上报之后才创建」的进程 —— 不可能是当初的根进程。
@@ -306,22 +515,22 @@ func TestForceKillOwnershipRejectsPIDReuse(t *testing.T) {
 		t.Fatalf("归属不明时绝不能终止进程：%v", f.fc.terminated)
 	}
 
-	// 租约记录了 holderPid（wrapper）时，根进程还必须在 wrapper 的父进程链上：
-	// 上例根进程的父 PID 是 1、不在 wrapper 树下 → 即使启动时间对得上也拒绝。
+	// 根进程不在 holderPid 的父进程链上（租约记的是 9999，假树的父链是 4000）：
+	// 即使启动时间对得上也拒绝 —— 这是 review 要求的「OS 父链说了算」。
 	f2 := setupForceKill(t, "P-1", true)
 	if err := f2.s.Store.Update(func(st *core.State) error {
 		for i := range st.Leases {
 			if st.Leases[i].TaskID == f2.holder {
-				st.Leases[i].HolderPID = 4000
+				st.Leases[i].HolderPID = 9999
 			}
 		}
 		return nil
 	}); err != nil {
 		t.Fatalf("写 holderPid 失败：%v", err)
 	}
-	if code, body := doForceKill(t, f2.s, forceKillReq(f2.holder, true)); code != 409 ||
-		body["error"] != "process_not_owned" {
-		t.Fatalf("根进程不属于 holderPid 进程树应拒绝：%d %v", code, body)
+	if code, body := doForceKill(t, f2.s, forceKillReq(f2.holder, true)); code != 403 ||
+		body["error"] != "root_not_owned" {
+		t.Fatalf("根进程不属于 holderPid 进程树应 403 root_not_owned：%d %v", code, body)
 	}
 	if len(f2.fc.terminated) != 0 {
 		t.Fatalf("父进程链对不上时绝不能终止进程：%v", f2.fc.terminated)
@@ -400,6 +609,10 @@ func TestForceKillSuccessPreemptsAndRequeues(t *testing.T) {
 	if code != 200 || body["preempted"] != true {
 		t.Fatalf("强杀成功应 200 + preempted：%d %v", code, body)
 	}
+	// 响应必须带锁内复核后的真实终态（不是执行前旧快照）。
+	if body["status"] != "preempted" {
+		t.Fatalf("响应 status 应为复核后的 preempted：%v", body["status"])
+	}
 	// 终止顺序：孙进程 → 子进程 → 根。
 	killed := body["killed"].([]any)
 	got := make([]int, 0, len(killed))
@@ -437,13 +650,24 @@ func TestForceKillSuccessPreemptsAndRequeues(t *testing.T) {
 		}
 	}
 
-	// 重复请求幂等：返回 alreadyKilled，不重复杀。
+	// 重复请求幂等：返回 alreadyApplied/alreadyKilled，不重复杀、不重复迁移。
 	before := len(f.fc.terminated)
-	if code, body := doForceKill(t, f.s, forceKillReq(f.holder, true)); code != 200 || body["alreadyKilled"] != true {
-		t.Fatalf("重复强杀应幂等返回 alreadyKilled：%d %v", code, body)
+	code, body = doForceKill(t, f.s, forceKillReq(f.holder, true))
+	if code != 200 || body["alreadyKilled"] != true || body["alreadyApplied"] != true {
+		t.Fatalf("重复强杀应幂等返回 alreadyApplied/alreadyKilled：%d %v", code, body)
+	}
+	if body["status"] != "preempted" {
+		t.Fatalf("重复请求应回真实终态 preempted：%v", body["status"])
 	}
 	if len(f.fc.terminated) != before {
 		t.Fatalf("重复请求不应再终止进程：%v", f.fc.terminated)
+	}
+	// 结果只写一次：task_force_killed 只有 1 条，重复命中记 task_force_kill_duplicate。
+	if got := eventCountT21(t, f.s, "task_force_killed"); got != 1 {
+		t.Fatalf("task_force_killed 应只写 1 次，got %d", got)
+	}
+	if got := eventCountT21(t, f.s, "task_force_kill_duplicate"); got < 1 {
+		t.Fatalf("重复请求应记 task_force_kill_duplicate 审计")
 	}
 
 	// 资源已释放：P-1 请求方立即能拿到租约。
@@ -499,5 +723,168 @@ func TestForceKillPartialFailureNeedsManual(t *testing.T) {
 	}
 	if got := stateTaskT21(t, f.s, f.holder); got["status"] != "preempted" {
 		t.Fatalf("重试成功后应 preempted：%v", got["status"])
+	}
+}
+
+// eventCountT21 统计某类审计事件出现的次数（验证「结果只写一次」）。
+func eventCountT21(t *testing.T, s *Server, kind string) int {
+	t.Helper()
+	evs, err := s.Store.RecentEvents(200)
+	if err != nil {
+		t.Fatalf("读审计事件失败：%v", err)
+	}
+	n := 0
+	for _, e := range evs {
+		if e.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+// TestForceKillUsesServerTree（P1-2）：强制终止只用服务端枚举的进程树，
+// 客户端伪造的 children 不参与实际终止列表。
+func TestForceKillUsesServerTree(t *testing.T) {
+	f := setupForceKill(t, "P-1", true)
+	// 再上报一次，带伪造 children：9991 根本不存在，9992 也不在快照里。
+	code, body := post(t, f.s, "/api/processes", map[string]any{
+		"taskId":        f.holder,
+		"rootPid":       5000,
+		"rootStartedAt": core.TimeOf(f.rootStart),
+		"reportToken":   f.reportToken,
+		"children": []map[string]any{
+			{"pid": 9991, "name": "victim-a.exe"},
+			{"pid": 9992, "name": "victim-b.exe"},
+		},
+	})
+	if code != 200 {
+		t.Fatalf("再次上报应成功：%d %v", code, body)
+	}
+	if body["ignoredChildren"].(float64) != 2 {
+		t.Fatalf("应忽略客户端伪造的 children：%v", body)
+	}
+
+	code, body = doForceKill(t, f.s, forceKillReq(f.holder, true))
+	if code != 200 || body["preempted"] != true {
+		t.Fatalf("强杀应成功：%d %v", code, body)
+	}
+	got := make([]int, 0)
+	for _, raw := range body["killed"].([]any) {
+		got = append(got, int(raw.(map[string]any)["pid"].(float64)))
+	}
+	if len(got) != 3 || got[0] != 5002 || got[1] != 5001 || got[2] != 5000 {
+		t.Fatalf("终止列表应来自服务端枚举（5002→5001→5000），got %v", got)
+	}
+	for _, pid := range f.fc.terminated {
+		if pid == 9991 || pid == 9992 {
+			t.Fatalf("客户端伪造的 PID 绝不能被终止：%v", f.fc.terminated)
+		}
+	}
+}
+
+// TestForceKillRejectsNonServerReport（P1-2）：租约上的报告来源不是 server 时
+// fail-closed（409 no_process_report），绝不根据客户端树杀进程。
+func TestForceKillRejectsNonServerReport(t *testing.T) {
+	f := setupForceKill(t, "P-1", true)
+	// 模拟老数据/被篡改的来源：把租约上的报告改回 wrap-task。
+	if err := f.s.Store.Update(func(st *core.State) error {
+		for i := range st.Leases {
+			if st.Leases[i].ProcessReport != nil {
+				st.Leases[i].ProcessReport.Source = "wrap-task"
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("改报告来源失败：%v", err)
+	}
+	code, body := doForceKill(t, f.s, forceKillReq(f.holder, true))
+	if code != 409 || body["error"] != "no_process_report" {
+		t.Fatalf("非服务端报告应 409 no_process_report：%d %v", code, body)
+	}
+	if len(f.fc.terminated) != 0 {
+		t.Fatalf("来源不可信时绝不能终止进程：%v", f.fc.terminated)
+	}
+}
+
+// TestForceKillSupersededByRelease（P1-1）：强杀执行期间持有者 release 成功 →
+// 最终 done、无 preempted/needsManual、只写 superseded 审计、响应 superseded。
+func TestForceKillSupersededByRelease(t *testing.T) {
+	f := setupForceKill(t, "P-1", true)
+	released := false
+	f.fc.onTerminate = func(pid int) {
+		if released {
+			return
+		}
+		released = true
+		// 模拟「进程终止期间持有者已经自行 release 成功」：任务立刻 done、租约释放。
+		if code, body := releaseTaskT21(t, f.s, f.holder, "ok"); code != 200 {
+			t.Fatalf("模拟 release 失败：%d %v", code, body)
+		}
+	}
+	code, body := doForceKill(t, f.s, forceKillReq(f.holder, true))
+	if code != 200 {
+		t.Fatalf("superseded 按契约返回 200：%d %v", code, body)
+	}
+	if body["superseded"] != true || body["ok"] != false {
+		t.Fatalf("响应应标记 superseded：%v", body)
+	}
+	if body["status"] != "done" {
+		t.Fatalf("响应 status 应为真实终态 done：%v", body["status"])
+	}
+
+	task := stateTaskT21(t, f.s, f.holder)
+	if task["status"] != "done" {
+		t.Fatalf("最终状态必须是 done（不能被覆盖成 preempted）：%v", task["status"])
+	}
+	if task["needsManual"] == true {
+		t.Fatalf("superseded 不应把任务标 needsManual：%v", task)
+	}
+	if task["interrupt"] != nil || task["forceKill"] != nil {
+		t.Fatalf("superseded 不应写中断快照/强杀记录：%v", task)
+	}
+	kinds := eventKindsT21(t, f.s)
+	if !kinds["task_force_kill_superseded"] {
+		t.Fatalf("应写 task_force_kill_superseded 审计：%v", kinds)
+	}
+	if kinds["task_force_killed"] {
+		t.Fatalf("superseded 不得写 task_force_killed 审计：%v", kinds)
+	}
+}
+
+// TestForceKillFailedPathCAS（P1-1）：失败路径同样 CAS —— 强杀执行期间任务已 done 时，
+// 不能把 done 改成 needsManual。
+func TestForceKillFailedPathCAS(t *testing.T) {
+	f := setupForceKill(t, "P-1", true)
+	f.fc.termErr = map[int]error{5001: errors.New("Access denied")}
+	released := false
+	f.fc.onTerminate = func(pid int) {
+		if released {
+			return
+		}
+		released = true
+		if code, body := releaseTaskT21(t, f.s, f.holder, "ok"); code != 200 {
+			t.Fatalf("模拟 release 失败：%d %v", code, body)
+		}
+	}
+	code, body := doForceKill(t, f.s, forceKillReq(f.holder, true))
+	if code != 200 || body["superseded"] != true {
+		t.Fatalf("失败结果落在已结束任务上应 200 superseded：%d %v", code, body)
+	}
+	task := stateTaskT21(t, f.s, f.holder)
+	if task["status"] != "done" {
+		t.Fatalf("最终状态必须是 done：%v", task["status"])
+	}
+	if task["needsManual"] == true {
+		t.Fatalf("已结束任务不应被失败路径标 needsManual：%v", task)
+	}
+	if task["forceKill"] != nil {
+		t.Fatalf("superseded 不应写强杀记录：%v", task["forceKill"])
+	}
+	kinds := eventKindsT21(t, f.s)
+	if !kinds["task_force_kill_superseded"] {
+		t.Fatalf("应写 superseded 审计：%v", kinds)
+	}
+	if kinds["task_force_kill_failed"] {
+		t.Fatalf("superseded 不得写 task_force_kill_failed 审计：%v", kinds)
 	}
 }

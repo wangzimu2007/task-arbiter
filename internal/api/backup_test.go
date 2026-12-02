@@ -37,6 +37,8 @@ func newBackupServer(t *testing.T) (*Server, *store.DB) {
 	}
 	s := New(db, fakeProbes{})
 	s.DataDir = dir
+	// T22 身份层：httptest 没有真实 TCP 连接，跳过「进程身份」这一层（cap 仍校验）。
+	s.AllowUnverifiedDesktop = true
 	return s, db
 }
 

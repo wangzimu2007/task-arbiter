@@ -26,6 +26,8 @@ func postAsDesktop(t *testing.T, s *Server, path string, body any) (int, map[str
 	req := localReq(httptest.NewRequest(http.MethodPost, path, &buf))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	// T22 加固：settings 写是敏感操作，桌面端标记之外还要带本进程 capability。
+	req.Header.Set(apibase.HeaderDesktopCap, s.DesktopCapability())
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
 	out := map[string]any{}
@@ -38,6 +40,8 @@ func getAsDesktop(t *testing.T, s *Server, path string) (int, map[string]any) {
 	t.Helper()
 	req := localReq(httptest.NewRequest(http.MethodGet, path, nil))
 	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	// T22 复审 A：凡带桌面标记的请求都要正确 capability。
+	req.Header.Set(apibase.HeaderDesktopCap, s.DesktopCapability())
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
 	out := map[string]any{}
@@ -90,10 +94,11 @@ func TestSettingsLocalAuthRequiredRoundTrip(t *testing.T) {
 		t.Fatalf("localAuthRequired 没保存：%v", saved)
 	}
 
-	// 严格模式生效后本机也要令牌：桌面端标记 + 令牌一起带上
+	// 严格模式生效后本机也要令牌：桌面端标记 + 令牌一起带上（settings 写还要 capability）
 	auth := map[string]string{
-		apibase.HeaderClient:   apibase.ClientDesktop,
-		apibase.HeaderLANToken: s.LANToken(),
+		apibase.HeaderClient:     apibase.ClientDesktop,
+		apibase.HeaderLANToken:   s.LANToken(),
+		apibase.HeaderDesktopCap: s.DesktopCapability(),
 	}
 
 	// 严格模式下不带令牌会被 403（本机也不行）

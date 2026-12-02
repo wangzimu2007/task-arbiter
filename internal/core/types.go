@@ -391,6 +391,17 @@ type Lease struct {
 	// ProcessReport 是持有者上报的「本次运行进程树」；强制终止前先拿它做归属校验，
 	// 没有上报（老 wrapper）就不允许强杀（详见 docs/API-v1.md）。
 	ProcessReport *ProcessReport `json:"processReport,omitempty"`
+
+	// ---- T22 加固第一轮：调用方身份 + 上报令牌 ----
+	//
+	// ReportTokenHash 是 acquire 时下发的一次性上报令牌的 SHA-256 哈希（hex）。
+	// **json:"-"**：绝不进 /api/state、不落库、不进日志 —— 明文令牌只在 acquire
+	// 响应里返回一次，服务端只留哈希做恒定时间比较（详见 docs/API-v1.md）。
+	//
+	// 注意：状态每次请求都从 DB 重新 Load，本字段因此是**内存态**；服务端另有一份
+	// 「leaseId → 哈希」的内存索引（apibase.Server.reportTokenHashes）在租约存活期间
+	// 做校验。服务重启会让旧令牌全部失效（fail-closed：旧租约不能上报，需重新 acquire）。
+	ReportTokenHash string `json:"-"`
 }
 
 // DebtState 是恢复令牌的状态。
@@ -559,6 +570,14 @@ type Settings struct {
 	// concurrency_limit）。与资源槽位上限（resources 的 capacity）是两道独立的闸门：
 	// 槽位管「某类资源用满没有」，这里管「同时在跑的任务总数」。
 	MaxConcurrentTasks int `json:"maxConcurrentTasks,omitempty"`
+
+	// ---- T22 加固第一轮：强制终止功能开关 ----
+	//
+	// ForceKillEnabled 是「宽限期后强制终止」的总开关，**默认关闭**。
+	// 只能通过密码保护的 /api/preempt/guard/* 端点启用/关闭；POST /api/settings
+	// 故意**不接受**这个字段（带过来也忽略），防止绕过密码直接打开强杀。
+	// 密码哈希不在 settings 里，单独存 <数据目录>\force-kill-auth.json（ACL 收紧）。
+	ForceKillEnabled bool `json:"forceKillEnabled,omitempty"`
 }
 
 // 通知设置的默认值（T35）：校验与前端都从这里取事实来源。

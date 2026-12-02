@@ -260,6 +260,14 @@ func normalizeCondition(c *core.RuleCondition) error {
 	}
 }
 
+// RuleP1ForbiddenReason 是「规则 queue_task 不允许 P-1」的固定原因文案。
+//
+// T22 加固第二轮复审 P0-2：规则创建入口（POST /api/rules）原先接受 priority=P-1，
+// 配合 /api/rules/run 就能自助产生 P-1 任务（P-1 是人工钦定的最高档、独占强杀发起权，
+// 只能由桌面端人工设置）。保存时直接拒绝；运行期再对历史规则做降档兜底
+// （见 queueTaskAction），两道闸都不允许规则产出 P-1。
+const RuleP1ForbiddenReason = "action.priority 不允许 P-1：P-1 是人工钦定的最高档，只能在桌面端任务列表里手动钉住"
+
 // normalizeAction 校验并补默认值，同时守住「动作只能是已有语义」这条边界。
 func normalizeAction(a *core.RuleAction) error {
 	a.Kind = strings.ToLower(strings.TrimSpace(a.Kind))
@@ -294,6 +302,9 @@ func normalizeAction(a *core.RuleAction) error {
 			tier, ok := priority.NormalizeTier(a.Priority)
 			if !ok {
 				return fmt.Errorf("action.priority 必须是 P-1/P0/P1/P2/P3 或空")
+			}
+			if tier == priority.TierPinned {
+				return fmt.Errorf("%s", RuleP1ForbiddenReason)
 			}
 			a.Priority = tier
 		}

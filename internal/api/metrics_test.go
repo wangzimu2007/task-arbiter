@@ -147,6 +147,8 @@ func TestMetricsHistoryMethodNotAllowed(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := localReq(httptest.NewRequest(http.MethodPost, "/api/metrics/history", nil))
 	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	// T22 复审 A：凡带桌面标记的请求都要正确 capability（这里验的是 405，不是豁免）。
+	req.Header.Set(apibase.HeaderDesktopCap, s.DesktopCapability())
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST 应 405：%d %s", rec.Code, rec.Body.String())

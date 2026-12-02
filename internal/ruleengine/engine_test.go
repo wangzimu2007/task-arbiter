@@ -641,3 +641,66 @@ func TestCooldownZeroIsMinuteDedupe(t *testing.T) {
 		t.Fatalf("下一分钟事件应触发：%+v", res.Fired)
 	}
 }
+
+// ---------- T22 加固第二轮复审 P0-2：规则入口不能产出 P-1 ----------
+
+// TestNormalizeRejectsQueueTaskP1：保存规则时就拒绝 P-1（API 层转 400 invalid_param）。
+func TestNormalizeRejectsQueueTaskP1(t *testing.T) {
+	r := validRule("r-p1", "自助 P-1", core.RuleTrigger{
+		Kind: core.RuleTriggerProbe, Probe: "cpuPct", Op: core.RuleOpLT, Value: ptr(90),
+	}, core.RuleAction{
+		Kind: core.RuleActionQueueTask, TaskTitle: "P-1 任务", Resources: map[string]int{"cpu": 1},
+		DurationMin: 10, Priority: "P-1", // 大小写/空格变体也应被拒
+	})
+	if _, err := Normalize(r, testNow()); err == nil || !strings.Contains(err.Error(), "不允许 P-1") {
+		t.Fatalf("queue_task 的 P-1 应被拒绝：%v", err)
+	}
+	// 小写/带空格同样拒绝（NormalizeTier 会归一化，不能用字符串精确比较绕过去）
+	r.Action.Priority = " p-1 "
+	if _, err := Normalize(r, testNow()); err == nil {
+		t.Fatalf("priority 变体「 p-1 」也必须被拒绝")
+	}
+	// P0 及以下仍然允许（规则是自动化，不能占最高档，但能建普通任务）。
+	r.Action.Priority = "P0"
+	if _, err := Normalize(r, testNow()); err != nil {
+		t.Fatalf("P0 应允许：%v", err)
+	}
+}
+
+// TestActionQueueTaskLegacyP1Downgraded：升级前存下的历史规则可能仍带 P-1；
+// 运行期必须降档到 P0 并在 detail 里写明，绝不产出 P-1 任务。
+func TestActionQueueTaskLegacyP1Downgraded(t *testing.T) {
+	st := freeState()
+	// 故意绕过 Normalize 直接塞进状态：模拟升级前的历史规则/直接改库。
+	legacy := core.Rule{
+		ID: "r-legacy-p1", Name: "历史规则（想设 P-1）", Enabled: true, CooldownSeconds: 0,
+		Trigger: core.RuleTrigger{Kind: core.RuleTriggerProbe, Probe: "cpuPct", Op: core.RuleOpLT, Value: ptr(90)},
+		Action: core.RuleAction{
+			Kind: core.RuleActionQueueTask, TaskTitle: "历史 P-1 任务",
+			Resources: map[string]int{"cpu": 1}, DurationMin: 30, Priority: "P-1",
+		},
+	}
+	st.Rules = []core.Rule{legacy}
+
+	res := Advance(st, goodProbe(), testNow(), nil)
+	if len(res.Fired) != 1 || len(st.Tasks) != 1 {
+		t.Fatalf("历史规则应触发并建任务：fired=%d tasks=%d", len(res.Fired), len(st.Tasks))
+	}
+	task := st.Tasks[0]
+	if task.Priority != "P0" {
+		t.Fatalf("历史规则的 P-1 必须降档到 P0，实际 %q", task.Priority)
+	}
+	detail := res.Fired[0].Detail
+	if detail["priorityDowngraded"] != true {
+		t.Fatalf("降档必须在 detail 里可见：%v", detail)
+	}
+	if warn, _ := detail["warning"].(string); !strings.Contains(warn, "不允许 P-1") {
+		t.Fatalf("降档应写明原因：%v", detail)
+	}
+	// 全量复核：任何任务都不能是 P-1。
+	for _, x := range st.Tasks {
+		if x.Priority == "P-1" {
+			t.Fatalf("规则不得产出 P-1 任务：%+v", x)
+		}
+	}
+}

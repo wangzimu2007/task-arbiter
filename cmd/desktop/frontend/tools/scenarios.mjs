@@ -179,6 +179,83 @@ async function confirmDialog(page) {
   }, 4000);
   return { title: await page.text('#dlgTitle'), body: await page.text('#dlgBody') };
 }
+// T22 加固：强杀密码弹窗（第三层确认）。等它出现并回报可见字段，供场景断言。
+async function pwDialog(page) {
+  await page.waitFor(() => {
+    const m = document.getElementById('pwMask');
+    return !!m && !m.hidden;
+  }, 4000);
+  return page.evaluate(() => ({
+    title: document.getElementById('pwTitle').textContent,
+    body: document.getElementById('pwBody').textContent,
+    oneVisible: !document.getElementById('pwOneWrap').hidden && !document.getElementById('pwOne').closest('[hidden]'),
+    oldHidden: document.getElementById('pwOldWrap').hidden,
+    newHidden: document.getElementById('pwNewWrap').hidden,
+    msg: document.getElementById('pwMsg').textContent,
+    hidden: document.getElementById('pwMask').hidden,
+  }));
+}
+// T22 复审 P3：t33-audit 偶发竞态 —— 切过滤条件时可能有一个 in-flight 的旧
+// GetAuditLog 请求晚到，clearStubCalls() 之后 calls[0] 不一定是本次新请求。
+// 统一改成「按参数等新请求出现」，避免断言到旧调用。
+async function waitAuditCall(page, pred, timeout = 6000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const calls = await page.stubCalls('GetAuditLog');
+    const hit = calls.find((c) => pred(c.args || []));
+    if (hit) return hit;
+    await sleep(80);
+  }
+  return null;
+}
+
+// T22 抢占相关场景共用的 state：P-1 请求方 + 让路超时且已上报进程树的租约 + 一条让路中断快照。
+function t22PreemptState() {
+  const s = baseState();
+  const nowIso = String(s.now || '');
+  const today = nowIso.slice(0, 10);
+  const tasks = [
+    {
+      id: 'task-p1', title: 'P-1 抢占方', kind: 'file', priority: 'P-1',
+      priorityScore: 80, priorityTier: 'P-1', prioritySource: 'explicit',
+      priorityReasons: ['等待 30 分钟 +15'], resources: { gpu: 1 }, durationMin: 10,
+      status: 'approved', createdAt: nowIso,
+    },
+    {
+      id: 'task-holder', title: '低优先持有者', kind: 'file', priority: 'P3',
+      priorityScore: 5, priorityTier: 'P3', prioritySource: 'auto', priorityReasons: [],
+      resources: { gpu: 1 }, durationMin: 30, status: 'running', createdAt: nowIso,
+      needsManual: true, manualReason: '让路超时',
+    },
+    {
+      id: 'task-pre', title: '被让路的任务', kind: 'file', priority: 'P2',
+      priorityScore: 20, priorityTier: 'P2', prioritySource: 'auto', priorityReasons: [],
+      resources: { gpu: 1 }, durationMin: 30, status: 'preempted', createdAt: nowIso,
+      preemptedAt: nowIso, preemptReason: '让路中断：P-1 抢占方 请求让路', preemptCount: 1,
+      interrupt: {
+        taskId: 'task-pre', leaseId: 'lease-pre', statusBefore: 'running', at: nowIso,
+        requeueAt: today + 'T22:00:00',
+        forceKilled: true,
+        processReport: { root: { pid: 5000, name: 'powershell.exe' }, children: [{ pid: 5001 }] },
+        forceKill: { success: true, confirmed: true, killed: [{ pid: 5000 }, { pid: 5001 }], failed: [] },
+      },
+    },
+  ];
+  s.tasks = tasks;
+  s.pending = [];
+  s.tasksByPriority = ['task-p1'];
+  s.leases = [{
+    id: 'lease-holder', taskId: 'task-holder', title: '低优先持有者',
+    resources: { gpu: 1 }, expiresAt: nowIso, expired: true,
+    yieldRequested: { by: 'task-p1', byTitle: 'P-1 抢占方', at: nowIso, timedOut: true },
+    processReport: {
+      taskId: 'task-holder', root: { pid: 5000, name: 'powershell.exe' },
+      children: [{ pid: 5001 }, { pid: 5002 }],
+    },
+  }];
+  s.preempted = [tasks[2]];
+  return s;
+}
 const weekLabel = (meta, offset) => '第 ' + (meta.currentWeek + offset) + ' 周';
 
 // =====================================================================================
@@ -1718,15 +1795,13 @@ export const scenarios = [
       // 2) 切到审计日志：发 GetAuditLog(50, 0, "", "", "")，渲染 50 行
       await page.clearStubCalls();
       await page.click('#histTabAudit');
-      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      const firstCall = await waitAuditCall(page, (args) => JSON.stringify(args) === JSON.stringify([50, 0, '', '', '']));
       check('切到审计 tab：面板切换 + 按钮选中', await page.evaluate(() =>
         document.getElementById('histTabAudit').classList.contains('on') &&
         document.getElementById('histTabStats').classList.contains('on') === false &&
         document.getElementById('histPanelAudit').hidden === false &&
         document.getElementById('histPanelStats').hidden === true));
-      let calls = await page.stubCalls('GetAuditLog');
-      check('首次查询参数 limit=50 / offset=0 / 空过滤',
-        JSON.stringify(calls[0].args) === JSON.stringify([50, 0, '', '', '']), calls[0].args);
+      check('首次查询参数 limit=50 / offset=0 / 空过滤', !!firstCall, firstCall && firstCall.args);
       check('审计表格渲染 50 行', (await page.count('#auditRows tr')) === 50, await page.count('#auditRows tr'));
 
       // 3) 首行内容：时间格式化 / 类型本地化 / 操作者本地化 / detail JSON 拍平
@@ -1753,8 +1828,8 @@ export const scenarios = [
       await page.clearStubCalls();
       await page.click('#auditNext');
       await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
-      calls = await page.stubCalls('GetAuditLog');
-      check('翻页参数 limit=50 / offset=50', calls[0].args[0] === 50 && calls[0].args[1] === 50, calls[0].args);
+      const nextCall = await waitAuditCall(page, (args) => args[0] === 50 && args[1] === 50);
+      check('翻页参数 limit=50 / offset=50', !!nextCall, nextCall && nextCall.args);
       await page.waitFor(() => /第 2 \/ 3 页/.test(document.getElementById('auditPageInfo').textContent), 4000);
       check('页码更新为第 2 / 3 页', (await page.text('#auditPageInfo')) === '第 2 / 3 页', await page.text('#auditPageInfo'));
       check('第 2 页首行是 task-50', (await page.text('#auditRows tr:first-child')).indexOf('task-50') >= 0, await page.text('#auditRows tr:first-child'));
@@ -1774,9 +1849,9 @@ export const scenarios = [
       await page.clearStubCalls();
       await page.setValue('#auditActor', 'api');
       await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
-      calls = await page.stubCalls('GetAuditLog');
-      check('操作者过滤传参 actor=api', calls[0].args[3] === 'api', calls[0].args);
-      check('操作者过滤回到第 1 页（offset=0）', calls[0].args[1] === 0, calls[0].args);
+      const actorCall = await waitAuditCall(page, (args) => args[3] === 'api' && args[1] === 0);
+      check('操作者过滤传参 actor=api', !!actorCall, actorCall && actorCall.args);
+      check('操作者过滤回到第 1 页（offset=0）', !!actorCall && actorCall.args[1] === 0, actorCall && actorCall.args);
       await page.waitFor(() => /共 60 条/.test(document.getElementById('auditStatus').textContent), 4000);
       check('api 过滤后 total=60 / 2 页',
         (await page.text('#auditStatus')).indexOf('共 60 条') >= 0 && (await page.text('#auditPageInfo')) === '第 1 / 2 页',
@@ -1789,8 +1864,8 @@ export const scenarios = [
       await page.clearStubCalls();
       await page.setValue('#auditKind', 'backup*');
       await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
-      calls = await page.stubCalls('GetAuditLog');
-      check('类型过滤传参 kind=backup*', calls[0].args[2] === 'backup*', calls[0].args);
+      const kindCall = await waitAuditCall(page, (args) => args[2] === 'backup*');
+      check('类型过滤传参 kind=backup*', !!kindCall, kindCall && kindCall.args);
       const wantBackup = byKind('backup');
       // 注意：page.waitFor 的函数是序列化到页面里执行的，不能引用 Node 侧变量，
       // 所以先等「共 N 条」这种通用形状，再用 wantBackup 精确断言。
@@ -1804,7 +1879,7 @@ export const scenarios = [
       // 8) 空态：export* 没有事件 → 空文案 + 页码 1/1 + 翻页都禁用
       await page.clearStubCalls();
       await page.setValue('#auditKind', 'export*');
-      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      await waitAuditCall(page, (args) => args[2] === 'export*');
       await page.waitFor(() => /还没有审计事件/.test(document.getElementById('auditRows').textContent), 4000);
       check('空态显示「还没有审计事件」', /还没有审计事件/.test(await page.text('#auditRows')), await page.text('#auditRows'));
       check('空态页码 1 / 1 且翻页禁用', await page.evaluate(() =>
@@ -1813,13 +1888,11 @@ export const scenarios = [
 
       // 9) 时间范围「今天」→ 传 since（RFC3339）；fixture 都是今天 → total 回到 120
       await page.setValue('#auditKind', '');
-      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      await waitAuditCall(page, (args) => args[2] === '');
       await page.clearStubCalls();
       await page.setValue('#auditRange', 'today');
-      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
-      calls = await page.stubCalls('GetAuditLog');
-      check('时间范围「今天」传 since（RFC3339）',
-        typeof calls[0].args[4] === 'string' && calls[0].args[4].length > 10, calls[0].args[4]);
+      const rangeCall = await waitAuditCall(page, (args) => typeof args[4] === 'string' && args[4].length > 10);
+      check('时间范围「今天」传 since（RFC3339）', !!rangeCall, rangeCall && rangeCall.args[4]);
       await page.waitFor(() => /共 120 条/.test(document.getElementById('auditStatus').textContent), 4000);
       check('今天过滤后 total=120', (await page.text('#auditStatus')).indexOf('共 120 条') >= 0, await page.text('#auditStatus'));
 
@@ -2228,56 +2301,23 @@ export const scenarios = [
   },
 
 
-  // ---------- 17. T22 抢占阶段 2：让路中断 / 快照恢复 / 强制终止二次确认 ----------
+  // ---------- 17. T22 抢占阶段 2 + 加固第二轮：让路中断 / 快照恢复 / 强杀三层确认 ----------
   {
     name: 't22-preempt',
-    title: '让路中断：快照展示 / 恢复入口 / P-1 强制终止二次确认',
-    state: () => {
-      const s = baseState();
-      const nowIso = String(s.now || '');
-      const today = nowIso.slice(0, 10);
-      const tasks = [
-        {
-          id: 'task-p1', title: 'P-1 抢占方', kind: 'file', priority: 'P-1',
-          priorityScore: 80, priorityTier: 'P-1', prioritySource: 'explicit',
-          priorityReasons: ['等待 30 分钟 +15'], resources: { gpu: 1 }, durationMin: 10,
-          status: 'approved', createdAt: nowIso,
-        },
-        {
-          id: 'task-holder', title: '低优先持有者', kind: 'file', priority: 'P3',
-          priorityScore: 5, priorityTier: 'P3', prioritySource: 'auto', priorityReasons: [],
-          resources: { gpu: 1 }, durationMin: 30, status: 'running', createdAt: nowIso,
-          needsManual: true, manualReason: '让路超时',
-        },
-        {
-          id: 'task-pre', title: '被让路的任务', kind: 'file', priority: 'P2',
-          priorityScore: 20, priorityTier: 'P2', prioritySource: 'auto', priorityReasons: [],
-          resources: { gpu: 1 }, durationMin: 30, status: 'preempted', createdAt: nowIso,
-          preemptedAt: nowIso, preemptReason: '让路中断：P-1 抢占方 请求让路', preemptCount: 1,
-          interrupt: {
-            taskId: 'task-pre', leaseId: 'lease-pre', statusBefore: 'running', at: nowIso,
-            requeueAt: today + 'T22:00:00',
-            forceKilled: true,
-            processReport: { root: { pid: 5000, name: 'powershell.exe' }, children: [{ pid: 5001 }] },
-            forceKill: { success: true, confirmed: true, killed: [{ pid: 5000 }, { pid: 5001 }], failed: [] },
-          },
-        },
-      ];
-      s.tasks = tasks;
-      s.pending = [];
-      s.tasksByPriority = ['task-p1'];
-      s.leases = [{
-        id: 'lease-holder', taskId: 'task-holder', title: '低优先持有者',
-        resources: { gpu: 1 }, expiresAt: nowIso, expired: true,
-        yieldRequested: { by: 'task-p1', byTitle: 'P-1 抢占方', at: nowIso, timedOut: true },
-        processReport: {
-          taskId: 'task-holder', root: { pid: 5000, name: 'powershell.exe' },
-          children: [{ pid: 5001 }, { pid: 5002 }],
-        },
-      }];
-      s.preempted = [tasks[2]];
-      return s;
+    title: '让路中断快照 / 恢复入口 / P-1 强杀三层确认（密码换令牌 + 令牌复用 + guard 卡片）',
+    handlers: {
+      // guard 已启用；密码正确才换到短时令牌，错误密码按真实后端返回 bad_password。
+      GetForceKillGuard: function () {
+        return JSON.stringify({ enabled: true, configured: true, lockedSeconds: 0 });
+      },
+      PreemptAuth: function (pw) {
+        if (pw !== 'correct-pass') {
+          return JSON.stringify({ ok: false, error: 'bad_password', detail: '密码错误' });
+        }
+        return JSON.stringify({ ok: true, token: 'tok-abc-123', expiresAt: '2099-01-01T00:00:00' });
+      },
     },
+    state: t22PreemptState,
     run: async (page, { check }) => {
       // 1) 让路中断折叠区 + 中断快照（强杀结果 / 进程树 / 重排队时间）
       const fold = await page.evaluate(() => ({
@@ -2304,12 +2344,12 @@ export const scenarios = [
         resumeCalls
       );
 
-      // 3) 强制终止入口：只对「P-1 请求方 + 宽限已过 + 已上报进程树」的租约出现
+      // 3) guard 已启用：租约行出现可用的强制终止按钮（未启用时会 disabled，见 17b 场景）
       const fkBtn = await page.evaluate(() => {
         const b = document.querySelector('#leases [data-forcekill]');
-        return b ? { taskId: b.dataset.forcekill, lease: b.dataset.lease, text: b.textContent } : null;
+        return b ? { taskId: b.dataset.forcekill, lease: b.dataset.lease, text: b.textContent, disabled: b.disabled } : null;
       });
-      check('租约行出现强制终止按钮', !!fkBtn && fkBtn.text === '强制终止' && fkBtn.lease === 'lease-holder', fkBtn);
+      check('guard 启用时租约行出现可用的强制终止按钮', !!fkBtn && fkBtn.text === '强制终止' && fkBtn.lease === 'lease-holder' && fkBtn.disabled === false, fkBtn);
       check('租约行出现「让路超时」徽标', (await page.text('#leases')).indexOf('让路超时') >= 0);
 
       // 4) 二次确认第一层：取消 → 不调用绑定
@@ -2321,20 +2361,151 @@ export const scenarios = [
       await sleep(150);
       check('第一次取消后不调用 ForceKillTask', (await page.stubCalls('ForceKillTask')).length === 0);
 
-      // 5) 二次确认两层都确认 → 调用 ForceKillTask(taskId, leaseId, byTaskId)
+      // 5) 第二层确认不可撤销 → 进入第三层密码（错误密码就地报错、不关闭、不发强杀请求）
       await page.evaluate(() => document.querySelector('#leases [data-forcekill]').click());
       await confirmDialog(page);
       await page.click('#dlgOk');
       const dlg2 = await confirmDialog(page);
       check('第二次确认说明不可撤销', dlg2.body.indexOf('不可撤销') >= 0, dlg2);
       await page.click('#dlgOk');
+      const pw1 = await pwDialog(page);
+      check('第三层：单密码框出现（改密双框隐藏）', pw1.oneVisible === true && pw1.oldHidden === true && pw1.newHidden === true, pw1);
+      check('密码弹窗标题/正文说明 5 分钟解锁', pw1.title.indexOf('强杀密码') >= 0 && pw1.body.indexOf('5 分钟') >= 0, pw1);
+      await page.type('#pwOne', 'wrong-pass');
+      await page.click('#pwOk');
       await sleep(300);
+      const authCalls = await page.stubCalls('PreemptAuth');
+      check('错误密码会调用 PreemptAuth(wrong-pass)', authCalls.length === 1 && authCalls[0].args[0] === 'wrong-pass', authCalls);
+      const pwErr = await page.evaluate(() => ({
+        hidden: document.getElementById('pwMask').hidden,
+        msg: document.getElementById('pwMsg').textContent,
+        val: document.getElementById('pwOne').value,
+      }));
+      check('bad_password：弹窗不关、显示密码错误、清空输入', pwErr.hidden === false && pwErr.msg.indexOf('密码错误') >= 0 && pwErr.val === '', pwErr);
+      check('密码错误时不发强制终止请求', (await page.stubCalls('ForceKillTask')).length === 0);
+
+      // 6) 正确密码 → 换 token → ForceKillTask 带 token 调用
+      await page.type('#pwOne', 'correct-pass');
+      await page.click('#pwOk');
+      await sleep(400);
+      const okAuth = await page.stubCalls('PreemptAuth');
+      check('正确密码调用 PreemptAuth(correct-pass)', okAuth.length === 2 && okAuth[1].args[0] === 'correct-pass', okAuth);
       const calls = await page.stubCalls('ForceKillTask');
       check(
-        '两次确认后调用 ForceKillTask(task-holder, lease-holder, task-p1)',
-        calls.length >= 1 && calls[calls.length - 1].args.join(',') === 'task-holder,lease-holder,task-p1',
+        'ForceKillTask 四参（含短时令牌 tok-abc-123）',
+        calls.length === 1 && calls[0].args.join(',') === 'task-holder,lease-holder,task-p1,tok-abc-123',
         calls
       );
+      check('成功后密码弹窗关闭', await page.evaluate(() => document.getElementById('pwMask').hidden === true));
+
+      // 7) 本会话令牌复用：5 分钟内再强杀不用重输密码
+      await page.evaluate(() => document.querySelector('#leases [data-forcekill]').click());
+      await confirmDialog(page);
+      await page.click('#dlgOk');
+      await confirmDialog(page);
+      await page.click('#dlgOk');
+      await sleep(400);
+      check('令牌复用：第二次强杀不再弹密码框', await page.evaluate(() => document.getElementById('pwMask').hidden === true));
+      const calls2 = await page.stubCalls('ForceKillTask');
+      check('令牌复用：第二次仍带同一令牌', calls2.length === 2 && calls2[1].args[3] === 'tok-abc-123', calls2);
+      check('PreemptAuth 没有被重复调用（token 有效）', (await page.stubCalls('PreemptAuth')).length === 2);
+
+      // 8) 设置 → 资源与准入：guard 卡片渲染（已启用态）
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      await page.click('#setNavResource');
+      await sleep(300);
+      const card = await page.evaluate(() => {
+        const pill = document.getElementById('setForceKillStatus');
+        const enable = document.getElementById('setForceKillEnable');
+        const change = document.getElementById('setForceKillChange');
+        const disable = document.getElementById('setForceKillDisable');
+        const box = document.getElementById('setCardForceKill');
+        return {
+          pill: pill ? pill.textContent : '',
+          enableHidden: enable ? enable.hidden : null,
+          changeDisabled: change ? change.disabled : null,
+          disableHidden: disable ? disable.hidden : null,
+          risk: box ? box.textContent : '',
+        };
+      });
+      check('guard 卡片：状态=已启用', card.pill === '已启用', card);
+      check('guard 卡片：启用按钮隐藏 / 关闭按钮可见 / 改密可用', card.enableHidden === true && card.disableHidden === false && card.changeDisabled === false, card);
+      check('guard 卡片：写清不可撤销的风险', card.risk.indexOf('不可撤销') >= 0, card.risk.slice(0, 100));
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
+  // ---------- 17b. T22 加固：guard 默认关闭时的界面（按钮禁用 + 卡片未启用 + 启用弹密码） ----------
+  {
+    name: 't22-force-kill-off',
+    title: '强杀 guard 默认关：租约行按钮禁用、设置卡片未启用、启用流程弹密码框',
+    state: t22PreemptState,
+    run: async (page, { check }) => {
+      // 1) stub 默认 guard 关：按钮存在但禁用并带提示，点击不触发任何强杀/解锁调用
+      const btn = await page.evaluate(() => {
+        const b = document.querySelector('#leases [data-forcekill]');
+        return b ? { disabled: b.disabled, title: b.getAttribute('title'), text: b.textContent } : null;
+      });
+      check('guard 未启用：按钮禁用并带提示', !!btn && btn.disabled === true && (btn.title || '').indexOf('未启用') >= 0, btn);
+      await page.clearStubCalls();
+      await page.evaluate(() => {
+        const b = document.querySelector('#leases [data-forcekill]');
+        if (b) b.click();
+      });
+      await sleep(200);
+      check(
+        'guard 未启用：点击禁用按钮不调用 ForceKillTask / PreemptAuth',
+        (await page.stubCalls('ForceKillTask')).length === 0 && (await page.stubCalls('PreemptAuth')).length === 0
+      );
+
+      // 2) 设置卡片：未启用 + 默认关闭/风险说明 + 启用/改密/关闭按钮可见性
+      await page.click('#settingsOpen');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
+      await page.click('#setNavResource');
+      await sleep(300);
+      const card = await page.evaluate(() => {
+        const pill = document.getElementById('setForceKillStatus');
+        const enable = document.getElementById('setForceKillEnable');
+        const change = document.getElementById('setForceKillChange');
+        const disable = document.getElementById('setForceKillDisable');
+        const box = document.getElementById('setCardForceKill');
+        return {
+          pill: pill ? pill.textContent : '',
+          enableHidden: enable ? enable.hidden : null,
+          changeDisabled: change ? change.disabled : null,
+          disableHidden: disable ? disable.hidden : null,
+          risk: box ? box.textContent : '',
+        };
+      });
+      check('默认关：卡片状态=未启用', card.pill === '未启用', card);
+      check('默认关：启用按钮可见 / 改密禁用 / 关闭隐藏', card.enableHidden === false && card.changeDisabled === true && card.disableHidden === true, card);
+      check(
+        '默认关：说明默认关闭 + 风险（不可撤销 / 密码）',
+        card.risk.indexOf('默认关闭') >= 0 && card.risk.indexOf('不可撤销') >= 0 && card.risk.indexOf('密码') >= 0,
+        card.risk.slice(0, 140)
+      );
+
+      // 3) 点「启用…」→ 密码弹窗（首次启用 = 设置密码，单输入框 + 本机存储/不可找回提示）
+      await page.evaluate(() => document.getElementById('setForceKillEnable').click());
+      const pw = await pwDialog(page);
+      check('首次启用：弹窗标题=设置强杀密码', pw.title === '设置强杀密码', pw.title);
+      check('首次启用：单密码框（改密双框隐藏）', pw.oneVisible === true && pw.oldHidden === true && pw.newHidden === true, pw);
+      check('首次启用：提示密码只存本机 / 不可找回', pw.body.indexOf('本机') >= 0 && pw.body.indexOf('不可找回') >= 0, pw.body);
+      // 复审 B：首启抢注告警 —— 该密码将成为唯一凭据；若非本人操作要立即检查。
+      check(
+        '首次启用：警告「唯一凭据 / 其它程序调用」',
+        pw.body.indexOf('唯一凭据') >= 0 && pw.body.indexOf('其它程序') >= 0,
+        pw.body
+      );
+      // 空密码提交：客户端拦截，不调用服务端
+      await page.click('#pwOk');
+      await sleep(150);
+      check('空密码提交被拦下（不发请求）', (await page.stubCalls('EnableForceKillGuard')).length === 0);
+      // 取消 → 关闭弹窗
+      await page.click('#pwCancel');
+      await page.waitFor(() => document.getElementById('pwMask').hidden === true, 3000);
+      check('取消密码框后关闭', await page.evaluate(() => document.getElementById('pwMask').hidden === true));
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },

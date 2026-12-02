@@ -577,28 +577,89 @@ func (a *App) ResumeTask(id string) (string, error) {
 	return a.result(out, code)
 }
 
-// ForceKillTask 强制执行「宽限期后强制终止」（T22 抢占阶段 2）。
+// ForceKillTask 强制执行「宽限期后强制终止」（T22 抢占阶段 2 + 加固第二轮）。
 //
-// 只在调用方（P-1 任务）已经显式确认时由前端调用：桌面端先弹**二次确认**，
-// 用户确认后这里才传 confirm=true。服务端仍会独立校验：
+// 只在调用方（P-1 任务）已经显式确认时由前端调用：桌面端先弹**二次确认 + 密码**，
+// 用密码换短时令牌后这里才传 confirm=true + authToken。服务端仍会独立校验：
+//   - 强杀功能开关已启用（默认关，用户用密码在设置里打开）；
 //   - 发起方必须是人工钉住的 P-1（其它任务一律拒绝）；
 //   - 让路宽限期必须已过（宽限期内只能等持有者到安全点）；
 //   - 持有者是 签到/游戏/手动/P-1 时绝不杀；进程树命中保护名单也整单拒绝；
+//   - authToken 必须是 /api/preempt/auth 换来的有效短时令牌（默认 5 分钟）；
 //   - 租约必须上报过进程树，否则无法确认归属、不杀。
 //
 // 返回原样 JSON：成功 → 200（preempted + interrupt 快照 + requeueAt），
 // 部分/全部失败 → 409 force_kill_failed（needsManual=true，不假装成功）。
-func (a *App) ForceKillTask(id string, leaseId string, byTaskId string) (string, error) {
+// authToken 只进请求体，不写日志、不回显。
+func (a *App) ForceKillTask(id string, leaseId string, byTaskId string, authToken string) (string, error) {
 	body, err := json.Marshal(map[string]any{
-		"taskId":   id,
-		"leaseId":  leaseId,
-		"byTaskId": byTaskId,
-		"confirm":  true,
+		"taskId":    id,
+		"leaseId":   leaseId,
+		"byTaskId":  byTaskId,
+		"confirm":   true,
+		"authToken": authToken,
 	})
 	if err != nil {
 		return "", err
 	}
 	out, code := a.srv.HandleJSON("POST", "/api/preempt/force-kill", body)
+	return a.result(out, code)
+}
+
+// ---------- T22 加固第二轮：强制终止的开关 / 密码 / 短时令牌（桌面绑定） ----------
+//
+// 全部转发到 guard 端点（服务端要求本机 + 桌面标记 + capability；进程内模式由
+// HandleJSON 自动带，服务模式由 remoteAPI 从 desktop-cap.txt 读后加头）。
+// 密码只在参数里过一手、只进请求体：不打印、不缓存、不返回给前端。
+
+// GetForceKillGuard 读强杀功能状态（GET /api/preempt/guard）：
+// {"enabled":bool,"configured":bool,"lockedSeconds":int}。
+func (a *App) GetForceKillGuard() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/preempt/guard", nil)
+	return a.result(out, code)
+}
+
+// EnableForceKillGuard 启用强杀：首次调用=设置密码并启用；已配置过=验证密码后启用。
+func (a *App) EnableForceKillGuard(password string) (string, error) {
+	body, err := json.Marshal(map[string]string{"password": password})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/preempt/guard/enable", body)
+	return a.result(out, code)
+}
+
+// DisableForceKillGuard 关闭强杀（必须验证密码；密码文件保留，方便下次再启用）。
+func (a *App) DisableForceKillGuard(password string) (string, error) {
+	body, err := json.Marshal(map[string]string{"password": password})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/preempt/guard/disable", body)
+	return a.result(out, code)
+}
+
+// ChangeForceKillGuardPassword 修改强杀密码（旧密码验证；改完撤销全部已发令牌）。
+func (a *App) ChangeForceKillGuardPassword(oldPassword string, newPassword string) (string, error) {
+	body, err := json.Marshal(map[string]string{
+		"oldPassword": oldPassword,
+		"newPassword": newPassword,
+	})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/preempt/guard/password", body)
+	return a.result(out, code)
+}
+
+// PreemptAuth 用密码换短时强杀令牌（POST /api/preempt/auth）：
+// 成功 → {"ok":true,"token":"...","expiresAt":"..."}（默认 5 分钟）。
+func (a *App) PreemptAuth(password string) (string, error) {
+	body, err := json.Marshal(map[string]string{"password": password})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/preempt/auth", body)
 	return a.result(out, code)
 }
 

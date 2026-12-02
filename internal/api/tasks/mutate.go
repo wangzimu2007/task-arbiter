@@ -120,6 +120,14 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	for _, dep := range req.DependsOn {
 		dependsOn = append(dependsOn, strings.TrimSpace(dep))
 	}
+	// T22 加固：P-1 是「人工钦定的最高档」，只有桌面端（capability）能创建。
+	// 这条接口在只读档白名单里（调度脚本要能建任务），所以不能只靠访问模式 ——
+	// 否则任意本机脚本都能自助建 P-1 触发让路链（review 实测攻击链第 4 步）。
+	if tier, ok := priority.NormalizeTier(req.Priority); ok && tier == "P-1" {
+		if !s.allowP1Desktop(w, r) {
+			return
+		}
+	}
 
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
@@ -414,14 +422,24 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if ttl > 240 {
 			ttl = 240
 		}
+		// T22 加固：记录调用方 PID（从请求的 TCP 源端口反查，客户端自报的 PID 一律不信）。
+		// 反查失败 = 0：租约照发（调度不因此中断），但后续进程树上报与强杀会以
+		// holder_unknown fail-closed 拒绝 —— 绝不把「没记录」当成「谁都行」。
+		holderPID := s.RequestHolderPID(r.RemoteAddr)
+		expiresAt := now.Add(time.Duration(ttl) * time.Minute)
 		lease := core.Lease{
 			ID:        "lease-" + core.NewID(8),
 			TaskID:    t.ID,
 			Title:     t.Title,
 			Resources: t.Resources,
 			StartedAt: core.TimeOf(now),
-			ExpiresAt: core.TimeOf(now.Add(time.Duration(ttl) * time.Minute)),
+			ExpiresAt: core.TimeOf(expiresAt),
+			HolderPID: holderPID,
 		}
+		// per-lease 上报令牌：明文只在本次响应返回一次，服务端只留 SHA-256 哈希
+		// （内存索引，lease 存活期间有效；不落库、不进 /api/state、不进日志）。
+		reportToken := s.IssueLeaseReportToken(lease.ID, expiresAt)
+		lease.ReportTokenHash = s.LeaseReportTokenHash(lease.ID)
 		st.Leases = append(st.Leases, lease)
 		t.Status = core.TaskRunning
 		t.LeaseID = lease.ID
@@ -439,7 +457,16 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
 		s.RecordRuleEvents(ruleEvents, "arbiter")
-		return http.StatusOK, map[string]any{"ok": true, "lease": lease, "task": taskOut}
+		// 响应只增字段（v1 客户端忽略多余字段；A/B 对 /api/acquire 只比较 ok）：
+		//   reportToken —— 进程树上报的唯一凭据（明文只此一次）；
+		//   holderPid   —— 本次租约记录的调用方 PID（0 = 反查失败，后续上报会被拒）。
+		return http.StatusOK, map[string]any{
+			"ok":          true,
+			"lease":       lease,
+			"task":        taskOut,
+			"reportToken": reportToken,
+			"holderPid":   holderPID,
+		}
 	})
 }
 
@@ -498,6 +525,8 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			if t != nil {
 				snap, events := preempt.EnterPreempted(st, t, &lease, now, preempt.DefaultConfig())
 				st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
+				// T22 加固：租约结束即作废上报令牌（只留内存索引，删除即失效）。
+				s.ForgetLeaseReportToken(lease.ID)
 				// T24：让路事件触发规则（例如「有任务被让路 → 发通知」）。
 				ruleEvents := s.AdvanceRules(st, now, []ruleengine.Event{{
 					Kind: core.RuleEventPreempt, TaskID: t.ID, TaskTitle: t.Title,
@@ -519,6 +548,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			}
 			// 任务记录已不在：退回「只释放租约」，不造快照。
 			st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
+			s.ForgetLeaseReportToken(lease.ID)
 			return http.StatusOK, map[string]any{"ok": true, "released": taskID}
 		}
 
@@ -528,6 +558,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			actualMin = 0
 		}
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
+		s.ForgetLeaseReportToken(lease.ID)
 		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result)
 
 		// T24 任务队列 DAG 的状态机（失败 → 重试/放弃 → 级联依赖失败）：
@@ -709,6 +740,7 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		st.Tasks = append(st.Tasks[:idx], st.Tasks[idx+1:]...)
 		for i := range st.Leases {
 			if st.Leases[i].TaskID == req.ID {
+				s.ForgetLeaseReportToken(st.Leases[i].ID)
 				st.Leases = append(st.Leases[:i], st.Leases[i+1:]...)
 				break
 			}
