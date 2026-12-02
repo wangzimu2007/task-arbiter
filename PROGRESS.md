@@ -1840,3 +1840,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
   1. deploy「service-reload-pin」只调 sc stop/start 不做 PID 校验，sc 失败时健康检查仍返回旧进程 → 误报重启成功、服务继续用旧 pin，新桌面敏感操作 403。现改为等待 STOPPED + 校验 health pid 变化，失败即标记该 step false。
   2. wails build 在 T60 收紧 data 后非管理员会因 `go list all` 遍历 `data\backups` 失败；已改为提权构建（文档/流程记录）。
 - 现场已手动重启服务（pid 11216，pin f8464e61 已加载）+ 重开桌面（pid 69708），`/api/state` 200 正常、无新身份失败；CI #55-#58 连续 success。
+
+## 2026-12-02 23:0x 长卡折叠/限高 + 部署链修复（第 2 轮）
+
+- 新增通用卡片折叠 + 限高滚动：签到/令牌待还/保护名单/规则DAG/新建任务/未来排期 六卡可单独「收起/展开」，内容超限卡内滚动（max-height min(46vh,420px)），状态存 localStorage；harness 增加 3 项断言（29/29）。
+- 部署链修复（第 2 轮，实测全绿）：
+  1. `$svc` 提到脚本顶部（`-SkipServiceRebuild` 时 pin reload 找不到服务名 → sc stop 空参、服务不重启、新桌面 403）。
+  2. pin reload 等待 STOPPED/RUNNING 各 60s，并校验 health pid 真变化。
+  3. 重启后自动 `harden-data-acl` + `check-data-acl`（新 WAL/SHM 文件需重新收紧）；新增 `acl-post` 步骤。
+- 实测：`acl-check ok` → `desktop` → `desktop-pin` → `service-reload-pin oldPid=57088 newPid=35076` → `acl-post exit=0`；桌面重新拉起、pin 匹配、/api/state 200。
