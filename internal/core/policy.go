@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 )
@@ -74,6 +75,32 @@ type Need struct {
 	RamGB  float64 `json:"ramGB"`
 }
 
+// MaxTaskResourceGB 是单个任务显式声明的 vramGB / ramGB 上限（GB）。
+//
+// API 入口按它做 400 校验（T77）；core 侧不依赖 handler，也做非负 clamp ——
+// 见 clampNeedNonNegative。
+const MaxTaskResourceGB = 128
+
+// clampNeedNonNegative 把任务预算里的负值 / NaN 归零（T77 双层兜底）。
+//
+// 为什么需要：Admit 的显存判定是 `need.VramGB > 0` 才比较、内存判定是
+// `realRam < need.RamGB+headroom`。负值会让两处比较都失去意义（例如 ramGB=-1 时
+// 1GB 空闲也能通过内存闸门）。API 入口已经 400 拦掉负值，这里再兜一层，
+// 保证其它写入口 / 历史数据不会重新引入这个洞。
+func clampNeedNonNegative(n Need) Need {
+	n.VramGB = clampNonNegative(n.VramGB)
+	n.RamGB = clampNonNegative(n.RamGB)
+	return n
+}
+
+// clampNonNegative 把单个预算值收成非负（NaN 视为 0）。
+func clampNonNegative(v float64) float64 {
+	if math.IsNaN(v) || v < 0 {
+		return 0
+	}
+	return v
+}
+
 // DefaultAdmitConfig 返回与 v1 一致的缺省阈值。
 func DefaultAdmitConfig() AdmitConfig {
 	return AdmitConfig{
@@ -119,8 +146,11 @@ func (c AdmitConfig) needFor(kind string, explicitVram, explicitRam *float64) Ne
 //
 // T49 的按卡准入要用同一个预算判断「这张卡放不放得下」，必须与 Admit 同源，
 // 不能另写一份 kind→显存 的映射。
+//
+// T77：显式预算在这里 clamp 成非负 —— 按卡准入（gpucards.Resolve）也走这个入口，
+// 不能让负值把「放得下/放不下」的判定带偏。
 func (c AdmitConfig) NeedFor(kind string, explicitVram, explicitRam *float64) Need {
-	return c.needFor(kind, explicitVram, explicitRam)
+	return clampNeedNonNegative(c.needFor(kind, explicitVram, explicitRam))
 }
 
 // reservedAmount 统计未还令牌占用的资源量（v1 的"借出未还"）。
@@ -181,7 +211,8 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 		return false, why
 	}
 
-	need := cfg.needFor(t.Kind, t.VramGB, t.RamGB)
+	// T77：预算在 Admit 里再 clamp 一次（与 NeedFor 同一口径，双层兜底）。
+	need := clampNeedNonNegative(cfg.needFor(t.Kind, t.VramGB, t.RamGB))
 
 	// 2) 前台探测：检测到游戏进程就不抢
 	if _, wantsFG := t.Resources["foreground"]; wantsFG {

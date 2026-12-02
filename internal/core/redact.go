@@ -186,3 +186,128 @@ func redactJSONValue(v any) any {
 		return v
 	}
 }
+
+// ---------- T78：请求载荷 / 查询串脱敏（影子日志等） ----------
+
+// SensitivePayloadKeys 是 HTTP 载荷里「绝不能落原文」的键名关键词（大小写不敏感，
+// 先规范化再去掉 _ - 空格）。与 SensitiveSettingFields 的分工：
+//
+//   - SensitiveSettingFields 是 settings 结构体里的字段，用于审计 detail 脱敏；
+//   - 这一组覆盖任意请求体 / 查询串（影子演练日志、以后可能出现的请求快照），
+//     除了密码/令牌外还包括整块 config —— 通知渠道的 config 里装着
+//     appsecret / devicetoken / sendkey，逐个子键登记容易漏。
+//
+// 匹配用的是「规范化后包含」（见 IsSensitivePayloadKey），所以 oldPassword /
+// clientSecret / deviceToken / sendKey 这类命名变体会被自动带进来。
+var SensitivePayloadKeys = []string{
+	"password", "passwd", "pwd",
+	"token", "secret",
+	"sendkey", "appsecret", "devicetoken",
+	"apikey", "notifywechaturl",
+	"config", "authorization", "cookie",
+}
+
+// normalizePayloadKey 把字段名规范成小写、去掉 _ - 空格，便于匹配命名变体。
+func normalizePayloadKey(name string) string {
+	name = strings.ToLower(strings.TrimSpace(name))
+	name = strings.NewReplacer("_", "", "-", "", " ", "").Replace(name)
+	return name
+}
+
+// IsSensitivePayloadKey 判断请求载荷里的字段名是否敏感。
+//
+// 规则：规范化后包含 SensitivePayloadKeys 里任一关键词即敏感；另外 "key" 单独精确
+// 匹配（?key= 是常见密钥参数名，但不能用包含匹配 —— 那会把 cardKey 这类普通字段
+// 也吞掉）。宁可多脱敏一个字段，也不能漏密钥。
+func IsSensitivePayloadKey(name string) bool {
+	n := normalizePayloadKey(name)
+	if n == "" {
+		return false
+	}
+	for _, k := range SensitivePayloadKeys {
+		if strings.Contains(n, k) {
+			return true
+		}
+	}
+	return n == "key"
+}
+
+// RedactJSONPayload 把请求体 JSON 里的敏感字段递归替换成 [REDACTED]。
+//
+// 返回 ok=false 表示这段 body 不是「对象/数组形态的合法 JSON」——调用方**不应**
+// 记录原文，只记长度与摘要（约定见 docs/SHADOW-MODE.md）。空 body 也返回 false，
+// 调用方按空处理即可。
+func RedactJSONPayload(raw []byte) (redacted string, ok bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		return "", false
+	}
+	// 只接受对象/数组：裸字符串/数字算不上「结构化请求体」，按非 JSON 处理更保守。
+	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
+		return "", false
+	}
+	var v any
+	if err := json.Unmarshal([]byte(trimmed), &v); err != nil {
+		return "", false
+	}
+	b, err := json.Marshal(redactPayloadValue(v))
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
+// RedactQueryString 把查询串里敏感参数的值替换成 [REDACTED]，其余参数原样保留。
+//
+// 只处理 k=v 形态（保留原始顺序与其它参数的转义）；键名按 IsSensitivePayloadKey
+// 判定，所以 token= / key= / secret= / sendkey= 都会命中。/api/ics 允许
+// ?token= 订阅令牌，影子日志绝不能把它落盘。
+func RedactQueryString(rawQuery string) string {
+	if rawQuery == "" {
+		return ""
+	}
+	parts := strings.Split(rawQuery, "&")
+	changed := false
+	for i, part := range parts {
+		if part == "" {
+			continue
+		}
+		rawKey, _, _ := strings.Cut(part, "=")
+		key := rawKey
+		if decoded, err := url.QueryUnescape(rawKey); err == nil {
+			key = decoded
+		}
+		if !IsSensitivePayloadKey(key) {
+			continue
+		}
+		// 值用字面量 [REDACTED]（不转义）：日志里要能直接 grep 到。
+		parts[i] = rawKey + "=" + redactedPlaceholder
+		changed = true
+	}
+	if !changed {
+		return rawQuery
+	}
+	return strings.Join(parts, "&")
+}
+
+// redactPayloadValue 递归清洗任意 JSON 值里的敏感载荷字段。
+func redactPayloadValue(v any) any {
+	switch val := v.(type) {
+	case map[string]any:
+		for k, child := range val {
+			if IsSensitivePayloadKey(k) {
+				val[k] = redactedPlaceholder
+				continue
+			}
+			val[k] = redactPayloadValue(child)
+		}
+		return val
+	case []any:
+		for i := range val {
+			val[i] = redactPayloadValue(val[i])
+		}
+		return val
+	default:
+		return v
+	}
+}

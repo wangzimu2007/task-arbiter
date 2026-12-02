@@ -66,6 +66,28 @@ type taskReq struct {
 	ID string `json:"-"`
 }
 
+// validateResourceGB 校验请求里显式声明的 vramGB / ramGB 取值范围（T77）。
+//
+// 为什么必须在入口拦：core.Admit 的显存判定是 `need.VramGB > 0` 才比较、内存判定是
+// `realRam < need.RamGB+headroom`；传负值会让这两处比较整段失去意义（传 -1 等于
+// 绕过显存/内存闸门）。nil 表示请求没带这个字段（沿用 kind 默认预算，合法）；
+// 0 合法，表示该任务显式不需要这类资源。
+func validateResourceGB(name string, v *float64) error {
+	if v == nil {
+		return nil
+	}
+	x := *v
+	switch {
+	case math.IsNaN(x) || math.IsInf(x, 0):
+		return fmt.Errorf("%s 必须是有限数值（实际 %v）", name, x)
+	case x < 0:
+		return fmt.Errorf("%s 不能为负（实际 %g）：负值会让资源闸门失效", name, x)
+	case x > core.MaxTaskResourceGB:
+		return fmt.Errorf("%s 不能超过 %d GB（实际 %g）", name, core.MaxTaskResourceGB, x)
+	}
+	return nil
+}
+
 func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	var req taskReq
 	if !s.Decode(w, r, &req) {
@@ -103,6 +125,17 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		}
 		if !valid[k] {
 			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "未知资源 "+k))
+			return
+		}
+	}
+	// T77：显式资源声明先校验范围，再落库。vramGB/ramGB 是 *float64（缺省 vs 0 语义
+	// 不同），所以传指针而不是解引用后的值。
+	for _, gb := range []struct {
+		name string
+		val  *float64
+	}{{"vramGB", req.VramGB}, {"ramGB", req.RamGB}} {
+		if err := validateResourceGB(gb.name, gb.val); err != nil {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
 			return
 		}
 	}

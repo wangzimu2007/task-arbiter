@@ -311,7 +311,7 @@ v2 曾经只输出 `core.Debt` 原始结构（缺这三个字段），消费方�
 | `kind` | 否 | `image`/`video`/`game`/`signin`/`file`/`verify`…决定默认资源预算 |
 | `priority` | 否 | `P0`–`P3`，默认 `P2`；影响让路判定 |
 | `preapproved` | 否 | 预批准（**只对后台任务有效**，前台任务在保留时段仍需批准） |
-| `vramGB` / `ramGB` | 否 | 显式覆盖 `kind` 的默认预算 |
+| `vramGB` / `ramGB` | 否 | 显式覆盖 `kind` 的默认预算；取值 `0..128`（GB），0 表示显式不需要该类资源；负值 / 超过 128 → `400 invalid_param`（T77，防负值绕过准入闸门） |
 | `dependsOn` / `maxAttempts` / `retryDelaySec` | 否 | T24 任务队列 DAG：依赖/重试策略，见 §11 |
 
 返回：`{"ok":true,"task":{...}}`，`task.status` 为 `approved` 或 `pending`，`task.reason` 说明原因。
