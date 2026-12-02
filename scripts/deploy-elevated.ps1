@@ -287,23 +287,46 @@ if ($req.replaceDesktop) {
               $oldPid = $null
               try { $oldPid = (Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 2).pid } catch { }
               & sc.exe stop $svc | Out-Null
-              for ($si = 0; $si -lt 20; $si++) {
+              $stopped = $false
+              for ($si = 0; $si -lt 120; $si++) {
                 Start-Sleep -Milliseconds 500
-                if ((& sc.exe query $svc 2>$null) -match 'STOPPED') { break }
+                if ((& sc.exe query $svc 2>$null) -match 'STOPPED') { $stopped = $true; break }
               }
-              & sc.exe start $svc | Out-Null
               $svcOk = $false
               $newPid = $null
-              for ($ri = 0; $ri -lt 40; $ri++) {
-                Start-Sleep -Milliseconds 500
-                try {
-                  $hj = Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 2
-                  $newPid = $hj.pid
-                  if ($oldPid -eq $null -or $newPid -ne $oldPid) { $svcOk = $true; break }
-                } catch { }
+              if (-not $stopped) {
+                Log '错误：服务 60s 内未停止（SCM 未到 STOPPED），放弃重启（避免双实例/旧 pin 继续服务）'
+              } else {
+                & sc.exe start $svc | Out-Null
+                for ($ri = 0; $ri -lt 120; $ri++) {
+                  Start-Sleep -Milliseconds 500
+                  try {
+                    $hj = Invoke-RestMethod 'http://127.0.0.1:8787/api/health' -TimeoutSec 2
+                    $newPid = $hj.pid
+                    if ($oldPid -eq $null -or $newPid -ne $oldPid) { $svcOk = $true; break }
+                  } catch { }
+                }
               }
-              Log ("服务重启以加载新 pin：ok=" + $svcOk)
-              AddStep 'service-reload-pin' $svcOk 'restarted to load new desktop pin'
+              Log ("服务重启以加载新 pin：ok=" + $svcOk + " oldPid=" + $oldPid + " newPid=" + $newPid)
+              AddStep 'service-reload-pin' $svcOk ("restarted to load new desktop pin (oldPid=$oldPid newPid=$newPid)")
+              # 服务重启会重新创建 WAL/SHM：重启后必须再收紧 data 文件级 ACL 并复检，
+              # 否则 check-data-acl 会因新文件继承未断失败（2026-12-02 实测）。
+              if ($svcOk) {
+                try {
+                  $hardenData = Join-Path $repo 'scripts\harden-data-acl.ps1'
+                  $chkData = Join-Path $repo 'scripts\check-data-acl.ps1'
+                  if (Test-Path $hardenData) {
+                    & powershell -NoProfile -ExecutionPolicy Bypass -File $hardenData *> $null
+                    Log ("重启后 data ACL 收紧 exit=" + $LASTEXITCODE)
+                  }
+                  if (Test-Path $chkData) {
+                    & powershell -NoProfile -ExecutionPolicy Bypass -File $chkData *> $null
+                    $postAclOk = ($LASTEXITCODE -eq 0)
+                    AddStep 'acl-post' $postAclOk ("check exit=" + $LASTEXITCODE)
+                    Log ("重启后 data ACL 复检 exit=" + $LASTEXITCODE)
+                  }
+                } catch { Log ("警告：重启后 ACL 收紧/复检异常：" + $_.Exception.Message) }
+              }
             } catch {
               Log ("警告：服务重启加载 pin 失败：" + $_.Exception.Message)
               AddStep 'service-reload-pin' $false $_.Exception.Message
