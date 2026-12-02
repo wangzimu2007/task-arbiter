@@ -130,7 +130,9 @@ func (s *Server) ServeNotifyChannels(w http.ResponseWriter, r *http.Request) {
 				`请求体必须是 {"type":"...","name":"...","config":{...}}`))
 			return
 		}
-		enabled := true
+		// 默认启用状态按类型决定：历史上所有类型默认启用；T44 华为 Push Kit
+		// 是「可选启用」渠道，未显式传 enabled 时默认关（与 UI 新建弹窗一致）。
+		enabled := notify.DefaultEnabled(req.Type)
 		if req.Enabled != nil {
 			enabled = *req.Enabled
 		}

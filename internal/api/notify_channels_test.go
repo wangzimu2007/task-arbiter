@@ -492,3 +492,132 @@ func TestNotifyChannelsInvalidConfigDoesNotLeak(t *testing.T) {
 		t.Fatalf("校验错误泄漏配置值：%s", bodyJSON)
 	}
 }
+
+// TestNotifyHuaweiPushStateAndAuditRedaction 覆盖 T44 华为 Push Kit 渠道的
+// 脱敏与「默认禁用」语义：
+//   - 渠道摘要 / GET 列表 / /api/state / 审计 detail 都不出现 appSecret/deviceToken；
+//   - hint 只给 appId 供核对；
+//   - 未配置的 huaweipush 渠道无法创建（400 + 未配置中文原因）；
+//   - 已配置但 enabled=false 的渠道在分发时记 skipped_disabled，不发起网络请求。
+func TestNotifyHuaweiPushStateAndAuditRedaction(t *testing.T) {
+	const (
+		appID       = "691234567890123456"
+		appSecret   = "HW-APP-SECRET-MUST-NOT-LEAK"
+		deviceToken = "HW-DEVICE-TOKEN-MUST-NOT-LEAK"
+	)
+	s := newTestServer(t, nil, core.ProbeResult{})
+
+	code, out := doAPI(t, s, http.MethodPost, "/api/notify/channels", map[string]any{
+		"id": "ch-hw", "type": "huaweipush", "name": "鸿蒙推送",
+		"enabled": false, "minSeverity": "info",
+		"config": map[string]string{"appid": appID, "appsecret": appSecret, "devicetoken": deviceToken},
+	}, true)
+	if code != http.StatusOK {
+		t.Fatalf("创建 huaweipush 渠道失败：%d %v", code, out)
+	}
+	ch, _ := out["channel"].(map[string]any)
+	if ch["configured"] != true || ch["enabled"] != false {
+		t.Fatalf("渠道摘要不对（应配置完整且默认不启用）：%v", ch)
+	}
+	if _, has := ch["config"]; has {
+		t.Fatalf("响应不能含 config：%v", ch)
+	}
+	hint, _ := ch["hint"].(string)
+	if !strings.Contains(hint, appID) {
+		t.Fatalf("hint 应包含 appId 供核对：%q", hint)
+	}
+	if strings.Contains(hint, appSecret) || strings.Contains(hint, deviceToken) {
+		t.Fatalf("hint 泄漏密钥：%q", hint)
+	}
+
+	// GET /api/notify/channels：types 含 huaweipush，列表仍脱敏。
+	code, list := doAPI(t, s, http.MethodGet, "/api/notify/channels", nil, true)
+	if code != http.StatusOK {
+		t.Fatalf("渠道列表失败：%d", code)
+	}
+	hasType := false
+	for _, typ := range list["types"].([]any) {
+		if typ == "huaweipush" {
+			hasType = true
+		}
+	}
+	if !hasType {
+		t.Fatalf("types 应包含 huaweipush：%v", list["types"])
+	}
+	listJSON, _ := json.Marshal(list)
+	if strings.Contains(string(listJSON), appSecret) || strings.Contains(string(listJSON), deviceToken) {
+		t.Fatalf("渠道列表泄漏密钥：%s", listJSON)
+	}
+
+	// /api/state 的 notifyChannels 只含脱敏摘要。
+	code, state := doAPI(t, s, http.MethodGet, "/api/state", nil, false)
+	if code != http.StatusOK {
+		t.Fatalf("/api/state 失败：%d", code)
+	}
+	channels, _ := state["notifyChannels"].([]any)
+	if len(channels) != 1 {
+		t.Fatalf("/api/state.notifyChannels 应有 1 条：%v", state["notifyChannels"])
+	}
+	stateJSON, _ := json.Marshal(state)
+	if strings.Contains(string(stateJSON), appSecret) || strings.Contains(string(stateJSON), deviceToken) {
+		t.Fatalf("/api/state 泄漏华为 Push 密钥：%s", stateJSON)
+	}
+
+	// 全量审计事件都不得出现密钥。
+	events, err := s.Store.RecentEvents(100)
+	if err != nil {
+		t.Fatalf("读审计失败：%v", err)
+	}
+	for _, ev := range events {
+		if strings.Contains(ev.Detail, appSecret) || strings.Contains(ev.Detail, deviceToken) {
+			t.Fatalf("审计 detail 泄漏密钥：kind=%s detail=%s", ev.Kind, ev.Detail)
+		}
+	}
+
+	// 未配置的 huaweipush 渠道不允许创建：400 + 未配置中文原因，且不触发任何请求。
+	code, badOut := doAPI(t, s, http.MethodPost, "/api/notify/channels", map[string]any{
+		"id": "ch-hw-empty", "type": "huaweipush", "name": "未配置", "config": map[string]string{},
+	}, true)
+	if code != http.StatusBadRequest {
+		t.Fatalf("未配置的 huaweipush 渠道应 400：%d %v", code, badOut)
+	}
+	if detail, _ := badOut["detail"].(string); !strings.Contains(detail, "华为 Push Kit 未配置") {
+		t.Fatalf("错误原因应说明未配置：%v", badOut)
+	}
+
+	// 默认禁用：已配置但 enabled=false 的渠道分发时只记 skipped_disabled，不发请求。
+	code, sendOut := doAPI(t, s, http.MethodPost, "/api/notify/send", map[string]any{
+		"severity": "warn", "title": "华为渠道默认禁用", "body": "x", "dedupeKey": "hw-default-off",
+	}, true)
+	if code != http.StatusOK || sendOut["reason"] != notify.SkipNoChannels {
+		t.Fatalf("默认禁用的渠道不应发送：%d %v", code, sendOut)
+	}
+	deliveries, _ := sendOut["deliveries"].([]any)
+	if len(deliveries) != 1 || deliveries[0].(map[string]any)["status"] != notify.DeliverySkippedDisabled {
+		t.Fatalf("应记 skipped_disabled：%v", deliveries)
+	}
+
+	// API 新建时未显式传 enabled：huaweipush 默认关（与 UI 新建弹窗一致），其它类型保持默认开。
+	code, autoOut := doAPI(t, s, http.MethodPost, "/api/notify/channels", map[string]any{
+		"id": "ch-hw-auto", "type": "huaweipush", "name": "鸿蒙推送（未传 enabled）",
+		"config": map[string]string{"appid": appID, "appsecret": appSecret, "devicetoken": deviceToken},
+	}, true)
+	if code != http.StatusOK {
+		t.Fatalf("创建 huaweipush 渠道失败：%d %v", code, autoOut)
+	}
+	autoCh, _ := autoOut["channel"].(map[string]any)
+	if autoCh["enabled"] != false {
+		t.Fatalf("未显式传 enabled 的 huaweipush 渠道应默认关：%v", autoCh)
+	}
+	code, hookOut := doAPI(t, s, http.MethodPost, "/api/notify/channels", map[string]any{
+		"id": "ch-hook-auto", "type": "webhook", "name": "普通渠道（未传 enabled）",
+		"config": map[string]string{"url": "https://example.com/hook"},
+	}, true)
+	if code != http.StatusOK {
+		t.Fatalf("创建 webhook 渠道失败：%d %v", code, hookOut)
+	}
+	hookCh, _ := hookOut["channel"].(map[string]any)
+	if hookCh["enabled"] != true {
+		t.Fatalf("其它类型未传 enabled 时应保持默认开：%v", hookCh)
+	}
+}

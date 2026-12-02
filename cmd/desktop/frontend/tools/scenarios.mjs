@@ -3035,14 +3035,34 @@ export const scenarios = [
       await page.waitFor(() => /测试消息已发出/.test(document.getElementById('notifyChMsg').textContent), 5000);
       check('测试成功提示（含渠道名）', /测试消息已发出/.test(await page.text('#notifyChMsg')));
 
-      // 4) 新增渠道：弹窗 → 8 种类型 → 选 smtp → 必填校验拦下 → 填写后保存
+      // 4) 新增渠道：弹窗 → 9 种类型 → 选 smtp → 必填校验拦下 → 填写后保存
       await page.click('#notifyChAdd');
       await page.waitFor(() => document.getElementById('notifyChMask').hidden === false, 3000);
       const typeOpts = await page.evaluate(() => Array.from(document.querySelectorAll('#notifyChType option')).map((o) => o.value));
-      check('新增弹窗类型下拉 8 种', typeOpts.length === 8, typeOpts);
+      check('新增弹窗类型下拉 9 种（含华为 Push Kit）', typeOpts.length === 9 && typeOpts.indexOf('huaweipush') >= 0, typeOpts);
       check('类型说明文案随类型显示', (await page.text('#notifyChTypeDesc')).length > 0);
+      // T44：选中华为 Push Kit → 琥珀色适用性提示 + 5 个字段（3 必填、2 个密钥）
+      await page.setValue('#notifyChType', 'huaweipush');
+      await page.waitFor(() => !!document.querySelector('#notifyChFields [data-ch-field="appid"]'), 3000);
+      const hwFields = await page.evaluate(() => Array.from(document.querySelectorAll('#notifyChFields [data-ch-field]')).map((e) => e.getAttribute('data-ch-field')));
+      check('华为 Push Kit 字段齐全（appid/appsecret/devicetoken/tokenurl/pushurl）',
+        ['appid', 'appsecret', 'devicetoken', 'tokenurl', 'pushurl'].every((k) => hwFields.indexOf(k) >= 0), hwFields);
+      check('华为适用性提示可见且含「纯血鸿蒙 / HarmonyOS 4」', await page.evaluate(() => {
+        const el = document.getElementById('notifyChTypeWarn');
+        return !!el && el.hidden === false && /纯血鸿蒙/.test(el.textContent) && /HarmonyOS 4/.test(el.textContent);
+      }));
+      check('华为 appSecret/deviceToken 渲染成 password 且不回显', await page.evaluate(() => {
+        const a = document.querySelector('#notifyChFields [data-ch-field="appsecret"]');
+        const d = document.querySelector('#notifyChFields [data-ch-field="devicetoken"]');
+        return !!a && !!d && a.type === 'password' && d.type === 'password' && a.value === '' && d.value === '';
+      }));
+      check('华为 Push Kit 新建时启用开关默认关（用户显式打开）',
+        await page.evaluate(() => document.getElementById('notifyChEnabled').checked === false));
       await page.setValue('#notifyChType', 'smtp');
       await page.waitFor(() => !!document.querySelector('#notifyChFields [data-ch-field="host"]'), 3000);
+      check('切到其它类型后华为提示隐藏', await page.evaluate(() => document.getElementById('notifyChTypeWarn').hidden === true));
+      check('切到其它类型后启用开关恢复默认开',
+        await page.evaluate(() => document.getElementById('notifyChEnabled').checked === true));
       const smtpFields = await page.evaluate(() => Array.from(document.querySelectorAll('#notifyChFields [data-ch-field]')).map((e) => e.getAttribute('data-ch-field')));
       check('smtp 字段齐全（host/port/user/pass/from/to/tls）',
         ['host', 'port', 'user', 'pass', 'from', 'to', 'tls'].every((k) => smtpFields.indexOf(k) >= 0), smtpFields);

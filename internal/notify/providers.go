@@ -2,7 +2,7 @@ package notify
 
 // 渠道 Provider 接口与内置实现（T42）。
 //
-// 8 个内置 provider：
+// 9 个内置 provider：
 //  1. webhook     通用 Webhook（含 企业微信/钉钉/飞书/Slack/Discord 预设）
 //  2. serverchan  Server酱（兼容旧 settings.notifyWechatURL）
 //  3. smtp        邮件（STARTTLS / SSL）
@@ -11,6 +11,7 @@ package notify
 //  6. gotify      Gotify
 //  7. bark        Bark（iOS）
 //  8. telegram    Telegram Bot
+//  9. huaweipush  华为 Push Kit（HarmonyOS NEXT；骨架实现，默认不启用）
 //
 // 约定：Validate 只校验配置（错误文本不含配置值）；Send 只做网络 I/O，错误必须是
 // 脱敏的 *SendError。不加第三方依赖，全部用标准库。
@@ -99,16 +100,29 @@ func ProviderFor(kind string) (Provider, bool) {
 		return barkProvider{}, true
 	case "telegram":
 		return telegramProvider{}, true
+	case "huaweipush":
+		return huaweiPushProvider{}, true
 	}
 	return nil, false
 }
 
-// SupportedTypes 返回所有可写入 Channel.Type 的取值（8 个 provider + 5 个 webhook 预设别名）。
+// SupportedTypes 返回所有可写入 Channel.Type 的取值（9 个 provider + 5 个 webhook 预设别名）。
+//
+// huaweipush 只是「可选启用」：provider 注册后不会自动创建渠道，未配置时一律报错。
 func SupportedTypes() []string {
 	return []string{
 		"webhook", "wecom", "dingtalk", "feishu", "slack", "discord",
 		"serverchan", "smtp", "pushplus", "ntfy", "gotify", "bark", "telegram",
+		"huaweipush",
 	}
+}
+
+// DefaultEnabled 返回渠道类型在「新建时未显式指定 enabled」时的默认启用状态。
+//
+// 历史行为是默认启用；huaweipush（T44）属于「可选启用」渠道，默认不启用 ——
+// 创建渠道时必须由用户/调用方显式打开，避免骨架渠道一创建就外发。
+func DefaultEnabled(kind string) bool {
+	return strings.ToLower(strings.TrimSpace(kind)) != "huaweipush"
 }
 
 // webhookPresets 是内置 Webhook 预设：决定默认正文模板与 Content-Type。
