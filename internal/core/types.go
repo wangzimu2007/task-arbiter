@@ -470,6 +470,10 @@ type Debt struct {
 	CreatedAt      Time            `json:"createdAt"`
 	Tries          int             `json:"tries,omitempty"`
 	RepayRequested bool            `json:"repayRequested,omitempty"`
+	// StaleAfterMin 是 v1 契约里令牌的「多久算陈旧」字段（v1 建令牌默认 240）。
+	// v1 只存不用，但 GET /api/debts 与 /api/state.debts 都会原样返回它；
+	// 不落库的话兼容视图只能永远输出默认值，故保留（T82）。
+	StaleAfterMin int `json:"staleAfterMin,omitempty"`
 }
 
 // Protected 是保护名单条目（命中就拒绝关闭）。

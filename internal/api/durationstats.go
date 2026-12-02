@@ -32,7 +32,7 @@ type durationStatsItem struct {
 // 为什么放在服务端算：校准脚本原来自己解析 CSV，算法散在两处。集中到这里，
 // 脚本只剩"取建议 → 写登记表"。
 //
-// 这是**新增**端点，v1 没有；不影响任何既有响应（A/B 46 步不包含它）。
+// 这是**新增**端点，v1 没有；不影响任何既有响应（A/B 49 步不包含它）。
 func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 GET"))
