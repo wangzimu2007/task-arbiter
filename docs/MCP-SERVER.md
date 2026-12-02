@@ -8,9 +8,11 @@
 
 - **对话里操作调度**：不用切到桌面端，直接问「现在能不能跑任务」「帮我建个 30 分钟的出图任务」
   「把结果释放掉」。
+- **排障与事实查询**：一屏健康/计数器（`/api/metrics`）、审计链校验、CPU 拓扑、设备与
+  GPU 卡事实、排期预测、规则列表与任务 DAG，都能在对话里只读查看，不必开桌面端。
 - **权限不足可闭环**：写操作被当前安全档位拦下时，返回结构化 403；客户端可以把
   「要不要临时切到可写档」交给用户决定，而不是只报一句错误。
-- **全量工具、不隐藏**：15 个工具全部暴露。档位只由后端拦截——隐藏工具会让模型误以为
+- **全量工具、不隐藏**：25 个工具全部暴露。档位只由后端拦截——隐藏工具会让模型误以为
   能力不存在，而真正该做的决定（要不要切档）应该在用户那一侧。
 
 ## 2. 架构
@@ -36,9 +38,14 @@
 - **不暴露新的网络入口**：MCP server 自己不开端口，arbiter 服务仍按原来的绑定策略监听。
 - 服务地址不写死：`-url` > `ARBITER_URL` > 公布文件 > `data\addr.txt`（见 §6）。
 
-## 3. 工具清单（全量 15 个）
+## 3. 工具清单（全量 25 个）
 
-读工具只读；写工具受当前档位限制。
+读工具只读；写工具受当前档位限制。前 15 个是旧工具，**名字与顺序保持不变**（T56 只追加）；
+v2 新增的 10 个追加在末尾（8 个只读 + 2 个写）。
+
+> 命名约定：任务/BRIEF 里常写的概念名（`get_metrics`、`get_devices`、`list_rules`、`run_rule`…）
+> 在本 server 里统一带 `arbiter_` 前缀：`arbiter_metrics`、`arbiter_devices`、`arbiter_rules_list`、
+> `arbiter_rules_run`…
 
 | 工具 | 类型 | 对应 HTTP | 说明 |
 |---|---|---|---|
@@ -47,7 +54,7 @@
 | `arbiter_history` | 读 | `GET /api/history?limit=N` | 实测耗时历史（默认 200，上限 1000），用来估 durationMin |
 | `arbiter_foreign_list` | 读 | `GET /api/foreign-processes` | 疑似未登记的外部自动化进程（只提示，不结束进程） |
 | `arbiter_settings_get` | 读 | `GET /api/state` → `settings` | 服务没有独立 GET /api/settings，从 state 里提取 settings 子对象（**敏感字段已脱敏**：只回 `notifyWechatConfigured`/`notifyWechatHint`，不含 `notifyWechatURL` 原值，T36） |
-| `arbiter_lan_info` | 读 | `GET /api/lan-info` | 局域网接入信息（`lanAccess/lanPort/urls/configured`）；**T36 起不含令牌明文**，只读不改 |
+| `arbiter_lan_info` | 读 | `GET /api/lan-info` | 局域网接入信息（`lanAccess/lanPort/urls/configured`）；**T36 起不含令牌明文**，T56 起 MCP 侧再递归剥 token 类字段兜底 |
 | `arbiter_presets_list` | 读 | `GET /api/security/presets` | 5 档预设 + 当前档位 + 风险说明 |
 | `arbiter_tasks_create` | 写 | `POST /api/tasks` | 建任务（title + resources 必填） |
 | `arbiter_acquire` | 写 | `POST /api/acquire` | 拿租约；409 是确定性拒绝，不要循环重试 |
@@ -57,10 +64,38 @@
 | `arbiter_foreign_register` | 写 | `POST /api/foreign-processes/register` | 把正在跑的外部进程登记进登记表 |
 | `arbiter_settings_set` | 写 | `POST /api/settings` | 改设置（只改传入字段；绑定类改动需重启） |
 | `arbiter_preset_apply` | 写（预设） | `POST /api/security/preset` | 切安全档位；`name` 5 档之一 + `confirm` 必填 |
+| `arbiter_metrics` | 读 | `GET /api/metrics` | T71 一屏健康快照：build / process(pid/uptime) / stateReadable / dbHealthy / counters（任务计数、租约、通知、备份、审计链、dbBytes/logBytes/goroutine）。不含 token/密钥/路径 |
+| `arbiter_audit_verify` | 读 | `GET /api/audit/verify` | T51 审计哈希链校验：只回 `ok` / `total` / `badIndex` / `reason`（MCP 字段白名单，不回事件内容与哈希） |
+| `arbiter_cpu_topology` | 读 | `GET /api/state` → `cpuTopology` | T46 CPU 拓扑事实（核/物理核/组/SMT/P·E/affinity/预留核/策略）+ 放置建议示例；只取该字段，不押整份 state |
+| `arbiter_devices` | 读 | `GET /api/devices` | T48 设备事实（GPU/磁盘/电源/网络/会话/虚拟化/安全/音频/告警）；MCP 剥离磁盘卷根 `path` |
+| `arbiter_gpu_cards` | 读 | `GET /api/state` → `gpuCards` | T49 每卡显存/槽位/占用任务事实；只取该字段 |
+| `arbiter_schedule_forecast` | 读 | `GET /api/schedule/forecast?days=N` | T88 两层排期预测：`fixed[]` 确定事实 + `projected[]` 推演起止 + `windows/conflicts/summary`；只读、不自动排期；`days` 1..30（默认 7） |
+| `arbiter_rules_list` | 读 | `GET /api/rules` | T24 规则列表 + 可配置范围 meta；MCP 递归剥密钥/路径字段 |
+| `arbiter_dag` | 读 | `GET /api/dag` | T24 任务队列 DAG 快照（节点/依赖边/拓扑序/并发上限/环）；只读不推进 |
+| `arbiter_rules_run` | 写 | `POST /api/rules/run` | T24 立即推进一轮规则引擎（可能建任务/发通知/暂停规则/让路，有副作用）；只在用户明确要求时调 |
+| `arbiter_notify_test` | 写 | `POST /api/notify/channels/{id}/test` | T42 通知渠道测试发送。**要求桌面身份（T42/T52）**：MCP 不伪造桌面头，标准部署下必然拿到结构化 403（`desktop_capability_required` / `desktop_identity_mismatch`）——这是权限闭环的正确结果，重试不会成功，请让用户在桌面端点「测试发送」 |
 
 写工具的请求体只透传 schema 里声明的字段，模型幻觉出来的多余字段不会写进请求。
 
-### 只读档仍放行的写接口（重要）
+### 3.1 新增只读工具的响应收敛（T56）
+
+这些工具大多来自「面向桌面/排障」的端点，MCP 在客户端侧再做一层收敛，避免整份 state、
+本机路径或密钥进入模型上下文（服务端脱敏仍是第一道）：
+
+| 工具 | 收敛方式 |
+|---|---|
+| `arbiter_metrics` | 递归删除 token / password / secret / webhook / apiKey / path 类字段 |
+| `arbiter_audit_verify` | 只保留 `ok` / `badIndex` / `reason` / `total` 四个顶层字段，其余丢弃 |
+| `arbiter_cpu_topology` / `arbiter_gpu_cards` | 从 `/api/state` 只取一个字段（不返回 tasks/settings 等），并递归脱敏 |
+| `arbiter_devices` | 递归删除 `path` / `filePath`（磁盘卷根是本机路径；盘符看 `letter`） |
+| `arbiter_lan_info` | 递归删除 token 类字段（部署滞后、旧服务仍回原值时兜底） |
+| `arbiter_schedule_forecast` | 递归删除密钥/路径类字段（正常响应里本来就没有） |
+| `arbiter_rules_list` / `arbiter_dag` | 递归删除密钥/路径类字段（正常响应里本来就没有） |
+
+`get_lan_info` 的令牌明文（`POST /api/lan-token/reveal`）**不提供** MCP 工具——令牌不该
+进入模型上下文；确需令牌时由用户在本机桌面端显式回读。
+
+### 3.2 只读档行为（重要）
 
 后端 `readonly` 档的定位是「限制代理写业务数据」，但**调度脚本必需的那几条接口照旧放行**
 （`internal/apibase/access.go` 的 `readonlyPostPaths`）：`POST /api/tasks`、`/api/tasks/delete`、
@@ -68,10 +103,16 @@
 
 因此只读档下：
 
+- 所有**只读工具**（含 T56 新增的 8 个）**照常可用**（GET/HEAD 放行）；
 - `arbiter_tasks_create`、`arbiter_acquire`、`arbiter_release` **可以成功**（这是既有调度语义，不是 bug）；
-- `arbiter_approve`、`arbiter_reset_task`、`arbiter_settings_set`、`arbiter_foreign_register`
-  会 **403 read_only**；
+- `arbiter_approve`、`arbiter_reset_task`、`arbiter_settings_set`、`arbiter_foreign_register`、
+  `arbiter_rules_run`、`arbiter_notify_test` 会 **403 read_only**；
 - `arbiter_preset_apply` 不受档位限制（它是逃生口）。
+
+**`arbiter_notify_test` 还有第二道闸**：即使档位是 readwrite，`/api/notify/*` 端点本身要求
+桌面身份 + capability（T42/T52），MCP 不伪造桌面头 → 403 `desktop_capability_required`
+（部署身份链不通过时是 `desktop_identity_mismatch`）。两次 403 都是**权限事实**而非故障，
+不要重试、不要换档位试探；正确做法是让用户在桌面端点「测试发送」。
 
 ## 4. 安全模型
 
@@ -120,11 +161,27 @@ MCP server **原样透传**非 2xx 响应体（不改写文案），并把工具
 - `arbiter_lan_info` **不再返回令牌明文（T36）**：只给 `configured`（令牌是否已生成）。
   MCP 也**不提供** reveal 工具 —— 令牌不该进入模型上下文；确需令牌时由用户在本机
   桌面端显式回读（`POST /api/lan-token/reveal`，body `{"confirm":true}`）。
+  T56 起 MCP 侧还会递归剥掉 token / lanToken / secret 等字段（部署滞后时兜底）。
+- `arbiter_metrics` 只回版本/计数/大小这类数字（服务端契约就不含 token、渠道密钥、
+  本机绝对路径）；MCP 侧再递归剥一层密钥与路径字段兜底。
+- `arbiter_audit_verify` **只回结论**：`ok` / `total` / `badIndex` / `reason`；事件内容与哈希
+  原值不返回（MCP 做顶层字段白名单，即使服务端多回也会被丢弃）——verify 不能变成读审计
+  内容的旁路，读内容请让用户在桌面端看。
+- `arbiter_cpu_topology` / `arbiter_gpu_cards` 只从 `/api/state` 取 `cpuTopology` / `gpuCards`
+  一个字段，**不会**把 tasks / settings / 课表等整份 state 推进上下文。
+- `arbiter_devices` 会剥离磁盘卷根 `path`（本机路径不进上下文；盘符看 `letter`、容量看
+  `totalBytes/freeBytes`）；GPU/电源/网络等其余事实原样。
+- `arbiter_rules_list` / `arbiter_dag` 递归剥掉密钥/路径类字段（正常响应里本来也没有）。
 
 ### 4.4 不伪装成桌面端
 
 MCP server **不发送** `X-Arbiter-Client: desktop` 头。桌面端豁免 AI 访问模式；MCP 若带这个头
-就等于绕过档位限制。因此普通工具一律受当前档位约束（见 §3 的只读白名单例外）。
+就等于绕过档位限制。因此普通工具一律受当前档位约束（见 §3.2 的只读白名单例外）。
+
+所以「桌面身份专属」的端点**不做成能成功的 MCP 工具**：`arbiter_notify_test` 保留，但它
+在标准部署下会返回结构化 403（`desktop_capability_required`），工具描述里已写死
+「重试不会成功，请让用户在桌面端操作」。通知渠道列表/创建/更新/删除同理不暴露
+（渠道配置含 token/密码，且全部要求桌面身份）。
 
 ### 4.5 严格模式 / 局域网令牌
 
@@ -280,8 +337,20 @@ DSH 通过 `@deepseek-ai/dsh-mcp-client` 接 MCP；stdio 传输用 `transport: s
 
 - Go 单元测试：`go test ./cmd/arbiter-mcp/`
   - 协议：initialize / 通知不响应 / ping / tools.list / tools.call / -32601 / -32602 / -32700；
-  - 工具：15 个工具名与顺序、描述含 3 条安全约束、schema 完整性、参数校验；
+  - 工具：25 个工具名与顺序、**旧 15 个名字与顺序不变**（T56 兼容回归）、描述含 3 条安全约束、
+    schema 完整性、参数校验（含 forecast.days 1..30、notify_test 必填 id、空 id 不发 HTTP）；
+  - 路由：每个工具 → HTTP 方法/路径/查询/请求体（25 个全量，逐一断言）；
+  - 脱敏/收敛（T56）：state 子集工具只回一个字段、设备剥离磁盘 `path`、lan_info 剥 token、
+    audit_verify 只回结论、metrics 递归剥密钥/路径；
+  - 权限：新增写工具只读档 403 `read_only` 原样透传、notify_test 桌面身份 403 原样透传；
   - 客户端：令牌头、**不发**桌面头、非 2xx 原样透传、settings 提取、连接失败文案；
   - 发现：公布文件优先级、健康复核跳过陈旧地址、addr.txt 兜底、令牌读取。
 - 后端 403 结构化字段：`go test ./internal/apibase/`（`access_hints_test.go`）。
-- 真机冒烟：临时实例 + 临时库 + 随机端口，验证「403 → preset_apply → 重试成功 → 审计事件」。
+- 真机冒烟（T56 实测）：隔离实例 + 临时库 + 随机端口 + 独立 `LOCALAPPDATA`（不碰生产 8787/生产库）
+  + 临时构建的 `arbiter-mcp.exe`，用 stdio 走一遍：`tools/list` 25 个且顺序一致 → 8 个新增只读
+  端点全 200 → audit 只回结论 / cpu·gpu 只回单字段 / devices 无 `path` / lan_info 无 token →
+  只读档 `rules_run`/`notify_test` 均 403 `read_only` → 切 readwrite 后 `rules_run` 200、
+  `notify_test` 403 `desktop_capability_required`（权限闭环正确）。
+- 全量合并门禁：`go build` / `go vet` / `go test -p 1 ./...`、A/B `python scripts\ab_compare.py`
+  （共 49 项差异 0）、前端 22 套 `node <name>.test.js`、harness `scripts\ui-headless-test.ps1`
+  （29 场景）、`scripts\check-bom.ps1`、`scripts\check-hardcodes.ps1`。

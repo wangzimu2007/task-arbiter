@@ -155,7 +155,7 @@ func TestPing(t *testing.T) {
 	}
 }
 
-// TestToolsList：返回全量 15 个工具，字段齐全（name/description/inputSchema）。
+// TestToolsList：返回全量 25 个工具，字段齐全（name/description/inputSchema）。
 func TestToolsList(t *testing.T) {
 	s := newServerForBase("http://127.0.0.1:1")
 	resp := runOne(t, s, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
@@ -167,8 +167,8 @@ func TestToolsList(t *testing.T) {
 	if !ok {
 		t.Fatalf("result.tools 应为数组：%v", result["tools"])
 	}
-	if len(list) != len(tools) || len(list) != 15 {
-		t.Fatalf("应返回全部 15 个工具，实际 %d 个", len(list))
+	if len(list) != len(tools) || len(list) != 25 {
+		t.Fatalf("应返回全部 25 个工具，实际 %d 个", len(list))
 	}
 	for i, item := range list {
 		tool, ok := item.(map[string]any)

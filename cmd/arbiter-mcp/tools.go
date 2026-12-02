@@ -101,9 +101,14 @@ func withSafety(desc string) string {
 
 // tools 是全部工具（顺序即 tools/list 的顺序）。
 //
+// 顺序约定（T56 起）：**旧工具的 15 个位置一律不动**（客户端可能按顺序做展示/对拍），
+// v2 新增工具追加在末尾 —— 先只读、后写。
+//
 // 读工具（GET）：health / state / history / foreign_list / settings_get / lan_info /
-// presets_list；写工具（POST）：tasks_create / acquire / release / approve / reset_task /
-// foreign_register / settings_set / preset_apply。
+// presets_list，以及 T56 追加的 metrics / audit_verify / cpu_topology / devices /
+// gpu_cards / schedule_forecast / rules_list / dag；
+// 写工具（POST）：tasks_create / acquire / release / approve / reset_task /
+// foreign_register / settings_set / preset_apply，以及 T56 追加的 rules_run / notify_test。
 var tools = []tool{
 	{
 		Name: "arbiter_health",
@@ -292,7 +297,9 @@ var tools = []tool{
 			"（POST /api/lan-token/reveal，本工具不提供）。仅本机可调。"),
 		InputSchema: schema(nil),
 		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
-			return c.toolRequest(ctx, http.MethodGet, "/api/lan-info", nil, nil)
+			// T56：服务端 T36 起已不回令牌明文；这里再递归剥一层 token/密码类字段，
+			// 部署滞后（旧服务仍回原值）时也保证密钥不进入模型上下文（同 settings_get）。
+			return c.toolRequestScrubbed(ctx, http.MethodGet, "/api/lan-info", nil, nil, dropSecrets)
 		},
 	},
 	{
@@ -325,6 +332,147 @@ var tools = []tool{
 				return "", true, fmt.Errorf("缺少必填参数 \"confirm\"（必须显式传 true/false）")
 			}
 			return c.toolRequest(ctx, http.MethodPost, "/api/security/preset", nil, body)
+		},
+	},
+
+	// ---------- T56：v2 新增能力的只读工具 ----------
+	{
+		Name: "arbiter_metrics",
+		Description: withSafety("读取一屏健康/版本/构建/计数器快照（GET /api/metrics，T71）：build / " +
+			"process（pid/startedAt/uptimeSec）/ stateReadable / dbHealthy / counters（任务按状态计数、" +
+			"租约/待批准/过期租约、通知发送统计、备份成败、审计链状态、dbBytes/logBytes/goroutine 数）。" +
+			"**只读排障端点**，响应不含 token / 渠道密钥 / 本机绝对路径；MCP 侧还会再剥一层密钥与路径字段兜底。" +
+			"要任务/课表明细请用 arbiter_state。"),
+		InputSchema: schema(nil),
+		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
+			return c.toolRequestScrubbed(ctx, http.MethodGet, "/api/metrics", nil, nil, dropSecretsPaths)
+		},
+	},
+	{
+		Name: "arbiter_audit_verify",
+		Description: withSafety("校验审计哈希链（GET /api/audit/verify，T51）：链完整返回 " +
+			`{"ok":true,"total":N}` + "；链被破坏返回 " +
+			`{"ok":false,"badIndex":i,"reason":"…"}` + "（ok=false 是" +
+			"**校验结论**，HTTP 仍是 200，不是请求错误）。**只回结论，不回事件内容与哈希原值**：" +
+			"MCP 只透传 ok / badIndex / reason / total 四个字段，即便服务端部署滞后多回了字段也不会进入上下文。" +
+			"要读审计内容请让用户在桌面端查看（本工具不开读取旁路）。"),
+		InputSchema: schema(nil),
+		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
+			text, isError, err := c.toolRequest(ctx, http.MethodGet, "/api/audit/verify", nil, nil)
+			if err != nil || isError {
+				return text, isError, err
+			}
+			return pickFields(text, "ok", "badIndex", "reason", "total"), false, nil
+		},
+	},
+	{
+		Name: "arbiter_cpu_topology",
+		Description: withSafety("读取 CPU 拓扑事实与放置建议示例（GET /api/state → cpuTopology，T46）：" +
+			"logicalCores / physicalCores / groupCount / groups / hasSmt / hasEfficiencyClasses / " +
+			"allowedMask / detectedBy / strategy / reservedCores / reservedThreads / affinityAuto / " +
+			"utilSource / cores[]（每核 index/group/physId/class/siblings/usable/reserved/excludedReason/" +
+			"utilPctAvg30s）/ placement（当前策略的示例建议）。**只读事实与建议**：" +
+			"不设置亲和性、不参与准入；只取 cpuTopology 一个字段，不会把整份 state 推进上下文。"),
+		InputSchema: schema(nil),
+		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
+			return c.stateField(ctx, "cpuTopology")
+		},
+	},
+	{
+		Name: "arbiter_devices",
+		Description: withSafety("读取设备事实快照（GET /api/devices，T48）：gpus / disks / power / network / " +
+			"session / virtualization / security / audio / warnings。每类带 available/known 标记，" +
+			"拿不到就是「不可用」，不伪造 0。**MCP 侧剥离磁盘卷根 path 字段**（要盘符看 letter、要容量看 " +
+			"totalBytes/freeBytes），不让本机路径进入模型上下文；其余事实原样。纯展示与告警，不参与准入。"),
+		InputSchema: schema(nil),
+		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
+			return c.toolRequestScrubbed(ctx, http.MethodGet, "/api/devices", nil, nil, dropPaths)
+		},
+	},
+	{
+		Name: "arbiter_gpu_cards",
+		Description: withSafety("读取 GPU 卡事实与按卡占用（GET /api/state → gpuCards，T49）：每张卡 " +
+			"id/key/name/kind/index/vramTotalGB/vramUsedGB/vramFreeGB/utilPct/capacity/used/leases[]。" +
+			"单卡机器也返回（只读事实）；只取 gpuCards 一个字段，不会把整份 state 推进上下文；不改准入。" +
+			"要看完整设备矩阵用 arbiter_devices，要全量状态用 arbiter_state。"),
+		InputSchema: schema(nil),
+		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
+			return c.stateField(ctx, "gpuCards")
+		},
+	},
+	{
+		Name: "arbiter_schedule_forecast",
+		Description: withSafety("读取两层排期预测（GET /api/schedule/forecast?days=N，T88）：fixed[] 是" +
+			"已经写进配置/课表/规则、时间确定的事实；projected[] 是按优先级 + DAG 拓扑 + 资源槽位 + 可用窗口" +
+			"推演出的预计起止；另有 windows[] / conflicts[] / summary{}。days 缺省 7（1..30）。" +
+			"**只读、不自动排期**：estimatedStart 只是预测，不会建任务、拿租约或改课表。" +
+			"单任务耗时建议用 arbiter_history，完整依赖图用 arbiter_dag。"),
+		InputSchema: schema(map[string]any{
+			"days": propIntRange("预测窗口天数（缺省 7，1..30）", 1, 30),
+		}),
+		Run: func(ctx context.Context, c *Client, args map[string]any) (string, bool, error) {
+			var q url.Values
+			if n, ok := intArg(args, "days"); ok {
+				q = url.Values{"days": []string{strconv.Itoa(n)}}
+			}
+			// 预测内容来自任务/课表事实，正常没有密钥或路径；仍走统一脱敏层做纵深防御。
+			return c.toolRequestScrubbed(ctx, http.MethodGet, "/api/schedule/forecast", q, nil, dropSecretsPaths)
+		},
+	},
+	{
+		Name: "arbiter_rules_list",
+		Description: withSafety("列出规则引擎的全部规则（GET /api/rules，T24）：rules[]（id/name/enabled/" +
+			"trigger/conditions/action/cooldownSeconds/priority/lastFiredAt/fireCount）+ count + now + " +
+			"meta（可配置范围、触发/动作/运算符枚举）。**只读**；MCP 侧递归剥掉 token/密码/路径类字段兜底。" +
+			"要立即推进一轮规则评估（可能建任务/发通知，有副作用）用 arbiter_rules_run。"),
+		InputSchema: schema(nil),
+		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
+			return c.toolRequestScrubbed(ctx, http.MethodGet, "/api/rules", nil, nil, dropSecretsPaths)
+		},
+	},
+	{
+		Name: "arbiter_dag",
+		Description: withSafety("读取任务队列 DAG 状态快照（GET /api/dag，T24）：nodes[]（id/title/status/" +
+			"kind/dependsOn/waitingOn/failedDeps/ready/state/attempts/maxAttempts/nextRetryAt）、edges[]、" +
+			"稳定拓扑序 order[]、running / maxConcurrent、cycles[]（脏数据环）、failed[]，以及 now / " +
+			"concurrencyLimited。**只读**，不推进任何状态；要单任务详情用 arbiter_state。"),
+		InputSchema: schema(nil),
+		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
+			return c.toolRequestScrubbed(ctx, http.MethodGet, "/api/dag", nil, nil, dropSecrets)
+		},
+	},
+
+	// ---------- T56：v2 新增能力的写工具 ----------
+	{
+		Name: "arbiter_rules_run",
+		Description: withSafety("立即推进一轮规则引擎（POST /api/rules/run，T24；不依赖 60s ticker）：" +
+			"返回 changed / fired[] / rules[]，并写 rules_run 审计。这是**写操作**——规则动作可能建任务、" +
+			"发通知、暂停/恢复规则或让路，产生实际副作用；只在用户明确要求「立刻评估一轮规则」时调用，" +
+			"不要为了探测状态而调（探测用 arbiter_rules_list）。"),
+		InputSchema: schema(nil),
+		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
+			return c.toolRequest(ctx, http.MethodPost, "/api/rules/run", nil, nil)
+		},
+	},
+	{
+		Name: "arbiter_notify_test",
+		Description: withSafety("向指定通知渠道发一条测试消息（POST /api/notify/channels/{id}/test，T42）。" +
+			"⚠️ 该端点要求**桌面身份 + capability**（T42/T52）：MCP 按设计不发送 X-Arbiter-Client: desktop，" +
+			"所以标准部署下必然返回结构化 403（desktop_capability_required / desktop_identity_mismatch），" +
+			"**重试不会成功**；请让用户在桌面端设置里点「测试发送」。渠道 id 也只能由用户从桌面端提供" +
+			"（渠道列表同样是桌面端点，MCP 读不到）。测试发送是**对外动作**（真的会推到微信/邮件/webhook），" +
+			"只在用户明确要求时调用。"),
+		InputSchema: schema(map[string]any{
+			"id": propString("通知渠道 id（由用户从桌面端提供；如 ch_xxx）"),
+		}, "id"),
+		Run: func(ctx context.Context, c *Client, args map[string]any) (string, bool, error) {
+			id, _ := args["id"].(string)
+			id = strings.TrimSpace(id)
+			if id == "" {
+				return "", true, fmt.Errorf("参数 \"id\" 不能为空（渠道 id 由用户从桌面端提供）")
+			}
+			path := "/api/notify/channels/" + url.PathEscape(id) + "/test"
+			return c.toolRequest(ctx, http.MethodPost, path, nil, nil)
 		},
 	},
 }
