@@ -75,5 +75,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	// 访问控制包在最外层：令牌（非本机）→ AI 访问模式（非桌面端）→ 业务路由。
 	// 默认设置下等价于直通，对外行为与加中间件前完全一致。
-	return s.AccessMiddleware(mux)
+	// T76：panic 兜底再包一层（最外层），鉴权中间件自身的 panic 也兜住 —— 回 500 +
+	// 写一行审计，绝不让一次 handler panic 崩掉 LocalSystem 服务进程。
+	return s.RecoverMiddleware(s.AccessMiddleware(mux))
 }

@@ -293,3 +293,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - T82：A1 返回 {debts,ledger,check} 三件套；A2 先验消费方字段，v1+v2 共存；routes.go 口径修正。
 - 明早终局报告：T86/T57/T75 单独状态、门禁+复审、审计不成立写 PENDING-FIXES、部署了什么/没部署什么（默认未部署）。
 - 18:00 前保持停工；需用户操作项停下等。
+
+## 2026-12-02 18:3x Git token 全局可用（DPAPI helper）
+
+- token → `%LOCALAPPDATA%\arbiter\git-token.dpapi`（DPAPI）；helper → LOCALAPPDATA；全局 `credential.https://github.com.helper` + `credential.ghAuth=false`。
+- 任意目录/会话 `git credential fill` 均可用；`git push` 无交互。轮换：`scripts\setup-git-credentials.ps1`；文档 `docs/GIT-CREDENTIALS.md`。
+- gh CLI 需 `read:org`（未加，Git 不受影响）。
+- 提交 `084d510`。

@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/safego"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -483,9 +484,10 @@ func (m *Manager) AutoOnce() {
 //
 // ctx 取消即退出（服务优雅停止时调用方 cancel）。检查是廉价的（读目录 + 比较时间），
 // 真正拍快照只在「距上次自动快照满 interval 小时」时发生。
+// T76：单轮 panic 只记日志、不终止循环（备份是旁路，不能让一次快照失败停掉自动备份）。
 func StartAuto(ctx context.Context, m *Manager) {
-	go func() {
-		m.AutoOnce()
+	safego.Go("backup-auto", func() {
+		safego.Do("backup-check", m.AutoOnce)
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for {
@@ -493,10 +495,10 @@ func StartAuto(ctx context.Context, m *Manager) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				m.AutoOnce()
+				safego.Do("backup-check", m.AutoOnce)
 			}
 		}
-	}()
+	})
 }
 
 // ValidName 判断备份名是否合法（本功能命名 + 不含路径分隔符）。
