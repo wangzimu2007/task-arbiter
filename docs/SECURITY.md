@@ -67,16 +67,19 @@
 |---|---|---|---|---|---|
 | B1 | 局域网/严格模式令牌 | `<数据目录>\lan-token.txt`；机器级副本 `%PROGRAMDATA%\arbiter\lan-token.txt` | 64 hex 随机（32B），等同密码 | **S3** | 数据目录副本：SYSTEM/Admins F（**Users 不可读**，T60）；ProgramData 副本：SYSTEM/Admins F + **Users R**（交互程序/脚本要读） |
 | B2 | 强杀密码哈希 | `<数据目录>\force-kill-auth.json` | PBKDF2-HMAC-SHA256（随机盐、200,000 次迭代），无明文 | **S3** | 同 B1 数据目录基线（`internal/apibase/guard.go:49`） |
-| B3 | 通知渠道密钥 | `<数据目录>\notify-channels.json` | 8 类 provider 的 SendKey / Webhook URL / SMTP 密码 / bot token 等 | **S3** | SYSTEM/Admins F（Users 不可读） |
+| B3 | 通知渠道密钥 | `<数据目录>\notify-channels.json` | 8 类 provider 的 SendKey / Webhook URL / SMTP 密码 / bot token 等 | **S3** | SYSTEM/Admins F（Users 不可读）；**T67 起秘密字段再加 DPAPI 机器范围加密**（见 §10） |
 | B4 | 桌面 capability | `%PROGRAMDATA%\arbiter\desktop-cap.txt`（回落 LOCALAPPDATA/数据目录） | 服务启动时随机生成、重启轮换，仅内存 + 文件 | **S3**（配合伪造头） | 共享位置：SYSTEM/Admins F + Users R；**软边界**，见 §7 |
 | B5 | 桌面 exe pin | `%PROGRAMDATA%\arbiter\desktop-exe.json`（回落 LOCALAPPDATA） | 桌面端安装路径 + SHA-256 | S2 | 可由部署脚本写；pin 目标必须 ACL 收紧，否则服务 fail-closed |
 | B6 | 服务地址发布 | `%PROGRAMDATA%\arbiter\service-addr.json`、`<数据目录>\addr.txt` | host:port | S1 | SYSTEM/Admins F + Users R |
 | B7 | 服务账号 | SCM `TaskArbiterV2` | **LocalSystem**（机器最高权限） | **S3** | 见 `docs/SERVICE-ACCOUNT.md` |
 | B8 | Git 凭据（开发/供应链） | `%LOCALAPPDATA%\arbiter\git-token.dpapi` | GitHub PAT，**DPAPI 当前用户作用域**加密 | **S3**（开发机） | 仅当前 Windows 用户可解；见 `docs/GIT-CREDENTIALS.md` |
 
-> `backup-key.bin` 是 T50 备份加密的**机器主密钥**（32B 随机，首次加密备份时惰性创建，
-> ACL 按秘密文件基线收紧、Users 不可读）；存在它就能解密本机的机器密钥模式备份。
-> 加密默认开，见 §7 R3 与 `docs/BACKUP.md` §3.5；跨机恢复必须用口令加密导出。
+> `backup-key.bin` 是 T50 备份加密的**机器主密钥**（32 字节随机，首次加密备份时惰性
+> 创建，ACL 按秘密文件基线收紧、Users 不可读）；存在它就能解密本机的机器密钥模式备份。
+> **T67 起文件内容改为 DPAPI 机器作用域封装文本**（`arbiter-secret:v1:dpapim:...`），
+> 旧 32 字节裸密钥仍可读并会就地迁移 —— 因此机器密钥模式 = **本机恢复**；
+> 跨机/长期离线必须用口令加密导出（见 §10.3、`docs/BACKUP.md` §3.5）。
+> 加密默认开，见 §7 R3。
 >
 > **部署状态（2026-12-02 20:3x 实测，重要）**：T60「读权限收紧」的代码与脚本已合并
 > （提交 `9bd5362` / `07599d6`），但**生产数据目录尚未执行** `scripts/harden-data-acl.ps1`：
@@ -457,6 +460,8 @@ d) 拿到 capability 文件后仍伪造桌面端。
 | R14 | **日志含业务数据**（任务标题、路径）且对交互用户可读 | 本机隐私暴露 | 排查需要可读；业务数据脱敏会降低可诊断性 | T36 脱敏只覆盖已知秘密字段 |
 | R15 | **通知正文会发到第三方**（任务标题等） | 第三方服务留存/泄露 | 通知功能本身；渠道默认关 | `docs/NOTIFICATIONS.md` |
 | R16 | **T60 读权限收紧在生产尚未执行**（2026-12-02 实测：data/backups/secret 仍 Users 可读） | 本机任意用户可读库/令牌/渠道密钥；基线脚本 FAIL | 需管理员执行 `harden-data-acl.ps1`；本任务不碰生产 | `scripts/security-baseline-check.ps1` 输出 |
+| R17 | **T67 静态加密的边界**：DPAPI 机器作用域 = **同机任何身份可解**，换机/重装/换系统用户配置**不可恢复**；非 Windows 兜底 keyfile 与密文同机（读得到 keyfile 的进程可解） | 同机管理员/同身份进程仍可解出明文；换机后渠道密钥需重录、机器密钥模式备份需改口令模式 | 这是 DPAPI 的本来语义：服务以 SYSTEM 写、桌面以用户读必须都能解；机器绑定正是要的威胁模型（挡离线读/整盘拷贝） | 本文件 §10 |
+| R18 | **主库 `arbiter.db` 仍是明文**；legacy `settings.notifyWechatURL`（内含 Server酱 key）仍存在 SQLite 列里 | 拷走库文件可读到旧微信推送 URL | T67 只覆盖文件级凭据；主库全盘加密需 OS/磁盘级方案；该字段 API 已脱敏、迁移到渠道后不再使用 | 本文件 §10.4 |
 
 ---
 
@@ -540,3 +545,91 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-hardcodes.ps1
 > 是否接受（例如未签名 = 已知 WARN）。
 
 发版前人工评审用 `docs/SECURITY-REVIEW-CHECKLIST.md`（可勾选，逐项关联命令/测试）。
+
+---
+
+## 10. 静态凭据加密（T67：DPAPI 机器作用域 / 非 Windows AES-GCM 兜底）
+
+> 一句话：**ACL 只做外层**；「等同凭据」的字段/文件再加一层与机器绑定的加密，
+> 拿到文件字节也解不出明文。代价：**换机器 / 重装系统 / 换 Windows 用户配置后，
+> 本机加密的东西解不开**（跨机恢复走口令模式或重录）。
+
+### 10.1 实现与平台差异
+
+代码：`internal/secretfile`（`seal.go` 格式与分派 + `seal_windows.go` + `seal_other.go`）。
+
+| 平台 | 算法 | 包裹标识 | 作用域 | 换机可解？ |
+|---|---|---|---|---|
+| Windows（生产） | DPAPI `CryptProtectData`：`CRYPTPROTECT_LOCAL_MACHINE` + 固定应用熵 + `CRYPTPROTECT_UI_FORBIDDEN` | `dpapim` | **机器**：同机任何身份（SYSTEM 服务 / 交互用户 / 管理员）都能解 | **否**（DPAPI 主密钥在系统里，重装/换机即丢） |
+| 非 Windows（开发/CI 兜底） | AES-256-GCM + 本机 32 字节 keyfile（用户缓存目录，0600；可用 `ARBITER_SECRET_FALLBACK_KEY_FILE` 覆盖） | `aesgcm` | 本机当前用户：读得到 keyfile 的进程都能解 | 否；但把 keyfile 一起拷走**可以**解（已知短板，只用于开发/CI） |
+
+包裹格式（单个值，可直接作为 JSON 字符串字段）：
+
+```
+arbiter-secret:v1:<alg>:<base64url(payload)>
+```
+
+- payload 是平台算法自己的二进制（DPAPI 输出 / `nonce||AES-GCM 密文`），外层再套一个
+  固定内层帧标记（`0x01`）以支持空值并识别「算法对但内容不是本程序封的」；
+- 为什么用 DPAPI 而不是直接调 CNG（BCrypt）：DPAPI 本身就是建立在 CNG 之上的
+  「机器/用户主密钥 + 密钥派生 + 完整性」封装，直接调 BCrypt 需要自己管主密钥
+  （放哪、怎么保护、换用户怎么办），反而更容易做错；机器作用域正好匹配
+  「服务以 SYSTEM 写、桌面以用户读」的部署形态；
+- 解封按算法分派：**平台/算法不匹配 → 明确失败**（`ErrUnsupportedAlgorithm`），
+  不会静默返回空值或乱码；密文被篡改/换机 → `ErrOpenFailed`；结构/版本不对 →
+  `ErrEnvelopeCorrupt`；
+- 错误文本**不含明文、也不含密文原文**（只有渠道 id / 字段名这类定位信息）。
+
+### 10.2 覆盖范围（逐项：包了什么、没包什么、为什么）
+
+| 资产 | 处理 | 理由 / 边界 |
+|---|---|---|
+| B3 通知渠道密钥（`notify-channels.json`） | **逐字段封装** | 秘密键：`url` / `token` / `bottoken` / `pass` / `key` / `appsecret` / `devicetoken` / `headers` / `topic`；非秘密键（`host`/`port`/`user`/`chatid`/`server`/`appid`/…）保持明文可读，便于排障与 Diff。读时解封、写时封装、旧明文一次性迁移。 |
+| 备份机器密钥（`backup-key.bin`） | **整文件封装** | 它就是「机器模式备份的钥匙」：只靠 ACL 的话，读得到数据目录的身份拿走它就能解开全部机器模式备份。封装后机器密钥模式 = **本机恢复**；口令模式不经过机器密钥，**完全不受影响**。 |
+| B1 局域网令牌（`lan-token.txt` + `%PROGRAMDATA%` 副本） | **不封装** | 令牌必须交给外部消费方读明文（MCP / 桌面端 / 老脚本；ProgramData 副本要给 `BUILTIN\Users` 读）。封装后没有可用通道交付明文，只会变成「要么不可用、要么再存一份明文」。边界由 ACL 承担（B1）。 |
+| B2 强杀密码（`force-kill-auth.json`） | **不封装** | 落盘只有 PBKDF2-HMAC-SHA256(随机盐, 200,000 迭代) 哈希，本来不可逆；DPAPI 不会提高抗离线爆破强度（迭代次数才是），反而增加验证路径的失败面。 |
+| B8 Git 凭据（`git-token.dpapi`） | 保持 | T67 之前就是 DPAPI **当前用户**作用域，不变。 |
+| 审计 / 日志 / `/api/state` / API 响应 | 不变（已有脱敏） | T67 只保证「文件里没有明文」，不改出口；`/api/state` 仍只回 `ChannelSummary` 脱敏摘要。 |
+
+### 10.3 迁移、轮换与回滚
+
+**自动迁移（幂等）**
+
+- `notify-channels.json`：加载时发现秘密键还是旧明文 → 逐字段封装后**原子写回**（临时文件
+  → fsync → rename）；迁移后再次启动**不会重复封装**（文件字节不变，单测钉住）。
+  迁移判定用「磁盘视图」而不是内存视图（内存里已是明文，拿它判定会每次启动都重封）。
+- `backup-key.bin`：读到恰好 32 字节裸密钥 → 先封装并**自检解封一致**，再原子替换；
+  任一步失败保留原文件继续使用（下次再试），绝不留下「解不开的半成品」。
+  裸密钥识别**不做 trim**（32B 随机密钥首尾可能是空格/换行，trim 会把密钥改坏）。
+- **迁移不保留明文备份文件**（`.bak` / `.plaintext` 之类副本等于没加密，且容易被忘记
+  删除）：安全性靠「先自检解封一致、再原子替换」保证；需要回滚时用升级前对**整个
+  数据目录**的备份，而不是在数据目录里留一份明文密钥。
+
+**轮换（更新密钥）**
+
+- 管理 API 更新渠道时按「读旧配置 → 合并 → 写盘」走，写盘统一重新封装；旧值不会
+  以明文或旧密文残留在文件里（整份渠道文件原子重写）。审计只写 id/type/name。
+- 强杀密码轮换沿用 PBKDF2 新盐 + 撤销已发令牌（T22），与 T67 无关。
+- 备份机器密钥**没有轮换入口**（替换 = 旧机器模式备份全部作废），见 `docs/BACKUP.md` §3.5.3。
+
+**回滚到 T67 之前的二进制**
+
+- 旧二进制读不懂封装值是**预期行为**：渠道会被判「配置不完整」（发送停止），
+  `backup-key.bin` 会报密钥损坏。迁移本身不可逆（文件已被封装）。
+- 回滚窗口内的正确做法：
+  1. 保留升级前的数据目录整份备份（升级前必做）；
+  2. 必须回滚时，用**环境变量注入**渠道密钥（旧版已支持 env > 文件，见
+     `docs/OPERATIONS.md` §10.2），**不要**用旧版 UI 改密钥（它可能把不可读的封装值
+     当成新值写回）；
+  3. 机器模式备份改用口令模式（旧版可读口令备份）；
+  4. 确认不再回滚后，再在新版里重新录入渠道密钥（或让自动迁移重新封装）。
+
+### 10.4 残余风险（如实）
+
+| # | 风险 | 说明 / 为什么现在不解决 |
+|---|---|---|
+| D1 | **同机、同身份进程仍可解** | DPAPI 机器作用域的设计语义：服务（SYSTEM）写、桌面（用户）读都必须能解。它挡的是「拷走文件 / 其它机器 / 离线读 / 备份被拿走」，不挡在线同机进程（那需要 OS 级隔离或进程凭据，超出本任务）。 |
+| D2 | **换机 / 重装 / 换 Windows 用户配置不可恢复** | 机器绑定正是要实现的性质。渠道密钥需重录或用环境变量；机器模式备份只能靠口令模式重做。文档（NOTIFICATIONS/BACKUP）已写明。 |
+| D3 | **主库 `arbiter.db` 仍是明文**（含 legacy `settings.notifyWechatURL`） | 见 R3/R18：T67 覆盖文件级凭据；主库全盘加密需 OS/磁盘级方案。legacy URL 在 API 已脱敏、ACL 已收紧，且迁移到渠道后不再使用，属于待废弃字段。 |
+| D4 | **管理员可绕过** | 管理员可换二进制/注入进程/直接调 DPAPI。静态加密防的是离线读取与旁路拷贝，不是在线管理员。 |
+| D5 | **非 Windows 兜底弱于 DPAPI** | keyfile 与数据同机；能读 keyfile 即可解。只用于开发/CI，生产形态只有 Windows（服务/桌面端）。 |
