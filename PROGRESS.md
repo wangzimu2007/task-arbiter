@@ -1540,3 +1540,37 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - T45 已合并（`d3d0097`）：`cpuSlots`/`verdict`/`schedulable`、槽位文案、3×100ms 平均采样 + 单核数据、前台审批与 cpu/network 租约解耦；619 个 Go 测试全绿、A/B 46/0、16 套 JS、harness 20/20
 - ACL 收紧连带：`scripts/ab_compare.py` 的汇总日志在 `logs/` 不可写时自动降级到系统临时目录（对拍结论不变）
 - 生产服务仍是 T36/T37 版本（pid 64340）；T45+T22 将随下一批部署
+
+## 2026-12-02 09:00–12:10 安全加固与 CPU 语义（过程补记）
+
+> 本段为「每一步都有记录」补全：此前代码提交齐全，但 PROGRESS 缺少评审/决策过程。
+
+### T22 抢占阶段 2（强杀）—— 两轮独立 review
+- 第一轮修复版：P1-1（并发 CAS）被认可，P1-2（伪造 desktop 头上报进程树 + P-1 自助 + holderPid 死代码）**REJECT**。
+- 第二轮加固（`t22-harden1`）：per-lease reportToken（服务端只存哈希）、HolderPID（GetExtendedTcpTable 反查）、P-1 建任务/钉住需桌面 capability、密码+功能开关（PBKDF2 20 万轮、独立凭据文件、限流、5 分钟 authToken）、Duplicate 语义区分成功/失败、文档。
+- 复审 **REJECT**：测试污染生产 cap 文件、规则 `queue_task` 可自助造 P-1、cap 仍是可读文件、桌面豁免未统一要求 cap、首启可被抢注、限流可 DoS。
+- 第三轮（`t22-harden2`）：TestMain 隔离 + 前后哈希断言、规则 P-1 400、**凡带 desktop 标记的请求都要 cap**、首启审计+UI 警告、限流只对 auth 计数、身份层（pin 文件 `desktop-exe.json` = 安装路径+SHA-256；cap + 调用方 PID 反查 + 镜像路径/哈希校验；fail-closed；A/B 测试用 `ARBITER_ALLOW_UNVERIFIED_DESKTOP=1`）、部署脚本 `write-desktop-pin.ps1`。真机 15/15 PASS。
+- 当前状态：分支 `overnight/T22-fix` 待**第三轮独立复审**；未合并、未部署。
+
+### T36/T37 敏感字段脱敏 + 数据目录 ACL —— 两轮 review
+- 第二轮修复：微信改为**服务端代发** `POST /api/notify/wechat`（loopback+桌面身份+限流 6 条/分钟+尊重总开关+免打扰）、混版本三态（空串=保持、`notifyWechatClear:true`=清除）、ACL 脚本覆盖 `data/logs/backups/exports + bin + logs`、非管理员 exit 2、`-IncludeRepoRoot` 可选、部署硬前提文档。
+- 复审 **APPROVE-WITH-NITS** → 清掉 3 个 P2（`-DataDir` 误判、远程模式微信口径、部署门禁）后 PASS；主树 build/vet/test、A/B 46/0、harness 20/20 全绿。
+
+### 生产落地（11:46）
+- 服务重建 pid 64340；桌面端 20,571,648 B @11:46；`data/logs/backups/bin` ACL 收紧且 `check-data-acl` exit 0（普通用户写探针被拒）；常驻提权任务 `ArbiterDeploy` 删除，`deploy.ps1` 回退 UAC 静默直接提权；主树推送 `fbd1e3f`。
+
+### 微信推送验证（12:0x）
+- 从 `wechat-notify` skill 已配置的 Server酱 通道发真消息 → 成功；
+- 把同一 URL 写入 arbiter（服务端存储）→ `/api/state` 只回 `configured=true` + `hint=sctapi.ftqq.com…48U1`（无明文）；
+- 通过 `POST /api/notify/wechat` 服务端代发 → `{"ok":true}`，第二条真消息送达。密钥全程未打印。
+
+### T45 CPU 语义（合并 `d3d0097`）
+- 根因：`Allocate` 文案「已满 used/cap」+ 状态卡只显示 utilPct + `queryCPU` 单次采样。
+- 修复：`cpuSlots{capacity,used,free}`、`ledger.cpu{slotsFree,gatePct,utilTotalPct,utilMaxCorePct,verdict,schedulable}`；文案改「槽位不足：可用 x/y」「利用率 z% ≥ 门限」；3×100ms 平均采样 + 每核数据；前台审批与 cpu/network 租约解耦（测试锁定）；UI「CPU 槽位 可用 x/y，利用率 z%，可调度」。
+- 619 个 Go 测试全绿、A/B 46/0、16 套 JS、harness 20/20；`ab_compare` 汇总日志在 ACL 收紧后降级到临时目录（修掉一个 tempfile 未绑定 bug）。
+
+### 决策登记（用户确认）
+- 通知：不只微信；保留微信并迁移为渠道之一；鸿蒙 4 可跑安卓 App，纯血鸿蒙 NEXT 不行（微信/企微/钉钉/飞书/邮件可用，ntfy 需卓易通，Web Push 华为浏览器支持未知）；T42 首批 8 provider、T43 UI、T44 华为 Push Kit 可选。
+- CPU：超线程不废（槽位优先物理核，超出物理核数才溢出用 SMT 兄弟）；预留核心默认按物理核（高级单线程）；前台优先 P 核、后台按重/轻分类（重后台仍可拿 P 核），空闲度优先；AMD/无 SMT 退化同质核；T46/T47。
+- 设备：T48 先「展示+警告」不进硬准入；T49 多卡按卡分配（gpu:0/gpu:1 + iGPU）已批准。
+- 安全权限：桌面身份走**强化路线**（cap + 调用方进程路径/哈希 pin）。
