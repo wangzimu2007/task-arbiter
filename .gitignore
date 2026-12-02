@@ -58,3 +58,5 @@ scripts/deploy-request.json
 
 # planctl 误在仓库根跑时留下的状态目录
 .overnight/
+# 部署/长跑产物（含本机绝对路径与生产快照，不入库）
+deploy-artifacts/
