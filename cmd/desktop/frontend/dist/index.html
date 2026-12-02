@@ -907,6 +907,22 @@
     .audit-detail { color: var(--muted); font-size: 12px; word-break: break-word; max-width: 620px; }
     .audit-pager { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
     .audit-pager button[disabled] { opacity: .45; cursor: default; }
+    .audit-cats { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; }
+    .audit-cats button {
+      border: 1px solid var(--line); background: var(--soft); color: var(--muted);
+      border-radius: 999px; padding: 3px 11px; font-size: 12px; cursor: pointer; line-height: 1.6;
+    }
+    .audit-cats button:hover { color: var(--ink); border-color: var(--muted); }
+    .audit-cats button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+    .audit-badge {
+      display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; font-size: 11px;
+      border: 1px solid var(--line); color: var(--muted); background: var(--soft);
+    }
+    .audit-badge.cat-task { border-color: var(--free); color: var(--free); }
+    .audit-badge.cat-security { border-color: var(--resv-ink); color: var(--resv-ink); }
+    .audit-badge.cat-backup { border-color: var(--metric-vram); color: var(--metric-vram); }
+    .audit-badge.cat-notify { border-color: var(--warn-line); color: var(--warn-ink); }
+    .audit-badge.cat-system { border-color: var(--line); color: var(--muted); }
     #auditPageInfo { font-size: 12px; min-width: 92px; text-align: center; }
 
 
@@ -1863,7 +1879,8 @@
     <button type="button" data-tab-btn="tasks" aria-selected="false" data-i18n="tabs.tasks">任务</button>
     <button type="button" data-tab-btn="schedule" aria-selected="false" data-i18n="tabs.schedule">排期</button>
     <button type="button" data-tab-btn="automation" aria-selected="false" data-i18n="tabs.automation">自动化</button>
-    <button type="button" data-tab-btn="devices" aria-selected="false" data-i18n="tabs.devices">设备与历史</button>
+    <button type="button" data-tab-btn="devices" aria-selected="false" data-i18n="tabs.devices">设备</button>
+    <button type="button" data-tab-btn="history" aria-selected="false" data-i18n="tabs.history">历史</button>
   </nav>
   <main>
     <div class="row" data-tab="overview">
@@ -2419,7 +2436,7 @@
       </table>
     </section>
 
-    <section id="historySection" data-tab="devices">
+    <section id="historySection" data-tab="history">
       <div class="hist-head">
         <h2 data-i18n="history.title" >历史</h2>
         <!-- T33：历史页分两个 tabs —— 使用统计（原有内容，原样保留）/ 审计日志（events 表） -->
@@ -2462,6 +2479,15 @@
 
       <!-- ===== 审计日志（T33）：筛选（类型/操作者/关键字/时间）+ 表格 + 分页 ===== -->
       <div id="histPanelAudit" hidden>
+        <div class="audit-cats" id="auditCats" role="group" data-i18n-aria-label="audit.catsAria" aria-label="历史事件分类">
+          <button type="button" data-audit-cat="all" class="on" data-i18n="audit.catAll">全部</button>
+          <button type="button" data-audit-cat="task" data-i18n="audit.catTask">任务</button>
+          <button type="button" data-audit-cat="security" data-i18n="audit.catSecurity">安全</button>
+          <button type="button" data-audit-cat="backup" data-i18n="audit.catBackup">备份与导出</button>
+          <button type="button" data-audit-cat="notify" data-i18n="audit.catNotify">规则与通知</button>
+          <button type="button" data-audit-cat="settings" data-i18n="audit.catSettings">设置</button>
+          <button type="button" data-audit-cat="system" data-i18n="audit.catSystem">系统</button>
+        </div>
         <div class="hist-head audit-filters">
           <label class="audit-filter"><span data-i18n="audit.filterKind">类型</span>
             <select data-i18n-title="audit.filterKindTitle" id="auditKind" title="按事件类型过滤（备份 / 恢复 / 安全档位 / 优先级 / 审批 / 设置）">
@@ -3548,7 +3574,8 @@ const I18N = {
     "tabs.tasks": "任务",
     "tabs.schedule": "排期",
     "tabs.automation": "自动化",
-    "tabs.devices": "设备与历史",
+    "tabs.devices": "设备",
+    "tabs.history": "历史",
     "app.docTitle": "任务仲裁",
     "app.footer": "数据来自本地 state（只读展示）",
     "app.title": "任务仲裁",
@@ -3590,6 +3617,14 @@ const I18N = {
     "audit.searchPlaceholder": "搜详情 / 类型 / 操作者",
     "audit.tabAudit": "审计日志",
     "audit.tabStats": "使用统计",
+    "audit.catsAria": "历史事件分类",
+    "audit.catAll": "全部",
+    "audit.catTask": "任务",
+    "audit.catSecurity": "安全",
+    "audit.catBackup": "备份与导出",
+    "audit.catNotify": "规则与通知",
+    "audit.catSettings": "设置",
+    "audit.catSystem": "系统",
     "audit.tabsAria": "历史视图切换",
     "backup.autoNote": "服务启动时和之后每小时检查一次；保留份数 0 = 不自动删除，间隔 0 = 关闭定时备份。改完点底部「保存」。",
     "backup.autoTitle": "自动备份",
@@ -5311,7 +5346,8 @@ const I18N = {
     "tabs.tasks": "Tasks",
     "tabs.schedule": "Schedule",
     "tabs.automation": "Automation",
-    "tabs.devices": "Devices & history",
+    "tabs.devices": "Devices",
+    "tabs.history": "History",
     "app.docTitle": "Task Arbiter",
     "app.footer": "Data comes from local state (read-only)",
     "app.title": "Task Arbiter",
@@ -5353,6 +5389,14 @@ const I18N = {
     "audit.searchPlaceholder": "Search detail / kind / actor",
     "audit.tabAudit": "Audit log",
     "audit.tabStats": "Usage stats",
+    "audit.catsAria": "Event categories",
+    "audit.catAll": "All",
+    "audit.catTask": "Tasks",
+    "audit.catSecurity": "Security",
+    "audit.catBackup": "Backup & export",
+    "audit.catNotify": "Rules & notify",
+    "audit.catSettings": "Settings",
+    "audit.catSystem": "System",
     "audit.tabsAria": "History views",
     "backup.autoNote": "Checked at startup and every hour; retention 0 = never delete automatically, interval 0 = disable scheduled backups. Click Save at the bottom after editing.",
     "backup.autoTitle": "Automatic backups",
@@ -13062,6 +13106,35 @@ function render() {
     settings_updated: "audit.kindSettings",
   };
   const AUDIT_ACTOR_KEYS = { desktop: "audit.actorDesktop", api: "audit.actorApi" };
+// 历史事件分类（T90）：粗分类用于 chips 快速筛选与每行徽标；kind 支持逗号分隔多个
+// 通配模式（服务端 Store.Events 按 OR 处理），所以一个分类可以覆盖多个 kind 前缀。
+const AUDIT_CATEGORY_PATTERNS = {
+  all: "",
+  task: "task*,lease_expired",
+  security: "security_preset_applied,lan_token_rotated,force_kill_guard_first_enabled",
+  backup: "backup*,export*",
+  notify: "rule_*,notify_*",
+  settings: "settings_updated",
+  system: "http_panic_recovered,audit_chain_backfilled,post_migration,test_event,cpu_affinity_applied",
+};
+const AUDIT_CATEGORY_KEYS = {
+  all: "audit.catAll", task: "audit.catTask", security: "audit.catSecurity", backup: "audit.catBackup",
+  notify: "audit.catNotify", settings: "audit.catSettings", system: "audit.catSystem",
+};
+function auditCategoryOf(kind) {
+  const k = auditTrim(kind);
+  if (k.indexOf("security") === 0 || k === "lan_token_rotated" || k.indexOf("force_kill_guard") === 0) return "security";
+  if (k.indexOf("backup") === 0 || k.indexOf("export") === 0) return "backup";
+  if (k.indexOf("rule") === 0 || k.indexOf("notify") === 0) return "notify";
+  if (k === "settings_updated") return "settings";
+  if (k.indexOf("task") === 0 || k === "lease_expired") return "task";
+  return "system";
+}
+function auditCategoryLabel(cat, tf) {
+  const key = AUDIT_CATEGORY_KEYS[cat] || AUDIT_CATEGORY_KEYS.system;
+  const fn = typeof tf === "function" ? tf : (typeof t === "function" ? t : null);
+  return fn ? fn(key) : cat;
+}
   const auditTrim = (v) => String(v == null ? "" : v).trim();
 
   // 已认识的事件类型返回本地化 key；未知类型返回 ""（界面回退显示原始 kind）。
@@ -13184,10 +13257,13 @@ function render() {
     let lastItems = [];    // 当前页原始数据（关键字过滤用，避免重复请求）
     let loading = false;
     let loadedOnce = false;
+    let auditCategory = "all";  // 粗分类筛选（chips）；与「类型」下拉二选一
 
     // 当前筛选值（切语言重渲染 / 关键字过滤时复用）
     const filters = () => ({
-      kind: $("auditKind") ? $("auditKind").value : "",
+      kind: auditCategory !== "all"
+        ? (AUDIT_CATEGORY_PATTERNS[auditCategory] || "")
+        : ($("auditKind") ? $("auditKind").value : ""),
       actor: $("auditActor") ? $("auditActor").value.trim() : "",
       range: $("auditRange") ? $("auditRange").value : "all",
       query: $("auditSearch") ? $("auditSearch").value : "",
@@ -13205,9 +13281,10 @@ function render() {
       }
       $("auditRows").innerHTML = rows.map((row) => {
         const detail = auditDetailText(row.detail);
+        const cat = auditCategoryOf(row.kind);
         return `<tr>
           <td class="tabular">${esc(auditAtText(row.at))}</td>
-          <td>${esc(auditKindLabel(row.kind))}</td>
+          <td><span class="audit-badge cat-${esc(cat)}">${esc(auditCategoryLabel(cat))}</span>${esc(auditKindLabel(row.kind))}</td>
           <td>${esc(auditActorLabel(row.actor))}</td>
           <td class="audit-detail" title="${esc(detail)}">${esc(detail)}</td>
         </tr>`;
@@ -13292,7 +13369,30 @@ function render() {
     });
 
     // 类型 / 时间 / 操作者 → 重新查（回到第 1 页）；操作者输入防抖，避免每敲一个字打一次请求。
-    $("auditKind").addEventListener("change", () => { page = 1; loadAudit(); });
+    function syncAuditCats() {
+      document.querySelectorAll("#auditCats [data-audit-cat]").forEach((b) => {
+        b.classList.toggle("on", b.getAttribute("data-audit-cat") === auditCategory);
+      });
+    }
+    const auditCatsEl = $("auditCats");
+    if (auditCatsEl) {
+      auditCatsEl.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-audit-cat]") : null;
+        if (!btn) return;
+        auditCategory = btn.getAttribute("data-audit-cat") || "all";
+        const sel = $("auditKind");
+        if (sel) sel.value = ""; // 粗分类与细类型互斥，避免叠加出空结果
+        syncAuditCats();
+        page = 1;
+        loadAudit();
+      });
+    }
+    $("auditKind").addEventListener("change", () => {
+      auditCategory = "all";
+      syncAuditCats();
+      page = 1;
+      loadAudit();
+    });
     $("auditRange").addEventListener("change", () => { page = 1; loadAudit(); });
     let actorTimer = 0;
     $("auditActor").addEventListener("input", () => {
@@ -13311,6 +13411,7 @@ function render() {
       renderPager();
     });
 
+    syncAuditCats();
     window.__histTab = "stats";
     window.__auditRefresh = loadAudit;
     window.__auditSetTab = setTab;
@@ -14118,7 +14219,7 @@ function render() {
     }
 
     // ---------- 顶部 Tab 分区（长页面分屏；选择记忆在 localStorage） ----------
-    const MAIN_TAB_KEYS = ["overview", "tasks", "schedule", "automation", "devices"];
+    const MAIN_TAB_KEYS = ["overview", "tasks", "schedule", "automation", "devices", "history"];
     function applyMainTab(name, persist) {
       const tab = MAIN_TAB_KEYS.indexOf(name) >= 0 ? name : "overview";
       document.querySelectorAll("[data-tab]").forEach((el) => {

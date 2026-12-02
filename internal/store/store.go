@@ -509,12 +509,30 @@ func (d *DB) Events(limit, offset int, kind, actor, since string) ([]Event, int,
 	conds := make([]string, 0, 3)
 	args := make([]any, 0, 3)
 	if kind != "" {
-		if strings.HasSuffix(kind, "*") {
-			conds = append(conds, "kind LIKE ?")
-			args = append(args, strings.TrimSuffix(kind, "*")+"%")
-		} else {
-			conds = append(conds, "kind = ?")
-			args = append(args, kind)
+		// kind 支持逗号分隔的多个模式（OR）：前端「分类」筛选需要「任务/安全…」
+		// 这类跨多个 kind 前缀的快速过滤，同时保持单模式精确/前缀语义不变。
+		parts := strings.Split(kind, ",")
+		ors := make([]string, 0, len(parts))
+		for _, k := range parts {
+			k = strings.TrimSpace(k)
+			if k == "" {
+				continue
+			}
+			if strings.HasSuffix(k, "*") {
+				ors = append(ors, "kind LIKE ?")
+				args = append(args, strings.TrimSuffix(k, "*")+"%")
+			} else {
+				ors = append(ors, "kind = ?")
+				args = append(args, k)
+			}
+		}
+		switch len(ors) {
+		case 0:
+			// 全是空项：按不过滤处理
+		case 1:
+			conds = append(conds, ors[0])
+		default:
+			conds = append(conds, "("+strings.Join(ors, " OR ")+")")
 		}
 	}
 	if actor != "" {

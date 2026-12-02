@@ -1985,7 +1985,7 @@ export const scenarios = [
         };
       });
       check('首行时间格式 YYYY-MM-DD HH:MM', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(row1.time), row1.time);
-      check('类型本地化：settings_updated → 设置', row1.kind === '设置', row1.kind);
+      check('类型本地化：settings_updated → 设置（含分类徽标）', row1.kind.indexOf('设置') >= 0 && await page.evaluate(() => !!document.querySelector('#auditRows tr:first-child .audit-badge.cat-settings')), row1.kind);
       check('操作者本地化：desktop → 桌面端', row1.actor === '桌面端', row1.actor);
       check('详情 JSON 拍平（id=task-0 · pending→approved）',
         row1.detail.indexOf('id=task-0') >= 0 && row1.detail.indexOf('pending→approved') >= 0, row1.detail);
@@ -2043,8 +2043,47 @@ export const scenarios = [
       check('备份过滤后 total=' + wantBackup, (await page.text('#auditStatus')).indexOf('共 ' + wantBackup + ' 条') >= 0, await page.text('#auditStatus'));
       const backupKinds = await page.evaluate(() =>
         Array.from(document.querySelectorAll('#auditRows tr td:nth-child(2)')).map((td) => td.textContent.trim()));
-      check('备份过滤后每行都是 备份/恢复',
-        backupKinds.length > 0 && backupKinds.every((x) => x === '备份' || x === '恢复'), backupKinds.slice(0, 5));
+      check('备份过滤后每行都是 备份/恢复（含分类徽标）',
+        backupKinds.length > 0 && backupKinds.every((x) => x.indexOf('备份') >= 0 || x.indexOf('恢复') >= 0), backupKinds.slice(0, 5));
+
+      // 7.5) 分类 chips：任务/安全/全部；与细类型下拉互斥
+      await page.clearStubCalls();
+      await page.click('[data-audit-cat="task"]');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      const taskCall = await waitAuditCall(page, (args) => args[2] === 'task*,lease_expired');
+      check('分类「任务」传多模式 kind', !!taskCall, taskCall && taskCall.args);
+      check('分类 chip 高亮且类型下拉被清空', await page.evaluate(() =>
+        document.querySelector('[data-audit-cat="task"]').classList.contains('on') &&
+        document.querySelector('[data-audit-cat="all"]').classList.contains('on') === false &&
+        document.getElementById('auditKind').value === ''));
+      const wantTask = byKind('task');
+      await page.waitFor(() => /共 \d+ 条/.test(document.getElementById('auditStatus').textContent), 4000);
+      check('任务分类 total=' + wantTask, (await page.text('#auditStatus')).indexOf('共 ' + wantTask + ' 条') >= 0, await page.text('#auditStatus'));
+      check('任务分类每行都有「任务」徽标', await page.evaluate(() =>
+        Array.from(document.querySelectorAll('#auditRows .audit-badge')).every((b) => b.textContent.trim() === '任务')));
+
+      await page.clearStubCalls();
+      await page.click('[data-audit-cat="security"]');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      const secCall = await waitAuditCall(page, (args) => args[2] === 'security_preset_applied,lan_token_rotated,force_kill_guard_first_enabled');
+      check('分类「安全」传多模式 kind', !!secCall, secCall && secCall.args);
+      check('安全分类每行都有「安全」徽标', await page.evaluate(() =>
+        Array.from(document.querySelectorAll('#auditRows .audit-badge')).every((b) => b.textContent.trim() === '安全')));
+
+      await page.clearStubCalls();
+      await page.click('[data-audit-cat="all"]');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      const allCall = await waitAuditCall(page, (args) => args[2] === '');
+      check('分类「全部」清空 kind 过滤', !!allCall, allCall && allCall.args);
+      await page.waitFor(() => /共 120 条/.test(document.getElementById('auditStatus').textContent), 4000);
+      check('全部恢复 total=120', (await page.text('#auditStatus')).indexOf('共 120 条') >= 0, await page.text('#auditStatus'));
+
+      await page.clearStubCalls();
+      await page.setValue('#auditKind', 'backup*');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'GetAuditLog'), 6000);
+      check('选细类型时分类回到「全部」', await page.evaluate(() =>
+        document.querySelector('[data-audit-cat="all"]').classList.contains('on') &&
+        document.querySelector('[data-audit-cat="task"]').classList.contains('on') === false));
 
       // 8) 空态：export* 没有事件 → 空文案 + 页码 1/1 + 翻页都禁用
       await page.clearStubCalls();
@@ -2810,14 +2849,14 @@ export const scenarios = [
   // ---------- 17.4. 顶部 Tab 分区（长页面分屏）----------
 {
   name: 'tabs',
-  title: '顶部 Tab：5 个分区、默认总览、切换显隐、日历归排期、跨 Tab 跳转自动切页、选择持久化',
+  title: '顶部 Tab：6 个分区（设备/历史已拆开）、默认总览、切换显隐、日历归排期、跨 Tab 跳转自动切页、选择持久化',
   run: async (page, { check }) => {
     // 固定从「总览」开始（避免上一次运行残留 localStorage）
     await page.evaluate(() => {
       try { localStorage.removeItem('arbiter.mainTab'); } catch (e) { /* ignore */ }
       if (window.__applyMainTab) window.__applyMainTab('overview', false);
     });
-    check('渲染 5 个分区 Tab', await page.evaluate(() => document.querySelectorAll('#mainTabs [data-tab-btn]').length === 5));
+    check('渲染 6 个分区 Tab', await page.evaluate(() => document.querySelectorAll('#mainTabs [data-tab-btn]').length === 6));
     check('默认选中「总览」', await page.evaluate(() => {
       const on = document.querySelector('#mainTabs [data-tab-btn].on');
       return !!on && on.dataset.tabBtn === 'overview' && on.getAttribute('aria-selected') === 'true';
@@ -2844,11 +2883,18 @@ export const scenarios = [
       return vis('tokenCard') && vis('signinCard') && vis('rulesCard') && vis('newTaskCard');
     }));
     await page.click('#mainTabs [data-tab-btn="devices"]');
-    check('切到「设备与历史」：CPU 拓扑/设备/历史显示', await page.evaluate(() => {
+    check('切到「设备」：CPU 拓扑/设备显示，历史隐藏', await page.evaluate(() => {
       const vis = (id) => { const el = document.getElementById(id); return !!el && el.hidden === false; };
-      return vis('cpuCard') && vis('devicesCard') && vis('historySection');
+      const hid = (id) => { const el = document.getElementById(id); return !!el && el.hidden === true; };
+      return vis('cpuCard') && vis('devicesCard') && hid('historySection');
     }));
-    check('选择已持久化到 localStorage', await page.evaluate(() => localStorage.getItem('arbiter.mainTab') === 'devices'));
+    await page.click('#mainTabs [data-tab-btn="history"]');
+    check('切到「历史」：历史显示，CPU/设备隐藏', await page.evaluate(() => {
+      const vis = (id) => { const el = document.getElementById(id); return !!el && el.hidden === false; };
+      const hid = (id) => { const el = document.getElementById(id); return !!el && el.hidden === true; };
+      return vis('historySection') && hid('cpuCard') && hid('devicesCard');
+    }));
+    check('选择已持久化到 localStorage', await page.evaluate(() => localStorage.getItem('arbiter.mainTab') === 'history'));
     // 跨 Tab 跳转：从排期页对「待批准」（总览）调用 scrollIntoView，应自动切回总览
     await page.click('#mainTabs [data-tab-btn="schedule"]');
     await page.evaluate(() => { const el = document.getElementById('foldPending'); if (el) el.scrollIntoView(); });

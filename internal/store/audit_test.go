@@ -181,3 +181,26 @@ func TestEventsActorFilterToleratesBadJSON(t *testing.T) {
 		t.Fatalf("坏 JSON 行应只丢 actor/detail：%+v", all[0])
 	}
 }
+
+// TestEventsMultipleKindPatterns：kind 支持逗号分隔的多个模式（OR），供历史分类 chips 使用。
+func TestEventsMultipleKindPatterns(t *testing.T) {
+	db := openAuditDB(t)
+	seedAuditEvents(t, db)
+
+	rows, total, err := db.Events(50, 0, "task*,security_preset_applied", "", "")
+	if err != nil || total != 4 || len(rows) != 4 {
+		t.Fatalf("逗号多模式应命中 4 条：err=%v total=%d len=%d", err, total, len(rows))
+	}
+	_, total, err = db.Events(50, 0, "backup*,export*", "", "")
+	if err != nil || total != 3 {
+		t.Fatalf("备份/导出分类应为 3 条：err=%v total=%d", err, total)
+	}
+	_, total, err = db.Events(50, 0, "task_approved,task_deleted", "", "")
+	if err != nil || total != 2 {
+		t.Fatalf("精确多值应为 2 条：err=%v total=%d", err, total)
+	}
+	_, total, err = db.Events(50, 0, " , settings_updated , ", "", "")
+	if err != nil || total != 1 {
+		t.Fatalf("空白项应被忽略、只剩 settings_updated=1：err=%v total=%d", err, total)
+	}
+}

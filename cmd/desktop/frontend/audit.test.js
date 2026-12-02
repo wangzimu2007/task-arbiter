@@ -30,8 +30,10 @@ const to = src.indexOf(END, from);
 if (from < 0 || to < 0 || to <= from) { console.error('EXTRACT_FAIL'); process.exit(1); }
 const chunk = src.slice(from, to) + `
 ;globalThis.__au = { AUDIT_PAGE_SIZE, AUDIT_KIND_KEYS, AUDIT_ACTOR_KEYS,
+  AUDIT_CATEGORY_PATTERNS, AUDIT_CATEGORY_KEYS,
   auditKindKey, auditKindLabel, auditActorLabel, auditPageCount, auditClampPage,
   auditPageInfo, auditRangeSince, auditMatchQuery, auditFilterRows,
+  auditCategoryOf, auditCategoryLabel,
   auditFmtValue, auditDetailText, auditAtText };`;
 
 // 测试用 zh 字典（只覆盖纯函数用到的 key），t() 语义与成品一致：缺 key 兜底 key 本身。
@@ -73,6 +75,26 @@ const KIND_CASES = [
 for (const [kind, key] of KIND_CASES) {
   eq('kind 映射：' + kind, u.auditKindKey(kind), key);
 }
+// 历史分类（T90）：粗分类映射、跨多种 kind 的 chips 模式、分类显示名。
+eq('分类：task_approved → 任务', u.auditCategoryOf('task_approved'), 'task');
+eq('分类：lease_expired → 任务', u.auditCategoryOf('lease_expired'), 'task');
+eq('分类：backup_created/export_created → 备份与导出',
+  [u.auditCategoryOf('backup_created'), u.auditCategoryOf('export_created')], ['backup', 'backup']);
+eq('分类：security_preset_applied → 安全', u.auditCategoryOf('security_preset_applied'), 'security');
+eq('分类：force_kill_guard_first_enabled → 安全', u.auditCategoryOf('force_kill_guard_first_enabled'), 'security');
+eq('分类：rule_notify / notify_channel_created → 规则与通知',
+  [u.auditCategoryOf('rule_notify'), u.auditCategoryOf('notify_channel_created')], ['notify', 'notify']);
+eq('分类：settings_updated → 设置', u.auditCategoryOf('settings_updated'), 'settings');
+eq('分类：未知/系统事件 → 系统',
+  [u.auditCategoryOf('http_panic_recovered'), u.auditCategoryOf('future_kind'), u.auditCategoryOf('')],
+  ['system', 'system', 'system']);
+eq('分类 chips 模式跨多个 kind（任务/备份）',
+  [u.AUDIT_CATEGORY_PATTERNS.task, u.AUDIT_CATEGORY_PATTERNS.backup],
+  ['task*,lease_expired', 'backup*,export*']);
+eq('分类显示名走 i18n',
+  [u.auditCategoryLabel('task', (k) => 'T:' + k), u.auditCategoryLabel('system', (k) => 'T:' + k)],
+  ['T:audit.catTask', 'T:audit.catSystem']);
+
 eq('未知 kind 不映射（界面回退原样显示）', [u.auditKindKey('future_kind'), u.auditKindKey(''), u.auditKindKey(null), u.auditKindKey(undefined)], ['', '', '', '']);
 eq('kind 两侧空白会被 trim', u.auditKindKey('  task_approved  '), 'audit.kindApproval');
 eq('类型显示名走 t()', u.auditKindLabel('backup_created'), '备份');

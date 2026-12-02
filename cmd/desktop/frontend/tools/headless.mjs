@@ -204,12 +204,14 @@ __HANDLERS__
   function auditMatch(e, kind, actor, since) {
     e = e || {};
     if (kind) {
-      var k = String(kind);
-      if (k.charAt(k.length - 1) === '*') {
-        if (String(e.kind || '').indexOf(k.slice(0, -1)) !== 0) return false;
-      } else if (String(e.kind || '') !== k) {
-        return false;
-      }
+      // 与服务端 Store.Events 一致：kind 可逗号分隔多个模式（OR）。
+      var patterns = String(kind).split(',').filter(function (x) { return x.trim() !== ''; });
+      var hit = patterns.some(function (p) {
+        var k = p.trim();
+        if (k.charAt(k.length - 1) === '*') return String(e.kind || '').indexOf(k.slice(0, -1)) === 0;
+        return String(e.kind || '') === k;
+      });
+      if (!hit) return false;
     }
     if (actor && String(e.actor || '') !== String(actor)) return false;
     if (since) {
