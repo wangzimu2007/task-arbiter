@@ -276,3 +276,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 新增 T75-T86（P0 T82 契约回退；P1 单写者/panic/参数校验/影子日志/桌面入口/verify/CI；P2 HTTP/探针/导入/service），T64 并入 T86；T52/T57/T60/T69 已补验收项。
 - 计划：81 任务，done 44 / todo 38。今晚顺序：CI→T76+T75→T82-A1→原 Batch1→Batch2（T82 剩余/T77/T78/T83/T84）；soak 后台启动。
 - 生产保持 pid 55176 不动；18:00 自动开工任务已更新为新优先级。
+
+## 2026-12-02 17:4x 审计三处确认落地（T86/T57/T75）
+
+- T86：ci-probe 临分支探测，成功合入/失败标「需 workflow scope」；记录误判（真因 .gitignore:38）。
+- T57：不应用生产 wrapper；%TEMP% 副本 + 最小 diff + 备份路径 + 一条命令回滚 + 验证日志；用户点头后才应用；应用后真实任务观测 /api/processes 200 才算完成。
+- T75：默认只读回退；`-allow-local-write` 才可写且必须先拿 DB 锁（pid+启动时间双因子，已死才可接管）；崩溃残留自动识别 + 测试。
+- 补强：T84 只读打开 + verify 后无新增文件；T82 字段共存 fixture + routes.go 口径修正 + 先验 v1 消费方；T83 9 个 Go 测试 + 20 JS + 26 harness，顺序 签到/令牌→保护名单→规则DAG→新建任务。
+- 计划：81 任务 done 44 / todo 37；18:00 自动任务已同步全部确认。

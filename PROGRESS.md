@@ -1741,3 +1741,11 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 现任务验收补充：T52（LAN 切换必须桌面身份 + lan-token ACL SYSTEM/Admins）、T57（不改 D:\AI\task-arbiter，临时副本验证+用户确认）、T60（$secretFileNames 加 notify-channels.json）、T69（schema 校验 + 旧库升级/回滚）
 
 **今晚顺序调整**：CI 验证 → T76+T75 → T82-A1 → 原 Batch1（T57/T60+T61+T62/T58+T59/T51/T8）→ Batch2（T82 剩余/T77/T78/T83 第一批/T84）→ 后续 T86 完整/ T52/T53/T65/T68/T73；T54 soak 后台启动。
+
+## 2026-12-02 17:4x 审计三处确认落地（T86/T57/T75）+ 验收补强
+
+- **T86**：临分支 `ci-probe` 探测（不推 main）→ 记录真实报错；workflow scope 错误→删分支+回报原文+标「需用户操作」，不重试/不绕过；成功→合入并改 ✅，记录「token scope 是误判，真因 .gitignore:38」。
+- **T57**：不应用生产 wrapper；%TEMP% 副本打最小补丁（reportToken 上报+让路宽限匹配，不重构）→ 临时实例验证 acquire→/api/processes 200→强杀 200；交付 diff/备份路径/一条命令回滚/验证日志；用户点头后才应用；应用后硬验收「下一次真实任务观测到 /api/processes 200」。
+- **T75（更严）**：默认只读回退；`-allow-local-write` 才可写且必须先拿锁，拿不到拒绝启动；锁 `data\arbiter.db.lock`（pid+启动时间双因子），持有者已死才接管，崩溃残留自动识别；含 kill 持锁进程后接管测试；docs 写清。
+- **补强**：T84 只读打开（mode=ro/immutable=1）+ verify 后目录无新增文件；T82 先验 v1 消费方字段再改 + v1/v2 字段共存 fixture + 修 `scripts/routes.go:19` 口径；T83 「9 个测试」= cmd/desktop/app_test.go 的 Go 测试，两层都要过，顺序：签到窗口+令牌/待还 → 保护名单 → 规则/DAG → 新建任务。
+- planctl 校验通过：**81 任务，done 44 / todo 37**；18:00 自动任务提示词已更新。
