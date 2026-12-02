@@ -55,9 +55,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		NotifyEnabled   *bool   `json:"notifyEnabled"`
 		NotifyToast     *bool   `json:"notifyToast"`
 		NotifyWechatURL *string `json:"notifyWechatURL"`
-		QuietFrom       *string `json:"quietFrom"`
-		QuietTo         *string `json:"quietTo"`
-		QuietMuteAll    *bool   `json:"quietMuteAll"`
+		// NotifyWechatClear 是「清除推送地址」的显式标志（T36 混版本保护）。
+		// 为什么需要：旧桌面端整份回传 settings 时永远带 notifyWechatURL:""，
+		// 若把空串直接当清除，旧桌面 + 新服务一开设置就抹掉用户配置。现在空串
+		// 单独出现 = 保持原值；只有 notifyWechatClear:true 才清除。
+		NotifyWechatClear *bool   `json:"notifyWechatClear"`
+		QuietFrom         *string `json:"quietFrom"`
+		QuietTo           *string `json:"quietTo"`
+		QuietMuteAll      *bool   `json:"quietMuteAll"`
 		// T24 任务队列 DAG：同时运行任务数上限（0=不限，1..64），改完立即生效。
 		MaxConcurrentTasks *int `json:"maxConcurrentTasks"`
 	}
@@ -121,16 +126,23 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// T35 通知：微信推送 URL 只收 https（正文可能含任务标题与内部状态，不明文外发）。
-	// 空串 = 未配置，合法；长度上限 500。
+	// T35/T36 通知：微信推送 URL 只收 https（正文可能含任务标题与内部状态，不明文外发）。
+	// 三态（混版本部署关键）：
+	//   不传（或传 null）              = 保持原值；
+	//   传非空新值                     = 更换；
+	//   notifyWechatClear=true         = 清除；
+	//   只传空串、没有 clear 标志       = **保持原值**（旧桌面端整份回传的兼容）。
 	var notifyWechatURL string
 	if req.NotifyWechatURL != nil {
 		notifyWechatURL = strings.TrimSpace(*req.NotifyWechatURL)
-		if err := notify.ValidateWechatURL(notifyWechatURL); err != nil {
-			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
-			return
+		if notifyWechatURL != "" {
+			if err := notify.ValidateWechatURL(notifyWechatURL); err != nil {
+				writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
+				return
+			}
 		}
 	}
+	wechatClear := req.NotifyWechatClear != nil && *req.NotifyWechatClear
 	// 免打扰时段先只做 trim；格式 + 配对校验放 WithState 里（需要旧值补另一端）。
 	quietFrom, quietTo := "", ""
 	if req.QuietFrom != nil {
@@ -204,7 +216,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if req.NotifyToast != nil {
 			st.Settings.NotifyToast = *req.NotifyToast
 		}
-		if req.NotifyWechatURL != nil {
+		if wechatClear {
+			// 显式清除（优先级最高：即使同一次请求里带了 URL 也以清除为准）。
+			st.Settings.NotifyWechatURL = ""
+		} else if req.NotifyWechatURL != nil && notifyWechatURL != "" {
+			// 只有非空新值才覆盖；空串没有 clear 标志 = 保持原值（旧桌面端兼容）。
 			st.Settings.NotifyWechatURL = notifyWechatURL
 		}
 		if req.QuietFrom != nil {
@@ -255,8 +271,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			st.Settings.LANPort != oldLANPort ||
 			st.Settings.ServicePort != oldServicePort
 		return http.StatusOK, map[string]any{
-			"ok":              true,
-			"settings":        st.Settings,
+			"ok": true,
+			// T36：与 /api/state 用同一个脱敏函数 —— 读回不含 notifyWechatURL，
+			// 只有 notifyWechatConfigured / notifyWechatHint。客户端不能拿读回值做 diff。
+			"settings":        core.RedactSettings(st.Settings),
 			"restartRequired": restartRequired,
 		}
 	})
@@ -284,6 +302,16 @@ func settingsDiff(old, next core.Settings) []map[string]any {
 		name := strings.Split(f.Tag.Get("json"), ",")[0]
 		if name == "" || name == "-" {
 			name = f.Name
+		}
+		// T36：敏感字段只记「变了」，不写 from/to（events 会进 /api/audit 与导出 zip，
+		// 写原值等于把 Server酱 key 泄漏到审计里）。集合见 core.SensitiveSettingFields。
+		if core.IsSensitiveSettingField(name) {
+			changes = append(changes, map[string]any{
+				"field":   name,
+				"secret":  true,
+				"changed": true,
+			})
+			continue
 		}
 		changes = append(changes, map[string]any{
 			"field": name,

@@ -261,8 +261,38 @@ __HANDLERS__
     SaveSettings: function (body) {
       var b = parseBody(body);
       if (!b) return '{"error":"bad_json"}';
-      STATE.settings = mergeInto(Object.assign({}, STATE.settings || {}), b);
-      return okJson({ restartRequired: false });
+      var next = Object.assign({}, STATE.settings || {});
+      // T36：服务端脱敏语义——明文微信 URL 只落库为「已配置 + 末尾提示」，
+      // state 里不保留原值（前端读回时也只看 configured/hint）。
+      // 混版本保护：空串单独出现 = 保持原值；只有 notifyWechatClear:true 才清除。
+      var clearWechat = b.notifyWechatClear === true;
+      delete b.notifyWechatClear;
+      if (Object.prototype.hasOwnProperty.call(b, 'notifyWechatURL')) {
+        var u = String(b.notifyWechatURL || '').trim();
+        delete b.notifyWechatURL;
+        if (u) {
+          // 与 core.WechatURLHint 同规则（主机 + key 末 4 位）；这里只用字符串
+          // 操作，避免模板字符串吃掉正则反斜杠。
+          var schemeAt = u.indexOf('://');
+          var rest = schemeAt >= 0 ? u.slice(schemeAt + 3) : '';
+          var slash = rest.indexOf('/');
+          var host = slash >= 0 ? rest.slice(0, slash) : rest;
+          var path = slash >= 0 ? rest.slice(slash) : '';
+          var q = path.indexOf('?');
+          if (q >= 0) path = path.slice(0, q);
+          while (path.length && path.charAt(path.length - 1) === '/') path = path.slice(0, -1);
+          if (path.slice(-5).toLowerCase() === '.send') path = path.slice(0, -5);
+          var key = path.slice(path.lastIndexOf('/') + 1);
+          next.notifyWechatConfigured = true;
+          next.notifyWechatHint = host + (key ? '…' + (key.length > 4 ? key.slice(-4) : key) : '');
+        }
+      }
+      if (clearWechat) {
+        delete next.notifyWechatConfigured;
+        delete next.notifyWechatHint;
+      }
+      STATE.settings = mergeInto(next, b);
+      return okJson({ restartRequired: false, settings: STATE.settings });
     },
     GetSettings: function () { return JSON.stringify(STATE.settings || {}); },
     GetHistory: function () {
@@ -346,8 +376,12 @@ __HANDLERS__
     GetForeignProcesses: function () { return JSON.stringify({ items: [] }); },
     RegisterForeignProcess: function () { return OK; },
     IgnoreForeignProcess: function () { return OK; },
-    GetLANInfo: function () { return JSON.stringify({ token: 'headless-token', urls: [] }); },
-    RotateLANToken: function () { return JSON.stringify({ ok: true, token: 'headless-token-2' }); },
+    // T36：/api/lan-info 不再回传令牌，只给 configured；令牌走 RevealLANToken 按需回读。
+    GetLANInfo: function () { return JSON.stringify({ lanAccess: false, lanPort: 0, configured: true, urls: [] }); },
+    RevealLANToken: function () {
+      return JSON.stringify({ ok: true, token: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' });
+    },
+    RotateLANToken: function () { return JSON.stringify({ ok: true, rotatedAt: '2026-12-02T10:00:00' }); },
     GetRuntimeInfo: function () {
       return JSON.stringify({ dataSource: 'local', dbPath: '(headless)', version: '0.0.1-headless' });
     },

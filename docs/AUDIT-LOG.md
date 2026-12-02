@@ -41,7 +41,7 @@
 | `task_requeued` | preempted 冷却到期，自动重新排队（T21） | `{"taskId","title","at","preemptCount","detail"}` | `internal/api/tasks/mutate.go`、`cmd/arbiter/main.go` |
 | `task_resumed` | 人工 resume：preempted 任务回排队；或清除 running 任务的 needsManual（T21） | `{"taskId","title","at"}`；clear-manual 分支额外带 `"mode":"clear_manual"` | `internal/api/tasks/mutate.go` |
 | `task_preempt_needs_manual` | 连续让路超限 / 让路超时，停止自动重排队、等人工（T21） | `{"taskId","title","reason","at"}` | `internal/api/tasks/mutate.go`、`cmd/arbiter/main.go` |
-| `settings_updated` | 保存设置且**字段真的发生变化**时（值没变不写） | `{"changes":[{"field","from","to"}...],"source"}` | `internal/api/admin/settings.go` |
+| `settings_updated` | 保存设置且**字段真的发生变化**时（值没变不写） | 普通字段：`{"changes":[{"field","from","to"}...],"source"}`；**敏感字段**：`{"field","secret":true,"changed":true}`（不写 from/to，T36） | `internal/api/admin/settings.go` |
 | `task_retry_scheduled` | 任务声明了重试策略、release 失败后自动重排（T24） | `{"taskId","title","attempts","at"}` | `internal/api/tasks/mutate.go` |
 | `task_failed` | 重试次数用尽，任务转 `failed` 放弃（T24） | `{"taskId","title","attempts","at"}` | 同上 |
 | `task_dep_failed` | 依赖任务失败，后继任务被级联标记 `failed`（T24） | `{"id","title","reason"}` | 同上 |
@@ -67,6 +67,13 @@
   actor 是调用方（`api`/`desktop`）或引擎推进点（`arbiter`）。
 - `settings_updated` 的 `changes` 用反射逐字段比较（以后新增设置字段自动覆盖），
   `from`/`to` 保留原始类型，指针字段未设置时是 `null`。
+- **敏感字段（T36 起）**：`notifyWechatURL` 这类密钥字段**只记「变了」**，形状是
+  `{"field":"notifyWechatURL","secret":true,"changed":true}`，**不写 from/to**
+  —— events 会进 `GET /api/audit` 与导出 zip，写原值等于把 Server酱 key 泄漏到审计里。
+  敏感字段清单在 `internal/core.SensitiveSettingFields`（加新字段时同步登记）。
+- **历史事件防御性脱敏**：T36 之前的 `settings_updated` 事件里可能已存着 from/to 原值。
+  `GET /api/audit` 与导出 zip 的 `events.json` 在读出时按字段名清洗成 `[REDACTED]`
+  （实现：`core.RedactAuditDetail`）；库里旧记录本身不删不改（审计不可篡改性）。
 - 失败的操作**不写事件**（例如重复批准返回 409、删除不存在的任务返回 404 都不留痕）。
 
 ## 3. 查询接口：`GET /api/audit`

@@ -327,3 +327,56 @@ func TestSettingsSetRequiresField(t *testing.T) {
 		t.Fatalf("空参数不该发起 HTTP 请求")
 	}
 }
+
+// TestToolDescriptionsSecretRedacted（T36）：MCP 工具描述不得再宣称返回令牌明文；
+// lan_info 只给 configured，令牌走桌面端 reveal；settings_get 明确说明敏感字段已脱敏。
+func TestToolDescriptionsSecretRedacted(t *testing.T) {
+	byName := map[string]string{}
+	for _, tl := range tools {
+		byName[tl.Name] = tl.Description
+	}
+
+	lan, ok := byName["arbiter_lan_info"]
+	if !ok {
+		t.Fatal("缺少 arbiter_lan_info")
+	}
+	if strings.Contains(lan, "token 是局域网接入密码明文") || strings.Contains(lan, "不要复述 token") {
+		t.Fatalf("T36 起 lan_info 描述不得再教模型「响应里有令牌明文」：%s", lan)
+	}
+	if !strings.Contains(lan, "不再含令牌明文") || !strings.Contains(lan, "configured") {
+		t.Fatalf("lan_info 描述应说明只返回 configured、不含令牌明文：%s", lan)
+	}
+
+	settings, ok := byName["arbiter_settings_get"]
+	if !ok {
+		t.Fatal("缺少 arbiter_settings_get")
+	}
+	if !strings.Contains(settings, "脱敏") || !strings.Contains(settings, "notifyWechatConfigured") {
+		t.Fatalf("settings_get 描述应说明敏感字段已脱敏：%s", settings)
+	}
+}
+
+// TestSettingsGetPassesThroughRedactedFields（T36）：服务的 settings 已是脱敏版时，
+// MCP 原样透传 configured/hint，不会把明文补回来。
+func TestSettingsGetPassesThroughRedactedFields(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"now":"x","settings":{"notifyWechatConfigured":true,` +
+			`"notifyWechatHint":"sctapi.ftqq.com…CRET","notifyWechatURL":"https://sctapi.ftqq.com/SHOULD-NOT-APPEAR.send"}}`))
+	}))
+	defer ts.Close()
+	s := newServerForBase(ts.URL)
+
+	resp := runOne(t, s, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"arbiter_settings_get","arguments":{}}}`)
+	text, isError := toolText(t, resp)
+	if isError {
+		t.Fatalf("不该是 isError：%s", text)
+	}
+	if !strings.Contains(text, `"notifyWechatConfigured":true`) || !strings.Contains(text, "sctapi.ftqq.com…CRET") {
+		t.Fatalf("应透传脱敏标记字段：%s", text)
+	}
+	// T36 防御：旧服务（部署滞后）仍可能回 notifyWechatURL，MCP 侧必须再剥一层，
+	// 确保密钥不进入模型上下文（其它字段透传语义不变）。
+	if strings.Contains(text, "SHOULD-NOT-APPEAR") || strings.Contains(text, "notifyWechatURL") {
+		t.Fatalf("MCP 输出不得包含 notifyWechatURL 原值/字段：%s", text)
+	}
+}

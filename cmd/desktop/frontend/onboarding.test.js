@@ -103,6 +103,9 @@ has('中性周期文案', /周期开始日（学期 \/ 项目 \/ 工作周期都
 has('AI 说明含上下文风险', /AI 代理读到的数据会进入它的上下文/);
 has('局域网令牌复制按钮', /id="onbCopyToken"/);
 has('局域网重启+防火墙提示', /需要重启服务才生效，并在防火墙放行/);
+has('向导显示令牌按钮', /id="onbShowToken"/);
+has('令牌按需 reveal（App.RevealLANToken）', /RevealLANToken\(\)/);
+has('令牌默认只看 configured（不默认回读明文）', /lanConfigured = info\.configured === true/);
 has('三条说明：托盘', /收进托盘/);
 has('三条说明：127.0.0.1', /只监听 127\.0\.0\.1/);
 has('三条说明：保护名单', /保护名单与资源阈值/);
@@ -156,7 +159,7 @@ has('esc 复用全局转义', /const esc = escHtml;/);
 has('数据源 dbPath 转义', /esc\(info\.dbPath/);
 has('数据源 baseUrl 转义', /esc\(info\.baseUrl/);
 has('地址来源转义', /esc\(from\)/);
-has('令牌转义', /const tokenHtml = lanToken \? esc\(lanToken\)/);
+has('令牌明文渲染过 esc（只在显示态）', /html = esc\(lanToken\)/);
 has('局域网 URL 转义', /urls\.map\(\(u\) => esc\(u\)\)/);
 has('导入文件名转义', /t\("import\.uploading", \{ name: esc\(file\.name\) \}\)/);
 has('导入错误原因转义', /esc\(e\.msg\)/);

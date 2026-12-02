@@ -46,8 +46,8 @@
 | `arbiter_state` | 读 | `GET /api/state` | 全量状态快照（任务/租约/课表/保留段/资源账本 ledger/settings） |
 | `arbiter_history` | 读 | `GET /api/history?limit=N` | 实测耗时历史（默认 200，上限 1000），用来估 durationMin |
 | `arbiter_foreign_list` | 读 | `GET /api/foreign-processes` | 疑似未登记的外部自动化进程（只提示，不结束进程） |
-| `arbiter_settings_get` | 读 | `GET /api/state` → `settings` | 服务没有独立 GET /api/settings，从 state 里提取 settings 子对象 |
-| `arbiter_lan_info` | 读 | `GET /api/lan-info` | 局域网接入信息；**响应含令牌明文**，只读不改 |
+| `arbiter_settings_get` | 读 | `GET /api/state` → `settings` | 服务没有独立 GET /api/settings，从 state 里提取 settings 子对象（**敏感字段已脱敏**：只回 `notifyWechatConfigured`/`notifyWechatHint`，不含 `notifyWechatURL` 原值，T36） |
+| `arbiter_lan_info` | 读 | `GET /api/lan-info` | 局域网接入信息（`lanAccess/lanPort/urls/configured`）；**T36 起不含令牌明文**，只读不改 |
 | `arbiter_presets_list` | 读 | `GET /api/security/presets` | 5 档预设 + 当前档位 + 风险说明 |
 | `arbiter_tasks_create` | 写 | `POST /api/tasks` | 建任务（title + resources 必填） |
 | `arbiter_acquire` | 写 | `POST /api/acquire` | 拿租约；409 是确定性拒绝，不要循环重试 |
@@ -100,7 +100,13 @@ MCP server **原样透传**非 2xx 响应体（不改写文案），并把工具
 
 - `arbiter_state` 数据量大（任务、租约、课表、设置），只在需要决策时调；
 - `arbiter_settings_get` 只取 `settings` 子对象，不把整份 state 推进上下文；
-- `arbiter_lan_info` 返回**令牌明文**，只在用户明确要求配置局域网接入时调用，不要主动读、不要复述。
+  **敏感字段已脱敏（T36）**：`notifyWechatURL` 不返回，只有 `notifyWechatConfigured`
+  与 `notifyWechatHint`（主机 + key 末 4 位）—— 读回值不能用于回填或 diff。
+  MCP 侧还会**防御性剥离** settings 里的 `notifyWechatURL`/`wechatURL`：部署滞后（旧服务
+  仍回原值）时也保证密钥不进入模型上下文。
+- `arbiter_lan_info` **不再返回令牌明文（T36）**：只给 `configured`（令牌是否已生成）。
+  MCP 也**不提供** reveal 工具 —— 令牌不该进入模型上下文；确需令牌时由用户在本机
+  桌面端显式回读（`POST /api/lan-token/reveal`，body `{"confirm":true}`）。
 
 ### 4.4 不伪装成桌面端
 

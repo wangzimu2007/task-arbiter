@@ -325,6 +325,10 @@ func (m *Manager) Export() (ExportInfo, error) {
 }
 
 // writeExportZip 把快照与 JSON 打进一个 zip（固定 4 个条目）。
+//
+// T36：settings.json 与 events.json 写的是**脱敏版**（不含 notifyWechatURL 等
+// 敏感字段原值，历史审计事件里的 from/to 也会被文本级清洗）；arbiter.db 本身仍含
+// 密钥（不改库结构就无法脱敏），导出物必须按机密数据保护 —— 见 docs/BACKUP.md。
 func writeExportZip(zipPath, snapshotPath string, st *core.State, events []store.Event) error {
 	f, err := os.Create(zipPath)
 	if err != nil {
@@ -342,11 +346,11 @@ func writeExportZip(zipPath, snapshotPath string, st *core.State, events []store
 			"defaultPolicy": string(st.Timetable.DefaultPolicy),
 			"termStart":     st.Timetable.TermStart,
 		}
-		if err := addJSONToZip(zw, "settings.json", st.Settings); err != nil {
+		if err := addJSONToZip(zw, "settings.json", core.RedactSettings(st.Settings)); err != nil {
 			writeErr = err
 		} else if err := addJSONToZip(zw, "calendar.json", calendar); err != nil {
 			writeErr = err
-		} else if err := addJSONToZip(zw, "events.json", events); err != nil {
+		} else if err := addJSONToZip(zw, "events.json", redactEvents(events, st.Settings.NotifyWechatURL)); err != nil {
 			writeErr = err
 		}
 	}
@@ -361,6 +365,23 @@ func writeExportZip(zipPath, snapshotPath string, st *core.State, events []store
 		return writeErr
 	}
 	return nil
+}
+
+// redactEvents 返回审计事件的脱敏副本（不改原切片：导出是只读操作）。
+//
+// 新 events 本来就不含敏感原值；这里额外清洗历史 events（旧版 settingsDiff 把
+// notifyWechatURL 的 from/to 原样写进去过）。secretValues 是当前已知的敏感原值，
+// 用于文本级兜底替换。
+func redactEvents(events []store.Event, secretValues ...string) []store.Event {
+	if len(events) == 0 {
+		return events
+	}
+	out := make([]store.Event, len(events))
+	copy(out, events)
+	for i := range out {
+		out[i].Detail = core.RedactAuditDetail(out[i].Detail, secretValues...)
+	}
+	return out
 }
 
 // addFileToZip 把磁盘文件流式写进 zip。

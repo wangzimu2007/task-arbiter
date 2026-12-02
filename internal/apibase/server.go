@@ -53,6 +53,14 @@ type Server struct {
 	// 只能放 query，必须限流/防枚举。icsMu 只保护这张小表，与业务锁无关。
 	icsMu    sync.Mutex
 	icsFails map[string]icsFailureState
+
+	// WechatHTTPClient 是服务端代发微信推送的 HTTP 客户端注入点（nil = 默认 8s 超时）。
+	// 单测/真机验证指向本地假 HTTP 服务；生产不设置，走默认。
+	WechatHTTPClient *http.Client
+
+	// 微信推送限流（滑动窗口）：wechatMu 只保护 wechatTimes，与业务锁无关。
+	wechatMu    sync.Mutex
+	wechatTimes []time.Time
 }
 
 // CurTime 返回当前时间（原来的未导出 now()）；Now 为测试注入点，未注入时用 time.Now。

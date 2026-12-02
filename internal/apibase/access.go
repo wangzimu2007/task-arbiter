@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -370,7 +371,9 @@ func (s *Server) RotateLANToken() (string, error) {
 // ServeLANTokenRotate 处理 POST /api/lan-token/rotate：仅本机可调（非本机一律 403）。
 //
 // 为什么只给本机：这个接口等于"重置局域网密码"，暴露给局域网等于把控制权交出去。
-// 返回体只包含新令牌（调用方拿着它去更新客户端）；令牌不会进日志。
+// T36 起**不再回传新令牌**：只返回 {ok, rotatedAt}；需要令牌值的调用方显式走
+// POST /api/lan-token/reveal。理由同 /api/lan-info：轮换结果不该顺手落进
+// 客户端日志/模型上下文。
 func (s *Server) ServeLANTokenRotate(w http.ResponseWriter, r *http.Request) {
 	if !IsLoopback(r.RemoteAddr) {
 		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
@@ -380,13 +383,15 @@ func (s *Server) ServeLANTokenRotate(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	tok, err := s.RotateLANToken()
-	if err != nil {
+	if _, err := s.RotateLANToken(); err != nil {
 		log.Printf("警告：轮换局域网令牌失败：%v", err)
 		WriteJSON(w, http.StatusInternalServerError, ErrBody("internal_error", err.Error()))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "token": tok})
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"rotatedAt": s.CurTime().Format("2006-01-02T15:04:05"),
+	})
 }
 
 // settingsSnapshot 每个请求读一次当前设置（改 AI 访问模式/严格模式立即生效，不用重启）。
@@ -744,18 +749,21 @@ func allowedWhenOff(r *http.Request) bool {
 }
 
 // lanInfoResponse 是 GET /api/lan-info 的响应体。
+//
+// T36 起**不再返回令牌明文**：默认响应只有接入状态与 URL（令牌值走
+// POST /api/lan-token/reveal 显式获取）。configured 告诉界面「令牌是否已生成」。
 type lanInfoResponse struct {
-	LANAccess bool     `json:"lanAccess"`
-	LANPort   int      `json:"lanPort"`
-	Token     string   `json:"token"`
-	URLs      []string `json:"urls"`
+	LANAccess  bool     `json:"lanAccess"`
+	LANPort    int      `json:"lanPort"`
+	Configured bool     `json:"configured"`
+	URLs       []string `json:"urls"`
 }
 
-// ServeLANInfo 处理 GET /api/lan-info：返回局域网接入信息（含令牌明文）。
+// ServeLANInfo 处理 GET /api/lan-info：返回局域网接入信息（**不含令牌明文**）。
 //
-// 只允许本机调用：响应里的令牌等同密码，局域网里任何人都能取就失去意义了。
-// lanAccess=false 时 urls 为空数组，但照样返回令牌 —— 让用户能先把手机上的
-// 客户端配好，再回本机开开关。
+// 只允许本机调用：URL 里的地址/端口算主机信息，不往局域网里再广播一份。
+// lanAccess=false 时 urls 为空数组，但照样返回 configured —— 让用户能先看到
+// 「令牌已就绪」再把开关打开。需要令牌值时调 POST /api/lan-token/reveal。
 func (s *Server) ServeLANInfo(w http.ResponseWriter, r *http.Request) {
 	if !IsLoopback(r.RemoteAddr) {
 		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
@@ -776,10 +784,10 @@ func (s *Server) ServeLANInfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := lanInfoResponse{
-		LANAccess: settings.LANAccess,
-		LANPort:   settings.LANPort,
-		Token:     s.LANToken(),
-		URLs:      []string{},
+		LANAccess:  settings.LANAccess,
+		LANPort:    settings.LANPort,
+		Configured: s.HasLANToken(),
+		URLs:       []string{},
 	}
 	if settings.LANAccess {
 		port := settings.LANPort
@@ -792,6 +800,60 @@ func (s *Server) ServeLANInfo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	WriteJSON(w, http.StatusOK, resp)
+}
+
+// lanTokenRevealRequest 是 POST /api/lan-token/reveal 的请求体。
+//
+// 必须显式 confirm=true：把「回读密码」从默认行为变成一个刻意动作（前端点按钮 /
+// 脚本显式调用），避免顺手 GET 一下就把令牌带进日志或模型上下文。
+type lanTokenRevealRequest struct {
+	Confirm bool `json:"confirm"`
+}
+
+// ServeLANTokenReveal 处理 POST /api/lan-token/reveal：仅本机可调，返回令牌明文。
+//
+// 这是**软边界**而不是强认证：本机任意程序都能加 confirm 调用（伪造
+// X-Arbiter-Client: desktop 也拦不住）。真正的防泄露靠「默认不回读」+ 后续
+// capability/DPAPI 加固（T38）；本轮只把「无意识的顺手读取」堵掉。
+//
+// 令牌不写日志、不进错误信息；需要令牌值的调用方（桌面端/用户）显式来要。
+func (s *Server) ServeLANTokenReveal(w http.ResponseWriter, r *http.Request) {
+	if !IsLoopback(r.RemoteAddr) {
+		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "unauthorized"})
+		return
+	}
+	if r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	var req lanTokenRevealRequest
+	// 限制 body 上限：这条接口只该收到 `{"confirm":true}`。
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil || !req.Confirm {
+		WriteJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "confirm_required",
+			"hint":  `回读令牌需要显式确认：POST {"confirm":true}`,
+		})
+		return
+	}
+	tok := s.LANToken() // 首次调用会生成并落盘（0600 + 收紧 ACL）
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "token": tok})
+}
+
+// HasLANToken 判断令牌是否已经存在（读内存缓存或磁盘文件），**不会触发生成**。
+//
+// 给 /api/lan-info 的 configured 字段用：不能让一次只读查询顺手把令牌生成出来
+// （惰性生成语义保持：只有真正需要令牌时（严格模式/局域网请求/reveal）才落盘）。
+func (s *Server) HasLANToken() bool {
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
+	if s.lanToken != "" {
+		return true
+	}
+	b, err := os.ReadFile(s.LANTokenPath())
+	if err != nil {
+		return false
+	}
+	return isLANToken(strings.TrimSpace(string(b)))
 }
 
 // requestPort 从 Host 头里取端口，取不到用 fallback。

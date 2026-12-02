@@ -63,9 +63,10 @@ func TestRemoteSendsDesktopClientHeader(t *testing.T) {
 }
 
 // TestAppGetLANInfo：GetLANInfo 走 GET /api/lan-info 并把响应原样转成 JSON 字符串。
+// T36 起响应不再含令牌明文（只有 configured），令牌值走 RevealLANToken。
 func TestAppGetLANInfo(t *testing.T) {
 	srv, c := newCaptureServer(t, 200,
-		`{"lanAccess":true,"lanPort":18787,"token":"abc123","urls":["http://192.168.1.44:18787"]}`)
+		`{"lanAccess":true,"lanPort":18787,"configured":true,"urls":["http://192.168.1.44:18787"]}`)
 	app := &App{srv: newRemoteAPI(srv.URL)}
 
 	out, err := app.GetLANInfo()
@@ -79,12 +80,43 @@ func TestAppGetLANInfo(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &m); err != nil {
 		t.Fatalf("返回值应是 JSON 字符串：%q err=%v", out, err)
 	}
-	if m["token"] != "abc123" || m["lanAccess"] != true || m["lanPort"] != float64(18787) {
+	if _, has := m["token"]; has {
+		t.Fatalf("T36 起 GetLANInfo 不得返回令牌字段：%v", m)
+	}
+	if m["configured"] != true || m["lanAccess"] != true || m["lanPort"] != float64(18787) {
 		t.Fatalf("字段未透传：%v", m)
 	}
 	urls, ok := m["urls"].([]any)
 	if !ok || len(urls) != 1 || urls[0] != "http://192.168.1.44:18787" {
 		t.Fatalf("urls 未透传：%v", m["urls"])
+	}
+}
+
+// TestAppRevealLANToken：显式回读令牌走 POST /api/lan-token/reveal + {"confirm":true}。
+func TestAppRevealLANToken(t *testing.T) {
+	srv, c := newCaptureServer(t, 200, `{"ok":true,"token":"abc123"}`)
+	app := &App{srv: newRemoteAPI(srv.URL)}
+
+	out, err := app.RevealLANToken()
+	if err != nil {
+		t.Fatalf("RevealLANToken 出错：%v", err)
+	}
+	if c.method != http.MethodPost || c.path != "/api/lan-token/reveal" {
+		t.Fatalf("请求不符：%s %s", c.method, c.path)
+	}
+	var sent map[string]any
+	if err := json.Unmarshal([]byte(c.body), &sent); err != nil {
+		t.Fatalf("请求体应是 JSON：%q err=%v", c.body, err)
+	}
+	if sent["confirm"] != true {
+		t.Fatalf("reveal 必须带 confirm=true：%v", sent)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		t.Fatalf("返回值应是 JSON 字符串：%q err=%v", out, err)
+	}
+	if m["token"] != "abc123" {
+		t.Fatalf("令牌未透传：%v", m)
 	}
 }
 

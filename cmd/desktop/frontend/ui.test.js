@@ -230,6 +230,7 @@ hasD('局域网开关', /id="setLan" type="checkbox"/);
 hasD('局域网端口', /id="setLanPort" type="number" min="0" max="65535"/);
 hasD('令牌显示', /id="setToken"/);
 hasD('令牌复制', /id="setCopyToken"/);
+hasD('令牌按需显示按钮（默认不回读）', /id="setShowToken"/);
 hasD('令牌轮换按钮', /id="setRotateToken"/);
 hasD('防火墙脚本路径提示', /scripts\\lan-firewall\.ps1 -Action add -Port/);
 hasD('重启黄条', /id="setRestartHint" hidden/);

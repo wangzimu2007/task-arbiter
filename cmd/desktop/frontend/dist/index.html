@@ -1930,6 +1930,7 @@
                 <span data-i18n="onb.token" class="set-ro">访问令牌</span>
                 <code class="token" id="setToken">—</code>
                 <button data-i18n="common.copy" id="setCopyToken" type="button">复制</button>
+                <button data-i18n="settings.showToken" data-i18n-title="settings.showTokenTitle" id="setShowToken" type="button" aria-expanded="false" title="回读并明文显示令牌（30 秒后自动隐藏）">显示令牌</button>
                 <button data-i18n="settings.rotate" data-i18n-title="settings.rotateTitle" id="setRotateToken" type="button" title="生成新令牌，旧令牌立即失效">轮换令牌</button>
               </div>
               <div class="onb-urls" id="setUrls"></div>
@@ -2000,9 +2001,12 @@
                 </div>
                 <button data-i18n="settings.notifyWechatSave" id="setNotifyWechatSave" type="button">保存推送地址</button>
                 <button data-i18n="settings.notifyWechatTest" id="setNotifyWechatTest" type="button">发送测试推送</button>
+                <button data-i18n="settings.notifyWechatClear" id="setNotifyWechatClear" type="button">清除推送地址…</button>
               </div>
               <div class="onb-msg" id="setNotifyWechatMsg"></div>
-              <p data-i18n="settings.notifyWechatNote" class="note">只有「重要」通知才会推送，且免打扰时段一律不发；推送由桌面端直接 POST，不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。</p>
+              <p class="note" id="setNotifyWechatState"></p>
+              <p class="note" id="setNotifyWechatRemoteHint" hidden></p>
+              <p data-i18n="settings.notifyWechatNote" class="note">只有「重要」通知才会推送，且免打扰时段一律不发；推送由本机服务代发（桌面端只转发），不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。</p>
             </div>
             <!-- T35：免打扰（跨零点支持；应用内列表仍记录） -->
             <div class="set-card" id="setCardNotifyQuiet">
@@ -2257,6 +2261,7 @@
           <span data-i18n="onb.token" class="f">访问令牌</span>
           <code class="token" id="onbToken">—</code>
           <button data-i18n="common.copy" id="onbCopyToken">复制</button>
+          <button data-i18n="settings.showToken" data-i18n-title="settings.showTokenTitle" id="onbShowToken" type="button" aria-expanded="false" title="回读并明文显示令牌（30 秒后自动隐藏）">显示令牌</button>
         </div>
         <div class="onb-urls" id="onbUrls">—</div>
         <p class="note"><span data-i18n="onb.lanNotePrefix">开启或改端口后需要重启服务才生效，并在防火墙放行（</span><code data-i18n="onb.lanNoteCode">scripts\lan-firewall.ps1 -Action add -Port &lt;端口&gt;</code><span data-i18n="onb.lanNoteSuffix">，需管理员）。</span></p>
@@ -2351,6 +2356,7 @@ const I18N = {
     "ics.notEnabled": "局域网访问未开启：这个地址目前只能在本机使用；要在手机上订阅，先在「访问与安全」里打开「局域网访问」并重启服务。",
     "ics.localMode": "当前是本地库模式（没有连接 HTTP 服务），ICS 订阅不可用；用服务模式启动后可用。",
     "ics.tokenMissing": "还没有可用的访问令牌：先打开「访问与安全」并启用局域网访问。",
+    "ics.revealHint": "点击「复制订阅地址」时才会回读令牌并生成地址（默认不回读）",
     "ics.bridgeError": "读取局域网信息失败：{detail}",
     "app.brand": "任务仲裁 · task-arbiter",
     "app.docTitle": "任务仲裁",
@@ -2735,8 +2741,11 @@ const I18N = {
     "import.templateStarted": "模板已开始下载",
     "import.uploading": "正在导入 {name} …",
     "lan.addressesPrefix": "局域网地址：",
+    "lan.configured": "已配置（令牌不回显）",
+    "lan.configuredHint": "已配置（末尾 {hint}）",
     "lan.noToken": "（未取到令牌）",
     "lan.offPlaceholder": "（未开启局域网；开启并重启服务后这里显示访问地址）",
+    "lan.revealFailed": "读取令牌失败：{detail}",
     "lease.releaseConfirmBody": "任务会标记为已完成，租约记录不再保留。",
     "lease.releaseConfirmTitle": "释放「{name}」的租约？",
     "metrics.aria": "资源趋势图：CPU / 内存 / 显存占用百分比",
@@ -3074,11 +3083,21 @@ const I18N = {
     "settings.notifyToastTest": "发送测试通知",
     "settings.notifyToastTitle": "用 PowerShell 子进程发 Windows toast（尽力而为，失败只写日志）",
     "settings.notifyWechat": "微信推送（可选）",
+    "settings.notifyWechatClear": "清除推送地址…",
+    "settings.notifyWechatClearBody": "清除后不再推送微信通知；其它设置不受影响。",
+    "settings.notifyWechatClearOk": "清除",
+    "settings.notifyWechatClearTitle": "清除微信推送地址？",
+    "settings.notifyWechatCleared": "推送地址已清除",
+    "settings.notifyWechatConfiguredPh": "已配置（{hint}），输入新值以更换",
     "settings.notifyWechatLabel": "推送 URL（Server酱，https://）",
-    "settings.notifyWechatNote": "只有「重要」通知才会推送，且免打扰时段一律不发；推送由桌面端直接 POST，不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。",
+    "settings.notifyWechatNote": "只有「重要」通知才会推送，且免打扰时段一律不发；推送由本机服务代发（桌面端只转发），不经过任何第三方中转。推送内容包含通知标题与正文，收件地址只存在本机库里。",
     "settings.notifyWechatPlaceholder": "https://sctapi.ftqq.com/&lt;key&gt;.send",
     "settings.notifyWechatSave": "保存推送地址",
     "settings.notifyWechatSaved": "推送地址已保存",
+    "settings.notifyWechatSavedNoEcho": "已保存（密钥不回显）",
+    "settings.notifyWechatStateOff": "未配置微信推送（不发送）",
+    "settings.notifyWechatRemoteHint": "当前连接的是远程服务（{base}）：远程模式不支持微信推送（本机代发端点只接受本机请求）。请在本机桌面端配置/发送。",
+    "settings.notifyWechatStateOn": "已配置（{hint}）；读回不回显，输入新值可更换",
     "settings.notifyWechatTest": "发送测试推送",
     "settings.notifyWechatTitle": "只接受 https:// 地址；留空 = 不推送",
     "settings.paneAbout": "关于与更新",
@@ -3123,6 +3142,9 @@ const I18N = {
     "settings.riskTitle": "风险说明（先看再切）",
     "settings.rotate": "轮换令牌",
     "settings.rotateTitle": "生成新令牌，旧令牌立即失效",
+    "settings.showToken": "显示令牌",
+    "settings.showTokenTitle": "回读并明文显示令牌（30 秒后自动隐藏）",
+    "settings.hideToken": "隐藏令牌",
     "settings.runtimeCard": "数据源 / 服务地址",
     "settings.runtimeLoading": "正在读取运行信息…",
     "settings.save": "保存",
@@ -3258,8 +3280,8 @@ const I18N = {
     "token.rotateConfirmBody": "旧令牌会立即失效，已经配好令牌的其它设备需要重新填；桌面端也要重启才会用上新令牌。",
     "token.rotateConfirmTitle": "轮换局域网访问令牌？",
     "token.rotateFailed": "轮换失败：{detail}",
-    "token.rotated": "已轮换 · 旧令牌立即失效；桌面端需重启",
-    "token.rotatedToast": "令牌已轮换 · 桌面端需重启",
+    "token.rotated": "已轮换 · 旧令牌立即失效；其它设备需重新配置令牌",
+    "token.rotatedToast": "令牌已轮换 · 其它设备需重新配置令牌",
     "token.rotating": "正在轮换…",
     "toolbar.modeTitle": "当前时段 · 点击查看/编辑保留段",
     "toolbar.modeTitleAway": "上课窗口 {title}{time} · 点击查看/编辑保留段",
@@ -3367,6 +3389,7 @@ const I18N = {
     "ics.notEnabled": "LAN access is off: this URL currently works on this machine only. To subscribe from a phone, enable LAN access under Access & Security and restart the service.",
     "ics.localMode": "Local database mode (no HTTP service connected); the ICS subscription is unavailable. Start in service mode to use it.",
     "ics.tokenMissing": "No access token yet: open Access & Security and enable LAN access first.",
+    "ics.revealHint": "The token is read only when you click \"Copy subscription URL\" (not by default)",
     "ics.bridgeError": "Failed to read LAN info: {detail}",
     "app.brand": "Task Arbiter · task-arbiter",
     "app.docTitle": "Task Arbiter",
@@ -3751,8 +3774,11 @@ const I18N = {
     "import.templateStarted": "Template download started",
     "import.uploading": "Importing {name} …",
     "lan.addressesPrefix": "LAN addresses: ",
+    "lan.configured": "Configured (token not echoed)",
+    "lan.configuredHint": "Configured (ends with {hint})",
     "lan.noToken": "(no token)",
     "lan.offPlaceholder": "(LAN is off; addresses appear here after enabling and restarting the service)",
+    "lan.revealFailed": "Failed to read the token: {detail}",
     "lease.releaseConfirmBody": "The task will be marked complete; the lease record will not be kept.",
     "lease.releaseConfirmTitle": "Release the lease for \"{name}\"?",
     "metrics.aria": "Resource trend: CPU / memory / VRAM usage percentages",
@@ -4090,11 +4116,21 @@ const I18N = {
     "settings.notifyToastTest": "Send test notification",
     "settings.notifyToastTitle": "Send Windows toast via a PowerShell child process (best effort, failures only logged)",
     "settings.notifyWechat": "WeChat push (optional)",
+    "settings.notifyWechatClear": "Clear push URL…",
+    "settings.notifyWechatClearBody": "No more WeChat pushes after clearing; other settings are unaffected.",
+    "settings.notifyWechatClearOk": "Clear",
+    "settings.notifyWechatClearTitle": "Clear the WeChat push URL?",
+    "settings.notifyWechatCleared": "Push URL cleared",
+    "settings.notifyWechatConfiguredPh": "Configured ({hint}); enter a new value to replace",
     "settings.notifyWechatLabel": "Push URL (ServerChan, https://)",
-    "settings.notifyWechatNote": "Only \"important\" notifications are pushed, and quiet hours always suppress pushes. The desktop app POSTs directly, no third-party relay. Pushed content includes the title and body; the URL is stored only in the local database.",
+    "settings.notifyWechatNote": "Only \"important\" notifications are pushed, and quiet hours always suppress pushes. Pushes are sent by the local service (the desktop app only forwards them), with no third-party relay. Pushed content includes the title and body; the URL is stored only in the local database.",
     "settings.notifyWechatPlaceholder": "https://sctapi.ftqq.com/&lt;key&gt;.send",
     "settings.notifyWechatSave": "Save push URL",
     "settings.notifyWechatSaved": "Push URL saved",
+    "settings.notifyWechatSavedNoEcho": "Saved (the secret is not echoed back)",
+    "settings.notifyWechatStateOff": "No WeChat push configured (nothing is sent)",
+    "settings.notifyWechatRemoteHint": "Connected to a remote service ({base}): WeChat push is not supported in remote mode (the local send endpoint accepts loopback only). Configure/send from the desktop app on the host machine.",
+    "settings.notifyWechatStateOn": "Configured ({hint}); reads are masked, enter a new value to replace",
     "settings.notifyWechatTest": "Send test push",
     "settings.notifyWechatTitle": "Only https:// URLs; leave empty to disable pushing",
     "settings.paneAbout": "About & updates",
@@ -4139,6 +4175,9 @@ const I18N = {
     "settings.riskTitle": "Risk notes (read before switching)",
     "settings.rotate": "Rotate token",
     "settings.rotateTitle": "Generate a new token; the old one becomes invalid immediately",
+    "settings.showToken": "Show token",
+    "settings.showTokenTitle": "Read and reveal the token in plain text (auto-hides after 30 seconds)",
+    "settings.hideToken": "Hide token",
     "settings.runtimeCard": "Data source / service address",
     "settings.runtimeLoading": "Reading runtime info…",
     "settings.save": "Save",
@@ -4274,8 +4313,8 @@ const I18N = {
     "token.rotateConfirmBody": "The old token becomes invalid immediately; other devices that have it must be updated. The desktop app also needs a restart to use the new token.",
     "token.rotateConfirmTitle": "Rotate the LAN access token?",
     "token.rotateFailed": "Rotate failed: {detail}",
-    "token.rotated": "Rotated · the old token is invalid immediately; restart the desktop app",
-    "token.rotatedToast": "Token rotated · restart the desktop app",
+    "token.rotated": "Rotated · the old token is invalid immediately; other devices must be reconfigured",
+    "token.rotatedToast": "Token rotated · other devices must be reconfigured",
     "token.rotating": "Rotating…",
     "toolbar.modeTitle": "Current window · click to view/edit reserved blocks",
     "toolbar.modeTitleAway": "Class window {title}{time} · click to view/edit reserved blocks",
@@ -7865,6 +7904,8 @@ function watchSystemLang() {
         restartRequired = res.restartRequired === true;
         // T35：保存成功后把服务端返回的 settings 回填到通知设置组（开关/免打扰立即生效）
         if (window.__applyNotifySettings) window.__applyNotifySettings(res.settings || body);
+        // T36：微信 URL 已提交（或本次没改）→ 清空输入框，密钥不留在 DOM 里
+        if (window.__notifyAfterSave) window.__notifyAfterSave();
       } catch (err) {
         showToast(t("err.save", { detail: (err && err.message) || err }));
         if ($("setMsg")) { $("setMsg").className = "onb-msg err"; $("setMsg").textContent = t("err.save", { detail: (err && err.message) || err }); }
@@ -7872,7 +7913,8 @@ function watchSystemLang() {
       }
       // 监听地址是启动时定的：改了局域网/服务端口必须重启服务才生效，明确提示别让人以为开关坏了
       if ($("setRestartHint")) $("setRestartHint").hidden = !restartRequired;
-      showToast(restartRequired ? t("settings.saveOkRestart") : t("editor.saved"));
+      showToast(restartRequired ? t("settings.saveOkRestart")
+        : (body.notifyWechatURL ? t("settings.notifyWechatSavedNoEcho") : t("editor.saved")));
       if ($("setMsg")) {
         $("setMsg").className = "onb-msg " + (restartRequired ? "warn" : "ok");
         $("setMsg").textContent = restartRequired ? t("settings.saveOkRestartLan") : t("editor.saved");
@@ -8525,7 +8567,12 @@ function watchSystemLang() {
     const ONBOARD_KEY = "arbiter.onboarded.v2";
     const App = () => window.go.main.App;
     let importTarget = "onb";   // 导入按钮来源：onb=向导 / set=设置卡
-    let lanToken = "";          // 最近一次 GetLANInfo 拿到的令牌（复制按钮用）
+    // T36：局域网令牌默认不回读。/api/lan-info 只给 configured，令牌按需 reveal。
+    let lanToken = "";           // 已回读到的令牌（复制 / 显示 / ICS 用；不持久化）
+    let lanConfigured = false;   // 服务端是否已生成令牌（/api/lan-info 的 configured）
+    let lanTokenVisible = false; // 「显示令牌」是否处于明文展示状态
+    let lanRevealTimer = null;   // 明文展示 30 秒后自动隐藏
+    const LAN_TOKEN_SHOW_MS = 30000;
 
     // ---------- 通用小工具 ----------
     // 业务错误体是 {"error":"code","detail":"..."}：detail 更具体，优先展示
@@ -8582,6 +8629,18 @@ function watchSystemLang() {
       }
     }
 
+    // P2-2：判断当前是不是「远程服务」（连另一台机器），远程模式不支持微信推送。
+    // 只看 baseUrl 的主机：本机字面量（127.0.0.1 / localhost / ::1）= 本机服务；其它 = 远程。
+    function isRemoteDesktopService(info) {
+      if (!info || info.dataSource === "local") return false;
+      const base = String(info.baseUrl || "");
+      if (!base) return false;
+      const m = /^[a-z]+:\/\/([^/?#]+)/i.exec(base);
+      if (!m) return false;
+      const host = m[1].replace(/^\[|\]$/g, "").replace(/:\d+$/, "").toLowerCase();
+      return !(host === "127.0.0.1" || host === "localhost" || host === "::1");
+    }
+
     // 读一次运行信息，同时刷新向导与设置卡（数据源 + 服务地址）。
     async function loadRuntimeInfo() {
       let info = {};
@@ -8594,9 +8653,86 @@ function watchSystemLang() {
       }
       renderRuntime(info);
       renderServiceAddr(info);
+      // P2-2：远程模式不支持微信推送（本机代发端点只接受 loopback），给用户明确提示。
+      const remoteHint = $("setNotifyWechatRemoteHint");
+      if (remoteHint) {
+        const remote = isRemoteDesktopService(info);
+        remoteHint.hidden = !remote;
+        remoteHint.textContent = remote
+          ? t("settings.notifyWechatRemoteHint", { base: String(info.baseUrl || "") })
+          : "";
+      }
     }
     // 设置抽屉「关于与更新」也用这两个加载函数（同一份渲染逻辑，别维护第二套）
     window.__loadRuntimeInfo = loadRuntimeInfo;
+
+    // ---------- T36 令牌：默认只显示「已配置」，按需 reveal（不持久化明文） ----------
+    function lanHintOf(tok) {
+      const s = String(tok || "");
+      return s.length > 4 ? "…" + s.slice(-4) : "";
+    }
+    // 令牌显示三态：明文（显示中）/ 已配置（掩码 + 末尾提示）/ 未配置。
+    // 动态值进 innerHTML 前统一过 escHtml（令牌来自后端）。
+    function renderLanToken() {
+      let html;
+      if (lanTokenVisible && lanToken) html = esc(lanToken);
+      else if (lanConfigured) html = esc(lanToken ? t("lan.configuredHint", { hint: lanHintOf(lanToken) }) : t("lan.configured"));
+      else html = esc(t("lan.noToken"));
+      if ($("setToken")) $("setToken").innerHTML = html;
+      if ($("onbToken")) $("onbToken").innerHTML = html;
+      const shown = !!(lanTokenVisible && lanToken);
+      ["setShowToken", "onbShowToken"].forEach((id) => {
+        const btn = $(id);
+        if (!btn) return;
+        btn.textContent = shown ? t("settings.hideToken") : t("settings.showToken");
+        btn.setAttribute("aria-expanded", shown ? "true" : "false");
+      });
+    }
+    function hideLanToken(keepCache) {
+      lanTokenVisible = false;
+      if (lanRevealTimer) { clearTimeout(lanRevealTimer); lanRevealTimer = null; }
+      if (!keepCache) lanToken = "";
+      renderLanToken();
+    }
+    function startLanTokenHideTimer() {
+      if (lanRevealTimer) clearTimeout(lanRevealTimer);
+      lanRevealTimer = setTimeout(() => { hideLanToken(true); }, LAN_TOKEN_SHOW_MS);
+    }
+    // 按需回读令牌：走桌面绑定 App.RevealLANToken（服务端仅本机 + confirm）。
+    // 失败抛错交给调用方提示；错误文本里只有异常信息，不含令牌。
+    async function revealLanToken(force) {
+      if (!force && lanToken) return lanToken;
+      const app = App();
+      if (!app || typeof app.RevealLANToken !== "function") {
+        throw new Error(t("common.unknownError"));
+      }
+      const res = JSON.parse(await app.RevealLANToken() || "{}");
+      if (!res || res.ok !== true || !res.token) {
+        // 只抛裸原因（不回读 URL/令牌）；外层统一 t("lan.revealFailed", {detail})
+        throw new Error(errText(res) || t("common.unknownError"));
+      }
+      lanToken = String(res.token);
+      lanConfigured = true;
+      renderLanToken();
+      return lanToken;
+    }
+    async function ensureLanToken() { return lanToken || await revealLanToken(false); }
+    async function showLanToken() {
+      try {
+        await revealLanToken(false);
+        lanTokenVisible = true;
+        renderLanToken();
+        startLanTokenHideTimer();
+      } catch (err) {
+        showToast(t("lan.revealFailed", { detail: String((err && err.message) || err) }));
+      }
+    }
+    // 给其它 IIFE（轮换 / ICS）用的桥：不把明文令牌挂到 window 上，只暴露动作。
+    window.__ensureLanToken = ensureLanToken;
+    window.__showLanToken = showLanToken;
+    window.__hideLanToken = hideLanToken;
+    window.__resetLanToken = () => { lanToken = ""; lanTokenVisible = false; };
+    window.__lanTokenCached = () => lanToken;
 
     // ---------- 局域网信息：向导与设置卡共用（令牌 / 局域网 URL） ----------
     async function loadLanInfo() {
@@ -8607,12 +8743,14 @@ function watchSystemLang() {
         if ($("onbUrls")) $("onbUrls").innerHTML = t("err.readLan", { detail: esc(err) });
         return;
       }
-      lanToken = String(info.token || "");
+      // T36：响应不再含令牌明文，只有 configured；令牌按需 reveal（见 revealLanToken）。
+      // 兼容旧版后端：万一还回 token（升级过渡），缓存起来但仍按「显示状态」渲染。
+      // 混版本兼容：旧服务（部署滞后）仍会在 /api/lan-info 里回 token；
+      // 新服务只给 configured。两者任一为真都算「已配置」。
+      lanConfigured = info.configured === true || !!info.token;
+      if (!lanToken && info.token) lanToken = String(info.token);
+      renderLanToken();
       const urls = Array.isArray(info.urls) ? info.urls : [];
-      // 令牌 / 地址都来自后端，拼进 innerHTML 前统一 escHtml
-      const tokenHtml = lanToken ? esc(lanToken) : esc(t("lan.noToken"));
-      if ($("onbToken")) $("onbToken").innerHTML = tokenHtml;
-      if ($("setToken")) $("setToken").innerHTML = tokenHtml;
       const urlsHtml = urls.length
         ? urls.map((u) => esc(u)).join(" · ")
         : esc(t("lan.offPlaceholder"));
@@ -8745,9 +8883,15 @@ function watchSystemLang() {
       }
     }
 
-    // ---------- 复制令牌：Wails 剪贴板 → 浏览器 API → execCommand 三级兜底 ----------
-    function copyToken() {
-      const tok = String(lanToken || "");
+    // ---------- 复制令牌：先按需 reveal，再 Wails 剪贴板 → 浏览器 API → execCommand 三级兜底 ----------
+    async function copyToken() {
+      let tok = "";
+      try {
+        tok = String(await ensureLanToken() || "");
+      } catch (err) {
+        showToast(t("lan.revealFailed", { detail: String((err && err.message) || err) }));
+        return;
+      }
       if (!tok) { showToast(t("token.noToken")); return; }
       try {
         if (window.runtime && window.runtime.ClipboardSetText) {
@@ -8848,6 +8992,12 @@ function watchSystemLang() {
     });
     if ($("onbCopyToken")) $("onbCopyToken").addEventListener("click", copyToken);
     if ($("setCopyToken")) $("setCopyToken").addEventListener("click", copyToken);
+    // T36：「显示令牌」才 reveal（30 秒后自动隐藏；再点一次立即隐藏）
+    ["onbShowToken", "setShowToken"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("click", () => {
+        if (lanTokenVisible) hideLanToken(true); else showLanToken();
+      });
+    });
     if ($("setReopenOnb")) $("setReopenOnb").addEventListener("click", () => {
       try { localStorage.removeItem(ONBOARD_KEY); } catch (e) { /* 清不掉也能打开 */ }
       openOnboarding();
@@ -9148,16 +9298,42 @@ function watchSystemLang() {
   // 入参既可以是 /api/state 的原始 settings（notifyXxx 长字段名），也可以是本函数
   // 的返回值（enabled/toast/... 短字段名）—— 幂等，避免「规范化后的对象再喂一次
   // 把 toast 丢掉」这种坑（DOM 轮询里确实会用到）。
+  //
+  // T36：服务端读回已脱敏——`notifyWechatURL` 不会再出现在响应里，只有
+  // `notifyWechatConfigured`（是否已配置）与 `notifyWechatHint`（主机 + key 末 4 位）。
+  // `wechatURL` 只用于兼容旧库/旧 fixture 的「是否已配置」判断，**不回显到输入框**。
+  // 旧服务（部署滞后）仍回原值时，用下面的同规则推导提示，避免显示无意义的 "…send"。
+  function notifyWechatHintFromURL(raw) {
+    const src = String(raw || "").trim();
+    if (!src) return "";
+    const m = /^[a-z]+:\/\/([^/?#]+)([^?#]*)/i.exec(src);
+    if (!m) return "…";
+    const host = m[1] || "";
+    let key = String(m[2] || "").replace(/\/+$/, "").replace(/\.send$/i, "");
+    key = key.slice(key.lastIndexOf("/") + 1);
+    if (!key) {
+      const q = /[?&]key=([^&]+)/i.exec(src);
+      key = q ? q[1] : "";
+    }
+    return host + (key ? "…" + (key.length > 4 ? key.slice(-4) : key) : "");
+  }
   function notifySettings(settings) {
     const s = (settings && typeof settings === "object") ? settings : {};
     const pick = (a, b) => (a !== undefined ? a : b);
-    const rawURL = pick(s.notifyWechatURL, s.wechatURL);
+    const rawURLRaw = pick(s.notifyWechatURL, s.wechatURL);
+    const rawURL = String(rawURLRaw == null ? "" : rawURLRaw).trim();
     const rawFrom = pick(s.quietFrom, undefined);
     const rawTo = pick(s.quietTo, undefined);
+    const rawHintRaw = pick(s.notifyWechatHint, s.wechatHint);
+    const rawHint = String(rawHintRaw == null ? "" : rawHintRaw).trim();
+    const suppliedConfigured = pick(s.notifyWechatConfigured, s.wechatConfigured);
+    const configured = suppliedConfigured === true || rawURL.length > 0;
     return {
       enabled: pick(s.notifyEnabled, s.enabled) !== false,
       toast: pick(s.notifyToast, s.toast) === true,
-      wechatURL: String(rawURL == null ? "" : rawURL).trim(),
+      wechatURL: rawURL,
+      wechatConfigured: configured,
+      wechatHint: rawHint || (rawURL ? notifyWechatHintFromURL(rawURL) : ""),
       quietFrom: String(rawFrom == null ? "" : rawFrom).trim(),
       quietTo: String(rawTo == null ? "" : rawTo).trim(),
       quietMuteAll: pick(s.quietMuteAll, undefined) === true,
@@ -9471,7 +9647,8 @@ function watchSystemLang() {
     };
     if (!st.enabled || !important.length) return plan;
     plan.toast = st.toast && !quiet;
-    plan.wechat = !!st.wechatURL && !quiet;
+    // T36：配置状态以 notifyWechatConfigured 为准；wechatURL 兼容旧 fixture。
+    plan.wechat = (st.wechatConfigured || !!st.wechatURL) && !quiet;
     return plan;
   }
 
@@ -9613,34 +9790,82 @@ function watchSystemLang() {
       el.className = "onb-msg" + (cls ? " " + cls : "");
       el.textContent = text || "";
     }
+    // T36：微信 URL 读回已脱敏——这里只渲染「是否已配置 / 末尾提示」，永不回显原值。
+    let wechatDirty = false;   // 用户是否正在输入新 URL（避免轮询/刷新把输入清掉）
+    function renderWechatState() {
+      const configured = !!(nsettings && nsettings.wechatConfigured);
+      const hint = (nsettings && nsettings.wechatHint) || "";
+      const input = $("setNotifyWechatURL");
+      if (input) {
+        input.placeholder = configured
+          ? t("settings.notifyWechatConfiguredPh", { hint: hint })
+          : t("settings.notifyWechatPlaceholder");
+      }
+      const state = $("setNotifyWechatState");
+      if (state) {
+        state.textContent = configured
+          ? t("settings.notifyWechatStateOn", { hint: hint })
+          : t("settings.notifyWechatStateOff");
+      }
+      if ($("setNotifyWechatClear")) $("setNotifyWechatClear").disabled = !configured;
+    }
+    function clearWechatInput() {
+      wechatDirty = false;
+      if ($("setNotifyWechatURL")) $("setNotifyWechatURL").value = "";
+    }
     function applyNotifySettings(settings) {
-      nsettings = notifySettings(settings);
+      const s = settings || {};
+      const prev = nsettings;
+      const hasWechatInfo = Object.prototype.hasOwnProperty.call(s, "notifyWechatConfigured") ||
+        Object.prototype.hasOwnProperty.call(s, "notifyWechatURL") ||
+        Object.prototype.hasOwnProperty.call(s, "wechatURL") ||
+        Object.prototype.hasOwnProperty.call(s, "wechatConfigured");
+      nsettings = notifySettings(s);
+      if (!hasWechatInfo && prev) {
+        // 底部「保存」回传的 body 不含密钥字段：保留上一次的已配置状态，别误显示成未配置
+        nsettings.wechatConfigured = prev.wechatConfigured;
+        nsettings.wechatHint = prev.wechatHint;
+        nsettings.wechatURL = prev.wechatURL;
+      }
       const setChecked = (id, v) => { if ($(id) && document.activeElement !== $(id)) $(id).checked = !!v; };
       const setValue = (id, v) => { if ($(id) && document.activeElement !== $(id)) $(id).value = v; };
       setChecked("setNotifyEnabled", nsettings.enabled);
       setChecked("setNotifyToast", nsettings.toast);
       setChecked("setQuietMuteAll", nsettings.quietMuteAll);
-      setValue("setNotifyWechatURL", nsettings.wechatURL);
+      // 密钥框：读回值不回填；只保留用户尚未提交的输入。
+      const input = $("setNotifyWechatURL");
+      if (input && document.activeElement !== input && !wechatDirty) input.value = "";
       setValue("setQuietFrom", nsettings.quietFrom);
       setValue("setQuietTo", nsettings.quietTo);
+      renderWechatState();
     }
     window.__applyNotifySettings = applyNotifySettings;
+    // 底部「保存」成功后调用：清掉输入框并刷新状态（已提交的密钥不留在 DOM 里）
+    window.__notifyAfterSave = () => {
+      clearWechatInput();
+      renderWechatState();
+    };
 
+    // T36：微信 URL「写时才发」——只有用户真的输入了新值（trim 非空）才放进提交体；
+    // 空输入 = 不传（服务端「不传 = 保持原值」，不会清掉已配置的地址）。
     function readNotifyForm() {
-      return {
+      const body = {
         notifyEnabled: !!($("setNotifyEnabled") && $("setNotifyEnabled").checked),
         notifyToast: !!($("setNotifyToast") && $("setNotifyToast").checked),
-        notifyWechatURL: $("setNotifyWechatURL") ? $("setNotifyWechatURL").value.trim() : "",
         quietFrom: $("setQuietFrom") ? $("setQuietFrom").value : "",
         quietTo: $("setQuietTo") ? $("setQuietTo").value : "",
         quietMuteAll: !!($("setQuietMuteAll") && $("setQuietMuteAll").checked),
       };
+      const typed = $("setNotifyWechatURL") ? String($("setNotifyWechatURL").value || "").trim() : "";
+      if (typed) body.notifyWechatURL = typed;
+      return body;
     }
     // 底部「保存」也带上通知字段（通知脚本可能还没加载完，故做存在性判断）。
     window.__notifyFormBody = () => (($("setNotifyEnabled") || $("setQuietFrom")) ? readNotifyForm() : {});
 
     async function saveNotifySettings() {
       const body = readNotifyForm();
+      const typedURL = body.notifyWechatURL || "";
       // 客户端先挡「只填一端」：不用等服务端 400，提示更直接
       if ((body.quietFrom && !body.quietTo) || (!body.quietFrom && body.quietTo)) {
         fillBox("setNotifyQuietMsg", "warn", t("settings.quietPairRequired"));
@@ -9648,14 +9873,46 @@ function watchSystemLang() {
       }
       try {
         const res = await saveSettingsRequest(body);   // script 1 的全局函数：统一提交 + 错误文本
-        applyNotifySettings(res.settings || body);
+        if (res.settings) {
+          applyNotifySettings(res.settings);
+        } else if (typedURL) {
+          // 假/旧后端不回 settings：本地把「已配置」标上（只存末尾提示，不存原值）
+          nsettings = Object.assign({}, nsettings, {
+            wechatConfigured: true,
+            wechatHint: "…" + typedURL.slice(-4),
+          });
+          renderWechatState();
+        }
+        clearWechatInput();
         fillBox("setNotifyQuietMsg", "ok", t("settings.notifySaved"));
-        fillBox("setNotifyWechatMsg", "ok", t("settings.notifySaved"));
-        showToast(t("settings.notifySaved"));
+        // 密钥不回显：只提示「已保存」，输入框已清空
+        fillBox("setNotifyWechatMsg", "ok", typedURL ? t("settings.notifyWechatSavedNoEcho") : t("settings.notifySaved"));
+        showToast(typedURL ? t("settings.notifyWechatSavedNoEcho") : t("settings.notifySaved"));
       } catch (err) {
         const detail = (err && err.message) || err;
         fillBox("setNotifyWechatMsg", "err", t("settings.notifyInvalid", { detail: String(detail) }));
         fillBox("setNotifyQuietMsg", "err", t("settings.notifyInvalid", { detail: String(detail) }));
+      }
+    }
+
+    // T36：清除推送地址是**显式动作**（二次确认 + 传空串）；空输入保存不会清。
+    async function clearWechatSettings() {
+      const yes = await askConfirm(t("settings.notifyWechatClearTitle"),
+        t("settings.notifyWechatClearBody"), t("settings.notifyWechatClearOk"));
+      if (!yes) return;
+      try {
+        // 必须带 notifyWechatClear:true：空串单独出现会被服务端视为「保持原值」
+        // （保护旧前端整份回传空串时不误清配置）。
+        const res = await saveSettingsRequest({ notifyWechatClear: true });
+        nsettings = Object.assign({}, nsettings, { wechatConfigured: false, wechatHint: "", wechatURL: "" });
+        clearWechatInput();
+        if (res.settings) applyNotifySettings(res.settings); else renderWechatState();
+        fillBox("setNotifyWechatMsg", "ok", t("settings.notifyWechatCleared"));
+        showToast(t("settings.notifyWechatCleared"));
+      } catch (err) {
+        fillBox("setNotifyWechatMsg", "err", t("settings.notifyInvalid", {
+          detail: String((err && err.message) || err),
+        }));
       }
     }
 
@@ -9691,6 +9948,9 @@ function watchSystemLang() {
       if ($(id)) $(id).addEventListener("change", saveNotifySettings);
     });
     if ($("setNotifyWechatSave")) $("setNotifyWechatSave").addEventListener("click", saveNotifySettings);
+    if ($("setNotifyWechatClear")) $("setNotifyWechatClear").addEventListener("click", clearWechatSettings);
+    // 用户开始输入新 URL 时标记 dirty：轮询回填不许清掉未提交的输入
+    if ($("setNotifyWechatURL")) $("setNotifyWechatURL").addEventListener("input", () => { wechatDirty = true; });
     if ($("setNotifyToastTest")) $("setNotifyToastTest").addEventListener("click", testToast);
     if ($("setNotifyWechatTest")) $("setNotifyWechatTest").addEventListener("click", testWechat);
 
@@ -10189,10 +10449,15 @@ function watchSystemLang() {
       try {
         const res = JSON.parse(await App().RotateLANToken() || "{}");
         if (res.ok !== true) { fillBox("setTokenMsg", "err", t("err.rotate", { detail: esc(res.detail || res.error || "") })); return; }
-        if ($("setToken")) $("setToken").textContent = String(res.token || "");
+        // T36：轮换响应不再回传新令牌。丢弃旧缓存后重新 reveal，保证复制/显示/ICS 都是新值。
+        if (window.__resetLanToken) window.__resetLanToken();
+        try {
+          if (window.__showLanToken) await window.__showLanToken();
+        } catch (e) { /* reveal 失败不挡「已轮换」：提示里已说明其它设备需重新配置 */ }
         fillBox("setTokenMsg", "ok", t("token.rotated"));
         showToast(t("token.rotatedToast"));
         if (window.__loadLanInfo) window.__loadLanInfo();
+        if (window.__loadICSInfo) window.__loadICSInfo(false);
       } catch (err) {
         fillBox("setTokenMsg", "err", t("err.rotate", { detail: esc((err && err.message) || err) }));
       }
@@ -10751,8 +11016,10 @@ function watchSystemLang() {
     }
     setTimeout(loadSchedule, 900);
 
-    // ---------- 5) ICS 只读订阅地址（含令牌；不持久化）----------
-    async function loadICSInfo() {
+    // ---------- 5) ICS 只读订阅地址（含令牌；默认不回读，点复制时才 reveal）----------
+    // allowReveal=false：只渲染「已缓存令牌」拼出的地址/提示，不触发 reveal；
+    // allowReveal=true：复制前按需回读一次令牌再生成地址。
+    async function loadICSInfo(allowReveal) {
       const input = $("icsUrl");
       if (!input) return;
       const app = App();
@@ -10774,10 +11041,20 @@ function watchSystemLang() {
         const lanBase = Array.isArray(lan.urls) && lan.urls.length ? String(lan.urls[0]) : "";
         const loopbackBase = rt.baseUrl ? String(rt.baseUrl) : "";
         const base = lanBase || loopbackBase;
-        const url = icsSubscriptionURL(base, lan.token);
+        let tok = window.__lanTokenCached ? window.__lanTokenCached() : "";
+        if (!tok && allowReveal && window.__ensureLanToken) {
+          try {
+            tok = await window.__ensureLanToken();
+          } catch (err) {
+            input.value = "";
+            setMsg("icsState", t("lan.revealFailed", { detail: String((err && err.message) || err) }), "err");
+            return;
+          }
+        }
+        const url = icsSubscriptionURL(base, tok);
         input.value = url;
         if (!url) {
-          setMsg("icsState", t("ics.tokenMissing"), "warn");
+          setMsg("icsState", tok ? t("ics.notEnabled") : t("ics.revealHint"), "warn");
         } else if (!lanBase) {
           setMsg("icsState", t("ics.notEnabled"), "warn");
         } else {
@@ -10788,11 +11065,17 @@ function watchSystemLang() {
         setMsg("icsState", t("ics.bridgeError", { detail: (err && err.message) || err }), "err");
       }
     }
+    window.__loadICSInfo = loadICSInfo;
 
     if ($("icsCopy")) {
       $("icsCopy").addEventListener("click", async () => {
         const input = $("icsUrl");
-        const text = input ? input.value : "";
+        let text = input ? input.value : "";
+        // 默认不回读令牌：第一次点「复制订阅地址」时才 reveal 并生成地址
+        if (!text) {
+          await loadICSInfo(true);
+          text = input ? input.value : "";
+        }
         if (!text) {
           setMsg("icsMsg", t("ics.tokenMissing"), "warn");
           return;

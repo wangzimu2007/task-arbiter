@@ -180,7 +180,15 @@ func (c *Client) stateSettings(ctx context.Context) (string, bool, error) {
 	if !ok {
 		return text, false, nil
 	}
-	out, err := json.Marshal(map[string]json.RawMessage{"settings": raw})
+	// T36 防御性剥离：部署滞后（旧服务）时 settings 里可能还带微信推送 URL 原值。
+	// 服务端正常响应已经脱敏，这里再剥一层兜底 —— 密钥绝不进入模型上下文。
+	var settings map[string]any
+	if err := json.Unmarshal(raw, &settings); err != nil || settings == nil {
+		return text, false, nil
+	}
+	delete(settings, "notifyWechatURL")
+	delete(settings, "wechatURL")
+	out, err := json.Marshal(map[string]any{"settings": settings})
 	if err != nil {
 		return text, false, nil
 	}

@@ -309,3 +309,99 @@
 6. 文档纠正：PENDING-FIXES 的「P1-2 已修」名实不符；API-v1/PRIORITY 补 root 由调用方指定 + 时间窗的实际威胁模型与 holderPid 休眠说明
 
 结论：**T22 阶段 2（强制终止）不得上线**；分支 `overnight/T22-fix` 保留（未提交工作区），或按上述 6 项加固后重审。阶段 1（让路/宽限/快照/恢复）已在主树，不受影响。
+
+## 2026-12-02 10:5x 安全审计 P0 项修复（T36 脱敏 + T37 ACL）
+
+> 修复分支 `overnight/sec-redact`（基于 main `f4e56cc`）。只解 P0-1/P0-2/P0-3，
+> 备份库/导出加密（T38）与 capability/DPAPI 加固不在本轮。
+
+- [x] **P0-1 敏感字段随 API/审计/导出泄漏已修（T36）**
+  原问题：`core.Settings.NotifyWechatURL`（Server酱 key）随 `/api/state` 的
+  `"settings"` 泄漏给只读 AI/MCP/局域网令牌持有者；`settings_updated` 审计把
+  from→to 原值写进 events，`/api/audit` 与导出 zip 都会带出去。
+  修复：`core.RedactSettings`（`internal/core/redact.go`）—— 所有返回 settings 的
+  端点（`/api/state`、`POST /api/settings`）统一走脱敏副本：`notifyWechatURL` 不返回，
+  只给 `notifyWechatConfigured` + `notifyWechatHint`（主机 + key 末 4 位）。`settingsDiff` 对
+  `core.SensitiveSettingFields` 里的字段只记 `{field,secret:true,changed:true}`，不写
+  from/to。导出 zip 的 `settings.json` 用脱敏版；`events.json` 与 `GET /api/audit`
+  对历史事件按字段名做防御性清洗（`[REDACTED]`）。写入语义（三态）：不传/null=保持、
+  非空新值=更换、`notifyWechatClear:true`=清除；**只传空串不再清除**（混版本保护：
+  旧桌面端整份回传空串不会抹配置）。MCP `settings_get` 对 `notifyWechatURL` 再剥一层兜底。
+  测试：`internal/api/redact_test.go`（TestStateRedactsWechatURL /
+  TestPostSettingsResponseRedacted / TestSettingsSecretUpdateSemantics /
+  TestSettingsAuditRedactsSecret / TestAuditRedactsLegacyEvent）、
+  `internal/api/admin/settings_diff_test.go`、`internal/backup` 的
+  `TestExportRedactsSecrets`。
+  后端 + 桌面设置页均已适配（读回脱敏 / 写时才发 / 显式清除传 clear 标志）；harness settings 场景与 notify.test.js 覆盖。
+  **T36 补（review 阻塞项）**：脱敏后桌面端读不到 URL → 微信推送被打哑。新增服务端代发
+  `POST /api/notify/wechat`（本机 + 桌面身份 + 每分钟 ≤6 条限流；服务端读 DB 真实 URL 发送，
+  响应/日志不含 URL），桌面 `App.WechatPush` 改为转发；测试：真 `api.Server` + 假 TLS 推送
+  服务的集成测试（断言服务端真实 POST）、端点级 skip/403/429 测试。
+  遗留：备份 DB 文件本身仍含密钥（不改库结构无法脱敏）—— 见 docs/BACKUP.md §3，
+  **T38 做加密导出**。
+
+- [x] **P0-2 运行目录 ACL 过宽已修（脚本 T37，范围已补齐）**
+  原问题：`E:\task-arbiter-v2\data`、`arbiter.db`、以及 `bin\arbiter.exe` 对
+  `Authenticated Users` 有 M → 任意本机用户可改库/删库/篡改审计/替换凭据文件；
+  更严重的是 **bin 可被替换**（服务以 LocalSystem 跑它 = 本机用户可拿 SYSTEM）。
+  修复：`scripts/harden-data-acl.ps1`（UTF-8 BOM / PS5.1；`-DryRun` / `-DataDir` /
+  `-Log` / `-IncludeRepoRoot`）：
+  - 目录范围：`data` / `data\logs` / `data\backups` / `data\exports` + 工作目录 `bin\` / `logs\`
+    断继承 + `SYSTEM F` + `Administrators F` + `Users RX`（SID 动态派生）；`-IncludeRepoRoot`
+    才额外收紧工作目录根 + `scripts\`（**默认关**，开发环境 P0 残余；生产交付时开）；
+  - 凭据文件（data 下 lan-token.txt / force-kill-auth.json / service-addr.json）文件级 F/F/R；
+  - 清理基线外显式 ACE（含 Authenticated Users），不删除文件，幂等；
+  - **必须管理员执行**（非管理员 exit 2 + 中文拒绝，避免自锁）；DryRun 不受限。
+  `arbiter.db-wal/-shm` 是 SQLite 运行时文件，继承 data 目录基线（Users RX 只读）。
+  只读复核 `scripts/check-data-acl.ps1`（过宽 exit 1；目标未初始化 exit 0；`-DataDir`
+  指向文件等前置错误 exit 2）。
+  **上线硬前提（P2-3）**：部署/启用服务前必须管理员执行
+  `scripts\harden-data-acl.ps1 -IncludeRepoRoot` 且 `check-data-acl.ps1` exit 0 才允许上线；
+  `package.ps1` 做只读检查并醒目告警「未收紧 ACL，禁止上线」（不阻断打包），
+  `deploy-elevated.ps1` 记录 acl-check 步骤（不阻断，避免自锁）。
+  **P2-1 修复**：bin/logs 只在 `<工作目录>\bin\arbiter.exe` 存在时纳入（避免 `-DataDir`
+  指向任意目录时把父目录同名 logs 当目标）；`-IncludeRepoRoot` 只在工作目录像部署根/仓库根时生效。
+  验证：DryRun 输出含 data/bin/logs/exports；`-IncludeRepoRoot` 输出含根/scripts；
+  非管理员实际执行 exit 2 且 ACL 未变；只读 check 在「继承未断」exit 1、按基线手动收紧后
+  exit 0、`-DataDir` 指向文件 exit 2、不存在目录 exit 0。文档：docs/BACKUP.md §7。
+  **生产目录本轮未实际收紧**（等 Lead 复核后提权跑）。
+
+- [x] **P0-3 局域网令牌默认回读已收紧（T36）**
+  原问题：`GET /api/lan-info` 对任何本机读请求返回令牌明文（MCP `arbiter_lan_info`
+  也会把它带进模型上下文）。
+  修复：`/api/lan-info` 默认**不再返回 token**（保留 lanAccess/lanPort/urls/configured）；
+  新增 `POST /api/lan-token/reveal`（仅本机 + body `{"confirm":true}` 才返回令牌；
+  默认只读档下非桌面端 403，桌面壳豁免）；`POST /api/lan-token/rotate` 改为只返回
+  `{ok:true,rotatedAt}`，不回令牌；MCP `arbiter_lan_info` 描述与返回同步、不提供
+  reveal 工具；桌面端新增 Go 绑定 `RevealLANToken`，前端已接入（默认掩码，按需 reveal）。
+  **P2-2**：远程模式（`ARBITER_REMOTE_BASE`）不支持微信推送（代发端点仅 loopback），
+  设置页有中文提示；如需远程/LAN 代发另开任务。
+  测试：`internal/apibase/access_test.go`（TestLANInfo / TestLANTokenReveal /
+  TestRotateLANToken）、`internal/api/settings_access_test.go` 的
+  TestLANInfoRouteRegistered、`cmd/desktop` 的 TestAppGetLANInfo / TestAppRevealLANToken、
+  `cmd/arbiter-mcp` 的 TestToolDescriptionsSecretRedacted。
+  前端已适配（T36 补轮）：令牌默认掩码显示「已配置」，点「显示令牌」/复制/生成 ICS 地址时按需 `reveal`（30 秒自动隐藏），轮换成功后自动重新 reveal；设置页微信 URL 回显留空、只在用户输入新值时提交、清除走显式二次确认（**提交 `notifyWechatClear:true`**）。测试：notify.test.js / onboarding.test.js / ui.test.js 源码断言 + harness settings/t25-ics 场景（显示令牌=64hex、空输入不提交、旧请求体不清空、clear 标志提交、ICS 点复制才 reveal）。
+  遗留：reveal 是**软边界**（本机任意程序可调，伪造桌面头拦不住），属提示性；
+  真正防泄露靠默认不回读 + 后续 capability 加固（T38）。
+
+### 2026-12-02 11:4x 复审 APPROVE-WITH-NITS 的 P2/P3 收尾（T36/T37）
+
+- [x] **P2-1 ACL 工作目录误判**：`-DataDir` 任意父目录不再带入兄弟 `bin`/`logs`；
+  只有 `<工作目录>\bin\arbiter.exe` 存在才纳入；`-IncludeRepoRoot` 只在工作目录像
+  部署根（有 exe）或仓库根（有 go.mod+scripts）时生效。DryRun 验证：
+  `-DataDir %TEMP%\xxx` 输出「跳过 bin/logs：未发现 …\bin\arbiter.exe」，不再列 `%TEMP%\logs`；
+  含 `bin\arbiter.exe` 的临时部署根仍正确列出 bin/logs。
+- [x] **P2-2 远程模式微信推送**：明确「远程模式不支持微信推送」（代发端点仅 loopback），
+  设置页新增中文提示（`settings.notifyWechatRemoteHint`，中英双语）；DESKTOP/NOTIFICATIONS 写明；
+  远程/LAN 代发另开任务。
+- [x] **P2-3 部署硬前提**：DESKTOP/BACKUP/PENDING 写明必须管理员
+  `harden-data-acl.ps1 -IncludeRepoRoot` 且 `check-data-acl.ps1` exit 0 才允许上线；
+  `package.ps1` 只读检查 + 醒目告警「未收紧 ACL，禁止上线」（不阻断打包）；
+  `deploy-elevated.ps1` 记录 `acl-check` 步骤（不阻断，避免自锁）。
+- [x] **P3**：服务端代发尊重 `notifyEnabled` 总开关（skipped）；限流只对**成功发送**
+  计数（未配置/免打扰/总开关关闭/发送失败不烧额度）；桌面 `remoteAPI` 超时 12s
+  （服务端发送 8s + 余量）。测试：`TestNotifyWechatEndpointDisabledSkips` /
+  `TestNotifyWechatFailuresDoNotBurnQuota`。
+- [x] 陈旧文案清理：DESKTOP「提交空串」→ `notifyWechatClear:true`；UI 文案
+  「桌面端直接 POST」→「本机服务代发（桌面端只转发）」中英同步；NOTIFICATIONS 补
+  服务端链路/限流/远程/混版本。
