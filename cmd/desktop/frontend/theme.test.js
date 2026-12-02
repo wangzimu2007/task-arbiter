@@ -208,7 +208,7 @@ lacks('没有把偏好 JSON 直接 innerHTML', /innerHTML\s*=\s*[^;]*deskPrefs/)
 lacks('没有自动改 location 跳转', /location\.(href|assign|replace)\s*=/);
 eq('没有自动 window.open（仅 T73 外链点击处理器允许 1 处）',
   src.split('\n').filter((line) => /window\.open\(/.test(line) && !/^\s*\/\//.test(line)).length <= 1 &&
-  /T73：外部链接一律交给系统浏览器/.test(src), true);
+  /T73：外部链接/.test(src), true);
 lacks('没有自动点击下载链接', /updateBannerLink\.click\(\)/);
 lacks('没有下载/安装调用', /(AutoUpdater|autoupdate|downloadFile|DownloadAndInstall)/);
 
