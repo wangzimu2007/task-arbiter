@@ -403,7 +403,7 @@ func (s *Server) ServeNotifySend(w http.ResponseWriter, r *http.Request) {
 	}
 	// 重要通知投递失败 → 写一条 rule_notify 事件，进桌面通知中心（复用既有数据源）。
 	if report.Failed > 0 && notify.SeverityRank(req.Severity) >= notify.SeverityRank(notify.SeverityWarn) {
-		s.recordNotifyFailureEvent(req, report)
+		s.recordNotifyFailureEvent(req.Title, req.Event, req.Severity, report)
 	}
 	body := map[string]any{
 		"ok":         report.Reason == "" && report.Failed == 0,
@@ -421,8 +421,9 @@ func (s *Server) ServeNotifySend(w http.ResponseWriter, r *http.Request) {
 
 // recordNotifyFailureEvent 把「重要通知投递失败」写进 events 表（kind=rule_notify）。
 //
-// 只写脱敏信息：渠道类型 + 脱敏错误文本，不含渠道配置/URL/token。
-func (s *Server) recordNotifyFailureEvent(req notifySendRequest, report notify.DispatchReport) {
+// T58 起 HTTP 手发与业务事件分发共用：只写脱敏信息（渠道类型 + 脱敏错误文本 +
+// 事件标识），不含渠道配置/URL/token。写失败只记日志，不影响已经完成的业务动作。
+func (s *Server) recordNotifyFailureEvent(title, event, severity string, report notify.DispatchReport) {
 	if s.Store == nil {
 		return
 	}
@@ -435,17 +436,24 @@ func (s *Server) recordNotifyFailureEvent(req notifySendRequest, report notify.D
 		}
 	}
 	msg := "通知投递失败"
-	if first.Type != "" {
-		msg += "：渠道类型 " + first.Type
+	if t := strings.TrimSpace(title); t != "" {
+		msg += "：" + t
 	}
-	if first.LastError != "" {
+	if first.Type != "" {
+		msg += "（渠道类型 " + first.Type
+		if first.LastError != "" {
+			msg += "：" + first.LastError
+		}
+		msg += "）"
+	} else if first.LastError != "" {
 		msg += "（" + first.LastError + "）"
 	}
 	detail, err := json.Marshal(map[string]any{
 		"message":   msg,
 		"at":        s.CurTime().Format(time.RFC3339),
 		"channelId": first.ChannelID,
-		"severity":  notify.NormalizeSeverity(req.Severity),
+		"severity":  notify.NormalizeSeverity(severity),
+		"event":     strings.TrimSpace(event),
 	})
 	if err != nil {
 		return

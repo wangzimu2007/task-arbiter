@@ -127,6 +127,44 @@ func TestHolderLease(t *testing.T) {
 	}
 }
 
+// TestLeaseTransitions 钉住 T58 的「刚过期 / 刚 overrun」识别：
+// 只报状态从 false→true 的那一次，不重复报、不误报还没到期的租约。
+func TestLeaseTransitions(t *testing.T) {
+	now := d(2026, 11, 30, 12, 0)
+	expiredAt := TimeOf(now.Add(-2 * time.Hour))
+	alive := func(pid int) bool { return pid == 1234 }
+
+	fresh := Lease{ID: "fresh", TaskID: "t0", ExpiresAt: TimeOf(now.Add(time.Hour))}
+	due := Lease{ID: "due", TaskID: "t1", HolderPID: 1234, ExpiresAt: TimeOf(now.Add(-time.Minute))}
+	if got := Transitions([]Lease{fresh, due}, []Lease{fresh, due}); len(got) != 0 {
+		t.Fatalf("同一份租约不应产生迁移：%v", got)
+	}
+
+	// 第一轮：due 被标记过期。
+	before := []Lease{fresh, due}
+	after, changed := MarkExpired(before, now, time.Hour, alive)
+	if !changed {
+		t.Fatalf("过期应产生 changed")
+	}
+	got := Transitions(before, after)
+	if len(got) != 1 || got[0].Kind != LeaseExpiredEvent || got[0].Lease.ID != "due" {
+		t.Fatalf("应只报 due 过期：%v", got)
+	}
+	// 再跑一次同样状态不应重复报。
+	if again := Transitions(after, after); len(again) != 0 {
+		t.Fatalf("已过期的租约不应重复报迁移：%v", again)
+	}
+
+	// 第二轮：宽限期过后持有进程还活着 → overrun。
+	over := after
+	over[1].ExpiredAt = &expiredAt
+	over2, _ := MarkExpired(over, now, 60*time.Minute, alive)
+	got = Transitions(over, over2)
+	if len(got) != 1 || got[0].Kind != LeaseOverrunEvent || got[0].Lease.ID != "due" {
+		t.Fatalf("应只报 due overrun：%v", got)
+	}
+}
+
 func TestTimeJSON(t *testing.T) {
 	// v1 的无时区时间必须能解析
 	var v struct {

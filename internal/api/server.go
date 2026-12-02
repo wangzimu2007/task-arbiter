@@ -181,9 +181,11 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		// T42（只增字段）：通知渠道脱敏摘要（id/type/name/enabled/minSeverity/quiet/
 		// configured/hint）。密钥只存在 data/notify-channels.json，绝不从这里出去。
 		"notifyChannels": s.NotifyChannelSummaries(),
-		"resources":      cardModel.ResourceView(st.Resources),
-		"usage":          usage,
-		"cpuSlots":       cpuSlots,
+		// T59（只增字段）：自动备份策略 + 上次检查/最新快照事实；encrypted 为 T50 预留。
+		"backupAuto": s.BackupAutoState(),
+		"resources":  cardModel.ResourceView(st.Resources),
+		"usage":      usage,
+		"cpuSlots":   cpuSlots,
 		// T46：CPU 拓扑（逻辑核/物理核/SMT 兄弟/P|E/处理器组/affinity/预留核/建议示例）。
 		"cpuTopology": cpuTopology,
 		// T49（只增字段）：GPU 卡事实 + 每卡槽位/显存/利用率/占用任务。

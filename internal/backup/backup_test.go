@@ -522,6 +522,102 @@ func TestAutoOnceReadsSettings(t *testing.T) {
 	}
 }
 
+// TestRunOnceRecordsLastAndFailure：T59 的可观测性 —— RunOnce 记录上次结果，
+// 未到间隔为 Skipped，备份目录不可用时 OK=false 且 Last 能读到错误摘要。
+func TestRunOnceRecordsLastAndFailure(t *testing.T) {
+	m, _ := newTestManager(t, stateWithTask("runonce"))
+	clock := testNow
+	m.Now = func() time.Time { return clock }
+
+	if _, ok := m.Last(); ok {
+		t.Fatalf("还没跑过时 Last 应为 ok=false")
+	}
+
+	res := m.RunOnce()
+	if !res.OK || !res.Created || res.Name == "" || res.Retention != core.DefaultBackupRetention {
+		t.Fatalf("首次 RunOnce 应成功创建并带上保留份数：%+v", res)
+	}
+	last, ok := m.Last()
+	if !ok || !last.Created || last.Name != res.Name || last.At != clock {
+		t.Fatalf("Last 应记录本次结果：ok=%v last=%+v", ok, last)
+	}
+
+	// 同一时钟再跑：未到间隔 → Skipped（OK 仍为 true）。
+	res = m.RunOnce()
+	if !res.OK || !res.Skipped || res.Created {
+		t.Fatalf("未到间隔应 Skipped：%+v", res)
+	}
+
+	// 让备份目录不可用：RunOnce 失败可观测，Last 能读到错误。
+	backupDir := m.BackupDir()
+	if err := os.RemoveAll(backupDir); err != nil {
+		t.Fatalf("清理备份目录失败：%v", err)
+	}
+	if err := os.WriteFile(backupDir, []byte("not a dir"), 0o644); err != nil {
+		t.Fatalf("构造失败场景失败：%v", err)
+	}
+	clock = clock.Add(48 * time.Hour)
+	res = m.RunOnce()
+	if res.OK || res.Error == "" {
+		t.Fatalf("备份目录不可用应失败：%+v", res)
+	}
+	last, ok = m.Last()
+	if !ok || last.OK || last.Error == "" {
+		t.Fatalf("Last 应保留失败结果：ok=%v last=%+v", ok, last)
+	}
+}
+
+// TestRunOnceRetainFailureKeepsCreatedTrue：T59 复审语义修正 —— 快照拍成但滚动清理
+// 失败时，RunOnce 必须保持 Created=true / OK=false（不能把「新备份已落盘」误报成没拍成）。
+func TestRunOnceRetainFailureKeepsCreatedTrue(t *testing.T) {
+	m, db := newTestManager(t, stateWithTask("retain-fail"))
+	clock := testNow
+	m.Now = func() time.Time { return clock }
+	keep := 1
+	st, err := db.Load()
+	if err != nil {
+		t.Fatalf("读状态失败：%v", err)
+	}
+	st.Settings.BackupRetention = &keep
+	if err := db.Save(st); err != nil {
+		t.Fatalf("写设置失败：%v", err)
+	}
+
+	// 先拍一份「旧备份」，并打开文件句柄 —— Windows 下打开中的文件删不掉，
+	// 这样 Retain 会在删除旧备份时失败（精确构造「快照成功 + 清理失败」组合）。
+	old, err := m.Snapshot()
+	if err != nil {
+		t.Fatalf("预置旧备份失败：%v", err)
+	}
+	f, err := os.Open(old.Path)
+	if err != nil {
+		t.Fatalf("打开旧备份失败：%v", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	clock = clock.Add(24 * time.Hour)
+	res := m.RunOnce()
+	if res.OK {
+		t.Skip("当前 OS 允许删除被打开的文件，无法构造 Retain 失败（该组合语义在 Windows 上验证）")
+	}
+	if !res.Created || res.Name == "" {
+		t.Fatalf("快照已拍成时 Created 必须为 true（即使清理失败）：%+v", res)
+	}
+	if res.Name == old.Name {
+		t.Fatalf("应生成第二份快照：%+v", res)
+	}
+	if res.Error == "" {
+		t.Fatalf("清理失败应记录错误：%+v", res)
+	}
+	if list, lerr := m.List(); lerr != nil || len(list) != 2 {
+		t.Fatalf("清理失败时两份文件都应还在（旧备份删除失败、新备份保留）：%d %v", len(list), lerr)
+	}
+	last, ok := m.Last()
+	if !ok || !last.Created || last.OK {
+		t.Fatalf("Last 应保留「已创建 + 有错误」的结果：ok=%v last=%+v", ok, last)
+	}
+}
+
 // TestValidName：命名白名单（路径穿越/非本功能命名一律拒绝）。
 func TestValidName(t *testing.T) {
 	ok := []string{"arbiter-20261202-010203.db", "arbiter-20261202-010203-2.db", "pre-restore-20261202-010203.db"}

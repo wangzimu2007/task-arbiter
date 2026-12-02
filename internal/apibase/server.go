@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/notify"
@@ -131,6 +132,20 @@ type Server struct {
 	// notifyMu 只保护 notifyMgr 的懒初始化，与业务锁无关。
 	notifyMu  sync.Mutex
 	notifyMgr *notify.Manager
+
+	// ---- T58 业务事件通知 ----
+	// NotifyEventsSync 为 true 时业务事件同步分发（仅单测/单机验证用；生产默认异步，
+	// 见 notify_events.go）。异步路径的失败只写日志/rule_notify 事件，不影响业务响应。
+	NotifyEventsSync bool
+	// healthMu 只保护 healthSeen（服务健康状态迁移去重），与业务锁无关。
+	healthMu   sync.Mutex
+	healthSeen map[string]bool
+
+	// ---- T59 自动备份调度 ----
+	// backupMu 只保护 backupMgr 的懒初始化；同一实例保存「上次自动备份结果」，
+	// /api/state.backupAuto 与调度循环读同一份内存状态。
+	backupMu  sync.Mutex
+	backupMgr *backup.Manager
 }
 
 // CurTime 返回当前时间（原来的未导出 now()）；Now 为测试注入点，未注入时用 time.Now。

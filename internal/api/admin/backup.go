@@ -20,8 +20,10 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 )
 
+// backupManager 返回共享的备份管理器（T59：与自动备份调度共用同一实例，
+// 这样手动备份/自动备份看到同一份数据目录、注入时钟与「上次结果」）。
 func (s *Server) backupManager() *backup.Manager {
-	return backup.New(s.Store, s.DataDir)
+	return s.BackupManager()
 }
 
 // backupActor 标记事件是谁触发的：桌面端 / 本机 HTTP 客户端。
@@ -52,6 +54,8 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 	m := s.backupManager()
 	info, err := m.Snapshot()
 	if err != nil {
+		// T58：备份失败走通知（critical），主流程仍按原样返回 500 错误体。
+		s.NotifyBackupFailure("手动备份", err.Error())
 		writeJSON(w, http.StatusInternalServerError, errBody("backup_failed", err.Error()))
 		return
 	}
@@ -76,6 +80,8 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 		"path":      info.Path,
 		"size":      info.Size,
 		"createdAt": info.CreatedAt,
+		// T50 预留：当前明文备份恒 false。
+		"encrypted": info.Encrypted,
 	})
 }
 
@@ -160,6 +166,8 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	s.Unlock()
 
 	if err != nil {
+		// T58：恢复失败同样通知（critical）。恢复前已自动备份/失败回滚，主库安全。
+		s.NotifyBackupFailure("恢复", err.Error())
 		switch {
 		case errors.Is(err, backup.ErrNotFound):
 			writeJSON(w, http.StatusNotFound, errBody("not_found", err.Error()))
@@ -195,6 +203,8 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := s.backupManager().Export()
 	if err != nil {
+		// T58：导出失败通知（critical）。
+		s.NotifyBackupFailure("导出", err.Error())
 		writeJSON(w, http.StatusInternalServerError, errBody("export_failed", err.Error()))
 		return
 	}
@@ -208,5 +218,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		"path":      info.Path,
 		"size":      info.Size,
 		"createdAt": info.CreatedAt,
+		// T50 预留：当前明文导出恒 false。
+		"encrypted": info.Encrypted,
 	})
 }

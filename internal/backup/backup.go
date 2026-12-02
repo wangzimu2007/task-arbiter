@@ -3,7 +3,8 @@
 // 与 store 的分工：
 //   - store 提供「一致性快照（VACUUM INTO）」与「ATTACH 事务恢复」两个 SQL 原语；
 //   - 本包负责文件布局（<数据目录>\backups、<数据目录>\exports）、命名、滚动保留、
-//     恢复前自动备份、导出 zip 打包，以及「启动时 + 每小时检查」的自动快照循环。
+//     恢复前自动备份、导出 zip 打包，以及「到点才拍」（Auto/RunOnce）的自动快照动作；
+//     定时循环与失败审计/通知在 internal/apibase（T59）。
 //
 // 落盘约定（数据目录 = 服务端的 -workdir / ARBITER_DATA_DIR，不写死）：
 //
@@ -17,7 +18,6 @@ package backup
 
 import (
 	"archive/zip"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,10 +28,10 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
-	"github.com/wangzimu2007/task-arbiter/internal/safego"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -79,6 +79,10 @@ type Manager struct {
 	DataDir string
 	// Now 是时钟注入点；nil = time.Now。
 	Now func() time.Time
+
+	// mu 只保护 last（上一次自动备份检查的结果），与文件操作无关。
+	mu   sync.Mutex
+	last *Result
 }
 
 // New 创建 Manager。dataDir 为空时跟随数据库所在目录（单测/嵌入式场景）。
@@ -118,6 +122,8 @@ type Info struct {
 	Path      string `json:"path"`
 	Size      int64  `json:"size"`
 	CreatedAt string `json:"createdAt"`
+	// Encrypted 预留给 T50（加密备份）：当前明文备份恒为 false，接入加密后为 true。
+	Encrypted bool `json:"encrypted"`
 }
 
 // Item 是列表项（GET /api/backups）：**不含绝对路径**，避免把主机目录结构发给局域网客户端。
@@ -125,6 +131,8 @@ type Item struct {
 	Name      string `json:"name"`
 	Size      int64  `json:"size"`
 	CreatedAt string `json:"createdAt"`
+	// Encrypted 同 Info.Encrypted（T50 预留）。
+	Encrypted bool `json:"encrypted"`
 }
 
 // ExportInfo 是导出结果的描述。
@@ -133,6 +141,36 @@ type ExportInfo struct {
 	Path      string `json:"path"`
 	Size      int64  `json:"size"`
 	CreatedAt string `json:"createdAt"`
+	// Encrypted 同 Info.Encrypted（T50 预留）。
+	Encrypted bool `json:"encrypted"`
+}
+
+// Result 是一次自动备份检查的结果（T59：/api/state.backupAuto 与调度循环共用）。
+//
+// OK/Created/Skipped 的关系：
+//   - OK=true, Created=true：本次真的拍了一份快照；
+//   - OK=true, Skipped=true：未到 interval / 定时备份关闭，本次没拍（正常）；
+//   - OK=false, Created=false：检查或拍摄失败，Error 是脱敏摘要；
+//   - **OK=false, Created=true**：快照已拍成，但拍完的滚动清理失败（Error 单列）——
+//     不能把这种情况误报成「没拍成」。
+type Result struct {
+	// At 是本次检查时间（来自注入时钟，测试可断言）。
+	At time.Time `json:"at"`
+	// OK 表示本次检查没有出错（含滚动清理失败 → false）。
+	OK bool `json:"ok"`
+	// Created 表示本次真的生成了快照（即使随后滚动清理失败也为 true）。
+	Created bool `json:"created"`
+	// Skipped 表示因为未到间隔/定时关闭而跳过。
+	Skipped bool `json:"skipped"`
+	// Name / Size 是本次快照（Created=true 时有效）。
+	Name string `json:"name,omitempty"`
+	Size int64  `json:"size,omitempty"`
+	// Retention 是本次生效的保留份数。
+	Retention int `json:"retention,omitempty"`
+	// Error 是脱敏后的失败摘要（空=成功）。
+	Error string `json:"error,omitempty"`
+	// Encrypted 预留给 T50：当前明文备份恒为 false。
+	Encrypted bool `json:"encrypted"`
 }
 
 // Snapshot 立即生成一份一致性快照，返回文件名 / 路径 / 大小 / 创建时间。
@@ -193,7 +231,7 @@ func (m *Manager) List() ([]Info, error) {
 func Items(list []Info) []Item {
 	out := make([]Item, 0, len(list))
 	for _, it := range list {
-		out = append(out, Item{Name: it.Name, Size: it.Size, CreatedAt: it.CreatedAt})
+		out = append(out, Item{Name: it.Name, Size: it.Size, CreatedAt: it.CreatedAt, Encrypted: it.Encrypted})
 	}
 	return out
 }
@@ -423,6 +461,10 @@ func addJSONToZip(zw *zip.Writer, name string, v any) error {
 //
 // 返回 (快照信息, 是否真的拍了, 错误)。intervalHours<=0 = 关闭定时快照。
 // 拍完按 keep 滚动删除旧的自动快照（keep<=0 = 不删）。
+//
+// 注意出错时的组合语义：若快照已拍成、但拍完的滚动清理失败，返回 (info, true, err)
+// —— created 为 true 表示新备份确实落盘，err 只说明清理旧备份失败。调用方不能把
+// 这种组合当成「没拍成」（见 Manager.RunOnce 对 Result 的映射）。
 func (m *Manager) Auto(intervalHours, keep int) (Info, bool, error) {
 	if intervalHours <= 0 {
 		return Info{}, false, nil
@@ -458,47 +500,86 @@ func (m *Manager) Auto(intervalHours, keep int) (Info, bool, error) {
 	return info, true, nil
 }
 
-// AutoOnce 读一次当前设置并跑一次 Auto（给定时循环与单测用）。
-func (m *Manager) AutoOnce() {
+// RunOnce 读一次当前设置并跑一次自动备份检查，返回可观测的结果（T59）。
+//
+// 与 Auto 的分工：Auto 只做「到点才拍 + 滚动保留」的动作；RunOnce 额外读设置、
+// 记录上一次结果（供 /api/state.backupAuto 暴露）。本包不依赖通知/审计层：
+// 调用方（internal/apibase）根据 Result 决定写审计、发通知。
+//
+// 时钟来自 m.Now（服务端注入 s.CurTime），单测把时钟拨到未来即可验证「到点触发」。
+func (m *Manager) RunOnce() Result {
+	res := Result{At: m.now(), OK: true}
 	settings, err := m.DB.Settings()
 	if err != nil {
-		log.Printf("自动备份：读取设置失败（跳过本次）：%v", err)
-		return
+		res.OK = false
+		res.Error = "读取设置失败：" + err.Error()
+		m.setLast(res)
+		return res
 	}
 	interval := settings.EffectiveBackupIntervalHours()
 	keep := settings.EffectiveBackupRetention()
+	res.Retention = keep
 	if interval <= 0 {
-		return
+		res.Skipped = true
+		m.setLast(res)
+		return res
 	}
 	info, created, err := m.Auto(interval, keep)
 	if err != nil {
-		log.Printf("自动备份失败：%v", err)
-		return
+		// Auto 的语义：快照已拍成、但拍完的滚动清理失败时返回 (info, true, err)。
+		// 这里必须保留 Created=true —— 否则 /api/state 会误报「没拍成」，而实际上
+		// 新备份文件已经在磁盘上，只是旧备份没删掉。
+		if created {
+			res.Created = true
+			res.Name = info.Name
+			res.Size = info.Size
+		}
+		res.OK = false
+		res.Error = err.Error()
+		m.setLast(res)
+		return res
 	}
-	if created {
-		log.Printf("自动备份完成：%s（%d 字节，保留 %d 份）", info.Name, info.Size, keep)
+	if !created {
+		res.Skipped = true
+		m.setLast(res)
+		return res
 	}
+	res.Created = true
+	res.Name = info.Name
+	res.Size = info.Size
+	m.setLast(res)
+	return res
 }
 
-// StartAuto 启动「启动时立即检查一次 + 之后每小时检查」的后台循环。
-//
-// ctx 取消即退出（服务优雅停止时调用方 cancel）。检查是廉价的（读目录 + 比较时间），
-// 真正拍快照只在「距上次自动快照满 interval 小时」时发生。
-// T76：单轮 panic 只记日志、不终止循环（备份是旁路，不能让一次快照失败停掉自动备份）。
-func StartAuto(ctx context.Context, m *Manager) {
-	safego.Go("backup-auto", func() {
-		safego.Do("backup-check", m.AutoOnce)
-		ticker := time.NewTicker(time.Hour)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				safego.Do("backup-check", m.AutoOnce)
-			}
-		}
-	})
+// setLast 记录最近一次自动备份检查结果（只保护内存字段，不做文件 IO）。
+func (m *Manager) setLast(res Result) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := res
+	m.last = &cp
+}
+
+// Last 返回最近一次自动备份检查结果；本进程还没跑过时 ok=false。
+func (m *Manager) Last() (Result, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.last == nil {
+		return Result{}, false
+	}
+	return *m.last, true
+}
+
+// AutoOnce 保留旧入口（内部改为 RunOnce + 日志），给排障脚本与既有单测用。
+func (m *Manager) AutoOnce() {
+	res := m.RunOnce()
+	// Created 与 OK 可以同时为真/同时出现失败：快照拍成了但滚动清理失败时
+	// 两行日志都要打（先「完成」再「失败」，避免看日志的人误以为没拍成）。
+	if res.Created {
+		log.Printf("自动备份完成：%s（%d 字节，保留 %d 份）", res.Name, res.Size, res.Retention)
+	}
+	if !res.OK {
+		log.Printf("自动备份失败：%s", res.Error)
+	}
 }
 
 // ValidName 判断备份名是否合法（本功能命名 + 不含路径分隔符）。

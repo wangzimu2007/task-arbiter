@@ -29,7 +29,6 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
-	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
@@ -933,10 +932,10 @@ func newLocalApp() (*App, *store.DB, string) {
 	// T34：本地库模式也要起采样循环（启动即采一次，之后每 60s；保留 7 天）。
 	// 进程退出即结束（采样器只写旁路 CSV，没有需要收尾的资源）。
 	metrics.NewSampler(metrics.Path(dataDir), probes).Start(context.Background())
-	// T32：本地库模式也跑「启动时 + 每小时」自动快照（连服务时由服务进程负责，
-	// 桌面壳不再重复拍）。进程退出即结束，库里没有需要收尾的资源。
-	// T76：StartAuto 内部自带协程 + 每轮 recover（不用再包一层 go）。
-	backup.StartAuto(context.Background(), backup.New(db, filepath.Dir(dbFile)))
+	// T32/T59：本地库模式也跑「启动时 + 每小时」自动快照（连服务时由服务进程负责，
+	// 桌面壳不再重复拍）。调度在 apibase（失败审计 + T58 通知 + /api/state.backupAuto），
+	// 内部自带协程与每轮 recover（不用再包一层 go）。进程退出即结束。
+	srv.StartBackupAuto(context.Background())
 	return app, db, dbFile
 }
 

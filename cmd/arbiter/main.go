@@ -19,7 +19,6 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
-	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
@@ -239,7 +238,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	publishServiceAddr(ln.Addr().String())
 
 	// T76：后台协程统一走 safego 兜底 —— 一次写失败/探针 panic 不能让常驻服务退出。
-	safego.Go("expiry-loop", func() { startExpiryLoop(db, probes) })
+	// T58/T59 起过期循环还要投通知/健康事件，需要 srv，所以改为创建 srv 之后再启动。
 
 	srv := api.New(db, probes)
 	// T48：设备事实探针（展示 + 告警，不参与准入；-probe fake 时用禁用结构）。
@@ -259,6 +258,9 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	// T42：legacy settings.notifyWechatURL → 渠道文件的一次性迁移（幂等；URL 不进日志）。
 	// 必须在 DataDir 设好之后调用（渠道文件落在数据目录）。
 	srv.EnsureNotifyChannels()
+	// T58：过期租约/让路超时/服务降级事件都从这个 60s 循环里产生并投通知；
+	// 放在 DataDir 设好之后启动（通知渠道文件在数据目录）。
+	safego.Go("expiry-loop", func() { startExpiryLoop(db, probes, srv) })
 	// 访问控制里的 Host 校验要知道服务端口（localhost 主机名必须与服务端口一致）；
 	// 传 listener 的真实地址，-addr auto 挑出来的端口才算数。
 	srv.ListenAddr = ln.Addr().String()
@@ -286,10 +288,11 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 			apibase.DesktopAllowUnverifiedEnv)
 	}
 	srv.EnsureDesktopIdentity()
-	// T32：启动时立即检查一次自动快照，之后每小时检查（距上次满 interval 小时才真的拍）。
+	// T32/T59：启动时立即检查一次自动快照，之后每小时检查（距上次满 interval 小时才真的拍）。
+	// 调度与失败审计/通知/state 暴露都在 apibase（注入 s.CurTime，单测可拨时钟）；
 	// 数据目录与服务端运行时文件同源（ARBITER_DATA_DIR 或默认 data），不写死。
 	backupCtx, stopBackup := context.WithCancel(context.Background())
-	backup.StartAuto(backupCtx, backup.New(db, dataDir()))
+	srv.StartBackupAuto(backupCtx)
 	// 局域网相关提示：开了就先把令牌准备好（启动时读一次/没有就生成），日志只给路径不给内容；
 	// 如果设置开了但显式 -addr 绑的是仅本机地址，要说清楚"为什么不生效"。
 	if settings, err := db.Settings(); err == nil {
@@ -376,8 +379,8 @@ func pruneHistoryAtStartup(db *store.DB, srv *api.Server) {
 //     release 等请求路径携带事件推进，ticker 没有事件可传）；没有启用规则时不采样
 //     探针（db.HasEnabledRules 只查 rules 表），无 probe 实现时探针类规则 fail-closed，
 //     time/event 规则仍照常评估。
-func startExpiryLoop(db *store.DB, probes core.Probes) {
-	runExpiryLoop(context.Background(), 60*time.Second, func() { expiryTick(db, probes) })
+func startExpiryLoop(db *store.DB, probes core.Probes, srv *api.Server) {
+	runExpiryLoop(context.Background(), 60*time.Second, func() { expiryTick(db, probes, srv) })
 }
 
 // runExpiryLoop 是 ticker 循环骨架：每 interval 跑一次 tick；单轮 panic 只记日志、
@@ -399,23 +402,33 @@ func runExpiryLoop(ctx context.Context, interval time.Duration, tick func()) {
 }
 
 // expiryTick 是一轮 tick 的全部工作（清理过期租约 + 推进抢占状态机 + 规则引擎）。
-func expiryTick(db *store.DB, probes core.Probes) {
+//
+// T58：本 tick 产生的「租约刚过期/overrun」「让路超时/需人工」以及服务健康状态迁移
+// 都经 srv 投通知（srv=nil 时只写审计，供单测/老调用方使用）。
+func expiryTick(db *store.DB, probes core.Probes, srv *api.Server) {
 	const grace = 60 * time.Minute
 	now := time.Now()
-	// 先判断有没有启用规则：探针要查真实资源，没规则时不付这笔钱。
-	// 采样放在锁外（不占着 store 锁等 GPU 查询），probe 结果给本轮 UpdateIf 用。
-	var probe core.ProbeResult
+	// 先判断有没有启用规则：规则引擎没启用时唯一的探针消费者是 T58 健康通知。
 	hasRules := db.HasEnabledRules()
-	if hasRules && probes != nil {
+	// 采样放在锁外（不占着 store 锁等 GPU 查询）。
+	var probe core.ProbeResult
+	if probes != nil && (hasRules || srv != nil) {
 		probe = probes.Snapshot()
 	}
-	var events []preempt.Event
-	var ruleEvents []ruleengine.AuditEvent
+	var (
+		events      []preempt.Event
+		ruleEvents  []ruleengine.AuditEvent
+		transitions []core.LeaseTransition
+	)
 	// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
 	err := db.UpdateIf(func(st *core.State) bool {
+		// T58：MarkExpired 只返回 changed，这里用前后快照算出「刚过期/刚 overrun」
+		// 的具体租约，供审计之外的主动通知使用（不改变 MarkExpired 的判定语义）。
+		before := append([]core.Lease(nil), st.Leases...)
 		kept, changed := core.MarkExpired(st.Leases, now, grace, adapters.PIDAlive)
 		if changed {
 			st.Leases = kept
+			transitions = core.Transitions(before, kept)
 		}
 		sweepEvents, sweepChanged := preempt.Sweep(st, now)
 		if sweepChanged {
@@ -433,14 +446,26 @@ func expiryTick(db *store.DB, probes core.Probes) {
 	})
 	if err != nil {
 		log.Printf("过期清理失败：%v", err)
+		// 库写失败本身可能是降级事实：仍然跑一次健康检查（判据是 Store.Healthy()）。
+		if srv != nil {
+			srv.CheckServiceHealth(probe, probes != nil)
+		}
 		return
 	}
 	// 审计事件在保存成功之后写（旁路：写失败只记日志，不影响状态机）。
 	for _, ev := range events {
 		writeArbiterEvent(db, ev, now)
+		// T58：ticker 侧的让路超时/需人工事件也投通知（请求路径已在 recordPreemptEvents 投过）。
+		if srv != nil {
+			srv.NotifyPreemptEvent(ev.Kind, ev.Detail)
+		}
 	}
 	for _, ev := range ruleEvents {
 		writeRuleEvent(db, ev, now)
+	}
+	if srv != nil {
+		srv.NotifyLeaseTransitions(transitions)
+		srv.CheckServiceHealth(probe, probes != nil)
 	}
 }
 
