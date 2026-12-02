@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/safego"
 )
 
 const (
@@ -356,12 +357,16 @@ func (s *Sampler) SampleOnce() error {
 // Start 启动采样循环：启动即先采一次，之后每 Interval 一次；启动时与每天各裁一次。
 //
 // 非阻塞；ctx 取消后循环退出（cmd/arbiter 在优雅退出时调用 cancel）。
+// T76：单轮 panic 只记日志、不终止循环（趋势采样是旁路，不能让一次 CSV 写失败
+// 停掉整条曲线；更不能把常驻服务带崩）。
 func (s *Sampler) Start(ctx context.Context) {
-	go func() {
-		s.prune()
-		if err := s.SampleOnce(); err != nil {
-			log.Printf("资源趋势采样失败（旁路，不影响服务）：%v", err)
-		}
+	safego.Go("metrics-sampler", func() {
+		safego.Do("metrics-sample", func() {
+			s.prune()
+			if err := s.SampleOnce(); err != nil {
+				log.Printf("资源趋势采样失败（旁路，不影响服务）：%v", err)
+			}
+		})
 		lastPrune := s.now()
 		t := time.NewTicker(s.interval())
 		defer t.Stop()
@@ -370,16 +375,18 @@ func (s *Sampler) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if now := s.now(); now.Sub(lastPrune) >= 24*time.Hour {
-					lastPrune = now
-					s.prune()
-				}
-				if err := s.SampleOnce(); err != nil {
-					log.Printf("资源趋势采样失败（旁路，不影响服务）：%v", err)
-				}
+				safego.Do("metrics-sample", func() {
+					if now := s.now(); now.Sub(lastPrune) >= 24*time.Hour {
+						lastPrune = now
+						s.prune()
+					}
+					if err := s.SampleOnce(); err != nil {
+						log.Printf("资源趋势采样失败（旁路，不影响服务）：%v", err)
+					}
+				})
 			}
 		}
-	}()
+	})
 }
 
 // prune 裁剪旧行；失败只记日志（趋势是旁路，不能影响服务）。

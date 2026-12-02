@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/safego"
 )
 
 // Snapshotter 是设备事实探针的最小接口（apibase.Server 只依赖它，便于单测注入假实现）。
@@ -68,7 +70,9 @@ func (p *Prober) Snapshot() Snapshot {
 			s := p.snap
 			if !p.refreshing {
 				p.refreshing = true
-				go p.refreshInBackground()
+				// T76：后台刷新协程也有兜底（safeGather 已 recover 采集段；
+				// 这里防的是采集段之外的意外 panic，保证进程不退）。
+				safego.Go("device-refresh", p.refreshInBackground)
 			}
 			p.mu.Unlock()
 			return s

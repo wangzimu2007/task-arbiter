@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/safego"
 )
 
 // 发现来源标记（与 App.GetRuntimeInfo.addrSource 的取值一致）。
@@ -313,6 +314,8 @@ func probeFirstReachable(ports []int) (string, bool) {
 			wg.Add(1)
 			go func(i int) {
 				defer wg.Done()
+				// T76：探测协程 panic 不能带走桌面壳进程（探活失败等价于这批端口不可达）。
+				defer safego.Recover("discover-probe")
 				hits[i] = probeHealth(urls[i], discoverProbeTimeout)
 			}(i)
 		}
