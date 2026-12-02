@@ -49,7 +49,7 @@ function Fail([string]$msg) {
 
 if ([string]::IsNullOrWhiteSpace($Samples)) {
     $cand = Get-ChildItem (Join-Path $repoRoot 'deploy-artifacts') -Directory -Filter 'soak-*' -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending | Select-Object -First 1
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $cand) { Fail ' deploy-artifacts 下没有 soak-* 目录' }
     $Samples = Join-Path $cand.FullName 'samples.jsonl'
 }
