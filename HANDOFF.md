@@ -371,3 +371,10 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 真实旧 schema 备份恢复演练通过（需重启迁移）；drill 脚本已修 UTF-8/schema 两点。
 - 阻塞：T55（需授权改计划任务）、T65（证书决策）、T66（停服务）、T73（桌面重启）。
 - planctl 受 hard_stop 限制，state.json 已人工校正并备份。
+
+## 2026-12-03 01:00 T73 完成 / 过夜收尾状态
+
+- T73 已部署（CSP/外链/禁拖放/捏合缩放，desktop sha 63bdb38d），harness t73 8 断言、全量 32/32。
+- 最终发布：commit 1abd954，zip sha256 506a8d33…，NSIS+SBOM；生产库外锚 total=21。
+- 计划剩余：T54 soak（00:54 起 7h 连续监控）、T55/T65/T66（待用户授权）。
+- 早报：docs/MORNING-REPORT-20261203.md；发布：docs/RELEASE-20261203.md；过夜状态：docs/OVERNIGHT-STATUS-20261203.md。

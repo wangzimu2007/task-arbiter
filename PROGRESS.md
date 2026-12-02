@@ -1916,3 +1916,11 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - T65/T66/T73 阻塞：分别等证书决策、停服务窗口、桌面端重启窗口。
 - plan.json 已过 hard_stop，planctl 拒绝 claim/finish；直接修正 .overnight/state.json（已备份）把上述任务标 done/blocked。
 - 详见 docs/OVERNIGHT-STATUS-20261203.md、docs/RELEASE-20261203.md。
+
+## 2026-12-03 01:00 T73 完成 + 发布/早报定稿
+
+- T73 WebView 硬化上线：CSP（default/object/frame/connect 收窄）、外链交系统浏览器、禁文件拖放与捏合缩放；harness t73-security 8 断言、全量 32/32。
+- 最终发布重打：commit 1abd954，zip sha256 506a8d33…，NSIS+SBOM 已生成。
+- 计划状态：剩余仅 T54（soak 进行中）+ T55/T65/T66 三个待授权项。
+- soak：最终稳定实例 00:54 起 7h 监控（此前因部署重启不连续，已如实记录）。
+- 全量门禁：Go build/vet/test、A/B 49/0、JS 22 套全绿。

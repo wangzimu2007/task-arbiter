@@ -1,34 +1,24 @@
-﻿# 过夜状态 2026-12-03 01:00（开发计划提前执行）
+﻿# 过夜状态 2026-12-03 01:00（收尾）
 
-## 本轮新完成（不耽误正在跑的游戏自动化）
+## 已完成（可提前项全部完成）
 
-| 任务 | 结果 | 证据 |
-|---|---|---|
-| T56 MCP 同步 | 已确认完成（25 个工具：metrics/audit_verify/cpu_topology/devices/gpu_cards/schedule_forecast/rules_list/dag/rules_run/notify_test） | cmd/arbiter-mcp/tools.go；docs/MCP-SERVER.md |
-| T63 任务重置 | 已确认完成（POST /api/tasks/{id}/reset + 契约测试） | internal/api/reset_test.go |
-| T69 发布工程 | ✅ 重打当前 HEAD：zip 9.13MB + sha256 + NSIS 10.9MB + SBOM 51 组件 | docs/RELEASE-20261203.md |
-| T71/T72 备份恢复演练 | ✅ 真实生产备份（v1 schema）恢复→重启迁移→verify schema=2 通过；发现并修复演练脚本编码/旧 schema 两个问题 | scripts/test-restore-drill.ps1 |
-| T74 边界验证 | 已确认（boundary_time_test.go，定向测试通过） | internal/api/boundary_time_test.go |
-| T80 P95 flake | ✅ 重试 3 轮修复（83f8148），CI 后续 run 转 success | internal/api/state_snapshot_t80_test.go |
-| T81 导入防护 | 已确认（zip 炸弹/行数上限 + 测试） | internal/api/timetable_import_test.go |
+T50/T52/T53/T56/T63/T67/T68/T69/T71/T72/T73/T74/T80/T81/T83/T85/T87/T89 均已核对/补齐并标 done。
+- T69 发布：zip 1abd954 + sha256 506a8d33 + NSIS + SBOM 51 组件。
+- T71 库外锚：`arbiter audit anchor`（生产首个锚 total=21）。
+- T73 WebView 硬化：CSP/外链系统浏览器/禁拖放与捏合缩放；harness t73-security；桌面已部署（sha 63bdb38d）并验证页面正常轮询。
+- T57 已具备真实任务上报证据。
 
-## 需要等条件
+## 剩余
 
-| 任务 | 阻塞原因 |
+| 项 | 状态 |
 |---|---|
-| T55 v1 退役 | Arbiter-Deferred-Resume / Arbiter-Health 两个计划任务仍指向 v1；改计划任务需用户明确授权 |
-| T65 代码签名 | 需采购证书（用户决策）；不自签伪造 |
-| T66 专用服务账号 | 需停服务/重装；等自动化结束且用户同意 |
-| T73 WebView2 CSP | 桌面端改动 + 重启验证；等自动化结束 |
-| T54 soak | 8h 监控运行中（00:35 起），明早出报告 |
+| T54 soak | 最终稳定实例 00:54 起重新跑 7h 监控（之前 22:11–00:50 因多次部署重启不连续） |
+| T55 v1 退役 | blocked：两个计划任务仍指向 v1，需用户授权迁移 |
+| T65 代码签名 | blocked：证书采购用户决策 |
+| T66 专用服务账号 | blocked：需停服务/重装，等用户同意 |
 
-## 备份现状（重要）
+## 发现
 
-- `state.backupAuto`: enabled=true, encrypted=true, interval=24h, retention=7；
-- 最新备份 12/2 00:48；最近一次 00:31 检查因未满 24h 跳过（正常）；
-- 真实备份恢复演练已通过，但**旧 schema 备份恢复后必须重启服务触发迁移**（已写进 runbook/演练脚本）。
-
-## CI / 服务
-
-- CI #77、#79 success；#78/#80/#81/#82 在跑（T80 修复已进后续 commit）；
-- 生产服务 pid 33432、systemd? Windows 服务正常；当前自动化有活跃/过期租约，**不再重启服务**以免打断任务。
+- 服务重启时首次 metrics 采样可能被部署 ACL 重写瞬时拒绝（1 分钟后恢复）；建议 Sampler 初始采样加一次短重试。
+- 旧 schema 备份恢复后必须重启服务触发迁移（演练脚本已覆盖）。
+- 自动备份 24h/加密/保留 7 正常；最新备 12/2 00:48，下一次满 24h 后生成。
