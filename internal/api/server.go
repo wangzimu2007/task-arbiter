@@ -148,7 +148,11 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"usage":     usage,
 		"cpuSlots":  cpuSlots,
 		// T46：CPU 拓扑（逻辑核/物理核/SMT 兄弟/P|E/处理器组/affinity/预留核/建议示例）。
-		"cpuTopology":     cpuTopology,
+		"cpuTopology": cpuTopology,
+		// T48（只增字段）：设备事实 + 告警（GPU/磁盘/电源/网络/会话/虚拟化/安全/音频）。
+		// 纯展示：与 cpuTopology 一样不影响任何准入判定；探针未注入/非 Windows 时是
+		// 结构完整、全部分类 available=false 的快照。
+		"devices":         s.DeviceSnapshot(),
 		"ledger":          s.Ledger(st, p),
 		"tasks":           apibase.OrEmpty(st.Tasks),
 		"tasksByPriority": tasksByPriority,

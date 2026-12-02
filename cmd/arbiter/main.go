@@ -22,6 +22,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
+	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/ruleengine"
@@ -142,7 +143,12 @@ func serveCmd(args []string) {
 	// Ctrl+C / 关窗口时先收尾再退出，别把 SQLite 写到一半
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	stopServe, err := runServeWithDB(db, *addr, probes, *shadow)
+	// T48：设备事实探针（展示 + 告警，不参与准入；-probe fake 时用禁用结构）。
+	var devProber devices.Snapshotter = devices.NewProber()
+	if *probeMode == "fake" {
+		devProber = devices.DisabledProber("probe=fake")
+	}
+	stopServe, err := runServeWithDB(db, *addr, probes, devProber, *shadow)
 	if err != nil {
 		log.Fatalf("启动失败：%v", err)
 	}
@@ -155,17 +161,17 @@ func serveCmd(args []string) {
 
 // runServe 开库、起过期清理循环、监听 HTTP，返回一个"优雅停止"函数。
 // service 模式复用同一套逻辑（SCM 没有 Ctrl+C，只能靠 Stop 请求调 stop）。
-func runServe(addr, dbPath string, probes core.Probes) (func(), error) {
-	return runServeShadow(addr, dbPath, probes, false)
+func runServe(addr, dbPath string, probes core.Probes, devProber devices.Snapshotter) (func(), error) {
+	return runServeShadow(addr, dbPath, probes, devProber, false)
 }
 
 // runServeShadow 允许开启影子写模式（服务模式不需要，所以单独一个入口）。
-func runServeShadow(addr, dbPath string, probes core.Probes, shadow bool) (func(), error) {
+func runServeShadow(addr, dbPath string, probes core.Probes, devProber devices.Snapshotter, shadow bool) (func(), error) {
 	db, err := store.Open(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("打开库失败：%w", err)
 	}
-	stop, err := runServeWithDB(db, addr, probes, shadow)
+	stop, err := runServeWithDB(db, addr, probes, devProber, shadow)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -173,7 +179,7 @@ func runServeShadow(addr, dbPath string, probes core.Probes, shadow bool) (func(
 	return stop, nil
 }
 
-func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) (func(), error) {
+func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber devices.Snapshotter, shadow bool) (func(), error) {
 	// 先绑定再起服务：端口被占时必须立刻失败，否则会出现
 	// "服务状态 Running、实际没在服务"的假象（换台机器 8788 被别的东西占了就是这样）。
 	ln, err := listenOn(addr)
@@ -187,6 +193,8 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	go startExpiryLoop(db, probes)
 
 	srv := api.New(db, probes)
+	// T48：设备事实探针（展示 + 告警，不参与准入；-probe fake 时用禁用结构）。
+	srv.Devices = devProber
 	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用）。
 	srv.AffinitySetter = adapters.SetProcessAffinity
 	// T46：每核 30s 利用率滚动窗口（放置建议用）。每 5s 两次 WinAPI 调用，开销可忽略；

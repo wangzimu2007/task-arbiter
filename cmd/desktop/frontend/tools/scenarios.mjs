@@ -2608,7 +2608,150 @@ export const scenarios = [
       check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
     },
   },
+  {
+    name: 't48-devices',
+    title: 'T48 设备事实：GPU 独显/核显+温度功耗、磁盘低空间、电源/网络/会话/虚拟化/安全、警告逐条、旧服务端空态',
+    state: () => t48DevicesState(),
+    run: async (page, { check }) => {
+      check('设备卡标记为有数据', await page.evaluate(() => {
+        const card = document.getElementById('devicesCard');
+        return !!card && card.dataset.state === 'ok';
+      }));
+      check('有数据时不显示空态', await page.evaluate(() => {
+        const empty = document.getElementById('devicesEmpty');
+        const body = document.getElementById('devicesBody');
+        return !!empty && !!body && empty.hidden === true && body.hidden === false;
+      }));
+      const gpuText = await page.text('#devGpuList');
+      check('GPU 列表含 NVIDIA 独显与 Intel 核显', gpuText.indexOf('RTX 5090') >= 0 && gpuText.indexOf('Intel') >= 0, gpuText);
+      check('GPU 标出独显/核显标签', gpuText.indexOf('独显') >= 0 && gpuText.indexOf('核显') >= 0, gpuText);
+      check('GPU 显示显存/温度/功耗', gpuText.indexOf('GB') >= 0 && gpuText.indexOf('温度 51') >= 0 && gpuText.indexOf('功耗') >= 0, gpuText);
+      check('同型号重复适配器只列一次并提示', (gpuText.match(/RTX 5090/g) || []).length === 1 && gpuText.indexOf('重复适配器') >= 0, gpuText);
+      const diskText = await page.text('#devDiskList');
+      check('磁盘列表含低空间盘', diskText.indexOf('D:') >= 0 && diskText.indexOf('低空间') >= 0, diskText);
+      check('低空间行用危险色 class（不写死颜色）',
+        await page.evaluate(() => !!document.querySelector('#devDiskList .dev-danger')));
+      const powerText = await page.text('#devPower');
+      check('电源：电池供电/电量/节电模式', powerText.indexOf('电池供电') >= 0 && powerText.indexOf('20%') >= 0 &&
+        powerText.indexOf('节电模式') >= 0, powerText);
+      const netText = await page.text('#devNetwork');
+      check('网络：计量与 VPN 接口有标签', netText.indexOf('WLAN') >= 0 && netText.indexOf('计量') >= 0 &&
+        netText.indexOf('VPN') >= 0 && netText.indexOf('Tailscale') >= 0, netText);
+      const sessText = await page.text('#devSession');
+      check('会话：锁屏/本地/空闲秒数', sessText.indexOf('已锁屏') >= 0 && sessText.indexOf('本地会话') >= 0 &&
+        sessText.indexOf('空闲 3 秒') >= 0, sessText);
+      const virtText = await page.text('#devVirtualization');
+      check('虚拟化：VT/Hyper-V/WHPX/WSL 四行', virtText.indexOf('固件虚拟化') >= 0 && virtText.indexOf('Hyper-V') >= 0 &&
+        virtText.indexOf('WHPX') >= 0 && virtText.indexOf('WSL') >= 0, virtText);
+      const secText = await page.text('#devSecurity');
+      check('安全：Defender/WU/待重启', secText.indexOf('Defender 未扫描') >= 0 && secText.indexOf('实时保护') >= 0 &&
+        secText.indexOf('有待重启的更新') >= 0, secText);
+      const audioText = await page.text('#devAudio');
+      check('音频不可用时显示「不可用」而不是 0 个会话', audioText.indexOf('不可用') >= 0, audioText);
+      const warnText = await page.text('#devicesWarnings');
+      check('警告逐条显示（6 条）',
+        await page.evaluate(() => document.querySelectorAll('#devicesWarnings .dev-warn').length === 6));
+      check('警告文案走 i18n（含参数替换）', warnText.indexOf('任务目标盘 D:') >= 0 &&
+        warnText.indexOf('1.9%') >= 0, warnText);
+      check('critical 警告有独立样式 class',
+        await page.evaluate(() => !!document.querySelector('#devicesWarnings .dev-warn.critical')));
+      check('meta 显示采样耗时', (await page.text('#devicesMeta')).indexOf('73 ms') >= 0, await page.text('#devicesMeta'));
+
+      // 旧服务端 / 非 Windows：state 里没有 devices → 整卡显示「不可用」，不留假 0，也不影响其它卡片。
+      await page.evaluate(() => {
+        const next = JSON.parse(JSON.stringify(window.__stubState || {}));
+        delete next.devices;
+        window.__stubReset(next);
+      });
+      const emptyOk = await page.waitFor(() => {
+        const card = document.getElementById('devicesCard');
+        return !!card && card.dataset.state === 'empty';
+      }, 8000);
+      check('旧服务端无 devices 字段时降级为空态', emptyOk);
+      check('空态显示「不可用」而不是 0', (await page.text('#devicesEmpty')).indexOf('不可用') >= 0,
+        await page.text('#devicesEmpty'));
+      check('空态隐藏设备主体', await page.evaluate(() => document.getElementById('devicesBody').hidden === true));
+      check('其它状态卡不受影响', await page.evaluate(() => ['vramFree', 'ramFree', 'cpu', 'week']
+        .every((id) => { const el = document.getElementById(id); return !!el && !!el.textContent && el.textContent !== '—'; })));
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
 ];
+
+// t48DevicesState：在 baseState 上补一份「与真机同形」的 devices 数据（含 warnings），
+// 供 harness 验证设备卡渲染、警告文案与空态降级。数值与 internal/devices 的 JSON 字段一致。
+function t48DevicesState() {
+  const st = baseState();
+  st.devices = {
+    ok: true,
+    platform: 'windows',
+    at: st.now,
+    durationMs: 73,
+    gpuSource: 'dxgi',
+    gpuDuplicates: 2,
+    gpusAvailable: true,
+    gpus: [
+      {
+        index: 0, name: 'NVIDIA GeForce RTX 5090 Laptop GPU', vendor: 'nvidia', vendorId: 4318, deviceId: 1,
+        kind: 'discrete', integrated: false, software: false, dedicatedVramGB: 23.6, sharedVramGB: 32,
+        luid: '0x0000000000015108', available: true,
+        nvidia: { available: true, index: 0, tempC: 51, powerW: 51.7, powerLimitW: 175, utilPct: 9, encoderPct: 0, decoderPct: 0 },
+      },
+      {
+        index: 1, name: 'Intel(R) Graphics', vendor: 'intel', vendorId: 32902, deviceId: 2,
+        kind: 'integrated', integrated: true, software: false, dedicatedVramGB: 0.1, sharedVramGB: 16,
+        luid: '0x0000000000018715', available: true,
+      },
+      { index: 2, name: 'NVIDIA GeForce RTX 5090 Laptop GPU', vendor: 'nvidia', kind: 'discrete',
+        dedicatedVramGB: 23.6, duplicate: true, available: true },
+    ],
+    disksAvailable: true,
+    disks: [
+      { path: 'C:\\', letter: 'C:', label: 'OS', filesystem: 'NTFS', driveType: 'fixed',
+        totalBytes: 878 * 1024 * 1024 * 1024, freeBytes: 345 * 1024 * 1024 * 1024, freePct: 39.3, lowSpace: false, available: true },
+      { path: 'D:\\', letter: 'D:', label: '', filesystem: 'NTFS', driveType: 'fixed',
+        totalBytes: 1000 * 1024 * 1024 * 1024, freeBytes: 19 * 1024 * 1024 * 1024, freePct: 1.9, lowSpace: true, available: true },
+    ],
+    power: { available: true, ac: false, acKnown: true, batteryPresent: true, batteryPercent: 20,
+      batteryCharging: false, batterySaver: true, batteryTimeLeftMin: 95 },
+    network: {
+      available: true, connected: true, meteredKnown: true, meteredSource: 'registry-default-media-cost',
+      adapters: [
+        { name: '以太网', description: 'Realtek PCIe 2.5GbE', type: 'ethernet', up: true, linkSpeedMbps: 1000,
+          mac: 'AA-BB-CC-DD-EE-FF', vpn: false, virtual: false, metered: false, meteredKnown: true },
+        { name: 'WLAN', description: 'Intel Wi-Fi', type: 'wifi', up: true, linkSpeedMbps: 144,
+          mac: '11-22-33-44-55-66', vpn: false, virtual: false, metered: true, meteredKnown: true },
+        { name: 'Tailscale', description: 'Tailscale Tunnel', type: 'vpn', up: true, linkSpeedMbps: 0,
+          mac: '', vpn: true, virtual: true, metered: false, meteredKnown: false },
+      ],
+    },
+    session: { available: true, locked: true, lockedKnown: true, remote: false, remoteKnown: true,
+      idleSeconds: 3, displayOff: false, displayOffKnown: false, connectState: 4 },
+    virtualization: { available: true, vtFirmwareEnabled: true, vtFirmwareKnown: true,
+      hyperVPresent: true, hyperVKnown: true, hyperVInstalled: true, whpxAvailable: true, whpxKnown: true,
+      wslRunning: false, wslKnown: false, processes: ['vmcompute.exe'] },
+    security: { available: true, defenderScanning: false, defenderScanningKnown: true,
+      defenderRealtime: true, defenderRealtimeKnown: true, windowsUpdateBusy: false,
+      windowsUpdateBusyKnown: true, pendingReboot: true, pendingRebootKnown: true },
+    audio: { available: false, error: 'WASAPI stub', outputBusy: false, outputBusyKnown: false, sessions: 0, source: 'unavailable' },
+    warnings: [
+      { code: 'disk_low_target', level: 'critical', i18nKey: 'devices.warn.diskLowTarget',
+        message: '任务目标盘 D: 剩余 1.9%（可用 19.0 GB），低于 5% 阈值',
+        params: { disk: 'D:', freePct: 1.9, freeGB: 19 } },
+      { code: 'battery_low', level: 'warn', i18nKey: 'devices.warn.batteryLow',
+        message: '电池供电，电量 20%，低于 30%', params: { pct: 20 } },
+      { code: 'power_saver', level: 'info', i18nKey: 'devices.warn.powerSaver', message: '当前处于节电模式', params: {} },
+      { code: 'metered_network', level: 'warn', i18nKey: 'devices.warn.meteredNetwork',
+        message: '计量网络「WLAN」正在使用', params: { name: 'WLAN' } },
+      { code: 'session_locked', level: 'info', i18nKey: 'devices.warn.sessionLocked', message: '当前已锁屏', params: {} },
+      { code: 'gpu_hot', level: 'warn', i18nKey: 'devices.warn.gpuHot',
+        message: 'GPU「NVIDIA GeForce RTX 5090 Laptop GPU」温度 88°C', params: { name: 'NVIDIA GeForce RTX 5090 Laptop GPU', tempC: 88 } },
+    ],
+    errors: [],
+  };
+  return st;
+}
+
 // 深色主题下日程块（.blk）的背景 = 内联淡彩色 + 压暗渐变层，这里把渐变里的 rgba 混一次再算。
 async function contrastOf(page, selector) {
   return page.evaluate((sel) => {

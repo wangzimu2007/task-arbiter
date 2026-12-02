@@ -644,6 +644,57 @@
     }
     .toast.show { opacity: 1; }
 
+    /* ---------- T48 设备事实卡（GPU / 磁盘 / 电源 / 网络 / 会话 / 虚拟化 / 安全 / 音频 + 警告）----------
+       只展示 + 告警，不参与准入。颜色一律引用主题 token（不写死色值），
+       低空间 / GPU 高温 / 警告用 --busy / --warn-* / --resv-* 系。 */
+    .devices-card { display: grid; gap: 10px; }
+    .devices-card[data-state="empty"] .dev-body { display: none; }
+    .dev-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .dev-title { font-size: 15px; font-weight: 600; }
+    .dev-meta { color: var(--muted); font-size: 12px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .dev-empty { color: var(--muted); font-size: 12px; }
+    .dev-warns { display: grid; gap: 6px; }
+    .dev-warns[hidden] { display: none; }
+    .dev-warn {
+      display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.5;
+      padding: 7px 10px; border-radius: 9px; border: 1px solid var(--warn-line);
+      background: var(--warn-bg); color: var(--warn-ink);
+    }
+    .dev-warn.critical { border-color: var(--busy); background: var(--resv-bg); color: var(--resv-ink); }
+    .dev-warn.info { border-color: var(--line); background: var(--soft); color: var(--muted); }
+    .dev-warn .dev-warn-code {
+      flex: none; font-size: 11px; padding: 0 6px; border-radius: 999px;
+      border: 1px solid currentColor; opacity: .85; white-space: nowrap;
+    }
+    .dev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .dev-block {
+      border: 1px solid var(--line); border-radius: 10px; background: var(--field);
+      padding: 9px 11px; min-width: 0;
+    }
+    .dev-block-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .dev-row {
+      display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 12px;
+      padding: 4px 0; border-top: 1px dashed var(--line-softer);
+    }
+    .dev-row:first-of-type { border-top: 0; }
+    .dev-row .dev-name { font-weight: 600; }
+    .dev-row .dev-dim { color: var(--muted); }
+    .dev-row .dev-danger { color: var(--busy); font-weight: 600; }
+    .dev-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 6px;
+      border-radius: 999px; background: var(--soft-2); color: var(--pill-ink); white-space: nowrap;
+      border: 1px solid var(--line-soft);
+    }
+    .dev-chip.ok { background: var(--soft); color: var(--free); }
+    .dev-chip.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
+    .dev-chip.danger { background: var(--resv-bg); color: var(--resv-ink); border-color: var(--busy); }
+    .dev-chip.off { color: var(--muted); }
+    .dev-meter { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 4px; }
+    .dev-meter > i { display: block; height: 100%; background: var(--free); }
+    .dev-meter.low > i { background: var(--busy); }
+    .dev-unavailable { color: var(--muted); font-size: 12px; }
+    @media (max-width: 900px) { .dev-grid { grid-template-columns: 1fr; } }
+
     /* ---------- 保留段弹层（点击周视图保留段块 / 管理列表条目时出现在旁边） ---------- */
     /* absolute 定位：跟着页面内容走，滚动时仍贴着被编辑的块；位置由 placePopover() 算，
        靠近块、自动避让视口边缘（下方放不下翻到上方，左右越界就贴边）。 */
@@ -1542,6 +1593,56 @@
         </div>
         <div class="cpu-warn" id="cpuAffinityWarn" hidden data-i18n="cpuAffinityAuto.warning">仅对 arbiter 管理的任务在启动时设置一次亲和性；前台 / 保护名单 / 预留核会被跳过；可在审计查看。</div>
         <div class="cpu-warn" id="cpuAffinityOffWarn" hidden data-i18n="cpuAffinityAuto.strategyOff">当前放置策略为 off，自动绑定不会生效。</div>
+      </div>
+    </section>
+
+    <!-- T48 设备事实（只展示 + 警告，不参与准入）：GPU / 磁盘 / 电源 / 网络 / 会话 /
+         虚拟化 / 安全维护 / 音频。数据来自 /api/state.devices（老服务端没有该字段时整卡
+         显示「不可用」，不会把缺失当 0）。警告逐条显示，code 稳定、文案走 i18n。 -->
+    <section class="card devices-card" id="devicesCard" data-state="empty">
+      <div class="dev-head">
+        <div class="dev-title-wrap">
+          <div class="dev-title" data-i18n="devices.title">设备</div>
+          <div class="dev-meta" id="devicesMeta"></div>
+        </div>
+      </div>
+      <div class="dev-empty" id="devicesEmpty" data-i18n="devices.unavailable">设备信息不可用（非 Windows 或探针未启用）</div>
+      <div class="dev-body" id="devicesBody" hidden>
+        <div class="dev-warns" id="devicesWarnings" hidden></div>
+        <div class="dev-grid">
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.gpu.title">显卡（GPU）</div>
+            <div id="devGpuList"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.disk.title">磁盘</div>
+            <div id="devDiskList"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.power.title">电源</div>
+            <div id="devPower"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.network.title">网络</div>
+            <div id="devNetwork"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.session.title">会话</div>
+            <div id="devSession"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.virt.title">虚拟化</div>
+            <div id="devVirtualization"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.security.title">安全 / 维护</div>
+            <div id="devSecurity"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.audio.title">音频</div>
+            <div id="devAudio"></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -3569,6 +3670,121 @@ const I18N = {
     "cpuAffinityAuto.strategyOff": "当前放置策略为 off，自动绑定不会生效。",
     "cpuAffinityAuto.saved": "已保存：新启动的 arbiter 任务会尝试绑定建议核",
     "cpuAffinityAuto.saveFailed": "自动绑定设置保存失败：{detail}",
+    // ---------- T48 设备事实（GPU / 磁盘 / 电源 / 网络 / 会话 / 虚拟化 / 安全 / 音频 + 警告）----------
+    // 只展示 + 告警，不参与准入；拿不到显示「不可用」而不是 0。
+    "devices.title": "设备",
+    "devices.meta": "采样于 {time} · 耗时 {ms} ms",
+    "devices.unavailable": "设备信息不可用（非 Windows 或探针未启用）",
+    "devices.reason": "原因：{reason}",
+    "devices.errors": "{n} 类探测失败（详见服务端日志）",
+    "devices.gpu.title": "显卡（GPU）",
+    "devices.gpu.empty": "没有 GPU 数据",
+    "devices.gpu.kindDiscrete": "独显",
+    "devices.gpu.kindIntegrated": "核显",
+    "devices.gpu.kindSoftware": "软件适配器",
+    "devices.gpu.kindUnknown": "未知类型",
+    "devices.gpu.vram": "专用显存 {gb} GB",
+    "devices.gpu.shared": "共享 {gb} GB",
+    "devices.gpu.temp": "温度 {c}°C",
+    "devices.gpu.power": "功耗 {w} W",
+    "devices.gpu.powerLimit": "功耗 {w}/{l} W",
+    "devices.gpu.util": "占用 {pct}%",
+    "devices.gpu.encoder": "编码 {pct}%",
+    "devices.gpu.decoder": "解码 {pct}%",
+    "devices.gpu.softwareHint": "软件适配器不用于 GPU 任务",
+    "devices.gpu.duplicate": "另有 {n} 个同型号重复适配器（虚拟/显示复用，未重复列出）",
+    "devices.gpu.source": "来源：{source}",
+    "devices.gpu.unavailable": "GPU 信息不可用",
+    "devices.disk.title": "磁盘",
+    "devices.disk.empty": "没有磁盘数据",
+    "devices.disk.low": "低空间",
+    "devices.disk.free": "剩余 {pct}%（可用 {free} GB）",
+    "devices.disk.size": "共 {total} GB",
+    "devices.disk.typeFixed": "固定盘",
+    "devices.disk.typeRemovable": "可移动盘",
+    "devices.disk.typeRemote": "网络盘",
+    "devices.disk.typeCdrom": "光驱",
+    "devices.disk.typeRamdisk": "内存盘",
+    "devices.disk.typeUnknown": "未知盘",
+    "devices.disk.unavailable": "磁盘信息不可用",
+    "devices.power.title": "电源",
+    "devices.power.ac": "交流电供电",
+    "devices.power.battery": "电池供电",
+    "devices.power.batteryPct": "电量 {pct}%",
+    "devices.power.charging": "充电中",
+    "devices.power.saver": "节电模式",
+    "devices.power.timeLeft": "预计剩余 {min} 分钟",
+    "devices.power.acUnknown": "供电状态未知",
+    "devices.power.unavailable": "电源信息不可用",
+    "devices.network.title": "网络",
+    "devices.network.typeEthernet": "有线",
+    "devices.network.typeWifi": "无线",
+    "devices.network.typeVpn": "VPN 接口",
+    "devices.network.typeVirtual": "虚拟接口",
+    "devices.network.typeOther": "其他类型",
+    "devices.network.connected": "已连接",
+    "devices.network.disconnected": "未连接",
+    "devices.network.up": "在线",
+    "devices.network.down": "离线",
+    "devices.network.speed": "{mbps} Mbps 链路速率",
+    "devices.network.metered": "计量",
+    "devices.network.meteredKnown": "计量识别：{source}",
+    "devices.network.sourceRegistry": "注册表媒体默认",
+    "devices.network.sourceUnknown": "不可用",
+    "devices.network.vpn": "VPN 接口",
+    "devices.network.virtual": "虚拟接口",
+    "devices.network.empty": "没有网络接口",
+    "devices.network.unavailable": "网络信息不可用",
+    "devices.session.title": "会话",
+    "devices.session.locked": "已锁屏（可安全跑前台任务）",
+    "devices.session.unlocked": "未锁屏",
+    "devices.session.remote": "远程桌面会话",
+    "devices.session.local": "本地会话",
+    "devices.session.idle": "空闲 {sec} 秒",
+    "devices.session.displayUnknown": "显示开关状态不可用",
+    "devices.session.unavailable": "会话信息不可用",
+    "devices.virt.title": "虚拟化",
+    "devices.virt.vt": "固件虚拟化",
+    "devices.virt.hyperv": "Hyper-V（微软虚拟化）",
+    "devices.virt.whpx": "WHPX 平台",
+    "devices.virt.wsl": "WSL 子系统",
+    "devices.virt.on": "开",
+    "devices.virt.off": "关",
+    "devices.virt.unknown": "未知",
+    "devices.virt.unavailable": "虚拟化信息不可用",
+    "devices.security.title": "安全 / 维护",
+    "devices.security.defenderScan": "Defender 扫描中",
+    "devices.security.defenderIdle": "Defender 未扫描",
+    "devices.security.defenderRealtime": "实时保护",
+    "devices.security.wuBusy": "Windows Update 安装中",
+    "devices.security.wuIdle": "Windows Update 空闲",
+    "devices.security.pendingReboot": "有待重启的更新",
+    "devices.security.noPendingReboot": "无待重启",
+    "devices.security.on": "开",
+    "devices.security.off": "关",
+    "devices.security.unknown": "未知",
+    "devices.security.unavailable": "安全信息不可用",
+    "devices.audio.title": "音频",
+    "devices.audio.busy": "默认输出设备被占用",
+    "devices.audio.idle": "默认输出设备空闲",
+    "devices.audio.unavailable": "音频会话信息不可用：{reason}",
+    "devices.warn.levelCritical": "严重",
+    "devices.warn.levelWarn": "警告",
+    "devices.warn.levelInfo": "提示",
+    "devices.warn.diskLow": "磁盘 {disk} 剩余 {freePct}%（可用 {freeGB} GB），低于 5% 阈值",
+    "devices.warn.diskLowTarget": "任务目标盘 {disk} 剩余 {freePct}%（可用 {freeGB} GB），低于 5% 阈值",
+    "devices.warn.batteryLow": "电池供电，电量 {pct}%，低于 30%",
+    "devices.warn.powerSaver": "当前处于节电模式，后台/GPU 性能可能受限制",
+    "devices.warn.meteredNetwork": "计量网络「{name}」正在使用，大流量任务可能产生流量费用",
+    "devices.warn.vpnActive": "VPN 接口「{name}」正在使用，网络延迟/吞吐可能受影响",
+    "devices.warn.sessionLocked": "当前已锁屏：可安全运行前台任务",
+    "devices.warn.sessionRemote": "当前是远程桌面会话：前台自动化可能影响远程操作",
+    "devices.warn.gpuHot": "GPU「{name}」温度 {tempC}°C（≥ 85°C）",
+    "devices.warn.gpuPowerHigh": "GPU「{name}」功耗 {powerW}W，已达上限 {limitW}W 的 {pct}%",
+    "devices.warn.noDiscreteGPU": "仅检测到核显/软件适配器：GPU 任务会走兼容或拒绝（只提示，不改准入）",
+    "devices.warn.gpuUnavailable": "GPU 信息不可用（DXGI 与 nvidia-smi 均未返回数据）",
+    "devices.warn.defenderScanning": "Windows Defender 正在扫描（MsMpEng 占用约 {pct}%）",
+    "devices.warn.windowsUpdateBusy": "Windows Update 正在安装更新（TrustedInstaller 占用约 {pct}%）",
   },
   en: {
     // ---------- T25 mobile & external ecosystem (PWA / calendar subscription / scheduling) ----------
@@ -4673,6 +4889,120 @@ const I18N = {
     "cpuAffinityAuto.strategyOff": "The placement strategy is off, so automatic binding will not take effect.",
     "cpuAffinityAuto.saved": "Saved: newly started arbiter tasks will try to bind the suggested cores",
     "cpuAffinityAuto.saveFailed": "Failed to save automatic binding: {detail}",
+    // ---------- T48 device facts (GPU / disks / power / network / session / virtualization / security / audio + warnings) ----------
+    "devices.title": "Devices",
+    "devices.meta": "Sampled at {time} · {ms} ms",
+    "devices.unavailable": "Device info unavailable (non-Windows or probe disabled)",
+    "devices.reason": "Reason: {reason}",
+    "devices.errors": "{n} probe(s) failed (see server log)",
+    "devices.gpu.title": "GPUs",
+    "devices.gpu.empty": "No GPU data",
+    "devices.gpu.kindDiscrete": "Discrete",
+    "devices.gpu.kindIntegrated": "Integrated",
+    "devices.gpu.kindSoftware": "Software adapter",
+    "devices.gpu.kindUnknown": "Unknown type",
+    "devices.gpu.vram": "Dedicated {gb} GB",
+    "devices.gpu.shared": "Shared {gb} GB",
+    "devices.gpu.temp": "Temp {c}°C",
+    "devices.gpu.power": "Power {w} W",
+    "devices.gpu.powerLimit": "Power {w}/{l} W",
+    "devices.gpu.util": "Util {pct}%",
+    "devices.gpu.encoder": "ENC {pct}%",
+    "devices.gpu.decoder": "DEC {pct}%",
+    "devices.gpu.softwareHint": "Software adapters are not used for GPU tasks",
+    "devices.gpu.duplicate": "{n} duplicate adapter(s) of the same model hidden (virtual/display reuse)",
+    "devices.gpu.source": "Source: {source}",
+    "devices.gpu.unavailable": "GPU info unavailable",
+    "devices.disk.title": "Disks",
+    "devices.disk.empty": "No disk data",
+    "devices.disk.low": "Low space",
+    "devices.disk.free": "{pct}% free ({free} GB available)",
+    "devices.disk.size": "{total} GB total",
+    "devices.disk.typeFixed": "Fixed",
+    "devices.disk.typeRemovable": "Removable",
+    "devices.disk.typeRemote": "Network",
+    "devices.disk.typeCdrom": "CD-ROM",
+    "devices.disk.typeRamdisk": "RAM disk",
+    "devices.disk.typeUnknown": "Unknown",
+    "devices.disk.unavailable": "Disk info unavailable",
+    "devices.power.title": "Power",
+    "devices.power.ac": "On AC power",
+    "devices.power.battery": "On battery",
+    "devices.power.batteryPct": "Battery {pct}%",
+    "devices.power.charging": "Charging",
+    "devices.power.saver": "Battery saver",
+    "devices.power.timeLeft": "~{min} min left",
+    "devices.power.acUnknown": "Power source unknown",
+    "devices.power.unavailable": "Power info unavailable",
+    "devices.network.title": "Network",
+    "devices.network.typeEthernet": "Ethernet",
+    "devices.network.typeWifi": "Wi-Fi",
+    "devices.network.typeVpn": "VPN",
+    "devices.network.typeVirtual": "Virtual",
+    "devices.network.typeOther": "Other",
+    "devices.network.connected": "Connected",
+    "devices.network.disconnected": "Disconnected",
+    "devices.network.up": "Up",
+    "devices.network.down": "Down",
+    "devices.network.speed": "{mbps} Mbps link",
+    "devices.network.metered": "Metered",
+    "devices.network.meteredKnown": "Metering: {source}",
+    "devices.network.sourceRegistry": "registry media defaults",
+    "devices.network.sourceUnknown": "unavailable",
+    "devices.network.vpn": "VPN",
+    "devices.network.virtual": "Virtual",
+    "devices.network.empty": "No network adapters",
+    "devices.network.unavailable": "Network info unavailable",
+    "devices.session.title": "Session",
+    "devices.session.locked": "Locked (safe to run foreground tasks)",
+    "devices.session.unlocked": "Unlocked",
+    "devices.session.remote": "Remote desktop session",
+    "devices.session.local": "Local session",
+    "devices.session.idle": "Idle {sec}s",
+    "devices.session.displayUnknown": "Display power state unavailable",
+    "devices.session.unavailable": "Session info unavailable",
+    "devices.virt.title": "Virtualization",
+    "devices.virt.vt": "Firmware virtualization",
+    "devices.virt.hyperv": "Hyper-V",
+    "devices.virt.whpx": "WHPX platform",
+    "devices.virt.wsl": "WSL",
+    "devices.virt.on": "On",
+    "devices.virt.off": "Off",
+    "devices.virt.unknown": "Unknown",
+    "devices.virt.unavailable": "Virtualization info unavailable",
+    "devices.security.title": "Security / maintenance",
+    "devices.security.defenderScan": "Defender scanning",
+    "devices.security.defenderIdle": "Defender idle",
+    "devices.security.defenderRealtime": "Real-time protection",
+    "devices.security.wuBusy": "Windows Update installing",
+    "devices.security.wuIdle": "Windows Update idle",
+    "devices.security.pendingReboot": "Pending reboot",
+    "devices.security.noPendingReboot": "No pending reboot",
+    "devices.security.on": "On",
+    "devices.security.off": "Off",
+    "devices.security.unknown": "Unknown",
+    "devices.security.unavailable": "Security info unavailable",
+    "devices.audio.title": "Audio",
+    "devices.audio.busy": "Default output busy",
+    "devices.audio.idle": "Default output idle",
+    "devices.audio.unavailable": "Audio session info unavailable: {reason}",
+    "devices.warn.levelCritical": "Critical",
+    "devices.warn.levelWarn": "Warning",
+    "devices.warn.levelInfo": "Info",
+    "devices.warn.diskLow": "Disk {disk} has {freePct}% free ({freeGB} GB), below the 5% threshold",
+    "devices.warn.diskLowTarget": "Target disk {disk} has {freePct}% free ({freeGB} GB), below the 5% threshold",
+    "devices.warn.batteryLow": "On battery, {pct}% left, below 30%",
+    "devices.warn.powerSaver": "Battery saver is on; background/GPU performance may be limited",
+    "devices.warn.meteredNetwork": "Metered network \"{name}\" is in use; large transfers may cost money",
+    "devices.warn.vpnActive": "VPN adapter \"{name}\" is in use; latency/throughput may be affected",
+    "devices.warn.sessionLocked": "Session is locked: safe to run foreground tasks",
+    "devices.warn.sessionRemote": "Remote desktop session: foreground automation may disturb remote users",
+    "devices.warn.gpuHot": "GPU \"{name}\" is at {tempC}°C (≥ 85°C)",
+    "devices.warn.gpuPowerHigh": "GPU \"{name}\" draws {powerW}W, {pct}% of its {limitW}W limit",
+    "devices.warn.noDiscreteGPU": "Only integrated/software adapters found: GPU tasks will use compat mode or be rejected (hint only, admission unchanged)",
+    "devices.warn.gpuUnavailable": "GPU info unavailable (neither DXGI nor nvidia-smi returned data)",
+    "devices.warn.defenderScanning": "Windows Defender is scanning (MsMpEng ~{pct}%)",
+    "devices.warn.windowsUpdateBusy": "Windows Update is installing (TrustedInstaller ~{pct}%)",
   },
 };
 const I18N_ERR_CODE_KEYS = {
@@ -6192,6 +6522,227 @@ function watchSystemLang() {
     }
     // ---------- T47 CPU 拓扑（纯函数结束）----------
 
+    // ---------- T48 设备事实（纯函数）----------
+    // 只做归一化与文案 key 映射，不碰 DOM；devices.test.js 抽这段在 vm 里跑
+    // （测得就是界面用的那份实现）。所有阈值与 docs/DEVICES.md 同一口径：
+    // 磁盘 <5%、电池 <30%、GPU 温度 >=85°C、功耗 >=90%（告警文案由服务端给 code）。
+    const DEVICE_GPU_KIND_KEYS = {
+      discrete: "devices.gpu.kindDiscrete",
+      integrated: "devices.gpu.kindIntegrated",
+      software: "devices.gpu.kindSoftware",
+      unknown: "devices.gpu.kindUnknown",
+    };
+    const DEVICE_DISK_TYPE_KEYS = {
+      fixed: "devices.disk.typeFixed",
+      removable: "devices.disk.typeRemovable",
+      remote: "devices.disk.typeRemote",
+      cdrom: "devices.disk.typeCdrom",
+      ramdisk: "devices.disk.typeRamdisk",
+      unknown: "devices.disk.typeUnknown",
+    };
+    const DEVICE_NET_TYPE_KEYS = {
+      ethernet: "devices.network.typeEthernet",
+      wifi: "devices.network.typeWifi",
+      vpn: "devices.network.typeVpn",
+      virtual: "devices.network.typeVirtual",
+      other: "devices.network.typeOther",
+    };
+    // null/undefined/"" 都表示「未知」，不能混成 0（0 是真实读数）。
+    function devicesNum(v) {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+    function devicesGB(bytes) {
+      const n = devicesNum(bytes);
+      return n === null ? null : Math.round((n / 1073741824) * 10) / 10;
+    }
+    // 设备卡是否该显示数据：ok=true 或任一分类 available=true（老服务端没字段 → false）。
+    function devicesHasData(dev) {
+      if (!dev || typeof dev !== "object") return false;
+      if (dev.ok === true) return true;
+      if (dev.gpusAvailable === true || dev.disksAvailable === true) return true;
+      const cats = ["power", "network", "session", "virtualization", "security", "audio"];
+      return cats.some((k) => dev[k] && typeof dev[k] === "object" && dev[k].available === true);
+    }
+    function devicesUnavailableReason(dev) {
+      if (!dev || typeof dev !== "object") return "";
+      const cand = [dev.gpusError, dev.disksError];
+      for (const k of ["power", "network", "session", "virtualization", "security", "audio"]) {
+        if (dev[k] && typeof dev[k] === "object" && dev[k].error) cand.push(dev[k].error);
+      }
+      const first = cand.find((x) => typeof x === "string" && x.trim().length > 0);
+      return first ? first.trim() : "";
+    }
+    // GPU 归一：过滤 duplicate（同型号重复适配器只显示一次），带 NVIDIA 细节与展示 chip。
+    function devicesGpuRows(dev) {
+      const list = Array.isArray(dev && dev.gpus) ? dev.gpus : [];
+      const rows = [];
+      list.forEach((g) => {
+        if (!g || typeof g !== "object" || g.duplicate === true) return;
+        const nv = g.nvidia && g.nvidia.available === true ? g.nvidia : null;
+        const kind = String(g.kind || "unknown");
+        rows.push({
+          index: devicesNum(g.index) === null ? rows.length : devicesNum(g.index),
+          name: String(g.name || ""),
+          vendor: String(g.vendor || "other"),
+          kind: kind,
+          kindKey: DEVICE_GPU_KIND_KEYS[kind] || "devices.gpu.kindUnknown",
+          vramGB: devicesNum(g.dedicatedVramGB),
+          sharedGB: devicesNum(g.sharedVramGB),
+          luid: String(g.luid || ""),
+          software: g.software === true,
+          available: g.available !== false,
+          tempC: nv ? devicesNum(nv.tempC) : null,
+          powerW: nv ? devicesNum(nv.powerW) : null,
+          powerLimitW: nv ? devicesNum(nv.powerLimitW) : null,
+          utilPct: nv ? devicesNum(nv.utilPct) : null,
+          encoderPct: nv ? devicesNum(nv.encoderPct) : null,
+          decoderPct: nv ? devicesNum(nv.decoderPct) : null,
+        });
+      });
+      const dupDeclared = devicesNum(dev && dev.gpuDuplicates);
+      const dupCount = Math.max(dupDeclared === null ? 0 : dupDeclared, list.length - rows.length);
+      return {
+        available: !!(dev && dev.gpusAvailable === true),
+        source: String((dev && dev.gpuSource) || ""),
+        rows: rows,
+        duplicates: dupCount > 0 ? dupCount : 0,
+      };
+    }
+    function devicesDiskRows(dev) {
+      const list = Array.isArray(dev && dev.disks) ? dev.disks : [];
+      return list
+        .filter((d) => d && typeof d === "object")
+        .map((d) => {
+          const freePct = devicesNum(d.freePct);
+          const type = String(d.driveType || "unknown");
+          return {
+            letter: String(d.letter || d.path || ""),
+            label: String(d.label || ""),
+            filesystem: String(d.filesystem || ""),
+            type: type,
+            typeKey: DEVICE_DISK_TYPE_KEYS[type] || "devices.disk.typeUnknown",
+            totalGB: devicesGB(d.totalBytes),
+            freeGB: devicesGB(d.freeBytes),
+            freePct: freePct,
+            low: d.lowSpace === true || (freePct !== null && freePct < 5),
+          };
+        });
+    }
+    function devicesPowerInfo(dev) {
+      const p = (dev && dev.power) || {};
+      return {
+        available: p.available === true,
+        ac: p.ac === true,
+        acKnown: p.acKnown === true,
+        batteryPresent: p.batteryPresent === true,
+        batteryPct: devicesNum(p.batteryPercent),
+        charging: p.batteryCharging === true,
+        saver: p.batterySaver === true,
+        timeLeftMin: devicesNum(p.batteryTimeLeftMin),
+      };
+    }
+    function devicesNetRows(dev) {
+      const n = (dev && dev.network) || {};
+      const list = Array.isArray(n.adapters) ? n.adapters : [];
+      return list
+        .filter((a) => a && typeof a === "object")
+        .map((a) => {
+          const type = String(a.type || "other");
+          const speed = devicesNum(a.linkSpeedMbps);
+          return {
+            name: String(a.name || a.description || ""),
+            type: type,
+            typeKey: DEVICE_NET_TYPE_KEYS[type] || "devices.network.typeOther",
+            up: a.up === true,
+            speedMbps: speed !== null && speed > 0 ? speed : null,
+            mac: String(a.mac || ""),
+            vpn: a.vpn === true,
+            virtual: a.virtual === true,
+            metered: a.metered === true && a.meteredKnown === true,
+            meteredKnown: a.meteredKnown === true,
+          };
+        });
+    }
+    function devicesSessionInfo(dev) {
+      const s = (dev && dev.session) || {};
+      return {
+        available: s.available === true,
+        locked: s.locked === true,
+        lockedKnown: s.lockedKnown === true,
+        remote: s.remote === true,
+        remoteKnown: s.remoteKnown === true,
+        idleSeconds: devicesNum(s.idleSeconds),
+        displayOff: s.displayOff === true,
+        displayOffKnown: s.displayOffKnown === true,
+      };
+    }
+    function devicesVirtRows(dev) {
+      const v = (dev && dev.virtualization) || {};
+      const stateKey = (on, known) => (!known ? "devices.virt.unknown" : on ? "devices.virt.on" : "devices.virt.off");
+      return [
+        { labelKey: "devices.virt.vt", stateKey: stateKey(v.vtFirmwareEnabled === true, v.vtFirmwareKnown === true), on: v.vtFirmwareEnabled === true },
+        { labelKey: "devices.virt.hyperv", stateKey: stateKey(v.hyperVPresent === true, v.hyperVKnown === true), on: v.hyperVPresent === true },
+        { labelKey: "devices.virt.whpx", stateKey: stateKey(v.whpxAvailable === true, v.whpxKnown === true), on: v.whpxAvailable === true },
+        { labelKey: "devices.virt.wsl", stateKey: stateKey(v.wslRunning === true, v.wslKnown === true), on: v.wslRunning === true },
+      ];
+    }
+    function devicesSecurityRows(dev) {
+      const sec = (dev && dev.security) || {};
+      const boolState = (val, known, onKey, offKey) => (!known ? "devices.security.unknown" : val ? onKey : offKey);
+      return [
+        {
+          labelKey: "devices.security.defenderScan",
+          stateKey: boolState(sec.defenderScanning === true, sec.defenderScanningKnown === true, "devices.security.defenderScan", "devices.security.defenderIdle"),
+          level: sec.defenderScanning === true && sec.defenderScanningKnown === true ? "warn" : "off",
+        },
+        {
+          labelKey: "devices.security.defenderRealtime",
+          stateKey: boolState(sec.defenderRealtime === true, sec.defenderRealtimeKnown === true, "devices.security.on", "devices.security.off"),
+          level: "off",
+        },
+        {
+          labelKey: "devices.security.wuBusy",
+          stateKey: boolState(sec.windowsUpdateBusy === true, sec.windowsUpdateBusyKnown === true, "devices.security.wuBusy", "devices.security.wuIdle"),
+          level: sec.windowsUpdateBusy === true && sec.windowsUpdateBusyKnown === true ? "warn" : "off",
+        },
+        {
+          labelKey: "devices.security.pendingReboot",
+          stateKey: boolState(sec.pendingReboot === true, sec.pendingRebootKnown === true, "devices.security.pendingReboot", "devices.security.noPendingReboot"),
+          level: sec.pendingReboot === true && sec.pendingRebootKnown === true ? "warn" : "off",
+        },
+      ];
+    }
+    function devicesWarningRows(dev) {
+      const list = Array.isArray(dev && dev.warnings) ? dev.warnings : [];
+      return list
+        .filter((w) => w && typeof w === "object")
+        .map((w) => ({
+          code: String(w.code || ""),
+          level: w.level === "critical" || w.level === "info" ? w.level : "warn",
+          i18nKey: String(w.i18nKey || ""),
+          params: w.params && typeof w.params === "object" ? w.params : {},
+          message: String(w.message || ""),
+        }));
+    }
+    function devicesWarningLevelKey(level) {
+      if (level === "critical") return "devices.warn.levelCritical";
+      if (level === "info") return "devices.warn.levelInfo";
+      return "devices.warn.levelWarn";
+    }
+    // 警告文案：优先前端字典（切语言跟着变），缺 key 时回退服务端中文 Message。
+    function devicesWarningText(w, tFn) {
+      if (!w || typeof w !== "object") return "";
+      const key = String(w.i18nKey || "");
+      if (key && typeof tFn === "function") {
+        const translated = tFn(key, w.params || {});
+        if (translated && translated !== key) return translated;
+      }
+      return String(w.message || "");
+    }
+    // ---------- T48 设备事实（纯函数结束）----------
+
     function render(st) {
       lastState = st;
       setMode(st);
@@ -6255,6 +6806,319 @@ function watchSystemLang() {
       setFoldCount("foldAwayTitle", t("fold.away"), today.length);
       notifyLeaseChanges(st);
       renderCPUTopology(st);
+      renderDevices(st);
+    }
+
+    // ---------- T48 设备事实卡：渲染（只读；不写设置/任务，不参与准入）----------
+    // 空态：devicesHasData 为 false 时整卡显示「不可用」+ 原因；某分类 available=false
+    // 时该块单独显示「不可用」，绝不把缺失数据画成 0。
+    let lastDevicesState = null;
+
+    function devicesUnavailableHTML(msg) {
+      return '<div class="dev-unavailable">' + escHtml(msg) + '</div>';
+    }
+    function deviceChipHTML(chip) {
+      const cls = chip && chip.cls ? " " + chip.cls : "";
+      return '<span class="dev-chip' + cls + '">' + escHtml(chip && chip.text ? chip.text : "") + '</span>';
+    }
+
+    function renderDevices(st) {
+      lastDevicesState = st || null;
+      const card = $("devicesCard");
+      if (!card) return;
+      const dev = st && st.devices ? st.devices : null;
+      const empty = $("devicesEmpty");
+      const body = $("devicesBody");
+      const meta = $("devicesMeta");
+      const has = devicesHasData(dev);
+      card.setAttribute("data-state", has ? "ok" : "empty");
+      if (empty) empty.hidden = has;
+      if (body) body.hidden = !has;
+      if (!has) {
+        if (meta) meta.textContent = "";
+        if (empty) {
+          const reason = devicesUnavailableReason(dev);
+          empty.textContent = reason
+            ? t("devices.unavailable") + " · " + t("devices.reason", { reason: reason })
+            : t("devices.unavailable");
+        }
+        return;
+      }
+      if (meta) {
+        const at = String(dev.at || "").slice(11, 19);
+        const ms = devicesNum(dev.durationMs);
+        let text = t("devices.meta", { time: at || "—", ms: ms === null ? 0 : Math.round(ms) });
+        if (Array.isArray(dev.errors) && dev.errors.length) {
+          text += " · " + t("devices.errors", { n: dev.errors.length });
+        }
+        meta.textContent = text;
+      }
+      renderDeviceWarnings(dev);
+      renderDeviceGPUs(dev);
+      renderDeviceDisks(dev);
+      renderDevicePower(dev);
+      renderDeviceNetwork(dev);
+      renderDeviceSession(dev);
+      renderDeviceVirtualization(dev);
+      renderDeviceSecurity(dev);
+      renderDeviceAudio(dev);
+    }
+
+    function renderDeviceWarnings(dev) {
+      const box = $("devicesWarnings");
+      if (!box) return;
+      const rows = devicesWarningRows(dev);
+      if (!rows.length) {
+        box.hidden = true;
+        box.innerHTML = "";
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = rows
+        .map((w) => {
+          return (
+            '<div class="dev-warn ' + escHtml(w.level) + '" data-code="' + escHtml(w.code) + '">' +
+            '<span class="dev-warn-code">' + escHtml(t(devicesWarningLevelKey(w.level))) + '</span>' +
+            '<span>' + escHtml(devicesWarningText(w, t)) + '</span>' +
+            "</div>"
+          );
+        })
+        .join("");
+    }
+
+    function renderDeviceGPUs(dev) {
+      const box = $("devGpuList");
+      if (!box) return;
+      const g = devicesGpuRows(dev);
+      if (!g.available) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.gpu.unavailable"));
+        return;
+      }
+      if (!g.rows.length) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.gpu.empty"));
+        return;
+      }
+      const rows = g.rows.map((x) => {
+        const chips = [{ text: t(x.kindKey) }];
+        if (x.vramGB !== null) chips.push({ text: t("devices.gpu.vram", { gb: x.vramGB }) });
+        if (x.sharedGB !== null && x.sharedGB > 0) chips.push({ text: t("devices.gpu.shared", { gb: x.sharedGB }) });
+        if (x.tempC !== null) {
+          chips.push({ text: t("devices.gpu.temp", { c: x.tempC }), cls: x.tempC >= 85 ? "danger" : "" });
+        }
+        if (x.powerW !== null && x.powerLimitW !== null) {
+          const hot = x.powerLimitW > 0 && (x.powerW / x.powerLimitW) * 100 >= 90;
+          chips.push({ text: t("devices.gpu.powerLimit", { w: x.powerW, l: x.powerLimitW }), cls: hot ? "danger" : "" });
+        } else if (x.powerW !== null) {
+          chips.push({ text: t("devices.gpu.power", { w: x.powerW }) });
+        }
+        if (x.utilPct !== null) chips.push({ text: t("devices.gpu.util", { pct: Math.round(x.utilPct) }) });
+        if (x.encoderPct !== null) chips.push({ text: t("devices.gpu.encoder", { pct: Math.round(x.encoderPct) }) });
+        if (x.decoderPct !== null) chips.push({ text: t("devices.gpu.decoder", { pct: Math.round(x.decoderPct) }) });
+        if (x.software) chips.push({ text: t("devices.gpu.softwareHint"), cls: "off" });
+        return (
+          '<div class="dev-row">' +
+          '<span class="dev-name">' + escHtml(x.name || t("devices.gpu.kindUnknown")) + "</span>" +
+          '<span class="dev-dim">' + escHtml(x.vendor) + "</span>" +
+          chips.map(deviceChipHTML).join("") +
+          "</div>"
+        );
+      });
+      if (g.duplicates > 0) {
+        rows.push('<div class="dev-row"><span class="dev-dim">' + escHtml(t("devices.gpu.duplicate", { n: g.duplicates })) + "</span></div>");
+      }
+      if (g.source) {
+        rows.push('<div class="dev-row"><span class="dev-dim">' + escHtml(t("devices.gpu.source", { source: g.source })) + "</span></div>");
+      }
+      box.innerHTML = rows.join("");
+    }
+
+    function renderDeviceDisks(dev) {
+      const box = $("devDiskList");
+      if (!box) return;
+      if (!dev || dev.disksAvailable !== true) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.disk.unavailable"));
+        return;
+      }
+      const rows = devicesDiskRows(dev);
+      if (!rows.length) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.disk.empty"));
+        return;
+      }
+      box.innerHTML = rows
+        .map((d) => {
+          const chips = [{ text: t(d.typeKey) }];
+          if (d.filesystem) chips.push({ text: d.filesystem });
+          if (d.low) chips.push({ text: t("devices.disk.low"), cls: "danger" });
+          const freeText = d.freePct === null
+            ? "—"
+            : t("devices.disk.free", { pct: d.freePct, free: d.freeGB === null ? "—" : d.freeGB });
+          const meter = d.freePct === null
+            ? ""
+            : '<div class="dev-meter' + (d.low ? " low" : "") + '"><i style="width:' +
+              Math.max(0, Math.min(100, d.freePct)) + '%"></i></div>';
+          return (
+            '<div class="dev-row">' +
+            '<span class="dev-name">' + escHtml(d.letter) + "</span>" +
+            (d.label ? '<span class="dev-dim">' + escHtml(d.label) + "</span>" : "") +
+            chips.map(deviceChipHTML).join("") +
+            '<span class="' + (d.low ? "dev-danger" : "dev-dim") + '">' + escHtml(freeText) + "</span>" +
+            meter +
+            "</div>"
+          );
+        })
+        .join("");
+    }
+
+    function renderDevicePower(dev) {
+      const box = $("devPower");
+      if (!box) return;
+      const p = devicesPowerInfo(dev);
+      if (!p.available) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.power.unavailable"));
+        return;
+      }
+      const chips = [];
+      if (!p.acKnown) {
+        chips.push({ text: t("devices.power.acUnknown"), cls: "off" });
+      } else if (p.ac) {
+        chips.push({ text: t("devices.power.ac"), cls: "ok" });
+      } else {
+        chips.push({ text: t("devices.power.battery"), cls: "warn" });
+      }
+      if (p.batteryPct !== null) {
+        chips.push({ text: t("devices.power.batteryPct", { pct: p.batteryPct }), cls: p.batteryPct < 30 ? "danger" : "" });
+      }
+      if (p.charging) chips.push({ text: t("devices.power.charging"), cls: "ok" });
+      if (p.saver) chips.push({ text: t("devices.power.saver"), cls: "warn" });
+      let extra = "";
+      if (p.timeLeftMin !== null) {
+        extra = '<div class="dev-row"><span class="dev-dim">' + escHtml(t("devices.power.timeLeft", { min: Math.round(p.timeLeftMin) })) + "</span></div>";
+      }
+      box.innerHTML = '<div class="dev-row">' + chips.map(deviceChipHTML).join("") + "</div>" + extra;
+    }
+
+    function renderDeviceNetwork(dev) {
+      const box = $("devNetwork");
+      if (!box) return;
+      const n = (dev && dev.network) || {};
+      if (n.available !== true) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.network.unavailable"));
+        return;
+      }
+      const rows = [];
+      const head = [{ text: n.connected === true ? t("devices.network.connected") : t("devices.network.disconnected"), cls: n.connected === true ? "ok" : "off" }];
+      const source = n.meteredKnown === true
+        ? (n.meteredSource === "registry-default-media-cost" ? t("devices.network.sourceRegistry") : String(n.meteredSource || t("devices.network.sourceUnknown")))
+        : t("devices.network.sourceUnknown");
+      head.push({ text: t("devices.network.meteredKnown", { source: source }), cls: "off" });
+      rows.push('<div class="dev-row">' + head.map(deviceChipHTML).join("") + "</div>");
+      const adapters = devicesNetRows(dev);
+      if (!adapters.length) {
+        rows.push(devicesUnavailableHTML(t("devices.network.empty")));
+      }
+      adapters.forEach((a) => {
+        const chips = [
+          { text: t(a.typeKey) },
+          { text: a.up ? t("devices.network.up") : t("devices.network.down"), cls: a.up ? "ok" : "off" },
+        ];
+        if (a.speedMbps !== null) chips.push({ text: t("devices.network.speed", { mbps: Math.round(a.speedMbps) }) });
+        if (a.metered) chips.push({ text: t("devices.network.metered"), cls: "warn" });
+        if (a.vpn) chips.push({ text: t("devices.network.vpn"), cls: "warn" });
+        if (a.virtual) chips.push({ text: t("devices.network.virtual"), cls: "off" });
+        rows.push(
+          '<div class="dev-row">' +
+            '<span class="dev-name">' + escHtml(a.name) + "</span>" +
+            chips.map(deviceChipHTML).join("") +
+            "</div>"
+        );
+      });
+      box.innerHTML = rows.join("");
+    }
+
+    function renderDeviceSession(dev) {
+      const box = $("devSession");
+      if (!box) return;
+      const s = devicesSessionInfo(dev);
+      if (!s.available) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.session.unavailable"));
+        return;
+      }
+      const chips = [];
+      if (!s.lockedKnown) {
+        chips.push({ text: t("devices.session.displayUnknown"), cls: "off" });
+      }
+      chips.push({
+        text: s.locked ? t("devices.session.locked") : t("devices.session.unlocked"),
+        cls: s.locked ? "ok" : "off",
+      });
+      chips.push({
+        text: s.remote ? t("devices.session.remote") : t("devices.session.local"),
+        cls: s.remote ? "warn" : "off",
+      });
+      let extra = "";
+      if (s.idleSeconds !== null) {
+        extra = '<div class="dev-row"><span class="dev-dim">' + escHtml(t("devices.session.idle", { sec: Math.round(s.idleSeconds) })) + "</span></div>";
+      }
+      box.innerHTML = '<div class="dev-row">' + chips.map(deviceChipHTML).join("") + "</div>" + extra;
+    }
+
+    function renderDeviceVirtualization(dev) {
+      const box = $("devVirtualization");
+      if (!box) return;
+      const v = (dev && dev.virtualization) || {};
+      if (v.available !== true) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.virt.unavailable"));
+        return;
+      }
+      box.innerHTML = devicesVirtRows(dev)
+        .map((row) => {
+          const chip = { text: t(row.stateKey), cls: row.stateKey === "devices.virt.unknown" ? "off" : row.on ? "ok" : "off" };
+          return (
+            '<div class="dev-row"><span class="dev-name">' + escHtml(t(row.labelKey)) + "</span>" +
+            deviceChipHTML(chip) + "</div>"
+          );
+        })
+        .join("");
+    }
+
+    function renderDeviceSecurity(dev) {
+      const box = $("devSecurity");
+      if (!box) return;
+      const sec = (dev && dev.security) || {};
+      if (sec.available !== true) {
+        box.innerHTML = devicesUnavailableHTML(t("devices.security.unavailable"));
+        return;
+      }
+      box.innerHTML = devicesSecurityRows(dev)
+        .map((row) => {
+          const cls = row.level === "warn" ? "warn" : row.stateKey === "devices.security.unknown" ? "off" : "off";
+          return (
+            '<div class="dev-row"><span class="dev-name">' + escHtml(t(row.labelKey)) + "</span>" +
+            deviceChipHTML({ text: t(row.stateKey), cls: cls }) + "</div>"
+          );
+        })
+        .join("");
+    }
+
+    function renderDeviceAudio(dev) {
+      const box = $("devAudio");
+      if (!box) return;
+      const a = (dev && dev.audio) || {};
+      if (a.available !== true) {
+        const reason = String(a.error || t("devices.network.sourceUnknown"));
+        box.innerHTML = devicesUnavailableHTML(t("devices.audio.unavailable", { reason: reason }));
+        return;
+      }
+      box.innerHTML = '<div class="dev-row">' +
+        deviceChipHTML({ text: t(a.outputBusy === true ? "devices.audio.busy" : "devices.audio.idle"), cls: a.outputBusy === true ? "warn" : "ok" }) +
+        "</div>";
+    }
+
+    // 语言切换：静态文案由 applyLang 刷，动态设备行/警告文案要按新语言重画。
+    if (Array.isArray(I18N_RENDERERS)) {
+      I18N_RENDERERS.push(() => {
+        if (lastDevicesState) renderDevices(lastDevicesState);
+      });
     }
 
     // ---------- T47 CPU 拓扑卡：渲染 + 交互（全部写入走 App.SaveSettings → POST /api/settings）----------

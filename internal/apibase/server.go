@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -25,8 +26,12 @@ func OrEmpty[T any](s []T) []T {
 type Server struct {
 	Store  *store.DB
 	Probes core.Probes
-	Policy core.AdmitConfig
-	Now    func() time.Time
+	// Devices 是设备事实探针（T48）：只用于 /api/state.devices 与 /api/devices 的
+	// 展示 + 告警，**不参与任何准入判定**。nil = 未注入（返回结构完整的「不可用」快照）。
+	// 生产由 cmd/arbiter（真实/禁用）与 cmd/desktop（真实）注入。
+	Devices devices.Snapshotter
+	Policy  core.AdmitConfig
+	Now     func() time.Time
 	// DurationLog 是实测耗时的追加日志（CSV）。空则写 logs/durations.csv。
 	DurationLog string
 	// MetricsLog 是资源趋势 CSV 的路径（T34）。空则 <数据目录>/logs/metrics.csv，
@@ -94,4 +99,25 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(v)
+}
+
+// DeviceSnapshot 返回设备事实快照（T48），并按「任务数据/日志落点所在盘」生成警告。
+//
+// 语义：
+//   - Devices 未注入时返回结构完整的不可用快照（前端显示「不可用」而不是 0）；
+//   - 警告在这里用数据库路径补 targetPaths（任务日志、快照备份都写这个盘）；
+//   - **只读**：不写状态、不影响准入；Admit/Allocate 完全不看本方法。
+func (s *Server) DeviceSnapshot() devices.Snapshot {
+	snap := devices.Disabled("设备探针未启用")
+	if s.Devices != nil {
+		snap = s.Devices.Snapshot()
+	}
+	var targets []string
+	if s.Store != nil {
+		if p := s.Store.Path(); p != "" {
+			targets = append(targets, p)
+		}
+	}
+	snap.Warnings = devices.BuildWarnings(snap, targets)
+	return snap
 }

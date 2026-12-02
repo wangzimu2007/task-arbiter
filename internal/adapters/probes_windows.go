@@ -166,6 +166,13 @@ func runHidden(ctx context.Context, name string, args ...string) ([]byte, error)
 	return cmd.Output()
 }
 
+// RunHidden 是 runHidden 的导出形式：供 internal/devices 复用同一套「隐藏窗口执行
+// 控制台子程序」的实现（nvidia-smi / 将来的 WMI 兜底），避免两处各写一份把抢前台的
+// 坑再踩一遍。仅 Windows 构建可用。
+func RunHidden(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return runHidden(ctx, name, args...)
+}
+
 func (p *Probes) queryGPU() (float64, float64, int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
