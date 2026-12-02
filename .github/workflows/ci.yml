@@ -5,22 +5,90 @@ on:
     branches: [main]
   pull_request:
 
+# 只读权限：CI 不需要写仓库；secret 扫描用 gitleaks action 时由其自行申请
+permissions:
+  contents: read
+
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+  # 主质量门：Windows（本项目目标平台），build/vet/test+race/覆盖率/fuzz 冒烟
+  quality:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.x'
           cache: true
+
+      - name: Install mingw (race detector 需要 cgo/gcc)
+        run: choco install mingw -y --no-progress
+        shell: pwsh
+
       - name: build
         run: go build -p 2 ./...
+        shell: pwsh
+
       - name: vet
         run: go vet ./...
-      - name: test
-        run: go test ./...
+        shell: pwsh
+
+      - name: test -race + coverage
+        run: |
+          go test -race -p 1 -count=1 -covermode=atomic -coverprofile=coverage.out ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        shell: pwsh
+
+      - name: coverage gate (>= 50%)
+        run: |
+          go tool cover -func=coverage.out | Select-Object -Last 1
+          $line = (go tool cover -func=coverage.out | Select-String 'total:')
+          if (-not $line) { Write-Error 'coverage total 未找到'; exit 1 }
+          $pct = [double](($line -replace '.*total:\s*', '') -replace '%.*', '')
+          Write-Host "total coverage = $pct%"
+          if ($pct -lt 50) { Write-Error "覆盖率 $pct% < 50% 门槛"; exit 1 }
+        shell: pwsh
+
+      - name: fuzz smoke (10s each)
+        run: |
+          go test -run='^$' -fuzz=FuzzAdmit -fuzztime=10s ./internal/core/
+          go test -run='^$' -fuzz=FuzzParseClock -fuzztime=10s ./internal/core/
+          go test -run='^$' -fuzz=FuzzStateFromLegacy -fuzztime=10s ./internal/store/
+        shell: pwsh
+
+  # 安全门：gosec（高危/高置信）+ govulncheck + secret 扫描
+  security:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: true
+
+      - name: gosec
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          $env:PATH = "$env:USERPROFILE\go\bin;" + $env:PATH
+          gosec -quiet -severity high -confidence high ./...
+        shell: pwsh
+
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          $env:PATH = "$env:USERPROFILE\go\bin;" + $env:PATH
+          govulncheck ./...
+        shell: pwsh
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
