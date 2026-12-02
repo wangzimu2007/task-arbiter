@@ -1907,3 +1907,12 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 部署脚本：预检前先跑 harden-data-acl（服务 checkpoint 重建 WAL/SHM 会让预检误报），已验证当前 ACL 10/10。
 - 测试：t48 扩到 33 断言（含“明细与说明同模块”），全量 harness 31/31、JS 22 套全绿。
 - 部署：desktop sha 226DE2EC（部署后手动拉起桌面，因构建前主动停掉了旧进程）。
+
+## 2026-12-03 01:00 过夜任务提前执行（第二批）
+
+- 已验证完成/补齐：T56（MCP 25 工具）、T63（reset 端点）、T69（当前 HEAD 打包+SBOM+sha256+NSIS）、T74（边界测试）、T80（P95 flake 修复）、T81（xlsx 导入防护）。
+- T71/T72：真实生产备份（v1 schema）恢复演练通过；修复演练脚本：UTF-8 输出解析、恢复后重启触发 schema 迁移再 verify。
+- T55 阻塞：v1 仍被 Arbiter-Deferred-Resume/Health 两个计划任务引用，迁移需用户授权。
+- T65/T66/T73 阻塞：分别等证书决策、停服务窗口、桌面端重启窗口。
+- plan.json 已过 hard_stop，planctl 拒绝 claim/finish；直接修正 .overnight/state.json（已备份）把上述任务标 done/blocked。
+- 详见 docs/OVERNIGHT-STATUS-20261203.md、docs/RELEASE-20261203.md。

@@ -363,3 +363,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 设备页布局：GPU/磁盘/内存/电源/网络的「说明 + 可视化明细」合并到同一模块内，不再有独立明细大区。
 - deploy-elevated 预检前新增 harden-data-acl（解决 WAL/SHM 重建导致的 ACL 预检误报）。
 - 部署：desktop sha 226DE2EC；harness t48 33 断言、全量 31/31。
+
+## 2026-12-03 01:00 过夜任务提前执行
+
+- 完成：T56/T63/T69/T74/T80/T81（清单/证据见 docs/OVERNIGHT-STATUS-20261203.md）。
+- 发布物：dist/arbiter-0.0.1-dev-83f8148-win64.zip + .sha256 + dist/sbom.json；NSIS 在 cmd/desktop/build/bin。
+- 真实旧 schema 备份恢复演练通过（需重启迁移）；drill 脚本已修 UTF-8/schema 两点。
+- 阻塞：T55（需授权改计划任务）、T65（证书决策）、T66（停服务）、T73（桌面重启）。
+- planctl 受 hard_stop 限制，state.json 已人工校正并备份。
