@@ -1171,6 +1171,7 @@ Get-Content .\logs\desktop.log -Tail 5
   `horizonEnd`（视觉上不做半列裁切）。
 - 不做「拖拽改排期」：预测只读，`estimatedStart` 不是承诺（T88 安全边界）。
 
+
 ## 21. T52：局域网凭据与传输强化（2026-12-02）
 
 > 完整说明见 `docs/LAN-ACCESS.md`；这里只列与桌面端相关的变化。
@@ -1204,3 +1205,190 @@ Get-Content .\logs\desktop.log -Tail 5
 **端点限流对桌面的影响**：`/api/health`、`/api/state`、`/api/audit`、`/api/audit/verify`
 默认 1200 次/分钟、突发 200——桌面轮询约 1 次/秒，不会触发；极端情况（多开页面/失控
 前端循环）会收到 **429 + `Retry-After`**，桌面按该值退避即可。限流状态内存态、重启清空。
+
+
+## 23. 桌面入口补齐：签到 / 令牌待还 / 保护名单 / 规则 DAG / 新建任务（T83，2026-12-02）
+
+### 23.1 为什么有这一版
+
+之前桌面壳只有状态卡、任务列表、租约/债务折叠、日历、通知、设置、设备、未来排期，
+但**用户被拒绝时界面无法解释原因**：签到窗口内 `acquire` 被 403/409 拒绝时，界面看不到
+「当前在签到窗口内」；本地库没有令牌/待还入口；保护名单、规则/DAG、新建任务也都只能靠
+API 或脚本。T83 把这五块补成**桌面入口**，顺序按用户痛感排：签到 → 令牌/待还 →
+保护名单 → 规则/DAG → 新建任务。
+
+### 23.2 位置与结构
+
+五张卡片插在 **设备卡之后、未来排期卡之前**（`cmd/desktop/frontend/dist/index.html`）：
+
+| 卡片 | 根 id | 数据来源 |
+|---|---|---|
+| 签到窗口 | `#signinCard` | `state.currentSignin / signinWindows / signinDone` |
+| 令牌与待还 | `#tokenCard` | `GetLANInfo`（`/api/lan-info`）+ `GetDebts`（`/api/debts`）+ `state.ledger` |
+| 保护名单 | `#protectedCard` | `state.protected`（写操作走 `/api/protected*`） |
+| 规则与 DAG | `#rulesCard` | `GET /api/rules` + `GET /api/dag`（只读 DAG） |
+| 新建任务 | `#newTaskCard` | `POST /api/tasks`（表单字段与请求体一一对应） |
+
+样式全部走既有主题 token（`--ink / --muted / --line / --soft / --field / --warn-* /
+--resv-* / --free / --busy`），深色主题自动跟随；窄屏（≤760px）单列、表格在卡片内横向滚动。
+所有静态文案带 `data-i18n`，动态区块在语言切换后重画；中英各一份、占位符一致。
+
+### 23.3 五块能力与接口映射
+
+**① 签到窗口（最痛）**
+
+- 展示 `currentSignin`：窗口名、起止、剩余分钟（跨零点窗口按 `end - now` 回绕算，
+  `end ≤ start` 时加 24h）、今天是否已签、今日签到记录（`signinDone`）；
+- 展示 `signinWindows` 列表：标题 / 星期（空或 7 天显示「每天」）/ 时间 / 启停；
+- 动作：「标记今天已签到」→ 桌面绑定 `SigninDone("")` → `POST /api/signin/done`
+  （空 windowId = 服务端自己判定当前窗口或「刚结束 30 分钟内」）；
+  「重置今天」→ `SigninReset("{}")` → `POST /api/signin/reset`；
+- 被拒解释：卡片底部写明「签到窗口内非签到前台任务会被服务端拒绝（403/409）」；
+  服务端回 `409 no_window` 时显示专门原因（`signin.noWindowReason`），不静默。
+
+**② 令牌 / 待还恢复**
+
+- 局域网令牌：只展示 `configured`（已生成/未生成）、局域网开关与端口、地址；
+  **不回显明文**。`指纹` 需要用户点「显示指纹」显式 `RevealLANToken`（T36 语义），
+  页面内用 FNV-1a 32 位算成 8 位十六进制后**立刻丢弃明文**（只存内存、不写
+  localStorage、不进 innerHTML）；指纹 = 哈希前 8 位，用于「换没换令牌」的目视比对；
+- 有效期：局域网令牌**没有过期时间**（后端语义），卡片明写「长期有效；轮换后旧令牌
+  立即失效」，不编造过期状态；「轮换令牌」= 二次确认 → `RotateLANToken`（T52/T36 的
+  `POST /api/lan-token/rotate`），旧令牌立即失效，桌面端重启后才用新令牌；
+- 待还令牌：`GET /api/debts` 的 `debts[] + check{id:{repayable,hint,freeRealGB}}`；
+  老服务端没有该端点时**退回 `state.debts`** 的读时字段 `repayable/repayHint`；
+  两边都没有可还信息时显示「未知」，不冒充可还；
+- 动作：「试还」→ `DebtRepayStart(id)` → `POST /api/debts/repay-start`（成功返回 5 分钟
+  还原租约）；还不回去时服务端回 `409 not_repayable + detail`，界面把 detail 原文
+  展示成「现在还不了：装不下：可用 2.0 GB…」——这正是「界面无法解释原因」的修复点；
+  「请求归还」→ `DebtRequestRepay(id)` → `POST /api/debts/request-repay`（只打标记）。
+
+**③ 保护名单**
+
+- 列表来自 `state.protected`，显示名称 / 匹配串 / 类型（进程 / 窗口 / 进程+窗口）/ 原因 / 启停；
+- 新增：内联表单（名称、匹配串、类型、原因）→ `SaveProtected(body)` → `POST /api/protected`；
+- 启停：服务端没有单独 toggle，按**同 id 覆盖整条**（名称/匹配/类型/原因/enabled 全带上）→
+  同一 `SaveProtected`；停用后条目保留（`enabled=false`）；
+- 删除：**两段式确认**（第一次点只把按钮变成「确认删除」，3 秒内再点才发请求）→
+  `DeleteProtected(id)`；「恢复默认三项」→ `RestoreProtectedDefaults()` →
+  `POST /api/protected/defaults`（幂等，已存在不重复加）。
+
+**④ 规则 / DAG 接线**
+
+- 规则列表：`ListRules` → `GET /api/rules`（名称 / 触发 / 动作 / 启停 / 已触发次数）；
+- 启停：`ToggleRule(id, enabled)` → `POST /api/rules/toggle`；
+- 立即运行：`RunRules` → `POST /api/rules/run`，显示「已运行一轮：触发 N 条、变更 M 项」；
+- DAG：`GetDAG` → `GET /api/dag`（nodes / edges / order / running / maxConcurrent /
+  cycles / failed），渲染节点数、依赖边数、运行数、拓扑序、依赖关系、环与失败节点；
+  老服务端没有 `/api/dag` 时退回 `state.dag` 摘要（只有 order/计数），仍可展示；
+- **明确只做现有后端能力**：DAG 是只读视图，依赖在新建任务时通过 `dependsOn` 选，
+  卡片里不提供「改依赖/拖图/改规则」；规则的新增/删除/编辑仍走 `/api/rules` 脚本或既有接口，
+  本卡只做列表、启停、立即运行。
+
+**⑤ 新建任务**
+
+- 表单：标题、类型（file/image/video/game/signin/verify）、优先级（自动 / P-1 / P0–P3）、
+  预计时长（1–1440 分钟）、显存 GB / 内存 GB（可选、0–4096）、资源（CPU/GPU/前台/网络）、
+  依赖任务多选（来自 `state.tasks`）、manual / preapproved 复选；
+- 提交：客户端先校验（标题必填、至少一个资源、时长整数范围、GB 范围），
+  再 `CreateTask(body)` → `POST /api/tasks`；请求体与 HTTP 接口一一对应：
+  `{title, resources:{k:1}, kind, priority?, durationMin, vramGB?, ramGB?, manual?,
+  preapproved?, dependsOn?}`（`priority` 空串不传 = 交给机器评分）；
+- 结果分三态：`task.status=pending` → 「已创建，但处于待批准：…（保留时段需人工批准）」；
+  `approved` → 「已创建并批准」；业务错误按 error 码分档：
+  `invalid_param/bad_request` → 参数不合法；`read_only/forbidden/unauthorized/
+  p1_requires_desktop/desktop_capability_*` → 没有权限（detail 原文）；其它 → 服务端拒绝。
+  **403 只读/无权限不会静默**：本地只读模式下写操作被 `readOnlyAPI` 拒绝，
+  错误显示在表单下方，卡片里也写明 `error=read_only` 的预期。
+
+### 23.4 绑定层（cmd/desktop/main.go）
+
+新增的都是**薄转发**，语义/校验/状态码/错误体全在 `internal/api`，桌面层不复制业务规则：
+
+```go
+SigninDone(windowId)            // POST /api/signin/done
+SigninReset(body)               // POST /api/signin/reset
+SaveProtected(body)             // POST /api/protected
+DeleteProtected(id)             // POST /api/protected/delete
+RestoreProtectedDefaults()      // POST /api/protected/defaults
+GetDebts()                      // GET  /api/debts
+DebtRepayStart(id)              // POST /api/debts/repay-start
+DebtRequestRepay(id)            // POST /api/debts/request-repay
+CreateTask(body)                // POST /api/tasks
+```
+
+规则/DAG 的四条绑定（`ListRules / ToggleRule / RunRules / GetDAG`）与令牌三条
+（`GetLANInfo / RevealLANToken / RotateLANToken`）是 T24/T36 已有的，T83 只补 UI。
+
+只读/无权限链路：`HandleJSON` 走进程内 HTTP（自动带桌面 client 头 + capability），
+4xx 是**业务体**不是 JS 异常，`result()` 只在 5xx 转 Go error；前端解析 `{error,detail}`
+并按 code 显示明确文案。本地只读模式（T75-B）写操作在服务层被拒绝 → 界面显示原因。
+
+### 23.5 测试与证据
+
+- **前端套件 `entries.test.js`（第 22 套）**：111 断言
+  - 纯函数（从 dist 抽同一份实现）：`entClockMinutes / entRemainMin`（跨零点）、
+    星期、签到视图、令牌指纹（8 位 hex、稳定、不同令牌不同、不含子串）、
+    债务行（`check` 优先、`state.debts` 兜底、未知→null）、保护名单行/类型、
+    规则触发/动作、DAG（含 `state.dag` 摘要）、建任务 payload（必填/范围/可选字段/
+    依赖）与 400/403/其它错误码映射；
+  - 源码断言：五张卡片与控件 id、16 个绑定调用、每个写动作的失败文案、
+    两段式删除、轮换二次确认、明文令牌不进 innerHTML/不写 localStorage、动态文本过 escHtml；
+  - i18n：T83 全部 key 中英一致（实测 197 条，中英各一份）、占位符一致、卡片上的
+    `data-i18n` 全部可解析；
+  - 刷新接线：启动立即刷新 + 15s 轮询、语言切换重画、四路只读数据并发拉取、
+    债务绑定失败退回 `state.debts`。
+- **无感 GUI harness 第 29 个场景 `t83-entries`**（38 断言）：stub Wails 桥 + headless Edge，
+  覆盖签到标记→chip 变窗口外→重置清空、令牌指纹（reveal 一次、页面无明文）、
+  待还试还展示服务端原因、保护名单启停（SaveProtected 参数）+ 两段删除、
+  规则列表/立即运行、新建任务（CreateTask 请求体/pending 文案/标题清空）、
+  空标题客户端拦截、i18n 中英切换、390px 窄屏不横滚、0 console error。
+- **Go 测试**（`cmd/desktop/app_test.go` 新增 4 个，包内 `go test` 全过）：
+  `TestAppSigninBindings`（窗口内→done→state.signinDone→currentSignin 解除→reset→重新生效→
+  无窗口 409 no_window）、`TestAppProtectedBindings`（新增/停用保留/删除/重复删除 404/
+  默认三项幂等）、`TestAppDebtBindings`（debts+check 形状、可还 repay-start 建还原租约、
+  不可还 409 + 原因、request-repay 与未知 id）、`TestAppCreateTaskBindings`
+  （保留时段 pending / manual approved / 空 title 400 / 未知依赖 400 / P-1 桌面放行）。
+- **真机截图**（2026-12-02 21:0x，静默）：临时种子库 + `ARBITER_DB` 指向临时库 +
+  `ARBITER_REMOTE_BASE=http://127.0.0.1:1`（不可达 → 本地库模式，**不连生产服务**）+
+  `ARBITER_NOTIFY_DISABLED=1` 启动 `wails build -s` 的真实桌面实例，窗口用
+  `SetWindowPos(..., SWP_NOZORDER|SWP_NOACTIVATE)` 移到屏幕外（-5000,-5000）后，
+  通过 agent-desktop（UIA ScrollPattern + 窗口截图，无鼠标/无前台）逐卡取证：
+  `screenshot-t83-signin.png`、`screenshot-t83-token-debt.png`、
+  `screenshot-t83-protected.png`、`screenshot-t83-rules-dag.png`、
+  `screenshot-t83-new-task.png`；截完只结束本脚本启动的临时实例并删临时库。
+
+### 23.6 已知限制 / 不做的部分
+
+- 签到窗口的**新增/删除/编辑**不在本卡范围（只做展示 + 完成/重置）：窗口表仍走
+  `POST /api/signin` / `/api/signin/delete` 或脚本；本卡只解决「看不到窗口 + 无法解释被拒」。
+- 局域网令牌**没有过期时间**这一后端语义：卡片显示「长期有效」，不伪造 `expired`；
+  `指纹` 是本地哈希前 8 位，**不是**服务端签发的指纹，只用于目视比对是否轮换过。
+- 本地库模式（未连服务）下 `/api/lan-info` 的 `configured=false`，卡片显示「未生成」是
+  正确行为（本地库没有局域网令牌）；接服务时才显示「已生成」。
+- DAG 只读；规则编辑/新增仍走既有 API/脚本（本卡只做列表、启停、立即运行）。
+- 新建任务的 P-1 仍受服务端「桌面 capability」限制；普通本机脚本建 P-1 会被 403，
+  界面会把 `p1_requires_desktop` 显示成「没有权限」。
+
+### 23.7 本轮门禁（2026-12-02，worktree `overnight/desktop-entries`，合并后基线 HEAD `343126d`）
+
+> 合并说明：分支基点 `898611d` 之上 main 已到 `343126d`（含 T71/T72/T73/T50 前置/T52/T53/T69）。
+> `git merge main` 为快进；本地 T83 改动以 "stash → merge → pop" 方式落到新基线。
+> 冲突只有 `docs/DESKTOP.md`：main 新增 §21（T52）/§22（T53）保留，T83 从 §21 顺延为 **§23**
+> （子节 23.1–23.7）；其余文件（`cmd/desktop/main.go`、`frontend/dist/index.html`、
+> `frontend/tools/scenarios.mjs`、`frontend/i18n.test.js`、`app_test.go`）自动合并后人工复核，
+> 两侧内容共存、无重复 i18n key（zh/en 各 1708 条）。
+
+| 门禁 | 结果 |
+|---|---|
+| `gofmt -l`（改动文件） | 无输出（干净） |
+| `go build ./...` / `go vet ./...` | OK |
+| `go test -p 1 -count=1 ./...` | 全绿（`cmd/desktop` 18 个 Test 函数，包内共 130 个；全仓 1190 个 Test；新增 4 个 T83 绑定测试） |
+| `scripts/ab_compare.py`（临时 v2 exe） | A/B 49 步、0 差异 |
+| 前端 JS 套件 | 22/22（新增 `entries.test.js`，111 断言） |
+| 无感 GUI harness | 29/29（新增 `t83-entries`，38 断言） |
+| `check-bom.ps1` | OK（所有 .ps1/.psm1/.psd1 带 BOM 且语法正确） |
+| `check-hardcodes.ps1` | OK（扫描 248 个文件，无未白名单写死路径） |
+| `wails build -s` | OK（`cmd/desktop/build/bin/arbiter.exe`） |
+| 真机截图 | 5 张（`docs/screenshot-t83-*.png`，离屏窗口 + 临时库，未触碰生产服务） |
+

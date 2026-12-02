@@ -1663,6 +1663,74 @@
       * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
     }
 
+    /* ---------- T83 桌面入口卡片（签到 / 令牌待还 / 保护名单 / 规则 DAG / 新建任务）----------
+       复用既有 .card 的底色/描边/圆角，这里只补内部布局。颜色全部走主题 token
+       （--ink/--muted/--line/--soft/--field/--warn-*/--free/--busy），深色主题不需要另写覆盖。 */
+    .ent-card { padding: 14px 16px; }
+    .ent-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .ent-title-wrap { min-width: 0; flex: 1 1 240px; }
+    .ent-title { font-weight: 600; font-size: 15px; color: var(--ink); }
+    .ent-sub { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 2px; }
+    .ent-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ent-chip {
+      display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px;
+      border: 1px solid var(--line); background: var(--soft); color: var(--muted); white-space: nowrap;
+    }
+    .ent-chip.on { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+    .ent-chip.ok { border-color: var(--free); color: var(--free); }
+    .ent-chip.bad { border-color: var(--busy); color: var(--busy); }
+    .ent-msg {
+      margin-top: 8px; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5;
+      border: 1px solid var(--line); background: var(--soft); color: var(--ink);
+    }
+    .ent-msg.err { border-color: var(--danger-line); background: var(--resv-bg); color: var(--resv-ink); }
+    .ent-msg.ok { border-color: var(--line); background: var(--soft); color: var(--free); }
+    .ent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .ent-block {
+      margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line-soft);
+      border-radius: 10px; background: var(--soft);
+    }
+    .ent-block-title { font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+    .ent-lines { font-size: 12px; line-height: 1.7; color: var(--muted); word-break: break-word; }
+    .ent-lines b { color: var(--ink); font-weight: 600; }
+    .ent-lines .ent-danger { color: var(--busy); }
+    .ent-lines code {
+      font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 11.5px;
+      padding: 1px 5px; border-radius: 5px; background: var(--field); border: 1px solid var(--line-soft); color: var(--ink);
+    }
+    .ent-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .ent-table-wrap { overflow-x: auto; }
+    .ent-card table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .ent-card th, .ent-card td {
+      text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line-soft); white-space: nowrap;
+    }
+    .ent-card th { color: var(--muted); font-weight: 500; background: var(--soft); }
+    .ent-card td.empty { color: var(--muted); text-align: center; }
+    .ent-card td.wrap { white-space: normal; min-width: 160px; }
+    .ent-note { margin-top: 8px; font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+    .ent-form { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+    .ent-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
+    /* 只让「字段的输入控件」占满一列；复选框/单选框保持自身尺寸（否则会把文字挤成竖排）。 */
+    .ent-field > input:not([type="checkbox"]):not([type="radio"]),
+    .ent-field > select { width: 100%; }
+    .ent-field.wide { grid-column: span 2; }
+    .ent-field.full { grid-column: 1 / -1; }
+    .ent-check-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 12px; color: var(--ink); }
+    .ent-check-row label { display: inline-flex; align-items: center; gap: 5px; }
+    .ent-form-actions { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; flex-wrap: wrap; }
+    .ent-form-actions .grow { flex: 1 1 200px; min-width: 0; }
+    .ent-form-msg { font-size: 12px; color: var(--muted); }
+    .ent-form-msg.err { color: var(--resv-ink); }
+    @media (max-width: 900px) {
+      .ent-form { grid-template-columns: 1fr 1fr; }
+      .ent-field.wide { grid-column: 1 / -1; }
+    }
+    @media (max-width: 760px) {
+      .ent-grid { grid-template-columns: 1fr; }
+      .ent-form { grid-template-columns: 1fr; }
+      .ent-field.wide { grid-column: auto; }
+    }
+
     /* 带 display 的组件（.set-field / .bg-current 等）被 JS 用 hidden 收起时必须真的隐藏 */
     [hidden] { display: none !important; }
   </style>
@@ -1905,6 +1973,248 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- ================= T83 桌面入口补齐（按用户痛点排序）================= -->
+    <!-- ① 签到窗口：以前界面完全看不到「当前在签到窗口内」，被 acquire 拒绝时用户无法
+         解释原因。这里展示 currentSignin（窗口 / 剩余时间 / 今日完成）+ 窗口列表，
+         并提供「标记今天已签到」「重置今天」两个动作（POST /api/signin/done|reset）。 -->
+    <section class="card ent-card" id="signinCard">
+      <div class="ent-head">
+        <div class="ent-title-wrap">
+          <div class="ent-title" data-i18n="signin.title">签到窗口</div>
+          <div class="ent-sub" data-i18n="signin.subtitle">窗口内非签到前台任务会被服务端拒绝；完成签到或重置后恢复正常。</div>
+        </div>
+        <div class="ent-controls">
+          <span class="ent-chip" id="signinChip">—</span>
+          <button type="button" id="signinDoneBtn" data-i18n="signin.markDone">标记今天已签到</button>
+          <button type="button" id="signinResetBtn" data-i18n="signin.resetToday">重置今天</button>
+          <button type="button" id="signinRefresh" data-i18n="common.refresh">刷新</button>
+        </div>
+      </div>
+      <div class="ent-msg" id="signinMsg" role="status" hidden></div>
+      <div class="ent-grid">
+        <div class="ent-block">
+          <div class="ent-block-title" data-i18n="signin.nowTitle">当前状态</div>
+          <div class="ent-lines" id="signinNow">—</div>
+        </div>
+        <div class="ent-block">
+          <div class="ent-block-title" data-i18n="signin.doneTitle">今天已签到</div>
+          <div class="ent-lines" id="signinDoneList">—</div>
+        </div>
+      </div>
+      <div class="ent-block">
+        <div class="ent-block-title" id="signinWindowsTitle" data-i18n="signin.windowsTitle">签到窗口</div>
+        <div class="ent-table-wrap">
+          <table>
+            <thead><tr>
+              <th data-i18n="signin.colTitle">标题</th>
+              <th data-i18n="signin.colDays">星期</th>
+              <th data-i18n="signin.colTime">时间</th>
+              <th data-i18n="signin.colEnabled">启用</th>
+            </tr></thead>
+            <tbody id="signinWindows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="ent-note" data-i18n="signin.reasonHint">被拒说明：签到窗口内非签到前台任务会被服务端拒绝（403/409）。点「标记今天已签到」后，本窗口当天不再拦人。</div>
+    </section>
+
+    <!-- ② 令牌 / 待还恢复：局域网令牌只展示状态与本地指纹（不回显明文）；
+         待还令牌列表来自 GET /api/debts（debts + check），可试还（repay-start）或
+         只留归还请求（request-repay）。还不回去时把服务端 detail 原样展示。 -->
+    <section class="card ent-card" id="tokenCard">
+      <div class="ent-head">
+        <div class="ent-title-wrap">
+          <div class="ent-title" data-i18n="tok.title">令牌与待还</div>
+          <div class="ent-sub" data-i18n="tok.subtitle">局域网令牌只显示状态与指纹（不回显明文）；待还令牌可试还或留归还请求。</div>
+        </div>
+        <div class="ent-controls">
+          <button type="button" id="tokenRefresh" data-i18n="common.refresh">刷新</button>
+        </div>
+      </div>
+      <div class="ent-msg" id="tokenMsg" role="status" hidden></div>
+      <div class="ent-grid">
+        <div class="ent-block">
+          <div class="ent-block-title" data-i18n="tok.lanTitle">局域网令牌</div>
+          <div class="ent-lines" id="tokenLan">—</div>
+          <div class="ent-actions">
+            <button type="button" id="tokenFpBtn" data-i18n="tok.showFp">显示指纹</button>
+            <button type="button" id="tokenRotateBtn" data-i18n="tok.rotate">轮换令牌</button>
+          </div>
+        </div>
+        <div class="ent-block">
+          <div class="ent-block-title" data-i18n="tok.ledgerTitle">资源账本</div>
+          <div class="ent-lines" id="tokenLedger">—</div>
+        </div>
+      </div>
+      <div class="ent-block">
+        <div class="ent-block-title" id="tokenDebtsTitle" data-i18n="tok.debtsTitle">待还令牌</div>
+        <div class="ent-table-wrap">
+          <table>
+            <thead><tr>
+              <th data-i18n="tok.colResource">资源</th>
+              <th data-i18n="tok.colHolder">持有者</th>
+              <th data-i18n="tok.colState">状态</th>
+              <th data-i18n="tok.colRepayable">可还</th>
+              <th data-i18n="tok.colHint">说明</th>
+              <th data-i18n="tok.colActions">操作</th>
+            </tr></thead>
+            <tbody id="tokenDebts"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="ent-note" data-i18n="tok.fpNote">指纹是令牌哈希的前 8 位，在本地计算、只存内存；明文令牌不会显示在这张卡上。</div>
+    </section>
+
+    <!-- ③ 保护名单：进程/窗口命中后不会被强制结束（RustDesk / ToDesk / Tailscale
+         默认三项）。列表/新增/删除/启停全部走既有 /api/protected* 接口。 -->
+    <section class="card ent-card" id="protectedCard">
+      <div class="ent-head">
+        <div class="ent-title-wrap">
+          <div class="ent-title" data-i18n="prot.title">保护名单</div>
+          <div class="ent-sub" data-i18n="prot.subtitle">命中的进程/窗口不会被强制结束；内置 RustDesk / ToDesk / Tailscale。</div>
+        </div>
+        <div class="ent-controls">
+          <button type="button" id="protAddBtn" data-i18n="prot.add">新增</button>
+          <button type="button" id="protDefaultsBtn" data-i18n="prot.restoreDefaults">恢复默认三项</button>
+          <button type="button" id="protRefresh" data-i18n="common.refresh">刷新</button>
+        </div>
+      </div>
+      <form class="ent-form" id="protectedForm" novalidate hidden>
+        <label class="ent-field"><span data-i18n="prot.name">名称</span>
+          <input id="protName" type="text" maxlength="64" autocomplete="off" /></label>
+        <label class="ent-field"><span data-i18n="prot.match">匹配串</span>
+          <input id="protMatch" type="text" maxlength="128" autocomplete="off" /></label>
+        <label class="ent-field"><span data-i18n="prot.kind">类型</span>
+          <select id="protKind">
+            <option value="process" data-i18n="prot.kindProcess">进程</option>
+            <option value="window" data-i18n="prot.kindWindow">窗口</option>
+            <option value="both" data-i18n="prot.kindBoth">进程 + 窗口</option>
+          </select></label>
+        <label class="ent-field wide"><span data-i18n="prot.reason">原因（可选）</span>
+          <input id="protReason" type="text" maxlength="200" autocomplete="off" /></label>
+        <div class="ent-form-actions">
+          <span class="grow ent-form-msg" id="protFormMsg" role="status"></span>
+          <button type="button" id="protCancelBtn" data-i18n="common.cancel">取消</button>
+          <button type="submit" id="protSaveBtn" class="primary" data-i18n="common.save">保存</button>
+        </div>
+      </form>
+      <div class="ent-msg" id="protectedMsg" role="status" hidden></div>
+      <div class="ent-table-wrap" style="margin-top:10px">
+        <table>
+          <thead><tr>
+            <th data-i18n="prot.colName">名称</th>
+            <th data-i18n="prot.colMatch">匹配</th>
+            <th data-i18n="prot.colKind">类型</th>
+            <th data-i18n="prot.colReason">原因</th>
+            <th data-i18n="prot.colEnabled">启用</th>
+            <th data-i18n="prot.colActions">操作</th>
+          </tr></thead>
+          <tbody id="protectedRows"></tbody>
+        </table>
+      </div>
+      <div class="ent-note" data-i18n="prot.viewHint">保护名单命中后，强制结束/关闭会被服务端拒绝；删除或停用后立即失效。</div>
+    </section>
+
+    <!-- ④ 规则 / 任务 DAG：规则列表与启停、立即运行一轮（/api/rules、/api/rules/toggle、
+         /api/rules/run）；DAG 只读查看（/api/dag：节点/依赖边/拓扑序/并发/环）。 -->
+    <section class="card ent-card" id="rulesCard">
+      <div class="ent-head">
+        <div class="ent-title-wrap">
+          <div class="ent-title" data-i18n="rule.title">规则与任务 DAG</div>
+          <div class="ent-sub" data-i18n="rule.subtitle">规则由服务端定时评估；这里可立即运行一轮、启停规则，并查看任务依赖图（只读）。</div>
+        </div>
+        <div class="ent-controls">
+          <button type="button" id="rulesRunBtn" data-i18n="rule.runNow">立即运行</button>
+          <button type="button" id="rulesRefresh" data-i18n="common.refresh">刷新</button>
+        </div>
+      </div>
+      <div class="ent-msg" id="rulesMsg" role="status" hidden></div>
+      <div class="ent-block">
+        <div class="ent-block-title" id="rulesTitle" data-i18n="rule.rulesTitle">规则</div>
+        <div class="ent-table-wrap">
+          <table>
+            <thead><tr>
+              <th data-i18n="rule.colName">名称</th>
+              <th data-i18n="rule.colTrigger">触发</th>
+              <th data-i18n="rule.colAction">动作</th>
+              <th data-i18n="rule.colEnabled">启用</th>
+              <th data-i18n="rule.colFired">已触发</th>
+              <th data-i18n="rule.colActions">操作</th>
+            </tr></thead>
+            <tbody id="rulesRows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="ent-block">
+        <div class="ent-block-title" id="dagTitle" data-i18n="rule.dagTitle">任务 DAG</div>
+        <div class="ent-lines" id="dagMeta">—</div>
+        <div class="ent-lines" id="dagBody">—</div>
+      </div>
+      <div class="ent-note" data-i18n="rule.dagReadOnly">只读视图：依赖在新建任务时选择（dependsOn），不在这里改。</div>
+    </section>
+
+    <!-- ⑤ 新建任务：表单字段与 POST /api/tasks 一一对应；提交后按 pending/approved/400/403
+         分别显示结果与原因（403 例如非桌面端建 P-1、只读档写操作）。 -->
+    <section class="card ent-card" id="newTaskCard">
+      <div class="ent-head">
+        <div class="ent-title-wrap">
+          <div class="ent-title" data-i18n="nt.title">新建任务</div>
+          <div class="ent-sub" data-i18n="nt.subtitle">资源与类型决定预算；保留时段建任务会进入「待批准」。依赖可多选。</div>
+        </div>
+      </div>
+      <form class="ent-form" id="newTaskForm" novalidate>
+        <label class="ent-field wide"><span data-i18n="nt.name">标题</span>
+          <input data-i18n-placeholder="nt.namePlaceholder" id="ntTitle" type="text" maxlength="200"
+                 placeholder="例如：通宵渲染" autocomplete="off" /></label>
+        <label class="ent-field"><span data-i18n="nt.kind">类型</span>
+          <select id="ntKind">
+            <option value="file" data-i18n="nt.kindFile">文件 / 后台</option>
+            <option value="image" data-i18n="nt.kindImage">图像</option>
+            <option value="video" data-i18n="nt.kindVideo">视频</option>
+            <option value="game" data-i18n="nt.kindGame">游戏</option>
+            <option value="signin" data-i18n="nt.kindSignin">签到</option>
+            <option value="verify" data-i18n="nt.kindVerify">验证</option>
+          </select></label>
+        <label class="ent-field"><span data-i18n="nt.priority">优先级</span>
+          <select id="ntPriority">
+            <option value="" data-i18n="nt.priAuto">自动（按评分）</option>
+            <option value="P-1" data-i18n="nt.priPm1">P-1（人工最高）</option>
+            <option value="P0">P0</option>
+            <option value="P1">P1</option>
+            <option value="P2">P2</option>
+            <option value="P3">P3</option>
+          </select></label>
+        <label class="ent-field"><span data-i18n="nt.duration">预计时长（分钟）</span>
+          <input id="ntDuration" type="number" min="1" max="1440" step="1" value="30" /></label>
+        <label class="ent-field"><span data-i18n="nt.vram">显存 GB（可选）</span>
+          <input id="ntVram" type="number" min="0" max="4096" step="0.5" placeholder="" /></label>
+        <label class="ent-field"><span data-i18n="nt.ram">内存 GB（可选）</span>
+          <input id="ntRam" type="number" min="0" max="4096" step="0.5" placeholder="" /></label>
+        <div class="ent-field full">
+          <span data-i18n="nt.resources">资源</span>
+          <div class="ent-check-row" id="ntResources">
+            <label><input type="checkbox" value="cpu" checked /><span>CPU</span></label>
+            <label><input type="checkbox" value="gpu" /><span>GPU</span></label>
+            <label><input type="checkbox" value="foreground" /><span data-i18n="nt.resForeground">前台</span></label>
+            <label><input type="checkbox" value="network" /><span data-i18n="nt.resNetwork">网络</span></label>
+          </div>
+        </div>
+        <label class="ent-field full"><span data-i18n="nt.depends">依赖任务（全部完成后才可申请租约）</span>
+          <select id="ntDepends" multiple size="4"></select></label>
+        <div class="ent-check-row full">
+          <label><input type="checkbox" id="ntManual" /><span data-i18n="nt.manual">手动任务（立即批准，不受保留时段拦截）</span></label>
+          <label><input type="checkbox" id="ntPreapproved" /><span data-i18n="nt.preapproved">预批准（后台任务可在保留时段直接批准）</span></label>
+        </div>
+        <div class="ent-form-actions">
+          <span class="grow ent-form-msg" id="ntMsg" role="status"></span>
+          <button type="button" id="ntReset" data-i18n="nt.reset">重置表单</button>
+          <button type="submit" id="ntSubmit" class="primary" data-i18n="nt.submit">新建任务</button>
+        </div>
+      </form>
+      <div class="ent-msg" id="ntResult" role="status" hidden></div>
+      <div class="ent-note" data-i18n="nt.readonlyHint">本地只读模式下写操作会被服务端拒绝（error=read_only），错误会显示在这里。</div>
     </section>
 
     <!-- T89 未来排期（两层可视化）：已设定 = 精确时间（实色块）；预计 = 按优先级/资源/DAG
@@ -4540,6 +4850,204 @@ const I18N = {
     "devices.warn.gpuUnavailable": "GPU 信息不可用（DXGI 与 nvidia-smi 均未返回数据）",
     "devices.warn.defenderScanning": "Windows Defender 正在扫描（MsMpEng 占用约 {pct}%）",
     "devices.warn.windowsUpdateBusy": "Windows Update 正在安装更新（TrustedInstaller 占用约 {pct}%）",
+    // ---------- T83 桌面入口补齐：签到窗口 / 令牌待还 / 保护名单 / 规则 DAG / 新建任务 ----------
+    "signin.title": "签到窗口",
+    "signin.subtitle": "窗口内非签到前台任务会被服务端拒绝；完成签到或重置后恢复正常。",
+    "signin.nowTitle": "当前状态",
+    "signin.doneTitle": "今天已签到",
+    "signin.windowsTitle": "签到窗口",
+    "signin.windowsCount": "签到窗口（{n}）",
+    "signin.colTitle": "标题",
+    "signin.colDays": "星期",
+    "signin.colTime": "时间",
+    "signin.colEnabled": "启用",
+    "signin.active": "签到窗口内",
+    "signin.inactive": "签到窗口外",
+    "signin.inside": "当前在签到窗口「{title}」内（{range}）",
+    "signin.outside": "当前不在任何签到窗口内",
+    "signin.remaining": "剩余 {min} 分钟（到 {end}）",
+    "signin.endingSoon": "剩余不到 1 分钟（到 {end}）",
+    "signin.doneToday": "今天已签到 {n} 次",
+    "signin.notDoneToday": "今天还没有签到记录",
+    "signin.doneEntry": "{title} · {time} 完成",
+    "signin.doneEmpty": "今天还没有签到记录",
+    "signin.noWindows": "还没有签到窗口",
+    "signin.enabled": "启用",
+    "signin.disabled": "停用",
+    "signin.markDone": "标记今天已签到",
+    "signin.resetToday": "重置今天",
+    "signin.markedDone": "已标记完成：{title}",
+    "signin.resetDone": "已重置今天的签到记录（删除 {n} 条）",
+    "signin.nothingToReset": "今天没有可重置的签到记录",
+    "signin.doneFailed": "标记完成失败：{detail}",
+    "signin.resetFailed": "重置失败：{detail}",
+    "signin.noWindowReason": "没有可标记的签到窗口：当前不在窗口内，且距最近窗口结束已超过 30 分钟",
+    "signin.reasonHint": "被拒说明：签到窗口内非签到前台任务会被服务端拒绝（403/409）。点「标记今天已签到」后，本窗口当天不再拦人。",
+    "signin.everyDay": "每天",
+    "signin.loadFailed": "签到状态读取失败：{detail}",
+    "tok.title": "令牌与待还",
+    "tok.subtitle": "局域网令牌只显示状态与指纹（不回显明文）；待还令牌可试还或留归还请求。",
+    "tok.lanTitle": "局域网令牌",
+    "tok.ledgerTitle": "资源账本",
+    "tok.debtsTitle": "待还令牌（{n}）",
+    "tok.colResource": "资源",
+    "tok.colHolder": "持有者",
+    "tok.colState": "状态",
+    "tok.colRepayable": "可还",
+    "tok.colHint": "说明",
+    "tok.colActions": "操作",
+    "tok.lanConfigured": "状态：<b>已生成</b>（存在）",
+    "tok.lanMissing": "状态：<b>未生成</b>",
+    "tok.lanAccessOn": "局域网：已开放（端口 {port}）",
+    "tok.lanAccessOff": "局域网：未开放",
+    "tok.lanUrls": "地址：{urls}",
+    "tok.lanNoUrls": "地址：—",
+    "tok.lanExpiry": "有效期：长期有效（无过期时间；轮换后旧令牌立即失效）",
+    "tok.lanExpired": "旧令牌：已失效（轮换后不可用）",
+    "tok.fp": "指纹：<code>{fp}</code>（哈希前 8 位）",
+    "tok.fpUnknown": "指纹：未读取（点「显示指纹」按需读取，不显示明文）",
+    "tok.showFp": "显示指纹",
+    "tok.hideFp": "隐藏指纹",
+    "tok.fpNote": "指纹是令牌哈希的前 8 位，在本地计算、只存内存；明文令牌不会显示在这张卡上。",
+    "tok.fpFail": "读取令牌失败：{detail}",
+    "tok.rotate": "轮换令牌",
+    "tok.rotateTitle": "生成新令牌，旧令牌立即失效",
+    "tok.rotateConfirmTitle": "轮换局域网访问令牌？",
+    "tok.rotateConfirmBody": "旧令牌会立即失效，其它设备需要重新配置；桌面端重启后才会用上新令牌。继续？",
+    "tok.rotateDone": "已轮换 · 旧令牌立即失效；其它设备需重新配置令牌",
+    "tok.rotateFailed": "轮换失败：{detail}",
+    "tok.noDebts": "没有待还令牌",
+    "tok.stateOpen": "待还",
+    "tok.stateRepaying": "归还中",
+    "tok.stateOther": "其它状态（{state}）",
+    "tok.repayable": "可还",
+    "tok.notRepayable": "暂不可还",
+    "tok.unknown": "未知",
+    "tok.repay": "试还",
+    "tok.requestRepay": "请求归还",
+    "tok.repayOk": "已开始归还（还原租约 {lease}）",
+    "tok.repayBlocked": "现在还不了：{detail}",
+    "tok.repayFailed": "试还失败：{detail}",
+    "tok.reqOk": "已记录归还请求",
+    "tok.reqFailed": "请求归还失败：{detail}",
+    "tok.ledgerLine": "{name}：借出未还 {reserved} · 真可用 {free}",
+    "tok.ledgerCpu": "CPU 槽位：可用 {free} 个 · 利用率 {util}%",
+    "tok.loadFailed": "待还令牌加载失败：{detail}（已退回 state.debts）",
+    "tok.holderUnknown": "未知",
+    "tok.amount": "{n} GB",
+    "tok.needReveal": "读取令牌失败（无桌面桥或服务端拒绝）",
+    "prot.title": "保护名单",
+    "prot.subtitle": "命中的进程/窗口不会被强制结束；内置 RustDesk / ToDesk / Tailscale。",
+    "prot.add": "新增",
+    "prot.restoreDefaults": "恢复默认三项",
+    "prot.name": "名称",
+    "prot.match": "匹配串",
+    "prot.kind": "类型",
+    "prot.kindProcess": "进程",
+    "prot.kindWindow": "窗口",
+    "prot.kindBoth": "进程 + 窗口",
+    "prot.kindUnknown": "其它",
+    "prot.reason": "原因（可选）",
+    "prot.colName": "名称",
+    "prot.colMatch": "匹配",
+    "prot.colKind": "类型",
+    "prot.colReason": "原因",
+    "prot.colEnabled": "启用",
+    "prot.colActions": "操作",
+    "prot.enabled": "启用",
+    "prot.disabled": "停用",
+    "prot.toggleOn": "启用",
+    "prot.toggleOff": "停用",
+    "prot.empty": "保护名单为空（没有进程会被保护）",
+    "prot.needName": "名称和匹配串都必填",
+    "prot.saved": "已保存保护条目",
+    "prot.saveFailed": "保存失败：{detail}",
+    "prot.toggleFailed": "启停失败：{detail}",
+    "prot.delete": "删除",
+    "prot.deleteConfirm": "确认删除",
+    "prot.deleted": "已删除保护条目",
+    "prot.deleteFailed": "删除失败：{detail}",
+    "prot.restored": "已恢复内置保护项（RustDesk / ToDesk / Tailscale）",
+    "prot.restoreFailed": "恢复失败：{detail}",
+    "prot.viewHint": "保护名单命中后，强制结束/关闭会被服务端拒绝；删除或停用后立即失效。",
+    "rule.title": "规则与任务 DAG",
+    "rule.subtitle": "规则由服务端定时评估；这里可立即运行一轮、启停规则，并查看任务依赖图（只读）。",
+    "rule.runNow": "立即运行",
+    "rule.rulesTitle": "规则",
+    "rule.rulesCount": "规则（{n}）",
+    "rule.colName": "名称",
+    "rule.colTrigger": "触发",
+    "rule.colAction": "动作",
+    "rule.colEnabled": "启用",
+    "rule.colFired": "已触发",
+    "rule.colActions": "操作",
+    "rule.enabled": "启用",
+    "rule.disabled": "停用",
+    "rule.empty": "没有规则（可在脚本/接口里创建）",
+    "rule.triggerProbe": "探针",
+    "rule.triggerTime": "时间",
+    "rule.triggerEvent": "事件",
+    "rule.triggerOther": "其它触发（{kind}）",
+    "rule.actionQueue": "建任务",
+    "rule.actionNotify": "通知",
+    "rule.actionPause": "暂停规则",
+    "rule.actionResume": "恢复规则",
+    "rule.actionYield": "请求让路",
+    "rule.actionOther": "其它动作（{kind}）",
+    "rule.dagTitle": "任务 DAG",
+    "rule.dagMeta": "运行 {running}/{max} · 节点 {nodes} · 依赖边 {edges}",
+    "rule.dagOrder": "拓扑序：{order}",
+    "rule.dagEdges": "依赖关系：{edges}",
+    "rule.dagEmpty": "没有任务节点",
+    "rule.dagCycles": "检测到环：{n} 处",
+    "rule.dagFailed": "失败节点：{n} 个",
+    "rule.dagUnavailable": "DAG 不可用：{detail}",
+    "rule.dagReadOnly": "只读视图：依赖在新建任务时选择（dependsOn），不在这里改。",
+    "rule.runDone": "已运行一轮：触发 {fired} 条、变更 {changed} 项",
+    "rule.runFailed": "运行失败：{detail}",
+    "rule.toggleFailed": "启停失败：{detail}",
+    "rule.loadFailed": "规则加载失败：{detail}",
+    "rule.dagLoadFailed": "DAG 加载失败：{detail}",
+    "rule.toggleOff": "停用",
+    "rule.toggleOn": "启用",
+    "nt.title": "新建任务",
+    "nt.subtitle": "资源与类型决定预算；保留时段建任务会进入「待批准」。依赖可多选。",
+    "nt.name": "标题",
+    "nt.namePlaceholder": "例如：通宵渲染",
+    "nt.kind": "类型",
+    "nt.kindFile": "文件 / 后台",
+    "nt.kindImage": "图像",
+    "nt.kindVideo": "视频",
+    "nt.kindGame": "游戏",
+    "nt.kindSignin": "签到",
+    "nt.kindVerify": "验证",
+    "nt.priority": "优先级",
+    "nt.priAuto": "自动（按评分）",
+    "nt.priPm1": "P-1（人工最高）",
+    "nt.duration": "预计时长（分钟）",
+    "nt.vram": "显存 GB（可选）",
+    "nt.ram": "内存 GB（可选）",
+    "nt.resources": "资源",
+    "nt.resForeground": "前台",
+    "nt.resNetwork": "网络",
+    "nt.depends": "依赖任务（全部完成后才可申请租约）",
+    "nt.manual": "手动任务（立即批准，不受保留时段拦截）",
+    "nt.preapproved": "预批准（后台任务可在保留时段直接批准）",
+    "nt.reset": "重置表单",
+    "nt.submit": "新建任务",
+    "nt.submitting": "提交中…",
+    "nt.okPending": "已创建，但处于「待批准」：{title}（保留时段需人工批准）",
+    "nt.okApproved": "已创建并批准：{title}",
+    "nt.errInvalid": "参数不合法：{detail}",
+    "nt.errDenied": "没有权限：{detail}",
+    "nt.errConflict": "服务端拒绝：{detail}",
+    "nt.needTitle": "标题必填",
+    "nt.needResource": "至少选择一个资源",
+    "nt.needDuration": "时长必须是 1–1440 的整数",
+    "nt.needNumber": "{field} 必须是 0–4096 的数字",
+    "nt.noTasks": "暂无可依赖任务",
+    "nt.readonlyHint": "本地只读模式下写操作会被服务端拒绝（error=read_only），错误会显示在这里。",
+    "nt.created": "已创建新任务",
   },
   en: {
     // ---------- T25 mobile & external ecosystem (PWA / calendar subscription / scheduling) ----------
@@ -6060,6 +6568,204 @@ const I18N = {
     "devices.warn.gpuUnavailable": "GPU info unavailable (neither DXGI nor nvidia-smi returned data)",
     "devices.warn.defenderScanning": "Windows Defender is scanning (MsMpEng ~{pct}%)",
     "devices.warn.windowsUpdateBusy": "Windows Update is installing (TrustedInstaller ~{pct}%)",
+    // ---------- T83 desktop entries: sign-in windows / token & debts / protected list / rules DAG / new task ----------
+    "signin.title": "Sign-in windows",
+    "signin.subtitle": "During a sign-in window non-sign-in foreground tasks are rejected by the server; mark done or reset to recover.",
+    "signin.nowTitle": "Current status",
+    "signin.doneTitle": "Signed in today",
+    "signin.windowsTitle": "Sign-in windows",
+    "signin.windowsCount": "Sign-in windows ({n})",
+    "signin.colTitle": "Title",
+    "signin.colDays": "Days",
+    "signin.colTime": "Time",
+    "signin.colEnabled": "Enabled",
+    "signin.active": "In sign-in window",
+    "signin.inactive": "Outside sign-in windows",
+    "signin.inside": "Currently inside sign-in window \"{title}\" ({range})",
+    "signin.outside": "Currently outside every sign-in window",
+    "signin.remaining": "{min} min left (until {end})",
+    "signin.endingSoon": "Less than 1 min left (until {end})",
+    "signin.doneToday": "Signed in {n} time(s) today",
+    "signin.notDoneToday": "No sign-in recorded today",
+    "signin.doneEntry": "{title} · done at {time}",
+    "signin.doneEmpty": "No sign-in recorded today",
+    "signin.noWindows": "No sign-in windows yet",
+    "signin.enabled": "Enabled",
+    "signin.disabled": "Disabled",
+    "signin.markDone": "Mark signed in today",
+    "signin.resetToday": "Reset today",
+    "signin.markedDone": "Marked done: {title}",
+    "signin.resetDone": "Reset today's sign-in records ({n} removed)",
+    "signin.nothingToReset": "Nothing to reset today",
+    "signin.doneFailed": "Marking done failed: {detail}",
+    "signin.resetFailed": "Reset failed: {detail}",
+    "signin.noWindowReason": "No sign-in window to mark: not inside one, and the latest window ended more than 30 minutes ago",
+    "signin.reasonHint": "Why rejected: non-sign-in foreground tasks are rejected (403/409) during a sign-in window. After \"Mark signed in today\" the window stops blocking for the rest of the day.",
+    "signin.everyDay": "Every day",
+    "signin.loadFailed": "Failed to read sign-in state: {detail}",
+    "tok.title": "Token & debts",
+    "tok.subtitle": "The LAN token is shown as status plus a local fingerprint (never plaintext); debts can be repaid or marked for repayment.",
+    "tok.lanTitle": "LAN token",
+    "tok.ledgerTitle": "Resource ledger",
+    "tok.debtsTitle": "Debts ({n})",
+    "tok.colResource": "Resource",
+    "tok.colHolder": "Holder",
+    "tok.colState": "State",
+    "tok.colRepayable": "Repayable",
+    "tok.colHint": "Note",
+    "tok.colActions": "Actions",
+    "tok.lanConfigured": "Status: <b>generated</b> (present)",
+    "tok.lanMissing": "Status: <b>not generated</b>",
+    "tok.lanAccessOn": "LAN: open (port {port})",
+    "tok.lanAccessOff": "LAN: closed",
+    "tok.lanUrls": "Address: {urls}",
+    "tok.lanNoUrls": "Address: —",
+    "tok.lanExpiry": "Validity: does not expire (rotate to invalidate the old token immediately)",
+    "tok.lanExpired": "Old token: invalid (replaced by rotation)",
+    "tok.fp": "Fingerprint: <code>{fp}</code> (first 8 hash chars)",
+    "tok.fpUnknown": "Fingerprint: not read (click \"Show fingerprint\"; plaintext is never shown)",
+    "tok.showFp": "Show fingerprint",
+    "tok.hideFp": "Hide fingerprint",
+    "tok.fpNote": "The fingerprint is the first 8 chars of a locally computed hash, kept in memory only; the plaintext token is not shown on this card.",
+    "tok.fpFail": "Reading the token failed: {detail}",
+    "tok.rotate": "Rotate token",
+    "tok.rotateTitle": "Generate a new token; the old one becomes invalid immediately",
+    "tok.rotateConfirmTitle": "Rotate the LAN access token?",
+    "tok.rotateConfirmBody": "The old token becomes invalid immediately and other devices must be updated. The desktop app uses the new token only after a restart. Continue?",
+    "tok.rotateDone": "Rotated · the old token is invalid immediately; other devices must be reconfigured",
+    "tok.rotateFailed": "Rotation failed: {detail}",
+    "tok.noDebts": "No outstanding debts",
+    "tok.stateOpen": "outstanding",
+    "tok.stateRepaying": "repaying",
+    "tok.stateOther": "{state}",
+    "tok.repayable": "repayable",
+    "tok.notRepayable": "not yet",
+    "tok.unknown": "unknown",
+    "tok.repay": "Try repay",
+    "tok.requestRepay": "Request repay",
+    "tok.repayOk": "Repay started (restore lease {lease})",
+    "tok.repayBlocked": "Cannot repay yet: {detail}",
+    "tok.repayFailed": "Repay failed: {detail}",
+    "tok.reqOk": "Repay request recorded",
+    "tok.reqFailed": "Repay request failed: {detail}",
+    "tok.ledgerLine": "{name}: reserved {reserved} · free real {free}",
+    "tok.ledgerCpu": "CPU slots: {free} free · {util}% used",
+    "tok.loadFailed": "Failed to load debts: {detail} (fell back to state.debts)",
+    "tok.holderUnknown": "—",
+    "tok.amount": "{n} GB",
+    "tok.needReveal": "Could not read the token (no desktop bridge or the server refused)",
+    "prot.title": "Protected list",
+    "prot.subtitle": "Matching processes/windows are never force-killed; RustDesk / ToDesk / Tailscale are built in.",
+    "prot.add": "Add",
+    "prot.restoreDefaults": "Restore defaults",
+    "prot.name": "Name",
+    "prot.match": "Match",
+    "prot.kind": "Kind",
+    "prot.kindProcess": "Process",
+    "prot.kindWindow": "Window",
+    "prot.kindBoth": "Process + window",
+    "prot.kindUnknown": "Other",
+    "prot.reason": "Reason (optional)",
+    "prot.colName": "Name",
+    "prot.colMatch": "Match",
+    "prot.colKind": "Kind",
+    "prot.colReason": "Reason",
+    "prot.colEnabled": "Enabled",
+    "prot.colActions": "Actions",
+    "prot.enabled": "Enabled",
+    "prot.disabled": "Disabled",
+    "prot.toggleOn": "Enable",
+    "prot.toggleOff": "Disable",
+    "prot.empty": "The protected list is empty (nothing is protected)",
+    "prot.needName": "Name and match are both required",
+    "prot.saved": "Protected entry saved",
+    "prot.saveFailed": "Save failed: {detail}",
+    "prot.toggleFailed": "Toggle failed: {detail}",
+    "prot.delete": "Delete",
+    "prot.deleteConfirm": "Confirm delete",
+    "prot.deleted": "Protected entry deleted",
+    "prot.deleteFailed": "Delete failed: {detail}",
+    "prot.restored": "Built-in protections restored (RustDesk / ToDesk / Tailscale)",
+    "prot.restoreFailed": "Restore failed: {detail}",
+    "prot.viewHint": "Once matched, force-kill/close is rejected by the server; deleting or disabling takes effect immediately.",
+    "rule.title": "Rules & task DAG",
+    "rule.subtitle": "Rules are evaluated by the server on a timer; here you can run one round now, toggle rules, and inspect the task graph (read-only).",
+    "rule.runNow": "Run now",
+    "rule.rulesTitle": "Rules",
+    "rule.rulesCount": "Rules ({n})",
+    "rule.colName": "Name",
+    "rule.colTrigger": "Trigger",
+    "rule.colAction": "Action",
+    "rule.colEnabled": "Enabled",
+    "rule.colFired": "Fired",
+    "rule.colActions": "Actions",
+    "rule.enabled": "Enabled",
+    "rule.disabled": "Disabled",
+    "rule.empty": "No rules yet",
+    "rule.triggerProbe": "Probe",
+    "rule.triggerTime": "Time",
+    "rule.triggerEvent": "Event",
+    "rule.triggerOther": "{kind}",
+    "rule.actionQueue": "Queue task",
+    "rule.actionNotify": "Notify",
+    "rule.actionPause": "Pause rules",
+    "rule.actionResume": "Resume rules",
+    "rule.actionYield": "Request yield",
+    "rule.actionOther": "{kind}",
+    "rule.dagTitle": "Task DAG",
+    "rule.dagMeta": "running {running}/{max} · nodes {nodes} · edges {edges}",
+    "rule.dagOrder": "Topological order: {order}",
+    "rule.dagEdges": "Dependencies: {edges}",
+    "rule.dagEmpty": "No task nodes",
+    "rule.dagCycles": "Cycles detected: {n}",
+    "rule.dagFailed": "Failed nodes: {n}",
+    "rule.dagUnavailable": "DAG unavailable: {detail}",
+    "rule.dagReadOnly": "Read-only view: set dependencies when creating a task (dependsOn); they are not edited here.",
+    "rule.runDone": "Ran one round: fired {fired}, changed {changed}",
+    "rule.runFailed": "Run failed: {detail}",
+    "rule.toggleFailed": "Toggle failed: {detail}",
+    "rule.loadFailed": "Failed to load rules: {detail}",
+    "rule.dagLoadFailed": "Failed to load DAG: {detail}",
+    "rule.toggleOff": "Disable",
+    "rule.toggleOn": "Enable",
+    "nt.title": "New task",
+    "nt.subtitle": "Resources and kind set the budget; during reserved hours a new task becomes pending approval. Dependencies can be multi-selected.",
+    "nt.name": "Title",
+    "nt.namePlaceholder": "e.g. overnight render",
+    "nt.kind": "Kind",
+    "nt.kindFile": "File / background",
+    "nt.kindImage": "Image",
+    "nt.kindVideo": "Video",
+    "nt.kindGame": "Game",
+    "nt.kindSignin": "Sign-in",
+    "nt.kindVerify": "Verify",
+    "nt.priority": "Priority",
+    "nt.priAuto": "Auto (by score)",
+    "nt.priPm1": "P-1 (manual top)",
+    "nt.duration": "Duration (minutes)",
+    "nt.vram": "VRAM GB (optional)",
+    "nt.ram": "RAM GB (optional)",
+    "nt.resources": "Resources",
+    "nt.resForeground": "Foreground",
+    "nt.resNetwork": "Network",
+    "nt.depends": "Dependencies (all must finish before acquiring a lease)",
+    "nt.manual": "Manual task (approved immediately, bypasses reserved hours)",
+    "nt.preapproved": "Preapproved (background task may be approved during reserved hours)",
+    "nt.reset": "Reset form",
+    "nt.submit": "Create task",
+    "nt.submitting": "Submitting…",
+    "nt.okPending": "Created but pending approval: {title} (reserved hours need manual approval)",
+    "nt.okApproved": "Created and approved: {title}",
+    "nt.errInvalid": "Invalid parameters: {detail}",
+    "nt.errDenied": "Permission denied: {detail}",
+    "nt.errConflict": "Rejected by the server: {detail}",
+    "nt.needTitle": "Title is required",
+    "nt.needResource": "Select at least one resource",
+    "nt.needDuration": "Duration must be an integer between 1 and 1440",
+    "nt.needNumber": "{field} must be a number between 0 and 4096",
+    "nt.noTasks": "No tasks available as dependencies",
+    "nt.readonlyHint": "In local read-only mode write operations are rejected by the server (error=read_only); the error is shown here.",
+    "nt.created": "Task created",
   },
 };
 const I18N_ERR_CODE_KEYS = {
@@ -8611,6 +9317,9 @@ function watchSystemLang() {
       dlgCancel.focus();          // 默认焦点落在取消，避免回车误操作
       return new Promise((resolve) => { dlgResolve = resolve; });
     }
+    // T83：给「桌面入口补齐」那段脚本用的桥（它在独立 IIFE 里，拿不到这里的函数作用域）。
+    // 只暴露动作，不暴露状态；没有这段 UI 时静默跳过（调用方自己兜底）。
+    window.__askConfirm = askConfirm;
     function closeDialog(v) {
       mask.hidden = true;
       const r = dlgResolve; dlgResolve = null;
@@ -8771,6 +9480,8 @@ function watchSystemLang() {
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => t.classList.remove("show"), 4000);
     }
+    // T83：同上，给独立 IIFE 的入口脚本站内提示用（避免再维护第二套 toast 样式）。
+    window.__showToast = showToast;
 
     // ---------- T22 加固第二轮：强杀解锁与执行 ----------
     // 密码换令牌：成功把 token 存进本会话（5 分钟），失败留在弹窗里显示原因。
@@ -8944,6 +9655,824 @@ function watchSystemLang() {
     }
     tick();
     setInterval(tick, 5000);
+  </script>
+
+  <script>
+  // ---------- T83 桌面入口补齐（签到 / 令牌待还 / 保护名单 / 规则 DAG / 新建任务）----------
+  //
+  // 这五块只是「既有后端能力的人机入口」，不改任何后端语义，也不参与主轮询 render()
+  // 的渲染路径。数据来源：
+  //   · state（GetState）：currentSignin / signinWindows / signinDone / protected / tasks / ledger / dag 摘要；
+  //   · GET /api/lan-info：令牌是否已生成 + 局域网地址（**不含明文**）；
+  //   · GET /api/debts：debts + check{repayable,hint,freeRealGB}（老服务端没有时退回 state.debts）；
+  //   · GET /api/rules、GET /api/dag：规则列表与任务依赖图（DAG 只读）。
+  //
+  // 写操作全部走桌面绑定（内部转既有 HTTP 路由）：4xx 是**业务体**不是 JS 异常，
+  // 所以每个动作都把 error 码映射成本地文案 + detail 原文；本地只读模式下服务端回
+  // read_only，界面显示明确错误而不是静默失败。
+  //
+  // 结构：1)「入口纯函数」区块 —— 不碰 DOM，entries.test.js 抽同一段源码在 vm 里跑；
+  //       2) DOM 接线 —— 拉数据、渲染、按钮动作、错误/空态、语言切换重画。
+  (function () {
+    // ---------- T83 入口纯函数（开始）----------
+    const ENT_WEEKDAYS_ZH = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    const ENT_WEEKDAYS_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const ENT_KIND_KEYS = { process: "prot.kindProcess", window: "prot.kindWindow", both: "prot.kindBoth" };
+    const ENT_TRIGGER_KEYS = { probe: "rule.triggerProbe", time: "rule.triggerTime", event: "rule.triggerEvent" };
+    const ENT_ACTION_KEYS = {
+      queue_task: "rule.actionQueue", notify: "rule.actionNotify",
+      pause_rules: "rule.actionPause", resume_rules: "rule.actionResume", yield: "rule.actionYield",
+    };
+
+    // 星期名（语言相关；纯函数，参数显式传入，测试不依赖全局 LANG）。
+    function entWeekdayNames(lang) {
+      return (lang === "en" ? ENT_WEEKDAYS_EN : ENT_WEEKDAYS_ZH).slice();
+    }
+
+    // "HH:MM" → 当天分钟数；非法/空返回 null（"24:00" 合法 = 1440）。
+    function entClockMinutes(hhmm) {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm == null ? "" : hhmm).trim());
+      if (!m) return null;
+      const h = Number(m[1]);
+      const mi = Number(m[2]);
+      if (!isFinite(h) || !isFinite(mi) || h < 0 || h > 24 || mi < 0 || mi > 59) return null;
+      if (h === 24 && mi !== 0) return null;
+      return h * 60 + mi;
+    }
+
+    // 签到窗口的剩余分钟：跨零点窗口（end <= start）按「到次日 end」算。
+    // 窗口外返回 null；不足 1 分钟返回 0（界面显示「不到 1 分钟」）。
+    function entRemainMin(win, nowISO) {
+      if (!win) return null;
+      const end = entClockMinutes(win.end);
+      const now = entClockMinutes(String(nowISO == null ? "" : nowISO).slice(11, 16));
+      if (end === null || now === null) return null;
+      let remain = end - now;
+      if (remain < 0) remain += 24 * 60;
+      return remain;
+    }
+
+    // 星期：空/全选 7 天 = 「每天」（由调用方用 everyDay 文案），否则按周一→周日拼。
+    function entDaysLabel(days, names) {
+      const list = Array.isArray(days)
+        ? days.filter((d) => Number.isInteger(Number(d)) && Number(d) >= 1 && Number(d) <= 7).map(Number)
+        : [];
+      const uniq = list.filter((v, i) => list.indexOf(v) === i).sort((a, b) => a - b);
+      if (!uniq.length || uniq.length === 7) return "";
+      return uniq.map((d) => (names && names[d - 1]) || String(d)).join(" ");
+    }
+
+    function entWindowRange(win) {
+      if (!win) return "";
+      return String(win.start || "") + "–" + String(win.end || "");
+    }
+
+    // 签到卡的一整份视图：当前窗口 / 剩余分钟 / 今日完成 / 窗口行。
+    function entSigninView(st, lang) {
+      st = st || {};
+      const nowISO = String(st.now || "");
+      const win = st.currentSignin && typeof st.currentSignin === "object" ? st.currentSignin : null;
+      const windows = Array.isArray(st.signinWindows) ? st.signinWindows.filter((w) => w && typeof w === "object") : [];
+      const done = Array.isArray(st.signinDone) ? st.signinDone.filter((e) => e && typeof e === "object") : [];
+      const names = entWeekdayNames(lang);
+      return {
+        active: !!win,
+        window: win,
+        range: entWindowRange(win),
+        remainMin: win ? entRemainMin(win, nowISO) : null,
+        doneCount: done.length,
+        doneRows: done.map((e) => ({
+          windowId: String(e.windowId || ""),
+          title: String(e.title || e.windowId || ""),
+          time: String(e.doneAt || "").slice(11, 16),
+          ok: e.ok !== false,
+        })),
+        rows: windows.map((w) => ({
+          id: String(w.id || ""),
+          title: String(w.title || ""),
+          days: entDaysLabel(w.days, names),
+          range: entWindowRange(w),
+          enabled: w.enabled !== false,
+        })),
+      };
+    }
+
+    // 令牌指纹：FNV-1a 32 位 → 8 位十六进制。只在内存里算，明文不落任何地方。
+    function entTokenFingerprint(tok) {
+      const s = String(tok == null ? "" : tok);
+      if (!s) return "";
+      let h = 0x811c9dc5;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      return ("00000000" + h.toString(16)).slice(-8);
+    }
+
+    // 债务行：兼容两种来源 —— GET /api/debts 的 debts+check，和 state.debts 的
+    // repayable/repayHint 读时字段。两者都缺时 repayable=null（显示「未知」，不冒充可还）。
+    function entDebtRows(debts, check) {
+      const list = Array.isArray(debts) ? debts.filter((d) => d && typeof d === "object") : [];
+      const chk = check && typeof check === "object" ? check : {};
+      return list.map((d) => {
+        const c = chk[d.id] && typeof chk[d.id] === "object" ? chk[d.id] : {};
+        const res = d.resource && typeof d.resource === "object" ? d.resource : {};
+        let repayable = null;
+        if (typeof c.repayable === "boolean") repayable = c.repayable;
+        else if (typeof d.repayable === "boolean") repayable = d.repayable;
+        let hint = "";
+        if (typeof c.hint === "string" && c.hint) hint = c.hint;
+        else if (typeof d.repayHint === "string" && d.repayHint) hint = d.repayHint;
+        const amount = Number(res.amountGB);
+        return {
+          id: String(d.id || ""),
+          kind: String(res.kind || ""),
+          label: String(res.label || ""),
+          amountGB: isFinite(amount) ? amount : 0,
+          holder: String(d.holderName || d.holder || ""),
+          state: String(d.state || ""),
+          repayable: repayable,
+          repayRequested: !!d.repayRequested,
+          hint: hint,
+        };
+      });
+    }
+
+    function entDebtStateKey(state) {
+      if (state === "open") return "tok.stateOpen";
+      if (state === "repaying") return "tok.stateRepaying";
+      return "tok.stateOther";
+    }
+
+    function entProtectedKindKey(kind) {
+      return ENT_KIND_KEYS[String(kind || "")] || "prot.kindUnknown";
+    }
+
+    // 保护名单行：只保留界面需要的字段（id/name/match/kind/reason/enabled）。
+    function entProtectedRows(list) {
+      const arr = Array.isArray(list) ? list.filter((p) => p && typeof p === "object") : [];
+      return arr.map((p) => ({
+        id: String(p.id || ""),
+        name: String(p.name || ""),
+        match: String(p.match || ""),
+        kind: String(p.kind || "process"),
+        reason: String(p.reason || ""),
+        enabled: p.enabled !== false,
+      }));
+    }
+
+    // 规则触发/动作 → 本地化 key + 原始事实文本（probe/op/value 等是服务端数据，不翻译）。
+    function entRuleTriggerView(rule) {
+      const tr = (rule && rule.trigger && typeof rule.trigger === "object") ? rule.trigger : {};
+      const kind = String(tr.kind || "");
+      let text = "";
+      if (kind === "probe") {
+        const bits = [];
+        if (tr.probe) bits.push(String(tr.probe));
+        if (tr.op) bits.push(String(tr.op));
+        if (tr.value != null) bits.push(String(tr.value));
+        text = bits.join(" ");
+      } else if (kind === "time") {
+        text = String(tr.at || tr.cron || (tr.everyMin ? "every " + tr.everyMin + "min" : "") || "");
+      } else if (kind === "event") {
+        text = String(tr.event || "");
+      }
+      return { kind: kind, text: text };
+    }
+
+    function entRuleTriggerKey(kind) {
+      return ENT_TRIGGER_KEYS[String(kind || "")] || "rule.triggerOther";
+    }
+
+    function entRuleActionKey(kind) {
+      return ENT_ACTION_KEYS[String(kind || "")] || "rule.actionOther";
+    }
+
+    // DAG 快照 → 展示视图；兼容 /api/dag（nodes/edges/order/...）与 state.dag 摘要
+    // （只有 order/running/cycles/failed，没有 nodes/edges）。
+    function entDagView(dag) {
+      const d = dag && typeof dag === "object" ? dag : {};
+      const nodes = Array.isArray(d.nodes) ? d.nodes.filter((n) => n && typeof n === "object") : [];
+      const edges = Array.isArray(d.edges) ? d.edges.filter((e) => e && typeof e === "object") : [];
+      const order = Array.isArray(d.order) ? d.order.map(String) : [];
+      const titleById = {};
+      nodes.forEach((n) => { titleById[String(n.id || "")] = String(n.title || n.id || ""); });
+      return {
+        nodes: nodes.length,
+        edges: edges.length,
+        running: Number(d.running) || 0,
+        maxConcurrent: Number(d.maxConcurrent) || 0,
+        cycles: Array.isArray(d.cycles) ? d.cycles.length : 0,
+        failed: Array.isArray(d.failed) ? d.failed.length : 0,
+        order: order.map((id) => titleById[id] || id),
+        edgePairs: edges.map((e) => ({
+          from: titleById[String(e.from || "")] || String(e.from || ""),
+          to: titleById[String(e.to || "")] || String(e.to || ""),
+        })),
+      };
+    }
+
+    // 新建任务表单 → POST /api/tasks 请求体（纯函数：不读 DOM，值由调用方传入）。
+    // 返回 {ok:true, payload} 或 {ok:false, error:"i18n.key", params?}。
+    function entTaskPayload(v) {
+      v = v || {};
+      const title = String(v.title == null ? "" : v.title).trim();
+      if (!title) return { ok: false, error: "nt.needTitle" };
+      const resources = {};
+      (Array.isArray(v.resources) ? v.resources : []).forEach((k) => {
+        const key = String(k || "").trim();
+        if (key) resources[key] = 1;
+      });
+      if (!Object.keys(resources).length) return { ok: false, error: "nt.needResource" };
+      const dur = Number(v.durationMin);
+      if (!Number.isInteger(dur) || dur < 1 || dur > 1440) return { ok: false, error: "nt.needDuration" };
+      const optNum = (val, field) => {
+        if (val == null || String(val).trim() === "") return { ok: true, value: null };
+        const n = Number(val);
+        if (!isFinite(n) || n < 0 || n > 4096) return { ok: false, error: "nt.needNumber", params: { field: field } };
+        return { ok: true, value: n };
+      };
+      const vram = optNum(v.vramGB, "vramGB");
+      if (!vram.ok) return vram;
+      const ram = optNum(v.ramGB, "ramGB");
+      if (!ram.ok) return ram;
+      const body = { title: title, resources: resources, durationMin: dur, kind: String(v.kind || "file") };
+      const pri = String(v.priority || "").trim();
+      if (pri) body.priority = pri;
+      if (vram.value !== null) body.vramGB = vram.value;
+      if (ram.value !== null) body.ramGB = ram.value;
+      if (v.manual) body.manual = true;
+      if (v.preapproved) body.preapproved = true;
+      const deps = (Array.isArray(v.dependsOn) ? v.dependsOn : []).map((x) => String(x || "").trim()).filter(Boolean);
+      if (deps.length) body.dependsOn = deps;
+      return { ok: true, payload: body };
+    }
+
+    // 建任务失败 → 明确文案 key（400 / 403 / 其它），detail 由调用方附加。
+    function entTaskErrorKey(code) {
+      const c = String(code || "");
+      if (c === "invalid_param" || c === "bad_request" || c === "confirm_required" || c === "too_many_rules") return "nt.errInvalid";
+      if (c === "read_only" || c === "forbidden" || c === "unauthorized" ||
+          c === "p1_requires_desktop" || c === "desktop_capability_required" ||
+          c === "desktop_capability_unavailable") return "nt.errDenied";
+      return "nt.errConflict";
+    }
+    // ---------- T83 入口纯函数（结束）----------
+
+    const $ = (id) => document.getElementById(id);
+    const App = () => (window.go && window.go.main && window.go.main.App) || null;
+    const esc = (v) => escHtml(v);
+    let lastState = null;
+    let lastDebts = null;
+    let lastRules = null;
+    let lastDag = null;
+    let lanInfo = null;
+    let tokenFp = "";
+    let tokenFpVisible = false;
+    const confirmArmed = {};   // key → 时间戳（两段式删除确认，3 秒内有效）
+    let refreshing = false;
+
+    function entMsg(id, text, cls) {
+      const el = $(id);
+      if (!el) return;
+      el.hidden = !text;
+      el.className = "ent-msg" + (cls ? " " + cls : "");
+      el.textContent = text || "";
+    }
+    function entToast(text) {
+      if (typeof window.__showToast === "function") { window.__showToast(text); return; }
+      const el = $("toast");
+      if (!el) return;
+      el.textContent = text;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 4000);
+    }
+    function entConfirm(title, body, okText) {
+      if (typeof window.__askConfirm === "function") return window.__askConfirm(title, body, okText);
+      return Promise.resolve(true);
+    }
+    function entErrText(res) {
+      if (res && typeof res === "object") return errText(res);
+      return String(res == null ? "" : res);
+    }
+
+    // 桌面绑定统一调用：返回解析后的对象；JS 异常 / 无桥都转成 {error}，调用方统一显示。
+    async function call(name, ...args) {
+      const app = App();
+      if (!app || typeof app[name] !== "function") {
+        return { error: "no_bridge", detail: "desktop bridge unavailable" };
+      }
+      try {
+        const raw = await app[name](...args);
+        if (typeof raw === "string") {
+          try { return JSON.parse(raw) || {}; } catch (e) { return { error: "bad_json", detail: raw }; }
+        }
+        return raw || {};
+      } catch (err) {
+        return { error: "internal_error", detail: String((err && err.message) || err) };
+      }
+    }
+
+    // ---------- ① 签到窗口 ----------
+    function renderSignin() {
+      const st = lastState || {};
+      const view = entSigninView(st, LANG === "en" ? "en" : "zh");
+      const chip = $("signinChip");
+      if (chip) {
+        chip.textContent = view.active ? t("signin.active") : t("signin.inactive");
+        chip.className = "ent-chip " + (view.active ? "on" : "off");
+      }
+      const now = [];
+      if (view.active && view.window) {
+        now.push("<b>" + esc(t("signin.inside", { title: view.window.title || "", range: view.range })) + "</b>");
+        if (view.remainMin === 0) now.push(esc(t("signin.endingSoon", { end: view.window.end })));
+        else if (view.remainMin != null) now.push(esc(t("signin.remaining", { min: view.remainMin, end: view.window.end })));
+      } else {
+        now.push("<b>" + esc(t("signin.outside")) + "</b>");
+      }
+      now.push(esc(view.doneCount ? t("signin.doneToday", { n: view.doneCount }) : t("signin.notDoneToday")));
+      if ($("signinNow")) $("signinNow").innerHTML = now.join("<br>");
+      if ($("signinDoneList")) {
+        $("signinDoneList").innerHTML = view.doneRows.length
+          ? view.doneRows.map((e) => esc(t("signin.doneEntry", { title: e.title || e.windowId, time: e.time || "—" }))).join("<br>")
+          : esc(t("signin.doneEmpty"));
+      }
+      if ($("signinWindowsTitle")) $("signinWindowsTitle").textContent = t("signin.windowsCount", { n: view.rows.length });
+      if ($("signinWindows")) {
+        $("signinWindows").innerHTML = view.rows.length
+          ? view.rows.map((w) => `<tr><td>${esc(w.title)}</td><td>${esc(w.days || t("signin.everyDay"))}</td><td>${esc(w.range)}</td><td>${esc(w.enabled ? t("signin.enabled") : t("signin.disabled"))}</td></tr>`).join("")
+          : `<tr><td colspan="4" class="empty">${esc(t("signin.noWindows"))}</td></tr>`;
+      }
+    }
+
+    async function signinDone() {
+      const res = await call("SigninDone", "");
+      if (res.ok === true) {
+        const title = res.entry && res.entry.title ? res.entry.title : "";
+        entMsg("signinMsg", t("signin.markedDone", { title: title || "—" }), "ok");
+        entToast(t("signin.markedDone", { title: title || "—" }));
+      } else if (String(res.error || "") === "no_window") {
+        entMsg("signinMsg", t("signin.noWindowReason"), "err");
+      } else {
+        entMsg("signinMsg", t("signin.doneFailed", { detail: entErrText(res) }), "err");
+      }
+      await refreshEntries();
+    }
+
+    async function signinReset() {
+      const res = await call("SigninReset", "{}");
+      if (res.ok === true) {
+        const n = Number(res.removed) || 0;
+        entMsg("signinMsg", n ? t("signin.resetDone", { n: n }) : t("signin.nothingToReset"), n ? "ok" : "");
+        if (n) entToast(t("signin.resetDone", { n: n }));
+      } else {
+        entMsg("signinMsg", t("signin.resetFailed", { detail: entErrText(res) }), "err");
+      }
+      await refreshEntries();
+    }
+
+    // ---------- ② 令牌 / 待还 ----------
+    function renderToken() {
+      const st = lastState || {};
+      const lan = lanInfo && typeof lanInfo === "object" ? lanInfo : {};
+      const ledger = (lastDebts && lastDebts.ledger && typeof lastDebts.ledger === "object")
+        ? lastDebts.ledger
+        : (st.ledger && typeof st.ledger === "object" ? st.ledger : {});
+      const lines = [];
+      if (lan.error && !st.ledger) {
+        lines.push(esc(t("tok.lanMissing")));
+      } else {
+        const configured = lan.configured === true || !!lan.token;
+        lines.push(configured ? t("tok.lanConfigured") : t("tok.lanMissing"));
+        lines.push(esc(lan.lanAccess ? t("tok.lanAccessOn", { port: lan.lanPort || 0 }) : t("tok.lanAccessOff")));
+        const urls = Array.isArray(lan.urls) ? lan.urls.filter(Boolean) : [];
+        lines.push(esc(urls.length ? t("tok.lanUrls", { urls: urls.join(" · ") }) : t("tok.lanNoUrls")));
+        lines.push(esc(t("tok.lanExpiry")));
+        lines.push(tokenFpVisible && tokenFp ? t("tok.fp", { fp: esc(tokenFp) }) : esc(t("tok.fpUnknown")));
+      }
+      if ($("tokenLan")) $("tokenLan").innerHTML = lines.join("<br>");
+      if ($("tokenFpBtn")) $("tokenFpBtn").textContent = tokenFpVisible ? t("tok.hideFp") : t("tok.showFp");
+
+      const v = ledger.vram || {}, r = ledger.ram || {}, c = ledger.cpu || {};
+      const l1 = esc(t("tok.ledgerLine", { name: "VRAM", reserved: fmtGB(v.reservedGB), free: fmtGB(v.freeRealGB) }));
+      const l2 = esc(t("tok.ledgerLine", { name: "RAM", reserved: fmtGB(r.reservedGB), free: fmtGB(r.freeRealGB) }));
+      const l3 = (c.slotsFree == null) ? "" : esc(t("tok.ledgerCpu", { free: c.slotsFree, util: c.utilPct == null ? "—" : c.utilPct }));
+      if ($("tokenLedger")) $("tokenLedger").innerHTML = [l1, l2, l3].filter(Boolean).join("<br>");
+
+      const src = (lastDebts && !lastDebts.error && Array.isArray(lastDebts.debts)) ? lastDebts.debts : (Array.isArray(st.debts) ? st.debts : []);
+      const check = (lastDebts && lastDebts.check && typeof lastDebts.check === "object") ? lastDebts.check : {};
+      const rows = entDebtRows(src, check);
+      if ($("tokenDebtsTitle")) $("tokenDebtsTitle").textContent = t("tok.debtsTitle", { n: rows.length });
+      if ($("tokenDebts")) {
+        $("tokenDebts").innerHTML = rows.length
+          ? rows.map((d) => {
+            const resText = [d.label || d.kind || "", d.amountGB ? t("tok.amount", { n: d.amountGB }) : ""].filter(Boolean).join(" · ");
+            const stateText = t(entDebtStateKey(d.state), { state: d.state || "" });
+            const rep = d.repayable === true
+              ? `<span class="ent-chip ok">${esc(t("tok.repayable"))}</span>`
+              : d.repayable === false
+                ? `<span class="ent-chip bad">${esc(t("tok.notRepayable"))}</span>`
+                : `<span class="ent-chip">${esc(t("tok.unknown"))}</span>`;
+            const actions = (d.state === "open" || d.state === "repaying")
+              ? `<button type="button" data-debt-repay="${esc(d.id)}">${esc(t("tok.repay"))}</button> ` +
+                `<button type="button" data-debt-request="${esc(d.id)}">${esc(t("tok.requestRepay"))}</button>`
+              : "";
+            return `<tr><td>${esc(resText)}</td><td>${esc(d.holder || t("tok.holderUnknown"))}</td><td>${esc(stateText)}</td>` +
+              `<td>${rep}</td><td class="wrap">${esc(d.hint)}</td><td>${actions}</td></tr>`;
+          }).join("")
+          : `<tr><td colspan="6" class="empty">${esc(t("tok.noDebts"))}</td></tr>`;
+      }
+      if (lastDebts && lastDebts.error && Array.isArray(st.debts) && st.debts.length) {
+        entMsg("tokenMsg", t("tok.loadFailed", { detail: entErrText(lastDebts) }), "err");
+      }
+    }
+
+    async function toggleFingerprint() {
+      if (tokenFpVisible) {
+        tokenFpVisible = false;
+        renderToken();
+        return;
+      }
+      const res = await call("RevealLANToken");
+      if (res.ok !== true || !res.token) {
+        entMsg("tokenMsg", t("tok.fpFail", { detail: entErrText(res) }), "err");
+        return;
+      }
+      // 明文只在局部变量里过一手，立刻转成指纹并丢弃；不写 localStorage、不进 innerHTML。
+      tokenFp = entTokenFingerprint(String(res.token));
+      tokenFpVisible = true;
+      entMsg("tokenMsg", "", "");
+      renderToken();
+    }
+
+    async function rotateLanToken() {
+      const yes = await entConfirm(t("tok.rotateConfirmTitle"), t("tok.rotateConfirmBody"), t("tok.rotate"));
+      if (!yes) return;
+      const res = await call("RotateLANToken");
+      if (res.ok === true) {
+        tokenFp = "";
+        tokenFpVisible = false;
+        entMsg("tokenMsg", t("tok.rotateDone"), "ok");
+        entToast(t("tok.rotateDone"));
+        await refreshEntries();
+      } else {
+        entMsg("tokenMsg", t("tok.rotateFailed", { detail: entErrText(res) }), "err");
+      }
+    }
+
+    async function debtRepay(id) {
+      const res = await call("DebtRepayStart", id);
+      if (res.ok === true) {
+        const lease = res.lease && res.lease.id ? String(res.lease.id) : "—";
+        entMsg("tokenMsg", t("tok.repayOk", { lease: lease }), "ok");
+        entToast(t("tok.repayOk", { lease: lease }));
+      } else {
+        // not_repayable / resource_busy / read_only 都是业务体：原因原文直接展示。
+        entMsg("tokenMsg", t("tok.repayBlocked", { detail: entErrText(res) }), "err");
+      }
+      await refreshEntries();
+    }
+
+    async function debtRequestRepay(id) {
+      const res = await call("DebtRequestRepay", id);
+      if (res.ok === true) {
+        entMsg("tokenMsg", t("tok.reqOk"), "ok");
+      } else {
+        entMsg("tokenMsg", t("tok.reqFailed", { detail: entErrText(res) }), "err");
+      }
+      await refreshEntries();
+    }
+
+    // ---------- ③ 保护名单 ----------
+    function renderProtected() {
+      const st = lastState || {};
+      const rows = entProtectedRows(st.protected);
+      if ($("protectedRows")) {
+        $("protectedRows").innerHTML = rows.length
+          ? rows.map((p) => {
+            const armed = confirmArmed["prot:" + p.id] && (Date.now() - confirmArmed["prot:" + p.id] < 3000);
+            const del = `<button type="button" class="danger" data-prot-delete="${esc(p.id)}">${esc(armed ? t("prot.deleteConfirm") : t("prot.delete"))}</button>`;
+            const toggle = `<button type="button" data-prot-toggle="${esc(p.id)}">${esc(p.enabled ? t("prot.toggleOff") : t("prot.toggleOn"))}</button>`;
+            return `<tr><td>${esc(p.name)}</td><td><code>${esc(p.match)}</code></td><td>${esc(t(entProtectedKindKey(p.kind)))}</td>` +
+              `<td class="wrap">${esc(p.reason)}</td><td>${esc(p.enabled ? t("prot.enabled") : t("prot.disabled"))}</td><td>${toggle} ${del}</td></tr>`;
+          }).join("")
+          : `<tr><td colspan="6" class="empty">${esc(t("prot.empty"))}</td></tr>`;
+      }
+    }
+
+    function protForm(show) {
+      const form = $("protectedForm");
+      if (!form) return;
+      form.hidden = !show;
+      if ($("protFormMsg")) $("protFormMsg").textContent = "";
+      if (show) {
+        if ($("protName")) $("protName").value = "";
+        if ($("protMatch")) $("protMatch").value = "";
+        if ($("protReason")) $("protReason").value = "";
+        if ($("protKind")) $("protKind").value = "process";
+        if ($("protName")) $("protName").focus();
+      }
+    }
+
+    async function protSave() {
+      const body = {
+        name: $("protName") ? String($("protName").value || "").trim() : "",
+        match: $("protMatch") ? String($("protMatch").value || "").trim() : "",
+        kind: $("protKind") ? String($("protKind").value || "process") : "process",
+        reason: $("protReason") ? String($("protReason").value || "").trim() : "",
+      };
+      if (!body.name || !body.match) {
+        const box = $("protFormMsg");
+        if (box) { box.textContent = t("prot.needName"); box.className = "grow ent-form-msg err"; }
+        return;
+      }
+      const res = await call("SaveProtected", JSON.stringify(body));
+      if (res.ok === true) {
+        protForm(false);
+        entMsg("protectedMsg", t("prot.saved"), "ok");
+        entToast(t("prot.saved"));
+        await refreshEntries();
+      } else {
+        const box = $("protFormMsg");
+        if (box) { box.textContent = t("prot.saveFailed", { detail: entErrText(res) }); box.className = "grow ent-form-msg err"; }
+      }
+    }
+
+    async function protToggle(id) {
+      const rows = entProtectedRows((lastState || {}).protected);
+      const hit = rows.filter((p) => p.id === id)[0];
+      if (!hit) return;
+      const body = { id: hit.id, name: hit.name, match: hit.match, kind: hit.kind, reason: hit.reason, enabled: !hit.enabled };
+      const res = await call("SaveProtected", JSON.stringify(body));
+      if (res.ok === true) {
+        await refreshEntries();
+      } else {
+        entMsg("protectedMsg", t("prot.toggleFailed", { detail: entErrText(res) }), "err");
+      }
+    }
+
+    async function protDelete(id, armed) {
+      if (!armed) {
+        confirmArmed["prot:" + id] = Date.now();
+        renderProtected();
+        setTimeout(() => { delete confirmArmed["prot:" + id]; renderProtected(); }, 3200);
+        return;
+      }
+      delete confirmArmed["prot:" + id];
+      const res = await call("DeleteProtected", id);
+      if (res.ok === true) {
+        entMsg("protectedMsg", t("prot.deleted"), "ok");
+        entToast(t("prot.deleted"));
+      } else {
+        entMsg("protectedMsg", t("prot.deleteFailed", { detail: entErrText(res) }), "err");
+      }
+      await refreshEntries();
+    }
+
+    async function protDefaults() {
+      const res = await call("RestoreProtectedDefaults");
+      if (res.ok === true) {
+        entMsg("protectedMsg", t("prot.restored"), "ok");
+        entToast(t("prot.restored"));
+      } else {
+        entMsg("protectedMsg", t("prot.restoreFailed", { detail: entErrText(res) }), "err");
+      }
+      await refreshEntries();
+    }
+
+    // ---------- ④ 规则 / DAG ----------
+    function renderRules() {
+      const st = lastState || {};
+      const res = lastRules && typeof lastRules === "object" ? lastRules : {};
+      const rules = Array.isArray(res.rules) ? res.rules : (Array.isArray(st.rules) ? st.rules : []);
+      if ($("rulesTitle")) $("rulesTitle").textContent = t("rule.rulesCount", { n: rules.length });
+      if ($("rulesRows")) {
+        $("rulesRows").innerHTML = rules.length
+          ? rules.map((r) => {
+            const trig = entRuleTriggerView(r);
+            const trigLabel = t(entRuleTriggerKey(trig.kind), { kind: trig.kind }) + (trig.text ? " · " + trig.text : "");
+            const actLabel = t(entRuleActionKey((r.action || {}).kind), { kind: (r.action || {}).kind || "" });
+            const toggle = `<button type="button" data-rule-toggle="${esc(r.id)}">${esc(r.enabled !== false ? t("rule.toggleOff") : t("rule.toggleOn"))}</button>`;
+            return `<tr><td>${esc(r.name || r.id)}</td><td>${esc(trigLabel)}</td><td>${esc(actLabel)}</td>` +
+              `<td>${esc(r.enabled !== false ? t("rule.enabled") : t("rule.disabled"))}</td><td>${esc(String(r.fireCount || 0))}</td><td>${toggle}</td></tr>`;
+          }).join("")
+          : `<tr><td colspan="6" class="empty">${esc(t("rule.empty"))}</td></tr>`;
+      }
+
+      // DAG：优先 /api/dag 全量；没有时退回 state.dag 摘要（只有 order/计数）。
+      let dagSrc = null;
+      if (lastDag && typeof lastDag === "object" && !lastDag.error && Array.isArray(lastDag.nodes)) dagSrc = lastDag;
+      else if (st.dag && typeof st.dag === "object") dagSrc = st.dag;
+      else if (lastDag && lastDag.error) dagSrc = null;
+      if (!dagSrc) {
+        if ($("dagMeta")) $("dagMeta").textContent = "";
+        if ($("dagBody")) $("dagBody").innerHTML = esc(t("rule.dagUnavailable", { detail: entErrText(lastDag || {}) }));
+        return;
+      }
+      const dag = entDagView(dagSrc);
+      if ($("dagMeta")) {
+        $("dagMeta").textContent = t("rule.dagMeta", {
+          running: dag.running, max: dag.maxConcurrent || "—", nodes: dag.nodes, edges: dag.edges,
+        });
+      }
+      const lines = [];
+      if (dag.cycles) lines.push(esc(t("rule.dagCycles", { n: dag.cycles })));
+      if (dag.failed) lines.push(esc(t("rule.dagFailed", { n: dag.failed })));
+      if (dag.order.length) lines.push(esc(t("rule.dagOrder", { order: dag.order.join(" → ") })));
+      if (dag.edgePairs.length) lines.push(esc(t("rule.dagEdges", { edges: dag.edgePairs.map((e) => e.from + " → " + e.to).join("；") })));
+      if (!lines.length) lines.push(esc(t("rule.dagEmpty")));
+      if ($("dagBody")) $("dagBody").innerHTML = lines.join("<br>");
+    }
+
+    async function runRules() {
+      const res = await call("RunRules");
+      if (res.ok === true) {
+        const fired = Array.isArray(res.fired) ? res.fired.length : 0;
+        const changed = Number(res.changed) || 0;
+        entMsg("rulesMsg", t("rule.runDone", { fired: fired, changed: changed }), "ok");
+        entToast(t("rule.runDone", { fired: fired, changed: changed }));
+      } else {
+        entMsg("rulesMsg", t("rule.runFailed", { detail: entErrText(res) }), "err");
+      }
+      await refreshEntries();
+    }
+
+    async function toggleRule(id) {
+      const rules = (lastRules && Array.isArray(lastRules.rules)) ? lastRules.rules
+        : ((lastState || {}).rules || []);
+      const hit = rules.filter((r) => String(r.id) === String(id))[0];
+      if (!hit) return;
+      const res = await call("ToggleRule", String(id), hit.enabled === false);
+      if (res.ok !== true) {
+        entMsg("rulesMsg", t("rule.toggleFailed", { detail: entErrText(res) }), "err");
+      } else {
+        entMsg("rulesMsg", "", "");
+      }
+      await refreshEntries();
+    }
+
+    // ---------- ⑤ 新建任务 ----------
+    function renderTaskDeps() {
+      const sel = $("ntDepends");
+      if (!sel) return;
+      const st = lastState || {};
+      const tasks = Array.isArray(st.tasks) ? st.tasks.filter((x) => x && x.id) : [];
+      const keep = Array.from(sel.selectedOptions || []).map((o) => o.value);
+      sel.innerHTML = tasks.length
+        ? tasks.map((x) => `<option value="${esc(x.id)}">${esc((x.title || x.id) + " · " + x.id)}</option>`).join("")
+        : `<option value="" disabled>${esc(t("nt.noTasks"))}</option>`;
+      // 重建 option 后恢复之前的选择（任务列表每 15s 刷新一次，不能让选择丢失）。
+      Array.from(sel.options || []).forEach((o) => { if (keep.indexOf(o.value) >= 0) o.selected = true; });
+    }
+
+    async function submitTask() {
+      const pick = (id) => $(id) ? $(id).value : "";
+      const checked = Array.from(document.querySelectorAll("#ntResources input[type=checkbox]"))
+        .filter((x) => x.checked).map((x) => x.value);
+      const payload = entTaskPayload({
+        title: pick("ntTitle"),
+        kind: pick("ntKind"),
+        priority: pick("ntPriority"),
+        durationMin: pick("ntDuration"),
+        vramGB: pick("ntVram"),
+        ramGB: pick("ntRam"),
+        resources: checked,
+        dependsOn: Array.from(($("ntDepends") && $("ntDepends").selectedOptions) || []).map((o) => o.value),
+        manual: !!($("ntManual") && $("ntManual").checked),
+        preapproved: !!($("ntPreapproved") && $("ntPreapproved").checked),
+      });
+      const box = $("ntMsg");
+      const result = $("ntResult");
+      if (!payload.ok) {
+        const text = t(payload.error, payload.params || {});
+        if (box) { box.textContent = text; box.className = "grow ent-form-msg err"; }
+        if (result) result.hidden = true;
+        return;
+      }
+      if (box) { box.textContent = t("nt.submitting"); box.className = "grow ent-form-msg"; }
+      if (result) { result.hidden = true; result.className = "ent-msg"; result.textContent = ""; }
+      const res = await call("CreateTask", JSON.stringify(payload.payload));
+      const task = res && res.task && typeof res.task === "object" ? res.task : null;
+      if (res && res.ok === true && task) {
+        const title = task.title || payload.payload.title;
+        const pending = String(task.status || "") === "pending";
+        const text = pending ? t("nt.okPending", { title: title }) : t("nt.okApproved", { title: title });
+        if (box) { box.textContent = ""; box.className = "grow ent-form-msg"; }
+        if (result) { result.hidden = false; result.className = "ent-msg " + (pending ? "" : "ok"); result.textContent = text; }
+        entToast(text);
+        if ($("ntTitle")) $("ntTitle").value = "";
+        await refreshEntries();
+        return;
+      }
+      // 400 / 403 / 其它：按 error 码给明确前缀 + 服务端 detail 原文（绝不静默）。
+      const code = String((res && res.error) || "");
+      const text = t(entTaskErrorKey(code), { detail: entErrText(res) });
+      if (box) { box.textContent = ""; box.className = "grow ent-form-msg"; }
+      if (result) { result.hidden = false; result.className = "ent-msg err"; result.textContent = text; }
+    }
+
+    function resetTaskForm() {
+      if ($("ntTitle")) $("ntTitle").value = "";
+      if ($("ntKind")) $("ntKind").value = "file";
+      if ($("ntPriority")) $("ntPriority").value = "";
+      if ($("ntDuration")) $("ntDuration").value = "30";
+      if ($("ntVram")) $("ntVram").value = "";
+      if ($("ntRam")) $("ntRam").value = "";
+      Array.from(document.querySelectorAll("#ntResources input[type=checkbox]")).forEach((x, i) => { x.checked = i === 0; });
+      if ($("ntDepends")) Array.from($("ntDepends").options || []).forEach((o) => { o.selected = false; });
+      if ($("ntManual")) $("ntManual").checked = false;
+      if ($("ntPreapproved")) $("ntPreapproved").checked = false;
+      const box = $("ntMsg");
+      if (box) { box.textContent = ""; box.className = "grow ent-form-msg"; }
+      if ($("ntResult")) $("ntResult").hidden = true;
+    }
+
+    // ---------- 数据刷新（state + 四个只读端点）----------
+    async function refreshEntries() {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const st = await call("GetState");
+        if (st && typeof st === "object" && !st.error) lastState = st;
+        renderSignin();
+        renderProtected();
+        renderTaskDeps();
+      } catch (err) {
+        entMsg("signinMsg", t("signin.loadFailed", { detail: String((err && err.message) || err) }), "err");
+      }
+      try {
+        const jobs = await Promise.all([call("GetDebts"), call("GetLANInfo"), call("ListRules"), call("GetDAG")]);
+        lastDebts = jobs[0];
+        lanInfo = jobs[1];
+        lastRules = jobs[2];
+        lastDag = jobs[3];
+      } catch (err) {
+        // 单点失败不影响其它区块；错误在各自渲染里显示。
+      }
+      renderToken();
+      renderRules();
+      refreshing = false;
+    }
+
+    // ---------- 事件接线 ----------
+    function on(id, ev, fn) {
+      const el = $(id);
+      if (el) el.addEventListener(ev, fn);
+    }
+    on("signinDoneBtn", "click", signinDone);
+    on("signinResetBtn", "click", signinReset);
+    on("signinRefresh", "click", (e) => { if (e) e.preventDefault(); refreshEntries(); });
+    on("tokenRefresh", "click", (e) => { if (e) e.preventDefault(); refreshEntries(); });
+    on("tokenFpBtn", "click", toggleFingerprint);
+    on("tokenRotateBtn", "click", rotateLanToken);
+    on("protAddBtn", "click", () => protForm(true));
+    on("protCancelBtn", "click", () => protForm(false));
+    on("protDefaultsBtn", "click", protDefaults);
+    on("protRefresh", "click", (e) => { if (e) e.preventDefault(); refreshEntries(); });
+    on("rulesRunBtn", "click", runRules);
+    on("rulesRefresh", "click", (e) => { if (e) e.preventDefault(); refreshEntries(); });
+    on("ntReset", "click", resetTaskForm);
+    const protFormEl = $("protectedForm");
+    if (protFormEl) {
+      protFormEl.addEventListener("submit", (e) => { if (e) e.preventDefault(); protSave(); });
+    }
+    const taskFormEl = $("newTaskForm");
+    if (taskFormEl) {
+      taskFormEl.addEventListener("submit", (e) => { if (e) e.preventDefault(); submitTask(); });
+    }
+
+    // 行内按钮用事件委托：表格每次渲染都会重建，不能逐个绑。
+    document.addEventListener("click", (e) => {
+      const target = e.target && e.target.closest ? e.target : null;
+      if (!target) return;
+      const repay = target.closest("[data-debt-repay]");
+      if (repay) { debtRepay(repay.dataset.debtRepay); return; }
+      const reqRepay = target.closest("[data-debt-request]");
+      if (reqRepay) { debtRequestRepay(reqRepay.dataset.debtRequest); return; }
+      const protDel = target.closest("[data-prot-delete]");
+      if (protDel) {
+        const id = protDel.dataset.protDelete;
+        protDelete(id, !!confirmArmed["prot:" + id] && (Date.now() - confirmArmed["prot:" + id] < 3000));
+        return;
+      }
+      const protTog = target.closest("[data-prot-toggle]");
+      if (protTog) { protToggle(protTog.dataset.protToggle); return; }
+      const ruleTog = target.closest("[data-rule-toggle]");
+      if (ruleTog) { toggleRule(ruleTog.dataset.ruleToggle); return; }
+    });
+
+    // 语言切换：静态 data-i18n 由全局 applyLang 处理，动态区块（当前状态/表格/文案）在这里重画。
+    onLangChange(() => {
+      renderSignin();
+      renderToken();
+      renderProtected();
+      renderRules();
+    });
+
+    // 启动：立即拉一次，之后每 15s 刷新（主轮询 5s 只管状态卡/列表，互不影响）。
+    refreshEntries();
+    setInterval(refreshEntries, 15000);
+  })();
   </script>
 
   <script>

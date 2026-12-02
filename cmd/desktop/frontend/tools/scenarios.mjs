@@ -3543,6 +3543,247 @@ export const scenarios = [
     },
   },
 
+  // ---------- 29. T83 桌面入口补齐（签到 / 令牌待还 / 保护名单 / 规则 DAG / 新建任务）----------
+  {
+    name: 't83-entries',
+    title: 'T83 入口：签到标记/重置、保护名单启停+两段删除、新建任务 pending、令牌指纹与试还、规则运行',
+    state: () => {
+      const st = baseState();
+      // 签到：造一个「现在正好在窗口内」的窗口（跨零点也成立：窗口按 end-start 回绕算剩余）。
+      const now = new Date();
+      const pad2 = (n) => String(n < 10 ? '0' + n : n);
+      const endT = new Date(now.getTime() + 60 * 60000);
+      const startText = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+      const endText = pad2(endT.getHours()) + ':' + pad2(endT.getMinutes());
+      st.currentSignin = { id: 'signin-t83', title: '早间签到', days: [1, 2, 3, 4, 5], start: startText, end: endText, enabled: true };
+      st.signinWindows = [
+        { id: 'signin-t83', title: '早间签到', days: [1, 2, 3, 4, 5], start: startText, end: endText, enabled: true },
+        { id: 'signin-night', title: '晚间签到', days: [1, 2, 3, 4, 5, 6, 7], start: '21:00', end: '22:00', enabled: false },
+      ];
+      st.signinDone = [];
+      st.protected = [
+        { id: 'prot-rustdesk', name: 'RustDesk', match: 'rustdesk', kind: 'both', reason: '远程控制，关掉会断连', enabled: true },
+        { id: 'prot-test', name: '测试进程', match: 'testexe', kind: 'process', reason: '', enabled: false },
+      ];
+      st.tasks = [{ id: 'task-a', title: '任务 A', kind: 'file', status: 'approved' }];
+      return st;
+    },
+    handlers: {
+      GetDebts: function () {
+        return JSON.stringify({
+          debts: [{ id: 'debt-1', holder: 'task-a', holderName: '任务 A', state: 'open',
+            resource: { kind: 'vram', amountGB: 8, label: '显存' } }],
+          check: { 'debt-1': { repayable: false, hint: '装不下：可用 2.0 GB，需要 8.0 GB', freeRealGB: 2 } },
+          ledger: STATE.ledger,
+        });
+      },
+      GetLANInfo: function () {
+        return JSON.stringify({ lanAccess: true, lanPort: 18787, configured: true, urls: ['http://192.168.1.44:18787'] });
+      },
+      RevealLANToken: function () {
+        return JSON.stringify({ ok: true, token: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' });
+      },
+      ListRules: function () {
+        return JSON.stringify({
+          rules: [{ id: 'rule-1', name: '低显存告警', enabled: true, fireCount: 2,
+            trigger: { kind: 'probe', probe: 'vramFreeGB', op: 'lt', value: 4 },
+            action: { kind: 'notify', message: '显存偏低' } }],
+          count: 1,
+        });
+      },
+      GetDAG: function () {
+        return JSON.stringify({
+          nodes: [{ id: 'task-a', title: '任务 A' }, { id: 'task-b', title: '任务 B' }],
+          edges: [{ from: 'task-a', to: 'task-b' }],
+          order: ['task-a', 'task-b'], running: 1, maxConcurrent: 2, cycles: [], failed: [],
+        });
+      },
+      SigninDone: function (windowId) {
+        var w = STATE.currentSignin || {};
+        var entry = { date: '2026-12-02', windowId: windowId || w.id || 'w', title: w.title || '签到',
+          doneAt: '2026-12-02T10:05:00', ok: true };
+        STATE.signinDone = (STATE.signinDone || []).concat([entry]);
+        STATE.currentSignin = null;
+        return JSON.stringify({ ok: true, entry: entry });
+      },
+      SigninReset: function () {
+        var n = (STATE.signinDone || []).length;
+        STATE.signinDone = [];
+        return JSON.stringify({ ok: true, removed: n });
+      },
+      SaveProtected: function (body) {
+        var b = JSON.parse(String(body || '{}'));
+        var list = STATE.protected || (STATE.protected = []);
+        var hit = null;
+        for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === b.id) hit = list[i];
+        if (!hit) { b.id = b.id || 'prot-stub-1'; list.push(b); } else { for (var k in b) hit[k] = b[k]; }
+        return JSON.stringify({ ok: true, entry: b });
+      },
+      DeleteProtected: function (id) {
+        STATE.protected = (STATE.protected || []).filter(function (p) { return p && p.id !== id; });
+        return JSON.stringify({ ok: true, deleted: id });
+      },
+      RunRules: function () {
+        return JSON.stringify({ ok: true, changed: 1, fired: [{ ruleId: 'rule-1' }], rules: [] });
+      },
+      CreateTask: function (body) {
+        var b = JSON.parse(String(body || '{}'));
+        var task = { id: 'task-new-' + ((window.__stubCalls || []).length), title: b.title, kind: b.kind,
+          status: 'pending', resources: b.resources, dependsOn: b.dependsOn || [] };
+        STATE.tasks = (STATE.tasks || []).concat([task]);
+        return JSON.stringify({ ok: true, task: task });
+      },
+      DebtRepayStart: function (id) {
+        return JSON.stringify({ error: 'not_repayable', detail: '装不下：可用 2.0 GB，需要 8.0 GB', repayRequested: true });
+      },
+      DebtRequestRepay: function (id) {
+        return JSON.stringify({ ok: true, id: id });
+      },
+    },
+    run: async (page, { check }) => {
+      // ---- ① 签到：窗口内渲染 ----
+      check('签到卡：窗口内 chip', (await page.text('#signinChip')) === '签到窗口内', await page.text('#signinChip'));
+      check('签到卡：当前窗口文案 + 剩余时间', /签到窗口「早间签到」/.test(await page.text('#signinNow')) &&
+        /剩余/.test(await page.text('#signinNow')), await page.text('#signinNow'));
+      check('签到窗口列表 2 行（含停用的晚间签到）', (await page.count('#signinWindows tr')) === 2, await page.count('#signinWindows tr'));
+      check('签到窗口列表含「每天」「停用」', /每天/.test(await page.text('#signinWindows')) && /停用/.test(await page.text('#signinWindows')));
+
+      // ---- ② 签到完成 → 当前窗口解除 ----
+      await page.click('#signinDoneBtn');
+      await page.waitFor(() => document.getElementById('signinChip').textContent === '签到窗口外', 6000);
+      const doneCalls = await page.stubCalls('SigninDone');
+      check('点「标记今天已签到」→ 调用 SigninDone(windowId="")', doneCalls.length === 1 && doneCalls[0].args[0] === '', doneCalls);
+      check('标记完成后 chip 变窗口外', (await page.text('#signinChip')) === '签到窗口外');
+      check('标记完成后「今天已签到」出现记录', /早间签到/.test(await page.text('#signinDoneList')), await page.text('#signinDoneList'));
+      check('标记完成后提示文案', /已标记完成/.test(await page.text('#signinMsg')), await page.text('#signinMsg'));
+
+      // ---- ③ 签到重置 → 记录清空 ----
+      await page.click('#signinResetBtn');
+      await page.waitFor(() => /今天还没有签到记录/.test(document.getElementById('signinDoneList').textContent), 6000);
+      const resetCalls = await page.stubCalls('SigninReset');
+      check('点「重置今天」→ 调用 SigninReset("{}")', resetCalls.length === 1 && resetCalls[0].args[0] === '{}', resetCalls);
+      check('重置后今日记录清空', /今天还没有签到记录/.test(await page.text('#signinDoneList')));
+
+      // ---- ④ 令牌：状态 + 指纹（不回显明文）+ 待还试还 ----
+      check('令牌卡：状态已生成 + 局域网地址', /已生成/.test(await page.text('#tokenLan')) && /18787/.test(await page.text('#tokenLan')), await page.text('#tokenLan'));
+      check('令牌卡：默认不显示指纹', /未读取/.test(await page.text('#tokenLan')));
+      await page.click('#tokenFpBtn');
+      await page.waitFor(() => /哈希前 8 位/.test(document.getElementById('tokenLan').textContent), 6000);
+      const fpCalls = await page.stubCalls('RevealLANToken');
+      check('点「显示指纹」→ 调用 RevealLANToken 一次', fpCalls.length === 1, fpCalls.length);
+      check('指纹是 8 位十六进制且页面无明文令牌',
+        /[0-9a-f]{8}/.test(await page.text('#tokenLan')) && !/0123456789abcdef0123456789abcdef/.test(await page.text('#tokenLan')),
+        await page.text('#tokenLan'));
+      check('待还列表 1 行、显示「暂不可还」与原因', (await page.count('#tokenDebts tr')) === 1 &&
+        /暂不可还/.test(await page.text('#tokenDebts')) && /装不下/.test(await page.text('#tokenDebts')));
+      await page.click('[data-debt-repay]');
+      await page.waitFor(() => /现在还不了/.test(document.getElementById('tokenMsg').textContent), 6000);
+      const repayCalls = await page.stubCalls('DebtRepayStart');
+      check('点「试还」→ 调用 DebtRepayStart(debt-1)', repayCalls.length === 1 && repayCalls[0].args[0] === 'debt-1', repayCalls);
+      check('不可还时把服务端原因显示出来（不是静默）', /现在还不了/.test(await page.text('#tokenMsg')) && /装不下/.test(await page.text('#tokenMsg')), await page.text('#tokenMsg'));
+
+      // ---- ⑤ 保护名单：列表 / 启停 / 两段式删除 ----
+      check('保护名单 2 行（类型/原因/启用态）', (await page.count('#protectedRows tr')) === 2 &&
+        /RustDesk/.test(await page.text('#protectedRows')) && /进程 \+ 窗口/.test(await page.text('#protectedRows')));
+      await page.click('[data-prot-toggle="prot-rustdesk"]');
+      await page.waitFor(() => {
+        var rows = document.querySelectorAll('#protectedRows tr');
+        return rows.length === 2 && rows[0] && /停用/.test(rows[0].textContent);
+      }, 6000);
+      const protSaveCalls = await page.stubCalls('SaveProtected');
+      check('点「停用」→ SaveProtected 带完整字段 + enabled=false',
+        protSaveCalls.length >= 1 && JSON.parse(protSaveCalls[0].args[0]).enabled === false &&
+        JSON.parse(protSaveCalls[0].args[0]).match === 'rustdesk', protSaveCalls);
+
+      const delFirst = await page.evaluate(() => {
+        var rows = document.querySelectorAll('#protectedRows tr');
+        for (var i = 0; i < rows.length; i++) {
+          var b = rows[i].querySelector('[data-prot-delete="prot-test"]');
+          if (b) { b.click(); return true; }
+        }
+        return false;
+      });
+      check('删除按钮第一次点击只进入确认态（不发请求）', delFirst === true && (await page.stubCalls('DeleteProtected')).length === 0,
+        await page.stubCalls('DeleteProtected'));
+      check('确认态按钮文案变「确认删除」', /确认删除/.test(await page.text('#protectedRows')));
+      await page.evaluate(() => {
+        var rows = document.querySelectorAll('#protectedRows tr');
+        for (var i = 0; i < rows.length; i++) {
+          var b = rows[i].querySelector('[data-prot-delete="prot-test"]');
+          if (b) { b.click(); return true; }
+        }
+        return false;
+      });
+      await page.waitFor(() => document.querySelectorAll('#protectedRows tr').length === 1, 6000);
+      const protDelCalls = await page.stubCalls('DeleteProtected');
+      check('第二次点击才调用 DeleteProtected(prot-test)', protDelCalls.length === 1 && protDelCalls[0].args[0] === 'prot-test', protDelCalls);
+      check('删除后列表只剩 1 行', (await page.count('#protectedRows tr')) === 1);
+
+      // ---- ⑥ 规则 / DAG：列表渲染 + 立即运行 ----
+      check('规则列表 1 条（触发/动作/已触发次数）', (await page.count('#rulesRows tr')) === 1 &&
+        /低显存告警/.test(await page.text('#rulesRows')) && /探针/.test(await page.text('#rulesRows')) && /通知/.test(await page.text('#rulesRows')));
+      check('DAG 渲染节点/边/拓扑序', /节点 2/.test(await page.text('#dagMeta')) && /依赖边 1/.test(await page.text('#dagMeta')) &&
+        /任务 A → 任务 B/.test(await page.text('#dagBody')), (await page.text('#dagMeta')) + ' | ' + (await page.text('#dagBody')));
+      await page.click('#rulesRunBtn');
+      await page.waitFor(() => /已运行一轮/.test(document.getElementById('rulesMsg').textContent), 6000);
+      const runCalls = await page.stubCalls('RunRules');
+      check('点「立即运行」→ RunRules 一次并显示结果', runCalls.length === 1 && /触发 1 条/.test(await page.text('#rulesMsg')), runCalls.length);
+
+      // ---- ⑦ 新建任务：表单 → CreateTask → pending ----
+      await page.setValue('#ntTitle', '通宵渲染');
+      await page.evaluate(() => {
+        document.querySelector('#ntResources input[value="gpu"]').checked = true;
+        document.getElementById('ntDuration').value = '90';
+        document.getElementById('ntKind').value = 'video';
+      });
+      await page.click('#ntSubmit');
+      await page.waitFor(() => !document.getElementById('ntResult').hidden, 6000);
+      const createCalls = await page.stubCalls('CreateTask');
+      const payload = createCalls.length ? JSON.parse(createCalls[0].args[0]) : null;
+      check('提交表单 → CreateTask 收到请求体', createCalls.length === 1 && !!payload && payload.title === '通宵渲染' &&
+        !!payload.resources && payload.resources.gpu === 1 && payload.durationMin === 90 && payload.kind === 'video', payload);
+      check('pending 任务显示「待批准」而不是假装成功', /待批准/.test(await page.text('#ntResult')), await page.text('#ntResult'));
+      check('创建后标题输入框清空', (await page.evaluate(() => document.getElementById('ntTitle').value)) === '');
+
+      // ---- ⑧ 客户端校验：空标题不发请求，错误就地显示 ----
+      await page.setValue('#ntTitle', '');
+      await page.click('#ntSubmit');
+      check('空标题在客户端就被挡下（nt.needTitle，不发请求）', /标题必填/.test(await page.text('#ntMsg')) &&
+        (await page.stubCalls('CreateTask')).length === 1, await page.text('#ntMsg'));
+
+      // ---- ⑨ i18n：切英文后卡片标题/动态 chip 变英文 ----
+      await page.evaluate(() => {
+        const sel = document.getElementById('setLanguage');
+        sel.value = 'en';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await page.waitFor(() => document.querySelector('#signinCard .ent-title').textContent === 'Sign-in windows', 6000);
+      check('i18n：签到卡标题切英文', (await page.text('#signinCard .ent-title')) === 'Sign-in windows');
+      check('i18n：新建任务卡标题切英文', (await page.text('#newTaskCard .ent-title')) === 'New task');
+      check('i18n：动态 chip 也切英文', /Outside|In sign-in/.test(await page.text('#signinChip')), await page.text('#signinChip'));
+      await page.evaluate(() => {
+        const sel = document.getElementById('setLanguage');
+        sel.value = 'zh';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await page.waitFor(() => document.querySelector('#signinCard .ent-title').textContent === '签到窗口', 6000);
+      check('i18n：切回中文', (await page.text('#signinCard .ent-title')) === '签到窗口');
+
+      // ---- ⑩ 响应式：390px 不横滚 ----
+      await page.setViewport(390, 844, 1);
+      const narrow = await page.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+        cardRight: document.getElementById('newTaskCard').getBoundingClientRect().right,
+        innerWidth: window.innerWidth,
+      }));
+      check('窄屏 390px：页面无横向溢出', narrow.overflow === false, narrow);
+      check('窄屏：新建任务卡不超出视口', narrow.cardRight <= narrow.innerWidth + 1, narrow);
+      await page.setViewport(1440, 900, 1);
+
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
 ];
 
 // t48DevicesState：在 baseState 上补一份「与真机同形」的 devices 数据（含 warnings），
