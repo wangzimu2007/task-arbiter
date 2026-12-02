@@ -1,0 +1,27 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+)
+
+// GET /api/devices —— 返回设备事实快照（与 /api/state.devices 同一份）。
+//
+// T48 新增的只读端点，v1 没有；只增不改。
+//
+// 语义：
+//   - 结构见 docs/DEVICES.md：gpus[] / disks[] / power / network / session /
+//     virtualization / security / audio / warnings[]；
+//   - 每个分类带 available/known 标记，拿不到就是「不可用」，不伪造 0；
+//   - **不参与准入**：Admit/Allocate 不读这份数据，接入前后准入结果完全一致；
+//   - 非 Windows 返回空结构（ok=false），不 panic。
+//
+// 错误：405 method_not_allowed（只支持 GET）。
+func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 GET"))
+		return
+	}
+	apibase.WriteJSON(w, http.StatusOK, s.DeviceSnapshot())
+}

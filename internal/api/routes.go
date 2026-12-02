@@ -43,6 +43,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/schedule/suggestions", s.handleScheduleSuggestions)
 	// 新增（T46）：CPU 放置建议（只读；只给建议，不设置亲和性、不改准入）。
 	mux.HandleFunc("/api/cpu/placement", s.handleCPUPlacement)
+	// 新增（T48）：设备事实（只读；展示 + 告警，不参与准入）。
+	mux.HandleFunc("/api/devices", s.handleDevices)
 	mux.HandleFunc("/api/state", s.handleState)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------

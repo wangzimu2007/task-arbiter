@@ -31,6 +31,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
@@ -822,6 +823,9 @@ func newLocalApp() (*App, *store.DB, string) {
 	// 连服务模式时由服务进程采样，桌面壳不重复采。
 	dataDir := filepath.Dir(dbFile)
 	srv := api.New(db, probes)
+	// T48：本机库模式也注入真实设备探针（只用于展示 + 告警，不参与准入）。
+	// 连服务模式时数据由服务端 /api/state 提供，桌面壳不重复探测。
+	srv.Devices = devices.NewProber()
 	srv.DataDir = dataDir
 	// T46：自动绑定 CPU 亲和性的真实设置器（默认关，settings.cpuAffinityAuto=true 才用），
 	// 以及每核 30s 利用率滚动窗口（放置建议用；进程退出即结束）。
