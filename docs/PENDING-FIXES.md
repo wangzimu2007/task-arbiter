@@ -235,15 +235,16 @@
 ### 2026-12-02 03:2x（T22 抢占阶段 2 落地，已知取舍）
 
 - [ ] P1 **v1 原版 `wrap-task.ps1` 未接进程树上报**（脚本在外部 v1 目录、本任务只读参考，不改）。
-  T22 提供的是 API（`POST /api/processes`）+ 上报脚本 `scripts/report-process-tree.ps1`；
-  在接入层调用它之前，生产租约没有 `processReport`，强制终止会按设计返回
-  `no_process_report`（fail-closed：无法确认归属就不杀）。接入后 v1 wrapper 的「yielded 其实等子进程跑完」
-  语义才会真正变成「中断」。
+  T22 提供的是 API（`POST /api/processes`，只上报根 PID + 启动时间，子树由服务端枚举）+
+  上报脚本 `scripts/report-process-tree.ps1`；在接入层调用它之前，生产租约没有
+  `processReport`，强制终止会按设计返回 `no_process_report`（fail-closed：无法确认归属就不杀）。
+  接入后 v1 wrapper 的「yielded 其实等子进程跑完」语义才会真正变成「中断」。
 - [ ] P2 **强制终止是硬杀（TerminateProcess）**，没有优雅关闭/保存提示；未保存进度会丢。
   这是 P-1 人工二次确认换来的能力，不提供自动调用：任何非 P-1 请求方都会被 `not_p1` 拒绝。
 - [ ] P2 进程枚举（全量 Toolhelp 快照，上限 500ms）在**状态锁之外**执行，避免阻塞 /api/state；
-  终止后重新持锁落库。并发窗口里若持有者已自行释放，接口返回 `alreadyReleased:true` 并把
-  强杀结果记到任务上，不改状态（新租约/新一轮运行不会被误杀）。
+  终止后重新持锁落库。并发窗口里若持有者已自行释放/完成，接口按**状态迁移 CAS**返回
+  `{superseded:true,status:"done",...}`（200）：不改任务终态、不清 needsManual、不写 interrupt，
+  只写 `task_force_kill_superseded` 审计（review P1-1 修复后的语义；旧的 alreadyReleased 已废弃）。
 - [ ] P2 部分/全部终止失败会标 `needsManual` 并**保留租约**（资源可能仍被占），需要人工重试；
   目前没有自动重试，也没有「只杀子进程」的降级路径（宁可不动也不杀一半）。
 - [ ] P2 桌面 UI 的「强制终止」入口只出现在**租约行**（running + 让路超时 + P-1 + 已上报）：
@@ -295,11 +296,42 @@
 
 - [ ] P3 T24 规则 ticker 仅在 cmd/arbiter 服务进程运行；桌面 pureLocal=true 本地库模式没有 60s 循环，纯时间/探针规则只会在 acquire/release//api/rules/run 时评估。当前生产是服务+桌面模式，不影响验收；若以后纯本地部署，需要补桌面侧 ticker。
 
-## 2026-12-02 08:4x T22（P-1 强杀）review 结论 —— 未合并
+## 2026-12-02 08:4x T22（P-1 强杀）review 结论 —— 两条 P1 已修（T22-fix）
 
-独立 review 拦下两个 P1（分支 `overnight/T22-lead` 的 WIP 提交保留，worktree 已清理）：
+独立 review 曾拦下两个 P1（分支 `overnight/T22-lead` 的 WIP 提交保留，worktree 已清理），
+现已在分支 `overnight/T22-fix` 上修完并复跑门禁：
 
-1. **并发/重试强杀会覆盖成功结果**：强杀流程与任务完成状态存在竞态；重试期间可能把已经成功/完成的记录改写回 `preempted` / `needsManual`。修法：状态迁移加 CAS（仅从运行中/让路中迁移），强杀结果只写一次，并在返回前复核任务终态。
-2. **`/api/processes` 可被只读客户端伪造进程树**：接口接受客户端上报的 PID 树，写白名单让 readonly 也能调；一个被攻破/出错的调用方可以上报无关进程的 PID → 强杀误杀。修法：服务端自行枚举进程树（只接受根 PID + 服务端校验父子关系），上报轨迹仅作参考；同时把该端点移出 readonly 白名单。
+1. [x] **并发/重试强杀会覆盖成功结果** —— 已修：状态迁移改用 CAS。
+   - 修法：`internal/preempt/force.go` 新增 `CheckForceKillCAS`（判据：任务仍 `running`
+     且 `task.leaseId == 发起强杀时的 leaseId` 才允许迁移；已成功强杀过 → Already 幂等；
+     同一 lease 已记录逐 PID 相同的失败结果 → Duplicate；其余终态/换租约 → Superseded）。
+     `ApplyForceKill` / `MarkForceKillFailed` 入口都先过 CAS；API 层
+     `internal/api/tasks/processes.go` 在锁内重新读任务、按判定分派：Superseded 只写
+     `task_force_kill_superseded` 审计、返回 200 `{ok:false,superseded:true,status}`，
+     **不改任务状态/不清 needsManual/不写 interrupt**；Duplicate/Already 返回 200
+     `{alreadyApplied:true,alreadyKilled:true,status}` 且只写 `task_force_kill_duplicate`；
+     成功/失败迁移完成后在同一锁内重新读任务，响应 `status`/`task` 用真实终态。
+   - 测试：`internal/preempt/process_test.go::TestCheckForceKillCAS`、
+     `TestApplyForceKillCASRefusesTerminal`、`TestMarkForceKillFailed`（done 不标 needsManual）；
+     `internal/api/forcekill_test.go::TestForceKillSupersededByRelease`、
+     `TestForceKillFailedPathCAS`、`TestForceKillSuccessPreemptsAndRequeues`（重复请求
+     alreadyApplied + 审计只写一次）。
+2. [x] **`/api/processes` 可被只读客户端伪造进程树** —— 已修：服务端自行枚举 + 移出白名单。
+   - 修法：`internal/preempt/process.go` 新增 `BuildProcessTree`（按 PPID 从真实快照重建
+     子树，最多 500 个子进程、超出截断标记，防环/防重复）；`POST /api/processes` 只信
+     `rootPid` + `rootStartedAt`（必填），客户端 `children` 保留兼容但一律忽略并在响应里
+     用 `childrenSource:"server"` / `ignoredChildren` 注明；root 校验：必须存在、实测启动
+     时间与上报差 ≤2s（`root_mismatch`）、且落在租约窗口 `[acquiredAt-5s, now]` 内
+     （`root_too_old`）；存储的 `processReport.source` 固定 `"server"`。强制终止只读服务端
+     树，来源不是 `server` 或无报告 → 409 `no_process_report`（fail-closed）。
+     `/api/processes` 已从 `internal/apibase/access.go` 的 `readonlyPostPaths` 删除，
+     readonly 档调用 403 `read_only`；`docs/API-v1.md`、`docs/AUDIT-LOG.md` 已同步。
+   - 测试：`internal/preempt/process_test.go::TestBuildProcessTree`；
+     `internal/api/forcekill_test.go::TestProcessReportEndpoint`（伪造 children 不进存储）、
+     `TestProcessReportRootValidation`（root 不存在/时间不符/早于租约窗口）、
+     `TestProcessReportTruncatesHugeTree`（500 截断）、`TestForceKillUsesServerTree`
+     （终止列表来自服务端枚举、伪造 PID 不杀）、`TestForceKillRejectsNonServerReport`；
+     `internal/apibase/access_test.go::TestReadOnlyMode`（该端点改为 403 read_only）。
 
-实现分支：`overnight/T22-lead`（WIP commit，勿合并）。补齐上面两点 + 回归测试后才可进主树。
+实现分支：`overnight/T22-fix`（含 T22 WIP + 当前 main 的 T24/T25 合并）。合并门禁见
+`docs/API-v1.md` 两个端点小节与上表测试名。
