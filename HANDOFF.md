@@ -236,3 +236,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 身份 pin 已生效：普通进程伪造 desktop+cap → 403；桌面端从 Program Files 正常运行
 - state 验证：cpuSlots/cpuTopology(P=8/E=16)/devices/gpuCards=2/notifyChannels=1（微信迁移）/settings 脱敏
 - 待做：T43 通知渠道 UI（进行中）、T44（可选）；部署后可随时 `scripts\deploy.ps1`（任务缺失时 UAC 静默提权）
+
+## 2026-12-02 15:18 收尾（全部计划任务完成）
+
+- **planctl**：45 任务，done 42 / blocked 3（T8/T10/T23 历史无法执行项）/ todo 0。
+- **生产**：服务 pid 55176；桌面 `C:\Program Files\arbiter\arbiter.exe` 21,621,760 B @15:17:53；pin `9515d109…` 匹配；`service-reload-pin` 步骤正常；data/bin/logs ACL exit 0；身份层反向验证 403。
+- **主树**：`4f916d9`（含 T44 + 部署修复）；899 Go 测试、A/B 46/0、20 套 JS、harness 26/26。
+- **上线**：脱敏/LAN 令牌、身份加固、CPU 语义与拓扑、设备事实、多卡分配、通知渠道（微信迁移 + 8 类 + 华为骨架）。
+- **待用户参与**：① 华为 Push Kit 真机联调需开发者账号与 deviceToken；② T8/T10/T23 如需要可重新定义；③ 视觉验收可直接打开桌面端（CPU 拓扑卡/设备卡/通知渠道卡）。

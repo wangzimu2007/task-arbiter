@@ -1667,3 +1667,11 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
   - `/api/state` 新字段：`cpuSlots{2,0,2}`、`ledger.cpu{schedulable:true,verdict:ok,utilPct:10,maxCore:39%}`、`cpuTopology(24 核 P=8/E=16)`、`devices(gpus=5 含重复标记/software、3 条警告 disk_low×2/vpn_active)`、`gpuCards=2`、`notifyChannels=1(serverchan 迁移自 legacy)`；
   - 设置脱敏：`notifyWechatConfigured=true hint=sctapi.ftqq.com…48U1`（无明文）。
 - 迁移部署由空闲门控改为用户示意后 `-Force` 执行（用户说「前台停了」后立即执行）。
+
+## 2026-12-02 15:18 最终部署（T44 华为骨架 + 部署顺序修复）与收尾
+
+- **部署**：6 步全 ok（acl-check / service rebuilt / desktop installed / desktop-acl / desktop-pin / **service-reload-pin 新增**）；服务 pid 55176；桌面 `C:\Program Files\arbiter\arbiter.exe` **21,621,760 B @15:17:53**（含 T43 通知渠道 UI + T44 华为类型）；pin sha256 `9515d109…` 与实际 exe 匹配；**无新的身份失败**。
+- **部署顺序修复**：pin 就绪 → 重启服务加载新 pin → 再拉起桌面端，消除启动期 `image_hash_mismatch` 403 窗口；关闭旧桌面计数日志修复。
+- **计划最终状态**：45 任务，**done 42 / blocked 3 / todo 0**（blocked = T8 中午窗口、T10 条件触发、T23 原拆分占位；均为历史无法执行项）。
+- **T44 华为 Push Kit 骨架**：第 9 个 provider（默认禁用、未配置零请求、token 缓存、notification+data、脱敏）+ UI 类型/纯血鸿蒙警示 + 文档申请步骤；真机需华为开发者账号与设备 token 才能实测。
+- **上线功能清单**：T36/T37 脱敏+ACL、T22 身份加固（Program Files+pin+祖先链自检）、T45 CPU 语义、T46/T47 CPU 拓扑与预留核 UI、T48 设备事实层、T49 多卡按卡分配、T42/T43 通知渠道框架与 UI、T44 华为骨架。
