@@ -40,6 +40,16 @@ Log '=== deploy-elevated start ==='
 
 # 0) 上线硬前提（只读检查，**不阻断**部署：避免 ACL 检查本身把提权流程卡死/自锁）。
 #    但 ACL 未收紧时部署/启用服务是不允许上线的，必须写进日志与步骤结果。
+# 部署前先把 data 文件级 ACL 收紧（服务 checkpoint 会重建 WAL/SHM，旧文件 ACL 不继承；
+# 否则预检会因新文件「继承未断」误报，而实际部署后 acl-post 又会修好）。幂等、失败只记录。
+$hardenPre = Join-Path $PSScriptRoot 'harden-data-acl.ps1'
+if (Test-Path -LiteralPath $hardenPre) {
+  try {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $hardenPre *> $null
+    Log ("部署前 data ACL 收紧 exit=" + $LASTEXITCODE)
+  } catch { Log ("警告：部署前 data ACL 收紧异常：" + $_.Exception.Message) }
+}
+
 $aclCheck = Join-Path $PSScriptRoot 'check-data-acl.ps1'
 $aclOk = $true
 $aclDetail = 'skipped'
