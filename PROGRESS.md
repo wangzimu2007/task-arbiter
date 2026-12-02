@@ -1792,3 +1792,26 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **T88 未来排期后端**（两层模型）进行中。
 - CI：run #15/#16 连续 success（quality/security/secret-scan）。
 - 生产服务 pid 55176 未动；T57 wrapper 补丁已应用，待真实任务验证。
+
+## 2026-12-02 20:0x T8 交付包验证（portable zip + NSIS 安装包）
+
+- **基点**：worktree `overnight/pkg-verify` 从 `c98d400` fast-forward 到 `d7b8fbd`（merge main，无冲突；nsi BOM 修复保留）。
+- **打包**：`scripts\package.ps1 -Nsis` exit 0；内置 check-hardcodes OK（217 文件，白名单 14 处）。
+  - portable zip：`dist\arbiter-0.0.1-dev-d7b8fbd-win64.zip`，9,020,920 B（8.6 MB），sha256 `f83b21952f1f0841ace9e6a01cd26ed2162e75574357e2813fcbd9535bc60cb2`
+  - NSIS 安装包：`cmd\desktop\build\bin\arbiter-amd64-installer.exe`，10,602,535 B（10.1 MB），sha256 `11eaa59d6181c7f3f4509d669e14539a7bbe89e30fc826dac8054e8e079b703c`
+  - 内含桌面 exe：21,761,536 B，sha256 `63a58a91a33fdaf60f04151d0d0fce029ae8ee24e84282bab8db1ba5fc80831d`；版本 `0.0.1-dev`（`internal/core.Version`），HEAD `d7b8fbd`。
+- **修复**：`project.nsi` 缺 UTF-8 BOM → makensis `Bad text encoding: project.nsi:35`，NSIS 构建整个失败（T22 加中文注释引入）。加 BOM（内容 0 改动）后打包成功；`scripts\check-bom.ps1` 从本任务起覆盖 `.nsi`（只查 BOM、不跑 PS 语法），负向测试（无 BOM 的 tmp nsi）exit 1 / 正向 exit 0。
+- **portable 冒烟**（`%TEMP%` 解压，不碰生产）：
+  - 默认启动：进程存活、标题「任务仲裁 · task-arbiter」、`logs\desktop.log` 创建；本机 8787 在跑 → 自动服务模式，**不建 `data\`**（设计行为）。
+  - 强制本地模式（`ARBITER_REMOTE_BASE` 指不可达地址）：进程存活、标题正确、`data\arbiter.db`（+`-shm/-wal/backups`）+ `logs\` 均自动创建。
+- **NSIS 沙箱**（只 `/S /D=%TEMP%\arbiter-install-test`，**未碰生产默认路径**）：
+  - 静默安装 exit 0；沙箱目录 = `arbiter.exe`（21,761,536 B）+ `uninstall.exe`（61,748 B）；
+  - `C:\Users\Public\Desktop\arbiter.lnk` 与 All Users 开始菜单 `arbiter.lnk` 的 TargetPath 均指向沙箱；
+  - `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\wangzimu2007arbiter` 的 UninstallString 指向沙箱 `uninstall.exe`；
+  - `uninstall.exe /S` exit 0：沙箱目录、两个 All Users 快捷方式、HKLM 卸载项全部移除；`%LOCALAPPDATA%\arbiter\data` 保留（3 文件）；
+  - 生产 `C:\Program Files\arbiter\arbiter.exe` size/mtime/sha256 前后一致；用户原有桌面/开始菜单快捷方式未被改；
+  - 遗留 `%TEMP%\~nsu2.tmp\Un.exe`（卸载器临时目录，ACL 仅 Administrators）非提权删不掉，已提权清理；不影响安装目录/快捷方式/注册表清理。
+  - **守卫边界**：`.onVerifyInstDir` 只在目录页（交互）触发，`/S` 跳过目录页 → 静默可装任意 `/D`；可信边界仍在 pin/祖先链（用户可写路径 → 403 `desktop_image_untrusted`）。
+- **安装包 vs 生产部署**：安装包只复制 exe/建快捷方式/写卸载项，**不写 pin、不收紧 ACL、不迁移旧目录**；新机器装完后仍须管理员跑 `scripts\deploy.ps1`（或按 §17.8 手工 harden→pin→重启服务）否则桌面 fail-closed；生产升级直接走 `deploy.ps1`，不要只双击新安装包（旧 pin 哈希不匹配 → `image_hash_mismatch` 403）。
+- **文档**：`docs/DESKTOP.md` §10 产物尺寸更新 + 新增 §10.1（打包/冒烟/沙箱记录、两条路径、fail-closed 说明）；§12 补「静默安装不触发目录页守卫」。
+- **门禁**：`go build ./...` exit 0；`go test -p 1 -count=1 ./...` 全部包 ok（api 23.1s / store 8.2s / desktop 6.0s）exit 0；check-bom OK（`.nsi` 1 个带 BOM）；check-hardcodes OK。

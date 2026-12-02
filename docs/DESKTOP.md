@@ -426,7 +426,7 @@ Start-Process cmd\desktop\build\bin\arbiter.exe -WorkingDirectory E:\task-arbite
 
 | | 便携 zip | NSIS 安装包 |
 |---|---|---|
-| 产物 | `dist\arbiter-<版本>-<sha>-win64.zip`（6.5MB） | `cmd\desktop\build\bin\arbiter-amd64-installer.exe`（8.2MB） |
+| 产物 | `dist\arbiter-<版本>-<sha>-win64.zip`（8.6MB） | `cmd\desktop\build\bin\arbiter-amd64-installer.exe`（10.1MB） |
 | 怎么用 | 解压到任意目录，双击 `arbiter.exe`；数据落在同目录 `data\`、日志 `logs\` | 双击 → 向导（提权/UAC）→ 装到 **`%ProgramFiles%\arbiter`** → 开始菜单快捷方式 + 控制面板卸载项 |
 | 数据目录 | 同目录 `data\`、`logs\` | Program Files 不可写 → 自动退到 **`%LOCALAPPDATA%\arbiter\data`** 与 `%LOCALAPPDATA%\arbiter\logs`（2026-12-01 修复，见下行注意） |
 | 适合 | 自己临时跑、换机器、不想留痕迹、要指定数据目录（配 `ARBITER_DB`） | 长期装在一台机器上、要快捷方式和正规卸载 |
@@ -460,6 +460,63 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 > Wails 的 `-nsis` 在找不到 makensis 时**只打 warning、退出码仍是 0**，别拿退出码当成功判据——
 > `package.ps1` 会检查产物是否存在，以它打印的「NSIS 产物」为准。
 
+### 10.1 T8 打包与沙箱验证记录（2026-12-02 20:0x，HEAD `d7b8fbd`）
+
+| 项 | 值 |
+|---|---|
+| 版本 | `0.0.1-dev`（`internal/core.Version`），HEAD `d7b8fbd`，分支 `overnight/pkg-verify` |
+| portable zip | `dist\arbiter-0.0.1-dev-d7b8fbd-win64.zip`，9,020,920 B（8.6 MB），SHA256 `f83b21952f1f0841ace9e6a01cd26ed2162e75574357e2813fcbd9535bc60cb2` |
+| NSIS 安装包 | `cmd\desktop\build\bin\arbiter-amd64-installer.exe`，10,602,535 B（10.1 MB），SHA256 `11eaa59d6181c7f3f4509d669e14539a7bbe89e30fc826dac8054e8e079b703c` |
+| 内含桌面 exe | 21,761,536 B，SHA256 `63a58a91a33fdaf60f04151d0d0fce029ae8ee24e84282bab8db1ba5fc80831d` |
+
+**打包步骤**（不要直接 `wails build -nsis`，走脚本）：
+
+```powershell
+# 仓库根；PATH 里要有 wails 和 go（package.ps1 会自己从注册表找 NSIS 并临时加 PATH）
+.\scripts\package.ps1 -Nsis     # 先跑 check-hardcodes，再出 zip + NSIS
+```
+
+- `project.nsi` 含中文，**必须带 UTF-8 BOM**：T22 加中文注释时丢了 BOM，2026-12-02 打包实测
+  `Bad text encoding: project.nsi:35`，整个 NSIS 构建失败；已修复（只加 BOM，内容未变）。
+- 从 T8 起 `scripts\check-bom.ps1` **覆盖 `.nsi`**（只查 BOM，不跑 PS 语法；`.ps1/.psm1/.psd1` 仍查 BOM+语法）。
+  负向测试：临时建一个无 BOM 的 `.nsi` → 检查 exit 1；删掉 → exit 0。
+
+**portable 冒烟**（`%TEMP%` 解压，不碰生产）：
+
+| 场景 | 结果 |
+|---|---|
+| 默认启动 | 进程存活、窗口标题「任务仲裁 · task-arbiter」、`logs\desktop.log` 创建；本机 8787 在跑时自动走服务模式 → **不建 `data\`**（设计行为） |
+| 强制本地模式（`ARBITER_REMOTE_BASE` 指不可达地址） | 进程存活、标题正确、`data\arbiter.db`（含 `-shm/-wal/backups`）与 `logs\desktop.log` 均自动创建 |
+
+**NSIS 沙箱安装/卸载**（只 `/S /D=%TEMP%\arbiter-install-test`，**绝不默认路径**）：
+
+| 步骤 | 结果 |
+|---|---|
+| 静默安装 | exit 0；沙箱目录得到 `arbiter.exe`（21,761,536 B）+ `uninstall.exe`（61,748 B） |
+| 快捷方式 | `C:\Users\Public\Desktop\arbiter.lnk` 与 `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\arbiter.lnk` 的 TargetPath 都指向**沙箱目录** |
+| 卸载项 | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\wangzimu2007arbiter`，UninstallString 指向沙箱 `uninstall.exe` |
+| 静默卸载 | `uninstall.exe /S` exit 0；沙箱目录、All Users 桌面/开始菜单快捷方式、HKLM 卸载项全部移除 |
+| 用户数据保留 | `%LOCALAPPDATA%\arbiter\data`（`arbiter.db/-shm/-wal`）未被删 |
+| 生产隔离 | `C:\Program Files\arbiter\arbiter.exe` 的 size/mtime/SHA256 前后一致（全程未触碰） |
+| 遗留 | 卸载器在 `%TEMP%` 留了 `~nsu2.tmp\Un.exe`（ACL 仅 Administrators，非提权删不掉），已提权清理；不影响安装目录/快捷方式/注册表清理 |
+
+> **守卫边界**：`.onVerifyInstDir` 只在目录页（**交互**安装）触发；`/S` 静默安装跳过目录页，
+> 所以静默安装能装到任意 `/D` 目录。装到用户可写路径的桌面端仍会被服务端祖先链自检拒绝
+> （403 `desktop_image_untrusted`）——可信边界在 pin/祖先链，不在安装器 UI。
+
+**安装包 vs 生产部署（两条路径分开）**：
+
+- 安装包只做三件事：复制 `arbiter.exe`（+`uninstall.exe`）、建快捷方式、写卸载项。
+  它**不**迁移旧目录、**不**收紧安装目录 ACL、**不**写身份 pin。
+- **「安装包用户」**（新机器首装）：双击安装包 → 装到 `%ProgramFiles%\arbiter` →
+  仍须以管理员跑一次 `scripts\deploy.ps1`（或按 §17.8 手工执行
+  `harden-install-acl.ps1` → `write-desktop-pin.ps1` → 重启服务加载 pin），否则桌面端请求会
+  因 pin 缺失/路径不可信被 **403 fail-closed**。
+- **「生产升级」**：直接 `scripts\deploy.ps1`（它内部走 `deploy-elevated.ps1`：停旧桌面 →
+  备份 → 替换 Program Files 下 exe → 迁移快捷方式 → 收紧 ACL → **写 pin** → 重启服务加载 pin →
+  拉起桌面）。只双击新安装包**不会**更新 pin，旧 pin 对新 exe 哈希不匹配 → `image_hash_mismatch`
+  → 带 desktop 标记的请求全 403。
+
 ## 11. 数据源：服务模式（连本机 8787，2026-12-01 19:49）
 
 桌面端启动顺序：
@@ -484,7 +541,8 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 | 目录可选 | 目录页只允许 Program Files 下的路径；选用户目录会弹窗并 `Abort`（用户级安装不满足祖先链前提，服务端会 403 `desktop_image_untrusted`） |
 | 路径校验 | `.onVerifyInstDir` 只做 Program Files 前缀检查；路径规范化/最终可信性由 pin 写出前的祖先链校验与服务端自检兜底 |
 | 数据落点 | Program Files 不可写 → `data\`/`logs\` 自动退到 `%LOCALAPPDATA%\arbiter\`（见 §10） |
-| 已验证 | 安装器 NSIS 脚本语法通过；迁移/升级路径由提权部署脚本执行（见 §17.8）；卸载项、快捷方式随安装位置更新 |
+| 已验证 | NSIS 脚本语法通过；**静默安装/卸载沙箱实测通过**（2026-12-02，见 §10.1：文件/快捷方式/HKLM 卸载项/卸载清理/用户数据保留/生产隔离）；迁移/升级路径由提权部署脚本执行（见 §17.8） |
+| 静默安装 | `/S` 跳过目录页，`.onVerifyInstDir` **不触发**（可装任意 `/D` 目录）；装到用户可写路径仍会被服务端祖先链自检拒绝（403 `desktop_image_untrusted`），可信边界不在安装器 UI |
 
 > NSIS 侧注意：`project.nsi` 含中文，必须是 **UTF-8 with BOM**（NSIS 3 以 ACP 读无 BOM 文件会报 `Bad text encoding`）；
 > `wails build` 直接跑找不到 makensis，要走 `scripts\package.ps1 -Nsis`（它会把 NSIS 目录临时加进 PATH）。
