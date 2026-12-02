@@ -82,6 +82,13 @@ func (s *Server) NotifyChannelSummaries() []notify.ChannelSummary {
 	return s.notifyManager().Summaries()
 }
 
+// NotifyStats 返回通知投递的进程内计数（T71：GET /api/metrics 的 counters.notify）。
+//
+// 只含整数（sent/failed/skipped/byReason），不含渠道配置、URL、token 或错误文本。
+func (s *Server) NotifyStats() notify.Stats {
+	return s.notifyManager().Stats()
+}
+
 // EnsureNotifyChannels 在服务启动时执行 legacy 微信 URL 的一次性渠道迁移。
 //
 // 幂等：渠道文件已存在（哪怕内容为空）时什么都不做；legacy URL 为空时也不做。

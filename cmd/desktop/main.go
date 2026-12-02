@@ -28,6 +28,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/wangzimu2007/task-arbiter/internal/api"
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
+	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/logrotate"
 	"github.com/wangzimu2007/task-arbiter/internal/safego"
@@ -92,7 +95,7 @@ type App struct {
 // readOnly=true 表示 T75-B 的本地只读回退（服务未连接，写操作会被拒绝）。
 func (a *App) GetRuntimeInfo() (string, error) {
 	info := runtimeInfo{
-		Version:          core.Version,
+		Version:          buildinfo.Snapshot().Version,
 		DataSource:       "service",
 		BaseURL:          strings.TrimRight(a.baseURL, "/"),
 		AddrSource:       a.addrSource,
@@ -285,7 +288,7 @@ func (a *App) GetState() (string, error) {
 }
 
 // Version 给前端显示。
-func (a *App) Version() string { return core.Version }
+func (a *App) Version() string { return buildinfo.Snapshot().Version }
 
 func (a *App) result(body map[string]any, code int) (string, error) {
 	b, _ := json.Marshal(body)

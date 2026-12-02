@@ -107,6 +107,11 @@ type Manager struct {
 	sendTimes  []time.Time
 	deliveries []Delivery
 
+	// stats 是进程内投递计数（T71，见 stats.go）：与 deliveries 环形缓冲不同，
+	// 计数不随记录淘汰丢失；只含整数，不含渠道配置/错误文本。
+	statsMu sync.Mutex
+	stats   Stats
+
 	maxPerMinute  int
 	dedupeWindow  time.Duration
 	maxDeliveries int
@@ -141,6 +146,7 @@ func NewManager(path string, client *http.Client, now func() time.Time, logf fun
 		maxAttempts:   DefaultMaxAttempts,
 		retryBase:     DefaultRetryBase,
 		sleep:         time.Sleep,
+		stats:         Stats{ByReason: map[string]int64{}},
 	}
 }
 
@@ -271,6 +277,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	report := DispatchReport{Deliveries: []Delivery{}}
 	if !pol.Enabled {
 		report.Reason = SkipNotifyDisabled
+		m.countSkipReason(report.Reason)
 		return report
 	}
 	// 环境级总开关：测试/A-B 对拍实例必须设置 ARBITER_NOTIFY_DISABLED=1，
@@ -278,6 +285,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	// 只影响本进程，生产服务不设置该变量。
 	if notifyDisabledByEnv() {
 		report.Reason = SkipNotifyDisabled
+		m.countSkipReason(report.Reason)
 		return report
 	}
 	if ctx == nil {
@@ -289,6 +297,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	now := m.now()
 	if InQuietHours(pol.QuietFrom, pol.QuietTo, now) {
 		report.Reason = SkipQuietHours
+		m.countSkipReason(report.Reason)
 		return report
 	}
 	channels, err := m.store.List()
@@ -296,6 +305,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 		// 错误文本可能带路径，不进 API 响应；只记日志并让报告说明「渠道不可用」。
 		m.logf("分发通知时读取渠道失败：%v", err)
 		report.Reason = SkipLoadFailed
+		m.countSkipReason(report.Reason)
 		return report
 	}
 
@@ -329,6 +339,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	}
 	if sendable == 0 {
 		report.Reason = SkipNoChannels
+		m.countSkipReason(report.Reason)
 		for _, t := range targets {
 			d := m.skipDelivery(t.ch, msg.Severity, msg.Event, t.skipStatus)
 			report.Deliveries = append(report.Deliveries, d)
@@ -345,6 +356,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	}
 	if m.checkAndMarkDedupe(key, now) {
 		report.Reason = SkipDuplicate
+		m.countSkipReason(report.Reason)
 		return report
 	}
 
@@ -466,6 +478,7 @@ func (m *Manager) skipDelivery(ch Channel, severity, event, status string) Deliv
 
 // recordDelivery 把记录追加到有界内存队列（调用方已持有 dispatchMu；内部用 m.mu）。
 func (m *Manager) recordDelivery(d Delivery) {
+	m.countDelivery(d) // T71：计数与记录同一个出口，不会漏记
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.deliveries = append(m.deliveries, d)

@@ -36,6 +36,10 @@ type Server struct {
 	Devices devices.Snapshotter
 	Policy  core.AdmitConfig
 	Now     func() time.Time
+	// StartedAt 是本实例的启动时刻（GET /api/metrics / /api/health 的 uptime 起点）。
+	// api.New 默认填 time.Now()；测试可改写成固定时钟以断言 uptime。零值 = 未知
+	// （handler 退回包初始化时刻，仍能给出近似 uptime）。
+	StartedAt time.Time
 	// DurationLog 是实测耗时的追加日志（CSV）。空则写 logs/durations.csv。
 	DurationLog string
 	// MetricsLog 是资源趋势 CSV 的路径（T34）。空则 <数据目录>/logs/metrics.csv，

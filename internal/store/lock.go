@@ -47,7 +47,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 )
 
 const (
@@ -152,7 +152,7 @@ func AcquireLock(dbPath string) (*Lock, error) {
 		return nil, fmt.Errorf("打开库锁文件失败（%s）：%w", lockPath, err)
 	}
 
-	info := LockInfo{PID: os.Getpid(), StartedAt: currentProcessStart(), Version: core.Version}
+	info := LockInfo{PID: os.Getpid(), StartedAt: currentProcessStart(), Version: buildinfo.Snapshot().Version}
 	if werr := writeLockInfo(f, info); werr != nil {
 		// 锁已到手但元数据没写上：关闭句柄放弃，交给调用方报错（通常是磁盘不可写）。
 		_ = f.Close()

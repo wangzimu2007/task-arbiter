@@ -83,6 +83,10 @@ type Manager struct {
 	// mu 只保护 last（上一次自动备份检查的结果），与文件操作无关。
 	mu   sync.Mutex
 	last *Result
+
+	// statsMu 只保护进程内备份计数（T71，见 Stats），与文件操作无关。
+	statsMu sync.Mutex
+	stats   Stats
 }
 
 // New 创建 Manager。dataDir 为空时跟随数据库所在目录（单测/嵌入式场景）。
@@ -174,8 +178,13 @@ type Result struct {
 }
 
 // Snapshot 立即生成一份一致性快照，返回文件名 / 路径 / 大小 / 创建时间。
+//
+// T71：成功/失败都会累加进程内计数（GET /api/metrics 的 counters.backup），
+// 失败原因仍由返回值/审计事件表达，计数器本身不含路径与错误文本。
 func (m *Manager) Snapshot() (Info, error) {
-	return m.snapshotWithPrefix(AutoPrefix)
+	info, err := m.snapshotWithPrefix(AutoPrefix)
+	m.recordSnapshotResult(err)
+	return info, err
 }
 
 // snapshotWithPrefix 生成指定前缀的快照（恢复前备份用 PreRestorePrefix）。

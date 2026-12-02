@@ -43,6 +43,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
 	// 新增：资源趋势历史（CPU / 内存 / 显存每 60s 采样，分桶聚合；v1 没有，只增不改）
 	mux.HandleFunc("/api/metrics/history", s.handleMetricsHistory)
+	// 新增（T71）：一键健康/版本/构建信息/关键计数器（只读，访问控制与 /api/state 一致）。
+	// 排障脚本与监控抓取用；响应只含版本/计数/大小，不含 token/路径/渠道密钥。
+	mux.HandleFunc("/api/metrics", s.handleMetricsOverview)
 	// 新增（T25）：只读日历订阅 ICS 与基于实测耗时的排期建议；v1 没有，只增不改。
 	// /api/ics 的令牌门禁在 apibase.AccessMiddleware（允许 ?token= + 限流），
 	// 这里只登记路由；/api/schedule/suggestions 只读、不写库。

@@ -20,6 +20,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/cpuplace"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
@@ -32,12 +33,14 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|addr|import|verify|audit|version>\n", core.Version)
+		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|verify|audit|version>\n", buildinfo.Snapshot().Version)
 		return
 	}
 	switch os.Args[1] {
 	case "version":
-		fmt.Printf("task-arbiter %s\n", core.Version)
+		fmt.Printf("task-arbiter %s\n", buildinfo.Snapshot().Version)
+	case "status":
+		statusCmd(os.Args[2:])
 	case "import":
 		importCmd(os.Args[2:])
 	case "verify":
@@ -322,7 +325,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 		if isWildcardListen(addr) {
 			note = "局域网，需令牌"
 		}
-		log.Printf("task-arbiter %s 监听 %s（%s）", core.Version, addr, note)
+		log.Printf("task-arbiter %s 监听 %s（%s）", buildinfo.Snapshot().Version, addr, note)
 		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("服务异常退出：%v", err)
 		}

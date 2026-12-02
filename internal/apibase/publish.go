@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 )
 
 // ServiceAddrFileName 是公布文件名；服务端与桌面端都通过本包的路径函数取，
@@ -144,7 +144,7 @@ func PublishServiceAddr(base string, pid int) (string, error) {
 		Base:      u.Scheme + "://" + u.Host,
 		Addr:      u.Host,
 		PID:       pid,
-		Version:   core.Version,
+		Version:   buildinfo.Snapshot().Version,
 		StartedAt: time.Now().Format(time.RFC3339),
 	}
 	data, err := json.Marshal(rec)

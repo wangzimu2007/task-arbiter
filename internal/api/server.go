@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/gpucards"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
@@ -36,6 +37,8 @@ func New(db *store.DB, probes core.Probes) *Server {
 		Policy: core.DefaultAdmitConfig(),
 		Now:    time.Now,
 		Proc:   procctl.Default(),
+		// T71：uptime 起点（/api/metrics、/api/health 用）；测试可覆盖成固定时钟。
+		StartedAt: time.Now(),
 		// T22 加固：acquire 用 TCP 表反查调用方 PID 记到租约上（holderPid）；
 		// 反查失败返回 0，后续进程树上报/强杀 fail-closed 拒绝。
 		HolderPIDLookup: procctl.HolderPID,
@@ -44,17 +47,34 @@ func New(db *store.DB, probes core.Probes) *Server {
 
 // 路由表在 routes.go（Handler）；本文件只留基础端点的 handler 与 /api/state 组装。
 
+// handleHealth 是探活端点（桌面端发现端口、脚本判活、排障三处共用）。
+//
+// T71 只增字段（不改既有字段语义）：version 改为构建注入的版本号（未注入时与
+// core.Version 相同）、新增 commit 与 uptimeSec，方便 `arbiter status` 与监控
+// 在没有 /api/metrics 时也能看到版本与运行时长。
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		apibase.WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
 	readable := s.Store.Healthy() == nil
+	started := s.StartedAt
+	if started.IsZero() {
+		started = processStart
+	}
+	uptime := s.CurTime().Sub(started)
+	if uptime < 0 {
+		uptime = 0
+	}
+	build := buildinfo.Snapshot()
 	apibase.WriteJSON(w, http.StatusOK, map[string]any{
 		"ok":            true,
 		"pid":           os.Getpid(),
 		"stateReadable": readable,
-		"version":       core.Version,
+		"version":       build.Version,
+		// T71（只增字段）：构建信息 + uptime，供排障脚本判「跑的是哪个版本、跑了多久」。
+		"commit":    build.Commit,
+		"uptimeSec": int64(uptime / time.Second),
 	})
 }
 
