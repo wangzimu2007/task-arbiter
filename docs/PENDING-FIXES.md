@@ -876,3 +876,9 @@ arbiter 账面 `resources.cpu.capacity=2`、`usage.cpu=1`、`ledger.cpu.utilPct=
 - [ ] **P2 迁移回滚未演练**：`deploy-elevated.ps1:119-204` 会停旧进程 → 备份 → 复制到 Program Files → 删旧目录；
   万一新路径被 T22 判成不可信，桌面整体 403，只能手工把备份拷回。部署前先记下备份路径。
 - 观察：本轮未 push 0 个（`origin/main` = `main` = `1e8b772`）；工作树干净。
+
+### 2026-12-02 15:0x 迁移部署实测小问题（P2，已记录待修）
+
+1. `deploy-elevated.ps1` 顺序：**先启服务 → 替换 exe/写 pin**。首次启动时服务加载的是旧 pin（或 pin 缺失），在 pin 写入前的 ~2 秒内桌面端请求会 `image_hash_mismatch` 403；pin 写入后按 mtime 重载自愈（实测 15:00:48 后不再失败，仍建议改为「写 pin 后再重启服务」以消除窗口）。
+2. 日志「已关闭旧桌面端进程数：」后缺数字（格式化 bug，仅日志观感）。
+3. `harden-install-acl.ps1` 参数是 `-Path`（不是 `-InstallDir`），文档/示例需对齐。
