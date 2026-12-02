@@ -3029,15 +3029,30 @@ export const scenarios = [
       memText: document.getElementById('devMemCards').textContent,
       netText: document.getElementById('devNetCards').textContent,
       powerText: document.getElementById('devPowerCards').textContent,
-      bars: document.querySelectorAll('.dev-sections .dev-bar').length,
+      bars: document.querySelectorAll('.dev-block .dev-bar').length,
     }));
     check('GPU 明细逐卡渲染（2 张，重复适配器不算）', detail.gpuTiles === 2 && detail.gpuText.indexOf('RTX 5090') >= 0 && detail.gpuText.indexOf('Intel') >= 0, detail.gpuText);
     check('GPU 明细含显存条/温度/功耗/利用率', detail.gpuText.indexOf('显存已用') >= 0 && detail.gpuText.indexOf('温度') >= 0 && detail.gpuText.indexOf('功耗') >= 0 && detail.gpuText.indexOf('利用率') >= 0, detail.gpuText);
-    check('磁盘明细逐盘渲染（C:/D:）+ 已用/可用', detail.diskTiles === 2 && detail.diskText.indexOf('C:') >= 0 && detail.diskText.indexOf('D:') >= 0 && detail.diskText.indexOf('已用') >= 0, detail.diskText);
+    check('磁盘明细逐盘渲染（C:/D:）+ 已用/可用 + 磁盘速率', detail.diskTiles >= 2 && detail.diskText.indexOf('C:') >= 0 && detail.diskText.indexOf('D:') >= 0 && detail.diskText.indexOf('已用') >= 0 && detail.diskText.indexOf('磁盘 读') >= 0, detail.diskText);
     check('内存明细含物理内存/提交内存/页面文件', detail.memText.indexOf('物理内存') >= 0 && detail.memText.indexOf('提交内存') >= 0 && detail.memText.indexOf('页面文件') >= 0, detail.memText);
-    check('网络与 I/O 明细含实时速率/接口标签', detail.netText.indexOf('网络 下行') >= 0 && detail.netText.indexOf('磁盘 读') >= 0 && detail.netText.indexOf('WLAN') >= 0 && detail.netText.indexOf('VPN') >= 0, detail.netText);
+    check('网络明细含实时速率/接口标签', detail.netText.indexOf('网络 下行') >= 0 && detail.netText.indexOf('WLAN') >= 0 && detail.netText.indexOf('VPN') >= 0, detail.netText);
     check('电源明细含电量/AC/放电中', detail.powerText.indexOf('电量') >= 0 && detail.powerText.indexOf('交流电') >= 0 && detail.powerText.indexOf('放电中') >= 0, detail.powerText);
     check('明细区有进度条（显存/磁盘/内存/电池）', detail.bars >= 4, detail.bars);
+    check('每个明细都与对应说明在同一模块内', await page.evaluate(() => {
+      const same = (detailId, listId) => {
+        const d = document.getElementById(detailId), l = listId ? document.getElementById(listId) : null;
+        if (!d) return false;
+        const blk = d.closest('.dev-block');
+        return !!blk && (!l || blk === l.closest('.dev-block'));
+      };
+      return same('devGpuCards', 'devGpuList') && same('devDiskCards', 'devDiskList') &&
+        same('devPowerCards', 'devPower') && same('devNetCards', 'devNetwork') && same('devMemCards', null);
+    }));
+    check('内存模块标题与明细在一起', await page.evaluate(() => {
+      const box = document.getElementById('devMemCards');
+      const blk = box && box.closest('.dev-block');
+      return !!blk && blk.textContent.indexOf('内存与提交') >= 0;
+    }));
 
 // 旧服务端 / 非 Windows：state 里没有 devices → 整卡显示「不可用」，不留假 0，也不影响其它卡片。
       await page.evaluate(() => {

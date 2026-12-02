@@ -706,7 +706,8 @@
     }
     .dev-sections { margin-top: 12px; display: grid; gap: 10px; }
     .dev-section-title { font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 0 6px; }
-    .dev-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+    .dev-cards { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
+    .dev-block .dev-row + .dev-cards { margin-top: 6px; }
     .dev-tile {
       border: 1px solid var(--line-soft); border-radius: 10px; background: var(--soft);
       padding: 8px 10px; min-width: 0;
@@ -2049,18 +2050,26 @@
           <div class="dev-block">
             <div class="dev-block-title" data-i18n="devices.gpu.title">显卡（GPU）</div>
             <div id="devGpuList"></div>
+            <div class="dev-cards" id="devGpuCards"></div>
           </div>
           <div class="dev-block">
             <div class="dev-block-title" data-i18n="devices.disk.title">磁盘</div>
             <div id="devDiskList"></div>
+            <div class="dev-cards" id="devDiskCards"></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-block-title" data-i18n="devices.memDetail">内存与提交</div>
+            <div class="dev-cards" id="devMemCards"></div>
           </div>
           <div class="dev-block">
             <div class="dev-block-title" data-i18n="devices.power.title">电源</div>
             <div id="devPower"></div>
+            <div class="dev-cards" id="devPowerCards"></div>
           </div>
           <div class="dev-block">
             <div class="dev-block-title" data-i18n="devices.network.title">网络</div>
             <div id="devNetwork"></div>
+            <div class="dev-cards" id="devNetCards"></div>
           </div>
           <div class="dev-block">
             <div class="dev-block-title" data-i18n="devices.session.title">会话</div>
@@ -2077,30 +2086,6 @@
           <div class="dev-block">
             <div class="dev-block-title" data-i18n="devices.audio.title">音频</div>
             <div id="devAudio"></div>
-          </div>
-        </div>
-
-        <!-- T90 硬件明细：逐卡 GPU / 各盘容量 / 内存与提交 / 磁盘与网络实时速率 / 网络接口 / 电源 -->
-        <div class="dev-sections">
-          <div class="dev-section">
-            <div class="dev-section-title" data-i18n="devices.gpuDetail">显卡明细</div>
-            <div class="dev-cards" id="devGpuCards"></div>
-          </div>
-          <div class="dev-section">
-            <div class="dev-section-title" data-i18n="devices.diskDetail">磁盘明细</div>
-            <div class="dev-cards" id="devDiskCards"></div>
-          </div>
-          <div class="dev-section">
-            <div class="dev-section-title" data-i18n="devices.memDetail">内存与提交</div>
-            <div class="dev-cards" id="devMemCards"></div>
-          </div>
-          <div class="dev-section">
-            <div class="dev-section-title" data-i18n="devices.netDetail">网络与磁盘 I/O</div>
-            <div class="dev-cards" id="devNetCards"></div>
-          </div>
-          <div class="dev-section">
-            <div class="dev-section-title" data-i18n="devices.powerDetail">电源明细</div>
-            <div class="dev-cards" id="devPowerCards"></div>
           </div>
         </div>
       </div>
@@ -9466,14 +9451,14 @@ function watchSystemLang() {
       if (!dev || dev.disksAvailable !== true) { box.innerHTML = devicesUnavailableHTML(t("devices.disk.unavailable")); return; }
       const disks = (dev.disks || []).filter((d) => d && d.available !== false);
       if (!disks.length) { box.innerHTML = devicesUnavailableHTML(t("devices.disk.empty")); return; }
-      box.innerHTML = disks.map((d) => {
+      const tiles = disks.map((d) => {
         const total = Number(d.totalBytes) || 0;
         const free = Number(d.freeBytes) || 0;
         const used = Math.max(0, total - free);
         const usedPct = total > 0 ? (used / total) * 100 : 0;
         const cls = d.lowSpace ? "danger" : usedPct >= 90 ? "warn" : "";
         const name = (d.letter || "") + (d.label ? " · " + d.label : "");
-        return '<div class="dev-tile">' +
+        return '<div class="dev-tile" data-disk="' + escHtml(d.letter || d.path || "") + '">' +
           '<div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(name || d.path || t("devices.disk.title")) + "</span>" +
           (d.lowSpace ? '<span class="dev-tag danger">' + escHtml(t("devices.disk.low")) + "</span>" : "") + "</div>" +
           devDetailBar(usedPct, cls) +
@@ -9481,7 +9466,16 @@ function watchSystemLang() {
           devDetailKV(t("devices.detail.diskUsed"), devDetailBytes(used)) +
           devDetailKV(t("devices.detail.diskFree"), devDetailBytes(free) + " · " + Math.round(Number(d.freePct) || 0) + "%") +
           (d.filesystem ? devDetailKV(t("devices.detail.fs"), d.filesystem) : "") + "</div>";
-      }).join("");
+      });
+      const dm = deviceMetricsPoint || {};
+      const dr = devicesNum(dm.diskReadKBps);
+      const dw = devicesNum(dm.diskWriteKBps);
+      if (dr !== null || dw !== null) {
+        const rate = (v) => v === null ? "—" : (v >= 1024 ? (v / 1024).toFixed(1) + " MB/s" : Math.round(v) + " KB/s");
+        tiles.push('<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(t("devices.detail.ioTitle")) + "</span></div>" +
+          devDetailKV(t("devices.detail.rateDisk"), rate(dr) + " / " + rate(dw)) + "</div>");
+      }
+      box.innerHTML = tiles.join("");
     }
     function devDetailMemCards(st) {
       const box = $("devMemCards");
@@ -9519,17 +9513,13 @@ function watchSystemLang() {
       let out = "";
       const rx = devicesNum(m.netRxKBps);
       const tx = devicesNum(m.netTxKBps);
-      const dr = devicesNum(m.diskReadKBps);
-      const dw = devicesNum(m.diskWriteKBps);
       function rate(v) {
         if (v === null) return "—";
         return v >= 1024 ? (v / 1024).toFixed(1) + " MB/s" : Math.round(v) + " KB/s";
       }
-      if (rx !== null || tx !== null || dr !== null || dw !== null) {
-        out += '<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(t("devices.detail.ioTitle")) + "</span></div>";
-        if (rx !== null || tx !== null) out += devDetailKV(t("devices.detail.rateRx"), rate(rx) + " / " + rate(tx));
-        if (dr !== null || dw !== null) out += devDetailKV(t("devices.detail.rateDisk"), rate(dr) + " / " + rate(dw));
-        out += "</div>";
+      if (rx !== null || tx !== null) {
+        out += '<div class="dev-tile"><div class="dev-tile-head"><span class="dev-tile-name">' + escHtml(t("devices.detail.ioTitle")) + "</span></div>" +
+          devDetailKV(t("devices.detail.rateRx"), rate(rx) + " / " + rate(tx)) + "</div>";
       }
       const net = (dev && dev.network) || {};
       const adapters = Array.isArray(net.adapters) ? net.adapters.filter((a) => a && a.up) : [];
