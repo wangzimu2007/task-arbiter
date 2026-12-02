@@ -213,7 +213,10 @@ lacks('没有下载/安装调用', /(AutoUpdater|autoupdate|downloadFile|Downloa
 // ---------- 8) 不引入外部字体/图片/JS（零依赖、零外部资源） ----------
 lacks('无外链 script', /<script[^>]+src=/);
 lacks('无外部样式表', /<link[^>]+rel="stylesheet"/);
-lacks('无任何 <link> 标签', /<link\b/);
+// T25 起允许本地 PWA 资源（manifest / 图标），但必须相对路径、不能是外链；
+// 这条断言从「没有任何 link」放宽成「没有任何外部 link」，语义仍是零外部依赖。
+lacks('无外部 <link>（http(s) 或协议相对）', /<link\b[^>]*href="(?:https?:)?\/\//);
+eq('所有 <link> 都指向本地相对资源', (src.match(/<link\b[^>]*>/g) || []).every((tag) => /href="\.\//.test(tag)), true);
 lacks('无 @import', /@import/);
 lacks('无 @font-face（只用系统字体）', /@font-face/);
 lacks('无 Google Fonts', /fonts\.(googleapis|gstatic)/);

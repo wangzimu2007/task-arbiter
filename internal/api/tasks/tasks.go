@@ -26,6 +26,8 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/tasks", s.handleTasks)
 	mux.HandleFunc("/api/tasks/delete", s.handleTaskDelete)
 	mux.HandleFunc("/api/tasks/priority", s.handleTaskPriority)
+	// T24：修改任务依赖（DAG 防环校验的入口；建任务时新节点不可能成环）。
+	mux.HandleFunc("/api/tasks/deps", s.handleTaskDeps)
 	// T21：人工恢复被让路中断（preempted）的任务，立即重新排队。
 	mux.HandleFunc("/api/tasks/resume", s.handleTaskResume)
 	mux.HandleFunc("/api/approve", s.handleApprove)

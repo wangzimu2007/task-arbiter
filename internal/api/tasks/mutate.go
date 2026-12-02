@@ -12,6 +12,8 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
+	"github.com/wangzimu2007/task-arbiter/internal/ruleengine"
+	"github.com/wangzimu2007/task-arbiter/internal/taskqueue"
 )
 
 // ---------- 请求体 ----------
@@ -52,6 +54,13 @@ type taskReq struct {
 	Priority    string      `json:"priority"`
 	VramGB      *float64    `json:"vramGB"`
 	RamGB       *float64    `json:"ramGB"`
+	// ---- T24 任务队列 DAG：依赖与重试策略（都是可选项，不传行为与之前一致）----
+	// DependsOn 是前驱任务 id 列表：全部 done 之后才允许 acquire；防环在写入口校验。
+	DependsOn []string `json:"dependsOn"`
+	// MaxAttempts 是含首次的尝试次数：0/1 = 不重试（v1 语义），2..20 = 失败自动重排。
+	MaxAttempts *int `json:"maxAttempts"`
+	// RetryDelaySec 是失败后重新排队的延迟秒数（0 = 默认 60）。
+	RetryDelaySec *int `json:"retryDelaySec"`
 	// 内部：允许预置 id（对拍/测试用，不对外暴露）
 	ID string `json:"-"`
 }
@@ -88,23 +97,54 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "durationMin 必须在 1..1440"))
 		return
 	}
+	// T24 重试策略的取值范围：0/1 = 不重试；上限挡手滑输入。
+	maxAttempts := 0
+	if req.MaxAttempts != nil {
+		maxAttempts = *req.MaxAttempts
+	}
+	if maxAttempts < 0 || maxAttempts > core.MaxTaskAttempts {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
+			fmt.Sprintf("maxAttempts 必须在 0..%d（0/1 = 不重试）", core.MaxTaskAttempts)))
+		return
+	}
+	retryDelaySec := 0
+	if req.RetryDelaySec != nil {
+		retryDelaySec = *req.RetryDelaySec
+	}
+	if retryDelaySec < 0 || retryDelaySec > core.MaxRuleRetryDelaySeconds {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param",
+			fmt.Sprintf("retryDelaySec 必须在 0..%d", core.MaxRuleRetryDelaySeconds)))
+		return
+	}
+	var dependsOn []string
+	for _, dep := range req.DependsOn {
+		dependsOn = append(dependsOn, strings.TrimSpace(dep))
+	}
 
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
 		mode := st.Timetable.ModeAt(now)
+		id := "task-" + core.NewID(8)
+		// T24：依赖必须在写入口就校验（存在/不自依赖/不成环），不能等到 acquire 才发现。
+		if err := taskqueue.ValidateDeps(st.Tasks, id, dependsOn); err != nil {
+			return http.StatusBadRequest, errBody("invalid_param", err.Error())
+		}
 		t := core.Task{
-			ID:          "task-" + core.NewID(8),
-			Title:       req.Title,
-			Kind:        req.Kind,
-			Priority:    req.Priority,
-			Manual:      req.Manual,
-			Preapproved: req.Preapproved,
-			Resources:   map[string]int(req.Resources),
-			DurationMin: dur,
-			VramGB:      req.VramGB,
-			RamGB:       req.RamGB,
-			Status:      core.TaskApproved,
-			CreatedAt:   core.TimeOf(now),
+			ID:            id,
+			Title:         req.Title,
+			Kind:          req.Kind,
+			Priority:      req.Priority,
+			Manual:        req.Manual,
+			Preapproved:   req.Preapproved,
+			Resources:     map[string]int(req.Resources),
+			DurationMin:   dur,
+			VramGB:        req.VramGB,
+			RamGB:         req.RamGB,
+			Status:        core.TaskApproved,
+			CreatedAt:     core.TimeOf(now),
+			DependsOn:     dependsOn,
+			MaxAttempts:   maxAttempts,
+			RetryDelaySec: retryDelaySec,
 		}
 		if t.Kind == "" {
 			t.Kind = "file"
@@ -191,6 +231,51 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			// v1 的原文案就是这个（不带 code 风格），客户端按字符串判断
 			return http.StatusConflict, map[string]any{
 				"error": "not approved", "status": string(t.Status),
+			}
+		}
+		// T24 任务队列 DAG 的三道闸（都在批准之后、资源判定之前，错误码各自独立）：
+		//   a) 失败重试冷却：NextRetryAt 未到 → retry_pending（到点自动可跑）；
+		//   b) 依赖未满足：前驱没全 done → dependency_blocked（前驱 failed 的会级联放弃）；
+		//   c) 全局并发上限：同时运行任务数 ≥ settings.maxConcurrentTasks → concurrency_limit。
+		if t.NextRetryAt != nil && now.Before(t.NextRetryAt.Std()) {
+			remain := int(math.Ceil(t.NextRetryAt.Std().Sub(now).Seconds()))
+			if remain < 1 {
+				remain = 1
+			}
+			return http.StatusConflict, map[string]any{
+				"error":         "retry_pending",
+				"detail":        "失败重试冷却中，到点后才能重新开始",
+				"retryAfterSec": remain,
+				"nextRetryAt":   t.NextRetryAt,
+				"attempts":      t.Attempts,
+				"maxAttempts":   t.MaxAttempts,
+			}
+		}
+		if ds := taskqueue.DependenciesMet(st, t); !ds.Ready {
+			detail := "依赖任务尚未全部完成"
+			if len(ds.Failed) > 0 {
+				detail = "依赖任务失败，本任务不会自动开始（可修依赖后重建）"
+			}
+			if len(ds.Missing) > 0 {
+				detail = "依赖的任务已不存在"
+			}
+			return http.StatusConflict, map[string]any{
+				"error":     "dependency_blocked",
+				"detail":    detail,
+				"waitingOn": apibase.OrEmpty(ds.WaitingOn),
+				"failed":    apibase.OrEmpty(ds.Failed),
+				"missing":   apibase.OrEmpty(ds.Missing),
+			}
+		}
+		if limit := st.Settings.MaxConcurrentTasks; limit > 0 {
+			if running := taskqueue.RunningCount(st); running >= limit {
+				return http.StatusConflict, map[string]any{
+					"error":         "concurrency_limit",
+					"detail":        fmt.Sprintf("同时运行任务已达上限 %d，等有任务释放后再试", limit),
+					"limit":         limit,
+					"running":       running,
+					"retryAfterSec": 60,
+				}
 			}
 		}
 		mode := st.Timetable.ModeAt(now)
@@ -340,10 +425,21 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		st.Leases = append(st.Leases, lease)
 		t.Status = core.TaskRunning
 		t.LeaseID = lease.ID
+		// T24：开始跑了，清掉失败重试等待点（下一轮失败会重新算）。
+		t.NextRetryAt = nil
+		// 复制一份响应快照：规则引擎可能给 st.Tasks 追加任务（切片扩容），
+		// 之后不能再依赖指向旧底层数组的 *t。
+		taskOut := *t
+		// T24：acquire 顺手推进一步规则引擎（事件触发规则看到本次 acquire）。
+		// 无启用规则时 AdvanceRules 直接返回 nil，不采探针、无额外开销。
+		ruleEvents := s.AdvanceRules(st, now, []ruleengine.Event{{
+			Kind: core.RuleEventAcquire, TaskID: t.ID, TaskTitle: t.Title,
+		}})
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
-		return http.StatusOK, map[string]any{"ok": true, "lease": lease, "task": t}
+		s.RecordRuleEvents(ruleEvents, "arbiter")
+		return http.StatusOK, map[string]any{"ok": true, "lease": lease, "task": taskOut}
 	})
 }
 
@@ -402,10 +498,15 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			if t != nil {
 				snap, events := preempt.EnterPreempted(st, t, &lease, now, preempt.DefaultConfig())
 				st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
+				// T24：让路事件触发规则（例如「有任务被让路 → 发通知」）。
+				ruleEvents := s.AdvanceRules(st, now, []ruleengine.Event{{
+					Kind: core.RuleEventPreempt, TaskID: t.ID, TaskTitle: t.Title,
+				}})
 				if err := s.Store.Save(st); err != nil {
 					return http.StatusInternalServerError, errBody("internal_error", err.Error())
 				}
 				s.recordPreemptEvents(events, ActorOfRequest(r))
+				s.RecordRuleEvents(ruleEvents, "arbiter")
 				body := map[string]any{
 					"ok": true, "released": taskID, "result": req.Result,
 					"preempted": true, "task": t,
@@ -428,28 +529,129 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
 		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result)
+
+		// T24 任务队列 DAG 的状态机（失败 → 重试/放弃 → 级联依赖失败）：
+		// 只有显式声明 maxAttempts>1 的任务才启用重试；没声明的保持 v1 语义
+		// （release 一律 done），所以已有的 A/B 契约与调度脚本行为不变。
+		var (
+			retryOut         *taskqueue.RetryDecision
+			failedDependents []taskqueue.Failure
+			taskSignals      []ruleengine.Event
+			finalStatus      core.TaskStatus
+			finalAttempts    int
+			finalFailure     string
+			finalNextRetry   *core.Time
+		)
 		if t := FindTask(st, taskID); t != nil {
-			t.Status = core.TaskDone
 			t.LeaseID = ""
 			// 正常完成/失败释放后，旧的人工标记不应继续污染状态。
 			t.NeedsManual = false
 			t.ManualReason = ""
-			if req.Result != "" {
-				t.Reason = req.Result
-			}
-			// 签到任务报成功 → 立刻解除窗口拦截，剩下的时间还给别人（v1 行为）
-			if isSigninTask(t) {
-				switch strings.ToLower(req.Result) {
-				case "ok", "signed", "success", "done":
-					apibase.MarkSigninDone(st, "", true, s.CurTime())
+			appliedRetry := false
+			if isFailureResult(req.Result) {
+				reason := "执行失败（result=" + strings.TrimSpace(req.Result) + "）"
+				d := taskqueue.ApplyRetry(t, reason, now)
+				if d.Enabled {
+					appliedRetry = true
+					retryOut = &d
+					if d.Exhausted {
+						failedDependents = taskqueue.FailDependents(st, t.ID, t.FailureReason, now)
+						taskSignals = append(taskSignals, ruleengine.Event{
+							Kind: core.RuleEventTaskFail, TaskID: t.ID, TaskTitle: t.Title,
+						})
+					} else {
+						taskSignals = append(taskSignals, ruleengine.Event{
+							Kind: core.RuleEventTaskRetry, TaskID: t.ID, TaskTitle: t.Title,
+						})
+					}
 				}
 			}
+			if !appliedRetry {
+				t.Status = core.TaskDone
+				if req.Result != "" {
+					t.Reason = req.Result
+				}
+				taskSignals = append(taskSignals, ruleengine.Event{
+					Kind: core.RuleEventTaskDone, TaskID: t.ID, TaskTitle: t.Title,
+				})
+				// 签到任务报成功 → 立刻解除窗口拦截，剩下的时间还给别人（v1 行为）
+				if isSigninTask(t) {
+					switch strings.ToLower(req.Result) {
+					case "ok", "signed", "success", "done":
+						apibase.MarkSigninDone(st, "", true, s.CurTime())
+					}
+				}
+			}
+			finalStatus = t.Status
+			finalAttempts = t.Attempts
+			finalFailure = t.FailureReason
+			finalNextRetry = t.NextRetryAt
 		}
+		// 事件触发规则：release 是总事件，done/failed/retry 是细分事件。
+		taskSignals = append(taskSignals, ruleengine.Event{
+			Kind: core.RuleEventRelease, TaskID: taskID, TaskTitle: title,
+		})
+		ruleEvents := s.AdvanceRules(st, now, taskSignals)
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
-		return http.StatusOK, map[string]any{"ok": true, "released": taskID, "result": req.Result, "actualDurationMin": math.Round(actualMin*10) / 10}
+		s.RecordRuleEvents(ruleEvents, "arbiter")
+		s.recordQueueEvents(retryOut, failedDependents, taskID, title, now)
+
+		body := map[string]any{
+			"ok": true, "released": taskID, "result": req.Result,
+			"actualDurationMin": math.Round(actualMin*10) / 10,
+		}
+		// 只增字段：只有声明了重试策略（或真的转 failed）的任务才出现这些字段，
+		// 普通任务的 release 响应字节与加功能前完全一致（A/B 契约不变）。
+		if retryOut != nil {
+			body["retryScheduled"] = retryOut.Retry
+			body["attempts"] = finalAttempts
+			body["exhausted"] = retryOut.Exhausted
+			body["status"] = string(finalStatus)
+			if finalNextRetry != nil {
+				body["nextRetryAt"] = finalNextRetry
+			}
+		}
+		if finalFailure != "" {
+			body["failureReason"] = finalFailure
+		}
+		if len(failedDependents) > 0 {
+			body["failedDependents"] = failedDependents
+		}
+		return http.StatusOK, body
 	})
+}
+
+// isFailureResult 判断 release 的 result 是否是「执行失败」。
+//
+// v1 没有失败语义（release 一律 done）；T24 只在任务显式声明了重试策略
+// （maxAttempts>1）时才把 failed/fail/error 当作失败进入重试状态机。
+func isFailureResult(result string) bool {
+	r := strings.ToLower(strings.TrimSpace(result))
+	return r == "failed" || r == "fail" || r == "error"
+}
+
+// recordQueueEvents 写任务队列 DAG 的状态机审计事件（重试排期/放弃/依赖级联失败）。
+//
+// 与 preempt 事件同一套旁路语义：写失败只记日志，不影响已经生效的状态。
+func (s *Server) recordQueueEvents(retry *taskqueue.RetryDecision, deps []taskqueue.Failure, taskID, title string, now time.Time) {
+	if retry != nil {
+		detail := map[string]any{
+			"taskId": taskID, "title": title,
+			"attempts": retry.Attempts, "at": core.TimeOf(now).Format(),
+		}
+		if retry.Retry {
+			RecordEvent(s.Server, KindTaskRetryScheduled, "arbiter", detail)
+		} else {
+			RecordEvent(s.Server, KindTaskFailed, "arbiter", detail)
+		}
+	}
+	for _, f := range deps {
+		RecordEvent(s.Server, KindTaskDepFailed, "arbiter", map[string]any{
+			"id": f.ID, "title": f.Title, "reason": f.Reason,
+		})
+	}
 }
 
 func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
@@ -608,10 +810,15 @@ func (s *Server) handleYieldAck(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+		// T24：让路事件触发规则（与 release result=yielded 路径同一套语义）。
+		ruleEvents := s.AdvanceRules(st, now, []ruleengine.Event{{
+			Kind: core.RuleEventPreempt, TaskID: t.ID, TaskTitle: t.Title,
+		}})
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
 		s.recordPreemptEvents(events, ActorOfRequest(r))
+		s.RecordRuleEvents(ruleEvents, "arbiter")
 		body := map[string]any{"ok": true, "preempted": true, "task": t}
 		if snap != nil {
 			body["interrupt"] = snap

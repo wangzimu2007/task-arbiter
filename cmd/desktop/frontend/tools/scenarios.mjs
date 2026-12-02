@@ -2102,6 +2102,132 @@ export const scenarios = [
     },
   },
 
+  // ---------- 15. T25 移动端（响应式 / PWA / 排期建议）----------
+  {
+    name: 't25-mobile',
+    title: 'T25 移动端 390×844：无整页横滚、抽屉全宽、安装入口按环境隐藏、离线横幅隐藏、排期建议两种状态',
+    viewport: { width: 390, height: 844, scale: 1 },
+    run: async (page, { check }) => {
+      check('视口宽 390', (await page.evaluate(() => window.innerWidth)) === 390, await page.evaluate(() => window.innerWidth));
+      check('页面无整页横向滚动', await page.evaluate(() => {
+        const doc = document.documentElement;
+        return doc.scrollWidth <= window.innerWidth + 1;
+      }), await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, inner: window.innerWidth })));
+      check('顶栏齿轮可见且触控高度 ≥ 30px', await page.evaluate(() => {
+        const r = document.getElementById('settingsOpen').getBoundingClientRect();
+        return r.width > 0 && r.height >= 30;
+      }));
+      check('未触发 beforeinstallprompt 时安装按钮隐藏', await page.evaluate(() =>
+        document.getElementById('pwaInstall').hidden === true && document.getElementById('pwaInstallBtn2').hidden === true));
+      check('在线时离线横幅隐藏', await page.evaluate(() => document.getElementById('offlineBanner').hidden === true));
+
+      // 排期建议：stub 默认返回「有样本 + 样本不足」两条，两种状态都必须渲染出来
+      await page.waitFor(() => document.querySelectorAll('#schedList .sched-item').length >= 2, 8000);
+      check('排期建议渲染 2 条', (await page.count('#schedList .sched-item')) === 2, await page.count('#schedList .sched-item'));
+      check('有样本项显示高置信度徽标 + 时间窗 + 预计耗时', await page.evaluate(() => {
+        const first = document.querySelector('#schedList .sched-item');
+        return !!first && !!first.querySelector('.sched-badge.high') && !!first.querySelector('.sched-win.suggest') &&
+          /分钟/.test(first.textContent);
+      }));
+      check('样本不足项明确显示「样本不足」且无时间窗', await page.evaluate(() => {
+        const item = [...document.querySelectorAll('#schedList .sched-item')].find((x) => x.classList.contains('sched-insufficient'));
+        return !!item && /样本不足/.test(item.textContent) && item.querySelectorAll('.sched-win').length === 0;
+      }));
+      check('排期建议标题带数量', (await page.text('#foldSuggestTitle')) === '排期建议（2）', await page.text('#foldSuggestTitle'));
+      check('建议条目宽度不超出视口', await page.evaluate(() => {
+        const items = [...document.querySelectorAll('#schedList .sched-item')];
+        return items.length > 0 && items.every((el) => el.getBoundingClientRect().right <= window.innerWidth + 1);
+      }));
+
+      // 切天数 → 调用 GetScheduleSuggestions 的 days 参数跟着变
+      await page.evaluate(() => {
+        const sel = document.getElementById('schedDays');
+        sel.value = '3';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await page.waitFor(() => {
+        const calls = (window.__stubCalls || []).filter((c) => c.method === 'GetScheduleSuggestions');
+        const last = calls[calls.length - 1];
+        return !!last && last.args[0] === '3';
+      }, 5000).catch(() => {});
+      check('切 3 天把 days=3 传给建议接口', await page.evaluate(() => {
+        const calls = (window.__stubCalls || []).filter((c) => c.method === 'GetScheduleSuggestions');
+        const last = calls[calls.length - 1];
+        return !!last && last.args[0] === '3';
+      }));
+
+      // 设置抽屉：全宽（手机不能只占一半）
+      await page.click('#settingsOpen');
+      await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
+      check('设置抽屉在手机上全宽', await page.evaluate(() => {
+        const w = document.getElementById('settingsDrawer').getBoundingClientRect().width;
+        return Math.abs(w - window.innerWidth) <= 1;
+      }), await page.evaluate(() => ({
+        drawer: document.getElementById('settingsDrawer').getBoundingClientRect().width,
+        inner: window.innerWidth,
+      })));
+      await page.click('#setNavAccess');
+      await page.waitFor(() => document.getElementById('setPaneAccess').classList.contains('on'), 3000);
+      check('访问与安全里有 ICS 订阅卡片', await page.evaluate(() => {
+        const pane = document.getElementById('setPaneAccess');
+        const card = document.getElementById('setCardIcs');
+        return !!card && pane.contains(card);
+      }));
+      await page.click('#setDrawerClose');
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
+  // ---------- 16. T25 ICS 订阅地址（服务模式 + 局域网）----------
+  {
+    name: 't25-ics',
+    title: 'T25 ICS 订阅：服务模式 + 局域网时拼出含令牌的只读订阅地址，可复制；安装入口在关于页',
+    handlers: {
+      GetRuntimeInfo: function () {
+        return JSON.stringify({
+          version: '0.0.1-headless',
+          dataSource: 'service',
+          baseUrl: 'http://127.0.0.1:8787',
+          addrSource: 'published',
+          pureLocal: false,
+          dbPath: '',
+          serviceReachable: true,
+        });
+      },
+      GetLANInfo: function () {
+        return JSON.stringify({ lanAccess: true, lanPort: 8787, token: 'tok-abc123', urls: ['http://192.168.1.20:8787'] });
+      },
+    },
+    run: async (page, { check }) => {
+      await page.click('#settingsOpen');
+      await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
+      await page.click('#setNavAccess');
+      await page.waitFor(() => document.getElementById('setPaneAccess').classList.contains('on'), 3000);
+      await page.waitFor(() => (document.getElementById('icsUrl').value || '').indexOf('/api/ics?token=') > 0, 6000);
+      check('订阅地址使用局域网地址 + 令牌', (await page.evaluate(() => document.getElementById('icsUrl').value)) ===
+        'http://192.168.1.20:8787/api/ics?token=tok-abc123',
+        await page.evaluate(() => document.getElementById('icsUrl').value));
+      check('局域网可用时不显示「未开启」警告', (await page.text('#icsState')) === '', await page.text('#icsState'));
+      check('订阅地址是只读输入框（避免误改令牌）', await page.evaluate(() => document.getElementById('icsUrl').readOnly === true));
+      await page.click('#icsCopy');
+      await page.waitFor(() => (document.getElementById('icsMsg').textContent || '').length > 0, 4000);
+      check('点复制后有明确结果提示（成功或降级手动复制）', await page.evaluate(() => {
+        const txt = document.getElementById('icsMsg').textContent || '';
+        return /复制/.test(txt);
+      }), await page.text('#icsMsg'));
+      check('设置里同时有「安装与离线」卡片', await page.evaluate(() => !!document.getElementById('setCardInstall')));
+      await page.click('#setNavAbout');
+      await page.waitFor(() => document.getElementById('setPaneAbout').classList.contains('on'), 3000);
+      check('关于与更新里可见安装卡片', await page.evaluate(() => {
+        const pane = document.getElementById('setPaneAbout');
+        const card = document.getElementById('setCardInstall');
+        return !!card && pane.contains(card);
+      }));
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
+
   // ---------- 17. T22 抢占阶段 2：让路中断 / 快照恢复 / 强制终止二次确认 ----------
   {
     name: 't22-preempt',

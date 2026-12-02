@@ -174,6 +174,10 @@ const (
 	TaskPreempted TaskStatus = "preempted"
 	TaskDone      TaskStatus = "done"
 	TaskExpired   TaskStatus = "expired"
+	// TaskFailed 是「重试用尽后放弃」的终态（T24 任务队列 DAG）。
+	// 只有显式声明了重试策略（maxAttempts > 1）的任务才会进入这个状态：
+	// 没有重试策略的任务保持 v1 语义（release 一律 done），A/B 契约不变。
+	TaskFailed TaskStatus = "failed"
 )
 
 // Task 对应 v1 /api/tasks 的记录。
@@ -228,6 +232,28 @@ type Task struct {
 	// ForceKill 是最近一次强制终止的结果（T22 抢占阶段 2）。成功/部分失败都留档：
 	// 成功时界面从这里解释「杀了几个进程」，失败时这里是「为什么没杀干净、要人工处理」。
 	ForceKill *ForceKillRecord `json:"forceKill,omitempty"`
+
+	// ---- T24 任务队列 DAG：依赖 / 并发 / 重试 ----
+	//
+	// 全部 omitempty：没用到 DAG 的任务，响应字节与加字段前完全一致。
+	// 语义见 docs/API-v1.md「任务队列 DAG」。
+	//
+	// DependsOn 是前驱任务 id 列表：只有全部前驱 done，本任务才允许 acquire；
+	// 前驱失败（failed）时本任务会被级联标成 failed（依赖失败即放弃，可人工重建）。
+	DependsOn []string `json:"dependsOn,omitempty"`
+	// MaxAttempts 是「含首次」的尝试次数：<=1 或 0 = 不重试（v1 语义）。
+	// >1 时 release result=failed 会按重试策略重新排队，用尽后转 failed。
+	MaxAttempts int `json:"maxAttempts,omitempty"`
+	// Attempts 是已经失败的次数（只有启用重试策略的任务会累加）。
+	Attempts int `json:"attempts,omitempty"`
+	// RetryDelaySec 是失败后重新排队的延迟秒数；0 = 默认 60。
+	RetryDelaySec int `json:"retryDelaySec,omitempty"`
+	// NextRetryAt 是下一次允许开始的时间点：到点前 acquire 返回 retry_pending。
+	NextRetryAt *Time `json:"nextRetryAt,omitempty"`
+	// FailureReason 是最近一次失败/放弃的原因（给人看）。
+	FailureReason string `json:"failureReason,omitempty"`
+	// Origin 标记任务来源：空 = 人工/脚本创建；"rule:<规则id>" = 规则动作建的任务。
+	Origin string `json:"origin,omitempty"`
 }
 
 // YieldRequest 记录"谁在请你让路"。
@@ -525,6 +551,14 @@ type Settings struct {
 	// QuietMuteAll 为 true 时，免打扰期间连应用内轻提示（showToast）一起静音；
 	// false（默认）时应用内仍会轻提示，只是不弹系统通知、不发微信。
 	QuietMuteAll bool `json:"quietMuteAll,omitempty"`
+
+	// ---- T24 任务队列 DAG 并发上限 ----
+	//
+	// MaxConcurrentTasks 是「同时运行的任务数」上限（按租约数计）：
+	// 0 = 不限（默认，行为与加此字段前一致），1..64 = 超过就拒绝 acquire（409
+	// concurrency_limit）。与资源槽位上限（resources 的 capacity）是两道独立的闸门：
+	// 槽位管「某类资源用满没有」，这里管「同时在跑的任务总数」。
+	MaxConcurrentTasks int `json:"maxConcurrentTasks,omitempty"`
 }
 
 // 通知设置的默认值（T35）：校验与前端都从这里取事实来源。
@@ -598,4 +632,6 @@ type State struct {
 	SigninWindows []Window            `json:"signinWindows"`
 	SigninLog     []SigninLogEntry    `json:"signinLog,omitempty"`
 	Timetable     Timetable           `json:"timetable"`
+	// Rules 是条件-动作规则（T24）。规则引擎/动作语义见 internal/ruleengine。
+	Rules []Rule `json:"rules,omitempty"`
 }

@@ -14,6 +14,7 @@ package preempt
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -175,11 +176,32 @@ func YieldExpired(l *core.Lease, now time.Time) bool {
 
 // MarkYieldTimeout 把「宽限期已过但还没让路」的租约标记为超时，并把对应任务标成
 // 需人工处理（阶段 1 不杀进程，只能等人处理）。幂等：已超时的不会再产生事件。
-// YieldRequesterLive 报告租约上的让路请求是否仍由一个 approved 的请求方持有。
+// RequesterRulePrefix 是「规则引擎发起的让路请求」的请求方 id 前缀（T24）。
+//
+// 规则不是任务，没有 task 记录；YieldRequesterLive 用这个前缀去 core.State.Rules
+// 里找规则：**规则存在且 Enabled 才算 live**。规则被删除或停用后请求立即失效，
+// 下一次 sweep/acquire 会把它当孤儿清掉，不能永久有效。
+const RequesterRulePrefix = "rule:"
+
+// YieldRequesterLive 报告租约上的让路请求是否仍由一个有效的请求方持有。
 // 请求方被删/已完成/失败后，遗留请求应立即失效，不能继续让持有者让路或超时。
+//
+// 两类请求方：
+//   - 任务（By 是任务 id）：必须存在且仍是 approved；
+//   - 规则（By 以 RequesterRulePrefix 开头，T25/T24 规则引擎的 yield 动作）：
+//     规则必须存在且 Enabled。停用的规则不再推进，它留下的让路请求也必须作废，
+//     否则规则关掉后持有者仍会被要求让路/被标超时。
 func YieldRequesterLive(st *core.State, l *core.Lease) bool {
 	if l == nil || l.YieldRequested == nil {
 		return false
+	}
+	if strings.HasPrefix(l.YieldRequested.By, RequesterRulePrefix) {
+		if st == nil {
+			return false
+		}
+		id := strings.TrimPrefix(l.YieldRequested.By, RequesterRulePrefix)
+		r := core.FindRule(st.Rules, id)
+		return r != nil && r.Enabled
 	}
 	t := FindTask(st, l.YieldRequested.By)
 	return t != nil && t.Status == core.TaskApproved

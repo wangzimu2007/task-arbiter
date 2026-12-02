@@ -49,6 +49,8 @@ const ZH = {
   'notify.taskDone.body': '「{title}」已结束',
   'notify.audit.backupCreated.title': '已创建备份',
   'notify.audit.backupCreated.body': '备份文件：{name}',
+  'notify.audit.ruleNotify.title': '规则通知',
+  'notify.audit.ruleNotify.body': '规则「{rule}」：{message}',
 };
 const tStub = (k, params) => String(Object.prototype.hasOwnProperty.call(ZH, k) ? ZH[k] : k)
   .replace(/\{(\w+)\}/g, (m, key) => (params && params[key] != null ? String(params[key]) : ""));
@@ -121,6 +123,8 @@ const AUDIT_CASES = [
     'notify.audit.taskDeleted.title', 'notify.audit.taskDeleted.body', { title: '旧任务' }],
   ['task_priority_pinned', { id: 't3', from: '', pinned: 'P0' }, 'audit:12', 'info',
     'notify.audit.priorityPinned.title', 'notify.audit.priorityPinned.body', { id: 't3', tier: 'P0' }],
+  ['rule_notify', { ruleName: '显存告警', message: '显存不足' }, 'audit:14', 'info',
+    'notify.audit.ruleNotify.title', 'notify.audit.ruleNotify.body', { rule: '显存告警', message: '显存不足' }],
   ['settings_updated', { changes: [{ field: 'a' }, { field: 'b' }] }, 'audit:13', 'info',
     'notify.audit.settingsUpdated.title', 'notify.audit.settingsUpdated.body', { n: 2 }],
 ];
@@ -338,7 +342,7 @@ eq('新文案 zh / en 占位符一致',
 eq('关键通知 key 存在', [
   'notify.title', 'notify.bellTitle', 'notify.empty', 'notify.markAllRead', 'notify.clear',
   'notify.pending.title', 'notify.yield.title', 'notify.taskDone.title', 'notify.foreign.title',
-  'notify.audit.backupRestored.title', 'notify.audit.securityPreset.title',
+  'notify.audit.backupRestored.title', 'notify.audit.securityPreset.title', 'notify.audit.ruleNotify.title',
   'notify.toastTestOk', 'notify.wechatTestOk', 'notify.wechatFailed',
   'settings.notifyEnabled', 'settings.notifyToast', 'settings.notifyToastTest',
   'settings.notifyWechat', 'settings.quiet', 'settings.quietMuteAll', 'settings.notifySaved',

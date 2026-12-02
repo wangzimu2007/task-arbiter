@@ -54,6 +54,11 @@ type Server struct {
 	// 局域网令牌：首次需要时生成/读取一次后缓存；tokenMu 只保护这段初始化。
 	tokenMu  sync.Mutex
 	lanToken string
+
+	// ICS 订阅端点的失败计数（按来源主机）：日历客户端没法带自定义请求头，令牌
+	// 只能放 query，必须限流/防枚举。icsMu 只保护这张小表，与业务锁无关。
+	icsMu    sync.Mutex
+	icsFails map[string]icsFailureState
 }
 
 // CurTime 返回当前时间（原来的未导出 now()）；Now 为测试注入点，未注入时用 time.Now。

@@ -665,3 +665,45 @@ MCP 插件将来直接调这两个接口：先 `GET /api/security/presets` 让�
   （6 卡片、高亮、风险表、确认分级、`ApplySecurityPreset` 参数、自定义态）。
 
 
+
+## 16. 移动端 / PWA / ICS 订阅 / 排期建议（T25）
+
+> 功能契约与安全细节见 `docs/MOBILE-PWA-ICS.md`；API 见 `docs/API-v1.md` §12。
+> 本节只记录桌面壳侧「怎么用、怎么验」。
+
+### 16.1 响应式 / PWA
+
+- `dist/` 新增 `manifest.webmanifest`、`sw.js`、`icons/`（192/512/maskable/apple-touch/favicon），
+  由 `main.go` 的 `//go:embed all:frontend/dist` 一起打包。
+- **安装入口**：顶栏 `#pwaInstall` + 设置「关于与更新 → 安装与离线」的 `#pwaInstallBtn2`；
+  只在浏览器触发 `beforeinstallprompt` 时显示（Wails 窗口里通常不显示，属预期）。
+- **离线提示**：`#offlineBanner`，`online/offline` 事件驱动；SW 只缓存应用壳，
+  离线导航回退到缓存的 `index.html`；数据仍需服务在线。
+- **响应式断点**：900 / 719 / 479px；设置抽屉全宽、导航横滚、表格与日历各自容器内横滚、
+  按钮触控高度 ≥34px、输入框 16px（iOS 不缩放）。修复 grid min-content 溢出：
+  `main/.cards { grid-template-columns: minmax(0,1fr) }` + 子项 `min-width:0`。
+- 桌面端 1440×900 布局不变；既有 15 套前端测试与 18 个无感场景全部照旧通过。
+
+### 16.2 ICS 只读订阅
+
+- 设置 →「访问与安全」→「日历订阅（ICS）」卡片：只读地址（含令牌）+ 复制按钮；
+  服务模式 + 开启局域网后地址用 `http://<局域网IP>:<端口>`，否则提示「仅本机可用」。
+- 地址形如 `http://192.168.1.20:8787/api/ics?token=<64hex>`；手机/系统日历「订阅日历」
+  粘贴即可；支持 `?from=&to=&days=&include=calendar,reserved,tasks`。
+- 令牌只写在输入框 `value` 里：不写 localStorage、不进 Cache Storage、不做外链自动打开。
+
+### 16.3 自动排期建议
+
+- 主面板新增可折叠「排期建议（N）」卡片（默认展开）：标题、来源（登记表/任务队列）、
+  置信度徽标、预计/中位/最长耗时、样本数、建议时间窗；样本不足/无空闲窗有明确原因。
+- 天数下拉 3/7/14 天；工作时段取「设置 → 日程表 → 显示时段」偏好；「刷新」只重算只读建议。
+
+### 16.4 测试
+
+- 前端：`cmd/desktop/frontend/pwa.test.js`（62 断言：manifest/图标/SW 接线/响应式 + 端到端
+  SW 接管、断网壳可用、`/api` 零缓存、缓存体无敏感内容）；`schedule.test.js`（45 断言：
+  置信度映射、时间窗文案、订阅地址拼接、面板接线、i18n 成对）。
+- 无感 GUI：`scripts\ui-headless-test.ps1 -Scenario t25-mobile`（390×844 无整页横滚、
+  抽屉全宽、安装按钮隐藏、建议两态渲染、切天数传参）；
+  `-Scenario t25-ics`（服务模式 + 局域网时订阅地址含令牌、只读、复制提示、安装卡片位置）。
+- Go：`go test ./internal/ics ./internal/schedule ./internal/apibase ./internal/api ./cmd/desktop`。

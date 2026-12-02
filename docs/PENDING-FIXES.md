@@ -258,3 +258,48 @@
   否则 PowerShell 5.1 会按 ANSI 读、中文注释直接语法错误。
 - [ ] P3 `scripts/ab_compare.py` 未复跑（同 T21）：T22 只在让路/强杀路径加行为，A/B 46 步不触发；
   正常任务的响应字段都是 `omitempty`，合并门禁仍建议 lead 复跑 46/0。
+
+### 2026-12-02 04:1x（T24 规则引擎 + 任务队列 DAG 落地，遗留观察）
+
+> 2026-12-02 04:2x review 后更新：P1 ticker 已接线（`cmd/arbiter` 经 lead 批准加入 T24 写范围）；
+> P2 规则让路请求失效、`rule_notify` 通知映射、P3 cooldown/DAG ready/文档包名均已修。
+
+- [x] P1 规则引擎的 60s 全局 ticker **已接线**（review 后修复）：
+  `cmd/arbiter/main.go` 的 `startExpiryLoop(db, probes)` 每 60s 调 `advanceRulesTick`，
+  先 `db.HasEnabledRules()`（只查 rules 表）判断要不要采样探针；无 probe 实现时探针类规则
+  fail-closed、time/event 规则仍照常评估（event 由请求路径携带）。测试：
+  `cmd/arbiter/rules_tick_test.go`。
+- [x] P2 规则发起的让路请求 **不再永久有效**（review 后修复）：`preempt.YieldRequesterLive`
+  对 `rule:<id>` 查 `st.Rules`，规则删除/停用 → 请求按孤儿清掉（不标超时/needsManual）。
+  测试：`internal/preempt` 的 `TestRuleYieldRequestLifecycle`、`internal/api` 的
+  `TestRuleYieldRequestInvalidated`。
+- [x] P2 `rule_notify` **已接入通知中心**（review 后修复）：`dist/index.html` 的
+  `NOTIFY_AUDIT_KEYS` / `notifyAuditParams` + 中英文案；默认只进列表、不弹系统 toast/微信
+  （避免规则每轮触发打扰，要外部通道把 kind 加进 `NOTIFY_IMPORTANT_KINDS`）。
+  测试：`node cmd/desktop/frontend/notify.test.js`（163 断言）。
+- [x] P3 cooldown=0 口径统一（review 后修复）：所有触发类型都做「同一分钟最多一次」的
+  分钟级去抖（幂等；acquire 每分钟可能推进多次），不是「每次推进都触发」。
+- [x] P3 `GET /api/dag` 的 `ready` 收紧（review 后修复）：只在「依赖满足 + 状态 approved」
+  为 true；pending/running/done/preempted 都不算，`state` 增加对应的可读取值。
+- [x] P3 文档包名漂移（`internal/rules` → `internal/ruleengine`）已清理。
+- [ ] P2 桌面 UI 没有规则编辑页 / DAG 视图：本轮只落 API + 桌面绑定
+  （ListRules/SaveRule/DeleteRule/ToggleRule/RunRules/GetDAG/SetTaskDeps）；
+  前端页面与 i18n 未做（未知 kind 原样显示，不影响查询）。
+- [ ] P2 `Task.status=failed` 是新增终态：失败任务没有「重置重跑」端点
+  （可改依赖/重建，或人工 `POST /api/tasks/resume` 只清 needsManual；不会自动复活）。
+- [ ] P3 `verifyCmd`（cmd/arbiter）没打印 rules 数量；低风险，可顺手补。
+- [ ] P3 MCP（`cmd/arbiter-mcp`）未新增 rules/dag 工具；HTTP 契约已就绪。
+- [ ] P3 A/B 未复跑：无规则、无 DAG 字段的任务响应字节不变（T24 字段只在启用重试策略时
+  出现，release 的 `status` 也只在 retryOut != nil 时加）。建议合并门禁由 lead 复跑 46/0。
+- [ ] 备注：lead 已批准把 `cmd/arbiter/` 与 `docs/` 加入 T24 写范围（ticker 与文档同步需要）。
+
+- [ ] P3 T24 规则 ticker 仅在 cmd/arbiter 服务进程运行；桌面 pureLocal=true 本地库模式没有 60s 循环，纯时间/探针规则只会在 acquire/release//api/rules/run 时评估。当前生产是服务+桌面模式，不影响验收；若以后纯本地部署，需要补桌面侧 ticker。
+
+## 2026-12-02 08:4x T22（P-1 强杀）review 结论 —— 未合并
+
+独立 review 拦下两个 P1（分支 `overnight/T22-lead` 的 WIP 提交保留，worktree 已清理）：
+
+1. **并发/重试强杀会覆盖成功结果**：强杀流程与任务完成状态存在竞态；重试期间可能把已经成功/完成的记录改写回 `preempted` / `needsManual`。修法：状态迁移加 CAS（仅从运行中/让路中迁移），强杀结果只写一次，并在返回前复核任务终态。
+2. **`/api/processes` 可被只读客户端伪造进程树**：接口接受客户端上报的 PID 树，写白名单让 readonly 也能调；一个被攻破/出错的调用方可以上报无关进程的 PID → 强杀误杀。修法：服务端自行枚举进程树（只接受根 PID + 服务端校验父子关系），上报轨迹仅作参考；同时把该端点移出 readonly 白名单。
+
+实现分支：`overnight/T22-lead`（WIP commit，勿合并）。补齐上面两点 + 回归测试后才可进主树。

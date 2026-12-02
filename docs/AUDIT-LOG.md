@@ -44,6 +44,17 @@
 | `task_force_killed` | P-1 请求方显式确认后，宽限期过后强制终止了持有者进程树并释放租约（T22） | `{"taskId","title","leaseId","by","byTitle","actor","killedCount","failedCount","preemptCount"}` | `internal/api/tasks/processes.go`（`POST /api/preempt/force-kill`） |
 | `task_force_kill_failed` | 强制终止部分/全部失败：任务标 needsManual、保留租约，不假装成功（T22） | `{"taskId","title","by","byTitle","actor","killedCount","failedCount","needsManual","detail"}` | 同上 |
 | `settings_updated` | 保存设置且**字段真的发生变化**时（值没变不写） | `{"changes":[{"field","from","to"}...],"source"}` | `internal/api/admin/settings.go` |
+| `task_retry_scheduled` | 任务声明了重试策略、release 失败后自动重排（T24） | `{"taskId","title","attempts","at"}` | `internal/api/tasks/mutate.go` |
+| `task_failed` | 重试次数用尽，任务转 `failed` 放弃（T24） | `{"taskId","title","attempts","at"}` | 同上 |
+| `task_dep_failed` | 依赖任务失败，后继任务被级联标记 `failed`（T24） | `{"id","title","reason"}` | 同上 |
+| `task_deps_updated` | 修改任务依赖关系成功后（T24） | `{"id","title","dependsOn"}` | `internal/api/tasks/deps.go` |
+| `rule_saved` | 新增/更新规则成功后（T24） | `{"id","name","enabled","created"}` | `internal/api/rules/handlers.go` |
+| `rule_deleted` | 删除规则成功后（T24） | `{"id","name"}` | 同上 |
+| `rule_toggled` | 启停规则且状态真的变化时（T24） | `{"id","name","enabled"}` | 同上 |
+| `rule_fired` | 规则命中并执行动作（所有动作都记一条，T24） | `{"ruleId","ruleName","action","at","detail"}` | `internal/ruleengine/engine.go`（由 API 层写入） |
+| `rule_notify` | 规则 `notify` 动作的通知正文（T35 通知中心的数据源之一，T24） | `{"message","at","ruleId","ruleName"}` | `internal/ruleengine/actions.go` |
+| `rule_paused` / `rule_resumed` | 规则 `pause_rules` / `resume_rules` 动作（T24） | `{"ruleIds":[...],"all":bool,"ruleId","ruleName"}` | 同上 |
+| `rules_run` | 手动/脚本调用 `POST /api/rules/run` 推进一轮（T24） | `{"fired","changed"}` | `internal/api/rules/handlers.go` |
 
 补充说明：
 
@@ -56,6 +67,10 @@
 - `task_force_killed` / `task_force_kill_failed` 是 T22（抢占阶段 2）的强制终止事件：
   只在 P-1 请求方显式确认后由 `POST /api/preempt/force-kill` 写入；被拒绝的强杀
   （保护名单、归属不明、宽限未过等）**不写事件**，与「失败操作不留痕」的既有约定一致。
+
+- T24 的 `task_retry_scheduled` / `task_failed` / `task_dep_failed` 由任务队列 DAG
+  在 release 失败时产生，actor=`arbiter`；`rule_*` 由规则引擎/规则域写入，
+  actor 是调用方（`api`/`desktop`）或引擎推进点（`arbiter`）。
 - `settings_updated` 的 `changes` 用反射逐字段比较（以后新增设置字段自动覆盖），
   `from`/`to` 保留原始类型，指针字段未设置时是 `null`。
 - 失败的操作**不写事件**（例如重复批准返回 409、删除不存在的任务返回 404 都不留痕）。

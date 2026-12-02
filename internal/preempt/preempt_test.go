@@ -334,6 +334,83 @@ func TestOrphanYieldRequestIsCleared(t *testing.T) {
 	}
 }
 
+// TestRuleYieldRequestLifecycle（T24）：规则发起的让路请求只在规则「存在且启用」时有效。
+//
+// 规则不是任务（没有 task 记录），判定改读 core.State.Rules：规则被停用或删除后，
+// 遗留的 yieldRequested 必须立即失效 —— 否则规则关掉了，持有者仍会被要求让路、
+// 甚至被标成 needsManual（P2 review 指出过的永久有效问题）。
+func TestRuleYieldRequestLifecycle(t *testing.T) {
+	f := newFixture(t)
+	rule := core.Rule{
+		ID: "rule-yield", Name: "让路规则", Enabled: true,
+		Trigger: core.RuleTrigger{Kind: core.RuleTriggerEvent, Event: core.RuleEventAcquire},
+		Action:  core.RuleAction{Kind: core.RuleActionYield},
+	}
+	f.st.Rules = []core.Rule{rule}
+	ruleRequester := core.Task{ID: RequesterRulePrefix + rule.ID, Title: rule.Name}
+
+	// 1) 规则存在且启用 → 请求有效，sweep 不会清掉
+	if !RequestYield(f.lease, ruleRequester, f.now, DefaultConfig()) {
+		t.Fatalf("规则应能建立让路请求")
+	}
+	if !YieldRequesterLive(f.st, f.lease) {
+		t.Fatalf("规则存在且启用时让路请求应有效")
+	}
+	if _, changed := SweepLeases(f.st, f.now.Add(10*time.Second)); changed {
+		t.Fatalf("有效规则的让路请求不应被清掉")
+	}
+	if f.lease.YieldRequested == nil {
+		t.Fatalf("有效规则的让路请求被误清")
+	}
+
+	// 2) 停用规则 → 请求失效；sweep 立即清掉，且不产生超时事件/needsManual
+	f.st.Rules[0].Enabled = false
+	if YieldRequesterLive(f.st, f.lease) {
+		t.Fatalf("规则停用后让路请求应失效")
+	}
+	events, changed := SweepLeases(f.st, f.now.Add(20*time.Second))
+	if !changed {
+		t.Fatalf("停用规则的遗留请求应报告状态变化")
+	}
+	if len(events) != 0 {
+		t.Fatalf("清理失效请求不应产生超时事件：%+v", events)
+	}
+	if f.lease.YieldRequested != nil {
+		t.Fatalf("停用规则后遗留请求应被清掉：%+v", f.lease.YieldRequested)
+	}
+	if f.holder.NeedsManual {
+		t.Fatalf("规则停用不应把持有者标成 needsManual")
+	}
+
+	// 3) 删除规则 → 同样失效
+	f.st.Rules[0].Enabled = true
+	if !RequestYield(f.lease, ruleRequester, f.now, DefaultConfig()) {
+		t.Fatalf("规则重新启用后应能再次建立请求")
+	}
+	f.st.Rules = nil
+	if YieldRequesterLive(f.st, f.lease) {
+		t.Fatalf("规则删除后让路请求应失效")
+	}
+	if _, changed := SweepLeases(f.st, f.now.Add(30*time.Second)); !changed {
+		t.Fatalf("删除规则的遗留请求应被清掉")
+	}
+	if f.lease.YieldRequested != nil {
+		t.Fatalf("删除规则后遗留请求应被清掉")
+	}
+
+	// 4) 边界：指向不存在规则的请求 / nil state 一律按 stale（保守清理）
+	f.st.Rules = nil
+	if !RequestYield(f.lease, core.Task{ID: RequesterRulePrefix + "rule-nope"}, f.now, DefaultConfig()) {
+		t.Fatalf("应能建立指向不存在规则的请求（用于测试 stale）")
+	}
+	if YieldRequesterLive(f.st, f.lease) {
+		t.Fatalf("指向不存在规则的请求应视为 stale")
+	}
+	if YieldRequesterLive(nil, f.lease) {
+		t.Fatalf("nil state 应视为 stale")
+	}
+}
+
 // TestResumeClearsManualOnRunning：运行中被标 needsManual 必须有解除路径。
 func TestResumeClearsManualOnRunning(t *testing.T) {
 	f := newFixture(t)

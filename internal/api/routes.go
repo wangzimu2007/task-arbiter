@@ -6,6 +6,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/api/admin"
 	"github.com/wangzimu2007/task-arbiter/internal/api/calendar"
 	"github.com/wangzimu2007/task-arbiter/internal/api/debts"
+	rulesapi "github.com/wangzimu2007/task-arbiter/internal/api/rules"
 	"github.com/wangzimu2007/task-arbiter/internal/api/security"
 	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
@@ -29,6 +30,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/duration-stats", s.handleDurationStats)
 	// 新增：资源趋势历史（CPU / 内存 / 显存每 60s 采样，分桶聚合；v1 没有，只增不改）
 	mux.HandleFunc("/api/metrics/history", s.handleMetricsHistory)
+	// 新增（T25）：只读日历订阅 ICS 与基于实测耗时的排期建议；v1 没有，只增不改。
+	// /api/ics 的令牌门禁在 apibase.AccessMiddleware（允许 ?token= + 限流），
+	// 这里只登记路由；/api/schedule/suggestions 只读、不写库。
+	mux.HandleFunc(apibase.ICSPath, s.handleICS)
+	mux.HandleFunc("/api/schedule/suggestions", s.handleScheduleSuggestions)
 	mux.HandleFunc("/api/state", s.handleState)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------
@@ -42,6 +48,9 @@ func (s *Server) Handler() http.Handler {
 	debts.Register(mux, &s.Server)
 	// 安全域（安全档位预设）：2 条路由（GET 预设表 / POST 应用档位）。
 	security.Register(mux, &s.Server)
+	// 规则引擎 + 任务队列 DAG 域（T24）：rules / rules/delete / rules/toggle /
+	// rules/run / dag 共 5 条路由（只增端点，不改既有路由与响应）。
+	rulesapi.Register(mux, &s.Server)
 
 	// ---------- 兜底 404（v1 行为：JSON 错误体）----------
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

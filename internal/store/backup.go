@@ -36,6 +36,8 @@ var backupTables = []string{
 	"leases",
 	"debts",
 	"signin_log",
+	// T24 规则引擎：规则表也要随快照备份/恢复，否则恢复后规则退回旧版本。
+	"rules",
 	"events",
 }
 
@@ -80,13 +82,27 @@ func (d *DB) vacuumInto(path string) error {
 	return nil
 }
 
+// backupOptionalTables 是「后加的、允许旧快照缺失」的业务表。
+//
+// T24 的 rules 表是快照格式 v1 之后新增的：T24 之前生成的快照里没有它。
+// 恢复旧快照时：
+//   - 不因缺表报错（否则用户升级后回滚/恢复旧备份会直接失败）；
+//   - 把主库这张表清空（旧快照代表的世界里没有规则）——不能保留「恢复前」的规则，
+//     否则会出现「数据来自旧快照、规则却留在新版本」的混杂状态。
+//
+// 必选表（其余全部）缺一张仍在动主库之前失败，语义不变。
+var backupOptionalTables = map[string]bool{
+	"rules": true,
+}
+
 // RestoreFrom 用 ATTACH + 事务把快照里的业务表数据覆盖到主库。
 //
 // 语义：
 //  1. ATTACH 快照文件为 backup_src；
-//  2. 先校验快照里包含所有业务表（缺表直接报错，**一个字节都不改主库**）；
+//  2. 先校验快照里包含所有**必选**业务表（缺表直接报错，**一个字节都不改主库**）；
+//     可选表（backupOptionalTables，后加的表）缺失时按空表处理；
 //  3. BEGIN → 逐表 DELETE 主库数据 → 从 backup_src 整表 INSERT → COMMIT；
-//     任何一步失败 ROLLBACK，主库保持恢复前状态；
+//     任何一步失败 ROLLBACK，主库保持恢复前状态；缺失的可选表只 DELETE（清空）；
 //  4. DETACH。
 //
 // 不覆盖的表：sqlite_sequence（内部表，保留原值即可）、以及未来版本新增但本函数
@@ -122,9 +138,14 @@ func (d *DB) RestoreFrom(path string) (err error) {
 	}()
 
 	// 先校验表齐全：快照可能来自更早版本 / 被手工替换成别的库，缺表时必须在
-	// 动主库之前失败。
+	// 动主库之前失败。后加的可选表缺失时记下来，恢复阶段清空主库对应表。
+	missingOptional := make([]string, 0, 1)
 	for _, tbl := range backupTables {
 		if err := ensureSnapshotTable(ctx, conn, tbl); err != nil {
+			if backupOptionalTables[tbl] {
+				missingOptional = append(missingOptional, tbl)
+				continue
+			}
 			return err
 		}
 	}
@@ -135,7 +156,16 @@ func (d *DB) RestoreFrom(path string) (err error) {
 	}
 	defer func() { _ = tx.Rollback() }() // COMMIT 成功后 Rollback 是空操作
 
+	// 旧快照缺可选表：把主库那张表清空（旧快照代表的世界里没有这些数据）。
+	for _, tbl := range missingOptional {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+quoteIdent(tbl)); err != nil {
+			return fmt.Errorf("清空可选表 %s 失败（已回滚）：%w", tbl, err)
+		}
+	}
 	for _, tbl := range backupTables {
+		if containsString(missingOptional, tbl) {
+			continue
+		}
 		if err := restoreTable(ctx, tx, tbl); err != nil {
 			return fmt.Errorf("恢复表 %s 失败（已回滚）：%w", tbl, err)
 		}
@@ -158,6 +188,16 @@ func ensureSnapshotTable(ctx context.Context, conn *sql.Conn, table string) erro
 		return fmt.Errorf("快照不完整：缺少表 %s", table)
 	}
 	return nil
+}
+
+// containsString 判断字符串切片里是否含 want。
+func containsString(list []string, want string) bool {
+	for _, x := range list {
+		if x == want {
+			return true
+		}
+	}
+	return false
 }
 
 // restoreTable 在事务里整表覆盖一张表。

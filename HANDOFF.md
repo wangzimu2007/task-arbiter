@@ -145,3 +145,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   9 场景 135 断言；启动 Edge 已加 3 次重试（首跑偶发 CDP 超时已修，连续 3 次 9/9）。
 - **桌面端安装位**：`%LOCALAPPDATA%\Programs\arbiter`（用户可写，取代 Program Files）。
 - 回退：`git log` 选版本 → `wails build -s` → `scripts\deploy.ps1`；或恢复 `arbiter.exe.bak-*`。
+
+## 2026-12-02 08:50 早间收尾（主树 5c2308f）
+
+- 主线：T21 抢占阶段1 / T24 规则引擎+队列 DAG / T25 PWA+ICS+排期建议 已合并；门禁实测 build=0 / vet=0 / go test 全绿（573 测试函数）/ A/B 46/0 / hardcodes 0 / BOM OK / 16 套前端测试全过。
+- **T22 未合并**（独立 review 拦下两个 P1），WIP 在分支 `overnight/T22-lead`（`56eb3d8`，禁止合并），修法见 `docs/PENDING-FIXES.md`；worktree 已清理。
+- 清理：11 个残留 worktree 目录、已合并分支 T21/T24/T25 与 T4–T7、仓库根误建 `.overnight/`。
+- `planctl.py` 增加 plan.json 结构门禁（JSON/必填字段/id 唯一/依赖存在），防止 worker 写出坏 plan 后拖到晚步骤才炸。
+- **102 个提交未 push**（origin/main 落后），等用户确认后 push。

@@ -23,6 +23,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
+	"github.com/wangzimu2007/task-arbiter/internal/ruleengine"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -182,7 +183,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, shadow bool) 
 	// 都走这里，所以两个入口都覆盖）。公布的是 listener 真实地址，不是命令行参数。
 	publishServiceAddr(ln.Addr().String())
 
-	go startExpiryLoop(db)
+	go startExpiryLoop(db, probes)
 
 	srv := api.New(db, probes)
 	// 局域网令牌落到"数据目录"（ARBITER_DATA_DIR 或默认 data），与 addr.txt 同级；
@@ -282,17 +283,30 @@ func pruneHistoryAtStartup(db *store.DB, srv *api.Server) {
 	}
 }
 
-// startExpiryLoop 每分钟清理一次过期租约，并推进抢占状态机（T21）：
-// 过期先标记，宽限后持有进程还活着就保留（overrun），否则释放；
-// 让路宽限期已过 → 持有者标记需人工处理（阶段 1 不杀进程）；
-// preempted 冷却到期 → 自动重排队。
-func startExpiryLoop(db *store.DB) {
+// startExpiryLoop 每分钟清理一次过期租约、推进抢占状态机（T21）与规则引擎（T24）：
+//
+//   - 过期先标记，宽限后持有进程还活着就保留（overrun），否则释放；
+//   - 让路宽限期已过 → 持有者标记需人工处理（阶段 1 不杀进程）；
+//   - preempted 冷却到期 → 自动重排队；
+//   - **规则引擎**：探针/时间触发的规则每 60s 评估一次（事件触发规则由 acquire/
+//     release 等请求路径携带事件推进，ticker 没有事件可传）；没有启用规则时不采样
+//     探针（db.HasEnabledRules 只查 rules 表），无 probe 实现时探针类规则 fail-closed，
+//     time/event 规则仍照常评估。
+func startExpiryLoop(db *store.DB, probes core.Probes) {
 	t := time.NewTicker(60 * time.Second)
 	defer t.Stop()
 	const grace = 60 * time.Minute
 	for range t.C {
 		now := time.Now()
+		// 先判断有没有启用规则：探针要查真实资源，没规则时不付这笔钱。
+		// 采样放在锁外（不占着 store 锁等 GPU 查询），probe 结果给本轮 UpdateIf 用。
+		var probe core.ProbeResult
+		hasRules := db.HasEnabledRules()
+		if hasRules && probes != nil {
+			probe = probes.Snapshot()
+		}
 		var events []preempt.Event
+		var ruleEvents []ruleengine.AuditEvent
 		// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
 		err := db.UpdateIf(func(st *core.State) bool {
 			kept, changed := core.MarkExpired(st.Leases, now, grace, adapters.PIDAlive)
@@ -303,7 +317,15 @@ func startExpiryLoop(db *store.DB) {
 			if sweepChanged {
 				events = sweepEvents
 			}
-			return changed || sweepChanged
+			changed = changed || sweepChanged
+			if hasRules {
+				ruleChanged, re := advanceRulesTick(st, probe, now)
+				if ruleChanged {
+					ruleEvents = re
+					changed = true
+				}
+			}
+			return changed
 		})
 		if err != nil {
 			log.Printf("过期清理失败：%v", err)
@@ -313,7 +335,23 @@ func startExpiryLoop(db *store.DB) {
 		for _, ev := range events {
 			writeArbiterEvent(db, ev, now)
 		}
+		for _, ev := range ruleEvents {
+			writeRuleEvent(db, ev, now)
+		}
 	}
+}
+
+// advanceRulesTick 是 60s ticker 里的规则推进步骤（抽成函数便于单测）。
+//
+// 与请求路径（acquire/release 顺手推进）共用同一份纯函数引擎；ticker 只传探针与
+// 时间、不传事件 —— 事件触发规则由产生事件的请求路径负责，ticker 重复评估没有意义。
+// 没有启用规则时直接返回 (false, nil)，不改 state、不产生审计事件。
+func advanceRulesTick(st *core.State, probe core.ProbeResult, now time.Time) (bool, []ruleengine.AuditEvent) {
+	if !ruleengine.HasEnabledRules(st) {
+		return false, nil
+	}
+	res := ruleengine.Advance(st, probe, now, nil)
+	return res.Changed, res.Events
 }
 
 // writeArbiterEvent 把状态机事件写进 events 表（actor 固定 "arbiter"：不是人点出来的）。
@@ -328,6 +366,19 @@ func writeArbiterEvent(db *store.DB, ev preempt.Event, now time.Time) {
 	}
 	if err := db.InsertEvent(ev.Kind, "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
 		log.Printf("警告：抢占事件 %s 写入失败（状态已生效）：%v", ev.Kind, err)
+	}
+}
+
+// writeRuleEvent 把规则引擎事件写进 events 表（actor 固定 "arbiter"：ticker 推进的，
+// 不是人点出来的）。旁路语义与 writeArbiterEvent 一致：写失败只记日志。
+func writeRuleEvent(db *store.DB, ev ruleengine.AuditEvent, now time.Time) {
+	raw, err := json.Marshal(ev.Detail)
+	if err != nil {
+		log.Printf("警告：规则事件 %s 序列化失败：%v", ev.Kind, err)
+		return
+	}
+	if err := db.InsertEvent(ev.Kind, "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
+		log.Printf("警告：规则事件 %s 写入失败（状态已生效）：%v", ev.Kind, err)
 	}
 }
 
