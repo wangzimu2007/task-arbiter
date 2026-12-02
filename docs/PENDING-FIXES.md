@@ -221,8 +221,6 @@
 - [ ] P2 桌面 UI 还没有 `preempted` 展示与「恢复」按钮：本轮只落了 API/`/api/state`/桌面绑定
   （`state.preempted`、`task.interrupt`、`App.ResumeTask`）；T22 做快照恢复 UI 时一起补，
   并同步前端 i18n 与 harness 场景。
-  **T22 已完成**：`cmd/desktop/frontend/dist/index.html` 新增「让路中断」折叠区（快照 + 恢复）、
-  租约行「强制终止」入口与二次确认；`preempt.test.js` + harness 场景 `t22-preempt` 覆盖。
 - [ ] P2 状态机由「60s 定时器 + 每次 acquire 顺手推进」驱动，最坏多等约 60s；验收测试用注入时钟
   覆盖，不依赖真实等待，故非缺陷、仅记录口径。
 - [ ] P3 MCP 工具（`cmd/arbiter-mcp`）未新增 resume / preempted 相关工具；需要时再加，不影响 HTTP 契约。
@@ -231,34 +229,6 @@
 - [ ] P3 `scripts/ab_compare.py` 本轮未复跑（需 v1 8787 + v2 临时端口同时在跑）：T21 只在
   「让路/冲突」路径新增行为，A/B 46 步不触发让路，且正常任务的响应字段均 `omitempty`
   不变；合并门禁时建议由 lead 复跑一次确认 46/0。
-
-### 2026-12-02 03:2x（T22 抢占阶段 2 落地，已知取舍）
-
-- [ ] P1 **v1 原版 `wrap-task.ps1` 未接进程树上报**（脚本在外部 v1 目录、本任务只读参考，不改）。
-  T22 提供的是 API（`POST /api/processes`，只上报根 PID + 启动时间，子树由服务端枚举）+
-  上报脚本 `scripts/report-process-tree.ps1`；在接入层调用它之前，生产租约没有
-  `processReport`，强制终止会按设计返回 `no_process_report`（fail-closed：无法确认归属就不杀）。
-  接入后 v1 wrapper 的「yielded 其实等子进程跑完」语义才会真正变成「中断」。
-- [ ] P2 **强制终止是硬杀（TerminateProcess）**，没有优雅关闭/保存提示；未保存进度会丢。
-  这是 P-1 人工二次确认换来的能力，不提供自动调用：任何非 P-1 请求方都会被 `not_p1` 拒绝。
-- [ ] P2 进程枚举（全量 Toolhelp 快照，上限 500ms）在**状态锁之外**执行，避免阻塞 /api/state；
-  终止后重新持锁落库。并发窗口里若持有者已自行释放/完成，接口按**状态迁移 CAS**返回
-  `{superseded:true,status:"done",...}`（200）：不改任务终态、不清 needsManual、不写 interrupt，
-  只写 `task_force_kill_superseded` 审计（review P1-1 修复后的语义；旧的 alreadyReleased 已废弃）。
-- [ ] P2 部分/全部终止失败会标 `needsManual` 并**保留租约**（资源可能仍被占），需要人工重试；
-  目前没有自动重试，也没有「只杀子进程」的降级路径（宁可不动也不杀一半）。
-- [ ] P2 桌面 UI 的「强制终止」入口只出现在**租约行**（running + 让路超时 + P-1 + 已上报）：
-  已经进入 `preempted` 的任务只提供「恢复」，不再提供强杀（快照里可能还有历史进程信息，
-  但那是过去式，不据此再杀一次）。
-- [ ] P3 保护名单匹配只看**进程名**（`Win32_Process.Name`），镜像路径匹配只在外部占用检测里用；
-  RustDesk/ToDesk/Tailscale 的进程名包含特征足够，但自定义只匹配路径的条目在这里不会生效。
-- [ ] P3 MCP 工具（`cmd/arbiter-mcp`）未新增进程树上报/强制终止工具；HTTP 契约已够桌面端与脚本用，
-  需要时再加。
-- [ ] P3 `scripts/report-process-tree.ps1` 依赖 `Get-CimInstance`（WMI）：WMI 不可用时只 WARN、
-  不上报（fail-open），强制终止自然被拒绝。脚本带 UTF-8 BOM；改动后必须重新加 BOM，
-  否则 PowerShell 5.1 会按 ANSI 读、中文注释直接语法错误。
-- [ ] P3 `scripts/ab_compare.py` 未复跑（同 T21）：T22 只在让路/强杀路径加行为，A/B 46 步不触发；
-  正常任务的响应字段都是 `omitempty`，合并门禁仍建议 lead 复跑 46/0。
 
 ### 2026-12-02 04:1x（T24 规则引擎 + 任务队列 DAG 落地，遗留观察）
 
@@ -290,48 +260,52 @@
   （可改依赖/重建，或人工 `POST /api/tasks/resume` 只清 needsManual；不会自动复活）。
 - [ ] P3 `verifyCmd`（cmd/arbiter）没打印 rules 数量；低风险，可顺手补。
 - [ ] P3 MCP（`cmd/arbiter-mcp`）未新增 rules/dag 工具；HTTP 契约已就绪。
-- [ ] P3 A/B 未复跑：无规则、无 DAG 字段的任务响应字节不变（T24 字段只在启用重试策略时
+- [x] P3 A/B 未复跑（**已核销**：08:50 早间门禁复跑 **46/0**，见 `064f933`）：无规则、无 DAG 字段的任务响应字节不变（T24 字段只在启用重试策略时
   出现，release 的 `status` 也只在 retryOut != nil 时加）。建议合并门禁由 lead 复跑 46/0。
 - [ ] 备注：lead 已批准把 `cmd/arbiter/` 与 `docs/` 加入 T24 写范围（ticker 与文档同步需要）。
 
 - [ ] P3 T24 规则 ticker 仅在 cmd/arbiter 服务进程运行；桌面 pureLocal=true 本地库模式没有 60s 循环，纯时间/探针规则只会在 acquire/release//api/rules/run 时评估。当前生产是服务+桌面模式，不影响验收；若以后纯本地部署，需要补桌面侧 ticker。
 
-## 2026-12-02 08:4x T22（P-1 强杀）review 结论 —— 两条 P1 已修（T22-fix）
+## 2026-12-02 08:4x T22（P-1 强杀）review 结论 —— 未合并
 
-独立 review 曾拦下两个 P1（分支 `overnight/T22-lead` 的 WIP 提交保留，worktree 已清理），
-现已在分支 `overnight/T22-fix` 上修完并复跑门禁：
+独立 review 拦下两个 P1（分支 `overnight/T22-lead` 的 WIP 提交保留，worktree 已清理）：
 
-1. [x] **并发/重试强杀会覆盖成功结果** —— 已修：状态迁移改用 CAS。
-   - 修法：`internal/preempt/force.go` 新增 `CheckForceKillCAS`（判据：任务仍 `running`
-     且 `task.leaseId == 发起强杀时的 leaseId` 才允许迁移；已成功强杀过 → Already 幂等；
-     同一 lease 已记录逐 PID 相同的失败结果 → Duplicate；其余终态/换租约 → Superseded）。
-     `ApplyForceKill` / `MarkForceKillFailed` 入口都先过 CAS；API 层
-     `internal/api/tasks/processes.go` 在锁内重新读任务、按判定分派：Superseded 只写
-     `task_force_kill_superseded` 审计、返回 200 `{ok:false,superseded:true,status}`，
-     **不改任务状态/不清 needsManual/不写 interrupt**；Duplicate/Already 返回 200
-     `{alreadyApplied:true,alreadyKilled:true,status}` 且只写 `task_force_kill_duplicate`；
-     成功/失败迁移完成后在同一锁内重新读任务，响应 `status`/`task` 用真实终态。
-   - 测试：`internal/preempt/process_test.go::TestCheckForceKillCAS`、
-     `TestApplyForceKillCASRefusesTerminal`、`TestMarkForceKillFailed`（done 不标 needsManual）；
-     `internal/api/forcekill_test.go::TestForceKillSupersededByRelease`、
-     `TestForceKillFailedPathCAS`、`TestForceKillSuccessPreemptsAndRequeues`（重复请求
-     alreadyApplied + 审计只写一次）。
-2. [x] **`/api/processes` 可被只读客户端伪造进程树** —— 已修：服务端自行枚举 + 移出白名单。
-   - 修法：`internal/preempt/process.go` 新增 `BuildProcessTree`（按 PPID 从真实快照重建
-     子树，最多 500 个子进程、超出截断标记，防环/防重复）；`POST /api/processes` 只信
-     `rootPid` + `rootStartedAt`（必填），客户端 `children` 保留兼容但一律忽略并在响应里
-     用 `childrenSource:"server"` / `ignoredChildren` 注明；root 校验：必须存在、实测启动
-     时间与上报差 ≤2s（`root_mismatch`）、且落在租约窗口 `[acquiredAt-5s, now]` 内
-     （`root_too_old`）；存储的 `processReport.source` 固定 `"server"`。强制终止只读服务端
-     树，来源不是 `server` 或无报告 → 409 `no_process_report`（fail-closed）。
-     `/api/processes` 已从 `internal/apibase/access.go` 的 `readonlyPostPaths` 删除，
-     readonly 档调用 403 `read_only`；`docs/API-v1.md`、`docs/AUDIT-LOG.md` 已同步。
-   - 测试：`internal/preempt/process_test.go::TestBuildProcessTree`；
-     `internal/api/forcekill_test.go::TestProcessReportEndpoint`（伪造 children 不进存储）、
-     `TestProcessReportRootValidation`（root 不存在/时间不符/早于租约窗口）、
-     `TestProcessReportTruncatesHugeTree`（500 截断）、`TestForceKillUsesServerTree`
-     （终止列表来自服务端枚举、伪造 PID 不杀）、`TestForceKillRejectsNonServerReport`；
-     `internal/apibase/access_test.go::TestReadOnlyMode`（该端点改为 403 read_only）。
+1. **并发/重试强杀会覆盖成功结果**：强杀流程与任务完成状态存在竞态；重试期间可能把已经成功/完成的记录改写回 `preempted` / `needsManual`。修法：状态迁移加 CAS（仅从运行中/让路中迁移），强杀结果只写一次，并在返回前复核任务终态。
+2. **`/api/processes` 可被只读客户端伪造进程树**：接口接受客户端上报的 PID 树，写白名单让 readonly 也能调；一个被攻破/出错的调用方可以上报无关进程的 PID → 强杀误杀。修法：服务端自行枚举进程树（只接受根 PID + 服务端校验父子关系），上报轨迹仅作参考；同时把该端点移出 readonly 白名单。
 
-实现分支：`overnight/T22-fix`（含 T22 WIP + 当前 main 的 T24/T25 合并）。合并门禁见
-`docs/API-v1.md` 两个端点小节与上表测试名。
+实现分支：`overnight/T22-lead`（WIP commit，勿合并）。补齐上面两点 + 回归测试后才可进主树。
+
+## 2026-12-02 09:00（谷时收工，只记录不动手）
+
+- [ ] **P1 线上部署落后**：`bin\arbiter.exe` 01:57:17、`%LOCALAPPDATA%\Programs\arbiter\arbiter.exe`
+  01:57:08、`/api/health` pid=58024，而 T21（02:27）/ T24（04:26）/ T25（05:25）已合并 ——
+  只读探测 `/api/rules`、`/api/dag`、`/api/ics` 均 **404**。下一步：谷时跑 `scripts\deploy.ps1`
+  （自带空闲闸），部署后复测三条端点与 pid。详见 `PROGRESS.md` 09:00 段 U1。
+- [ ] **P2 T22-fix worktree 正在被另一会话修改（勿清理、勿合并）**：8 个未提交改动
+  （`internal/preempt/force.go`、`process.go`、`internal/api/tasks/processes.go`、
+  `internal/apibase/access.go` + 4 个测试）；分支 `overnight/T22-fix` 的 `3da9ded`（08:54）
+  只做了「合并 main、解 5 处冲突」，未跑门禁、P1 也没修。等会话提交后再按 review 清单验收。
+- 观察：`git rev-list --count origin/main..main` = **0**（`origin/main` 与 `main` 同为 `064f933`），
+  `HANDOFF.md` 08:50 段「102 个提交未 push」已过时，本轮已就地更正。
+
+## 2026-12-02 09:1x T22 修复版独立 review：REJECT（仍未合并）
+
+修复版分支 `overnight/T22-fix`（未提交工作区）经独立 review 复核：
+
+**P1-1 已关闭**：CAS 判据（同 leaseId + status=running）、同一把状态锁内 Load→CAS→迁移→Save→重读、release 同锁插入时判 Superseded、失败路径同样 CAS、幂等。剩余 P2/P3：Duplicate 响应把「此前失败」也返回 ok:true/alreadyKilled:true（语义误导）；重复请求每次写一条 duplicate 审计；清 NeedsManual 未核对原因归属；缺杀进程期间任务被删除的边角测试。
+
+**P1-2 未关闭（核心安全目标未达成）**：
+- 实测：readonly 档 POST /api/processes 403，但**加伪造 `X-Arbiter-Client: desktop` 头即 200**，可把与租约无关的临时进程写成该租约的 `processReport(source=server)`。header 无认证，只是名义边界。
+- `/api/processes` 无「调用方↔租约」绑定：无 per-lease nonce，任何人可覆盖他人租约报告；`GET /api/state` 即可拿到 taskId/leaseId。
+- `holderPid` 是死代码（acquire 不记录、脚本不上报），`PlanForceKill(wrapperPID=0)` 时 `isDescendantOf` 恒真。
+- 自助链（实测）：readonly 白名单放行 `POST /api/tasks` 可建 `priority=P-1`、`POST /api/tasks/priority` 可把任务钉成 P-1；P-1 触发 yield → 180s 后伪造 desktop 头 `POST /api/preempt/force-kill` → 强杀伪造 root 的整棵子树。**任意本机程序 ≈3–4 分钟可强杀某 running 租约开始后启动的任意进程树**（仅保护名单/系统进程可挡）。
+
+**必须修复项（reviewer 给出）**：
+1. per-lease `reportToken`（32B random，服务端只存 hash，acquire 时下发，上报必须携带且只能用于该 lease）
+2. root 归属可验证：acquire 记录调用方 PID（`GetExtendedTcpTable` 反查），`/api/processes` 与 `PlanForceKill` 要求 `wrapperPID>0` 且 root 是其本身/后代
+3. 桌面豁免改为不可伪造 capability（桌面壳启动生成随机头值，仅内存、不落盘）
+4. P-1 不能自助：`POST /api/tasks` 的 `priority=P-1` 与 `POST /api/tasks/priority` 的 `pinned=P-1` 移出 readonly 白名单/要求桌面 actor
+5. Duplicate 响应区分「此前成功/此前失败」，失败重复返回 `ok:false/needsManual:true`，补 API 级测试
+6. 文档纠正：PENDING-FIXES 的「P1-2 已修」名实不符；API-v1/PRIORITY 补 root 由调用方指定 + 时间窗的实际威胁模型与 holderPid 休眠说明
+
+结论：**T22 阶段 2（强制终止）不得上线**；分支 `overnight/T22-fix` 保留（未提交工作区），或按上述 6 项加固后重审。阶段 1（让路/宽限/快照/恢复）已在主树，不受影响。
