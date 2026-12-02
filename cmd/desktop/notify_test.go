@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -277,7 +278,7 @@ func TestWechatPushHTTPError(t *testing.T) {
 	srv := newRealNotifyServer(t, core.Settings{NotifyWechatURL: pushSrv.URL})
 	srv.WechatHTTPClient = pushSrv.Client()
 	app := &App{srv: srv}
-	_, err := app.WechatPush("t", "b")
+	_, err := app.WechatPush("t-rate-7", "b")
 	if err == nil || !strings.Contains(err.Error(), "HTTP 500") {
 		t.Fatalf("非 2xx 应返回中文错误（含状态码），实际 %v", err)
 	}
@@ -335,7 +336,8 @@ func TestWechatPushRateLimited(t *testing.T) {
 	srv.WechatHTTPClient = pushSrv.Client()
 	app := &App{srv: srv}
 	for i := 0; i < 6; i++ {
-		if _, err := app.WechatPush("t", "b"); err != nil {
+		// 用不同内容，避免命中 P0 的 60s 同内容去重（这里验的是每分钟 6 条限流）。
+		if _, err := app.WechatPush(fmt.Sprintf("t-%d", i), "b"); err != nil {
 			t.Fatalf("第 %d 条应成功：%v", i+1, err)
 		}
 	}
