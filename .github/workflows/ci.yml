@@ -44,7 +44,9 @@ jobs:
           go tool cover "-func=coverage.out" | Select-Object -Last 1
           $line = (go tool cover "-func=coverage.out" | Select-String 'total:').Line
           if (-not $line) { Write-Error 'coverage total 未找到'; exit 1 }
-          $pct = [double](($line -replace '.*total:\s*', '') -replace '%.*', '')
+          Write-Host "raw total line: $line"
+          if ($line -notmatch '([0-9]+(?:\.[0-9]+)?)%') { Write-Error "无法从 total 行解析百分比: $line"; exit 1 }
+          $pct = [double]$Matches[1]
           Write-Host "total coverage = $pct%"
           # 2026-12-02 基线 total=60.2%；门槛 50%（防回退，后续逐步上调）
           if ($pct -lt 50) { Write-Error "覆盖率 $pct% < 50% 门槛"; exit 1 }

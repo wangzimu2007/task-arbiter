@@ -59,7 +59,8 @@ try {
     & go test -p 1 -count=1 "-covermode=atomic" "-coverprofile=coverage.out" ./... | Out-Null
     $line = (& go tool cover "-func=coverage.out" | Select-String 'total:').Line
     if (-not $line) { throw 'coverage total 未找到' }
-    $pct = [double](($line -replace '.*total:\s*', '') -replace '%.*', '')
+    if ($line -notmatch '([0-9]+(?:\.[0-9]+)?)%') { throw "无法从 total 行解析百分比: $line" }
+    $pct = [double]$Matches[1]
     Log ("    coverage = {0}%" -f $pct)
     if ($pct -lt 50) { throw ("覆盖率 {0}% < 50%" -f $pct) }
   }
