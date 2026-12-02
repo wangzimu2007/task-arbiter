@@ -70,11 +70,15 @@
 | `rule_paused` / `rule_resumed` | 规则 `pause_rules` / `resume_rules` 动作（T24） | `{"ruleIds":[...],"all":bool,"ruleId","ruleName"}` | 同上 |
 | `rules_run` | 手动/脚本调用 `POST /api/rules/run` 推进一轮（T24） | `{"fired","changed"}` | `internal/api/rules/handlers.go` |
 | `audit_chain_backfilled` | 启动时把无哈希的历史事件补链后（T51，一次性迁移；actor=`system`） | `{"count","firstId","lastId"}` | `internal/store/audit_chain.go` |
+| `service_stopping` | 服务**优雅停止**开始、写审计这一刻（T53）：不再接受新租约之前先留痕 | `{"reason":"service_stop","at","stateReadable","runningTasks","activeLeases","preemptedTasks"}`（只记计数与时间，不含路径/密钥） | `internal/apibase/shutdown.go`（由 `cmd/arbiter` 停止路径调用） |
 
 补充说明：
 
 - `task_approved` / `task_deleted` / `settings_updated` 是 T33 补齐的；其余 kind 在
   T19 / T20 / T32 里已有，T33 未重复添加。
+- `service_stopping` 是 T53 优雅停止事件：在服务开始拒绝新租约之前写入，detail 带停止
+  时刻的运行中任务/活跃租约/让路中断任务计数，用来区分「正常停止」与「崩溃」。
+  停止过程**不释放租约、不杀进程、不改任务状态**（重启后按既有过期规则处理）。
 - `task_yield_*` / `task_preempted` / `task_requeued` / `task_resumed` /
   `task_preempt_needs_manual` 是 T21（抢占阶段 1）新增的让路状态机事件；
   由 `internal/preempt` 产生、API 与 ticker 写入，actor 分别是请求方（`api`/`desktop`）

@@ -20,6 +20,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -29,6 +30,20 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 )
+
+// desktopCapFromEnv 读取 ARBITER_DESKTOP_CAP（T53）：服务端与桌面端都优先用环境变量，
+// 演练/无人值守时不必把 capability 落盘。值必须是 64 个 hex 字符（与服务端生成格式一致）；
+// 不合法时返回 false，落回文件读取（服务端对不合法环境变量也是同样处理，两边口径一致）。
+func desktopCapFromEnv() (string, bool) {
+	cap := strings.TrimSpace(os.Getenv(apibase.EnvDesktopCap))
+	if len(cap) != 64 {
+		return "", false
+	}
+	if _, err := hex.DecodeString(cap); err != nil {
+		return "", false
+	}
+	return cap, true
+}
 
 // desktopCapabilityFileNames 是 capability 的候选文件路径（与后端落盘顺序一致）。
 //
@@ -129,6 +144,13 @@ func (d *desktopCapability) loadLocked() {
 		return
 	}
 	d.loaded = true
+	// T53：环境变量优先（与服务端同一优先级），命中时完全不碰文件。
+	if cap, ok := desktopCapFromEnv(); ok {
+		d.cap = cap
+		d.err = nil
+		d.path = ""
+		return
+	}
 	cap, err := readDesktopCapabilityFrom(desktopCapabilityPaths())
 	if err != nil {
 		d.err = err

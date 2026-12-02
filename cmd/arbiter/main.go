@@ -222,7 +222,7 @@ func serveCmd(args []string) {
 	}
 
 	<-ctx.Done()
-	log.Printf("收到退出信号，5 秒内收尾…")
+	log.Printf("收到退出信号：优雅停止（上限 %s，可用 %s 调整）…", shutdownTimeoutFromEnv(), EnvStopTimeoutSec)
 	stopServe()
 	log.Printf("已退出")
 }
@@ -259,6 +259,33 @@ func runServeShadow(addr, dbPath string, probes core.Probes, devProber devices.S
 		return nil, err
 	}
 	return stop, nil
+}
+
+// T53 优雅停止的超时配置。
+//
+// 语义：服务收到停止信号后，最多等这么久让在途 HTTP 请求收尾（http.Server.Shutdown）；
+// 超时后照常关库退出（日志里会写「优雅停止超时」）。默认 5 秒与旧行为一致。
+// 为什么可配：Windows 服务停服时 SCM 默认只给 30 秒（含 StopPending 等待）；
+// 慢请求多时可调大，演练/单测可调小。
+const (
+	// EnvStopTimeoutSec 是优雅停止超时（整数秒；<=0 或非法值按默认处理）。
+	EnvStopTimeoutSec = "ARBITER_STOP_TIMEOUT_SEC"
+	// defaultStopTimeout 是默认停止超时。
+	defaultStopTimeout = 5 * time.Second
+)
+
+// shutdownTimeoutFromEnv 解析停止超时；非法值回退默认并留一行日志（不拦停止）。
+func shutdownTimeoutFromEnv() time.Duration {
+	raw := strings.TrimSpace(os.Getenv(EnvStopTimeoutSec))
+	if raw == "" {
+		return defaultStopTimeout
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		log.Printf("警告：%s=%q 不是正整数，优雅停止超时按默认 %s", EnvStopTimeoutSec, raw, defaultStopTimeout)
+		return defaultStopTimeout
+	}
+	return time.Duration(n) * time.Second
 }
 
 func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber devices.Snapshotter, shadow bool, netOpts serveNetOptions) (func(), error) {
@@ -421,13 +448,24 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	}
 
 	return func() {
-		// 先停每核利用率采样器与资源趋势采样循环：它们只写旁路数据，停了就不必等。
+		// T53 优雅停止顺序（任何一步失败都不阻止后续收尾）：
+		//  1) 标记「正在停止」：/api/acquire 立刻 503 service_stopping，不再签发新租约；
+		//  2) 写审计 service_stopping（此时库还开着）：detail 带运行中任务/活跃租约快照，
+		//     证明停止时没有硬断任务、也没有偷偷释放；
+		//  3) 停旁路采样（只写旁路数据，停了就不必等）；
+		//  4) 等在途请求在超时内收尾（超时可用 ARBITER_STOP_TIMEOUT_SEC 调整）。
+		//  运行中的任务不在这里处理（不杀进程、不改任务状态），重启后按既有过期规则处理。
+		timeout := shutdownTimeoutFromEnv()
+		srv.BeginShutdown()
+		srv.WriteShutdownAudit()
 		stopCoreUtil()
 		stopMetrics()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
-			log.Printf("优雅退出超时：%v", err)
+			log.Printf("优雅停止超时（上限 %s，可用 %s 调整）：%v", timeout, EnvStopTimeoutSec, err)
+		} else {
+			log.Printf("优雅停止完成：在途请求已收尾（上限 %s）", timeout)
 		}
 		// 先停自动备份循环，再关库：避免循环在 Close 之后还去读设置。
 		stopBackup()

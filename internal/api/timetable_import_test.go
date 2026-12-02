@@ -1,14 +1,19 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/base64"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/xuri/excelize/v2"
+
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/timetable"
 )
 
 // rawGet 发 GET 并拿原始响应（模板是 CSV/XLSX，get() 只会解 JSON）。
@@ -119,6 +124,86 @@ func TestTimetableImportInvalid(t *testing.T) {
 				t.Fatalf("错误码应为 invalid_param：%v", out)
 			}
 		})
+	}
+}
+
+// TestTimetableImportRejectsXLSXZipBomb：T81 —— 小文件高压缩比的 xlsx（zip 炸弹）
+// 在 HTTP 层必须是 400 invalid_param，绝不能让服务先解压再 OOM。
+func TestTimetableImportRejectsXLSXZipBomb(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+
+	// 解压后 4MB 全 0、压缩后只有几 KB：压缩比远超 100:1。
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.CreateHeader(&zip.FileHeader{Name: "xl/worksheets/sheet1.xml", Method: zip.Deflate})
+	if err != nil {
+		t.Fatalf("创建 zip 条目失败：%v", err)
+	}
+	if _, err := io.CopyN(w, zeroByteReader{}, 4<<20); err != nil {
+		t.Fatalf("写 zip 条目失败：%v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("关闭 zip 失败：%v", err)
+	}
+	bomb := buf.Bytes()
+	if len(bomb) > 1<<20 {
+		t.Fatalf("炸弹压缩后应远小于 1MB，实际 %d 字节", len(bomb))
+	}
+
+	code, out := post(t, s, "/api/timetable/import", importBody("课表.xlsx", bomb))
+	if code != http.StatusBadRequest {
+		t.Fatalf("zip 炸弹应 400，实际 %d %v", code, out)
+	}
+	if out["error"] != "invalid_param" {
+		t.Fatalf("错误码应为 invalid_param：%v", out)
+	}
+}
+
+// zeroByteReader 生成全 0 字节而不占内存（给 zip 炸弹测试用）。
+type zeroByteReader struct{}
+
+func (zeroByteReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 0
+	}
+	return len(p), nil
+}
+
+// TestTimetableImportRejectsOversizeXLSXRowCount：T81 —— 超过 5000 行的 xlsx 也 400。
+func TestTimetableImportRejectsOversizeXLSXRowCount(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+
+	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+	sw, err := f.NewStreamWriter("Sheet1")
+	if err != nil {
+		t.Fatalf("创建流式写入器失败：%v", err)
+	}
+	rows := timetable.MaxXLSXRows + 1
+	for i := 0; i < rows; i++ {
+		cell, _ := excelize.CoordinatesToCellName(1, i+1)
+		values := []any{"课", "1", "08:00", "09:40"}
+		if i == 0 {
+			values = []any{"名称", "星期", "开始", "结束"}
+		}
+		if err := sw.SetRow(cell, values); err != nil {
+			t.Fatalf("写第 %d 行失败：%v", i+1, err)
+		}
+	}
+	if err := sw.Flush(); err != nil {
+		t.Fatalf("flush 失败：%v", err)
+	}
+	raw, err := f.WriteToBuffer()
+	if err != nil {
+		t.Fatalf("导出 xlsx 失败：%v", err)
+	}
+
+	code, out := post(t, s, "/api/timetable/import", importBody("课表.xlsx", raw.Bytes()))
+	if code != http.StatusBadRequest {
+		t.Fatalf("超行数上限应 400，实际 %d %v", code, out)
+	}
+	if out["error"] != "invalid_param" {
+		t.Fatalf("错误码应为 invalid_param：%v", out)
 	}
 }
 

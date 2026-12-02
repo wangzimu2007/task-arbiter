@@ -106,12 +106,46 @@ func (s *ChannelStore) Create(ch Channel) (Channel, error) {
 
 // Update 更新渠道：不存在返回 ErrChannelNotFound。
 func (s *ChannelStore) Update(ch Channel) (Channel, error) {
+	return s.updateWith(ch, func(c Channel) (Channel, error) { return c.Validate() })
+}
+
+// UpdateAllowingEnvSecrets 更新渠道，但完整性校验允许「环境变量补齐密钥」（T53）。
+//
+// 语义：文件配置本身不完整（例如 token 只在 ARBITER_NOTIFY_SECRET_* 里）时，
+// 用「环境变量注入后的有效配置」做 provider 校验；通过后**只落盘文件配置**
+// （不含环境变量值）—— 这样 env-only 密钥的渠道也能在管理 API 里改名字/地址，
+// 又不会把密钥写进 notify-channels.json。
+func (s *ChannelStore) UpdateAllowingEnvSecrets(ch Channel) (Channel, error) {
+	return s.updateWith(ch, func(c Channel) (Channel, error) {
+		normalized, err := c.normalize()
+		if err != nil {
+			return Channel{}, err
+		}
+		provider, ok := ProviderFor(normalized.Type)
+		if !ok {
+			return Channel{}, fmt.Errorf("不支持的通知渠道类型 %q（支持：%s）",
+				normalized.Type, strings.Join(SupportedTypes(), " / "))
+		}
+		rawErr := provider.Validate(normalizeConfig(normalized.Config))
+		if rawErr == nil {
+			return normalized, nil
+		}
+		// 文件配置不全：用 env 注入后的有效配置再判一次（错误仍按文件字段报）。
+		if effErr := provider.Validate(normalizeConfig(ApplyEnvSecrets(normalized).Config)); effErr != nil {
+			return Channel{}, rawErr
+		}
+		return normalized, nil
+	})
+}
+
+// updateWith 是 Update/UpdateAllowingEnvSecrets 的共同实现：加载 → 归一化/校验 → 落盘。
+func (s *ChannelStore) updateWith(ch Channel, prepare func(Channel) (Channel, error)) (Channel, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.loadLocked(); err != nil {
 		return Channel{}, err
 	}
-	normalized, err := ch.Validate()
+	normalized, err := prepare(ch)
 	if err != nil {
 		return Channel{}, err
 	}

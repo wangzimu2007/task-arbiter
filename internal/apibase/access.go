@@ -101,6 +101,18 @@ const (
 	// 设上限也能挡住手滑把 1 天写成 100000 天的请求。
 	maxLANTokenTTL = 10 * 365 * 24 * time.Hour
 
+	// EnvLANToken 是局域网令牌的环境变量注入通道（T53）。
+	//
+	// 优先级：环境变量 > <数据目录>/lan-token.txt > 自动生成。
+	// 用途：CI/无人值守/临时实例不想把令牌落进文件；或运维用 secret 注入避免明文文件。
+	// 安全影响（文档 docs/OPERATIONS.md 写清）：
+	//   - 环境变量优先且**不落盘、不同步 ProgramData**，服务重启后仍以环境变量为准；
+	//   - 环境变量对所有能读服务进程环境的身份可见（管理员/同会话进程），并非比文件更安全
+	//     的隔离，只是换了一条注入通道；真正保护靠文件 ACL（T37/T60）与最小权限账号（T66）；
+	//   - 环境变量存在时 `/api/lan-token/rotate` 会明确拒绝（409 env_managed），
+	//     避免「轮换成功但重启又被环境变量盖回去」的错位。
+	EnvLANToken = "ARBITER_LAN_TOKEN"
+
 	// desktopCapabilityRequiredError 是「声称桌面端但没带对 capability」的错误码。
 	desktopCapabilityRequiredError = "desktop_capability_required"
 
@@ -402,6 +414,18 @@ func (s *Server) lanTokenLocked() string {
 		return s.lanToken
 	}
 
+	// T53：环境变量优先于文件（避免必须落明文文件）。值必须是 64 个 hex 字符；
+	// 不合法时忽略并落回文件路径（不拦服务，但留一行警告便于排障）。
+	// 注意：环境变量令牌**不同步** ProgramData 副本，也不写数据目录——见 EnvLANToken 注释。
+	if tok := strings.TrimSpace(os.Getenv(EnvLANToken)); tok != "" {
+		if isLANToken(tok) {
+			s.lanToken = tok
+			log.Printf("局域网令牌来自环境变量 %s（优先于 %s，不落盘/不同步 ProgramData）", EnvLANToken, s.LANTokenPath())
+			return tok
+		}
+		log.Printf("警告：环境变量 %s 不是 %d 位 hex，已忽略（改按令牌文件处理）", EnvLANToken, lanTokenBytes*2)
+	}
+
 	path := s.LANTokenPath()
 	if b, err := os.ReadFile(path); err == nil {
 		if tok := strings.TrimSpace(string(b)); isLANToken(tok) {
@@ -500,9 +524,28 @@ func newLANToken() string {
 	return hex.EncodeToString(buf)
 }
 
+// lanTokenEnv 返回环境变量里合法的局域网令牌；ok=false 表示未设置或不合法。
+func lanTokenEnv() (string, bool) {
+	tok := strings.TrimSpace(os.Getenv(EnvLANToken))
+	if tok != "" && isLANToken(tok) {
+		return tok, true
+	}
+	return "", false
+}
+
+// LANTokenEnvManaged 报告局域网令牌是否由环境变量 ARBITER_LAN_TOKEN 管理。
+//
+// 给轮换端点和文档用：环境变量优先时轮换文件没有意义（重启后环境变量又赢），
+// 所以明确拒绝而不是假装轮换成功。
+func (s *Server) LANTokenEnvManaged() bool {
+	_, ok := lanTokenEnv()
+	return ok
+}
+
 // RotateLANToken 生成新令牌、覆盖落盘副本、并立即切换内存中的令牌（无 TTL，永不过期）。
 //
 // 内部走 RotateLANTokenWithTTL(0)，保留这个无参入口给既有调用方/测试。
+// T53：令牌由环境变量注入时拒绝轮换（见 RotateLANTokenWithTTL 顶部）。
 func (s *Server) RotateLANToken() (string, error) {
 	_, _, err := s.RotateLANTokenWithTTL(0)
 	if err != nil {
@@ -533,6 +576,10 @@ func (s *Server) RotateLANTokenWithTTL(ttl time.Duration) (rotatedAt, expiresAt 
 	s.tokenMu.Lock()
 	defer s.tokenMu.Unlock()
 
+	// T53：环境变量注入的令牌不归文件管 —— 明确拒绝，避免「轮换成功但重启又变回去」。
+	if _, managed := lanTokenEnv(); managed {
+		return time.Time{}, time.Time{}, fmt.Errorf("局域网令牌由环境变量 %s 管理：请更新环境变量并重启服务（服务不会轮换环境变量令牌）", EnvLANToken)
+	}
 	// 1 步令牌先拦过了；这里再兜一次本机判定。
 	// 注意：严格模式下**本机桌面端**即使在中间件跳过了令牌闸门（见 LANTokenRotatePath
 	// 的例外说明），也必须在这里通过完整桌面身份链，不会因为跳过令牌就放行普通进程。
@@ -646,6 +693,15 @@ func (s *Server) ServeLANTokenRotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// T53：环境变量注入的令牌不归文件管——明确 409，避免「轮换成功但重启后又变回去」。
+	if s.LANTokenEnvManaged() {
+		WriteJSON(w, http.StatusConflict, map[string]any{
+			"error":       "env_managed",
+			"hint":        "局域网令牌由环境变量 " + EnvLANToken + " 管理：请更新环境变量并重启服务",
+			"envPriority": true,
+		})
+		return
+	}
 	rotatedAt, expiresAt, err := s.RotateLANTokenWithTTL(ttl)
 	if err != nil {
 		log.Printf("警告：轮换局域网令牌失败：%v", err)

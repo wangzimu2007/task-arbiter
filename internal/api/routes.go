@@ -83,5 +83,7 @@ func (s *Server) Handler() http.Handler {
 	// 默认设置下等价于直通，对外行为与加中间件前完全一致。
 	// T76：panic 兜底再包一层（最外层），鉴权中间件自身的 panic 也兜住 —— 回 500 +
 	// 写一行审计，绝不让一次 handler panic 崩掉 LocalSystem 服务进程。
-	return s.RecoverMiddleware(s.AccessMiddleware(mux))
+	// T53：限流放在访问控制**外面**（recover 里面）：先按 IP+令牌扣桶，洪水请求在
+	// 鉴权/审计之前就被 429 挡掉；非白名单端点（绝大多数）完全不受影响。
+	return s.RecoverMiddleware(s.RateLimitMiddleware(s.AccessMiddleware(mux)))
 }

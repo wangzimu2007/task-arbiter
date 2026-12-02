@@ -245,6 +245,11 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, code, body)
 }
 func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
+	// T53 优雅停止：停止流程开始后不再签发新租约（已运行任务的 release/renew 不受影响）。
+	// 放在 Decode 之前：停止期间连请求体都不必读，客户端能立刻拿到 503 + Retry-After。
+	if s.RejectIfStopping(w) {
+		return
+	}
 	var req struct {
 		ID     string `json:"id"`
 		TTLMin *int   `json:"ttlMin"`

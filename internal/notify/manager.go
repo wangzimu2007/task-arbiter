@@ -151,26 +151,50 @@ func NewManager(path string, client *http.Client, now func() time.Time, logf fun
 }
 
 // Channels 返回全部渠道（含密钥；**只允许服务端内部使用**）。
-func (m *Manager) Channels() ([]Channel, error) { return m.store.List() }
+//
+// T53：返回的是「应用了环境变量密钥注入」后的有效视图（文件内容不变）。
+func (m *Manager) Channels() ([]Channel, error) {
+	channels, err := m.store.List()
+	if err != nil {
+		return nil, err
+	}
+	return ChannelsWithEnvSecrets(channels), nil
+}
 
 // Summaries 返回脱敏后的渠道列表（加载失败时返回空列表并记日志）。
+//
+// T53：先应用环境变量密钥注入，再生成摘要——否则「密钥只在环境变量里」的渠道
+// 会被误显示为未配置。
 func (m *Manager) Summaries() []ChannelSummary {
 	channels, err := m.store.List()
 	if err != nil {
 		m.logf("读取通知渠道失败（按空列表展示）：%v", err)
 		return []ChannelSummary{}
 	}
-	return ChannelSummaries(channels)
+	return ChannelSummaries(ChannelsWithEnvSecrets(channels))
 }
 
-// Channel 按 id 取渠道。
+// Channel 按 id 取渠道（返回**文件里的原始配置**）。
+//
+// 刻意不做环境变量注入：管理 API（编辑/删除/测试）用它做「读旧值 → 合并 → 写回」，
+// 一旦这里返回注入后的密钥，更新接口就会把环境变量密钥落到 notify-channels.json。
+// 需要「发送时有效配置」的路径（Dispatch/TestChannel/SendChannel/摘要）各自调
+// ApplyEnvSecrets（见 secretenv.go）。
 func (m *Manager) Channel(id string) (Channel, bool, error) { return m.store.Get(id) }
 
 // CreateChannel 新建渠道。
 func (m *Manager) CreateChannel(ch Channel) (Channel, error) { return m.store.Create(ch) }
 
-// UpdateChannel 更新渠道。
+// UpdateChannel 更新渠道（文件配置必须完整通过校验）。
 func (m *Manager) UpdateChannel(ch Channel) (Channel, error) { return m.store.Update(ch) }
+
+// UpdateChannelAllowingEnvSecrets 更新渠道：完整性校验允许环境变量补齐密钥（T53），
+// 落盘仍只用文件配置（环境变量值不会被写进 notify-channels.json）。
+//
+// 管理 API 用它：env-only 密钥的渠道也能改名/改地址；而密钥仍只存在于环境变量里。
+func (m *Manager) UpdateChannelAllowingEnvSecrets(ch Channel) (Channel, error) {
+	return m.store.UpdateAllowingEnvSecrets(ch)
+}
 
 // DeleteChannel 删除渠道。
 func (m *Manager) DeleteChannel(id string) (bool, error) { return m.store.Delete(id) }
@@ -186,6 +210,7 @@ func (m *Manager) ServerChanChannels() ([]Channel, error) {
 	if err != nil {
 		return nil, err
 	}
+	channels = ChannelsWithEnvSecrets(channels)
 	out := make([]Channel, 0, len(channels))
 	for _, ch := range channels {
 		if ch.Enabled && canonicalType(ch.Type) == "serverchan" {
@@ -221,6 +246,7 @@ func (m *Manager) TestChannel(ctx context.Context, id string) (Delivery, error) 
 	if !ok {
 		return Delivery{}, ErrChannelNotFound
 	}
+	ch = ApplyEnvSecrets(ch)
 	provider, ok := ProviderFor(ch.Type)
 	if !ok {
 		return Delivery{}, errors.New("不支持的通知渠道类型")
@@ -249,6 +275,7 @@ func (m *Manager) TestChannel(ctx context.Context, id string) (Delivery, error) 
 
 // SendChannel 向单个渠道发送一条消息（不分发、不去重、不检查开关；供兼容层使用）。
 func (m *Manager) SendChannel(ctx context.Context, ch Channel, msg Message) Delivery {
+	ch = ApplyEnvSecrets(ch)
 	provider, ok := ProviderFor(ch.Type)
 	if !ok {
 		return Delivery{
@@ -308,6 +335,8 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 		m.countSkipReason(report.Reason)
 		return report
 	}
+	// T53：环境变量密钥注入（文件不变）；分发/校验都用有效配置。
+	channels = ChannelsWithEnvSecrets(channels)
 
 	// 第一遍：静态筛选（启用 / 级别 / 渠道免打扰）。先收集，命中去重时不再产生记录。
 	type target struct {

@@ -284,7 +284,9 @@ func (s *Server) serveNotifyChannelUpdate(w http.ResponseWriter, r *http.Request
 		}
 		updated.Config = merged
 	}
-	ch, err := mgr.UpdateChannel(updated)
+	// T53：更新用 UpdateChannelAllowingEnvSecrets —— 文件配置可能缺密钥（密钥只在
+	// 环境变量里），校验要看「env 注入后的有效配置」，但落盘仍只用文件配置。
+	ch, err := mgr.UpdateChannelAllowingEnvSecrets(updated)
 	if err != nil {
 		s.writeNotifyChannelError(w, err)
 		return
