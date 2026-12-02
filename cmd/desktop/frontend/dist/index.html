@@ -1,7 +1,11 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
+    <meta charset="UTF-8" />
+  <!-- T73 WebView 硬化：CSP 限制资源来源；仍保留 unsafe-inline/eval 因为整个界面是内联脚本，
+       且 Wails 运行时/绑定依赖 eval。connect-src 只允许本机服务（含自动选端口 8788+ 与 PWA 同源）。
+       外链由脚本统一交给系统浏览器（见 body 末尾 t73 处理），不允许 WebView 内导航到外部站点。 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- T25 移动与外部生态：PWA 可安装（由浏览器/LAN 访问时）+ 移动端适配。
        manifest 与 sw.js 都在 dist 根目录；SW 只缓存应用壳，绝不缓存 /api（见 sw.js 注释）。 -->
@@ -18625,5 +18629,39 @@ function auditCategoryLabel(cat, tf) {
     setTimeout(loadForecast, 1300);
   })();
   </script>
+
+<script>
+// T73：外部链接一律交给系统默认浏览器打开，禁止 WebView 内导航到外部站点。
+// - Wails 运行时提供 BrowserOpenURL 时优先使用（系统浏览器 + 不共享 WebView 会话）；
+// - 纯浏览器/PWA 环境退回 window.open(noopener)。
+(function () {
+  function openExternal(url) {
+    try {
+      if (window.runtime && typeof window.runtime.BrowserOpenURL === "function") {
+        window.runtime.BrowserOpenURL(url);
+        return true;
+      }
+    } catch (e) { /* fallthrough */ }
+    try {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return true;
+    } catch (e) { return false; }
+  }
+  document.addEventListener("click", function (ev) {
+    var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+    if (!a) return;
+    var href = String(a.getAttribute("href") || "").trim();
+    if (!href) return;
+    var external = /^(https?:)?\/\//i.test(href) || /^mailto:/i.test(href);
+    if (!external) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    openExternal(href);
+  }, true);
+  // 阻止拖入文件在 WebView 里打开（应用不支持文件拖放）。
+  window.addEventListener("dragover", function (ev) { ev.preventDefault(); }, false);
+  window.addEventListener("drop", function (ev) { ev.preventDefault(); }, false);
+})();
+</script>
 </body>
 </html>

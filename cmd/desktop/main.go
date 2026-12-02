@@ -1124,12 +1124,14 @@ func main() {
 	startTray(app)
 
 	err := wails.Run(&options.App{
-		Title:            "任务仲裁 · task-arbiter",
-		Width:            1180,
-		Height:           760,
-		MinWidth:         900,
-		MinHeight:        600,
-		AssetServer:      &assetserver.Options{Assets: assets},
+		Title:       "任务仲裁 · task-arbiter",
+		Width:       1180,
+		Height:      760,
+		MinWidth:    900,
+		MinHeight:   600,
+		AssetServer: &assetserver.Options{Assets: assets},
+		// T73：禁用 WebView 文件拖放（应用不支持拖入文件）。
+		DragAndDrop:      &options.DragAndDrop{DisableWebViewDrop: true},
 		BackgroundColour: &options.RGBA{R: 250, G: 247, B: 240, A: 1},
 		Bind:             []any{app},
 		OnStartup: func(ctx context.Context) {
@@ -1150,6 +1152,8 @@ func main() {
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
+			// T73：桌面看板不需要捏合缩放，关掉可减少 WebView 暴露面。
+			DisablePinchZoom: true,
 		},
 	})
 	if err != nil {

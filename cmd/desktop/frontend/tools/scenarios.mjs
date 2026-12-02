@@ -2846,7 +2846,61 @@ export const scenarios = [
     },
   },
 
-  // ---------- 17.4. 顶部 Tab 分区（长页面分屏）----------
+  // ---------- 17.3. T73 WebView 硬化（CSP / 外链 / 拖放）----------
+{
+  name: 't73-security',
+  title: 'WebView 硬化：CSP 元标签、外链交给系统浏览器、内部链接不拦截、拖放事件被阻止',
+  run: async (page, { check }) => {
+    const meta = await page.evaluate(() => {
+      const m = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+      return m ? m.getAttribute('content') : '';
+    });
+    check('存在 CSP 元标签', !!meta, meta);
+    check('CSP 限制默认来源/对象/框架', /default-src 'self'/.test(meta) && /object-src 'none'/.test(meta) && /frame-src 'none'/.test(meta), meta);
+    check('CSP connect-src 只放行本机服务', /connect-src[^;]*127\.0\.0\.1/.test(meta) && !/connect-src[^;]*'\*'/.test(meta) && !/connect-src[^;]*https:\/\/\*/.test(meta), meta);
+
+    // 外链点击 → BrowserOpenURL 收到原 URL，且不触发页面导航
+    const ext = await page.evaluate(() => {
+      window.__t73Opened = null;
+      window.runtime = window.runtime || {};
+      const saved = window.runtime.BrowserOpenURL;
+      window.runtime.BrowserOpenURL = (u) => { window.__t73Opened = u; };
+      const a = document.createElement('a');
+      a.href = 'https://example.com/t73-check';
+      a.textContent = 'external';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      const out = window.__t73Opened;
+      window.runtime.BrowserOpenURL = saved;
+      return out;
+    });
+    check('外链交给 BrowserOpenURL（系统浏览器）', ext === 'https://example.com/t73-check', ext);
+
+    const internal = await page.evaluate(() => {
+      window.__t73Opened = null;
+      window.__t73Clicked = false;
+      const a = document.createElement('a');
+      a.href = '#t73-internal';
+      a.textContent = 'internal';
+      a.addEventListener('click', (ev) => { window.__t73Clicked = true; ev.preventDefault(); });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return { opened: window.__t73Opened, clicked: window.__t73Clicked };
+    });
+    check('内部锚点不被外链处理拦截', internal.opened === null && internal.clicked === true, internal);
+
+    const drop = await page.evaluate(() => {
+      const ev = new Event('drop', { bubbles: true, cancelable: true });
+      window.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+    check('文件拖放被阻止（defaultPrevented）', drop === true, drop);
+    check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+  },
+},
+// ---------- 17.4. 顶部 Tab 分区（长页面分屏）----------
 {
   name: 'tabs',
   title: '顶部 Tab：6 个分区（设备/历史已拆开）、默认总览、切换显隐、日历归排期、跨 Tab 跳转自动切页、选择持久化',
