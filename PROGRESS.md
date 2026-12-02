@@ -1749,3 +1749,11 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - **T75（更严）**：默认只读回退；`-allow-local-write` 才可写且必须先拿锁，拿不到拒绝启动；锁 `data\arbiter.db.lock`（pid+启动时间双因子），持有者已死才接管，崩溃残留自动识别；含 kill 持锁进程后接管测试；docs 写清。
 - **补强**：T84 只读打开（mode=ro/immutable=1）+ verify 后目录无新增文件；T82 先验 v1 消费方字段再改 + v1/v2 字段共存 fixture + 修 `scripts/routes.go:19` 口径；T83 「9 个测试」= cmd/desktop/app_test.go 的 Go 测试，两层都要过，顺序：签到窗口+令牌/待还 → 保护名单 → 规则/DAG → 新建任务。
 - planctl 校验通过：**81 任务，done 44 / todo 37**；18:00 自动任务提示词已更新。
+
+## 2026-12-02 17:5x 审计止损线并入（T75/T76/T82）+ 终局报告要求
+
+- **T75 止损线**：若改动 >200 行或需改 api.New 初始化路径 → 立即 block 并拆 A（锁文件+双因子接管，独立可测）/ B（桌面壳只读回退 + -allow-local-write，不硬塞今晚，不留半成品）。
+- **T76 止损线**：先 grep mustJSON 调用点；≤10 处一次改完，>10 处拆两步（先 goroutine recover 止血，再单独改 mustJSON 签名），顺序不能反。
+- **T82-A1 形状**：GET /api/debts 必须返回 v1 的 `{debts, ledger, check}` 三件套而非数组（只回数组会让 _debt.ps1 的 $r.ledger 为 null，等于修一半）。
+- **明早终局报告要求**：① T86/T57/T75 三项各自状态（完成/被用户门挡住）；② 每项门禁数字与复审结论；③ 审计不成立结论写进 `docs/PENDING-FIXES.md`（不悄悄改口径）；④ 今晚实际部署了什么/没部署什么（默认什么都没部署）。
+- 节奏：保持停工到 18:00；出现「需用户操作」项（T86 scope、T57 应用）停下等，不自行绕。

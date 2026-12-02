@@ -284,3 +284,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - T75：默认只读回退；`-allow-local-write` 才可写且必须先拿 DB 锁（pid+启动时间双因子，已死才可接管）；崩溃残留自动识别 + 测试。
 - 补强：T84 只读打开 + verify 后无新增文件；T82 字段共存 fixture + routes.go 口径修正 + 先验 v1 消费方；T83 9 个 Go 测试 + 20 JS + 26 harness，顺序 签到/令牌→保护名单→规则DAG→新建任务。
 - 计划：81 任务 done 44 / todo 37；18:00 自动任务已同步全部确认。
+
+## 2026-12-02 17:5x 审计止损线并入（T75/T76/T82）+ 终局报告要求
+
+- T75：>200 行或需改 api.New 初始化路径 → block 拆 A/B（B 不硬塞今晚）；锁文件+双因子接管+kill 接管测试+docs。
+- T76：先 grep mustJSON 调用点；>10 处先 recover 再改签名。
+- T82：A1 返回 {debts,ledger,check} 三件套；A2 先验消费方字段，v1+v2 共存；routes.go 口径修正。
+- 明早终局报告：T86/T57/T75 单独状态、门禁+复审、审计不成立写 PENDING-FIXES、部署了什么/没部署什么（默认未部署）。
+- 18:00 前保持停工；需用户操作项停下等。
