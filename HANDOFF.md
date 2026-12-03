@@ -451,3 +451,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U5 `index.html` 头部泄漏修复未目视、U6 wrap 日志中文乱码。清单见 `PROGRESS.md` 14:00 段。
 - 已关闭：T66（用户确认单用户保持 LocalSystem）；T65 无采购计划。
 - **本轮未改代码**（P0 是还原文物），未暂停目标（无活动 goal）。
+
+## 2026-12-03 17:35 路径债责任归属
+
+- **负责人：lead（task-arbiter 维护者）**；合规层只负责编码/质量门禁，不负责路径改造。
+- 当前：`D:\AI\task-arbiter\wrap-task.ps1` 已恢复（18333 B，sha 92A2495…，PS5 parser 0），
+  14 个 VBS 可解析；**未修改 E:\tools\bgi-scan**（合规硬约束）。
+- 彻底解决需授权修改 `E:\tools\bgi-scan\launch\*.vbs`（选项 A）；不授权则保持 B/兼容状态。
+- 详情/验收/回滚：`.handoff/20261203-173500-path-debt-ownership.md`
