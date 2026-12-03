@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wangzimu2007/task-arbiter/internal/backup"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // backupManager 返回共享的备份管理器（T59：与自动备份调度共用同一实例，
@@ -233,6 +234,12 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	// Save 回去（Save 是全量替换，会静默覆盖刚恢复的数据）。
 	s.Lock()
 	pre, err := m.RestoreWith(name, req.Passphrase)
+	var mrep *store.MigrationReport
+	var merr error
+	if err == nil {
+		// 2026-12-03：恢复旧 schema 备份后自动迁移，避免依赖人工重启服务。
+		mrep, merr = s.Store.MigrateTo(store.SchemaVersion)
+	}
 	s.Unlock()
 
 	if err != nil {
@@ -253,14 +260,28 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if merr != nil {
+		s.recordBackupEvent("backup_restore_migration_failed", backupActor(r), map[string]any{
+			"name": name, "preRestoreBackup": pre, "error": merr.Error(),
+		}, r)
+		writeJSON(w, http.StatusInternalServerError, errBody("restore_migration_failed",
+			"备份已恢复，但 schema 自动迁移失败："+merr.Error()+"；请重启服务或手工执行 migrate"))
+		return
+	}
 	s.recordBackupEvent("backup_restored", backupActor(r), map[string]any{
 		"name":             name,
 		"preRestoreBackup": pre,
+		"schemaFrom":       mrep.From,
+		"schemaTo":         mrep.To,
+		"schemaSteps":      len(mrep.Steps),
 	}, r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":               true,
 		"restoredFrom":     name,
 		"preRestoreBackup": pre,
+		"schemaFrom":       mrep.From,
+		"schemaTo":         mrep.To,
+		"schemaSteps":      len(mrep.Steps),
 	})
 }
 

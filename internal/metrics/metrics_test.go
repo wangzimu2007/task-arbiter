@@ -275,3 +275,38 @@ func TestSamplerStartSamplesImmediately(t *testing.T) {
 	cancel()
 	s.Wait() // 等采样 goroutine 退出，避免 TempDir cleanup 与写 CSV 竞态（CI flake）
 }
+
+// TestSamplerRetriesInitialFailure：首次写 CSV 失败后，RetryDelay 到点重试一次并成功。
+func TestSamplerRetriesInitialFailure(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "metrics.csv")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSampler(path, fakeProbes{r: core.ProbeResult{CPUUtilPct: 7, CPUOK: true}})
+	s.RetryDelay = 30 * time.Millisecond
+	s.Interval = time.Hour
+	ctx, cancel := context.WithCancel(context.Background())
+	s.Start(ctx)
+	// 让首次采样先撞上“路径是目录”的错误，再把目录移走。
+	time.Sleep(10 * time.Millisecond)
+	if err := os.Remove(path); err != nil {
+		cancel()
+		s.Wait()
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if st, err := os.Stat(path); err == nil && st.Size() > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			s.Wait()
+			t.Fatal("首次采样失败后没有在重试窗口内生成 CSV")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	s.Wait()
+}

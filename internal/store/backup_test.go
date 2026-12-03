@@ -269,3 +269,38 @@ func TestRestoreFromSnapshotWithoutRulesTable(t *testing.T) {
 		t.Fatalf("其它表应正常恢复：%+v", after.Tasks)
 	}
 }
+
+// TestRestoreFromThenMigrateTo：恢复旧 schema 快照后，MigrateTo 能把库结构补到当前版本。
+func TestRestoreFromThenMigrateTo(t *testing.T) {
+	db, _ := openTestDB(t, sampleState("旧库"))
+	snap := filepath.Join(t.TempDir(), "arbiter-20261202-010000.db")
+	if err := db.SnapshotTo(snap); err != nil {
+		t.Fatal(err)
+	}
+	// 把快照里的 schemaVersion 改成 1，模拟旧备份。
+	conn, err := sql.Open("sqlite", snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`UPDATE meta SET value='1' WHERE key='schemaVersion'`); err != nil {
+		conn.Close()
+		t.Fatal(err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RestoreFrom(snap); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := db.MigrateTo(SchemaVersion)
+	if err != nil {
+		t.Fatalf("恢复后迁移失败：%v", err)
+	}
+	if rep.From != 1 || rep.To != SchemaVersion || len(rep.Steps) == 0 {
+		t.Fatalf("迁移报告不对：%+v", rep)
+	}
+	got, err := db.StoredSchemaVersion()
+	if err != nil || got != SchemaVersion {
+		t.Fatalf("schemaVersion 未到当前版本：got=%d err=%v", got, err)
+	}
+}

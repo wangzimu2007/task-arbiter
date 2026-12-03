@@ -465,6 +465,9 @@ type Sampler struct {
 	Interval  time.Duration    // 0 用 SampleInterval
 	Retention int              // 0 用 RetentionDays
 
+	// RetryDelay 是首次采样失败后的重试间隔；0 用 2s（测试可注入短值）。
+	RetryDelay time.Duration
+
 	// wg 让测试在 cancel 后等待采样 goroutine 真正退出（否则 TempDir cleanup
 	// 可能撞上还在写 CSV 的 goroutine：CI 上出现过 "directory is not empty"）。
 	wg sync.WaitGroup
@@ -520,9 +523,9 @@ func (s *Sampler) Start(ctx context.Context) {
 		defer s.wg.Done()
 		safego.Do("metrics-sample", func() {
 			s.prune()
-			if err := s.SampleOnce(); err != nil {
-				log.Printf("资源趋势采样失败（旁路，不影响服务）：%v", err)
-			}
+			// 2026-12-03：部署 ACL 重写窗口里首次采样可能被拒；2s 后重试一次，
+			// 避免整段趋势从启动第一分钟就缺行（仍只重试一次，失败不阻塞服务）。
+			s.sampleInitial(ctx)
 		})
 		lastPrune := s.now()
 		t := time.NewTicker(s.interval())
@@ -547,6 +550,27 @@ func (s *Sampler) Start(ctx context.Context) {
 }
 
 // prune 裁剪旧行；失败只记日志（趋势是旁路，不能影响服务）。
+// sampleInitial 采首次样本；失败后等待 RetryDelay（默认 2s）重试一次。
+func (s *Sampler) sampleInitial(ctx context.Context) {
+	if err := s.SampleOnce(); err == nil {
+		return
+	} else {
+		log.Printf("资源趋势首次采样失败（旁路，不影响服务）：%v；2s 后重试一次", err)
+	}
+	delay := s.RetryDelay
+	if delay <= 0 {
+		delay = 2 * time.Second
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(delay):
+	}
+	if err := s.SampleOnce(); err != nil {
+		log.Printf("资源趋势首次采样重试仍失败（旁路，不影响服务）：%v", err)
+	}
+}
+
 func (s *Sampler) prune() {
 	n, err := Prune(s.Path, s.now(), s.retention())
 	if err != nil {
