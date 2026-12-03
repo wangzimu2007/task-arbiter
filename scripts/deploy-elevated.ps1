@@ -197,6 +197,17 @@ if ($req.replaceDesktop) {
         Copy-Item $target $bak -Force
         Log ("备份原桌面端：{0}" -f $bak)
       }
+      # 2026-12-03：只保留最近 5 份 .bak-*；更旧的移到 deploy-artifacts（不删除）
+      $bakDir = Join-Path $repo 'deploy-artifacts\old-desktop-backs'
+      $baks = @(Get-ChildItem ($target + '.bak-*') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+      if ($baks.Count -gt 5) {
+        New-Item -ItemType Directory -Force $bakDir | Out-Null
+        $baks | Select-Object -Skip 5 | ForEach-Object {
+          try { Move-Item -LiteralPath $_.FullName -Destination (Join-Path $bakDir $_.Name) -Force -ErrorAction Stop }
+          catch { Log ('警告：旧桌面备份轮转失败：' + $_.Exception.Message) }
+        }
+        Log ('桌面备份轮转：保留 {0} 份，移走 {1} 份' -f [Math]::Min(5,$baks.Count), [Math]::Max(0,$baks.Count-5))
+      }
       # 源文件稳定性检查：连续两次间隔 1s 大小/时间戳一致才复制（避免构建中途拿到半成品）
       $stable = $false
       for ($i = 0; $i -lt 8; $i++) {
@@ -208,6 +219,16 @@ if ($req.replaceDesktop) {
       if (-not $stable) { Log '警告：构建产物 8 秒内仍在变化，仍尝试复制' }
       Copy-Item $src $target -Force
       Log ("桌面端已复制到 Program Files：{0}（{1} B）" -f $target, (Get-Item $target).Length)
+      # 2026-12-03 部署硬断言：安装文件必须与构建产物完全一致，且内嵌 UI 标记存在
+      $srcHash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
+      $dstHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+      if ($srcHash -ne $dstHash) { throw ("桌面端复制后 SHA256 不一致：src=$srcHash dst=$dstHash") }
+      $raw = [IO.File]::ReadAllBytes($target)
+      $uiText = [Text.Encoding]::UTF8.GetString($raw)
+      $uiOk = ($uiText.Contains('foldFailed') -or $uiText.Contains('data-retry'))
+      if (-not $uiOk) { throw '桌面端缺少预期 UI 标记（foldFailed/data-retry）' }
+      AddStep 'desktop-verify' $true ("sha256=" + $srcHash + "; ui=ok")
+      Log ("桌面端 SHA256 校验通过：{0}；UI 标记存在" -f $srcHash)
 
       # 迁移：备份旧安装目录（ProgramData）后删除，并更新所有旧快捷方式指向新路径。
       if ($legacyDirs.Count -gt 0) {

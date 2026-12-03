@@ -75,4 +75,31 @@ if ($taskOk) {
 if (-not (Test-Path $resPath)) { Write-Host "超时：未等到结果（看 logs\deploy-elevated.log）" -ForegroundColor Yellow; exit 2 }
 $res = Get-Content $resPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $res.steps | ForEach-Object { Write-Host ("  [{0}] {1}  {2}" -f $(if ($_.ok) { 'OK' } else { 'FAIL' }), $_.name, $_.detail) }
-if ($res.ok) { Write-Host "部署完成 ✓" -ForegroundColor Green; exit 0 } else { Write-Host "部署有失败步骤 ✗（见 logs\deploy-elevated.log）" -ForegroundColor Red; exit 1 }
+
+# 2026-12-03 独立复验：不信任 elevated 自报，安装位必须等于构建产物
+$verifyOk = $true
+if (-not $SkipDesktop) {
+  $built = Join-Path $repo 'cmd\desktop\build\bin\arbiter.exe'
+  $installed = Join-Path $env:ProgramFiles 'arbiter\arbiter.exe'
+  if ((Test-Path -LiteralPath $built) -and (Test-Path -LiteralPath $installed)) {
+    $bh = (Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash
+    $ih = (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
+    if ($bh -ne $ih) {
+      Write-Host ("部署断言失败：安装位 SHA256 与构建不一致（built={0} installed={1}）" -f $bh, $ih) -ForegroundColor Red
+      $verifyOk = $false
+    } else {
+      $uiText = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($installed))
+      if (-not ($uiText.Contains('foldFailed') -or $uiText.Contains('data-retry'))) {
+        Write-Host '部署断言失败：安装位缺少预期 UI 标记（foldFailed/data-retry）' -ForegroundColor Red
+        $verifyOk = $false
+      } else {
+        Write-Host ('部署指纹复验通过：sha256={0}；UI 标记存在' -f $ih) -ForegroundColor Green
+      }
+    }
+  } else {
+    Write-Host '部署断言失败：构建产物或安装位不存在' -ForegroundColor Red
+    $verifyOk = $false
+  }
+}
+
+if ($res.ok -and $verifyOk) { Write-Host "部署完成 ✓" -ForegroundColor Green; exit 0 } else { Write-Host "部署有失败步骤或指纹复验失败 ✗（见 logs\deploy-elevated.log）" -ForegroundColor Red; exit 1 }
