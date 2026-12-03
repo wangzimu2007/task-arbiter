@@ -414,3 +414,14 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - v1 已退役归档：`D:\AI\task-arbiter-v1-archive-20261203`；计划任务 XML 备份在 deploy-artifacts。
 - Arbiter-Health 已改 v2 watchdog；Arbiter-Deferred-Resume 已停用（v2 占位）。
 - T65 用户暂无采购计划，保持未签名/待办。
+
+## 2026-12-03 12:20 通知闭环 A/B/C 完成
+
+- 完成：渠道连续失败告警（应用内，3 次/30min）、任务/规则通知 taskId/ruleId、普通
+  release=failed 的 reportedFailure/lastResult + task_reported_failed、发起方反馈接口
+  `GET /api/tasks/{id}/notify-feedback` + MCP `arbiter_task_feedback`、通知历史 taskId 过滤。
+- 验证：全量 Go 测试、JS22、harness33、A-B 49/0、BOM/硬编码全绿。
+- 部署：service pid 33640，桌面 pid 35896；发布包 `arbiter-0.0.1-dev-2b42025-win64.zip`
+  （sha256 2cdba9f8…）。
+- 24h soak：12:18 起（deploy-artifacts/soak-24h-20261203-121814），到点后跑 soak-analyze。
+- 报告：docs/REPORT-20261203-NOTIFY-CLOSED-LOOP.md；矩阵：docs/NOTIFY-CHANNEL-MATRIX.md。
