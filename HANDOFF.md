@@ -472,3 +472,7 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 报告：docs/REPORT-20261203-ROUND5.md；路径债：docs/PATH-DEBT.md。
 - 2026-12-03 18:47 ADB 真机验证：MuMu 16384 在线，`/api/devices.adb.ok=true`，识别包名/Activity
   （签到工具；游戏映射待游戏前台时复验）；未干扰运行中的 Signin-Evening 租约。
+
+## 最近交接卡（2026-12-04）
+
+- `.handoff/20261204-010000-external-adoption-overnight.md` — Round6 外部自动化纳管（P0 完成，Lumine2 仅 dry-run）
