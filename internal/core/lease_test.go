@@ -193,3 +193,20 @@ func TestTimeJSON(t *testing.T) {
 		t.Fatalf("空时间应容忍：%v", err)
 	}
 }
+
+// TestReclaimOverrun：超过硬上限才回收；未到上限/未过期保持不动。
+func TestReclaimOverrun(t *testing.T) {
+	now := time.Date(2026, 12, 3, 23, 0, 0, 0, time.Local)
+	mk := func(id string, expires time.Time, expired bool) Lease {
+		return Lease{ID: id, ExpiresAt: TimeOf(expires), Expired: expired}
+	}
+	leases := []Lease{
+		mk("fresh", now.Add(time.Hour), false),
+		mk("due", now.Add(-30*time.Minute), true),
+		mk("overrun", now.Add(-4*time.Hour), true),
+	}
+	kept, reclaimed := ReclaimOverrun(leases, now, 180*time.Minute)
+	if len(kept) != 2 || len(reclaimed) != 1 || reclaimed[0].ID != "overrun" {
+		t.Fatalf("回收结果不对：kept=%v reclaimed=%v", kept, reclaimed)
+	}
+}

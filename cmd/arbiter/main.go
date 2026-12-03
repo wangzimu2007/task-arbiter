@@ -661,7 +661,13 @@ func expiryTickWithJump(db *store.DB, probes core.Probes, srv *api.Server, jump 
 // 审计：每次检测到跳变都写一条 clock_jump 事件（kind 已登记在 docs/AUDIT-LOG.md），
 // detail 含跳变方向/秒数/是否平移了租约；写失败只记日志，不影响状态机（旁路语义）。
 func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clockguard.Jump, jumped bool, tracker *leaseClockTracker) {
-	const grace = 60 * time.Minute
+	const (
+		grace = 60 * time.Minute
+		// maxOverrun：过期租约即使持有进程还活着，最多再占 180 分钟；
+		// 与 /api/state 对外展示的 maxOverrunMin 保持一致，防止长命 holder
+		//（如 arbiter-mcp）忘记 release 时永久卡槽。
+		maxOverrun = 180 * time.Minute
+	)
 	now := time.Now()
 	// 先判断有没有启用规则：规则引擎没启用时唯一的探针消费者是 T58 健康通知。
 	hasRules := db.HasEnabledRules()
@@ -671,11 +677,12 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 		probe = probes.Snapshot()
 	}
 	var (
-		events        []preempt.Event
-		ruleEvents    []ruleengine.AuditEvent
-		transitions   []core.LeaseTransition
-		rebased       bool
-		orphanRecords []core.OrphanTaskRecord
+		events         []preempt.Event
+		ruleEvents     []ruleengine.AuditEvent
+		transitions    []core.LeaseTransition
+		rebased        bool
+		orphanRecords  []core.OrphanTaskRecord
+		forceReclaimed []core.Lease
 	)
 	// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
 	err := db.UpdateIf(func(st *core.State) bool {
@@ -690,14 +697,51 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 			}
 		}
 		kept, changed := core.MarkExpired(st.Leases, now, grace, adapters.PIDAlive)
+		// MarkExpired 对「宽限期已过但 holder 仍活着」的租约只标记 overrun 并保留；
+		// 这里再加一道硬上限：超过 maxOverrun 后即使 holder 活着也回收，避免永久卡槽。
+		kept, reclaimed := core.ReclaimOverrun(kept, now, maxOverrun)
+		if len(reclaimed) > 0 {
+			changed = true
+			forceReclaimed = append(forceReclaimed, reclaimed...)
+		}
 		if changed {
 			st.Leases = kept
 			transitions = core.Transitions(before, kept)
-			// T6：过期清理释放了租约（持有进程已死）时，把仍 running 的任务标记为 failed，
+			// T6：过期清理释放了租约时，把仍 running 的任务标记为 failed，
 			// 避免任务永远停在 running 泄漏统计/界面槽位。
 			released := core.ReleasedLeases(before, kept)
+			forceIDs := make(map[string]struct{}, len(reclaimed))
+			for _, l := range reclaimed {
+				forceIDs[l.ID] = struct{}{}
+			}
+			normalReleased := make([]core.Lease, 0, len(released))
+			for _, l := range released {
+				if _, forced := forceIDs[l.ID]; !forced {
+					normalReleased = append(normalReleased, l)
+				}
+			}
 			if fixed := core.ReconcileOrphanTasks(st, released); fixed > 0 {
-				orphanRecords = append(orphanRecords, core.OrphanTaskRecords(released)...)
+				orphanRecords = append(orphanRecords, core.OrphanTaskRecords(normalReleased)...)
+			}
+			// overrun 强制回收与「holder 已死」不同：进程可能还在跑，标 needsManual
+			// 并给出可操作的原因，提醒人工确认/清理。
+			if len(reclaimed) > 0 {
+				byTask := make(map[string]string, len(reclaimed))
+				for _, l := range reclaimed {
+					if l.TaskID != "" {
+						byTask[l.TaskID] = l.ID
+					}
+				}
+				for i := range st.Tasks {
+					t := &st.Tasks[i]
+					if _, ok := byTask[t.ID]; ok && t.Status == core.TaskFailed {
+						t.FailureReason = overrunReclaimReason
+						t.Reason = overrunReclaimReason
+						t.ManualReason = overrunReclaimReason
+						t.NeedsManual = true
+						t.LastResult = "lease_overrun_reclaimed"
+					}
+				}
 			}
 		}
 		changed = changed || rebased
@@ -739,13 +783,43 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 	for _, rec := range orphanRecords {
 		writeOrphanTaskEvent(db, rec, now)
 	}
+	for _, l := range forceReclaimed {
+		writeOverrunReclaimEvent(db, l, now)
+	}
 	for _, ev := range ruleEvents {
 		writeRuleEvent(db, ev, now)
 	}
 	if srv != nil {
 		srv.NotifyLeaseTransitions(transitions)
+		for _, l := range forceReclaimed {
+			srv.NotifyEvent(apibase.NotifyEvent{
+				Event:     "lease_overrun_reclaimed",
+				Severity:  "warn",
+				Title:     "租约强制回收：" + l.Title,
+				Body:      fmt.Sprintf("任务 %s 的租约 %s 已超过到期时间 180 分钟且未释放，已强制回收；持有进程可能仍在运行，请确认。", l.TaskID, l.ID),
+				DedupeKey: "lease_overrun_reclaimed:" + l.ID,
+			})
+		}
 		srv.CheckServiceHealth(probe, probes != nil)
 	}
+}
+
+// overrunReclaimReason 是 overrun 硬上限强制回收时写入任务/通知的原因。
+const overrunReclaimReason = "租约超过到期时间 180 分钟仍未释放（持有进程可能仍在运行），已强制回收；请确认进程是否还在跑"
+
+// writeOverrunReclaimEvent 记录 overrun 硬上限强制回收的审计事件。
+func writeOverrunReclaimEvent(db *store.DB, l core.Lease, now time.Time) {
+	detail, err := json.Marshal(map[string]any{
+		"taskId": l.TaskID, "leaseId": l.ID, "title": l.Title,
+		"holderPid": l.HolderPID, "expiresAt": l.ExpiresAt, "reason": overrunReclaimReason,
+	})
+	if err != nil {
+		return
+	}
+	if err := db.InsertEvent("lease_overrun_reclaimed", "arbiter", string(detail), core.NowRFC3339(now)); err != nil {
+		log.Printf("警告：overrun 强制回收审计写入失败（租约已释放）：%v", err)
+	}
+	log.Printf("租约 overrun 强制回收：task=%s lease=%s holderPid=%d（超过到期 180 分钟）", l.TaskID, l.ID, l.HolderPID)
 }
 
 // writeOrphanTaskEvent 记录一条任务因租约过期释放而自动转为 failed 的审计（T6）。

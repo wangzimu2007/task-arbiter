@@ -135,6 +135,27 @@ func MarkExpired(leases []Lease, now time.Time, grace time.Duration, alive func(
 	return kept, changed
 }
 
+// ReclaimOverrun 回收超过 maxOverrun 仍未释放的过期租约。
+//
+// MarkExpired 在宽限期后若持有进程仍活着，会标记 Overrun 并保留（不强制杀进程）；
+// 但长命持有者（例如 MCP 进程）忘记 release 时会永久占槽。本函数按「到期后总超期」
+// 设硬上限，超过后即使 holder 还活着也回收，交给调用方把任务标 failed/需人工。
+// 只处理已标记 Expired 的租约；maxOverrun<=0 表示禁用。
+func ReclaimOverrun(leases []Lease, now time.Time, maxOverrun time.Duration) (kept, reclaimed []Lease) {
+	if maxOverrun <= 0 {
+		return leases, nil
+	}
+	kept = make([]Lease, 0, len(leases))
+	for _, l := range leases {
+		if l.Expired && !l.ExpiresAt.Std().IsZero() && now.Sub(l.ExpiresAt.Std()) >= maxOverrun {
+			reclaimed = append(reclaimed, l)
+			continue
+		}
+		kept = append(kept, l)
+	}
+	return kept, reclaimed
+}
+
 // 租约状态迁移类型（T58：给审计/通知用，不改变 MarkExpired 的任何判定语义）。
 const (
 	// LeaseExpiredEvent 是租约刚被标记过期（仍占槽，等宽限期内的持有者到安全点）。
