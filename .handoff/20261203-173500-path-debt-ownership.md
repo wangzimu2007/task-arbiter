@@ -13,7 +13,12 @@
 - **未修改 `E:\tools\bgi-scan`**（遵守合规硬约束）。
 - 路径债的“彻底解决”方案已定：`arbiter-client` + VBS 自推导路径 + 归档 v1；因需要动 `E:\tools`，暂停等待用户授权。
 
-## 需要用户选择
+## 用户选择（已确定）
+
+- **A（彻底）已授权**：2026-12-03 17:38，允许修改 `E:\tools\bgi-scan\launch\*.vbs`、迁 `arbiter-client`、清零 v1 引用并归档 v1。
+- 执行窗口：18:00 谷时开始；执行前备份 14 个 VBS 与 v1 目录。
+
+## 备选（未采用）
 
 - **A（彻底）**：授权修改 `E:\tools\bgi-scan\launch\*.vbs`，迁到 `arbiter-client`，清零 v1 引用并归档 v1；
 - **B（不碰 E:\tools）**：保留当前恢复的兼容路径，或仅做 repo/服务侧兼容 shim（junction）。
