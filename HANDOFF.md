@@ -392,3 +392,20 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 早报：docs/MORNING-REPORT-20261203.md（08:20 由后台收尾器自动更新最终 soak 结果）；
   soak 原始分析 docs/SOAK-ANALYSIS-20261203.md，监控/看门狗运行到约 08:27。
 - 仍需用户：T55 v1 退役、T65 签名、T66 服务账号。
+
+- 2026-12-03 08:20 自动收尾早报：docs/MORNING-REPORT-20261203.md（soak 结论见 docs/SOAK-ANALYSIS-20261203.md）
+
+## 2026-12-03 09:00 谷时收工
+
+- **上一张卡的两个 P1 已闭环**：部署在 12-02 15:17 跑通，Program Files 迁移也完成 ——
+  `C:\Program Files\arbiter\arbiter.exe`（02:14:31）、pin sha256 `0809f8a4…`、服务 pid **38248**
+  （uptime 6.8h）、`%LOCALAPPDATA%` 旧路径已不存在。
+- 线上端点核过：`/api/devices`、`/api/cpu/placement`、`/api/audit`、`/api/metrics/history` 均 200；
+  `/api/processes` 405（仅 POST，符合设计）。
+- **soak 复核澄清**：handles 455→605 / 内存 38.5→60MB 是**头 1–2 小时预热**，之后 5 小时稳在
+  handles 603–605、WS 57–60MB；PASS 成立，但报告只给 min/avg/max 会误导（已记 PENDING 建议加稳态段）。
+- 未验证：U1 24h soak 只有 6.17h ｜ U2 analyzer 无稳态段 ｜ U3 ADB 无真机 ｜ U4 T73 视觉需目视 ｜
+  U5 通知 dead-letter 未真发 ｜ U6 恢复旧备份须重启才迁移 ｜ U7 metrics 首采被 ACL 拒。
+  清单在 `PROGRESS.md` 09:00 段。
+- 仍待用户：T55 v1 退役、T65 签名、T66 服务账号。**本轮未动代码**，未暂停目标（无活动 goal）。
+

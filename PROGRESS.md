@@ -1931,3 +1931,50 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 - 新增：notifylog/归属/去重、通知历史/静音/关联、ADB 增强+准入、页面自检、渠道健康/dead-letter、
   support bundle、孤儿任务清理。
 - 早报将在 08:20 自动更新 docs/MORNING-REPORT-20261203.md；soak 监控到 08:27。
+
+## 09:00 收工（12-03，谷时结束）· 第二轮通宵验收与未验证清单
+
+上一张收工卡（12-02 14:00）留了两个 P1：部署卡在空闲门、`ArbiterDeploy` 任务缺失会弹 UAC。**两个都解决了**：
+15:17 那次部署实际跑通（`arbiter.exe.bak-20261202-151807` 是证据），之后 Program Files 迁移也在夜间完成。
+本轮不再重复那两条。
+
+### 这一夜的落地（已核对线上，不是只看提交）
+
+| 项 | 实测 |
+|---|---|
+| 安装位 | `C:\Program Files\arbiter\arbiter.exe`（22,702,080 B，02:14:31）；`%LOCALAPPDATA%` 旧路径**已不存在** |
+| pin | `%PROGRAMDATA%\arbiter\desktop-exe.json` → sha256 `0809f8a4…`、`updatedAt 2026-12-02T18:14:50Z`（= 02:14:50 +08） |
+| 服务 | pid **38248**，`uptimeSec` 24319（≈6.8h，与 02:14 部署吻合），`/api/health` ok |
+| 新端点 | `/api/devices`、`/api/cpu/placement`、`/api/audit`、`/api/metrics/history` 全 **200**；`/api/processes` **405**（仅 POST，符合设计） |
+| 发布物 | `dist/arbiter-0.0.1-dev-59aa0b7-win64.zip`（sha256 `88793ef1…`）+ NSIS + SBOM |
+| 门禁 | gofmt/build/vet 0、Go 全量 0 FAIL、JS 22 套 0 fail、harness 33/33、A-B **49/0** |
+
+### soak 复核：**不是泄漏**，是启动预热 + 5 小时稳态
+
+早报与 `SOAK-ANALYSIS` 只给 min/avg/max（handles 455→615、内存 38.5→60.1MB），单看这两行很像持续增长。
+把 `deploy-artifacts\soak-final2-20261203-021520\samples.jsonl`（75 点 / 6.17h）逐点摊开后结论不同：
+
+| 指标 | 前 1–2 小时 | 之后（约 63 个采样 / 5h） | 判定 |
+|---|---|---|---|
+| handles | 455 → 547 → 557 → 575/581 → 603 | **603–605（±2）持平** | 预热后稳态，不是泄漏 |
+| workingSetMB | 38.5 → 46 → 50 → 58 | **57–60 波动、均值 58** | GC 堆涨到稳态后持平 |
+| goroutines | 基线 13 | 13；仅 34/37/60/62/64–66 点短暂 18–23 后回落 | 探针突发，非累积 |
+| dbBytes | 466,944 | 471,040（+4 KB） | 正常 |
+| tasks | 93 | 100（自动化新增） | 正常 |
+
+**结论**：PASS 成立，但**证据表述要改**——报告应给「稳态段（如最后 3h）的均值/极差」，否则读者会把预热爬升误判成泄漏。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | soak 只有 **6.17 小时**，不是 24h | T54 的 24–72h 目标没达到；报告自己标注「完整连续 24h 证据需更长时间」 | 样本 75 点，02:15:21 → 08:15:34；监控/看门狗 08:27 停 | 下一轮谷时重启监控累计到 24h；analyzer 先用现有 CSV 增量追加，别重开一轮 |
+| U2 | soak 分析器只输出 min/avg/max | 预热阶段的极值会盖住稳态，容易误读成泄漏（本次就是） | `docs/SOAK-ANALYSIS-20261203.md` 与早报都只有 5 行统计；原始 75 点未展开 | 给 `soak-analyze.ps1` 加「稳态段」统计（如最后 50% 样本的均值/极差/斜率）并单独一行输出 |
+| U3 | **ADB 路径没有真机** | 当前无在线设备，只验证了「没有在线 adb 设备」这条空态；多设备/包名→游戏映射/Windows 前台交叉只在单测与 harness | 早报「adb 检测已开启（当前无在线 adb 设备）」；`a8e54f2`/`9750ad8` 只有测试 | 接一台真机/模拟器，验设备列出、映射命中、前台交叉、可选准入（默认关时不得影响准入） |
+| U4 | T73 WebView 硬化的**视觉**没人看过 | WebView2 内容抓不到（UIA/CDP/PrintWindow 都不行），只有 harness 断言与「页面仍正常轮询」的行为证据 | 早报「Windows WebView2 内容仍无法…读取，已加页面自检面板缓解」；`acfeaf0` harness 8 断言 | 由用户目视一次：CSP 生效后页面无功能回退、外链走系统浏览器、拖放/捏合被禁 |
+| U5 | 通知 **dead-letter / 渠道健康**没真发过 | 重试退避与最终失败落 dead-letter 只有单测；真实微信通道在失败态下没跑过 | `e12f48f` 测试通过；早报未列真发证据 | 故意配一个错的 webhook 跑一轮，确认 dead-letter 有条目、健康行变红、恢复后回绿 |
+| U6 | 恢复旧备份**必须重启**才迁移 schema | 演练里 `arbiter verify` 会因 schema=1 vs expected=2 失败，靠人工重启触发迁移 | `docs/PENDING-FIXES.md` 2026-12-03 01:00 段 | 把「恢复后自动迁移」并进 restore 端点；或恢复流程末尾自动重启服务并等健康 |
+| U7 | 服务重启瞬间 metrics 首次采样会被 ACL 拒 | 部署重写 ACL 的窗口里第一次采样 Access denied，1 分钟后自愈 | `docs/PENDING-FIXES.md` T73/发布/运维发现段 | Sampler 首次失败 2s 后重试一次 |
+
+**待用户授权（不是未验证）**：T55 v1 退役（两个计划任务仍指向 v1）、T65 代码签名（未签名）、T66 专用服务账号（需停机重装）。
+**本轮没有动代码**（只读核查 + 文档），**没有暂停目标**（`get_goal` = null）。

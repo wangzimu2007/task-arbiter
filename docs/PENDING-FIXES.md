@@ -1009,3 +1009,25 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - T73 已部署：CSP + 外链系统浏览器 + 禁文件拖放/捏合缩放；harness t73-security 8 断言；行为验证桌面页面正常轮询。
 - 服务重启瞬间 metrics 首次采样可能 Access denied（部署 ACL 重写窗口）；1 分钟后自愈。建议 Sampler 启动采样失败时 2s 后重试一次。
 - 自动备份正常（24h/加密/7 份）；最新备仍是 12/2 00:48，满 24h 后生成。
+
+## 2026-12-03 09:00（谷时收工，只记录不动手）
+
+- [ ] **P2 soak 分析器只给 min/avg/max，易被误读成泄漏**：本轮 6.17h/75 点里，handles 455→605 与
+  WS 38.5→60MB 都发生在**头 1–2 小时预热**，之后 63 个采样稳在 handles 603–605、WS 57–60MB；
+  但报告与早报只给极值，读者会判成持续增长。建议：`soak-analyze.ps1` 增加「稳态段」（最后 50% 样本）
+  的均值/极差/斜率，单独一行输出。证据：`deploy-artifacts\soak-final2-20261203-021520\samples.jsonl`。
+- [ ] **P2 T54 的 24h soak 没做完**：本轮只覆盖 02:15:21–08:15:34（6.17h，75 点），监控 08:27 停。
+  下一轮谷时续跑累计到 24h（追加同一 CSV，别重开）。
+- [ ] **P2 ADB 没有真机验证**：当前无在线 adb 设备，只验了空态提示；多设备/包名→游戏映射/
+  Windows 前台交叉/可选准入（默认关）只有单测与 harness（`a8e54f2`、`9750ad8`）。
+- [ ] **P2 T73 WebView 硬化的视觉未确认**：CSP/外链/禁拖放/捏合缩放只有 harness 8 断言与
+  「页面仍在轮询」的行为证据；WebView2 内容抓不到（UIA/CDP/PrintWindow 均不行）。需用户目视一次。
+- [ ] **P2 通知 dead-letter / 渠道健康 没真发过**：重试退避与最终失败落 dead-letter 仅单测
+  （`e12f48f`）。建议故意配错 webhook 跑一轮，确认 dead-letter 有条目、健康行变红、恢复后回绿。
+- [ ] **P2 恢复旧备份后必须重启才迁移 schema**：演练里 `arbiter verify` 会因 schema=1 vs expected=2 失败，
+  靠人工重启触发迁移。建议并进 restore 端点（或恢复结束后自动重启并等健康）。
+- [ ] **P3 metrics 首次采样会被部署 ACL 窗口拒**：1 分钟后自愈；建议 Sampler 首次失败 2s 后重试一次。
+- [ ] **P3 部署备份无轮转**：`C:\Program Files\arbiter` 现有 **21 个 `arbiter.exe.bak-*`，合计 446 MB**
+  （最早 12-02 14:50，最新 12-03 02:14）；C 盘尚余 389.8 GB 不急，但部署脚本应保留最近 N 份。
+- 待用户授权（沿用）：T55 v1 退役（`Arbiter-Deferred-Resume` / `Arbiter-Health` 仍指向 v1）、
+  T65 代码签名、T66 专用服务账号。
