@@ -13,7 +13,7 @@ import (
 )
 
 // durationLogHeader 是实测耗时 CSV 的固定表头（写入/读取/裁剪三处共用，别再手打一份）。
-const durationLogHeader = "at,title,taskId,startedAt,endedAt,actualMin,result"
+const durationLogHeader = "at,title,taskId,startedAt,endedAt,actualMin,result,exitCode,durationSec,runStatusPath"
 
 // durationTimeLayout 是 CSV 里 at/startedAt/endedAt 的时间格式（本地时间，无时区）。
 const durationTimeLayout = "2006-01-02 15:04:05"
@@ -41,7 +41,15 @@ func (s *Server) DurationLogPath() string { return s.durationLogPath() }
 // 失败只记录不报错：统计是旁路，不能影响释放租约这条主路径。
 //
 // 路径优先级与 durationStats / ReadDurations 读取侧一致：Server.DurationLog → ARBITER_LOG_DIR → logs/。
-func (s *Server) RecordDuration(title, taskID string, started, ended time.Time, actualMin float64, result string) {
+// RunResultFields 是 release 上报的真实执行结果（CARD-2，全部可选）。
+// 只做记录，不参与结果语义；exitCode 范围 0..255，durationSec >=0。
+type RunResultFields struct {
+	ExitCode      *int
+	DurationSec   *float64
+	RunStatusPath string
+}
+
+func (s *Server) RecordDuration(title, taskID string, started, ended time.Time, actualMin float64, result string, extra ...RunResultFields) {
 	path := s.durationLogPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return
@@ -55,10 +63,26 @@ func (s *Server) RecordDuration(title, taskID string, started, ended time.Time, 
 	if statErr != nil {
 		fmt.Fprintln(f, durationLogHeader)
 	}
-	fmt.Fprintf(f, "%s,%q,%s,%s,%s,%.2f,%s\n",
+	var rf RunResultFields
+	if len(extra) > 0 {
+		rf = extra[0]
+	}
+	exitText, durText, pathText := "", "", strings.TrimSpace(rf.RunStatusPath)
+	if rf.ExitCode != nil {
+		exitText = strconv.Itoa(*rf.ExitCode)
+	}
+	if rf.DurationSec != nil {
+		durText = strconv.FormatFloat(*rf.DurationSec, 'f', 1, 64)
+	}
+	// 用 csv.Writer 处理 title/path 中的逗号、引号，避免破坏既有 CSV 行。
+	w := csv.NewWriter(f)
+	_ = w.Write([]string{
 		ended.Format(durationTimeLayout), title, taskID,
 		started.Format(durationTimeLayout), ended.Format(durationTimeLayout),
-		actualMin, result)
+		strconv.FormatFloat(actualMin, 'f', 2, 64), result,
+		exitText, durText, pathText,
+	})
+	w.Flush()
 }
 
 // DurationRecord 是一条「实测耗时」历史记录（GET /api/history 的 items 元素）。
@@ -71,6 +95,10 @@ type DurationRecord struct {
 	EndedAt   string  `json:"endedAt"`
 	ActualMin float64 `json:"actualMin"`
 	Result    string  `json:"result"`
+	// CARD-2：真实执行结果。老 CSV 行/老调用方缺省为 null。
+	ExitCode      *int     `json:"exitCode"`
+	DurationSec   *float64 `json:"durationSec"`
+	RunStatusPath *string  `json:"runStatusPath"`
 }
 
 // parseDurationLine 解析 CSV 的一行数据。
@@ -113,6 +141,26 @@ func parseDurationLine(line string) (rec DurationRecord, at time.Time, ok bool) 
 	if len(fields) >= 7 {
 		rec.Result = strings.TrimSpace(fields[6])
 	}
+	// CARD-2 可选列：兼容老 CSV（只有前 7 列）。
+	if len(fields) >= 8 {
+		if s := strings.TrimSpace(fields[7]); s != "" {
+			if n, err := strconv.Atoi(s); err == nil && n >= 0 && n <= 255 {
+				rec.ExitCode = &n
+			}
+		}
+	}
+	if len(fields) >= 9 {
+		if s := strings.TrimSpace(fields[8]); s != "" {
+			if v, err := strconv.ParseFloat(s, 64); err == nil && v >= 0 && !math.IsNaN(v) && !math.IsInf(v, 0) {
+				rec.DurationSec = &v
+			}
+		}
+	}
+	if len(fields) >= 10 {
+		if s := strings.TrimSpace(fields[9]); s != "" {
+			rec.RunStatusPath = &s
+		}
+	}
 	return rec, at, true
 }
 
@@ -139,6 +187,7 @@ func (s *Server) ReadDurations(limit int) ([]DurationRecord, int, error) {
 	type item struct {
 		rec DurationRecord
 		at  time.Time
+		seq int
 	}
 	all := make([]item, 0, 64)
 	for _, line := range strings.Split(string(raw), "\n") {
@@ -146,11 +195,17 @@ func (s *Server) ReadDurations(limit int) ([]DurationRecord, int, error) {
 		if !ok {
 			continue
 		}
-		all = append(all, item{rec: rec, at: at})
+		all = append(all, item{rec: rec, at: at, seq: len(all)})
 	}
 
-	// 倒序：最近的排最前；同一时刻按写入顺序的逆序（后写的更新），用稳定排序保证可重复。
-	sort.SliceStable(all, func(i, j int) bool { return all[i].at.After(all[j].at) })
+	// 倒序：最近的排最前；同一秒按写入顺序逆序（后写的更新），
+	// 用 seq 做 tie-break，避免 stable sort 在同时间下保留旧行导致 limit=1 取错。
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].at.Equal(all[j].at) {
+			return all[i].seq > all[j].seq
+		}
+		return all[i].at.After(all[j].at)
+	})
 
 	total := len(all)
 	if len(all) > limit {

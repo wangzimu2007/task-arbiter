@@ -143,6 +143,12 @@ func readDurationStats(path string) (items []durationStatsItem, rows int, skippe
 			skipped++
 			continue
 		}
+		// CARD-2：有实测 durationSec 时优先用它（秒→分），否则保持 actualMin。
+		if len(rec) >= 9 {
+			if sec, serr := strconv.ParseFloat(strings.TrimSpace(rec[8]), 64); serr == nil && sec >= 0 && !math.IsNaN(sec) && !math.IsInf(sec, 0) {
+				v = sec / 60.0
+			}
+		}
 		rows++
 		a := byName[name]
 		if a == nil {

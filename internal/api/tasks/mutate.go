@@ -687,11 +687,33 @@ func isYieldResult(result string) bool {
 
 func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID      string `json:"id"`
-		LeaseID string `json:"leaseId"`
-		Result  string `json:"result"`
+		ID            string   `json:"id"`
+		TaskID        string   `json:"taskId"`
+		LeaseID       string   `json:"leaseId"`
+		Result        string   `json:"result"`
+		ExitCode      *int     `json:"exitCode"`
+		DurationSec   *float64 `json:"durationSec"`
+		RunStatusPath string   `json:"runStatusPath"`
 	}
 	if !s.Decode(w, r, &req) {
+		return
+	}
+	// CARD-2：兼容卡片的 taskId 键；老调用方仍用 id，二者都缺省才按 leaseId 匹配。
+	if strings.TrimSpace(req.ID) == "" {
+		req.ID = strings.TrimSpace(req.TaskID)
+	}
+	// CARD-2 可选字段校验（缺省 = 老行为）。
+	if req.ExitCode != nil && (*req.ExitCode < 0 || *req.ExitCode > 255) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "exitCode 必须在 0..255"))
+		return
+	}
+	if req.DurationSec != nil && (*req.DurationSec < 0 || math.IsNaN(*req.DurationSec) || math.IsInf(*req.DurationSec, 0)) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "durationSec 必须是非负数"))
+		return
+	}
+	req.RunStatusPath = strings.TrimSpace(req.RunStatusPath)
+	if len(req.RunStatusPath) > 512 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "runStatusPath 最长 512 字符"))
 		return
 	}
 	// T70：成功释放租约后补一条结构化日志（taskId/leaseId/result/requestId）。
@@ -763,7 +785,8 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
 		s.ForgetLeaseReportToken(lease.ID)
 		logTaskID, logLeaseID, logResult = taskID, lease.ID, req.Result
-		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result)
+		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result,
+			apibase.RunResultFields{ExitCode: req.ExitCode, DurationSec: req.DurationSec, RunStatusPath: req.RunStatusPath})
 
 		// T24 任务队列 DAG 的状态机（失败 → 重试/放弃 → 级联依赖失败）：
 		// 只有显式声明 maxAttempts>1 的任务才启用重试；没声明的保持 v1 语义
