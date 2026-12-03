@@ -38,7 +38,7 @@ P0 完成：外部程序可**托管启动**（带租约、退出 release、histo
 
 ## 已知限制
 
-- `arbiter-run` 先 Start 再 Assign，极短命/瞬间 spawn 后代理论上可能逃出 Job；已文档化，严格场景后续用 `CREATE_SUSPENDED`。
+- `arbiter-run` 的 Job Object 路径已改为 `CREATE_SUSPENDED → Assign → ResumeThread`，先绑定再 resume，原竞态已消除；回退 `taskkill /T` 路径没有 Job 保护。
 - `arbiter-adopt` 的 watcher 崩溃时租约靠 TTL/overrun 回收；不杀目标。
 - Lumine2 `-Execute` 未实现，只允许 dry-run；实际游戏需用户确认可操作画面后执行。
 - 不自动领养未知外部进程；不自动杀进程；无 per-process GPU VRAM 限额（笔记本 GeForce 无 MIG）。
@@ -47,7 +47,7 @@ P0 完成：外部程序可**托管启动**（带租约、退出 release、histo
 
 1. 用 `arbiter-run` 实跑一次用户真实外部程序（需用户给命令/路径）。
 2. 实机 Lumine2：用户确认游戏画面后，把 dry-run 计划落成执行器。
-3. 可选：`CREATE_SUSPENDED` 消除 Job 竞态；把保护模式写入 history/审计。
+3. 可选：把保护模式写入 history/审计；外部纳管 UI。
 ## 追加：真实外部程序验证（2026-12-04 00:59）
 
 - `arbiter-run` 托管真实 `ping.exe -n 4 127.0.0.1`：
@@ -60,3 +60,9 @@ P0 完成：外部程序可**托管启动**（带租约、退出 release、histo
   - 进程自然退出后自动 release；
   - history：`Round6 real ping adopt` / result=ok / durationSec=8。
 - 验证后 arbiter：mode=available，leases=0；没有启动 Lumine2 模型/游戏。
+## 追加：Job 竞态加固（2026-12-04 01:20）
+
+- `scripts/lib/arbiter-job.ps1` 新增 `CREATE_SUSPENDED` 启动路径：CreateProcess → AssignProcessToJobObject → ResumeThread；
+- `arbiter-run` 默认走该路径，实测 `保护模式=job`；长命令 ping 1s、瞬时命令 exit 0 均通过；
+- `arbiter-job-selftest` 改为验证 CREATE_SUSPENDED 路径，PASS；
+- 回退 `taskkill /T` 路径仍无 Job 保护，已在 `docs/EXTERNAL-RUN.md` 说明。
