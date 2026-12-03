@@ -28,6 +28,9 @@ check("attempts=1 时不发送重试字段", /if \(maxAttempts > 1\) \{ body\.ma
 check("提交时带上重试字段", /maxAttempts: pick\("ntMaxAttempts"\)/.test(html) && /retryDelaySec: pick\("ntRetryDelay"\)/.test(html));
 check("中英文案齐全", /"task\.retry": "重试"/.test(html) && /"task\.retry": "Retry"/.test(html) && /"fold\.failed": "失败任务"/.test(html) && /"fold\.failed": "Failed tasks"/.test(html));
 
+check("全部任务折叠区/搜索存在", /id="foldAllTasks"/.test(html) && /id="allTaskSearch"/.test(html) && /id="allTasks"/.test(html));
+check("全部任务可复用失败任务重试", /data-retry="\$\{id\}"/.test(html));
+
 if (failed) {
   console.error("retry.test.js: " + failed + " 项失败");
   process.exit(1);

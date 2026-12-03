@@ -2514,6 +2514,17 @@
       </div>
     </details>
 
+    <details class="fold" id="foldAllTasks" data-fold="alltasks" open data-tab="tasks">
+      <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldAllTasksTitle" data-foldlabel="全部任务">全部任务（0）</span></summary>
+      <div class="fold-body" id="foldAllTasksBody">
+        <input id="allTaskSearch" type="text" placeholder="搜索标题 / taskId / 状态" style="margin:4px 8px;width:260px" />
+        <table>
+          <thead><tr><th data-i18n="table.task">任务</th><th data-i18n="table.status">状态</th><th data-i18n="table.attempts">尝试</th><th data-i18n="table.reason">原因</th><th data-i18n="table.actions">操作</th></tr></thead>
+          <tbody id="allTasks"><tr><td colspan="5" class="empty">暂无任务</td></tr></tbody>
+        </table>
+      </div>
+    </details>
+
     <section id="foreignSection" data-tab="tasks">
       <div class="hist-head">
         <h2 data-i18n="foreign.title" >外部占用检测</h2>
@@ -4035,6 +4046,7 @@ const I18N = {
     "fold.emptyPreempted": "没有让路中断的任务",
     "fold.failed": "失败任务",
     "fold.emptyFailed": "没有失败任务",
+    "fold.allTasks": "全部任务",
     "fold.leases": "租约",
     "fold.pending": "待批准",
     "fold.preempted": "让路中断",
@@ -5906,6 +5918,7 @@ const I18N = {
     "fold.emptyPreempted": "No preempted tasks",
     "fold.failed": "Failed tasks",
     "fold.emptyFailed": "No failed tasks",
+    "fold.allTasks": "All tasks",
     "fold.leases": "Leases",
     "fold.pending": "Pending approval",
     "fold.preempted": "Preempted",
@@ -9171,6 +9184,22 @@ function watchSystemLang() {
         return `<tr><td>${escHtml(it.title || it.id)}</td><td><span class="pill">${escHtml(statusText)}</span></td><td>${escHtml(reason)}</td><td>${escHtml(attempts)}</td>
           <td><button data-retry="${id}" title="${escHtml(t("task.retryHint"))}">${escHtml(t("task.retry"))}</button></td></tr>`;
       }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyFailed")) + '</td></tr>';
+
+      // 全部任务（可搜索）：只读列表，重试仍走失败区的 data-retry 入口。
+      const allTaskQuery = $("allTaskSearch") ? String($("allTaskSearch").value || "").trim().toLowerCase() : "";
+      const allTaskRows = (st.tasks || []).filter((x) => x && x.id).slice().sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      const allTaskShown = allTaskRows.filter((x) => {
+        if (!allTaskQuery) return true;
+        return [x.id, x.title, x.status, x.failureReason, x.reportedFailure, x.origin].join(" ").toLowerCase().indexOf(allTaskQuery) >= 0;
+      });
+      $("allTasks").innerHTML = allTaskShown.length ? allTaskShown.slice(0, 500).map((it) => {
+        const id = escHtml(it.id || "");
+        const reason = it.failureReason || it.reportedFailure || it.reason || "";
+        const status = String(it.status || "");
+        return `<tr><td title="${id}">${escHtml(it.title || it.id)}<br><span class="hint">${id}</span></td><td>${escHtml(status)}</td><td>${Number(it.attempts) || 0}/${Number(it.maxAttempts) || 1}</td><td>${escHtml(reason)}</td>
+          <td>${(status === "failed" || (status === "done" && it.reportedFailure)) ? `<button data-retry="${id}" title="${escHtml(t("task.retryHint"))}">${escHtml(t("task.retry"))}</button>` : ""}</td></tr>`;
+      }).join("") : '<tr><td colspan="5" class="empty">没有匹配的任务</td></tr>';
+      setFoldCount("foldAllTasksTitle", t("fold.allTasks"), allTaskShown.length);
 
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
       $("away").innerHTML = today.length ? today.map((w) => {
@@ -16885,6 +16914,7 @@ function auditCategoryLabel(cat, tf) {
     if ($("notifyChDelivSource")) $("notifyChDelivSource").addEventListener("change", renderDeliveries);
     if ($("notifyChDelivStatus")) $("notifyChDelivStatus").addEventListener("change", renderDeliveries);
     if ($("notifyChDelivTask")) $("notifyChDelivTask").addEventListener("input", renderDeliveries);
+    if ($("allTaskSearch")) $("allTaskSearch").addEventListener("input", render);
     if ($("notifyChDelivWrap")) {
       $("notifyChDelivWrap").addEventListener("toggle", () => {
         if ($("notifyChDelivWrap").open) loadDeliveries(false);
