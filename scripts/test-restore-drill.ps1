@@ -49,6 +49,7 @@
       否则实例会先生成一份自己的新密钥，源备份就再也解不开了（本脚本已按此顺序）。
 #>
 [CmdletBinding()]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '', Justification = '演练脚本；口令优先读环境变量 ARBITER_BACKUP_PASSPHRASE；API payload 需明文')]
 param(
     [string]$Exe,
     [string]$SourceBackup,
