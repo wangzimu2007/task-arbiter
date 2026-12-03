@@ -10,7 +10,7 @@
       1) 取 deploy-artifacts 下最新的 soak-* 目录（有 samples.jsonl）；
       2) 运行 scripts/soak-analyze.ps1 生成 docs/SOAK-ANALYSIS-20261203.md；
       3) 写 docs/MORNING-REPORT-20261203.md（含本轮 P0–P2 交付、门禁、部署、soak 结论）；
-      4) 同步一份到 D:\AI\overnight-dev\MORNING-REPORT.md（若存在）；
+      4) 同步一份到 %OVERNIGHT_DEV_DIR%（可选）\MORNING-REPORT.md（若存在）；
       5) 更新 HANDOFF.md 的“最新早报”行。
     - 全程日志写 deploy-artifacts\morning-finalize.log；失败不阻塞、不影响任务。
 
@@ -58,7 +58,6 @@ try {
     if ($soakDir) {
         $samples = Join-Path $soakDir.FullName 'samples.jsonl'
         $analysisOut = Join-Path $RepoRoot 'docs\SOAK-ANALYSIS-20261203.md'
-        $py = 'C:\Users\wangzimu\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
         $analyze = Join-Path $RepoRoot 'scripts\soak-analyze.ps1'
         $analysisText = & powershell -NoProfile -ExecutionPolicy Bypass -File $analyze -Samples $samples -Out $analysisOut 2>&1 | Out-String
         Log ("soak 分析完成：{0}（{1} 行）" -f $soakDir.Name, ($analysisText -split "`n").Count)
@@ -120,10 +119,10 @@ __ANALYSIS__
     $outReport = Join-Path $RepoRoot 'docs\MORNING-REPORT-20261203.md'
     [IO.File]::WriteAllText($outReport, $report + "`r`n", (New-Object Text.UTF8Encoding($false)))
     Log ("早报已写：{0}" -f $outReport)
-    $handoffRoot = 'D:\AI\overnight-dev'
-    if (Test-Path $handoffRoot) {
+    $handoffRoot = $env:OVERNIGHT_DEV_DIR
+    if ($handoffRoot -and (Test-Path $handoffRoot)) {
         [IO.File]::WriteAllText((Join-Path $handoffRoot 'MORNING-REPORT.md'), $report + "`r`n", (New-Object Text.UTF8Encoding($false)))
-        Log '已同步 D:\AI\overnight-dev\MORNING-REPORT.md'
+        Log '已同步早报到 OVERNIGHT_DEV_DIR'
     }
     $handoff = Join-Path $RepoRoot 'HANDOFF.md'
     if (Test-Path $handoff) {
