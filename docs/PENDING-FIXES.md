@@ -1037,3 +1037,7 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - T55 v1 退役：**已完成**（见 docs/V1-RETIREMENT.md；v1 归档到 D:\AI\task-arbiter-v1-archive-20261203）。
 - T65 代码签名：用户 2026-12-03 明确“现在没有采购计划，先待办”；产物保持未签名，
   文档残余风险不变，不自行采购/不自签伪造。
+
+## 2026-12-03 T66 决策
+
+用户确认单用户家用机保持 LocalSystem，不迁移专用服务账号；T66 关闭，仅保留文档说明。
