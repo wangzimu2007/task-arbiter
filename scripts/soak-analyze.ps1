@@ -112,6 +112,23 @@ $verdict = 'PASS'
 if ($healthFail -gt 0 -or $readyFail -gt 0 -or $gapBreaks -gt 0) { $verdict = 'FAIL' }
 elseif ($pids.Count -gt 1) { $verdict = 'WARN' }
 
+# 稳态段（最后 50% 样本）：避免把启动预热误读成泄漏。给 mean/min/max/首末差/每小时斜率。
+$steadyRows = @($rows | Select-Object -Skip ([int][Math]::Floor($rows.Count / 2)))
+$steady = @{}
+if ($steadyRows.Count -ge 2) {
+    foreach ($k in @('workingSetMB', 'handles', 'goroutines', 'tasks', 'dbBytes')) {
+        $vals = @($steadyRows | ForEach-Object { $_.$k } | Where-Object { $null -ne $_ })
+        if ($vals.Count -lt 2) { continue }
+        $st = Stat $vals
+        $delta = [double]$vals[-1] - [double]$vals[0]
+        $firstT = To-Date ([string]$steadyRows[0].at)
+        $lastT = To-Date ([string]$steadyRows[-1].at)
+        $mins = if ($firstT -and $lastT) { ($lastT - $firstT).TotalMinutes } else { 0 }
+        $slope = if ($mins -gt 0) { [math]::Round($delta / ($mins / 60), 2) } else { 0 }
+        $steady[$k] = [ordered]@{ min=$st.min; max=$st.max; avg=$st.avg; n=$st.n; delta=[math]::Round($delta,1); slopePerHour=$slope }
+    }
+}
+
 $report = [ordered]@{
     samplesFile = Resolve-Path -LiteralPath $Samples | ForEach-Object { $_.Path }
     samples     = $rows.Count
@@ -133,6 +150,7 @@ $report = [ordered]@{
     tasks        = Stat ($rows | ForEach-Object { $_.tasks })
     dbBytes      = Stat ($rows | ForEach-Object { $_.dbBytes })
     verdict     = $verdict
+    steady      = $steady
 }
 
 if ($Json) {
@@ -150,6 +168,14 @@ if ($Json) {
     foreach ($k in @('workingSetMB', 'handles', 'goroutines', 'tasks', 'dbBytes')) {
         $st = $report[$k]
         if ($st) { $lines += ('- {0}：min {1} / avg {2} / max {3}（{4} 点）' -f $k, $st.min, $st.avg, $st.max, $st.n) }
+    }
+    if ($steady.Count -gt 0) {
+        $lines += '- 稳态段（最后 50% 样本）：'
+        foreach ($k in @('workingSetMB', 'handles', 'goroutines', 'tasks', 'dbBytes')) {
+            if (-not $steady.ContainsKey($k)) { continue }
+            $s = $steady[$k]
+            $lines += ('  - {0}：min {1} / avg {2} / max {3}；首末差 {4}；斜率 {5}/h（{6} 点）' -f $k, $s.min, $s.avg, $s.max, $s.delta, $s.slopePerHour, $s.n)
+        }
     }
     $lines += ''
     $lines += ('结论：**{0}**' -f $report.verdict)
