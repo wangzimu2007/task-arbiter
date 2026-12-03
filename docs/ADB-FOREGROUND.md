@@ -89,3 +89,12 @@ adb [-s <serial>] shell dumpsys window
   与「测试一次（只读）」。
 - 准入：`adbForegroundAdmission=true` 且 adb.OK + windowsForeground 时，把
   `adb:<package>` 并入 ProbeResult.Foreground；默认关闭，关闭立即恢复原行为。
+
+## 2026-12-03 18:47 真机验证（MuMu）
+
+- MuMu 实例：pid 30340，`is_android_started=true`，ADB 端口 16384 监听；
+- `MuMuManager adb -v 0 -c connect` → already connected；`adb devices` → `127.0.0.1:16384 device`；
+- 服务 `/api/devices.adb`：`ok=true`，serial=`127.0.0.1:16384`，
+  package=`org.aquamarine5.brainspark.chaoxingsignfaker`（超星签到工具），activity 同上；
+- 当前前台不是游戏，因此 package→game 映射路径尚未触发（代码/接口已验证，游戏映射待游戏在前台时复验）；
+- 验证时 Signin-Evening 租约正在运行，未启动/关闭模拟器、未切前台/未操作游戏。

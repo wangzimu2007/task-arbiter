@@ -470,3 +470,5 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 服务 pid 4136；桌面 sha FC375189（含 foldAllTasks）；发布包
   `arbiter-0.0.1-dev-6a6aa8a-win64.zip` sha256 f27ddd55…；24h soak 18:13 起；
 - 报告：docs/REPORT-20261203-ROUND5.md；路径债：docs/PATH-DEBT.md。
+- 2026-12-03 18:47 ADB 真机验证：MuMu 16384 在线，`/api/devices.adb.ok=true`，识别包名/Activity
+  （签到工具；游戏映射待游戏前台时复验）；未干扰运行中的 Signin-Evening 租约。
