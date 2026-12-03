@@ -461,3 +461,12 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   8 个关联脚本（daily-audit/enforce/m7a/wuwa/zzz）改为相对路径；v1 目录归档，
   活跃引用=0；VBS UTF-16+BOM、客户端 PS1 BOM/Parser/ bom-guard 全过；见 docs/PATH-DEBT.md。
 - 详情/验收/回滚：`.handoff/20261203-173500-path-debt-ownership.md`
+
+## 2026-12-03 18:15 Round5 收口完成
+
+- 路径债：14 VBS + 8 脚本迁 `E:\tools\bgi-scan\arbiter-client`，v1 归档，活跃引用=0；
+- 部署硬化（sha/UI 断言、.bak 保留 5）、restore 自动迁移、metrics 重试、daily-health、
+  soak 稳态、wrap 日志编码、真实失败链路、全部任务 UI 均完成；
+- 服务 pid 4136；桌面 sha FC375189（含 foldAllTasks）；发布包
+  `arbiter-0.0.1-dev-6a6aa8a-win64.zip` sha256 f27ddd55…；24h soak 18:13 起；
+- 报告：docs/REPORT-20261203-ROUND5.md；路径债：docs/PATH-DEBT.md。
