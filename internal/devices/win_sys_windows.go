@@ -134,25 +134,41 @@ func queryPower() (Power, error) {
 	if ret == 0 {
 		return Power{}, fmt.Errorf("GetSystemPowerStatus 失败")
 	}
+	return parsePowerStatus(st), nil
+}
+
+// parsePowerStatus 把 SYSTEM_POWER_STATUS 映射成 Power（纯函数，便于测试）。
+//
+// ACLineStatus 语义（Windows SDK）：
+//
+//	0 = offline（电池供电），1 = online（交流电），255 = unknown。
+//
+// 旧实现把 1 当成电池供电、2 当交流电，导致插电笔记本/无电池台式机全部显示错；
+// 2026-12-03 修正并加表驱动测试。
+func parsePowerStatus(st systemPowerStatus) Power {
 	p := Power{Available: true}
 	switch st.ACLineStatus {
 	case 0:
-		p.ACKnown = false
-	case 1:
 		p.ACLine, p.ACKnown = false, true
-	case 2:
+	case 1:
 		p.ACLine, p.ACKnown = true, true
+	case 255: // unknown：不猜，ACKnown=false
+	default:
+		p.ACKnown = false
 	}
 	p.BatteryPresent = st.BatteryFlag&batteryFlagNoBattery == 0 && st.BatteryFlag != batteryFlagUnknown
-	if st.BatteryLifePercent != batteryPercentUnknown {
-		p.BatteryPercent = intPtr(int(st.BatteryLifePercent))
+	if p.BatteryPresent {
+		if st.BatteryLifePercent != batteryPercentUnknown {
+			p.BatteryPercent = intPtr(int(st.BatteryLifePercent))
+		}
+		// 0xFF（未知）也带 0x08 位；只有确认有电池时才解析充电/剩余时间。
+		p.BatteryCharging = st.BatteryFlag&batteryFlagCharging != 0
+		if st.BatteryLifeTime != 0xFFFFFFFF && !p.BatteryCharging {
+			p.BatteryTimeLeftMin = intPtr(int(st.BatteryLifeTime / 60))
+		}
 	}
-	p.BatteryCharging = st.BatteryFlag&batteryFlagCharging != 0
 	p.BatterySaver = st.SystemStatusFlag == 1
-	if st.BatteryLifeTime != 0xFFFFFFFF && p.BatteryPresent && !p.BatteryCharging {
-		p.BatteryTimeLeftMin = intPtr(int(st.BatteryLifeTime / 60))
-	}
-	return p, nil
+	return p
 }
 
 // ---------- 网络 ----------
