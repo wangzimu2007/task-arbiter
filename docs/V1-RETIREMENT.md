@@ -152,3 +152,15 @@ Get-CimInstance Win32_Process | ...          # 是否存在 v1 python 进程
   保留 data/logs/backup，未删除）。
 - 验证：计划任务动作无 v1 路径；无 v1 进程；v2 `/api/health` 正常；Health 任务 next 正常运行。
 - 回滚：归档目录改回原名 + Import-ScheduledTask 备份 XML（详见 archive README）。
+
+## 2026-12-03 14:00 更正：整目录归档漏了「禁止移动」的两个文件（已还原）
+
+上面这段「v1 目录已归档」**执行时与 §5.1 的盘点矛盾**：§5.1 明确写 `wrap-task.ps1` 与
+`scripts\report-process-tree.ps1`「保留（禁止移动/删除）」，但整目录归档把这两个文件一起搬走了。
+
+- 影响：11 条 `E:\tools\bgi-scan\launch\*.vbs` 硬编码调用 `D:\AI\task-arbiter\wrap-task.ps1`，
+  文件不在时任务**静默不执行、不报错**（`Run(...,0,False)` 隐藏窗口）。`wrap-20261203.log`
+  最后一条停在 09:10:13，而下一批自动化在 18:00 之后。
+- 处置：从归档目录原样复制回两个文件（归档副本保留），`bom-guard.ps1` 两文件 **exit 0**。
+- **教训**：归档 v1 目录时必须先按 §5.1 的「保留」清单做排除，或用 junction 而不是移动；
+  下次动 `D:\AI\task-arbiter` 之前，先 `Test-Path` 这 7 个保留项。

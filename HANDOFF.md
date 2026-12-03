@@ -436,3 +436,18 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   （sha256 789d55cf…）。
 - 24h soak：13:43 起（deploy-artifacts/soak-24h-20261203-134320）。
 - 报告：docs/REPORT-20261203-FAILED-RETRY.md。
+
+## 2026-12-03 14:00 谷时收工（含一处 P0 已处置）
+
+- **P0 已修（重要）**：T55 整目录归档把 `D:\AI\task-arbiter\wrap-task.ps1` +
+  `scripts\report-process-tree.ps1` 一起搬走了，而 11 条 `E:\tools\bgi-scan\launch\*.vbs` 硬编码调用它
+  → 任务会静默不执行（`wrap-20261203.log` 停在 09:10:13，下一批 18:00 后）。已从
+  `D:\AI\task-arbiter-v1-archive-20261203` **原样复制回**，`bom-guard.ps1` 两文件 exit 0。
+  **长期方案未定**（保留原位 / junction / 改 11 条 VBS），见 PENDING。
+- **U1 桌面端落后一个构建**：构建 13:43:08 sha `2A0098CD`（22,731,776 B）未部署；安装位与 pin 仍是
+  12:18 的 `B9A0B40A`（22,725,120 B）→ 失败任务 UI/一键重试桌面看不到。谷时 `deploy.ps1` 只换桌面即可。
+- **U2 24h soak 13:43 才重启**（约 17 分钟），明天 13:43 后再看；期间勿重启服务。
+- 其他未验：U3 重试闭环无真实 failed 实例（生产 104 任务 / failed=0）、U4 通知 dead-letter 未真发、
+  U5 `index.html` 头部泄漏修复未目视、U6 wrap 日志中文乱码。清单见 `PROGRESS.md` 14:00 段。
+- 已关闭：T66（用户确认单用户保持 LocalSystem）；T65 无采购计划。
+- **本轮未改代码**（P0 是还原文物），未暂停目标（无活动 goal）。

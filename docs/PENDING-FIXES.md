@@ -1032,6 +1032,25 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - 待用户授权（沿用）：T55 v1 退役（`Arbiter-Deferred-Resume` / `Arbiter-Health` 仍指向 v1）、
   T65 代码签名、T66 专用服务账号。
 
+## 2026-12-03 14:00（谷时收工；含一处 P0 已处置）
+
+- [x] **P0 v1 归档把生产入口搬走（已恢复）**：`D:\AI\task-arbiter\wrap-task.ps1` +
+  `scripts\report-process-tree.ps1` 被整目录归档，但 11 条 `E:\tools\bgi-scan\launch\*.vbs`
+  硬编码调用该路径 → 任务会静默不执行（`wrap-20261203.log` 最后一条 09:10:13，下一批 18:00 后）。
+  已从 `D:\AI\task-arbiter-v1-archive-20261203` 原样复制回原位，`bom-guard.ps1` 两文件均 exit 0。
+  证据与根因见 `PROGRESS.md` 14:00 段。
+- [ ] **P2 归档方案长期未定**：launcher 仍是绝对路径、v2 无 wrap-task 等价物。三条路选一：
+  ① 原位置永久保留该文件（简单，但与「退役」名不符）；② 建目录 junction 指向归档；
+  ③ 改 11 条 VBS + `daily-audit` 的路径。改前先跑 `check-hardcodes` 与 `bom-guard`。
+- [ ] **P1 桌面端落后一个构建**：构建 `cmd\desktop\build\bin\arbiter.exe` 22,731,776 B @13:43:08
+  sha `2A0098CD`，安装位仍 22,725,120 B @12:18:43 sha `B9A0B40A`（pin 同旧值）→ 失败任务 UI/一键重试
+  在桌面不可见。谷时 `deploy.ps1` 只 `replaceDesktop=true` 即可。
+- [ ] **P2 24h soak 只跑了约 17 分钟**（13:43 重启）；明天 13:43 后再看是否满 24h，期间勿重启服务。
+- [ ] **P2 重试闭环无真实 failed 实例**：生产 104 任务 / failed=0，只有单测；建议造一个失败任务走完整链路。
+- [ ] **P2 通知渠道失败告警/dead-letter 未真发**（与 09:00 条同源，本轮只加代码）。
+- [ ] **P3 `wrap-task.ps1` 日志中文乱码**：`wrap-20261203.log` 09:10:03「进程树上报成功」写成
+  「宸蹭笂鎶ヨ繘绋嬫爲…」；`report-process-tree.ps1` 输出编码与日志写入编码不一致，统一为显式 UTF-8。
+
 ## 2026-12-03 T55/T65 状态
 
 - T55 v1 退役：**已完成**（见 docs/V1-RETIREMENT.md；v1 归档到 D:\AI\task-arbiter-v1-archive-20261203）。

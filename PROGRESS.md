@@ -1978,3 +1978,36 @@ stderr 被 PowerShell 当成 `NativeCommandError` → **`package.ps1` 直接中�
 
 **待用户授权（不是未验证）**：T55 v1 退役（两个计划任务仍指向 v1）、T65 代码签名（未签名）、T66 专用服务账号（需停机重装）。
 **本轮没有动代码**（只读核查 + 文档），**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-03，谷时结束）· v1 退役踩到的 P0 与未验证清单
+
+09:00–14:00 这段窗口做了：修 `index.html` 头部丢失/JS 泄漏（`f24e560`）、T55 v1 退役（`7b0c5bc`）、
+T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b42025`）、失败任务重试闭环（`0eddb98`）、
+24h soak 重启（13:43）。收工核对时**发现一处 P0 并已处置**。
+
+### P0：v1 归档把生产入口一起搬走了（已恢复）
+
+| 项 | 内容 |
+|---|---|
+| 现象 | `D:\AI\task-arbiter\wrap-task.ps1` 与 `scripts\report-process-tree.ps1` 被移进归档目录；原位置只剩 `backup\` |
+| 影响 | **11 条 launcher 硬编码调用 `D:\AI\task-arbiter\wrap-task.ps1`**（`E:\tools\bgi-scan\launch\05-daily-all-0500.vbs`、`23-signin-morning.vbs` 等；VBS 里带 `bom-guard` 前置 + 绝对路径）。文件不在 → 任务静默不执行，且不报错（`Run(...,0,False)` 隐藏窗口） |
+| 为什么是 P0 | 下一批自动化就在 18:00 之后；`wrap-20261203.log` 最后一条停在 **09:10:13**（Daily-Verify ok），归档发生在 10:31 之后，**今晚之前不修就是连续静默失败** |
+| 根因 | T55 把 v1 目录整体归档，但项目自己的 `docs/V1-RETIREMENT.md` §5.1 明确写着 `wrap-task.ps1`「**保留（禁止移动/删除）**」，`scripts\report-process-tree.ps1` 同理；执行时没按这份盘点做 |
+| 处置 | 从 `D:\AI\task-arbiter-v1-archive-20261203` **原样复制回**两个文件（归档副本保留不动），并跑项目自己的 BOM+Parser 双闸：`bom-guard.ps1` 两个文件均 **exit 0** |
+| 仍未做 | launcher 里的绝对路径没改，也没有 v2 版 wrap-task；**归档方案本身需要决定**：建 junction、还是改 11 条 VBS、还是永久保留原位（见 PENDING） |
+
+> 恢复动作只做「把被误移的文件放回原位」，没改任何一行代码；`git status` 期间保持干净。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **桌面端落后一个构建（P1）** | 失败任务 UI / 一键重试只在代码里，用户桌面看不到 | 构建产物 `cmd\desktop\build\bin\arbiter.exe` = 22,731,776 B @13:43:08、sha `2A0098CD`；安装位 `C:\Program Files\arbiter\arbiter.exe` = 22,725,120 B @12:18:43、sha `B9A0B40A`（= pin 里的值）。部署日志 13:42:31 复制的是 **12:18 的旧产物**，新构建 13:43:08 在部署**之后**才出来 | 谷时跑 `scripts\deploy.ps1` 只做 `replaceDesktop=true/rebuildService=false`，再看 pin sha 是否变 `2A0098CD` |
+| U2 | 24h soak 刚重启，只跑了约 17 分钟 | 13:43 起新一轮 `soak-24h-20261203-134320`，`samples.jsonl` 仅 960 B | 目录 13:43:20 创建；进程 36600/35876 在跑 | 明天 13:43 后看是否满 24h；期间别重启服务（会打断） |
+| U3 | 重试闭环**没有真实 failed 实例** | 生产 104 个任务里 `status=failed` 为 **0**，失败→一键重试→成功的链路只有单测 | `GET /api/state`：tasks=104、failed=0；`reset_test.go` 63 行单测 | 谷时造一个测试任务让它失败（或用手动置 failed），走一遍 UI 重试并核对审计 |
+| U4 | 通知渠道失败告警 / dead-letter 仍未真发 | 与 09:00 的 U5 同源，本轮只是把「渠道连续失败告警」写进代码 | `2b42025` 只有测试；早报未列真发证据 | 故意配错 webhook 跑一轮：dead-letter 有条目、健康行变红、恢复后回绿 |
+| U5 | `index.html` 头部泄漏修复的**视觉**没人看过 | 修的是「head 丢失、JS 泄漏到页面顶部」，harness 加了防回归断言，但真实渲染未目视 | `f24e560`；harness 断言通过 | 打开桌面端看一眼顶部区域与三张表是否正常（可与 U1 部署后一起看） |
+| U6 | `wrap-task.ps1` 日志里中文乱码 | 进程树上报那行写成「宸蹭笂鎶ヨ繘绋嬫爲…」 | `wrap-20261203.log` 09:10:03 行 | `report-process-tree.ps1` 的输出按 GBK 被写进 UTF-8 日志；统一成 `Write-Utf8BomText`/显式 UTF-8 |
+
+**待用户授权（不变）**：T65 代码签名（无采购计划，已由用户确认）；T66 已关闭（单用户保持 LocalSystem）。
+**本轮未改代码**（P0 是还原文件，不是改代码）；**没有暂停目标**（`get_goal` = null）。
