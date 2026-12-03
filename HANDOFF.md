@@ -425,3 +425,14 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   （sha256 2cdba9f8…）。
 - 24h soak：12:18 起（deploy-artifacts/soak-24h-20261203-121814），到点后跑 soak-analyze。
 - 报告：docs/REPORT-20261203-NOTIFY-CLOSED-LOOP.md；矩阵：docs/NOTIFY-CHANNEL-MATRIX.md。
+
+## 2026-12-03 13:45 失败任务重试闭环完成
+
+- 后端 reset 接受 failed 或 done+reportedFailure；普通 done 仍 400；清 reportedFailure/lastResult；
+- 桌面任务页新增失败任务表 + 一键重试（二次确认→App.ResetTask）；建任务表单暴露
+  maxAttempts(1-5)/retryDelaySec(30-600)，默认不重试；中英 i18n。
+- 验证：全量 Go、JS23、harness33、A-B49/0、BOM/硬编码全绿；生产冒烟 404/400/feedback 200。
+- 部署：service pid 37932，桌面 sha B9A0B40A；发布包 `arbiter-0.0.1-dev-0eddb98-win64.zip`
+  （sha256 789d55cf…）。
+- 24h soak：13:43 起（deploy-artifacts/soak-24h-20261203-134320）。
+- 报告：docs/REPORT-20261203-FAILED-RETRY.md。
