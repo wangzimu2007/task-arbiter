@@ -1,0 +1,43 @@
+# .editorconfig —— 编辑器层防呆（2026-12-03）
+# 为什么存在：Windows PowerShell 5.1 读**无 BOM** 的 .ps1 会按系统代码页(GBK)解析，
+# 中文/emoji/全角符号会被静默弄坏，甚至吞掉收尾引号报 ParserError（2026-11-30 整夜事故）。
+# 唯一跨版本安全编码是 UTF-8 带 BOM；本文件让编辑器/IDE 在保存时就写对。
+# 注意：本机 .gitattributes 用 * -text（禁止 git 转换行尾/编码），行尾由本文件约束。
+
+root = true
+
+[*]
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.ps1]
+charset = utf-8-bom
+
+[*.psm1]
+charset = utf-8-bom
+
+[*.psd1]
+charset = utf-8-bom
+
+# wscript 按 ANSI 读 VBS；含中文必须 UTF-16LE+BOM，否则乱码甚至弹错误框
+[*.vbs]
+charset = utf-16le
+indent_size = 4
+
+[*.{cmd,bat}]
+charset = utf-8
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false
+charset = utf-8
+
+[*.json]
+charset = utf-8
+indent_size = 2
+
+[*.go]
+indent_style = tab
