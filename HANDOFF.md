@@ -409,3 +409,8 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   清单在 `PROGRESS.md` 09:00 段。
 - 仍待用户：T55 v1 退役、T65 签名、T66 服务账号。**本轮未动代码**，未暂停目标（无活动 goal）。
 
+## 2026-12-03 10:35 T55 完成 / T65 待办
+
+- v1 已退役归档：`D:\AI\task-arbiter-v1-archive-20261203`；计划任务 XML 备份在 deploy-artifacts。
+- Arbiter-Health 已改 v2 watchdog；Arbiter-Deferred-Resume 已停用（v2 占位）。
+- T65 用户暂无采购计划，保持未签名/待办。

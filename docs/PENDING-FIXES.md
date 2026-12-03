@@ -1031,3 +1031,9 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   （最早 12-02 14:50，最新 12-03 02:14）；C 盘尚余 389.8 GB 不急，但部署脚本应保留最近 N 份。
 - 待用户授权（沿用）：T55 v1 退役（`Arbiter-Deferred-Resume` / `Arbiter-Health` 仍指向 v1）、
   T65 代码签名、T66 专用服务账号。
+
+## 2026-12-03 T55/T65 状态
+
+- T55 v1 退役：**已完成**（见 docs/V1-RETIREMENT.md；v1 归档到 D:\AI\task-arbiter-v1-archive-20261203）。
+- T65 代码签名：用户 2026-12-03 明确“现在没有采购计划，先待办”；产物保持未签名，
+  文档残余风险不变，不自行采购/不自签伪造。

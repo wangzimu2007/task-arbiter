@@ -137,3 +137,18 @@ Get-CimInstance Win32_Process | ...          # 是否存在 v1 python 进程
 
 归档前置条件：① 用户明确同意迁移/停用上述两个计划任务；② 确认没有其它脚本引用 v1 wrap-task.ps1
 （或完成替代）；③ 归档时保留可回滚副本。
+
+---
+
+## 2026-12-03 完成（用户授权“可以更换”）
+
+- `Arbiter-Health`：动作从 v1 `arbiter-health.vbs` 改为 v2
+  `scripts\launch\health-watchdog.vbs`（运行 `scripts\watchdog.ps1 -Once`，日志/state 在
+  `%LOCALAPPDATA%\arbiter\logs`，不再写 T60 ACL 收紧的仓库 logs）；任务 result=0。
+- `Arbiter-Deferred-Resume`：v2 无等价机制，任务**停用**，动作改为 v2 占位
+  `scripts\launch\obsolete-deferred.vbs`（不会运行 v1）。
+- 计划任务 XML 备份：`deploy-artifacts\scheduled-task-backup-20261203\`（Health/Deferred 两份）。
+- v1 目录已归档：`D:\AI\task-arbiter-v1-archive-20261203`（含 ARCHIVE-README.txt，
+  保留 data/logs/backup，未删除）。
+- 验证：计划任务动作无 v1 路径；无 v1 进程；v2 `/api/health` 正常；Health 任务 next 正常运行。
+- 回滚：归档目录改回原名 + Import-ScheduledTask 备份 XML（详见 archive README）。

@@ -79,7 +79,8 @@ if (Test-Path -LiteralPath $toolsModule) {
 }
 
 if (-not $LogPath) { $LogPath = Join-Path $logDir 'watchdog.log' }
-$statePath = Join-Path $logDir 'watchdog.state.json'
+# state 跟随实际日志目录：计划任务 -LogPath 指到用户可写目录时不能写仓库 logs（T60 ACL）。
+$statePath = Join-Path (Split-Path -Parent $LogPath) 'watchdog.state.json'
 
 # ---- 日志轮转（与 service.log 同一套参数；复用既有脚本）----
 $rotateScript = Join-Path $PSScriptRoot 'log-rotate.ps1'
