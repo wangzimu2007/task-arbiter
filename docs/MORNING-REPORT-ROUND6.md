@@ -48,3 +48,15 @@ P0 完成：外部程序可**托管启动**（带租约、退出 release、histo
 1. 用 `arbiter-run` 实跑一次用户真实外部程序（需用户给命令/路径）。
 2. 实机 Lumine2：用户确认游戏画面后，把 dry-run 计划落成执行器。
 3. 可选：`CREATE_SUSPENDED` 消除 Job 竞态；把保护模式写入 history/审计。
+## 追加：真实外部程序验证（2026-12-04 00:59）
+
+- `arbiter-run` 托管真实 `ping.exe -n 4 127.0.0.1`：
+  - `保护模式=job`；
+  - 子进程 exitCode=0，耗时 3.0s；
+  - release ok，leases 回到 0；
+  - history：`Round6 real ping run` / result=ok / exitCode=0 / durationSec=3。
+- `arbiter-adopt` 领养真实外部 `ping.exe -n 8 127.0.0.1`：
+  - 目标 PID 未被脚本结束；
+  - 进程自然退出后自动 release；
+  - history：`Round6 real ping adopt` / result=ok / durationSec=8。
+- 验证后 arbiter：mode=available，leases=0；没有启动 Lumine2 模型/游戏。
