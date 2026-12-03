@@ -29,15 +29,11 @@ try {
     $env:ARBITER_JOB_CHILD = $childFile
     $env:ARBITER_JOB_PIDFILE = $pidFile
 
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'powershell.exe'
-    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $parentFile + '"'
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $proc = [System.Diagnostics.Process]::Start($psi)
-
     $job = New-ArbiterJob
-    if (-not (Add-ArbiterJobProcess -Job $job -Process $proc)) { throw 'AssignProcessToJobObject 失败' }
+    $parentCmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $parentFile + '"'
+    $parentPid = Start-ArbiterJobProcess -Job $job -Command $parentCmd -WorkingDirectory $dir
+    $proc = Get-Process -Id $parentPid -ErrorAction Stop
+    Write-Host ('CREATE_SUSPENDED 启动父进程 pid=' + $parentPid)
     $proc.WaitForExit()
 
     if (-not (Test-Path -LiteralPath $pidFile)) { throw '父进程没有写出子进程 PID' }

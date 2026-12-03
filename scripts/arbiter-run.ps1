@@ -155,28 +155,31 @@ try {
             $jobHandle = [IntPtr]::Zero
         }
     }
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'cmd.exe'
-    $psi.Arguments = '/c ' + $Command
-    $psi.WorkingDirectory = $WorkingDirectory
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $false
-    $proc = [System.Diagnostics.Process]::Start($psi)
+    $proc = $null
+    $jobLaunched = $false
     if ($jobHandle -ne [IntPtr]::Zero) {
-        $jobAssigned = Add-ArbiterJobProcess -Job $jobHandle -Process $proc
-        if ($jobAssigned) {
+        try {
+            $jobPid = Start-ArbiterJobProcess -Job $jobHandle -Command $Command -WorkingDirectory $WorkingDirectory
+            $jobLaunched = $true
+            $proc = Get-Process -Id $jobPid -ErrorAction Stop
             $jobMode = 'job'
-            Write-Host 'Job Object: 已绑定子进程树'
-        } else {
+            Write-Host 'Job Object: CREATE_SUSPENDED 绑定子进程树'
+        } catch {
+            Write-Warning ("Job Object 启动失败，回退 taskkill：{0}" -f $_.Exception.Message)
             Close-ArbiterJob -Job $jobHandle
             $jobHandle = [IntPtr]::Zero
-            if ($proc.HasExited) {
-                Write-Host '进程已先退出，无需 Job Object 绑定'
-            } else {
-                Write-Warning 'Job Object 绑定失败，回退 taskkill /T'
-            }
             $jobMode = 'taskkill'
         }
+    }
+    if ($null -eq $proc) {
+        if ($jobLaunched) { throw '进程已在 job 内启动但无法取得 Process 对象' }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = 'cmd.exe'
+        $psi.Arguments = '/c ' + $Command
+        $psi.WorkingDirectory = $WorkingDirectory
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $false
+        $proc = [System.Diagnostics.Process]::Start($psi)
     }
     $startedAt = Get-Date
     Write-Host ("保护模式={0}" -f $jobMode)

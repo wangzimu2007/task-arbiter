@@ -46,6 +46,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\arbiter-run.ps1 `
 - 默认优先使用 `scripts/lib/arbiter-job.ps1` 创建 `KILL_ON_JOB_CLOSE` Job Object，把子进程树绑进去；输出 `保护模式=job|taskkill`。
 - 子进程/父脚本异常退出时，关闭 job handle 会回收整棵树。
 - helper 缺失、创建/绑定失败时明确告警并回退 `taskkill /T /F`。
-- **残余竞态**：进程先 `Start` 再 `AssignProcessToJobObject`，极短命进程可能已退出/来不及绑定；对这类进程无关紧要，但对“启动瞬间就 spawn 子进程”的程序，理论上可能有后代逃出 job。需要更严格时用 `CREATE_SUSPENDED → assign → ResumeThread`（当前未实现）。
+- Job Object 路径现在是 **`CREATE_SUSPENDED → AssignProcessToJobObject → ResumeThread`**，子进程在 resume 前就进入 job，消除了“先启动后绑定”的竞态；`arbiter-job-selftest` 也走这条路径。
+- 若 helper 不可用、回退到普通 `taskkill /T` 路径，则只剩 taskkill 的能力边界（不是所有后代都能保证被清）。
 - `-NoJobObject` 可显式关闭该加固。
 - 自测：`powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\arbiter-job-selftest.ps1`（父进程退出 + job 关闭后子进程树回收）。

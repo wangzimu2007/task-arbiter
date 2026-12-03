@@ -73,6 +73,86 @@ public static class ArbiterJobNative
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct STARTUPINFO
+    {
+        public int cb;
+        public string lpReserved;
+        public string lpDesktop;
+        public string lpTitle;
+        public int dwX;
+        public int dwY;
+        public int dwXSize;
+        public int dwYSize;
+        public int dwXCountChars;
+        public int dwYCountChars;
+        public int dwFillAttribute;
+        public int dwFlags;
+        public short wShowWindow;
+        public short cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROCESS_INFORMATION
+    {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public uint dwProcessId;
+        public uint dwThreadId;
+    }
+
+    public const uint CREATE_SUSPENDED = 0x00000004;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateProcessW(string lpApplicationName, string lpCommandLine,
+        IntPtr lpProcessAttributes, IntPtr lpThreadAttributes, bool bInheritHandles,
+        uint dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory,
+        ref STARTUPINFO lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint ResumeThread(IntPtr hThread);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+
+    // 启动一个 suspended 进程，先加入 job，再 resume；避免“先启动后绑定”的竞态。
+    public static int StartSuspendedInJob(IntPtr job, string commandLine, string workingDirectory)
+    {
+        if (job == IntPtr.Zero) throw new ArgumentException("job handle is zero");
+        STARTUPINFO si = new STARTUPINFO();
+        si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+        PROCESS_INFORMATION pi;
+        bool ok = CreateProcessW(null, commandLine, IntPtr.Zero, IntPtr.Zero, true,
+            CREATE_SUSPENDED, IntPtr.Zero, workingDirectory, ref si, out pi);
+        if (!ok) throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateProcessW failed");
+        try
+        {
+            if (!AssignProcessToJobObject(job, pi.hProcess))
+            {
+                int err = Marshal.GetLastWin32Error();
+                TerminateProcess(pi.hProcess, 1);
+                throw new Win32Exception(err, "AssignProcessToJobObject (suspended) failed");
+            }
+            if (ResumeThread(pi.hThread) == 0xFFFFFFFF)
+            {
+                int err = Marshal.GetLastWin32Error();
+                TerminateProcess(pi.hProcess, 1);
+                throw new Win32Exception(err, "ResumeThread failed");
+            }
+            return (int)pi.dwProcessId;
+        }
+        finally
+        {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    }
+
     public static IntPtr CreateKillOnCloseJob()
     {
         IntPtr job = CreateJobObject(IntPtr.Zero, null);
@@ -123,6 +203,13 @@ function Add-ArbiterJobProcess {
     if ($Job -eq [IntPtr]::Zero -or $null -eq $Process) { return $false }
     try { return [ArbiterJobNative]::AssignProcess($Job, $Process.Handle) }
     catch { return $false }
+}
+
+function Start-ArbiterJobProcess {
+    param([IntPtr]$Job, [string]$Command, [string]$WorkingDirectory = '')
+    if ($Job -eq [IntPtr]::Zero) { throw 'job handle 为空' }
+    $cmdLine = 'cmd.exe /c ' + $Command
+    return [ArbiterJobNative]::StartSuspendedInJob($Job, $cmdLine, $WorkingDirectory)
 }
 
 function Close-ArbiterJob {
