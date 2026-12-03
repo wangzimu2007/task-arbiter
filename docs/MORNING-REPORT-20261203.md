@@ -60,3 +60,22 @@
 - 通知正文默认不落明文（只存标题+hash），需要正文排障时需用户提供消息原文；
 - Windows WebView2 内容仍无法用 UIA/CDP/PrintWindow 读取，已加页面自检面板缓解；
 - 其他优化见 docs/OPTIMIZATION-BACKLOG.md（OpenTelemetry、WAL 维护、依赖漏洞扫描等）。
+
+---
+
+## 09:00 后的状态修正（以本节为准）
+
+- **T55 v1 退役：已完成**（用户授权“可以更换”）：Arbiter-Health 已切到 v2 watchdog；
+  Arbiter-Deferred-Resume 已停用；v1 目录归档到 `D:\AI\task-arbiter-v1-archive-20261203`；
+  任务 XML 备份在 `deploy-artifacts\scheduled-task-backup-20261203\`。上面“T55 待授权”的段落已过期。
+- **T65 代码签名：用户明确暂无采购计划，先待办**；产物保持未签名，未做自签伪造。
+- **UI 顶部泄漏 JS 已修复**：一次 UI 补丁曾破坏 index.html 头部；已补回 head、删除泄漏行、
+  桌面端重装（sha `50EA1589E1CD9C77`），发布包重打为 `arbiter-0.0.1-dev-cedbe5b-win64.zip`
+  （sha256 `8927cfe7…`），harness 增加“页面顶部不得出现 JS 源码”断言。
+- Soak 最终结果：73 个样本、覆盖 02:15–08:15（360 分钟）、无断档/无重启/health 全 ok，**PASS**；
+  但这只是 6 小时连续窗口，不是计划里写的 24–72 小时。
+- 仍部分实现/未做（不算本轮 P0–P2 的阻塞项，但如实列出）：
+  - 渠道健康目前是展示 + dead-letter 标记，**没有自动“连续失败告警”通知**；
+  - 通知 `taskId/ruleId` 关联目前只在手动 `/api/notify/send` 路径完整，自动规则事件只标 `source=rule`；
+  - ADB 检测已启用但 MuMu 当前未开 ADB，**没有真实设备包名/游戏映射的线上验证**；
+  - T54 的 24–72h 长跑、外部通知渠道全量真机验证未完成。
