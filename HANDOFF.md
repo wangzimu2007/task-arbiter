@@ -457,6 +457,7 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - **负责人：lead（task-arbiter 维护者）**；合规层只负责编码/质量门禁，不负责路径改造。
 - 当前：`D:\AI\task-arbiter\wrap-task.ps1` 已恢复（18333 B，sha 92A2495…，PS5 parser 0），
   14 个 VBS 可解析；**未修改 E:\tools\bgi-scan**（合规硬约束）。
-- **用户已授权 A（2026-12-03 17:38）**：18:00 起修改 `E:\tools\bgi-scan\launch\*.vbs`，
-  迁 `arbiter-client`、清零 v1 引用并归档 v1；执行前备份 VBS 与 v1 目录。
+- **A 已完成（2026-12-03 18:05）**：14 个 launch VBS 迁 `E:\tools\bgi-scan\arbiter-client`；
+  8 个关联脚本（daily-audit/enforce/m7a/wuwa/zzz）改为相对路径；v1 目录归档，
+  活跃引用=0；VBS UTF-16+BOM、客户端 PS1 BOM/Parser/ bom-guard 全过；见 docs/PATH-DEBT.md。
 - 详情/验收/回滚：`.handoff/20261203-173500-path-debt-ownership.md`
