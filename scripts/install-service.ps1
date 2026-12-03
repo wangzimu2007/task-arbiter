@@ -16,6 +16,7 @@
   说明：-Status 不走 UAC，用 sc.exe query/qc 只读查询；非管理员也能看到「在不在、跑没跑」，
         详细配置（启动类型/命令行）在权限受限时提示「需管理员查看」。
 #>
+#Requires -Version 5.1
 param(
     [string]$Addr = 'auto',
     [string]$DB = 'data\arbiter.db',
@@ -70,11 +71,11 @@ if ($Uninstall) {
     exit $code
 }
 
-$args = @('service', 'install', '-addr', $Addr, '-db', $DB, '-workdir', $root)
-if ($Start) { $args += '-start' }
+$argList = @('service', 'install', '-addr', $Addr, '-db', $DB, '-workdir', $root)
+if ($Start) { $argList += '-start' }
 
 Write-Host ("安装服务：addr={0} db={1} workdir={2}（会弹 UAC）…" -f $Addr, $DB, $root)
-$code = Run-Elevated $args
+$code = Run-Elevated $argList
 if ($code -ne 0) { Write-Host "安装失败 exit=$code" -ForegroundColor Red; exit $code }
 
 Start-Sleep -Seconds 2

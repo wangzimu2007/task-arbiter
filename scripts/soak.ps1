@@ -9,6 +9,7 @@
         PROGRAMDATA/LOCALAPPDATA 重定向到临时目录（避免污染生产发现文件）。
   注意：本脚本用于验证，不是生产服务；-Hours 到点自动停实例并清理（保留采样证据）。
 #>
+#Requires -Version 5.1
 param(
   [double]$Hours = 8,
   [int]$IntervalSec = 300,
@@ -45,8 +46,8 @@ $env:LOCALAPPDATA = $localAppData
 $env:ARBITER_NOTIFY_DISABLED = '1'
 $env:ARBITER_ALLOW_UNVERIFIED_DESKTOP = '1'
 # serve 子命令没有 -workdir：用 cwd + 绝对 db 隔离工作目录（dataDir 回落到 <cwd>\data）。
-$args = @('serve', '-addr', "127.0.0.1:$port", '-db', (Join-Path $dataDir 'arbiter.db'), '-probe', $Probe)
-$proc = Start-Process -FilePath $bin -ArgumentList $args -WorkingDirectory $soakRoot -RedirectStandardOutput $serverLog -RedirectStandardError (Join-Path $soakRoot 'server.err.log') -PassThru -WindowStyle Hidden
+$argList = @('serve', '-addr', "127.0.0.1:$port", '-db', (Join-Path $dataDir 'arbiter.db'), '-probe', $Probe)
+$proc = Start-Process -FilePath $bin -ArgumentList $argList -WorkingDirectory $soakRoot -RedirectStandardOutput $serverLog -RedirectStandardError (Join-Path $soakRoot 'server.err.log') -PassThru -WindowStyle Hidden
 Write-Host "soak: exe=$bin port=$port pid=$($proc.Id) out=$soakRoot"
 
 function Get-Health {

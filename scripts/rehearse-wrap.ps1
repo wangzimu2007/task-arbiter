@@ -14,6 +14,7 @@
 
   退出码：0 全部任务闭环成功；1 有失败
 #>
+#Requires -Version 5.1
 param(
     [string]$BaseUrl = 'http://127.0.0.1:8788',
     [string]$WrapTask = '',   # 空=自动探测
@@ -41,12 +42,12 @@ $fail = 0
 foreach ($t in $Tasks) {
     Write-Host "`n--- $t ---" -ForegroundColor Yellow
     # -DryRun：只申请/释放租约，不执行目标脚本；命令用 cmd.exe 保证路径合法
-    $args = @(
+    $argList = @(
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $WrapTask,
         '-Task', $t, '-Command', "$env:SystemRoot\System32\cmd.exe",
         '-DryRun', '-BaseUrl', $BaseUrl, '-AcquireTimeoutMin', '1'
     )
-    $out = & powershell @args 2>&1 | Out-String
+    $out = & powershell @argList 2>&1 | Out-String
     $code = $LASTEXITCODE
     $out -split "`r?`n" | Where-Object { $_ -match '申请|租约|释放|登记|fail|错误|拒绝' } |
         Select-Object -First 6 | ForEach-Object { "  $_" }

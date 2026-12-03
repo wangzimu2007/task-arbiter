@@ -22,6 +22,7 @@
   退出码：0 成功；1 失败（不在 git 仓库 / -Since 不存在 / 写文件失败）。
   已知坑：PS 5.1 默认按 GBK 解码 git 输出，中文提交信息会乱码；本脚本已切 UTF-8 控制台解码。
 #>
+#Requires -Version 5.1
 [CmdletBinding()]
 param(
     [string]$Since = '',
@@ -63,9 +64,9 @@ $typeToCategory = @{
 
 function Get-CommitLines {
     param([string]$Range, [switch]$NoMerges)
-    $args = @('log', $Range, '--date=short', '--pretty=format:%h%x09%ad%x09%p%x09%s')
-    if ($NoMerges) { $args += '--no-merges' }
-    $lines = Invoke-Git -Arguments $args
+    $argList = @('log', $Range, '--date=short', '--pretty=format:%h%x09%ad%x09%p%x09%s')
+    if ($NoMerges) { $argList += '--no-merges' }
+    $lines = Invoke-Git -Arguments $argList
     if (-not $lines) { return @() }
     return @($lines)
 }
