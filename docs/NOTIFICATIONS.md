@@ -706,3 +706,29 @@ curl http://127.0.0.1:8787/api/notify/deliveries?limit=20
   成功/失败计数；只读内存投递记录，**不主动发测试消息**。
 - 桌面端通知渠道卡片在列表上方显示「渠道健康」一行（连续失败/延迟），发送记录显示
   dead-letter 标记。
+
+## 通知闭环 A/B/C（2026-12-03）
+
+### A. 渠道连续失败告警
+- 每渠道连续真实失败（failed / auth_failed / invalid_config）达到 3 次 → 应用内事件
+  `notify_channel_failing`；恢复成功发 `notify_channel_recovered`；
+- 同渠道 30 分钟内不重复；skipped/rate_limited 不计数；
+- 告警**只写应用内 rule_notify 事件**（可选 toast），绝不通过出问题的外部渠道发送，
+  避免失败循环；`/api/notify/deliveries.health` 继续给连续失败/延迟。
+
+### B. 任务失败通知与结构化关联
+- `NotifyEvent` 增加 `taskId/ruleId`；任务类通知（待批准/最终失败/依赖失败/让路/租约）自动带
+  结构化 ID；规则来源任务从 `origin=rule:<id>` 解析 ruleId；
+- 普通任务 `release result=failed`（未启用重试）保持 v1 `status=done`，但任务新增只增字段
+  `lastResult`、`reportedFailure`，并发 `task_reported_failed` 通知（带 taskId/result）；
+  手机/外部渠道会收到“任务报告失败：<任务标题>”，通知记录可按 taskId 查；
+- retry 耗尽仍走 `task_failed`（failed 状态），并补 taskId/ruleId；
+- 通知正文不落明文，记录只有标题/hash/长度。
+
+### C. 发起方反馈接口
+- `GET /api/tasks/{id}/notify-feedback?limit=1..100`（仅本机 loopback；只读，不要求桌面身份）：
+  返回 `task`（status/failureReason/reportedFailure/lastResult/origin/ruleId）、
+  `notifications`（按 taskId 过滤的持久化记录，最多 limit 条）、
+  `summary`（count/statuses/lastAt）；未知任务 404，非法 limit 400；
+- MCP 工具 `arbiter_task_feedback` 可查询同一端点；
+- 自动化发起方拿到 taskId 后即可查询「任务是否失败、通知发没发、失败原因」，不需要读桌面。

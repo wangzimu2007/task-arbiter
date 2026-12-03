@@ -696,6 +696,9 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	// T70：成功释放租约后补一条结构化日志（taskId/leaseId/result/requestId）。
 	var logTaskID, logLeaseID, logResult string
+	var reportedFailure bool
+	var reportedTitle, reportedResult, reportedRuleID string
+	var releaseSaved bool
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
 		idx := -1
@@ -779,6 +782,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			// 正常完成/失败释放后，旧的人工标记不应继续污染状态。
 			t.NeedsManual = false
 			t.ManualReason = ""
+			t.LastResult = strings.TrimSpace(req.Result)
 			appliedRetry := false
 			if isFailureResult(req.Result) {
 				reason := "执行失败（result=" + strings.TrimSpace(req.Result) + "）"
@@ -796,6 +800,12 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 							Kind: core.RuleEventTaskRetry, TaskID: t.ID, TaskTitle: t.Title,
 						})
 					}
+				} else {
+					// 未启用重试：保持 v1 status=done，但保留报告失败事实并通知发起方/用户。
+					t.ReportedFailure = reason
+					reportedFailure = true
+					reportedTitle, reportedResult = t.Title, t.LastResult
+					reportedRuleID = ruleIDFromTaskOrigin(t.Origin)
 				}
 			}
 			if !appliedRetry {
@@ -827,8 +837,9 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
+		releaseSaved = true
 		s.RecordRuleEvents(ruleEvents, "arbiter")
-		s.recordQueueEvents(retryOut, failedDependents, taskID, title, now)
+		s.recordQueueEvents(retryOut, failedDependents, taskID, title, ruleIDFromStTask(st, taskID), now)
 
 		body := map[string]any{
 			"ok": true, "released": taskID, "result": req.Result,
@@ -856,6 +867,9 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	if logLeaseID != "" {
 		logTaskEvent(r, "lease released", logTaskID, logLeaseID, "result", logResult)
 	}
+	if releaseSaved && reportedFailure {
+		s.NotifyTaskReportedFailure(logTaskID, reportedTitle, reportedResult, reportedRuleID)
+	}
 }
 
 // isFailureResult 判断 release 的 result 是否是「执行失败」。
@@ -871,7 +885,7 @@ func isFailureResult(result string) bool {
 //
 // 与 preempt 事件同一套旁路语义：写失败只记日志，不影响已经生效的状态。
 // T58：最终失败/依赖失败同时投通知（重试排期不打扰——它还会自己跑）。
-func (s *Server) recordQueueEvents(retry *taskqueue.RetryDecision, deps []taskqueue.Failure, taskID, title string, now time.Time) {
+func (s *Server) recordQueueEvents(retry *taskqueue.RetryDecision, deps []taskqueue.Failure, taskID, title, ruleID string, now time.Time) {
 	if retry != nil {
 		detail := map[string]any{
 			"taskId": taskID, "title": title,
@@ -881,7 +895,7 @@ func (s *Server) recordQueueEvents(retry *taskqueue.RetryDecision, deps []taskqu
 			RecordEvent(s.Server, KindTaskRetryScheduled, "arbiter", detail)
 		} else {
 			RecordEvent(s.Server, KindTaskFailed, "arbiter", detail)
-			s.NotifyTaskFinalFailure(taskID, title, retry.Attempts, "")
+			s.NotifyTaskFinalFailure(taskID, title, retry.Attempts, "", ruleID)
 		}
 	}
 	for _, f := range deps {
@@ -1106,4 +1120,25 @@ func (s *Server) handleTaskResume(w http.ResponseWriter, r *http.Request) {
 		s.recordPreemptEvents(events, ActorOfRequest(r))
 		return http.StatusOK, map[string]any{"ok": true, "task": resumed, "interrupt": resumed.Interrupt}
 	})
+}
+
+// ruleIDFromTaskOrigin 从任务 Origin（\"rule:<id>\"）解析规则 ID。
+func ruleIDFromTaskOrigin(origin string) string {
+	origin = strings.TrimSpace(origin)
+	const prefix = "rule:"
+	if strings.HasPrefix(origin, prefix) {
+		return strings.TrimSpace(strings.TrimPrefix(origin, prefix))
+	}
+	return ""
+}
+
+// ruleIDFromStTask 从状态里找任务并解析规则 ID（找不到返回空）。
+func ruleIDFromStTask(st *core.State, taskID string) string {
+	if st == nil {
+		return ""
+	}
+	if t := FindTask(st, taskID); t != nil {
+		return ruleIDFromTaskOrigin(t.Origin)
+	}
+	return ""
 }

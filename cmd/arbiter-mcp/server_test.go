@@ -167,8 +167,8 @@ func TestToolsList(t *testing.T) {
 	if !ok {
 		t.Fatalf("result.tools 应为数组：%v", result["tools"])
 	}
-	if len(list) != len(tools) || len(list) != 25 {
-		t.Fatalf("应返回全部 25 个工具，实际 %d 个", len(list))
+	if len(list) != len(tools) || len(list) != 26 {
+		t.Fatalf("应返回全部 26 个工具，实际 %d 个", len(list))
 	}
 	for i, item := range list {
 		tool, ok := item.(map[string]any)

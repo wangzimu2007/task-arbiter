@@ -45,6 +45,8 @@ var wantTools = []string{
 	// T56：v2 新增写工具（规则立即评估 / 通知渠道测试发送）。
 	"arbiter_rules_run",
 	"arbiter_notify_test",
+	// C（2026-12-03）：任务失败/通知反馈（只读，供自动化发起方查询）。
+	"arbiter_task_feedback",
 }
 
 // oldTools 是 T56 之前的 15 个工具名（兼容性回归：顺序与集合都不许变）。
@@ -304,6 +306,8 @@ func TestToolRouting(t *testing.T) {
 		{"arbiter_rules_run", `{}`, http.MethodPost, "/api/rules/run", "", nil},
 		{"arbiter_notify_test", `{"id":"ch_1"}`,
 			http.MethodPost, "/api/notify/channels/ch_1/test", "", nil},
+		{"arbiter_task_feedback", `{"taskId":"task-1","limit":20}`,
+			http.MethodGet, "/api/tasks/task-1/notify-feedback", "limit=20", nil},
 	}
 	if len(cases) != len(tools) {
 		t.Fatalf("路由用例 %d 个，工具 %d 个：每个工具都必须有用例", len(cases), len(tools))

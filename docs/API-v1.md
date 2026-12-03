@@ -1242,3 +1242,15 @@ v2 拆分时只在同一路径注册了 POST，GET 落到建令牌逻辑返回 4
 - 数值型资源字段保持 GB（浮点，两位小数）
 - 时间格式保持 naive 本地时间；**不要**给客户端发带时区的时间戳
 - 迁移期（v1 Python → v2 Go）两版可并行，端口不同即可；`state.json` 提供导入命令
+
+---
+
+## 任务通知反馈（C，2026-12-03，只增端点）
+
+`GET /api/tasks/{id}/notify-feedback?limit=N`
+
+- 仅本机（loopback）；GET 只读，不要求桌面 capability；`limit` 1..100，默认 50；
+- 响应：`{ok, task:{id,title,kind,status,failureReason,reportedFailure,lastResult,leaseId,origin,ruleId?}, notifications:[...], summary:{count,returned,statuses,lastAt}, note}`；
+- `notifications` 来自 notifylog，按 taskId 过滤，新→旧；只含时间/source/status/channel/title/errorCode/taskId/ruleId，不含正文/密钥；
+- 未知任务 404 `task_not_found`；非法参数 400。
+- 用途：自动化发起方查询任务失败与通知投递结果，不需要读桌面。

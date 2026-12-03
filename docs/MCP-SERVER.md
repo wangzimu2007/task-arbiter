@@ -38,10 +38,10 @@
 - **不暴露新的网络入口**：MCP server 自己不开端口，arbiter 服务仍按原来的绑定策略监听。
 - 服务地址不写死：`-url` > `ARBITER_URL` > 公布文件 > `data\addr.txt`（见 §6）。
 
-## 3. 工具清单（全量 25 个）
+## 3. 工具清单（全量 26 个）
 
 读工具只读；写工具受当前档位限制。前 15 个是旧工具，**名字与顺序保持不变**（T56 只追加）；
-v2 新增的 10 个追加在末尾（8 个只读 + 2 个写）。
+v2 新增的 10 个追加在末尾（8 个只读 + 2 个写）；C 再追加 1 个只读反馈工具（共 26 个）。
 
 > 命名约定：任务/BRIEF 里常写的概念名（`get_metrics`、`get_devices`、`list_rules`、`run_rule`…）
 > 在本 server 里统一带 `arbiter_` 前缀：`arbiter_metrics`、`arbiter_devices`、`arbiter_rules_list`、
@@ -74,6 +74,7 @@ v2 新增的 10 个追加在末尾（8 个只读 + 2 个写）。
 | `arbiter_dag` | 读 | `GET /api/dag` | T24 任务队列 DAG 快照（节点/依赖边/拓扑序/并发上限/环）；只读不推进 |
 | `arbiter_rules_run` | 写 | `POST /api/rules/run` | T24 立即推进一轮规则引擎（可能建任务/发通知/暂停规则/让路，有副作用）；只在用户明确要求时调 |
 | `arbiter_notify_test` | 写 | `POST /api/notify/channels/{id}/test` | T42 通知渠道测试发送。**要求桌面身份（T42/T52）**：MCP 不伪造桌面头，标准部署下必然拿到结构化 403（`desktop_capability_required` / `desktop_identity_mismatch`）——这是权限闭环的正确结果，重试不会成功，请让用户在桌面端点「测试发送」 |
+| `arbiter_task_feedback` | 读 | `GET /api/tasks/{id}/notify-feedback` | C（2026-12-03）任务失败/通知反馈：按 taskId 返回任务 status/failureReason/reportedFailure/lastResult + 通知记录摘要（不含正文/密钥）；loopback 只读。 |
 
 写工具的请求体只透传 schema 里声明的字段，模型幻觉出来的多余字段不会写进请求。
 

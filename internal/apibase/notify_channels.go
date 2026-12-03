@@ -25,6 +25,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -448,6 +449,7 @@ func (s *Server) ServeNotifySend(w http.ResponseWriter, r *http.Request) {
 	if report.Failed > 0 && notify.SeverityRank(req.Severity) >= notify.SeverityRank(notify.SeverityWarn) {
 		s.recordNotifyFailureEvent(req.Title, req.Event, req.Severity, report)
 	}
+	s.recordChannelHealthAlerts(report.HealthAlerts)
 	body := map[string]any{
 		"ok":         report.Reason == "" && report.Failed == 0,
 		"sent":       report.Sent,
@@ -504,6 +506,46 @@ func (s *Server) recordNotifyFailureEvent(title, event, severity string, report 
 	if err := s.Store.InsertEvent(auditRuleNotify, "notify", string(detail),
 		s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：通知失败事件写入失败：%v", err)
+	}
+}
+
+// recordChannelHealthAlerts 把 Manager 的渠道健康迁移写成应用内事件（A）。
+//
+// 关键约束：**绝不调用 NotifyEvent/Dispatch 再外发**，否则坏渠道会循环失败；
+// 只写 events.kind=rule_notify，由桌面通知中心/已有 toast 机制展示。
+func (s *Server) recordChannelHealthAlerts(alerts []notify.HealthAlert) {
+	for _, a := range alerts {
+		if s == nil || s.Store == nil {
+			return
+		}
+		event := "notify_channel_failing"
+		var msg string
+		if a.Kind == notify.HealthAlertRecovered {
+			event = "notify_channel_recovered"
+			msg = "通知渠道已恢复：" + a.ChannelID
+		} else {
+			msg = "通知渠道连续失败：" + a.ChannelID
+			if a.Type != "" {
+				msg += "（" + a.Type + "）"
+			}
+			if a.Streak > 1 {
+				msg += fmt.Sprintf("，连续 %d 次", a.Streak)
+			}
+			if a.LastError != "" {
+				msg += "；" + a.LastError
+			}
+		}
+		detail, err := json.Marshal(map[string]any{
+			"message": msg, "at": a.At, "event": event,
+			"channelId": a.ChannelID, "type": a.Type, "streak": a.Streak,
+		})
+		if err != nil {
+			continue
+		}
+		if err := s.Store.InsertEvent(auditRuleNotify, "notify", string(detail),
+			s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+			log.Printf("警告：渠道健康事件写入失败：%v", err)
+		}
 	}
 }
 

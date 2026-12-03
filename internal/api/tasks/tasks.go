@@ -32,6 +32,8 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/tasks/resume", s.handleTaskResume)
 	// T63：把 failed 任务重置回队列（重新过批准规则、清失败痕迹、写 task_reset 审计）。
 	mux.HandleFunc("/api/tasks/{id}/reset", s.handleTaskReset)
+	// C（2026-12-03）：任务失败/通知反馈（只读，供自动化发起方查询）。
+	mux.HandleFunc("/api/tasks/{id}/notify-feedback", s.handleTaskNotifyFeedback)
 	mux.HandleFunc("/api/approve", s.handleApprove)
 	mux.HandleFunc("/api/acquire", s.handleAcquire)
 	mux.HandleFunc("/api/release", s.handleRelease)

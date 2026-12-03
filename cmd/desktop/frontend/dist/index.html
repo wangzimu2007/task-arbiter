@@ -3207,6 +3207,8 @@
                       <option value="failed" data-i18n="notifyCh.statusFailed">失败</option>
                       <option value="rate_limited" data-i18n="notifyCh.statusRateLimited">限流</option>
                     </select></label>
+                  <label class="nch-deliv-filter"><span data-i18n="notifyCh.filterTask">任务</span>
+                    <input id="notifyChDelivTask" type="text" data-i18n-placeholder="notifyCh.filterTaskPlaceholder" placeholder="task-..." /></label>
                   <span class="onb-msg" id="notifyChDelivMsg" role="status"></span>
                 </div>
                 <div class="nch-deliv-list" id="notifyChDelivList"></div>
@@ -4538,6 +4540,8 @@ const I18N = {
     "notifyCh.healthLatency": " · {ms}ms",
     "notifyCh.delivTitle": "发送记录（最近 20 条）",
     "notifyCh.filterSource": "来源",
+    "notifyCh.filterTask": "任务",
+    "notifyCh.filterTaskPlaceholder": "输入 taskId 过滤",
     "notifyCh.filterStatus": "状态",
     "notifyCh.filterAll": "全部",
     "notifyCh.colSource": "来源 / 渠道",
@@ -6391,6 +6395,8 @@ const I18N = {
     "notifyCh.healthLatency": " · {ms}ms",
     "notifyCh.delivTitle": "Delivery history (latest 20)",
     "notifyCh.filterSource": "Source",
+    "notifyCh.filterTask": "Task",
+    "notifyCh.filterTaskPlaceholder": "Filter by taskId",
     "notifyCh.filterStatus": "Status",
     "notifyCh.filterAll": "All",
     "notifyCh.colSource": "Source / channel",
@@ -16348,9 +16354,11 @@ function auditCategoryLabel(cat, tf) {
       const list = $("notifyChDelivList");
       const src = $("notifyChDelivSource") ? String($("notifyChDelivSource").value || "") : "";
       const st = $("notifyChDelivStatus") ? String($("notifyChDelivStatus").value || "") : "";
+          const tid = $("notifyChDelivTask") ? String($("notifyChDelivTask").value || "").trim().toLowerCase() : "";
       const rows = notifyRecordCandidates().filter((d) => {
         if (src && String(d.source || "") !== src) return false;
         if (st && String(d.status || "") !== st) return false;
+            if (tid && String(d.taskId || "").toLowerCase().indexOf(tid) < 0) return false;
         return true;
       });
       if (list) {
@@ -16787,6 +16795,7 @@ function auditCategoryLabel(cat, tf) {
     }
     if ($("notifyChDelivSource")) $("notifyChDelivSource").addEventListener("change", renderDeliveries);
     if ($("notifyChDelivStatus")) $("notifyChDelivStatus").addEventListener("change", renderDeliveries);
+    if ($("notifyChDelivTask")) $("notifyChDelivTask").addEventListener("input", renderDeliveries);
     if ($("notifyChDelivWrap")) {
       $("notifyChDelivWrap").addEventListener("toggle", () => {
         if ($("notifyChDelivWrap").open) loadDeliveries(false);

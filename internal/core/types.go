@@ -252,6 +252,12 @@ type Task struct {
 	NextRetryAt *Time `json:"nextRetryAt,omitempty"`
 	// FailureReason 是最近一次失败/放弃的原因（给人看）。
 	FailureReason string `json:"failureReason,omitempty"`
+	// LastResult 是最近一次 release 上报的原始 result（v1 语义里普通任务仍记 done，
+	// 但调用方/反馈接口可以看到它实际上报了什么）。
+	LastResult string `json:"lastResult,omitempty"`
+	// ReportedFailure 是「release result=failed 但未启用重试」时保留的失败事实：
+	// 状态仍是 done（v1 契约），但通知/反馈接口可以据此告诉发起方任务报告失败。
+	ReportedFailure string `json:"reportedFailure,omitempty"`
 	// Origin 标记任务来源：空 = 人工/脚本创建；"rule:<规则id>" = 规则动作建的任务。
 	Origin string `json:"origin,omitempty"`
 

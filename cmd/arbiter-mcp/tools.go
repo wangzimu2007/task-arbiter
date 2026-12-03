@@ -475,6 +475,33 @@ var tools = []tool{
 			return c.toolRequest(ctx, http.MethodPost, path, nil, nil)
 		},
 	},
+	{
+		Name: "arbiter_task_feedback",
+		Description: withSafety("查询任务失败/通知反馈（GET /api/tasks/{id}/notify-feedback，C）：" +
+			"返回 task.status/failureReason/reportedFailure/lastResult 与按 taskId 过滤的通知记录摘要" +
+			"（时间/来源/状态/渠道/错误码，不含正文/密钥）。只读、仅本机；自动化发起方用 taskId 查" +
+			"「这次任务到底失败没有、通知发了没」。"),
+		InputSchema: schema(map[string]any{
+			"taskId": propString("任务 id（建任务时返回的 id）"),
+			"limit":  propIntRange("返回通知记录条数（1..100，默认 50）", 1, 100),
+		}, "taskId"),
+		Run: func(ctx context.Context, c *Client, args map[string]any) (string, bool, error) {
+			id, _ := args["taskId"].(string)
+			id = strings.TrimSpace(id)
+			if id == "" {
+				return "", true, fmt.Errorf("参数 \"taskId\" 不能为空")
+			}
+			q := url.Values{}
+			if n, ok := intArg(args, "limit"); ok {
+				q.Set("limit", strconv.Itoa(n))
+			}
+			path := "/api/tasks/" + url.PathEscape(id) + "/notify-feedback"
+			if len(q) > 0 {
+				path += "?" + q.Encode()
+			}
+			return c.toolRequest(ctx, http.MethodGet, path, nil, nil)
+		},
+	},
 }
 
 // toolList 返回 tools/list 的 tools 数组（顺序 = 定义顺序）。

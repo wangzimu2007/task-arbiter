@@ -101,6 +101,9 @@ type DispatchReport struct {
 	Skipped    int        `json:"skipped"`
 	Reason     string     `json:"reason,omitempty"`
 	Deliveries []Delivery `json:"deliveries"`
+	// HealthAlerts 是本次分发造成的渠道健康状态迁移（failing/recovered）。
+	// 只由 Manager 产出；apibase 只写应用内事件，绝不通过外部渠道再发（A）。
+	HealthAlerts []HealthAlert `json:"healthAlerts,omitempty"`
 }
 
 // Manager 是渠道框架的门面：存储 + 分发 + 发送历史。
@@ -127,8 +130,12 @@ type Manager struct {
 	dedupeWindow  time.Duration
 	maxDeliveries int
 	maxAttempts   int
-	retryBase     time.Duration
-	sleep         func(time.Duration)
+	// ---- A：渠道连续失败告警状态（内存态）----
+	health                map[string]*channelHealthState
+	failureAlertThreshold int
+	alertCooldownSet      time.Duration
+	retryBase             time.Duration
+	sleep                 func(time.Duration)
 }
 
 // NewManager 创建渠道管理器。
@@ -425,6 +432,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 		}
 		d := m.sendOne(ctx, t.ch, t.provider, msg)
 		report.Deliveries = append(report.Deliveries, d)
+		report.HealthAlerts = append(report.HealthAlerts, m.observeDelivery(d, now)...)
 		m.recordDelivery(d)
 		switch d.Status {
 		case DeliverySent:

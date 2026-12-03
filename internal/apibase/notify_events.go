@@ -35,6 +35,9 @@ const (
 	NotifyEventTaskPending = "task_pending"
 	// NotifyEventTaskFailed：任务重试用尽/放弃（最终失败）。
 	NotifyEventTaskFailed = "task_failed"
+	// NotifyEventTaskReportedFailed：普通任务 release 上报 failed（未启用重试，
+	// 状态保持 done 的 v1 契约），但需要让用户/发起方知道它报告了失败。
+	NotifyEventTaskReportedFailed = "task_reported_failed"
 	// NotifyEventTaskDepFailed：依赖失败被级联放弃。
 	NotifyEventTaskDepFailed = "task_dep_failed"
 	// NotifyEventYieldRequested：已有任务被请求让路（宽限期内到安全点）。
@@ -68,7 +71,7 @@ func NotifyEventSeverity(event string) string {
 	case NotifyEventYieldTimeout, NotifyEventPreemptManual,
 		NotifyEventBackupFailed, NotifyEventServiceDegraded:
 		return notify.SeverityCritical
-	case NotifyEventTaskPending, NotifyEventTaskFailed, NotifyEventTaskDepFailed,
+	case NotifyEventTaskPending, NotifyEventTaskFailed, NotifyEventTaskReportedFailed, NotifyEventTaskDepFailed,
 		NotifyEventYieldRequested, NotifyEventPreempted,
 		NotifyEventLeaseExpired, NotifyEventLeaseOverrun:
 		return notify.SeverityWarn
@@ -87,6 +90,10 @@ type NotifyEvent struct {
 	Body     string
 	// DedupeKey 为空时退化为 Event（整类事件一个去重键，慎用）。
 	DedupeKey string
+	// TaskID/RuleID 是结构化关联（B）：任务事件填任务 ID；规则来源填规则 ID。
+	// 管理器 Delivery、notifylog Record 与发起方反馈接口都按它查询。
+	TaskID string
+	RuleID string
 }
 
 // NotifyEvent 分发一条业务事件。
@@ -156,6 +163,8 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 		Event:     ev.Event,
 		DedupeKey: ev.DedupeKey,
 		Source:    "rule",
+		TaskID:    ev.TaskID,
+		RuleID:    ev.RuleID,
 	}, notify.Policy{
 		Enabled:      settings.EffectiveNotifyEnabled(),
 		QuietFrom:    settings.QuietFrom,
@@ -170,6 +179,7 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 	if report.Failed > 0 && notify.SeverityRank(ev.Severity) >= notify.SeverityRank(notify.SeverityWarn) {
 		s.recordNotifyFailureEvent(ev.Title, ev.Event, ev.Severity, report)
 	}
+	s.recordChannelHealthAlerts(report.HealthAlerts)
 	status := "skipped"
 	if report.Sent > 0 {
 		status = "sent"
@@ -178,6 +188,7 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 	}
 	s.RecordNotification(nil, notifylog.Record{
 		Source: "rule", Title: ev.Title, Status: status,
+		TaskID: ev.TaskID, RuleID: ev.RuleID,
 		BodyHash: notifylog.HashBody(ev.Title, ev.Body), BodyLen: len([]rune(ev.Body)),
 		LatencyMS: time.Since(started).Milliseconds(),
 	})
@@ -199,11 +210,13 @@ func (s *Server) NotifyTaskPending(t *core.Task) {
 		Title:     "任务待批准：" + t.Title,
 		Body:      body,
 		DedupeKey: "task_pending:" + t.ID,
+		TaskID:    t.ID,
+		RuleID:    ruleIDFromOrigin(t.Origin),
 	})
 }
 
 // NotifyTaskFinalFailure 通知「任务最终失败（不再重试）」。
-func (s *Server) NotifyTaskFinalFailure(taskID, title string, attempts int, reason string) {
+func (s *Server) NotifyTaskFinalFailure(taskID, title string, attempts int, reason string, ruleID ...string) {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
 		return
@@ -216,16 +229,22 @@ func (s *Server) NotifyTaskFinalFailure(taskID, title string, attempts int, reas
 	if reason = strings.TrimSpace(reason); reason != "" {
 		body += " 原因：" + reason
 	}
+	rid := ""
+	if len(ruleID) > 0 {
+		rid = strings.TrimSpace(ruleID[0])
+	}
 	s.NotifyEvent(NotifyEvent{
 		Event:     NotifyEventTaskFailed,
 		Title:     "任务最终失败：" + title,
 		Body:      body,
 		DedupeKey: "task_failed:" + taskID,
+		TaskID:    taskID,
+		RuleID:    rid,
 	})
 }
 
 // NotifyTaskDepFailed 通知「依赖失败导致任务被级联放弃」。
-func (s *Server) NotifyTaskDepFailed(taskID, title, reason string) {
+func (s *Server) NotifyTaskDepFailed(taskID, title, reason string, ruleID ...string) {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
 		return
@@ -234,11 +253,46 @@ func (s *Server) NotifyTaskDepFailed(taskID, title, reason string) {
 	if reason = strings.TrimSpace(reason); reason != "" {
 		body += " 原因：" + reason
 	}
+	rid := ""
+	if len(ruleID) > 0 {
+		rid = strings.TrimSpace(ruleID[0])
+	}
 	s.NotifyEvent(NotifyEvent{
 		Event:     NotifyEventTaskDepFailed,
 		Title:     "依赖失败：" + title,
 		Body:      body,
 		DedupeKey: "task_dep_failed:" + taskID,
+		TaskID:    taskID,
+		RuleID:    rid,
+	})
+}
+
+// ruleIDFromOrigin 从任务 Origin（"rule:<id>"）解析规则 ID；人工任务返回空。
+func ruleIDFromOrigin(origin string) string {
+	origin = strings.TrimSpace(origin)
+	const prefix = "rule:"
+	if strings.HasPrefix(origin, prefix) {
+		return strings.TrimSpace(strings.TrimPrefix(origin, prefix))
+	}
+	return ""
+}
+
+// NotifyTaskReportedFailure 通知「普通任务上报 result=failed（未启用重试）」。
+// 状态按 v1 契约仍为 done；taskId/result 会进入通知记录，供发起方反馈接口查询。
+func (s *Server) NotifyTaskReportedFailure(taskID, title, result, ruleID string) {
+	taskID = strings.TrimSpace(taskID)
+	if taskID == "" {
+		return
+	}
+	result = strings.TrimSpace(result)
+	body := fmt.Sprintf("任务 %s（%s）上报失败（result=%s）。普通任务未配置重试，状态仍按 v1 记为 done；请检查任务输出。", taskID, title, result)
+	s.NotifyEvent(NotifyEvent{
+		Event:     NotifyEventTaskReportedFailed,
+		Title:     "任务报告失败：" + title,
+		Body:      body,
+		DedupeKey: "task_reported_failed:" + taskID + ":" + result,
+		TaskID:    taskID,
+		RuleID:    strings.TrimSpace(ruleID),
 	})
 }
 
@@ -286,6 +340,7 @@ func (s *Server) NotifyPreemptEvent(kind string, detail map[string]any) {
 		Title:     preemptNotifyTitle(event, title),
 		Body:      body,
 		DedupeKey: event + ":" + taskID,
+		TaskID:    taskID,
 	})
 }
 
