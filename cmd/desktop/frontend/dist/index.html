@@ -2356,6 +2356,11 @@
           </select></label>
         <label class="ent-field"><span data-i18n="nt.duration">预计时长（分钟）</span>
           <input id="ntDuration" type="number" min="1" max="1440" step="1" value="30" /></label>
+        <label class="ent-field"><span data-i18n="nt.retryMax">失败自动重试次数</span>
+          <input id="ntMaxAttempts" type="number" min="1" max="5" step="1" value="1" /></label>
+        <label class="ent-field"><span data-i18n="nt.retryDelay">重试间隔（秒）</span>
+          <input id="ntRetryDelay" type="number" min="30" max="600" step="10" value="60" /></label>
+        <div class="ent-note full" data-i18n="nt.retryHint">1 = 不自动重试；大于 1 时失败会按间隔重新排队，用尽后进入失败任务区。</div>
         <label class="ent-field"><span data-i18n="nt.vram">显存 GB（可选）</span>
           <input id="ntVram" type="number" min="0" max="4096" step="0.5" placeholder="" /></label>
         <label class="ent-field"><span data-i18n="nt.ram">内存 GB（可选）</span>
@@ -2495,6 +2500,16 @@
         <table>
           <thead><tr><th data-i18n="table.task" >任务</th><th data-i18n="task.priority.label" >优先级</th><th data-i18n="table.reason" >原因</th><th data-i18n="preempt.colSnapshot" >中断快照</th><th data-i18n="table.actions" >操作</th></tr></thead>
           <tbody id="preempted"><tr><td data-i18n="fold.emptyPreempted" colspan="5" class="empty">没有让路中断的任务</td></tr></tbody>
+        </table>
+      </div>
+    </details>
+
+    <details class="fold" id="foldFailed" data-fold="failed" open data-tab="tasks">
+      <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldFailedTitle" data-foldlabel="失败任务">失败任务（0）</span></summary>
+      <div class="fold-body" id="foldFailedBody">
+        <table>
+          <thead><tr><th data-i18n="table.task">任务</th><th data-i18n="table.status">状态</th><th data-i18n="table.reason">原因</th><th data-i18n="table.attempts">尝试</th><th data-i18n="table.actions">操作</th></tr></thead>
+          <tbody id="failedTasks"><tr><td data-i18n="fold.emptyFailed" colspan="5" class="empty">没有失败任务</td></tr></tbody>
         </table>
       </div>
     </details>
@@ -4018,6 +4033,8 @@ const I18N = {
     "fold.emptyLeases": "暂无租约",
     "fold.emptyPending": "没有待批准任务",
     "fold.emptyPreempted": "没有让路中断的任务",
+    "fold.failed": "失败任务",
+    "fold.emptyFailed": "没有失败任务",
     "fold.leases": "租约",
     "fold.pending": "待批准",
     "fold.preempted": "让路中断",
@@ -4874,6 +4891,7 @@ const I18N = {
     "table.samples": "样本",
     "table.start": "开始",
     "table.status": "状态",
+    "table.attempts": "尝试",
     "table.suggestion": "建议",
     "table.task": "任务",
     "table.time": "时间",
@@ -4897,6 +4915,14 @@ const I18N = {
     "task.priority.title": "优先级 {tier} · {source}",
     "task.release": "释放",
     "task.releaseFailed": "释放失败：{detail}",
+    "task.retry": "重试",
+    "task.retryHint": "重新过批准规则后排回队列（不会级联重置依赖任务）",
+    "task.retryConfirmTitle": "重试失败任务？",
+    "task.retryConfirmBody": "任务「{name}」会清空失败痕迹、重新过批准规则并排回队列；已产生的输出不会被删除。",
+    "task.retried": "已重新排队",
+    "task.retryFailed": "重试失败：{detail}",
+    "task.statusFailed": "失败",
+    "task.statusDoneReported": "完成（报告失败）",
     "task.untitled": "任务",
     "texture.aurora": "极光",
     "texture.diagonal": "斜纹",
@@ -5384,6 +5410,11 @@ const I18N = {
     "nt.priAuto": "自动（按评分）",
     "nt.priPm1": "P-1（人工最高）",
     "nt.duration": "预计时长（分钟）",
+    "nt.retryMax": "失败自动重试次数",
+    "nt.retryDelay": "重试间隔（秒）",
+    "nt.retryHint": "1 = 不自动重试；大于 1 时失败会按间隔重新排队，用尽后进入失败任务区。",
+    "nt.needRetryMax": "重试次数必须是 1–5 的整数",
+    "nt.needRetryDelay": "重试间隔必须是 30–600 秒的整数",
     "nt.vram": "显存 GB（可选）",
     "nt.ram": "内存 GB（可选）",
     "nt.resources": "资源",
@@ -5873,6 +5904,8 @@ const I18N = {
     "fold.emptyLeases": "No leases",
     "fold.emptyPending": "No tasks awaiting approval",
     "fold.emptyPreempted": "No preempted tasks",
+    "fold.failed": "Failed tasks",
+    "fold.emptyFailed": "No failed tasks",
     "fold.leases": "Leases",
     "fold.pending": "Pending approval",
     "fold.preempted": "Preempted",
@@ -6730,6 +6763,7 @@ const I18N = {
     "table.samples": "Samples",
     "table.start": "Start",
     "table.status": "Status",
+    "table.attempts": "Attempts",
     "table.suggestion": "Suggestion",
     "table.task": "Task",
     "table.time": "Time",
@@ -6753,6 +6787,14 @@ const I18N = {
     "task.priority.title": "Priority {tier} · {source}",
     "task.release": "Release",
     "task.releaseFailed": "Release failed: {detail}",
+    "task.retry": "Retry",
+    "task.retryHint": "Re-run approval, then requeue (dependents are not reset)",
+    "task.retryConfirmTitle": "Retry failed task?",
+    "task.retryConfirmBody": "Task \"{name}\" will clear failure traces, re-run approval, and be requeued; existing outputs are kept.",
+    "task.retried": "Requeued",
+    "task.retryFailed": "Retry failed: {detail}",
+    "task.statusFailed": "Failed",
+    "task.statusDoneReported": "Done (reported failure)",
     "task.untitled": "Task",
     "texture.aurora": "Aurora",
     "texture.diagonal": "Diagonal",
@@ -7239,6 +7281,11 @@ const I18N = {
     "nt.priAuto": "Auto (by score)",
     "nt.priPm1": "P-1 (manual top)",
     "nt.duration": "Duration (minutes)",
+    "nt.retryMax": "Automatic retry attempts",
+    "nt.retryDelay": "Retry delay (seconds)",
+    "nt.retryHint": "1 = no automatic retry; >1 requeues after delay, then shows in Failed tasks when exhausted.",
+    "nt.needRetryMax": "Retry attempts must be an integer 1–5",
+    "nt.needRetryDelay": "Retry delay must be an integer 30–600 seconds",
     "nt.vram": "VRAM GB (optional)",
     "nt.ram": "RAM GB (optional)",
     "nt.resources": "Resources",
@@ -9113,6 +9160,18 @@ function watchSystemLang() {
           <td><button data-resume="${id}" title="${escHtml(t("preempt.resumeHint"))}">${escHtml(t("preempt.recover"))}</button></td></tr>`;
       }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPreempted")) + '</td></tr>';
 
+      // 失败任务：failed（重试耗尽）或 done+reportedFailure（普通 release=failed）。
+      const failedTasks = (st.tasks || []).filter((x) => x && x.id &&
+        (x.status === "failed" || (x.status === "done" && x.reportedFailure)));
+      $("failedTasks").innerHTML = failedTasks.length ? failedTasks.map((it) => {
+        const id = escHtml(it.id || "");
+        const reason = it.failureReason || it.reportedFailure || it.reason || "";
+        const statusText = it.status === "failed" ? t("task.statusFailed") : t("task.statusDoneReported");
+        const attempts = String(Number(it.attempts) || 0) + "/" + String(Number(it.maxAttempts) || 1);
+        return `<tr><td>${escHtml(it.title || it.id)}</td><td><span class="pill">${escHtml(statusText)}</span></td><td>${escHtml(reason)}</td><td>${escHtml(attempts)}</td>
+          <td><button data-retry="${id}" title="${escHtml(t("task.retryHint"))}">${escHtml(t("task.retry"))}</button></td></tr>`;
+      }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyFailed")) + '</td></tr>';
+
       const today = (st.awayWindows || []).filter((w) => (w.start || "").slice(0, 10) === (st.now || "").slice(0, 10));
       $("away").innerHTML = today.length ? today.map((w) => {
         return `<tr><td>${escHtml(span(w.start, w.end))}</td><td>${escHtml(w.title || "")}</td></tr>`;
@@ -9124,6 +9183,7 @@ function watchSystemLang() {
       setFoldCount("foldPendingTitle", t("fold.pending"), pending.length);
       setFoldCount("foldAwayTitle", t("fold.away"), today.length);
       setFoldCount("foldPreemptedTitle", t("fold.preempted"), preempted.length);
+      setFoldCount("foldFailedTitle", t("fold.failed"), failedTasks.length);
       notifyLeaseChanges(st);
       renderCPUTopology(st);
       renderDevices(st);
@@ -10338,7 +10398,8 @@ function renderDeviceAdb(dev) {
       const d = e.target.closest("[data-delete]");
       const rv = e.target.closest("[data-resume]");
       const fk = e.target.closest("[data-forcekill]");
-      if (!a && !r && !d && !rv && !fk) return;
+      const rt = e.target.closest("[data-retry]");
+      if (!a && !r && !d && !rv && !fk && !rt) return;
       try {
         if (a) {
           const res = await window.go.main.App.ApproveTask(a.dataset.approve);
@@ -10364,6 +10425,20 @@ function renderDeviceAdb(dev) {
             showToast(t("preempt.recoverFailed", { detail: errText(rout || res) }));
           } else {
             showToast(t("preempt.recovered"));
+          }
+        } else if (rt) {
+          // 失败任务重试：二次确认后复用 T63 的 reset（服务端重新过批准规则 + 写审计）。
+          const name = taskTitle(rt.dataset.retry);
+          const yes = await askConfirm(t("task.retryConfirmTitle", { name: name }), t("task.retryConfirmBody"), t("task.retry"));
+          if (!yes) return;
+          const res = await window.go.main.App.ResetTask(rt.dataset.retry);
+          if (res && res.indexOf('"ok":true') < 0) {
+            let rout = null;
+            try { rout = JSON.parse(res); } catch (e4) { rout = null; }
+            showToast(t("task.retryFailed", { detail: errText(rout || res) }));
+          } else {
+            showToast(t("task.retried"));
+            await refreshEntries();
           }
         } else if (fk) {
           // T22：强制终止（仅 P-1 的破坏性操作）—— 二次确认 + 第三层密码解锁才真正调用。
@@ -10676,6 +10751,15 @@ function renderDeviceAdb(dev) {
       if (!vram.ok) return vram;
       const ram = optNum(v.ramGB, "ramGB");
       if (!ram.ok) return ram;
+      const attemptsRaw = String(v.maxAttempts == null ? "1" : v.maxAttempts).trim() || "1";
+      const maxAttempts = Number(attemptsRaw);
+      if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 5) return { ok: false, error: "nt.needRetryMax" };
+      let retryDelaySec = 60;
+      if (maxAttempts > 1) {
+        const delayRaw = String(v.retryDelaySec == null ? "60" : v.retryDelaySec).trim() || "60";
+        retryDelaySec = Number(delayRaw);
+        if (!Number.isInteger(retryDelaySec) || retryDelaySec < 30 || retryDelaySec > 600) return { ok: false, error: "nt.needRetryDelay" };
+      }
       const body = { title: title, resources: resources, durationMin: dur, kind: String(v.kind || "file") };
       const pri = String(v.priority || "").trim();
       if (pri) body.priority = pri;
@@ -10683,6 +10767,7 @@ function renderDeviceAdb(dev) {
       if (ram.value !== null) body.ramGB = ram.value;
       if (v.manual) body.manual = true;
       if (v.preapproved) body.preapproved = true;
+      if (maxAttempts > 1) { body.maxAttempts = maxAttempts; body.retryDelaySec = retryDelaySec; }
       const deps = (Array.isArray(v.dependsOn) ? v.dependsOn : []).map((x) => String(x || "").trim()).filter(Boolean);
       if (deps.length) body.dependsOn = deps;
       return { ok: true, payload: body };
@@ -11114,6 +11199,8 @@ function renderDeviceAdb(dev) {
         kind: pick("ntKind"),
         priority: pick("ntPriority"),
         durationMin: pick("ntDuration"),
+        maxAttempts: pick("ntMaxAttempts"),
+        retryDelaySec: pick("ntRetryDelay"),
         vramGB: pick("ntVram"),
         ramGB: pick("ntRam"),
         resources: checked,
@@ -11156,6 +11243,8 @@ function renderDeviceAdb(dev) {
       if ($("ntKind")) $("ntKind").value = "file";
       if ($("ntPriority")) $("ntPriority").value = "";
       if ($("ntDuration")) $("ntDuration").value = "30";
+        if ($("ntMaxAttempts")) $("ntMaxAttempts").value = "1";
+        if ($("ntRetryDelay")) $("ntRetryDelay").value = "60";
       if ($("ntVram")) $("ntVram").value = "";
       if ($("ntRam")) $("ntRam").value = "";
       Array.from(document.querySelectorAll("#ntResources input[type=checkbox]")).forEach((x, i) => { x.checked = i === 0; });

@@ -196,11 +196,11 @@ var tools = []tool{
 	},
 	{
 		Name: "arbiter_reset_task",
-		Description: withSafety("把一个 failed 任务重置回队列（POST /api/tasks/{id}/reset）：按 v2 批准规则" +
+		Description: withSafety("把失败任务重置回队列（POST /api/tasks/{id}/reset）：按 v2 批准规则" +
 			"重新判定（manual / 签到 / 预批准 / 非保留时段 → approved；保留时段 → pending 等批准），" +
-			"清空 failureReason / attempts / nextRetryAt / needsManual，写 task_reset 审计。" +
-			"只对 failed 生效（其它状态 400，不存在 404）；**不会**级联重置依赖它的任务。" +
-			"这是在用户明确要求重跑时使用的写操作。"),
+			"清空 failureReason / attempts / nextRetryAt / needsManual / reportedFailure，写 task_reset 审计。" +
+			"接受 failed，或 done+reportedFailure（普通 release=failed 的报告失败）；普通 done 仍 400，" +
+			"不存在 404；**不会**级联重置依赖它的任务。这是在用户明确要求重跑时使用的写操作。"),
 		InputSchema: schema(map[string]any{
 			"id": propString("任务 id（task-xxx）"),
 		}, "id"),

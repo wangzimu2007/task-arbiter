@@ -477,16 +477,18 @@ acquire 在「状态 approved」之后、签到/保留时段判定之前，还�
 
 ### `POST /api/tasks/{id}/reset`
 
-失败任务重置（T63）：把一个 `failed` 任务放回队列重跑。
+失败任务重试/重置（T63；2026-12-03 扩展）：把失败任务放回队列重跑。
 
-- **只接受 `status=failed`**（其它状态 → 400 `invalid_param`，不越权改状态机）；
+- 接受 `status=failed`，或 `status=done` 且带 `reportedFailure`（普通 `release result=failed`
+  按 v1 语义记 done 的任务）；**普通 done 仍 400 `invalid_param`**，不越权改状态机；
 - 按**建任务的批准规则**重新判定，与 `POST /api/tasks` 共用同一份实现
   （`manual` / 签到类 / `preapproved` / 非保留时段 → `approved`；保留时段 → `pending` 等批准）；
   不伪造 `approvedAt`，因此不能靠重置绕过保留时段的「60 分钟内批准过」判定；
 - 清空失败痕迹：`attempts`、`nextRetryAt`、`failureReason`、`needsManual`、`manualReason`、
-  `leaseId`；**保留** `dependsOn` / `maxAttempts` / `retryDelaySec`（重试策略属于任务定义）；
+  `leaseId`、`reportedFailure`、`lastResult`；**保留** `dependsOn` / `maxAttempts` / `retryDelaySec`
+  （重试策略属于任务定义）；
 - **不级联重置**依赖它的任务：被级联标 `failed` 的后继各自是独立失败记录，需要逐个 reset；
-- 成功：`{"ok":true,"task":{...},"fromStatus":"failed"}`（task 带读时计算的优先级字段，
+- 成功：`{"ok":true,"task":{...},"fromStatus":"failed|done"}`（task 带读时计算的优先级字段，
   与创建任务一致）；
 - 不存在 → 404 `task_not_found`；非 POST → 405 `method_not_allowed`；
 - 审计：`task_reset`（actor 区分 `desktop` / `api`），detail 带重置前现场；

@@ -3,7 +3,8 @@ package tasks
 // T63：失败任务重置重跑。
 //
 // `POST /api/tasks/{id}/reset` 把一个 `failed` 任务放回队列：
-//   - 只接受 `status=failed`（其它状态 400 invalid_param，不改状态机）；
+//   - 接受 `status=failed`，或 `status=done && reportedFailure!=""`（2026-12-03 扩展；
+//     普通 done 仍 400 invalid_param，不改状态机）；
 //   - 按**建任务批准规则**重新判定（manual / 签到 / 预批准 / 非保留时段 → approved，
 //     保留时段 → pending 等批准），不伪造 `approvedAt`、不绕过人工批准；
 //   - 清空失败痕迹（attempts / nextRetryAt / failureReason / needsManual /
@@ -53,9 +54,15 @@ func (s *Server) handleTaskReset(w http.ResponseWriter, r *http.Request) {
 			code, body = http.StatusNotFound, errBody("task_not_found", "任务不存在")
 			return apibase.ErrSkipSave
 		}
-		if t.Status != core.TaskFailed {
+		// 可重置两类：
+		//   1) status=failed（重试耗尽/依赖级联的终态）；
+		//   2) status=done 且 reportedFailure!=""（普通 release=failed 按 v1 语义记 done，
+		//      但用户/发起方需要把这次“报告失败”重新排队）。
+		// 普通 done（没有报告失败事实）仍拒绝，避免把已完成任务误重跑。
+		reported := strings.TrimSpace(t.ReportedFailure) != ""
+		if t.Status != core.TaskFailed && !(t.Status == core.TaskDone && reported) {
 			code, body = http.StatusBadRequest, errBody("invalid_param",
-				"只有 failed 任务可以重置，当前状态 "+string(t.Status))
+				"只有 failed 或「done 但报告失败」的任务可以重置，当前状态 "+string(t.Status))
 			return apibase.ErrSkipSave
 		}
 		now := s.CurTime()
@@ -68,6 +75,9 @@ func (s *Server) handleTaskReset(w http.ResponseWriter, r *http.Request) {
 		t.NeedsManual = false
 		t.ManualReason = ""
 		t.LeaseID = ""
+		// 2026-12-03：普通 release=failed 已记 done 时留下的附加失败事实也要清掉。
+		t.ReportedFailure = ""
+		t.LastResult = ""
 		// 先归一成 approved 再交给批准规则覆盖；规则自己会按 manual/签到/预批准/
 		// 保留时段决定最终状态与 reason。
 		t.Status = core.TaskApproved
@@ -78,7 +88,7 @@ func (s *Server) handleTaskReset(w http.ResponseWriter, r *http.Request) {
 		// 响应带读时计算字段（优先级分/明细/生效档位/来源），与创建任务一致；
 		// Enrich 只改这份副本，不会落库。
 		out := priority.Enrich(cp, apibase.PriorityContext(st, now))
-		body = map[string]any{"ok": true, "task": out, "fromStatus": string(core.TaskFailed)}
+		body = map[string]any{"ok": true, "task": out, "fromStatus": string(before.Status)}
 		return nil
 	})
 	if err != nil && !errors.Is(err, apibase.ErrSkipSave) {

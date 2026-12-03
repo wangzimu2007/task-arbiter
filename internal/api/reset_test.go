@@ -180,3 +180,66 @@ func TestResetOnlyFailed(t *testing.T) {
 		t.Fatalf("GET 不应改状态：%v", got["status"])
 	}
 }
+
+// TestResetReportedFailureDoneTask：普通 release=failed 记录 done+reportedFailure 后，
+// 也可以显式重置回队列；字段清理、fromStatus=done、审计正确。
+func TestResetReportedFailureDoneTask(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	_, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "报告失败", "resources": map[string]int{"cpu": 1}, "manual": true,
+	})
+	id := body["task"].(map[string]any)["id"].(string)
+	err := s.Store.Update(func(st *core.State) error {
+		task := taskqueue.FindTask(st.Tasks, id)
+		if task == nil {
+			t.Fatalf("找不到任务 %s", id)
+		}
+		task.Status = core.TaskDone
+		task.LastResult = "failed"
+		task.ReportedFailure = "执行失败（result=failed）"
+		task.Attempts = 1
+		task.MaxAttempts = 1
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out := post(t, s, "/api/tasks/"+id+"/reset", nil)
+	if code != http.StatusOK || out["ok"] != true {
+		t.Fatalf("done+reportedFailure 应可重置：%d %v", code, out)
+	}
+	if out["fromStatus"] != "done" {
+		t.Fatalf("fromStatus 应为 done：%v", out["fromStatus"])
+	}
+	task := out["task"].(map[string]any)
+	if task["status"] != "approved" || task["reportedFailure"] != nil || task["lastResult"] != nil {
+		t.Fatalf("重置后应 approved 且清空报告失败字段：%v", task)
+	}
+	if code, _ := post(t, s, "/api/acquire", map[string]any{"id": id}); code != http.StatusOK {
+		t.Fatalf("重置后应能 acquire：%d", code)
+	}
+	events := recentEventsByKind(t, s, "task_reset")
+	if len(events) != 1 || events[0].Fields["from"] != "done" {
+		t.Fatalf("审计 from 应为 done：%+v", events)
+	}
+}
+
+// TestResetPlainDoneRejected：没有 reportedFailure 的普通 done 不允许重置。
+func TestResetPlainDoneRejected(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	_, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "普通完成", "resources": map[string]int{"cpu": 1}, "manual": true,
+	})
+	id := body["task"].(map[string]any)["id"].(string)
+	if err := s.Store.Update(func(st *core.State) error {
+		task := taskqueue.FindTask(st.Tasks, id)
+		task.Status = core.TaskDone
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, out := post(t, s, "/api/tasks/"+id+"/reset", nil)
+	if code != http.StatusBadRequest {
+		t.Fatalf("普通 done 应 400：%d %v", code, out)
+	}
+}
