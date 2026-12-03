@@ -1,12 +1,7 @@
-        const res = notifyChParse(await app.ListNotifyDeliveries(DELIV_LIMIT));
-        notifyMutedSources: ($("setMuteRule") && $("setMuteRule").checked) ? ["rule"] : [],
-        deliveries = Array.isArray(res.deliveries) ? res.deliveries : [];
-        notifyRecords = Array.isArray(res.records) ? res.records : [];
-        health = Array.isArray(res.health) ? res.health : [];
-        latest = notifyChLatestByChannel(deliveries);
-        syncDelivSourceOptions();
-        renderDeliveries();
-        renderHealth();
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
   <!-- T73 WebView 硬化：CSP 限制资源来源；仍保留 unsafe-inline/eval 因为整个界面是内联脚本，
        且 Wails 运行时/绑定依赖 eval。connect-src 只允许本机服务（含自动选端口 8788+ 与 PWA 同源）。
        外链由脚本统一交给系统浏览器（见 body 末尾 t73 处理），不允许 WebView 内导航到外部站点。 -->
@@ -35,7 +30,8 @@
       --busy: #d64545;       /* 占用（红） */
       --accent: var(--accent);     /* 强调色（「自定义强调色」会覆盖它） */
       --accent-ink: #ffffff; /* 强调色上的文字 */
-      --accent-soft: #fdf3f3;/* 强调色淡底（选中行等） */\n      --mode-ink: #ffffff;   /* 状态徽标（可用/保留）上的文字色 */
+      --accent-soft: #fdf3f3;/* 强调色淡底（选中行等） */
+      --mode-ink: #ffffff;   /* 状态徽标（可用/保留）上的文字色 */
 
       /* 表面 / 交互态 */
       --field: #ffffff;      /* 输入框、按钮、日历、编辑面板底色 */
@@ -15986,6 +15982,7 @@ function auditCategoryLabel(cat, tf) {
       const body = {
         notifyEnabled: !!($("setNotifyEnabled") && $("setNotifyEnabled").checked),
         notifyToast: !!($("setNotifyToast") && $("setNotifyToast").checked),
+        notifyMutedSources: ($("setMuteRule") && $("setMuteRule").checked) ? ["rule"] : [],
         quietFrom: $("setQuietFrom") ? $("setQuietFrom").value : "",
         quietTo: $("setQuietTo") ? $("setQuietTo").value : "",
         quietMuteAll: !!($("setQuietMuteAll") && $("setQuietMuteAll").checked),
@@ -16392,8 +16389,12 @@ function auditCategoryLabel(cat, tf) {
       try {
         const res = notifyChParse(await app.ListNotifyDeliveries(DELIV_LIMIT));
         deliveries = Array.isArray(res.deliveries) ? res.deliveries : [];
+        notifyRecords = Array.isArray(res.records) ? res.records : [];
+        health = Array.isArray(res.health) ? res.health : [];
         latest = notifyChLatestByChannel(deliveries);
+        syncDelivSourceOptions();
         renderDeliveries();
+        renderHealth();
         if (showError) setDelivMsg("", "");
       } catch (err) {
         if (showError) setDelivMsg("err", t("notifyCh.delivLoadFailed", { detail: String((err && err.message) || err) }));

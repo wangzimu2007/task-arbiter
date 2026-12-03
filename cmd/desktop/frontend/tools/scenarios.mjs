@@ -2865,6 +2865,8 @@ export const scenarios = [
     check('诊断面板显示 URL/CSP', out.details.indexOf('URL:') >= 0 && out.details.indexOf('CSP:') >= 0, out.details.slice(0, 120));
     check('错误进入面板', out.errors.indexOf('harness-diag-error') >= 0, out.errors.slice(0, 120));
     check('页面 0 未捕获异常（诊断本身不制造错误）', page.errors.filter((e) => String(e).indexOf('harness-diag-error') < 0).length === 0, page.errors.slice(0, 3));
+    const topText = await page.evaluate(() => String(document.body.innerText || '').slice(0, 200));
+    check('页面顶部没有泄漏 JS 源码', topText.indexOf('const res = notifyChParse') < 0 && topText.indexOf('notifyMutedSources:') < 0, topText.slice(0, 120));
   },
 },
 // ---------- 17.3. T73 WebView 硬化（CSP / 外链 / 拖放）----------
