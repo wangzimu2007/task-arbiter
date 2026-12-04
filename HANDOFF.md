@@ -545,3 +545,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 夜间计划（2026-12-05 00:05 起）
 
 - `.handoff/20261204-230500-ui-night-plan.md` — 总览拆卡/日期优先/日历 Phase1-2，按 00:05 检查点推进
+## 派发卡（2026-12-04 23:35）
+
+- `.handoff/dispatch-20261204/modules/CARD-9-calendar-date-events.md` — Phase 2 日历按日期事件/月视图，跨 core+calendar API+前端；单 writer 串行 + fresh verifier
