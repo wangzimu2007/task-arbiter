@@ -17,7 +17,7 @@
 ```text
 O 观察（7-14天，只读，并行）
         │
-S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
+S1 自批/takeover 入口收口（已完成 18:10） ── S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
         │                                               │
         ├──────── L 逻辑体检（S1 后启动，与 O 并行）──────┤
         └────────────── G1 安全门禁 ───────────────────┘
@@ -54,7 +54,7 @@ S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权
 
 **L 门禁**：L1–L4/L6 的缺口有明确结论；L5 回归通过。L 未过，不允许 matrix canary。
 
-### S：安全 P0（顺序）
+### S：安全 P0（顺序；S1 已完成 04ae7dc）
 - **S1（最高）**：MCP 移除 `arbiter_approve`；`/api/approve` 仅桌面/用户手势；`manual/preapproved` 只从桌面/registry 派生；takeover 必须 `targetPid>0` + 真实前台匹配，去掉 targetPid=0 bypass。
 - **S2**：`/api/foreground/report` 加 provider token/nonce + pinned desktop + session 校验；或独立会话 agent。
 - **S3**：`/api/reserved`、`/api/calendar` 的 automation 修改要求桌面/用户确认；AI 只读。

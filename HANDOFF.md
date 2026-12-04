@@ -521,3 +521,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-04 16:28）
 
 - `.handoff/20261204-162800-ack-strata-receipt.md` — 确认 Strata 周日 08:40 迁移；deferred 无消费者列为 G1.5 阻塞
+## 最近交接卡（2026-12-04 18:10）
+
+- `.handoff/20261204-181000-s1-security-approval.md` — S1：approve 桌面化、MCP 移除 approve、manual/preapproved 可信来源、takeover targetPid 强制
