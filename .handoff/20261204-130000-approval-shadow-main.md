@@ -23,3 +23,9 @@
 
 - 观察期发现问题直接在 main 修，但默认仍 shadow/off，不切强制；
 - 达标后再开 `ARBITER_APPROVAL_MATRIX=1` 小范围 canary，再考虑默认。
+## 部署与观察起点（12:42）
+
+- main 提交 `02fff59`，已部署 shadow 版本，服务 pid 36644。
+- 实机 create 返回 `decision.matrix={allow:false,code:pending_reserved,effect:defer}`，旧裁决仍为 `pending_reserved`。
+- 观察起点：2026-12-04 12:42；最短 7 天，目标 12-11 做首次评审。
+- 观察数据：`task_created` 审计里的 `decisionCode/matrixEffect/matrixCode`，以及 create/acquire 的 decision 字段。
