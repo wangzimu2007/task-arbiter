@@ -298,16 +298,20 @@ export const scenarios = [
           });
         })
       );
-      check('当前周「第 15 周」', (await page.text('#week')) === '第 15 周');
-      // T45 + 可读性修订：主行=结论+整机利用率；次行=调度槽位/单核峰值/逻辑核+前台。
+      check('当前周「第 15 周 · 周X」', /^第 15 周 · 周[一二三四五六日]$/.test(await page.text('#week')));
+      // T45：CPU 主行=结论+整机利用率；次行=槽位/峰值/逻辑核；前台已拆成独立卡。
       const cpuMain = await page.text('#cpu');
-      const cpuSub = await page.text('#fg');
+      const cpuSub = await page.text('#cpuSub');
+      const fgMain = await page.text('#fg');
+      const fgSub = await page.text('#fgSub');
       check('CPU 卡主行：可调度 · 利用率 12%', cpuMain === '可调度 · 利用率 12%');
       check(
-        'CPU 卡次行：调度槽位 1/2 · 单核峰值 88% · 本机 24 逻辑核 · 前台空闲',
-        cpuSub === '调度槽位 1/2 · 单核峰值 88% · 本机 24 逻辑核 · 前台空闲'
+        'CPU 卡次行：调度槽位 1/2 · 单核峰值 88% · 本机 24 逻辑核',
+        cpuSub === '调度槽位 1/2 · 单核峰值 88% · 本机 24 逻辑核'
       );
-      check('CPU 卡文案不含「已满」', !cpuMain.includes('已满') && !cpuSub.includes('已满'));
+      check('CPU 卡文案不含「已满」且不含前台', !cpuMain.includes('已满') && !cpuMain.includes('前台') && !cpuSub.includes('前台'));
+      check('前台卡显示真实进程', fgMain === 'deepseek harness.exe');
+      check('前台卡分类+标题', /^用户应用 · 世界管家/.test(fgSub) && !fgSub.includes('前台被占'));
       // 长列表卡片：限高滚动 + 可折叠（T83 五卡 + 未来排期卡）
       const foldInfo = await page.evaluate(() => {
         const ids = ['signinCard', 'tokenCard', 'protectedCard', 'rulesCard', 'newTaskCard', 'forecastCard'];
