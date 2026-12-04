@@ -81,8 +81,17 @@ func (s *Server) Ledger(st *core.State, p core.ProbeResult) map[string]any {
 		"vramCards": s.GPUCardsView(st, p),
 		// T82 复审：v1 的 probe_foreground 空检测恒为 []（Python 列表），不是 null；
 		// 用 OrEmpty 让 v2 也输出 []，A/B 就能按真值比较、不必再靠 null→[] 归一化。
-		"foreground": map[string]any{"ok": p.ForegroundOK, "detected": OrEmpty(p.Foreground),
-			"busy": len(p.Foreground) > 0},
+		"foreground": map[string]any{
+			"ok": p.ForegroundOK, "detected": OrEmpty(p.Foreground),
+			// busy 只表示真实前台（provider 事实）；detected 仅表示游戏进程在跑。
+			"busy":      p.ForegroundKnown && p.ForegroundPID > 0,
+			"known":     p.ForegroundKnown,
+			"pid":       p.ForegroundPID,
+			"process":   p.ForegroundProcess,
+			"title":     p.ForegroundTitle,
+			"sessionId": p.ForegroundSessionID,
+			"isGame":    p.ForegroundIsGame,
+		},
 		"openDebts": len(st.Debts),
 	}
 }

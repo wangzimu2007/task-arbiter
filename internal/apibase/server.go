@@ -149,6 +149,14 @@ type Server struct {
 	AllowUnverifiedDesktop bool
 	// desktopID 是 pin 与镜像哈希的进程内缓存（见 desktop_identity.go）。
 	desktopID desktopIdentityState
+	// ForegroundPatterns 是服务端自己的游戏识别名单（不信任 provider 自报）。
+	ForegroundPatterns []string
+
+	// ---- 前台事实（用户会话代理上报，内存 TTL，不落库） ----
+	foregroundMu   sync.RWMutex
+	foregroundRep  ForegroundReport
+	foregroundRecv time.Time
+
 	// WechatHTTPClient 是服务端代发微信推送的 HTTP 客户端注入点（nil = 默认 8s 超时）。
 	// 单测/真机验证指向本地假 HTTP 服务；生产不设置，走默认。
 	WechatHTTPClient *http.Client

@@ -182,11 +182,15 @@ const (
 
 // Task 对应 v1 /api/tasks 的记录。
 type Task struct {
-	ID          string         `json:"id"`
-	Title       string         `json:"title"`
-	Kind        string         `json:"kind"`
-	Priority    string         `json:"priority"`
-	Manual      bool           `json:"manual"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Kind     string `json:"kind"`
+	Priority string `json:"priority"`
+	Manual   bool   `json:"manual"`
+	// 前台接管意图（P0）：空/avoid=普通前台任务；takeover=明确接管用户当前前台。
+	ForegroundIntent string `json:"foregroundIntent,omitempty"`
+	// TargetPID 是本次要驱动的已存在进程（可选；用于 takeover 身份校验）。
+	TargetPID   int            `json:"targetPid,omitempty"`
 	Preapproved bool           `json:"preapproved"`
 	Resources   map[string]int `json:"resources"`
 	DurationMin int            `json:"durationMin"`
@@ -391,18 +395,21 @@ type ForceKillRecord struct {
 
 // Lease 是资源租约。过期后仍占槽直到宽限结束（或持有进程已死）。
 type Lease struct {
-	ID             string         `json:"id"`
-	TaskID         string         `json:"taskId"`
-	Title          string         `json:"title"`
-	Resources      map[string]int `json:"resources"`
-	HolderPID      int            `json:"holderPid,omitempty"`
-	StartedAt      Time           `json:"startedAt"`
-	ExpiresAt      Time           `json:"expiresAt"`
-	Expired        bool           `json:"expired,omitempty"`
-	ExpiredAt      *Time          `json:"expiredAt,omitempty"`
-	Overrun        bool           `json:"overrun,omitempty"`
-	Renews         int            `json:"renews,omitempty"`
-	YieldRequested *YieldRequest  `json:"yieldRequested,omitempty"`
+	ID        string         `json:"id"`
+	TaskID    string         `json:"taskId"`
+	Title     string         `json:"title"`
+	Resources map[string]int `json:"resources"`
+	HolderPID int            `json:"holderPid,omitempty"`
+	// TargetPID/ForegroundMode 是 P0 前台接管的归属事实；旧租约为空/零值。
+	TargetPID      int           `json:"targetPid,omitempty"`
+	ForegroundMode string        `json:"foregroundMode,omitempty"`
+	StartedAt      Time          `json:"startedAt"`
+	ExpiresAt      Time          `json:"expiresAt"`
+	Expired        bool          `json:"expired,omitempty"`
+	ExpiredAt      *Time         `json:"expiredAt,omitempty"`
+	Overrun        bool          `json:"overrun,omitempty"`
+	Renews         int           `json:"renews,omitempty"`
+	YieldRequested *YieldRequest `json:"yieldRequested,omitempty"`
 	// ---- T22 抢占阶段 2：进程树上报 ----
 	//
 	// ProcessReport 是持有者上报的「本次运行进程树」；强制终止前先拿它做归属校验，

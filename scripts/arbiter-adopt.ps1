@@ -49,6 +49,8 @@ param(
     [int]$DurationMin = 60,
     [int]$TtlMin = 0,
     [string]$BaseUrl = '',
+    [ValidateSet('', 'avoid', 'takeover')][string]$ForegroundIntent = '',
+    [string]$HandoffFromTaskId = '',
     [switch]$DryRun,
     [switch]$KeepTask
 )
@@ -153,7 +155,10 @@ try {
     $taskId = [string]$created.task.id
     if (-not $taskId) { throw '创建任务失败' }
     if ([string]$created.task.status -ne 'approved') { throw ("任务未批准：{0}" -f $created.task.status) }
-    $acq = Invoke-Arbiter -Method Post -Path '/api/acquire' -Body @{ id = $taskId; ttlMin = $ttl; pid = $PID }
+    $acqBody = @{ id = $taskId; ttlMin = $ttl; pid = $PID; targetPid = $targetPid }
+    if ($ForegroundIntent) { $acqBody.foregroundIntent = $ForegroundIntent }
+    if ($HandoffFromTaskId) { $acqBody.handoffFromTaskId = $HandoffFromTaskId }
+    $acq = Invoke-Arbiter -Method Post -Path '/api/acquire' -Body $acqBody
     if (-not $acq.ok) { throw 'acquire 失败' }
     $leaseId = [string]$acq.lease.id
     Write-Host ("已领养 pid={0} name={1} task={2} lease={3} ttl={4}m" -f `

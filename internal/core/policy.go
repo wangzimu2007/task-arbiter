@@ -43,9 +43,18 @@ type ProbeResult struct {
 	// 非 Windows / 探针不支持时为 nil（客户端必须能容忍缺失）。
 	CPUPerCoreAvg30s []int
 
-	// 检测到的游戏进程（前台被占用）。空表示空闲。
+	// 检测到的游戏进程（进程存在，仅展示/辅助；P0 起不再单独作为前台拒绝依据）。
 	Foreground   []string
 	ForegroundOK bool
+	// 以下来自用户会话 provider 的真实前台事实；ForegroundKnown=false 表示未知。
+	ForegroundKnown     bool
+	ForegroundPID       int
+	ForegroundProcess   string
+	ForegroundTitle     string
+	ForegroundSessionID uint32
+	ForegroundIsGame    bool
+	// ForegroundBypass 是服务端已确认 takeover/manual 后的一次性放行标记（内存态）。
+	ForegroundBypass bool
 
 	// ---- T90 资源趋势扩展：只用于历史采样，不参与任何准入/调度判定 ----
 	// GPUs 是每张 NVIDIA 卡的明细（多卡时逐个列出，最多 4 张）。
@@ -252,10 +261,21 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 	// T77：预算在 Admit 里再 clamp 一次（与 NeedFor 同一口径，双层兜底）。
 	need := clampNeedNonNegative(cfg.needFor(t.Kind, t.VramGB, t.RamGB))
 
-	// 2) 前台探测：检测到游戏进程就不抢
-	if _, wantsFG := t.Resources["foreground"]; wantsFG {
-		if len(p.Foreground) > 0 {
-			return false, "前台被占用（检测到 " + strings.Join(p.Foreground, "、") + "）"
+	// 2) 前台探测：只认真实前台事实；进程存在不等于前台被占。
+	//
+	// P0：用户会话 provider 缺失时，若仍有已知游戏进程在跑，按 unknown 处理并
+	// fail-closed（提示显式 takeover），不再把后台游戏当“前台被占用”。
+	if _, wantsFG := t.Resources["foreground"]; wantsFG && !p.ForegroundBypass {
+		if p.ForegroundKnown {
+			if p.ForegroundPID > 0 {
+				name := p.ForegroundProcess
+				if name == "" {
+					name = "未知进程"
+				}
+				return false, "前台被用户占用（" + name + "）；需要桌面端批准 takeover"
+			}
+		} else if len(p.Foreground) > 0 {
+			return false, "前台被占用（探针不可用，检测到游戏进程 " + strings.Join(p.Foreground, "、") + "；需要桌面端上报真实前台或显式 takeover）"
 		}
 	}
 

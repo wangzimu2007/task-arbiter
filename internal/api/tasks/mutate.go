@@ -262,6 +262,12 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		// lease.holderPid，过期宽限判定会用它判活）。T46 的自动 CPU 亲和性绑定
 		// 也用它作为目标进程；0 = 未提供（旧客户端/手工调用），自动绑定会跳过。
 		PID int `json:"pid"`
+		// P0：真实前台接管。空/avoid = 普通前台任务；takeover = 明确请求接管。
+		// takeover 首版只允许 manual 任务，避免后台定时任务抢用户前台。
+		ForegroundIntent string `json:"foregroundIntent"`
+		TargetPID        int    `json:"targetPid"`
+		// HandoffFromTaskID 是“用户已同意把当前 manual 前台租约交给本次任务”的显式凭据。
+		HandoffFromTaskID string `json:"handoffFromTaskId"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -392,6 +398,100 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		// P2：可选把 adb 模拟器前台并入 foreground 槽位判定（默认关闭）。
 		probe = s.ApplyAdbForegroundAdmission(st, probe)
+		// P0：用户会话 provider 的真实前台事实（短 TTL；缺失则 ForegroundKnown=false）。
+		s.ApplyForegroundReport(&probe)
+		// P0：前台接管/用户前台判定。缺省 avoid 保持安全；takeover 首版只允许 manual。
+		intent := strings.ToLower(strings.TrimSpace(req.ForegroundIntent))
+		if intent == "" {
+			intent = "avoid"
+		}
+		if intent != "avoid" && intent != "takeover" {
+			return http.StatusBadRequest, errBody("invalid_param", "foregroundIntent 只能是 avoid/takeover")
+		}
+		if req.TargetPID < 0 {
+			return http.StatusBadRequest, errBody("invalid_param", "targetPid 不能为负")
+		}
+		if requiresForeground(t) {
+			if intent == "takeover" {
+				if !t.Manual {
+					return http.StatusConflict, map[string]any{
+						"error":  "takeover_approval_required",
+						"code":   "takeover_approval_required",
+						"detail": "takeover 只允许 manual 任务；请由用户/桌面端确认后重试",
+					}
+				}
+				if req.TargetPID > 0 && probe.ForegroundKnown && probe.ForegroundPID > 0 && probe.ForegroundPID != req.TargetPID {
+					return http.StatusConflict, map[string]any{
+						"error": "resource_busy", "code": "target_identity_mismatch",
+						"detail":     "targetPid 与真实前台不一致，请刷新前台 PID 后重试",
+						"foreground": foregroundFacts(probe),
+					}
+				}
+				// 显式 handoff：用户把当前 manual 前台任务交给本次任务。
+				// 单进程锁 + 整库事务内完成“移除旧租约/旧任务 done/签发新租约”；
+				// 不杀旧进程；旧 holder 之后重复 release 是幂等的。
+				if strings.TrimSpace(req.HandoffFromTaskID) != "" {
+					if strings.TrimSpace(req.HandoffFromTaskID) == t.ID {
+						return http.StatusConflict, errBody("invalid_param", "不能从自己 handoff")
+					}
+					oldIdx := -1
+					for i := range st.Leases {
+						if st.Leases[i].TaskID == req.HandoffFromTaskID {
+							oldIdx = i
+							break
+						}
+					}
+					oldTask := FindTask(st, req.HandoffFromTaskID)
+					if oldIdx < 0 || oldTask == nil || !oldTask.Manual {
+						return http.StatusConflict, map[string]any{
+							"error": "resource_busy", "code": "foreground_other_task",
+							"detail": "handoff 来源任务不存在/没有 active 租约/不是 manual 任务",
+						}
+					}
+					oldLease := st.Leases[oldIdx]
+					if oldLease.TargetPID > 0 && req.TargetPID > 0 && oldLease.TargetPID != req.TargetPID {
+						return http.StatusConflict, map[string]any{
+							"error": "resource_busy", "code": "target_identity_mismatch",
+							"detail": "handoff 来源租约的 targetPid 与本次 targetPid 不一致",
+						}
+					}
+					if req.TargetPID == 0 {
+						req.TargetPID = oldLease.TargetPID
+					}
+					st.Leases = append(st.Leases[:oldIdx], st.Leases[oldIdx+1:]...)
+					oldTask.Status = core.TaskDone
+					oldTask.LeaseID = ""
+					oldTask.LastResult = "handoff"
+					oldTask.Reason = "前台已移交给 " + t.ID
+					if detail, err := json.Marshal(map[string]any{
+						"fromTaskId": oldTask.ID, "fromLeaseId": oldLease.ID,
+						"toTaskId": t.ID, "targetPid": req.TargetPID,
+					}); err == nil {
+						_ = s.Store.InsertEvent("foreground_handoff", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
+					}
+				}
+				// 显式 takeover：只在服务端内存里放行本次前台闸门，不伪造进程存在事实。
+				probe.ForegroundBypass = true
+				t.ForegroundIntent = "takeover"
+				t.TargetPID = req.TargetPID
+			} else if probe.ForegroundKnown && probe.ForegroundPID > 0 {
+				code := "foreground_user_other"
+				if probe.ForegroundIsGame {
+					code = "foreground_user_playing"
+				}
+				return http.StatusConflict, map[string]any{
+					"error": "resource_busy", "code": code,
+					"detail":     "真实前台是用户窗口；请使用 foregroundIntent=takeover（manual）或等用户空闲",
+					"foreground": foregroundFacts(probe),
+				}
+			} else if !probe.ForegroundKnown && len(probe.Foreground) > 0 {
+				return http.StatusConflict, map[string]any{
+					"error": "resource_busy", "code": "foreground_probe_unavailable",
+					"detail":     "真实前台未知（桌面端未上报或已过期），但检测到游戏进程；请打开桌面端或显式 takeover",
+					"foreground": foregroundFacts(probe),
+				}
+			}
+		}
 		cardModel := s.GPUCardModelWithProbe(probe)
 		declaredCards := gpucards.SplitCardKeys(t.Resources)
 		effective := t.Resources
@@ -548,12 +648,16 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			ID:        "lease-" + core.NewID(8),
 			TaskID:    t.ID,
 			Title:     t.Title,
+			TargetPID: t.TargetPID,
 			Resources: effective,
 			// v1 契约：acquire 请求可带 pid（wrap-task 传自己的 PID），写进 holderPid。
 			// v2 之前漏了这个字段，导致过期宽限判活永远拿不到 PID；T46 自动绑定也依赖它。
 			HolderPID: leaseHolderPID,
 			StartedAt: core.TimeOf(now),
 			ExpiresAt: core.TimeOf(expiresAt),
+		}
+		if t.ForegroundIntent == "takeover" {
+			lease.ForegroundMode = "takeover"
 		}
 		// T49：记录实际使用的卡（卡键 + 人话名称）。没有设备事实时为空，
 		// omitempty 保证旧响应字节不变。
@@ -736,6 +840,18 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		lease := st.Leases[idx]
 		taskID := lease.TaskID
+		// P0 安全审计：release 目前保持 v1 幂等语义（无租约也 200），但非 holder 的
+		// 释放必须留痕，避免模型/其他进程悄悄释放用户的 manual 租约再抢前台。
+		callerPID, callerProc := s.CallerInfo(r)
+		if callerPID > 0 && lease.HolderPID > 0 && callerPID != lease.HolderPID {
+			if detail, err := json.Marshal(map[string]any{
+				"taskId": taskID, "leaseId": lease.ID,
+				"holderPid": lease.HolderPID, "callerPid": callerPID,
+				"callerProcess": callerProc, "result": req.Result,
+			}); err == nil {
+				_ = s.Store.InsertEvent("lease_release_by_nonholder", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
+			}
+		}
 		// 实测耗时：租约从拿到到释放的真实时长，用于校准登记表里的 durationMin
 		started := lease.StartedAt.Std()
 		title := lease.Title
@@ -1164,4 +1280,14 @@ func ruleIDFromStTask(st *core.State, taskID string) string {
 		return ruleIDFromTaskOrigin(t.Origin)
 	}
 	return ""
+}
+
+func foregroundFacts(p core.ProbeResult) map[string]any {
+	fg := map[string]any{
+		"ok": p.ForegroundKnown, "pid": p.ForegroundPID,
+		"process": p.ForegroundProcess, "title": p.ForegroundTitle,
+		"sessionId": p.ForegroundSessionID, "isGame": p.ForegroundIsGame,
+		"detected": apibase.OrEmpty(p.Foreground),
+	}
+	return fg
 }

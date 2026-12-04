@@ -49,6 +49,9 @@ param(
     [string]$WorkingDirectory = '',
     [string]$RunStatusPath = '',
     [string]$BaseUrl = '',
+    [ValidateSet('', 'avoid', 'takeover')][string]$ForegroundIntent = '',
+    [int]$TargetPid = 0,
+    [string]$HandoffFromTaskId = '',
     [switch]$DryRun,
     [switch]$NoJobObject,
     [switch]$KeepTask
@@ -145,6 +148,9 @@ try {
         ttlMin = $ttl
         pid = $PID
     }
+    if ($ForegroundIntent) { $acqBody.foregroundIntent = $ForegroundIntent }
+    if ($TargetPid -gt 0) { $acqBody.targetPid = $TargetPid }
+    if ($HandoffFromTaskId) { $acqBody.handoffFromTaskId = $HandoffFromTaskId }
     if (-not $acq.ok) { throw 'acquire 失败，不启动命令' }
     $leaseId = [string]$acq.lease.id
     Write-Host ("任务={0} 租约={1} 资源={2} 到期={3}" -f $taskId, $leaseId, ($res -join ','), $acq.lease.expiresAt)

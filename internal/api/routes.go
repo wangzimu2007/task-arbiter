@@ -64,6 +64,9 @@ func (s *Server) Handler() http.Handler {
 	// 新增（T70）：就绪探针（DB 可读 / 写者锁 / 必要目录可写；未就绪 503 + 原因码）。
 	// 与 /api/health（存活）区分；访问控制与 /api/state 一致。
 	mux.HandleFunc("/api/ready", s.handleReady)
+	// 用户会话代理上报的真实前台事实（内存 TTL；桌面 capability）。
+	mux.HandleFunc("/api/foreground/report", s.ServeForegroundReport)
+	mux.HandleFunc("/api/foreground", s.ServeForeground)
 	mux.HandleFunc("/api/state", s.handleState)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------

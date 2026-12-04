@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -62,7 +63,8 @@ func New(db *store.DB, probes core.Probes) *Server {
 		StartedAt: time.Now(),
 		// T22 加固：acquire 用 TCP 表反查调用方 PID 记到租约上（holderPid）；
 		// 反查失败返回 0，后续进程树上报/强杀 fail-closed 拒绝。
-		HolderPIDLookup: procctl.HolderPID,
+		HolderPIDLookup:    procctl.HolderPID,
+		ForegroundPatterns: adapters.DefaultForegroundPatterns(),
 	}}
 }
 
@@ -125,6 +127,8 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 	if s.Probes != nil {
 		p = s.Probes.Snapshot()
 	}
+	// 用户会话 provider 的真实前台事实（TTL 内存快照）并入 ledgers/state。
+	s.ApplyForegroundReport(&p)
 	// 设备事实层自带 stale-while-revalidate 缓存（TTL 8s，过期先返回旧值再后台刷新），
 	// 移出锁同样是为了不让首次采集（最长数秒）挡住写路径。
 	devSnap := s.DeviceSnapshot()

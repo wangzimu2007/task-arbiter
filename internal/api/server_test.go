@@ -124,8 +124,12 @@ func TestStateFields(t *testing.T) {
 		t.Fatalf("freeReal 应扣掉令牌：%v", vram["freeRealGB"])
 	}
 	fg := led["foreground"].(map[string]any)
-	if fg["busy"] != true {
-		t.Fatalf("前台应显示被占：%v", fg)
+	// P0：进程存在（detected）不等于真实前台；无 provider 时 busy=false/known=false。
+	if fg["busy"] != false || fg["known"] != false {
+		t.Fatalf("进程存在不应再被当成真实前台：%v", fg)
+	}
+	if detected, _ := fg["detected"].([]any); len(detected) != 1 || detected[0] != "yuanshen.exe" {
+		t.Fatalf("detected 应保留游戏进程事实：%v", fg)
 	}
 	usage := body["usage"].(map[string]any)
 	if usage["gpu"] != float64(1) {

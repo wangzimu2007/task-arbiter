@@ -1122,6 +1122,7 @@ func main() {
 	}
 
 	startTray(app)
+	app.startForegroundReporter()
 
 	err := wails.Run(&options.App{
 		Title:       "任务仲裁 · task-arbiter",
