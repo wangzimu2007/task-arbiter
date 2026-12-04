@@ -476,3 +476,7 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-04）
 
 - `.handoff/20261204-010000-external-adoption-overnight.md` — Round6 外部自动化纳管（P0 完成，Lumine2 仅 dry-run）
+
+## 最近交接卡（2026-12-04 08:35）
+
+- `.handoff/20261204-083500-foreground-handoff.md` — 真实前台 provider/takeover/handoff（代码完成，待部署）
