@@ -87,3 +87,13 @@ powershell -NoProfile -File .\scripts\arbiter-adopt.ps1 `
 - handoff 是显式、原子的租约替换；旧进程不会被杀；若旧自动化仍在驱动游戏，用户应先停止它。
 - release 越权目前只写审计 `lease_release_by_nonholder`，尚未强制拦截。
 - 没有 per-process GPU VRAM 限额；前台/窗口所有权只覆盖 arbiter 能仲裁的租约。
+## 实机验证（2026-12-04 08:42，部署后）
+
+- 服务 pid 42336；桌面安装 sha `996C898C3735AF9F`；provider 状态：
+  `known=true, pid=43096, process=arbiter.exe, title="任务仲裁 · task-arbiter", sessionId=1`。
+- 普通 manual 前台 acquire → 409 `code=foreground_user_other`（不再只报笼统 resource_busy）。
+- manual + `foregroundIntent=takeover` + 正确 `targetPid` → 200，租约 `targetPid=43096`、`foregroundMode=takeover`。
+- 旧 manual 租约 + 新 manual 任务 `handoffFromTaskId` → 200；最终 `leases=1`，旧任务 `done(lastResult=handoff)`，无重启。
+- `arbiter-adopt` targetPid 实测：领养 ping → `durationSec=4` 自动 release，leases 回 0。
+- provider 上报后 `/api/state.ledger.foreground` 不再把“进程存在”当 busy；detected/foreground 字段分开。
+- 24h soak 已按新服务重启：`deploy-artifacts/soak-24h-20261204-084244`。
