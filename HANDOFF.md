@@ -541,3 +541,7 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-04 22:50）
 
 - `.handoff/20261204-225000-card8-strata-weekly-registry.md` — CARD-8 Strata-Weekly registry 资源声明修正（无 gpu，未重启）
+
+## 夜间计划（2026-12-05 00:05 起）
+
+- `.handoff/20261204-230500-ui-night-plan.md` — 总览拆卡/日期优先/日历 Phase1-2，按 00:05 检查点推进
