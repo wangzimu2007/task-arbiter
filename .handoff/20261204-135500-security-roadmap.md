@@ -11,18 +11,23 @@
 - **S 线（安全）**：顺序做，共享审批/任务/前台代码，避免并行改同一文件。
 - **A 线（矩阵启用）**：观察达标 + S1–S4 通过才允许 canary；之前保持 shadow。
 - **B 线（功能）**：B4 holder proof 与 S4 合并；B2/B3/B1/B5 在 S1–S4 后按依赖推进。
+- **I 线（runtime 集成，P0 发布阻塞）**：runtime 唯一执行网关 + 一个 batch 一个 lease + 工作台 `resource_governor` 停止重复 acquire；优先于 A/B，可与 O 并行。
 
 ## 二、DAG
 
 ```text
 O 观察（7-14天，只读，并行）
         │
-S1 自批/takeover 入口收口（已完成 18:10，已合并/部署） ── S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
-        │                                               │
-        ├──────── L 逻辑体检（S1 后启动，与 O 并行）──────┤
-        └────────────── G1 安全门禁 ───────────────────┘
+S1 自批/takeover（完成）
+        │
+I1/I2 runtime batch lease + governor 去重（P0，优先）
+        │
+S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
+        │                               │
+        ├──────── L 逻辑体检（S1 后）───┤
+        └──────── G1 安全 + G1.6 集成 ──┘
                                    │
-                     A 矩阵 canary（需 O 达标 + G1 + L 通过）
+                     A 矩阵 canary（O 达标 + G1/G1.5/G1.6）
                                    │
                      B3 两阶段 handoff / B1 agent / B5 UI
                      B2 锁屏/UAC（S1 后可与 S3 并行）
@@ -54,6 +59,17 @@ S1 自批/takeover 入口收口（已完成 18:10，已合并/部署） ── S
 
 **L 门禁**：L1–L4/L6 的缺口有明确结论；L5 回归通过。L 未过，不允许 matrix canary。
 
+### I：runtime 集成（P0，优先于 A/B）
+
+> 目标：runtime 唯一执行网关，`.jobs` 唯一队列；一个 batch 一次 lease；工作台停止自己 acquire。
+> 接口方案：`.handoff/20261204-191500-runtime-batch-lease-interface.md`
+
+- **I1（arbiter 契约）**：task/lease 增加 `batchId`、`onBehalfOf`、`maxConcurrent`；batchId 幂等；一 batch 一 lease。
+- **I2（runtime 客户端）**：`batch_acquire/renew/hold/release/reconcile`；arbiter 不可达默认 fail-closed；不按每图 acquire。
+- **I3（工作台迁移）**：runtime job 禁止 `resource_governor.acquire`；只保留只读 probe；禁止 workbench lease 与 runtime lease 同时存在。
+- **I4（验收）**：同 batchId 最多一个 active lease；arbiter down 队列停住；reserved/签到/前台 409 直接生效；重启能 reconcile 孤儿 lease。
+- **G1.6**：I1–I4 通过，才允许宣称“arbiter 与守护队列兼容”。
+
 ### S：安全 P0（顺序；S1 已完成 04ae7dc）
 - **S1（最高）**：MCP 移除 `arbiter_approve`；`/api/approve` 仅桌面/用户手势；`manual/preapproved` 只从桌面/registry 派生；takeover 必须 `targetPid>0` + 真实前台匹配，去掉 targetPid=0 bypass。
 - **S2**：`/api/foreground/report` 加 provider token/nonce + pinned desktop + session 校验；或独立会话 agent。
@@ -82,15 +98,16 @@ S1 自批/takeover 入口收口（已完成 18:10，已合并/部署） ── S
 
 - **G1**：S1–S4 全部通过 + build/test；未过 G1 不得开 `ARBITER_APPROVAL_MATRIX=1`。
 - **G1.5**：L1–L4 有结论 + L5 回归通过；未过 G1.5 不得 matrix canary。
+- **G1.6**：I1–I4 通过；未过不得宣称 runtime/守护兼容，也不得开始 A/B 高风险迁移。
 - **G2**：观察 ≥7 天且达标；未过 G2 不切矩阵默认。
 - 任何安全修复先在分支，默认 shadow/off；回滚 `ARBITER_APPROVAL_MATRIX=off` + 旧二进制。
 - 观察期代码修复不改变矩阵默认；数据以 decisionId/矩阵字段标记版本。
 
 ## 五、预计节奏
 
-- 12/05–12/08：S1/S2 + O 继续；
-- 12/09–12/10：S3/S4 + L1–L5 + 回归；
-- 12/11：G1/G1.5 + O 首次评审；达标则 matrix canary；
+- 12/05–12/06：I1/I2 runtime batch lease + O 继续（最高优先）；
+- 12/07–12/10：S2/S3/S4 + L1–L6 + I3/I4 回归；
+- 12/11：G1/G1.5/G1.6 + O 首次评审；达标则 matrix canary；
 - 12/12–12/18：B2/B3/B1/B5 分批；真实游戏验收需用户在场。
 
 ## 六、自动检查点协议
@@ -99,9 +116,9 @@ S1 自批/takeover 入口收口（已完成 18:10，已合并/部署） ── S
 - 每次检查点顺序：
   1. 读本卡、`HANDOFF.md`、最新回执；
   2. 查 `/api/state`、health、leases；
-  3. 只做依赖已满足的下一个 S/L/O/A/B 步骤；
+  3. 只做依赖已满足的下一个 I/S/L/O/A/B 步骤；I 线优先于 A/B；
   4. 先修上次失败/未提交项，跑 build/test/BOM/硬编码；
   5. 门禁通过自动推进；未通过记录 blocked，不重复空转；
   6. 只有里程碑、阻塞或需用户决策才汇报；否则继续。
-- 硬门禁：**matrix=1 必须 G1+G1.5+G2**；B3/B1/B5 必须在 S1–S4 之后。
-- 完成条件：S1–S4、L1–L5、A 观察+canary、B 线、真实游戏验收、发布工程全部完成 → 暂停检查点并交付发布版。
+- 硬门禁：**matrix=1 必须 G1+G1.5+G1.6+G2**；B3/B1/B5 必须在 S1–S4 之后；I 线必须优先于 A/B。
+- 完成条件：I1–I4、S1–S4、L1–L6、A 观察+canary、B 线、真实游戏验收、发布工程全部完成 → 暂停检查点并交付发布版。
