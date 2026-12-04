@@ -136,15 +136,18 @@ func TestReservedBlocksForeground(t *testing.T) {
 		t.Fatalf("创建失败：%d %v", code, body)
 	}
 	task := body["task"].(map[string]any)
-	// v1 语义：preapproved 一律批准，保留时段的拦截发生在 acquire
-	if task["status"] != "approved" {
-		t.Fatalf("preapproved 应直接 approved：%v", task["status"])
+	// A 线：preapproved 只覆盖后台任务；前台任务创建时就要 pending，
+	// 与 acquire 的判据一致，不能返回 approved 误导调用方。
+	if task["status"] != "pending" {
+		t.Fatalf("前台 preapproved 在保留时段应为 pending：%v", task["status"])
 	}
 	id := task["id"].(string)
 
 	// 保留时段仍会挡住前台任务
-	if code, body = post(t, s, "/api/acquire", map[string]any{"id": id}); code != 409 || body["error"] != "reserved_now" {
-		t.Fatalf("应 reserved_now：%d %v", code, body)
+	// create 已是 pending；acquire 在进入保留段判据前会先拒绝非 approved。
+	// 关键是“创建状态与可 acquire 能力一致”，具体错误码可以是 not approved。
+	if code, body = post(t, s, "/api/acquire", map[string]any{"id": id}); code != 409 || body["error"] != "not approved" {
+		t.Fatalf("pending 前台任务应 not approved：%d %v", code, body)
 	}
 }
 

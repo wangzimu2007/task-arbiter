@@ -1,0 +1,39 @@
+package tasks
+
+import (
+	"testing"
+	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+)
+
+// preapproved 与 acquire 的判据必须一致：后台任务可直接 approved，
+// 前台任务在保留时段必须 pending，不能在创建时显示 approved。
+func TestCreateApprovalPreapprovedForegroundConsistency(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.Local)
+	st := &core.State{Timetable: core.Timetable{Blocks: []core.Block{{
+		Days: []int{1, 2, 3, 4, 5, 6, 7}, Start: "00:00", End: "24:00", Policy: core.PolicyBusy,
+	}}}}
+	cases := []struct {
+		name       string
+		foreground bool
+		manual     bool
+		want       core.TaskStatus
+	}{
+		{"background preapproved", false, false, core.TaskApproved},
+		{"foreground preapproved", true, false, core.TaskPending},
+		{"foreground manual", true, true, core.TaskApproved},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			task := &core.Task{Preapproved: true, Manual: tc.manual, Resources: map[string]int{"cpu": 1}}
+			if tc.foreground {
+				task.Resources["foreground"] = 1
+			}
+			applyCreateApprovalRule(st, task, now)
+			if task.Status != tc.want {
+				t.Fatalf("status=%s want=%s reason=%s", task.Status, tc.want, task.Reason)
+			}
+		})
+	}
+}

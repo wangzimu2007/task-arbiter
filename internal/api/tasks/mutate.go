@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -209,14 +210,39 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		if t.Kind == "" {
 			t.Kind = "file"
 		}
+		// P1：manual/preapproved 是调用方声明，不是授权。桌面端来源才视为用户授权；
+		// 其他来源先记 warning，设置 ARBITER_APPROVAL_STRICT=1 时才降级（影子/灰度）。
+		if !apibase.IsDesktopRequest(r) {
+			if req.Manual || req.Preapproved {
+				claim := "manual"
+				if req.Preapproved {
+					claim = "preapproved"
+				}
+				t.Warnings = append(t.Warnings, "调用方自报 "+claim+"，服务端未视为用户授权")
+				if os.Getenv("ARBITER_APPROVAL_STRICT") == "1" {
+					t.Manual = false
+					t.Preapproved = false
+					t.Warnings = append(t.Warnings, "已忽略非桌面来源的自报 "+claim+"（strict 模式）")
+				}
+			}
+		}
+		t.Warnings = append(t.Warnings, shapeWarnings(&t)...)
 		// 建任务时**不**伪造优先级：空 priority = 交给机器评分（见 docs/PRIORITY.md）。
 		// 调用方显式传了优先级才算人工钉住（Effective 读它判定 source=explicit）。
 		// 批准规则（与 v1 一致）：manual / 签到 / 后台预批准 / 空闲时段 → approved；否则 pending。
 		// 与 reset 端点共用 applyCreateApprovalRule，避免两处判定漂移。
 		applyCreateApprovalRule(st, &t, now)
+		decision := decideApproval(st, &t, now)
 		st.Tasks = append(st.Tasks, t)
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
+		}
+		if detail, err := json.Marshal(map[string]any{
+			"taskId": t.ID, "status": t.Status, "decisionCode": decision.Code,
+			"decisionSource": decision.Source, "claimedManual": req.Manual,
+			"claimedPreapproved": req.Preapproved, "warnings": t.Warnings,
+		}); err == nil {
+			_ = s.Store.InsertEvent("task_created", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
 		}
 		if t.Status == core.TaskPending {
 			cp := t
@@ -225,7 +251,7 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		// 响应里的 task 带读时计算字段（优先级分/明细/生效档位/来源）；t 是本地副本，
 		// enrich 结果不会随 Save 落库（计算字段不持久化）。
 		ctx := apibase.PriorityContext(st, now)
-		return http.StatusOK, map[string]any{"ok": true, "task": priority.Enrich(t, ctx)}
+		return http.StatusOK, map[string]any{"ok": true, "task": priority.Enrich(t, ctx), "decision": decisionView(decision)}
 	})
 	// WithState 已写完响应；通知分发在锁外/异步进行，失败只记日志。
 	if pendingTask != nil {
@@ -359,7 +385,6 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		mode := st.Timetable.ModeAt(now)
 		signin := isSigninTask(t)
 
 		// 1) 签到窗口：非签到任务不得占前台
@@ -371,18 +396,13 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		// 2) 保留时段（与 v1 的 acquire 完全一致）：
-		//    manual / 签到 放行；
-		//    否则需要「60 分钟内被批准过」或「preapproved 且后台任务」。
-		if mode != core.ModeAvailable && !signin && !t.Manual {
-			background := !requiresForeground(t)
-			fresh := false
-			if t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour {
-				fresh = true
-			}
-			if !fresh && !(t.Preapproved && background) {
-				return http.StatusConflict, errBody("reserved_now",
-					"已进入保留时段，需要批准（前台任务必须刚刚批准过）")
+		// 2) 保留时段：create/reset/acquire 共用同一份纯批准判定。
+		// 这里不重复手写 manual/preapproved/foreground 条件，避免状态与能力漂移。
+		if d := decideApproval(st, t, now); !d.Allow {
+			return http.StatusConflict, map[string]any{
+				"error": "reserved_now", "code": d.Code,
+				"detail":   "已进入保留时段，需要批准（前台任务必须刚刚批准过）",
+				"decision": map[string]any{"effect": "defer", "code": d.Code, "reason": d.Reason, "source": d.Source},
 			}
 		}
 		// 3) 槽位 + 让路（T21：用 T20 的生效档位 + 机器分判定谁能要求谁让路，
@@ -1282,6 +1302,30 @@ func ruleIDFromStTask(st *core.State, taskID string) string {
 	return ""
 }
 
+// shapeWarnings 只做声明形状的可观测检查，不拒绝（P2a 的 dry-run/Audit 阶段）。
+func shapeWarnings(t *core.Task) []string {
+	var w []string
+	_, fg := t.Resources["foreground"]
+	hasGPU := len(gpucards.SplitCardKeys(t.Resources)) > 0
+	switch strings.ToLower(strings.TrimSpace(t.Kind)) {
+	case "game":
+		if !fg {
+			w = append(w, "kind=game 但未声明 foreground（实际可能占前台）")
+		}
+		if !hasGPU {
+			w = append(w, "kind=game 但未声明 gpu（实际可能占显存）")
+		}
+	case "game-bg":
+		if fg {
+			w = append(w, "kind=game-bg 不应声明 foreground")
+		}
+	case "image", "video", "model":
+		if !hasGPU {
+			w = append(w, "kind="+t.Kind+" 但未声明 gpu（默认预算含显存）")
+		}
+	}
+	return w
+}
 func foregroundFacts(p core.ProbeResult) map[string]any {
 	fg := map[string]any{
 		"ok": p.ForegroundKnown, "pid": p.ForegroundPID,

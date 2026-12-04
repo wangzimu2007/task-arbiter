@@ -139,16 +139,14 @@ var tools = []tool{
 			"title":       propString("任务标题；含「签到」会被识别成签到类（永不拦截）"),
 			"resources":   propStringArray("占用的资源，foreground / gpu / cpu / network 的子集；前台任务在保留时段需要批准"),
 			"durationMin": propIntRange("预估耗时（分钟），默认 30", 0, 10080),
-			"manual":      propBool("手动任务：永远 approved、不受保留时段限制（用户当场发起时用）"),
 			"kind":        propEnum("任务类别，决定默认资源预算", "image", "video", "game", "signin", "file", "verify"),
 			"priority":    propEnum("优先级，默认 P2；影响让路判定", "P0", "P1", "P2", "P3"),
-			"preapproved": propBool("预批准（只对后台任务有效：resources 不含 foreground）"),
 			"vramGB":      propNumber("显式覆盖 kind 的默认显存预算（GB）"),
 			"ramGB":       propNumber("显式覆盖 kind 的默认内存预算（GB）"),
 		}, "title", "resources"),
 		Run: func(ctx context.Context, c *Client, args map[string]any) (string, bool, error) {
-			body := pickArgs(args, "title", "resources", "durationMin", "manual",
-				"kind", "priority", "preapproved", "vramGB", "ramGB")
+			body := pickArgs(args, "title", "resources", "durationMin",
+				"kind", "priority", "vramGB", "ramGB")
 			return c.toolRequest(ctx, http.MethodPost, "/api/tasks", nil, body)
 		},
 	},

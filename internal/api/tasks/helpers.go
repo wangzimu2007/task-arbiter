@@ -15,6 +15,14 @@ type apiError struct {
 	body   map[string]any
 }
 
+// decisionView 是给 API/审计用的稳定决策摘要（不持久化任务本身）。
+func decisionView(d approvalDecision) map[string]any {
+	effect := "defer"
+	if d.Allow {
+		effect = "allow"
+	}
+	return map[string]any{"effect": effect, "code": d.Code, "reason": d.Reason, "source": d.Source}
+}
 func requiresForeground(t *core.Task) bool {
 	_, ok := t.Resources["foreground"]
 	return ok
@@ -37,6 +45,37 @@ func FindTask(st *core.State, id string) *core.Task {
 	return nil
 }
 
+// approvalDecision 是创建/reset/acquire 共用的纯批准判定。
+//
+// 先复刻旧行为，不在这里做资源准入；manual/preapproved 的可信来源收紧
+// 在后续步骤通过入参/服务端派生处理。
+type approvalDecision struct {
+	Allow  bool
+	Code   string
+	Reason string
+	Source string
+}
+
+// decideApproval 只看时间表、任务声明与批准新鲜度，无 I/O、无副作用。
+func decideApproval(st *core.State, t *core.Task, now time.Time) approvalDecision {
+	if t.Manual {
+		return approvalDecision{Allow: true, Code: "approved_manual", Reason: "手动任务：直接放行", Source: "manual"}
+	}
+	if isSigninTask(t) {
+		return approvalDecision{Allow: true, Code: "approved_signin", Reason: "签到类：不拦截", Source: "signin"}
+	}
+	if st != nil && st.Timetable.ModeAt(now) == core.ModeAvailable {
+		return approvalDecision{Allow: true, Code: "approved_available", Reason: "非保留时段，可自动使用", Source: "timetable"}
+	}
+	if t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour {
+		return approvalDecision{Allow: true, Code: "approved_fresh", Reason: "保留时段内已获批准（60 分钟内）", Source: "approval"}
+	}
+	if t.Preapproved && !requiresForeground(t) {
+		return approvalDecision{Allow: true, Code: "approved_preapproved_background", Reason: "预批准（后台任务）", Source: "preapproved"}
+	}
+	return approvalDecision{Allow: false, Code: "pending_reserved", Reason: "保留时段，需要批准", Source: "timetable"}
+}
+
 // applyCreateApprovalRule 按「建任务的批准规则」给任务定状态与原因。
 //
 // 抽成共用函数的原因：`POST /api/tasks`（建任务）与 `POST /api/tasks/{id}/reset`
@@ -49,23 +88,14 @@ func FindTask(st *core.State, id string) *core.Task {
 // 注意：这里不碰 ApprovedAt —— 自动批准的 v1 语义就不写它，重置时也不能伪造
 // 「刚刚批准过」，否则会绕过保留时段的 60 分钟新鲜度检查。
 func applyCreateApprovalRule(st *core.State, t *core.Task, now time.Time) {
-	switch {
-	case t.Manual:
+	d := decideApproval(st, t, now)
+	if d.Allow {
 		t.Status = core.TaskApproved
-		t.Reason = "手动任务：直接放行"
-	case isSigninTask(t):
-		t.Status = core.TaskApproved
-		t.Reason = "签到类：不拦截"
-	case t.Preapproved:
-		t.Status = core.TaskApproved
-		t.Reason = "预批准"
-	case st.Timetable.ModeAt(now) == core.ModeAvailable:
-		t.Status = core.TaskApproved
-		t.Reason = "非保留时段，可自动使用"
-	default:
-		t.Status = core.TaskPending
-		t.Reason = "保留时段（" + reservedTitle(st, now) + "），需要批准"
+		t.Reason = d.Reason
+		return
 	}
+	t.Status = core.TaskPending
+	t.Reason = "保留时段（" + reservedTitle(st, now) + "），需要批准"
 }
 
 // reservedTitle 返回当前命中的保留段标题（v1 的 pending 文案会带上它）。
