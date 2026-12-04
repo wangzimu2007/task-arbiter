@@ -200,8 +200,11 @@ type Task struct {
 	Reason      string         `json:"reason,omitempty"`
 	LeaseID     string         `json:"leaseId,omitempty"`
 	ApprovedAt  *Time          `json:"approvedAt,omitempty"`
-	CreatedAt   Time           `json:"createdAt"`
-	Warnings    []string       `json:"warnings,omitempty"`
+	// ApprovalScope 是批准时的时间表 revision；时间表变更后旧批准自动失效。
+	// 空值兼容历史数据（旧批准没有 scope，仍按 60 分钟新鲜度处理）。
+	ApprovalScope string   `json:"approvalScope,omitempty"`
+	CreatedAt     Time     `json:"createdAt"`
+	Warnings      []string `json:"warnings,omitempty"`
 
 	// ---- T20 任务优先级：下面四个是「读时计算」字段，**不落库** ----
 	//

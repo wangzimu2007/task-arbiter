@@ -128,7 +128,8 @@ func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDec
 	if st != nil && st.Timetable.ModeAt(now) == core.ModeAvailable {
 		return approvalDecision{Allow: true, Code: "approved_available", Reason: "非保留时段，可自动使用", Source: "timetable"}
 	}
-	if t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour {
+	if t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour &&
+		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st)) {
 		return approvalDecision{Allow: true, Code: "approved_fresh", Reason: "保留时段内已获批准（60 分钟内）", Source: "approval"}
 	}
 	if t.Preapproved && !requiresForeground(t) {

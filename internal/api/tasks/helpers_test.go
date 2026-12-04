@@ -55,3 +55,19 @@ func TestTaskImpactShadow(t *testing.T) {
 		}
 	}
 }
+
+func TestApprovalScopeInvalidatesOnScheduleChange(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.Local)
+	st := &core.State{Timetable: core.Timetable{Blocks: []core.Block{{
+		Days: []int{1, 2, 3, 4, 5, 6, 7}, Start: "00:00", End: "24:00", Policy: core.PolicyBusy,
+	}}}}
+	at := core.TimeOf(now.Add(-time.Minute))
+	task := &core.Task{Kind: "file", Resources: map[string]int{"cpu": 1}, ApprovedAt: &at, ApprovalScope: "old-revision"}
+	if d := decideApproval(st, task, now); d.Allow {
+		t.Fatalf("旧 schedule revision 的批准应失效，got %+v", d)
+	}
+	task.ApprovalScope = scheduleRevision(st)
+	if d := decideApproval(st, task, now); !d.Allow {
+		t.Fatalf("当前 schedule revision 的批准应有效，got %+v", d)
+	}
+}

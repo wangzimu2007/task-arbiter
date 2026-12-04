@@ -39,6 +39,7 @@ func ApproveTaskAs(base *apibase.Server, id, actor string, requestID ...string) 
 		t.Status = core.TaskApproved
 		at := core.TimeOf(now)
 		t.ApprovedAt = &at
+		t.ApprovalScope = scheduleRevision(st)
 		t.Reason = "人工批准"
 		cp := *t
 		approved = &cp
