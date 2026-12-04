@@ -19,9 +19,10 @@ O 观察（7-14天，只读，并行）
         │
 S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
         │                                               │
+        ├──────── L 逻辑体检（S1 后启动，与 O 并行）──────┤
         └────────────── G1 安全门禁 ───────────────────┘
                                    │
-                     A 矩阵 canary（需 O 达标 + G1）
+                     A 矩阵 canary（需 O 达标 + G1 + L 通过）
                                    │
                      B3 两阶段 handoff / B1 agent / B5 UI
                      B2 锁屏/UAC（S1 后可与 S3 并行）
@@ -33,6 +34,18 @@ S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权
 - O1 持续收集 decision/matrix/task_created 数据；
 - O2 补 acquire shadow 落盘/指标（低风险，单独小分支）；
 - O3 到 12-11 做差异评审；不足则延到 12-18。
+
+### L：P1 逻辑体检（与 O 并行，S1 后启动）
+
+> 之前这些点散在 A1–A4/O2/S1，没有单列；L 线负责“逻辑一致性”而不是新功能。
+
+- **L1 调用方清单**：审计所有 `ModeAt` / `PolicyAt` / `AdmissionAt` / `decideApproval` 调用点，确保 create/reset/acquire/state/forecast/rules/UI 使用同一语义；列出仍读旧 `mode/foreground` 的路径。
+- **L2 影子数据完整性**：create + acquire 都记录 decision；matrix vs legacy diff 可按 decisionId 关联；补观测指标（would-deny、would-allow、差异率）。
+- **L3 ApprovalScope 完整性**：批准除 scheduleRevision 外，还要绑 registry 资源/`inputDigest`/任务 scope；登记表或任务范围变化后旧批准失效。
+- **L4 展示一致性**：calendar 的 `allowAutomation` 改为真实值；state/UI/forecast 展示 presence/automation/impact；修 legacy `preapproved && !foreground` 的 heavy 放行缺口；impact 补 RAM/CPU 阈值。
+- **L5 安全回归测试**：自批/takeover/targetPid=0/provider spoof/release 越权/双驱动用例，作为 G1 的测试证据；不替代 S 线修复。
+
+**L 门禁**：L1–L4 的缺口有明确结论；L5 回归通过。L 未过，不允许 matrix canary。
 
 ### S：安全 P0（顺序）
 - **S1（最高）**：MCP 移除 `arbiter_approve`；`/api/approve` 仅桌面/用户手势；`manual/preapproved` 只从桌面/registry 派生；takeover 必须 `targetPid>0` + 真实前台匹配，去掉 targetPid=0 bypass。
@@ -48,6 +61,8 @@ S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权
 - A4 state/UI/forecast 统一读 decision；
 - A5 观察达标后 matrix canary → 默认。
 
+> L 线只负责“发现/验证/回归证据”，A1–A4 负责修；不重复做同一件事。L 的结论直接映射到 A1–A4 的验收项。
+
 ### B：功能（S 后按依赖）
 - B4 holder proof = S4（不重复做）；
 - B2 锁屏/UAC：S1 后可并行；
@@ -59,6 +74,7 @@ S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权
 ## 四、门禁与回滚
 
 - **G1**：S1–S4 全部通过 + build/test；未过 G1 不得开 `ARBITER_APPROVAL_MATRIX=1`。
+- **G1.5**：L1–L4 有结论 + L5 回归通过；未过 G1.5 不得 matrix canary。
 - **G2**：观察 ≥7 天且达标；未过 G2 不切矩阵默认。
 - 任何安全修复先在分支，默认 shadow/off；回滚 `ARBITER_APPROVAL_MATRIX=off` + 旧二进制。
 - 观察期代码修复不改变矩阵默认；数据以 decisionId/矩阵字段标记版本。
@@ -66,6 +82,6 @@ S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权
 ## 五、预计节奏
 
 - 12/05–12/08：S1/S2 + O 继续；
-- 12/09–12/10：S3/S4 + 回归；
-- 12/11：G1 + O 首次评审；达标则 matrix canary；
+- 12/09–12/10：S3/S4 + L1–L5 + 回归；
+- 12/11：G1/G1.5 + O 首次评审；达标则 matrix canary；
 - 12/12–12/18：B2/B3/B1/B5 分批；真实游戏验收需用户在场。
