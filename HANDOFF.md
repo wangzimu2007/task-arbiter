@@ -524,3 +524,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-04 18:10）
 
 - `.handoff/20261204-181000-s1-security-approval.md` — S1：approve 桌面化、MCP 移除 approve、manual/preapproved 可信来源、takeover targetPid 强制
+## 最近交接卡（2026-12-04 19:15）
+
+- `.handoff/20261204-191500-runtime-batch-lease-interface.md` — runtime batch 一 batch 一 lease 接口方案（只读设计，未改生产）
