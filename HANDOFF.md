@@ -548,3 +548,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 派发卡（2026-12-04 23:35）
 
 - `.handoff/dispatch-20261204/modules/CARD-9-calendar-date-events.md` — Phase 2 日历按日期事件/月视图，跨 core+calendar API+前端；单 writer 串行 + fresh verifier
+## 最近交接卡（2026-12-05 00:05）
+
+- `.handoff/20261205-000500-card13-runtime-batch-registry.md` — CARD-13 Runtime-Batch registry 预批准；非桌面 create approved，lease-56f06eb7；未重启；batchId 待服务升级
