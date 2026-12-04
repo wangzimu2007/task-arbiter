@@ -173,6 +173,10 @@ func blockWins(a *Block, aSpan, aStart int, b *Block, bSpan, bStart int) bool {
 	if ap != bp {
 		return ap == PolicyBusy
 	}
+	aa, ba := automationRank(a.Automation), automationRank(b.Automation)
+	if aa != ba {
+		return aa > ba
+	}
 	if aStart != bStart {
 		return aStart > bStart
 	}
@@ -253,4 +257,14 @@ func (b Block) ActiveOnDay(tt *Timetable, day time.Time) bool {
 		return false
 	}
 	return true
+}
+
+// AdmissionAt 返回 t 时刻的 presence(policy) 与 automation 覆盖层。
+// 自动化为空时 inherit：free 全放行，busy 只放 light。
+func (tt *Timetable) AdmissionAt(t time.Time) (Policy, Automation) {
+	p, b := tt.PolicyAt(t)
+	if b == nil {
+		return p, AutomationInherit
+	}
+	return p, NormalizeAutomation(b.Automation)
 }

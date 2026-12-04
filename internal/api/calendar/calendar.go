@@ -9,8 +9,10 @@ package calendar
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
 // Server = 课表领域的处理器 + 共享基座（依赖容器与 WithState/Decode 等事务设施）。
@@ -32,3 +34,14 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 func writeJSON(w http.ResponseWriter, status int, v any) { apibase.WriteJSON(w, status, v) }
 
 func errBody(code string, detail string) map[string]any { return apibase.ErrBody(code, detail) }
+
+func parseAutomation(raw *string) (core.Automation, bool) {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return core.AutomationInherit, true
+	}
+	a := core.NormalizeAutomation(core.Automation(*raw))
+	if a == core.AutomationInherit {
+		return "", false
+	}
+	return a, true
+}

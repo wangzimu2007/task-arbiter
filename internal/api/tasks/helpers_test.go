@@ -62,12 +62,37 @@ func TestApprovalScopeInvalidatesOnScheduleChange(t *testing.T) {
 		Days: []int{1, 2, 3, 4, 5, 6, 7}, Start: "00:00", End: "24:00", Policy: core.PolicyBusy,
 	}}}}
 	at := core.TimeOf(now.Add(-time.Minute))
-	task := &core.Task{Kind: "file", Resources: map[string]int{"cpu": 1}, ApprovedAt: &at, ApprovalScope: "old-revision"}
+	task := &core.Task{Kind: "image", Resources: map[string]int{"gpu": 1}, ApprovedAt: &at, ApprovalScope: "old-revision"}
 	if d := decideApproval(st, task, now); d.Allow {
 		t.Fatalf("旧 schedule revision 的批准应失效，got %+v", d)
 	}
 	task.ApprovalScope = scheduleRevision(st)
 	if d := decideApproval(st, task, now); !d.Allow {
 		t.Fatalf("当前 schedule revision 的批准应有效，got %+v", d)
+	}
+}
+
+func TestResolveMatrix(t *testing.T) {
+	cases := []struct {
+		name       string
+		presence   core.Policy
+		automation core.Automation
+		impact     string
+		fresh      bool
+		want       bool
+	}{
+		{"busy light auto", core.PolicyBusy, core.AutomationInherit, "light", false, true},
+		{"busy heavy ask", core.PolicyBusy, core.AutomationInherit, "heavy", false, false},
+		{"busy heavy fresh", core.PolicyBusy, core.AutomationInherit, "heavy", true, true},
+		{"free foreground", core.PolicyFree, core.AutomationInherit, "foreground", false, true},
+		{"closed light", core.PolicyBusy, core.AutomationClosed, "light", true, false},
+		{"open foreground", core.PolicyBusy, core.AutomationOpen, "foreground", false, true},
+		{"ask light", core.PolicyBusy, core.AutomationAsk, "light", false, false},
+		{"light heavy", core.PolicyBusy, core.AutomationLight, "heavy", false, false},
+	}
+	for _, tc := range cases {
+		if got := resolveMatrix(tc.presence, tc.automation, tc.impact, tc.fresh); got.Allow != tc.want {
+			t.Errorf("%s: got allow=%v code=%s want %v", tc.name, got.Allow, got.Code, tc.want)
+		}
 	}
 }

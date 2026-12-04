@@ -63,6 +63,43 @@ const (
 	PolicyBusy Policy = "busy"
 )
 
+// Automation 是“允不允许自动化程序使用”的显式覆盖层，独立于 presence(busy/free)。
+// 空 = inherit：free 时全放行，busy 时只放行 light 任务。
+type Automation string
+
+const (
+	AutomationInherit Automation = ""
+	AutomationOpen    Automation = "open"   // 全部自动化可自动
+	AutomationLight   Automation = "light"  // 仅 light 自动
+	AutomationAsk     Automation = "ask"    // 全部需要 fresh 批准
+	AutomationClosed  Automation = "closed" // 自动化禁止，manual/签到例外
+)
+
+func NormalizeAutomation(a Automation) Automation {
+	switch Automation(strings.ToLower(strings.TrimSpace(string(a)))) {
+	case AutomationOpen, AutomationLight, AutomationAsk, AutomationClosed:
+		return Automation(strings.ToLower(strings.TrimSpace(string(a))))
+	default:
+		return AutomationInherit
+	}
+}
+
+// automationRank 越大越保守；用于重叠块的确定性裁决。
+func automationRank(a Automation) int {
+	switch NormalizeAutomation(a) {
+	case AutomationClosed:
+		return 4
+	case AutomationAsk:
+		return 3
+	case AutomationLight:
+		return 2
+	case AutomationOpen:
+		return 1
+	default:
+		return 0
+	}
+}
+
 // WeekSet 兼容两种写法（v1 实际数据里两种都出现过）：
 //
 //	[15,16,17,18,19]   具体周次数组（v1 的 calendar 里是这种）
@@ -127,13 +164,14 @@ func (w WeekSet) IsEmpty() bool { return len(w.List) == 0 && strings.TrimSpace(w
 
 // Block 是时间块，对应 v1 的 calendar（away→free）与 reserved（busy）。
 type Block struct {
-	ID     string  `json:"id"`
-	Days   []int   `json:"days"`  // 1=周一 … 7=周日
-	Start  string  `json:"start"` // "HH:MM"
-	End    string  `json:"end"`   // "HH:MM"，允许 "24:00"
-	Policy Policy  `json:"policy"`
-	Weeks  WeekSet `json:"weeks,omitempty"`
-	Label  string  `json:"label,omitempty"`
+	ID         string     `json:"id"`
+	Days       []int      `json:"days"`  // 1=周一 … 7=周日
+	Start      string     `json:"start"` // "HH:MM"
+	End        string     `json:"end"`   // "HH:MM"，允许 "24:00"
+	Policy     Policy     `json:"policy"`
+	Automation Automation `json:"automation,omitempty"`
+	Weeks      WeekSet    `json:"weeks,omitempty"`
+	Label      string     `json:"label,omitempty"`
 	// v1 的课表有前后两个缓冲（课前提前进、课后留时间），单字段表达不了，所以分开。
 	BufferBefore int    `json:"bufferBefore,omitempty"` // 分钟
 	BufferAfter  int    `json:"bufferAfter,omitempty"`  // 分钟
@@ -516,12 +554,13 @@ type RegistryEntry struct {
 
 // Window 是保留/签到窗口的定义（v1 的 reserved / signinWindows）。
 type Window struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Days    []int  `json:"days"`
-	Start   string `json:"start"`
-	End     string `json:"end"`
-	Enabled bool   `json:"enabled"`
+	ID         string     `json:"id"`
+	Title      string     `json:"title"`
+	Days       []int      `json:"days"`
+	Start      string     `json:"start"`
+	End        string     `json:"end"`
+	Enabled    bool       `json:"enabled"`
+	Automation Automation `json:"automation,omitempty"`
 	// Priority 是重叠裁决的显式优先级（保留段才用；签到窗口忽略）。
 	// 与 Block.Priority 同步，默认 0 不序列化 —— 已有数据/响应字节不变。
 	Priority int `json:"priority,omitempty"`
