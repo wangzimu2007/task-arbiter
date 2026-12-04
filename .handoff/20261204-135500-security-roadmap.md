@@ -109,6 +109,12 @@ S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
 - B5 UI/双驱动检测/fence：B3/B1 后；
 - B6 真实游戏验收：最后，需要用户在场。
 
+## 三·五、已接受的安全例外（发布前复核）
+
+- **ArbiterDeploy 最高权限计划任务**：2026-12-04 用户明确选择“固定部署计划任务”以免 UAC；动作指向用户可写的 `scripts\deploy-elevated.ps1`，保留即常驻提权入口。
+- 删除命令：`schtasks /delete /tn ArbiterDeploy /f`；删除后部署回退 UAC。
+- **发布前必须复核**：保留还是删除；不允许默认忘记。详见 `.handoff/20261204-223500-deploy-task-security-note.md`。
+
 ## 四、门禁与回滚
 
 - **G1**：S1–S4 全部通过 + build/test；未过 G1 不得开 `ARBITER_APPROVAL_MATRIX=1`。
