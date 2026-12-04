@@ -501,3 +501,7 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - `.handoff/20261204-135500-security-roadmap.md` — 安全/观察/B 线统一落实计划（含自动检查点协议）
 - `.handoff/20261204-140000-reply-to-game-automation-dispatch.md` — 给游戏自动化调度的回信（5 行回执）
 - 自动检查点：`schedule-04e0088c-15ad-42be-b23b-5c2a8e142398`，每日 00:05/12:05/18:05，首次 18:05。
+## 最近交接卡（2026-12-04 14:10）
+
+- `.handoff/20261204-141000-reply-strata-migration.md` — 接受复核：Strata 切矩阵 on 前挪到周一 08:40；新增 L6 迁移预检
+- 回滚：矩阵仍 shadow；`ARBITER_APPROVAL_MATRIX=off`

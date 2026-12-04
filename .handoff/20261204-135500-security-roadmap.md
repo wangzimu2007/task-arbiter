@@ -44,8 +44,13 @@ S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权
 - **L3 ApprovalScope 完整性**：批准除 scheduleRevision 外，还要绑 registry 资源/`inputDigest`/任务 scope；登记表或任务范围变化后旧批准失效。
 - **L4 展示一致性**：calendar 的 `allowAutomation` 改为真实值；state/UI/forecast 展示 presence/automation/impact；修 legacy `preapproved && !foreground` 的 heavy 放行缺口；impact 补 RAM/CPU 阈值。
 - **L5 安全回归测试**：自批/takeover/targetPid=0/provider spoof/release 越权/双驱动用例，作为 G1 的测试证据；不替代 S 线修复。
+- **L6 矩阵迁移预检（G1.5 新增）**：
+  - 对 registry 全量模拟 legacy vs matrix，列出所有 `legacy allow → matrix ask` 的任务；
+  - 每条必须处置：挪出保留段 / 用户批准例外 / 明确拒绝；不允许沉默跳过；
+  - `Strata-Weekly`（周一 10:00，model+GPU，heavy，无前台）切 on 后会被 ask；建议由调度侧把触发器挪到 **08:40**，不削弱矩阵 heavy 审批语义；
+  - 检查 fail-closed 写入的 deferred 是否有消费端/告警；没有就补消费者或改成显式失败告警，禁止“写了没人读”。
 
-**L 门禁**：L1–L4 的缺口有明确结论；L5 回归通过。L 未过，不允许 matrix canary。
+**L 门禁**：L1–L4/L6 的缺口有明确结论；L5 回归通过。L 未过，不允许 matrix canary。
 
 ### S：安全 P0（顺序）
 - **S1（最高）**：MCP 移除 `arbiter_approve`；`/api/approve` 仅桌面/用户手势；`manual/preapproved` 只从桌面/registry 派生；takeover 必须 `targetPid>0` + 真实前台匹配，去掉 targetPid=0 bypass。
