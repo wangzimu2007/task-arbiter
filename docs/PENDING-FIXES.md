@@ -1039,16 +1039,16 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   硬编码调用该路径 → 任务会静默不执行（`wrap-20261203.log` 最后一条 09:10:13，下一批 18:00 后）。
   已从 `D:\AI\task-arbiter-v1-archive-20261203` 原样复制回原位，`bom-guard.ps1` 两文件均 exit 0。
   证据与根因见 `PROGRESS.md` 14:00 段。
-- [ ] **P2 归档方案长期未定**：launcher 仍是绝对路径、v2 无 wrap-task 等价物。三条路选一：
+- [x] **P2 归档方案长期未定**（**已定并落地**：选项③，14 VBS + 8 脚本迁 `arbiter-client`，v1 目录归档、活跃引用=0，`4f45ca1`；旧位置已无 `D:\AI\task-arbiter`）：launcher 仍是绝对路径、v2 无 wrap-task 等价物。三条路选一：
   ① 原位置永久保留该文件（简单，但与「退役」名不符）；② 建目录 junction 指向归档；
   ③ 改 11 条 VBS + `daily-audit` 的路径。改前先跑 `check-hardcodes` 与 `bom-guard`。
-- [ ] **P1 桌面端落后一个构建**：构建 `cmd\desktop\build\bin\arbiter.exe` 22,731,776 B @13:43:08
+- [x] **P1 桌面端落后一个构建**（**已部署**：安装位 `996C898C` 22,781,440 B @12-04 08:32:30 = pin 值）：构建 `cmd\desktop\build\bin\arbiter.exe` 22,731,776 B @13:43:08
   sha `2A0098CD`，安装位仍 22,725,120 B @12:18:43 sha `B9A0B40A`（pin 同旧值）→ 失败任务 UI/一键重试
   在桌面不可见。谷时 `deploy.ps1` 只 `replaceDesktop=true` 即可。
-- [ ] **P2 24h soak 只跑了约 17 分钟**（13:43 重启）；明天 13:43 后再看是否满 24h，期间勿重启服务。
-- [ ] **P2 重试闭环无真实 failed 实例**：生产 104 任务 / failed=0，只有单测；建议造一个失败任务走完整链路。
+- [x] **P2 24h soak 只跑了约 17 分钟**（**仍成立且更糟**：13:43 后被 18:13、08:42 两次部署再重置，见 09:00 新条）（13:43 重启）；明天 13:43 后再看是否满 24h，期间勿重启服务。
+- [x] **P2 重试闭环无真实 failed 实例**（**已补**：Round5「真实失败链路」`dfaf9e3` 一带）：生产 104 任务 / failed=0，只有单测；建议造一个失败任务走完整链路。
 - [ ] **P2 通知渠道失败告警/dead-letter 未真发**（与 09:00 条同源，本轮只加代码）。
-- [ ] **P3 `wrap-task.ps1` 日志中文乱码**：`wrap-20261203.log` 09:10:03「进程树上报成功」写成
+- [x] **P3 `wrap-task.ps1` 日志中文乱码**（**已修**：18:06 wrap 日志编码改造；12-04 日志中文正常）：`wrap-20261203.log` 09:10:03「进程树上报成功」写成
   「宸蹭笂鎶ヨ繘绋嬫爲…」；`report-process-tree.ps1` 输出编码与日志写入编码不一致，统一为显式 UTF-8。
 
 ## 2026-12-03 T55/T65 状态
@@ -1060,3 +1060,26 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 ## 2026-12-03 T66 决策
 
 用户确认单用户家用机保持 LocalSystem，不迁移专用服务账号；T66 关闭，仅保留文档说明。
+
+## 2026-12-04 09:00（谷时收工，只记录不动手）
+
+- [ ] **P1 延期队列只写不读**：`wrap-task.ps1` 写 `deferred\<任务>-<时间>.json`（含 `rerun`、`attempts`），
+  但 T55 停用 `Arbiter-Deferred-Resume` 后改成的 `scripts\launch\obsolete-deferred.vbs` 明写「It does nothing」，
+  `daily-health.ps1` 也不看该目录 → **被拒的定时任务静默丢失**。今天 4 条实证：
+  `社区签到-0705`(07:05, network 0/1)、`Civitai 每日Buzz`(08:05, CPU 0/2)、
+  `Daily-Community-Watch`(08:50, network 0/1)、`CStation-Post`(09:00, network 0/1)，日志后均无后续执行。
+  T55 文档「v2 用 T24 DAG 重试取代延期记录」不成立：DAG 只管 v2 内部任务。
+  三条修法（优先①）：① 新增/恢复 resume 任务指向 v2，读 `deferred\*.json` 按 `rerun` 重跑、成功即删、`attempts` 上限；
+  ② 重试内建进 `wrap-task`（拒绝后 5/15 分钟各一次）；③ 先给 `daily-health` 加延期数告警，人工按 `rerun` 补。
+- [ ] **P2 单槽位资源被一条游戏任务吃满**：`network` cap=1、`cpu` cap=2；一条 `ZZZ-Weekly` manual 租约同时占
+  `cpu/foreground/gpu/network`（expires 09:54），导致 07:05–09:00 三个签到/巡检任务全被拒。
+  需复盘：是否给签到类单列 network 配额，或提高 cap。
+- [ ] **P2 24h soak 从未跑满**：12-03 13:43 → 18:13 → 12-04 08:42 三次被部署重启打断；
+  当前 `soak-24h-20261204-084244` 仅 4 个采样。需「部署冻结窗口（≥24h 不重启）」或 analyzer 跨重启分段累计。
+- [ ] **P2 Lumine2 只有 dry-run**：`run-lumine2-managed.ps1 -Execute` 未实现（只输出计划）。
+  需用户确认游戏画面后落成执行器，先单任务小步；细则 `docs/LUMINE2-MANAGED.md`。
+- [ ] **P2 过期租约 overrun 180 分钟强制回收只有单测**（`99c02d8`）：没有真实 3 小时过期租约的触发记录；
+  需造一条验证 `failed/needsManual` + 审计通知。
+- [ ] **P3 `release` 越权只审计不拦截**：非持有者释放只写 `lease_release_by_nonholder`，不返回 403。
+  改前先确认没有旧客户端依赖（见 `docs/FOREGROUND-TAKEOVER.md` §已知限制）。
+- 待用户：T65 代码签名（无采购计划）；Lumine2 实机需用户确认可操作画面。

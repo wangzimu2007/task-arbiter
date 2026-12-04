@@ -2011,3 +2011,53 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 
 **待用户授权（不变）**：T65 代码签名（无采购计划，已由用户确认）；T66 已关闭（单用户保持 LocalSystem）。
 **本轮未改代码**（P0 是还原文件，不是改代码）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-04，谷时结束）· 一夜七轮收口与「延期队列只写不读」
+
+12-03 14:00 → 12-04 09:00 这一夜推进很快，上一张卡的旧账基本都结了，但收工核对发现**一个新的功能缺口**。
+
+### 这一夜完成（已核对线上）
+
+| 批次 | 内容 | 提交/证据 |
+|---|---|---|
+| Round5 收口 | 路径债迁移（14 VBS + 8 脚本 → `E:\tools\bgi-scan\arbiter-client`，v1 归档、活跃引用=0）、部署硬化（SHA256/UI 断言、`.bak` 保留 5）、restore 后自动 schema 迁移、metrics 首采 2s 重试、daily-health 只读巡检、soak 稳态段统计、wrap 日志编码、真实失败链路、全部任务列表/搜索 | `4f45ca1` `fd5078f` `9100b70` `dfaf9e3` `6a6aa8a` |
+| ADB 真机 | MuMu 16384 在线，`/api/devices.adb.ok=true`、识别包名/Activity（**游戏映射待游戏前台时复验**） | `901371b` 18:47 |
+| Round6 外部纳管 | `arbiter-run`（托管启动，Job Object `KILL_ON_JOB_CLOSE`）、`arbiter-adopt`（领养不杀）、真实 `ping` 跑通（exitCode=3/0、durationSec、history 落库） | `31c63d6` `ba94593` |
+| Round7 | Job Object 改 `CREATE_SUSPENDED → Assign → ResumeThread`，消除绑定竞态；selftest 走新路径 PASS | `25f996f` |
+| 前台真实化（P0） | Session1 provider（桌面每秒上报真实前台）、真实前台准入 fail-closed、`takeover`、`handoffFromTaskId`、`arbiter-adopt`；**08:42 部署后实机验证**：409 `foreground_user_other`、takeover 200、handoff 后 `leases=1` 且旧任务 `done(handoff)`、adopt 自动 release | `c89f480` + `docs/FOREGROUND-TAKEOVER.md` |
+
+**上一张卡的旧账已结**：
+- 桌面端落后构建 → 已部署，安装位 `996C898C`（22,781,440 B @08:32:30）= pin 值；**关**
+- 部署备份 21 份 446 MB → 轮转生效，现 **5 份 108 MB**；**关**
+- `wrap-task` 日志中文乱码 → 今天日志中文正常（`[ERROR] [CStation-Post] 调度器明确拒绝…`）；**关**
+- 路径债长期方案 → 按选项③落地（改 VBS + 迁客户端目录），`D:\AI\task-arbiter` 已不存在且无活跃引用；**关**
+
+### 新发现 F1（P1）：延期队列只写不读，今天 4 条任务因此没跑
+
+| 项 | 内容 |
+|---|---|
+| 现象 | `wrap-task.ps1` 收到确定性拒绝时写 `deferred\<任务>-<时间>.json`（含 `rerun` 命令、`attempts:0`），但**没有任何进程去读它** |
+| 今天的实例 | `社区签到-0705`（07:05，network 0/1）、`Civitai 每日Buzz`（08:05，CPU 0/2）、`Daily-Community-Watch`（08:50，network 0/1）、`CStation-Post`（09:00，network 0/1），四条日志后均无后续执行记录 |
+| 根因 | T55 把 `Arbiter-Deferred-Resume` 停用并改为 `scripts\launch\obsolete-deferred.vbs`，该脚本注释明写「It does nothing」；T55 文档说「v2 用 T24 DAG 重试取代延期记录」**不成立**——DAG 只管 v2 内部任务，不消费 wrap 的延期文件 |
+| 影响 | 被拒的定时任务**静默丢失**（不重试、不告警）；今天已经丢了 4 条，其中一条是社区签到 |
+| 巡检盲区 | `scripts\daily-health.ps1` 完全不看 `deferred\`（grep 无命中） |
+| 三条修法 | ① 恢复一个 resume 任务但指向 v2（读 `deferred\*.json` → 按 `rerun` 重跑、成功即删、`attempts` 上限）；② 把重试内建进 `wrap-task`（拒绝后 5/15 分钟各重试一次）；③ 先给 `daily-health` 加延期数告警，人工按 `rerun` 补 |
+
+### 观察 F2（P2）：单槽位资源太容易被一条游戏任务吃满
+
+`ledger` 快照（09:0x）：`network` cap=1、`cpu` cap=2；一条 `ZZZ-Weekly 零号空洞实测` 的 manual 租约同时占 `cpu/foreground/gpu/network`（expires 09:54），
+于是 07:05–09:00 三个签到/巡检类任务全被「槽位不足」拒掉。是配置问题还是策略问题需复盘（例如给签到类单列 network 配额）。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **24h soak 从未跑满** | 三次重启打断：12-03 13:43 → 18:13 → 12-04 08:42；当前 `soak-24h-20261204-084244` 只 4 个采样 | 各 soak 目录创建时间；`samples.jsonl` 4 点 | 约定一个「部署冻结窗口」（≥24h 不重启），或让 analyzer 支持跨重启分段累计 |
+| U2 | Lumine2 只有 dry-run | `run-lumine2-managed.ps1 -Execute` **未实现**，只输出计划 | `docs/LUMINE2-MANAGED.md`；早报「-Execute 安全拒绝」 | 用户确认游戏画面后把计划落成执行器；先做单任务小步 |
+| U3 | ADB 游戏映射未复验 | 包名/Activity 识别过了，但「游戏映射」需要游戏真在前台时看 | `901371b` 记录「游戏映射待前台复验」 | 下次游戏开着时看 `/api/devices` 的映射字段 |
+| U4 | 过期租约 overrun 180 分钟强制回收只有单测 | 真实 3 小时过期租约没造过 | `99c02d8` 单测；无真实触发记录 | 造一条过期 3h 的租约验证标 failed/needsManual + 审计通知 |
+| U5 | `release` 越权只审计不拦截 | 非持有者释放只写 `lease_release_by_nonholder`，不拒绝 | `docs/FOREGROUND-TAKEOVER.md` §已知限制 | 评估是否改 403；改前先确认没有旧客户端依赖 |
+| U6 | takeover 没有桌面批准弹窗 | 只要 `manual` 就算用户授权，没有独立确认 UI | 同上 | 设计决定是否要弹窗；当前靠 manual 语义 |
+| U7 | F1 的修复本身待做 | 延期队列无消费者（见上） | 今天 4 条延期文件 + `obsolete-deferred.vbs` 空转 | 三条修法选一，优先 ①（最小改动、可回滚） |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

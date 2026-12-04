@@ -480,3 +480,19 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-04 08:35）
 
 - `.handoff/20261204-083500-foreground-handoff.md` — 真实前台 provider/takeover/handoff（代码完成，待部署）
+
+## 2026-12-04 09:00 谷时收工
+
+- 一夜七轮收口：路径债迁移（14 VBS + 8 脚本 → `arbiter-client`，v1 归档、引用=0）、部署硬化（SHA256/UI 断言、
+  `.bak` 保留 5）、restore 自动迁移、metrics 重试、daily-health、soak 稳态段、wrap 日志编码、真实失败链路、
+  Round6 外部纳管（`arbiter-run`/`arbiter-adopt`/Job Object）、Round7 竞态修复、**前台 Session1 provider +
+  takeover/handoff**（08:42 部署后实机验证：409 code、takeover 200、handoff `leases=1`、adopt 自动 release）。
+- 旧账已结：桌面端 `996C898C`=pin；部署备份 5 份 108 MB；wrap 日志中文正常；路径债按选项③落地。
+- **新发现 P1：延期队列只写不读** —— `deferred\` 今天 4 条（`社区签到-0705` 07:05 / `Civitai 每日Buzz` 08:05 /
+  `Daily-Community-Watch` 08:50 / `CStation-Post` 09:00）**全部没跑**；消费方 `obsolete-deferred.vbs`
+  明写「It does nothing」，`daily-health` 也不看该目录。三条修法见 `docs/PENDING-FIXES.md` 09:00 段。
+- 观察：`network` cap=1 / `cpu` cap=2，一条 ZZZ manual 租约占满四类资源，导致上面三条被拒 —— 容量配置需复盘。
+- 未验证：U1 24h soak 三次被部署重置（从未满 24h）｜U2 Lumine2 `-Execute` 未实现（仅 dry-run）｜
+  U3 ADB 游戏映射待前台复验｜U4 overrun 180min 回收只有单测｜U5 `release` 越权只审计不拦截。
+  清单在 `PROGRESS.md` 09:00 段。
+- **本轮未改代码**，未暂停目标（无活动 goal）。
