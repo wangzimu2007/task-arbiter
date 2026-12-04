@@ -224,7 +224,12 @@ type Task struct {
 	Title    string `json:"title"`
 	Kind     string `json:"kind"`
 	Priority string `json:"priority"`
-	Manual   bool   `json:"manual"`
+	// runtime batch 元数据：一个 batch 对应一个 task/lease；batchId 幂等。
+	BatchID        string `json:"batchId,omitempty"`
+	OnBehalfOf     string `json:"onBehalfOf,omitempty"`
+	MaxConcurrent  int    `json:"maxConcurrent,omitempty"`
+	EstimatedItems int    `json:"estimatedItems,omitempty"`
+	Manual         bool   `json:"manual"`
 	// 前台接管意图（P0）：空/avoid=普通前台任务；takeover=明确接管用户当前前台。
 	ForegroundIntent string `json:"foregroundIntent,omitempty"`
 	// TargetPID 是本次要驱动的已存在进程（可选；用于 takeover 身份校验）。
@@ -436,11 +441,15 @@ type ForceKillRecord struct {
 
 // Lease 是资源租约。过期后仍占槽直到宽限结束（或持有进程已死）。
 type Lease struct {
-	ID        string         `json:"id"`
-	TaskID    string         `json:"taskId"`
-	Title     string         `json:"title"`
-	Resources map[string]int `json:"resources"`
-	HolderPID int            `json:"holderPid,omitempty"`
+	ID             string         `json:"id"`
+	TaskID         string         `json:"taskId"`
+	Title          string         `json:"title"`
+	BatchID        string         `json:"batchId,omitempty"`
+	OnBehalfOf     string         `json:"onBehalfOf,omitempty"`
+	MaxConcurrent  int            `json:"maxConcurrent,omitempty"`
+	EstimatedItems int            `json:"estimatedItems,omitempty"`
+	Resources      map[string]int `json:"resources"`
+	HolderPID      int            `json:"holderPid,omitempty"`
 	// TargetPID/ForegroundMode 是 P0 前台接管的归属事实；旧租约为空/零值。
 	TargetPID      int           `json:"targetPid,omitempty"`
 	ForegroundMode string        `json:"foregroundMode,omitempty"`

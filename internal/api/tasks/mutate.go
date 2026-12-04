@@ -54,8 +54,13 @@ type taskReq struct {
 	Preapproved bool        `json:"preapproved"`
 	Kind        string      `json:"kind"`
 	Priority    string      `json:"priority"`
-	VramGB      *float64    `json:"vramGB"`
-	RamGB       *float64    `json:"ramGB"`
+	// runtime batch 元数据；batchId 非空时 create/acquire 幂等。
+	BatchID        string   `json:"batchId"`
+	OnBehalfOf     string   `json:"onBehalfOf"`
+	MaxConcurrent  int      `json:"maxConcurrent"`
+	EstimatedItems int      `json:"estimatedItems"`
+	VramGB         *float64 `json:"vramGB"`
+	RamGB          *float64 `json:"ramGB"`
 	// ---- T24 任务队列 DAG：依赖与重试策略（都是可选项，不传行为与之前一致）----
 	// DependsOn 是前驱任务 id 列表：全部 done 之后才允许 acquire；防环在写入口校验。
 	DependsOn []string `json:"dependsOn"`
@@ -96,6 +101,20 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(req.Title) == "" {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "title 必填"))
+		return
+	}
+	batchID := strings.TrimSpace(req.BatchID)
+	onBehalfOf := strings.TrimSpace(req.OnBehalfOf)
+	if len(batchID) > 128 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "batchId 最长 128 字符"))
+		return
+	}
+	if len(onBehalfOf) > 256 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "onBehalfOf 最长 256 字符"))
+		return
+	}
+	if req.MaxConcurrent < 0 || req.MaxConcurrent > 1024 || req.EstimatedItems < 0 || req.EstimatedItems > 1000000 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "maxConcurrent/estimatedItems 超出范围"))
 		return
 	}
 	valid := map[string]bool{"foreground": true, "cpu": true, "network": true}
@@ -184,27 +203,42 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	var pendingTask *core.Task
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
+		// batchId 幂等：同一 batch 重复 create 返回已有 task，不重复建任务/占资源。
+		if batchID != "" {
+			for i := range st.Tasks {
+				if st.Tasks[i].BatchID == batchID {
+					ctx := apibase.PriorityContext(st, now)
+					return http.StatusOK, map[string]any{
+						"ok": true, "task": priority.Enrich(st.Tasks[i], ctx), "idempotent": true,
+					}
+				}
+			}
+		}
 		id := "task-" + core.NewID(8)
 		// T24：依赖必须在写入口就校验（存在/不自依赖/不成环），不能等到 acquire 才发现。
 		if err := taskqueue.ValidateDeps(st.Tasks, id, dependsOn); err != nil {
 			return http.StatusBadRequest, errBody("invalid_param", err.Error())
 		}
 		t := core.Task{
-			ID:            id,
-			Title:         req.Title,
-			Kind:          req.Kind,
-			Priority:      req.Priority,
-			Manual:        req.Manual,
-			Preapproved:   req.Preapproved,
-			Resources:     map[string]int(req.Resources),
-			DurationMin:   dur,
-			VramGB:        req.VramGB,
-			RamGB:         req.RamGB,
-			Status:        core.TaskApproved,
-			CreatedAt:     core.TimeOf(now),
-			DependsOn:     dependsOn,
-			MaxAttempts:   maxAttempts,
-			RetryDelaySec: retryDelaySec,
+			ID:             id,
+			Title:          req.Title,
+			Kind:           req.Kind,
+			Priority:       req.Priority,
+			BatchID:        batchID,
+			OnBehalfOf:     onBehalfOf,
+			MaxConcurrent:  req.MaxConcurrent,
+			EstimatedItems: req.EstimatedItems,
+			Manual:         req.Manual,
+			Preapproved:    req.Preapproved,
+			Resources:      map[string]int(req.Resources),
+			DurationMin:    dur,
+			VramGB:         req.VramGB,
+			RamGB:          req.RamGB,
+			Status:         core.TaskApproved,
+			CreatedAt:      core.TimeOf(now),
+			DependsOn:      dependsOn,
+			MaxAttempts:    maxAttempts,
+			RetryDelaySec:  retryDelaySec,
 		}
 		if t.Kind == "" {
 			t.Kind = "file"
@@ -245,7 +279,8 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		if detail, err := json.Marshal(map[string]any{
 			"taskId": t.ID, "status": t.Status, "decisionCode": decision.Code,
 			"decisionSource": decision.Source, "matrixEffect": decision.MatrixEffect,
-			"matrixCode": decision.MatrixCode, "claimedManual": req.Manual,
+			"matrixCode": decision.MatrixCode, "batchId": t.BatchID, "onBehalfOf": t.OnBehalfOf,
+			"claimedManual":      req.Manual,
 			"claimedPreapproved": req.Preapproved, "warnings": t.Warnings,
 		}); err == nil {
 			_ = s.Store.InsertEvent("task_created", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
@@ -302,6 +337,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		// takeover 首版只允许 manual 任务，避免后台定时任务抢用户前台。
 		ForegroundIntent string `json:"foregroundIntent"`
 		TargetPID        int    `json:"targetPid"`
+		// BatchID 是 runtime batch 的幂等键；老调用方不传保持旧行为。
+		BatchID string `json:"batchId"`
 		// HandoffFromTaskID 是“用户已同意把当前 manual 前台租约交给本次任务”的显式凭据。
 		HandoffFromTaskID string `json:"handoffFromTaskId"`
 	}
@@ -326,6 +363,38 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
 		}
+		reqBatchID := strings.TrimSpace(req.BatchID)
+		if reqBatchID != "" {
+			if t.BatchID == "" || t.BatchID != reqBatchID {
+				return http.StatusConflict, errBody("batch_mismatch", "batchId 与任务不一致")
+			}
+			// 同一 batch 重复 acquire：返回同一个活跃 lease，不重复占用资源。
+			if l := core.HolderLease(st.Leases, t.ID); l != nil {
+				leaseOut := *l
+				reportToken := s.IssueLeaseReportToken(l.ID, l.ExpiresAt.Std())
+				leaseOut.ReportTokenHash = s.LeaseReportTokenHash(l.ID)
+				taskOut := *t
+				RecordEvent(s.Server, "runtime_batch_lease_acquired", ActorOfRequest(r), map[string]any{
+					"taskId": t.ID, "leaseId": l.ID, "batchId": t.BatchID,
+					"onBehalfOf": t.OnBehalfOf, "idempotent": true,
+				})
+				return http.StatusOK, map[string]any{
+					"ok": true, "idempotent": true, "batchId": t.BatchID,
+					"lease": leaseOut, "task": taskOut, "reportToken": reportToken,
+					"holderPid": l.HolderPID,
+				}
+			}
+			if t.Status == core.TaskRunning {
+				RecordEvent(s.Server, "runtime_batch_lease_lost", ActorOfRequest(r), map[string]any{
+					"taskId": t.ID, "batchId": t.BatchID, "status": string(t.Status),
+				})
+				return http.StatusConflict, map[string]any{
+					"error": "runtime_batch_lease_lost", "code": "runtime_batch_lease_lost",
+					"detail":  "runtime batch 处于 running 但没有活跃 lease；请重新建 batch 或人工核对",
+					"batchId": t.BatchID,
+				}
+			}
+		}
 		// 让路中断（preempted）不是「待批准」：error 仍用 v1 的 "not approved"
 		// （客户端把它当确定性拒绝，不会 fail-open 乱跑），只**追加**状态与恢复时间，
 		// 让调用方/界面能解释「为什么现在不能跑、多久后会自动回来、要不要人工恢复」。
@@ -345,6 +414,14 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if t.Status != core.TaskApproved {
+			if t.BatchID != "" {
+				return http.StatusConflict, map[string]any{
+					"error": "blocked_by_arbiter_approval", "code": "blocked_by_arbiter_approval",
+					"status": string(t.Status), "approvalRequired": true,
+					"desktopCapabilityRequired": true, "batchId": t.BatchID,
+					"detail": "runtime batch 需要桌面端批准后才能 acquire",
+				}
+			}
 			// v1 的原文案就是这个（不带 code 风格），客户端按字符串判断
 			return http.StatusConflict, map[string]any{
 				"error": "not approved", "status": string(t.Status),
@@ -699,11 +776,15 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		expiresAt := now.Add(time.Duration(ttl) * time.Minute)
 		lease := core.Lease{
-			ID:        "lease-" + core.NewID(8),
-			TaskID:    t.ID,
-			Title:     t.Title,
-			TargetPID: t.TargetPID,
-			Resources: effective,
+			ID:             "lease-" + core.NewID(8),
+			TaskID:         t.ID,
+			Title:          t.Title,
+			BatchID:        t.BatchID,
+			OnBehalfOf:     t.OnBehalfOf,
+			MaxConcurrent:  t.MaxConcurrent,
+			EstimatedItems: t.EstimatedItems,
+			TargetPID:      t.TargetPID,
+			Resources:      effective,
 			// v1 契约：acquire 请求可带 pid（wrap-task 传自己的 PID），写进 holderPid。
 			// v2 之前漏了这个字段，导致过期宽限判活永远拿不到 PID；T46 自动绑定也依赖它。
 			HolderPID: leaseHolderPID,
@@ -745,6 +826,12 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
 		s.RecordRuleEvents(ruleEvents, "arbiter")
+		if lease.BatchID != "" {
+			RecordEvent(s.Server, "runtime_batch_lease_acquired", ActorOfRequest(r), map[string]any{
+				"taskId": t.ID, "leaseId": lease.ID, "batchId": lease.BatchID,
+				"onBehalfOf": lease.OnBehalfOf, "idempotent": false,
+			})
+		}
 
 		// T46：任务启动（租约已发）→ 可选自动绑定 CPU 亲和性。
 		// 默认关；只对 holderPID>0 的 arbiter 管理任务生效；前台/保护名单/系统进程跳过；
@@ -849,6 +936,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		TaskID        string   `json:"taskId"`
 		LeaseID       string   `json:"leaseId"`
 		Result        string   `json:"result"`
+		BatchID       string   `json:"batchId"`
 		ExitCode      *int     `json:"exitCode"`
 		DurationSec   *float64 `json:"durationSec"`
 		RunStatusPath string   `json:"runStatusPath"`
@@ -879,6 +967,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	var reportedFailure bool
 	var reportedTitle, reportedResult, reportedRuleID string
 	var releaseSaved bool
+	var releaseBatchID string
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
 		idx := -1
@@ -894,6 +983,10 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		lease := st.Leases[idx]
 		taskID := lease.TaskID
+		if b := strings.TrimSpace(req.BatchID); b != "" && lease.BatchID != b {
+			return http.StatusConflict, errBody("batch_mismatch", "batchId 与租约不一致")
+		}
+		releaseBatchID = lease.BatchID
 		// P0 安全审计：release 目前保持 v1 幂等语义（无租约也 200），但非 holder 的
 		// 释放必须留痕，避免模型/其他进程悄悄释放用户的 manual 租约再抢前台。
 		callerPID, callerProc := s.CallerInfo(r)
@@ -1060,6 +1153,11 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	if logLeaseID != "" {
 		logTaskEvent(r, "lease released", logTaskID, logLeaseID, "result", logResult)
 	}
+	if logLeaseID != "" && releaseBatchID != "" {
+		RecordEvent(s.Server, "runtime_batch_lease_released", ActorOfRequest(r), map[string]any{
+			"taskId": logTaskID, "leaseId": logLeaseID, "batchId": releaseBatchID, "result": logResult,
+		})
+	}
 	if releaseSaved && reportedFailure {
 		s.NotifyTaskReportedFailure(logTaskID, reportedTitle, reportedResult, reportedRuleID)
 	}
@@ -1101,17 +1199,25 @@ func (s *Server) recordQueueEvents(retry *taskqueue.RetryDecision, deps []taskqu
 
 func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID     string `json:"id"`
-		TTLMin *int   `json:"ttlMin"`
+		ID      string `json:"id"`
+		TTLMin  *int   `json:"ttlMin"`
+		BatchID string `json:"batchId"`
+		Hold    bool   `json:"hold"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
 	}
+	var renewBatchID string
+	var renewHeld bool
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		l := core.HolderLease(st.Leases, req.ID)
 		if l == nil {
 			return http.StatusNotFound, errBody("lease_not_found", "任务没有租约")
 		}
+		if b := strings.TrimSpace(req.BatchID); b != "" && l.BatchID != b {
+			return http.StatusConflict, errBody("batch_mismatch", "batchId 与租约不一致")
+		}
+		renewBatchID, renewHeld = l.BatchID, req.Hold
 		ttl := 30
 		if req.TTLMin != nil {
 			if *req.TTLMin < 1 || *req.TTLMin > 240 {
@@ -1126,8 +1232,17 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.Save(st); err != nil {
 			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
-		return http.StatusOK, map[string]any{"ok": true, "lease": l}
+		return http.StatusOK, map[string]any{"ok": true, "lease": l, "batchId": l.BatchID, "hold": req.Hold}
 	})
+	if renewBatchID != "" {
+		kind := "runtime_batch_lease_renewed"
+		if renewHeld {
+			kind = "runtime_batch_lease_held"
+		}
+		RecordEvent(s.Server, kind, ActorOfRequest(r), map[string]any{
+			"taskId": req.ID, "batchId": renewBatchID, "hold": renewHeld,
+		})
+	}
 }
 
 func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
