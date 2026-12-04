@@ -3,6 +3,7 @@ package calendar
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
@@ -14,8 +15,18 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 	if !s.Decode(w, r, &req) {
 		return
 	}
-	if strings.TrimSpace(req.Title) == "" || !ValidDays(req.Days) {
-		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "title 必填，days 必须是 1..7"))
+	if strings.TrimSpace(req.Title) == "" {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "title 必填"))
+		return
+	}
+	date := strings.TrimSpace(req.Date)
+	if date != "" {
+		if _, err := time.ParseInLocation("2006-01-02", date, time.Local); err != nil {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "date 必须是 YYYY-MM-DD"))
+			return
+		}
+	} else if !ValidDays(req.Days) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "days 必须是 1..7（或提供 date）"))
 		return
 	}
 	if !CheckClock(req.Start, false) || !CheckClock(req.End, false) {
@@ -63,7 +74,7 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 			priority = *req.Priority
 		}
 		blk := core.Block{
-			ID: id, Days: req.Days, Start: req.Start, End: req.End,
+			ID: id, Date: date, Days: req.Days, Start: req.Start, End: req.End,
 			Policy: core.PolicyFree, Weeks: req.Weeks, Automation: auto,
 			Label: req.Title, BufferBefore: before, BufferAfter: after,
 			Source: "manual", Color: color, Priority: priority,
@@ -106,6 +117,9 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 			"start": blk.Start, "end": blk.End,
 			"weeks": blk.Weeks, "bufferBefore": blk.BufferBefore, "bufferAfter": blk.BufferAfter,
 			"type": "away", "allowAutomation": true,
+		}
+		if blk.Date != "" {
+			ev["date"] = blk.Date
 		}
 		if blk.Color != "" {
 			ev["color"] = blk.Color

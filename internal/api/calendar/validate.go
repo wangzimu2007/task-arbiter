@@ -56,8 +56,10 @@ func NormHexColor(s string) (string, bool) {
 // 导出的原因：签到窗口（internal/api/mutate3.go）复用同一套字段与校验，
 // 跨包只能用导出名。
 type BlockReq struct {
-	ID    string       `json:"id"`
-	Title string       `json:"title"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Date 是一次性事件的 YYYY-MM-DD；非空时忽略 Days/Weeks。
+	Date  string       `json:"date"`
 	Days  []int        `json:"days"`
 	Start string       `json:"start"`
 	End   string       `json:"end"`

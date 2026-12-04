@@ -1,9 +1,9 @@
 # CARD-9：日历按日期事件 + 月视图（跨模块）
 
 > 2026-12-04 23:35；task-arbiter v2
-> 状态：待派发；Phase 1 已完成，Phase 2 未开始
+> 状态：Lead 自做（不转交）；Phase 1 已完成，Phase 2 进行中
 > 上游计划：`.handoff/20261204-230500-ui-night-plan.md`
-> 接收方：task-arbiter v2 后端实现者（第一棒）、前端实现者（第二棒）、fresh verifier
+> 接收方：task-arbiter v2 Lead 自做；后端切片已完成，UI/月视图继续；fresh verifier 复核
 
 ## 为什么跨模块
 

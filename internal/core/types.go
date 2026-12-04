@@ -164,7 +164,9 @@ func (w WeekSet) IsEmpty() bool { return len(w.List) == 0 && strings.TrimSpace(w
 
 // Block 是时间块，对应 v1 的 calendar（away→free）与 reserved（busy）。
 type Block struct {
-	ID         string     `json:"id"`
+	ID string `json:"id"`
+	// Date 是一次性事件的 YYYY-MM-DD；非空时只在该日生效，忽略 Days/Weeks。
+	Date       string     `json:"date,omitempty"`
 	Days       []int      `json:"days"`  // 1=周一 … 7=周日
 	Start      string     `json:"start"` // "HH:MM"
 	End        string     `json:"end"`   // "HH:MM"，允许 "24:00"

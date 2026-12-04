@@ -319,3 +319,21 @@ func TestWeekSet(t *testing.T) {
 		t.Fatalf("字符串回写不对：%s", out)
 	}
 }
+func TestBlockDateOnly(t *testing.T) {
+	b := Block{Date: "2026-12-04", Start: "09:00", End: "10:00", Policy: PolicyFree}
+	at := func(y, m, d, hh, mm int) time.Time {
+		return time.Date(y, time.Month(m), d, hh, mm, 0, 0, time.Local)
+	}
+	if !b.ActiveAt(nil, at(2026, 12, 4, 9, 30)) {
+		t.Fatal("date 事件应在当日 09:30 生效")
+	}
+	if b.ActiveAt(nil, at(2026, 12, 3, 9, 30)) {
+		t.Fatal("date 事件不应在前一天生效")
+	}
+	if b.ActiveAt(nil, at(2026, 12, 5, 9, 30)) {
+		t.Fatal("date 事件不应在次日生效")
+	}
+	if b.ActiveAt(nil, at(2026, 12, 4, 10, 0)) {
+		t.Fatal("date 事件应在结束时刻失效")
+	}
+}

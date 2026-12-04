@@ -123,6 +123,14 @@ func (b Block) ActiveAt(tt *Timetable, t time.Time) bool {
 	if !ok {
 		return false
 	}
+	// 一次性事件：只看具体日期，不参与周次/星期匹配。
+	if strings.TrimSpace(b.Date) != "" {
+		if b.Date != t.Format("2006-01-02") {
+			return false
+		}
+		mins := t.Hour()*60 + t.Minute()
+		return mins >= s && mins < e
+	}
 	if tt != nil && !b.Weeks.Matches(WeekOf(tt.TermStart, t)) {
 		return false
 	}
