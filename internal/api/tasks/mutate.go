@@ -239,7 +239,8 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		}
 		if detail, err := json.Marshal(map[string]any{
 			"taskId": t.ID, "status": t.Status, "decisionCode": decision.Code,
-			"decisionSource": decision.Source, "claimedManual": req.Manual,
+			"decisionSource": decision.Source, "matrixEffect": decision.MatrixEffect,
+			"matrixCode": decision.MatrixCode, "claimedManual": req.Manual,
 			"claimedPreapproved": req.Preapproved, "warnings": t.Warnings,
 		}); err == nil {
 			_ = s.Store.InsertEvent("task_created", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))

@@ -38,6 +38,9 @@ func decisionView(d approvalDecision) map[string]any {
 		"presence":         d.Presence,
 		"impact":           d.Impact,
 		"automation":       d.Automation,
+		"matrix": map[string]any{
+			"allow": d.MatrixAllow, "effect": d.MatrixEffect, "code": d.MatrixCode,
+		},
 	}
 }
 
@@ -98,9 +101,12 @@ type approvalDecision struct {
 	InputDigest      string
 	Scope            map[string]any
 	// 影子字段：为后续 automation/impact 矩阵积累决策数据，不参与当前放行。
-	Presence   string
-	Impact     string
-	Automation string
+	Presence     string
+	Impact       string
+	Automation   string
+	MatrixAllow  bool
+	MatrixCode   string
+	MatrixEffect string
 }
 
 // decideApproval 只做“规则判定”，不在这里读时钟以外的外部事实。
@@ -127,10 +133,34 @@ func decideApproval(st *core.State, t *core.Task, now time.Time) approvalDecisio
 }
 
 func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDecision {
-	// 矩阵是 WIP/影子能力：默认关闭，保持旧行为；观察期显式设
-	// ARBITER_APPROVAL_MATRIX=1 才启用 light/open/ask/closed 三层裁决。
-	if os.Getenv("ARBITER_APPROVAL_MATRIX") != "1" {
-		return decideApprovalLegacy(st, t, now)
+	// 模式：
+	//   off      只走旧规则（回滚）
+	//   shadow   旧规则裁决 + 矩阵只计算/记录（默认，行为不变）
+	//   1/on     矩阵裁决
+	mode := strings.ToLower(strings.TrimSpace(os.Getenv("ARBITER_APPROVAL_MATRIX")))
+	if mode == "" {
+		mode = "shadow"
+	}
+	legacy := decideApprovalLegacy(st, t, now)
+	if mode == "off" {
+		return legacy
+	}
+	if mode != "1" && mode != "on" {
+		presence, automation := core.PolicyBusy, core.AutomationInherit
+		if st != nil {
+			presence, automation = st.Timetable.AdmissionAt(now)
+		}
+		m := resolveMatrix(presence, automation, taskImpact(t), approvalFresh(st, t, now))
+		legacy.MatrixAllow = m.Allow
+		legacy.MatrixCode = m.Code
+		legacy.MatrixEffect = "defer"
+		if m.Allow {
+			legacy.MatrixEffect = "allow"
+		}
+		legacy.Presence = legacyPresence(st, now)
+		legacy.Automation = string(automation)
+		legacy.Impact = taskImpact(t)
+		return legacy
 	}
 	if t.Manual {
 		return approvalDecision{Allow: true, Code: "approved_manual", Reason: "手动任务：直接放行", Source: "manual"}
@@ -168,6 +198,18 @@ func decideApprovalLegacy(st *core.State, t *core.Task, now time.Time) approvalD
 		return approvalDecision{Allow: true, Code: "approved_preapproved_background", Reason: "预批准（后台任务）", Source: "preapproved"}
 	}
 	return approvalDecision{Allow: false, Code: "pending_reserved", Reason: "保留时段，需要批准", Source: "timetable"}
+}
+
+func approvalFresh(st *core.State, t *core.Task, now time.Time) bool {
+	return t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour &&
+		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st))
+}
+
+func legacyPresence(st *core.State, now time.Time) string {
+	if st != nil && st.Timetable.ModeAt(now) == core.ModeAvailable {
+		return "free"
+	}
+	return "busy"
 }
 
 // resolveMatrix 是三层策略的唯一裁决点：presence × automation × impact。

@@ -96,3 +96,19 @@ func TestResolveMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestMatrixShadowModeKeepsLegacyDecision(t *testing.T) {
+	t.Setenv("ARBITER_APPROVAL_MATRIX", "shadow")
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.Local)
+	st := &core.State{Timetable: core.Timetable{Blocks: []core.Block{{
+		Days: []int{1, 2, 3, 4, 5, 6, 7}, Start: "00:00", End: "24:00", Policy: core.PolicyBusy,
+	}}}}
+	task := &core.Task{Kind: "game-bg", Preapproved: true, Resources: map[string]int{"gpu": 1}}
+	d := decideApproval(st, task, now)
+	if !d.Allow {
+		t.Fatalf("shadow 模式旧规则应仍 allow，got %+v", d)
+	}
+	if d.MatrixEffect != "defer" || d.MatrixCode == "" {
+		t.Fatalf("shadow 应记录矩阵 would-be 结果，got %+v", d)
+	}
+}
