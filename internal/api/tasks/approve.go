@@ -3,6 +3,7 @@ package tasks
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -22,6 +23,14 @@ func ApproveTask(base *apibase.Server, id string) (map[string]any, int) {
 // （actor=desktop）。审计事件在保存成功之后写，不影响响应体与状态码（v1 契约不变）。
 // requestID（可选，T70）来自发起请求，写进审计 detail 便于与结构化日志关联。
 func ApproveTaskAs(base *apibase.Server, id, actor string, requestID ...string) (map[string]any, int) {
+	return ApproveTaskAsTTL(base, id, 0, actor, requestID...)
+}
+
+// ApproveTaskAsTTL 是带有效期的批准：ttlMin=0 表示旧语义 60 分钟。
+func ApproveTaskAsTTL(base *apibase.Server, id string, ttlMin int, actor string, requestID ...string) (map[string]any, int) {
+	if ttlMin <= 0 {
+		ttlMin = 60
+	}
 	var body map[string]any
 	code := http.StatusOK
 	var approved *core.Task
@@ -40,7 +49,8 @@ func ApproveTaskAs(base *apibase.Server, id, actor string, requestID ...string) 
 		at := core.TimeOf(now)
 		t.ApprovedAt = &at
 		t.ApprovalScope = scheduleRevision(st)
-		t.Reason = "人工批准"
+		t.ApprovalTTLMin = ttlMin
+		t.Reason = "人工批准（" + strconv.Itoa(ttlMin) + " 分钟）"
 		cp := *t
 		approved = &cp
 		body = map[string]any{"ok": true, "task": t}

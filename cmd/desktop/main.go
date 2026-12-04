@@ -301,6 +301,20 @@ func (a *App) ApproveTask(id string) (string, error) {
 	return a.result(body, code)
 }
 
+// ApproveTaskWithTTL 是带有效期的人工批准（5..240 分钟）。
+// 不修改 arbiterAPI 最小面：本地/远端实现可选支持，不支持时退回默认批准。
+func (a *App) ApproveTaskWithTTL(id string, ttlMin int) (string, error) {
+	type ttlApprover interface {
+		ApproveTaskWithTTL(string, int) (map[string]any, int)
+	}
+	if x, ok := a.srv.(ttlApprover); ok {
+		body, code := x.ApproveTaskWithTTL(id, ttlMin)
+		return a.result(body, code)
+	}
+	body, code := a.srv.ApproveTask(id)
+	return a.result(body, code)
+}
+
 // DeleteTask 删除任务（连带清租约）。
 func (a *App) DeleteTask(id string) (string, error) {
 	body, code := a.srv.DeleteTask(id)

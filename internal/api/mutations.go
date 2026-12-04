@@ -20,6 +20,11 @@ func (s *Server) ApproveTask(id string) (map[string]any, int) {
 	return tasks.ApproveTask(&s.Server, id)
 }
 
+// ApproveTaskWithTTL 是桌面 UI 的可调时长批准（5..240 分钟）；ttl=0 用默认 60。
+func (s *Server) ApproveTaskWithTTL(id string, ttlMin int) (map[string]any, int) {
+	return tasks.ApproveTaskAsTTL(&s.Server, id, ttlMin, "desktop")
+}
+
 // DeleteTask 删除任务，并清掉它的租约（v1 语义：不留孤儿）。
 //
 // 桌面壳的 typed 方法：actor 固定 "desktop"（只有用户自己的界面会走这里）。

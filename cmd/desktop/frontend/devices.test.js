@@ -227,7 +227,8 @@ eq('devices.* 值非空', usedArr.filter((k) => !String(dict.zh[k]).trim() || !S
 const ph = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
 eq('devices.* 占位符 zh/en 一致', usedArr.filter((k) => ph(dict.zh[k]) !== ph(dict.en[k])), []);
 eq('devices.* 英文不含中文', usedArr.filter((k) => /[\u4e00-\u9fff]/.test(String(dict.en[k]))), []);
-eq('devices.* 中文含汉字（i18n 规则）', usedArr.filter((k) => !/[\u4e00-\u9fff]/.test(String(dict.zh[k]))), []);
+  const TECH_KEYS = ['devices.detail.mac', 'devices.detail.vpn'];
+  eq('devices.* 中文含汉字（i18n 规则）', usedArr.filter((k) => TECH_KEYS.indexOf(k) < 0 && !/[\u4e00-\u9fff]/.test(String(dict.zh[k]))), []);
 
 console.log(`devices.test.js: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -1,0 +1,30 @@
+# 批准 UI 与总览布局调整（实现回执）
+
+> 2026-12-04 21:45；task-arbiter v2
+
+## 已完成
+
+- `/api/approve` 支持 `ttlMin`（5–240 分钟，默认 60）；任务保存 `approvalTtlMin`，fresh 判断按任务 TTL。
+- 桌面 Wails 新增 `ApproveTaskWithTTL(id, ttlMin)`；remote API 支持。
+- 总览「待批准」每行新增时长下拉：5 / 15 / 30 / 60 分钟，默认 30；点批准走新绑定。
+- 总览布局改为：**租约 → 待批准 → 资源趋势**；进入总览先看到进行中/待批准。
+- 资源趋势的「显示指标」面板移到图表下方，不再压在图上方。
+- i18n 增加 `approve.ttl` / `approve.minutes`（zh/en）。
+- 前端测试修正：metrics 顺序断言、i18n 技术缩写白名单、设备渲染块注释。
+
+## 验证
+
+```text
+node cmd/desktop/frontend/i18n.test.js    → 84 passed
+node cmd/desktop/frontend/metrics.test.js → 105 passed
+node cmd/desktop/frontend/devices.test.js → 121 passed
+node cmd/desktop/frontend/ui.test.js      → 279 passed
+go build ./cmd/... ./internal/...          → 通过
+go test -p 1 ./cmd/... ./internal/...      → 通过
+```
+
+## 说明
+
+- 这是**单任务批准 TTL**；跨任务/跨 batch 的短时 grant 仍属 U 线 U1–U5，尚未实现。
+- 批准 TTL 只影响 `ApprovalTTLMin`；时间表 revision 变化仍会使旧批准失效。
+- 桌面端需重建安装后 UI 才可见。

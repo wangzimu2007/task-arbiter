@@ -201,7 +201,11 @@ func decideApprovalLegacy(st *core.State, t *core.Task, now time.Time) approvalD
 }
 
 func approvalFresh(st *core.State, t *core.Task, now time.Time) bool {
-	return t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour &&
+	ttl := time.Hour
+	if t.ApprovalTTLMin > 0 {
+		ttl = time.Duration(t.ApprovalTTLMin) * time.Minute
+	}
+	return t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= ttl &&
 		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st))
 }
 

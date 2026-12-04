@@ -220,6 +220,16 @@ func (r *remoteAPI) ApproveTask(id string) (map[string]any, int) {
 	return r.postID("/api/approve", id)
 }
 
+// ApproveTaskWithTTL 携带可调批准有效期。
+func (r *remoteAPI) ApproveTaskWithTTL(id string, ttlMin int) (map[string]any, int) {
+	body, _ := json.Marshal(map[string]any{"id": id, "ttlMin": ttlMin})
+	out, code, err := r.do(http.MethodPost, "/api/approve", body)
+	if err != nil {
+		return map[string]any{"error": err.Error()}, http.StatusServiceUnavailable
+	}
+	return out, code
+}
+
 // DeleteTask 对应 POST /api/tasks/delete。
 func (r *remoteAPI) DeleteTask(id string) (map[string]any, int) {
 	return r.postID("/api/tasks/delete", id)

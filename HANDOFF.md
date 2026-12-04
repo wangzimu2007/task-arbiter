@@ -530,3 +530,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-04 21:15）
 
 - `.handoff/20261204-211500-runtime-batch-lease-implemented.md` — CARD-3 runtime batch lease 已实现（一 batch 一 lease、batchId 幂等、批准状态/审计；未部署）
+## 最近交接卡（2026-12-04 21:45）
+
+- `.handoff/20261204-214500-approval-ui-layout.md` — 批准时长下拉/后端TTL + 总览顺序/指标面板调整（待桌面重建）

@@ -152,7 +152,7 @@ eq('round1 收敛', u.metricsRound1(12.345), 12.3);
 const cardAt = src.indexOf('id="trendCard"');
 eq('有资源趋势卡片', cardAt > 0, true);
 eq('卡片在状态卡之后', cardAt > src.indexOf('id="week"'), true);
-eq('卡片在租约折叠之前', cardAt < src.indexOf('id="foldLeases"'), true);
+eq('资源趋势在租约/待批准之后', cardAt > src.indexOf('id="foldPending"'), true);
 has('卡片标题走 data-i18n', /class="trend-title" data-i18n="metrics\.title"/);
 eq('24h / 7 天 切换按钮（data-range）',
   /id="trendRange24h"[^>]*data-range="24h"/.test(src) && /id="trendRange7d"[^>]*data-range="7d"/.test(src), true);

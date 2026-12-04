@@ -478,6 +478,10 @@
       border: 1px solid var(--line); background: var(--soft); color: var(--muted);
       border-radius: 8px; padding: 3px 10px; font-size: 12px; cursor: pointer; line-height: 1.6;
     }
+    .approve-ttl {
+      border: 1px solid var(--line); background: var(--field); color: var(--ink);
+      border-radius: 6px; padding: 2px 4px; font-size: 12px; margin-right: 6px;
+    }
     .trend-series-btn:hover { color: var(--ink); border-color: var(--muted); }
     .trend-series-panel {
       position: relative; margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--line);
@@ -1976,35 +1980,6 @@
       </div>
     </div>
 
-    <!-- T34 资源趋势（历史采样）：放在状态卡之后、折叠列表之前。
-         当前值仍看上面 4 张卡，这张只画历史曲线（24h / 7d 可切），数据来自
-         GET /api/metrics/history（每 60s 采样、服务端按桶聚合）。 -->
-    <div class="card trend-card" id="trendCard" data-tab="overview">
-      <div class="trend-head">
-        <div class="trend-title" data-i18n="metrics.title">资源趋势</div>
-        <div class="trend-controls">
-          <div class="trend-tabs" id="trendTabs" role="group" data-i18n-aria-label="metrics.rangeAria" aria-label="趋势时间范围">
-            <button type="button" class="trend-tab active" id="trendRange24h" data-range="24h" data-i18n="metrics.range24h">24 小时</button>
-            <button type="button" class="trend-tab" id="trendRange7d" data-range="7d" data-i18n="metrics.range7d">7 天</button>
-          </div>
-          <button type="button" id="trendSeriesBtn" class="trend-series-btn" data-i18n="metrics.seriesBtn" data-i18n-title="metrics.seriesTitle">指标</button>
-          <span class="trend-meta" id="trendMeta"></span>
-        </div>
-      </div>
-      <div class="trend-legend" id="trendLegend"></div>
-      <span class="trend-nogpu" id="trendNoGpu" hidden data-i18n="metrics.noGpu">无 GPU 数据</span>
-      <div class="trend-series-panel" id="trendSeriesPanel" hidden>
-        <div class="tsp-head">
-          <b data-i18n="metrics.seriesTitle">显示指标</b>
-          <span class="tsp-hint" data-i18n="metrics.seriesHint">绝对值按各自峰值缩放，悬停查看实际值</span>
-          <button type="button" id="trendSeriesClose" class="tsp-close" aria-label="关闭">×</button>
-        </div>
-        <div class="tsp-groups" id="trendSeriesGroups"></div>
-      </div>
-      <div class="trend-chart" id="trendChart"></div>
-      <div class="trend-state" id="trendState" hidden></div>
-    </div>
-
     <!-- T47 CPU 拓扑与预留核心：放在资源状态区（状态卡 / 资源趋势）之后。
          按物理核分组显示逻辑核（SMT 兄弟同组并标注）；点击核心切换预留（默认按物理核，
          高级选项「只预留单逻辑线程」后按单线程）；下方是放置建议 + 策略 / 自动绑定设置。
@@ -2481,6 +2456,37 @@
         </table>
       </div>
     </details>
+
+    <!-- T34 资源趋势（历史采样）：放在状态卡之后、折叠列表之前。
+         当前值仍看上面 4 张卡，这张只画历史曲线（24h / 7d 可切），数据来自
+         GET /api/metrics/history（每 60s 采样、服务端按桶聚合）。 -->
+    <div class="card trend-card" id="trendCard" data-tab="overview">
+      <div class="trend-head">
+        <div class="trend-title" data-i18n="metrics.title">资源趋势</div>
+        <div class="trend-controls">
+          <div class="trend-tabs" id="trendTabs" role="group" data-i18n-aria-label="metrics.rangeAria" aria-label="趋势时间范围">
+            <button type="button" class="trend-tab active" id="trendRange24h" data-range="24h" data-i18n="metrics.range24h">24 小时</button>
+            <button type="button" class="trend-tab" id="trendRange7d" data-range="7d" data-i18n="metrics.range7d">7 天</button>
+          </div>
+          <button type="button" id="trendSeriesBtn" class="trend-series-btn" data-i18n="metrics.seriesBtn" data-i18n-title="metrics.seriesTitle">指标</button>
+          <span class="trend-meta" id="trendMeta"></span>
+        </div>
+      </div>
+      <div class="trend-legend" id="trendLegend"></div>
+      <span class="trend-nogpu" id="trendNoGpu" hidden data-i18n="metrics.noGpu">无 GPU 数据</span>
+      <div class="trend-chart" id="trendChart"></div>
+      <div class="trend-series-panel" id="trendSeriesPanel" hidden>
+        <div class="tsp-head">
+          <b data-i18n="metrics.seriesTitle">显示指标</b>
+          <span class="tsp-hint" data-i18n="metrics.seriesHint">绝对值按各自峰值缩放，悬停查看实际值</span>
+          <button type="button" id="trendSeriesClose" class="tsp-close" aria-label="关闭">×</button>
+        </div>
+        <div class="tsp-groups" id="trendSeriesGroups"></div>
+      </div>
+      <div class="trend-state" id="trendState" hidden></div>
+    </div>
+
+
 
     <details class="fold" id="foldAway" data-fold="away" open data-tab="schedule">
       <summary class="fold-head"><span class="fold-arrow">▸</span><span class="fold-title" id="foldAwayTitle" data-foldlabel="今日可用时段">今日可用时段（0）</span></summary>
@@ -3910,6 +3916,8 @@ const I18N = {
     "cat.m7a": "三月七小助手",
     "cat.script": "脚本",
     "common.approve": "批准",
+    "approve.ttl": "批准时长",
+    "approve.minutes": "{n} 分钟",
     "common.cancel": "取消",
     "common.close": "关闭",
     "common.copy": "复制",
@@ -5782,6 +5790,8 @@ const I18N = {
     "cat.m7a": "March7th Assistant",
     "cat.script": "Script",
     "common.approve": "Approve",
+    "approve.ttl": "Approval duration",
+    "approve.minutes": "{n} min",
     "common.cancel": "Cancel",
     "common.close": "Close",
     "common.copy": "Copy",
@@ -9149,8 +9159,11 @@ function watchSystemLang() {
       $("pending").innerHTML = pending.length ? pending.map((it) => {
         const res = Object.entries(it.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
         const id = escHtml(it.id || "");
+        const ttl = `<select class="approve-ttl" data-approve-ttl="${id}" aria-label="${escHtml(t("approve.ttl"))}">` +
+          [5, 15, 30, 60].map((n) => `<option value="${n}"${n === 30 ? " selected" : ""}>${escHtml(t("approve.minutes", { n }))}</option>`).join("") +
+          `</select>`;
         return `<tr><td>${escHtml(it.title)}</td><td>${prioCellHTML(it)}</td><td>${escHtml(it.reason || "")}</td><td>${escHtml(res)}</td>
-          <td><button data-approve="${id}">${escHtml(t("common.approve"))}</button>
+          <td>${ttl}<button data-approve="${id}">${escHtml(t("common.approve"))}</button>
               <button data-delete="${id}" class="danger">${escHtml(t("common.delete"))}</button></td></tr>`;
       }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPending")) + '</td></tr>';
 
@@ -9863,7 +9876,7 @@ function renderDeviceAdb(dev) {
         const pts = Array.isArray(data.points) ? data.points : [];
         deviceMetricsPoint = pts.length ? pts[pts.length - 1] : null;
         if (lastDevicesState) renderDeviceDetails(lastDevicesState);
-      } catch (err) { /* 明细是旁路，失败不影响设备卡 */ } finally {
+      } catch (err) { /* detail is best-effort; never break the device card */ } finally {
         deviceMetricsBusy = false;
       }
     }
@@ -10431,7 +10444,9 @@ function renderDeviceAdb(dev) {
       if (!a && !r && !d && !rv && !fk && !rt) return;
       try {
         if (a) {
-          const res = await window.go.main.App.ApproveTask(a.dataset.approve);
+          const ttlSel = a.parentElement ? a.parentElement.querySelector("[data-approve-ttl]") : null;
+          const ttl = ttlSel ? (parseInt(ttlSel.value, 10) || 60) : 60;
+          const res = await window.go.main.App.ApproveTaskWithTTL(a.dataset.approve, ttl);
           if (res && res.indexOf('"ok":true') < 0) showToast(t("task.approveFailed", { detail: res }));
         } else if (r) {
           const name = taskTitle(r.dataset.release);

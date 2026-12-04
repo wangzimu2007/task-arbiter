@@ -306,15 +306,24 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		ID string `json:"id"`
+		ID     string `json:"id"`
+		TTLMin *int   `json:"ttlMin"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
 	}
+	ttl := 60
+	if req.TTLMin != nil {
+		if *req.TTLMin < 5 || *req.TTLMin > 240 {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "ttlMin 必须在 5..240 分钟"))
+			return
+		}
+		ttl = *req.TTLMin
+	}
 	// 实现与 Wails 桌面壳共用（api.Server.ApproveTask 只做转发），避免两套逻辑漂移。
 	// actor 用来区分「用户点批准」与「本机 AI 代理调接口」——审计日志要能看出来。
 	// T70：requestId 同时写进审计 detail 与结构化日志，便于把请求/日志/审计串起来。
-	body, code := ApproveTaskAs(s.Server, req.ID, ActorOfRequest(r), obslog.RequestID(r))
+	body, code := ApproveTaskAsTTL(s.Server, req.ID, ttl, ActorOfRequest(r), obslog.RequestID(r))
 	writeJSON(w, code, body)
 	if code == http.StatusOK {
 		logTaskEvent(r, "task approved", req.ID, "")
