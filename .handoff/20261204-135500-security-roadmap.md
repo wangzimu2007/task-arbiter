@@ -64,7 +64,7 @@ S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
 > 目标：runtime 唯一执行网关，`.jobs` 唯一队列；一个 batch 一次 lease；工作台停止自己 acquire。
 > 接口方案：`.handoff/20261204-191500-runtime-batch-lease-interface.md`
 
-- **I1（arbiter 契约）**：task/lease 增加 `batchId`、`onBehalfOf`、`maxConcurrent`；batchId 幂等；一 batch 一 lease。
+- **I1（arbiter 契约，已完成 `b6cb949`）**：task/lease 增加 `batchId`、`onBehalfOf`、`maxConcurrent`；batchId 幂等；一 batch 一 lease。
 - **I2（runtime 客户端）**：`batch_acquire/renew/hold/release/reconcile`；arbiter 不可达默认 fail-closed；不按每图 acquire。
 - **I3（工作台迁移）**：runtime job 禁止 `resource_governor.acquire`；只保留只读 probe；禁止 workbench lease 与 runtime lease 同时存在。
 - **I4（验收）**：同 batchId 最多一个 active lease；arbiter down 队列停住；reserved/签到/前台 409 直接生效；重启能 reconcile 孤儿 lease。
