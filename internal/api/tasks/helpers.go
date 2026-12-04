@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -36,6 +37,7 @@ func decisionView(d approvalDecision) map[string]any {
 		"scope":            d.Scope,
 		"presence":         d.Presence,
 		"impact":           d.Impact,
+		"automation":       d.Automation,
 	}
 }
 
@@ -96,8 +98,9 @@ type approvalDecision struct {
 	InputDigest      string
 	Scope            map[string]any
 	// 影子字段：为后续 automation/impact 矩阵积累决策数据，不参与当前放行。
-	Presence string
-	Impact   string
+	Presence   string
+	Impact     string
+	Automation string
 }
 
 // decideApproval 只做“规则判定”，不在这里读时钟以外的外部事实。
@@ -110,15 +113,44 @@ func decideApproval(st *core.State, t *core.Task, now time.Time) approvalDecisio
 	d.InputDigest = taskInputDigest(t)
 	d.Scope = decisionScope(t)
 	d.Impact = taskImpact(t)
-	if st != nil && st.Timetable.ModeAt(now) == core.ModeAvailable {
+	presence, automation := core.PolicyBusy, core.AutomationInherit
+	if st != nil {
+		presence, automation = st.Timetable.AdmissionAt(now)
+	}
+	if presence == core.PolicyFree {
 		d.Presence = "free"
 	} else {
 		d.Presence = "busy"
 	}
+	d.Automation = string(automation)
 	return d
 }
 
 func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDecision {
+	// 矩阵是 WIP/影子能力：默认关闭，保持旧行为；观察期显式设
+	// ARBITER_APPROVAL_MATRIX=1 才启用 light/open/ask/closed 三层裁决。
+	if os.Getenv("ARBITER_APPROVAL_MATRIX") != "1" {
+		return decideApprovalLegacy(st, t, now)
+	}
+	if t.Manual {
+		return approvalDecision{Allow: true, Code: "approved_manual", Reason: "手动任务：直接放行", Source: "manual"}
+	}
+	if isSigninTask(t) {
+		return approvalDecision{Allow: true, Code: "approved_signin", Reason: "签到类：不拦截", Source: "signin"}
+	}
+	presence, automation := core.PolicyBusy, core.AutomationInherit
+	if st != nil {
+		presence, automation = st.Timetable.AdmissionAt(now)
+	}
+	fresh := false
+	if t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour &&
+		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st)) {
+		fresh = true
+	}
+	return resolveMatrix(presence, automation, taskImpact(t), fresh)
+}
+
+func decideApprovalLegacy(st *core.State, t *core.Task, now time.Time) approvalDecision {
 	if t.Manual {
 		return approvalDecision{Allow: true, Code: "approved_manual", Reason: "手动任务：直接放行", Source: "manual"}
 	}
@@ -136,6 +168,41 @@ func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDec
 		return approvalDecision{Allow: true, Code: "approved_preapproved_background", Reason: "预批准（后台任务）", Source: "preapproved"}
 	}
 	return approvalDecision{Allow: false, Code: "pending_reserved", Reason: "保留时段，需要批准", Source: "timetable"}
+}
+
+// resolveMatrix 是三层策略的唯一裁决点：presence × automation × impact。
+// 返回 allow/defer；deny 用 Code=automation_closed 表达（当前统一映射 pending）。
+func resolveMatrix(presence core.Policy, automation core.Automation, impact string, fresh bool) approvalDecision {
+	allow := func(code, reason, source string) approvalDecision {
+		return approvalDecision{Allow: true, Code: code, Reason: reason, Source: source}
+	}
+	ask := func(code, reason string) approvalDecision {
+		return approvalDecision{Allow: false, Code: code, Reason: reason, Source: "matrix"}
+	}
+	automation = core.NormalizeAutomation(automation)
+	if automation == core.AutomationClosed {
+		return ask("automation_closed", "该时段禁止自动化自动开始")
+	}
+	if automation == core.AutomationOpen {
+		return allow("approved_automation_open", "该时段自动化全放行", "automation")
+	}
+	if presence == core.PolicyFree && automation == core.AutomationInherit {
+		return allow("approved_available", "非保留时段，可自动使用", "timetable")
+	}
+	// busy 或显式 light/ask：light 可自动；heavy/foreground 需要 fresh。
+	if impact == "light" && (automation == core.AutomationInherit || automation == core.AutomationLight) {
+		return allow("approved_light", "轻任务在保留时段可自动", "matrix")
+	}
+	if fresh {
+		return allow("approved_fresh", "保留时段内已获批准（60 分钟内）", "approval")
+	}
+	if automation == core.AutomationAsk {
+		return ask("pending_approval", "该时段所有自动化都需要批准")
+	}
+	if impact == "light" {
+		return allow("approved_light", "轻任务在保留时段可自动", "matrix")
+	}
+	return ask("pending_reserved", "保留时段，需要批准")
 }
 
 func scheduleRevision(st *core.State) string {

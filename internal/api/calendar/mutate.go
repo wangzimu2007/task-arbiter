@@ -32,6 +32,11 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "priority 必须在 -100..100"))
 		return
 	}
+	auto, ok := parseAutomation(req.Automation)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "automation 只能是 inherit/open/light/ask/closed"))
+		return
+	}
 	color, ok := NormHexColor(req.Color)
 	if !ok {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "color 必须是 #rrggbb 或留空"))
@@ -59,13 +64,16 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		}
 		blk := core.Block{
 			ID: id, Days: req.Days, Start: req.Start, End: req.End,
-			Policy: core.PolicyFree, Weeks: req.Weeks,
+			Policy: core.PolicyFree, Weeks: req.Weeks, Automation: auto,
 			Label: req.Title, BufferBefore: before, BufferAfter: after,
 			Source: "manual", Color: color, Priority: priority,
 		}
 		replaced := false
 		for i := range st.Timetable.Blocks {
 			if st.Timetable.Blocks[i].ID == id {
+				if req.Automation == nil {
+					blk.Automation = st.Timetable.Blocks[i].Automation
+				}
 				// 同 id 更新但没传 priority：沿用原值。
 				// 老 UI 只改时间/标题时不该悄悄把用户设的优先级清回默认规则。
 				if req.Priority == nil {
@@ -105,6 +113,12 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		// 只增：默认 0 不出现在响应里，已有 A/B 字节不变。
 		if blk.Priority != 0 {
 			ev["priority"] = blk.Priority
+		}
+		if blk.Automation != core.AutomationInherit {
+			ev["automation"] = blk.Automation
+		}
+		if blk.Automation != core.AutomationInherit {
+			ev["automation"] = blk.Automation
 		}
 		return http.StatusOK, map[string]any{"ok": true, "event": ev}
 	})
@@ -150,6 +164,11 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "priority 必须在 -100..100"))
 		return
 	}
+	auto, ok := parseAutomation(req.Automation)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "automation 只能是 inherit/open/light/ask/closed"))
+		return
+	}
 	enabled := true
 	if req.Enabled != nil {
 		enabled = *req.Enabled
@@ -181,7 +200,15 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		w := core.Window{ID: id, Title: req.Title, Days: req.Days,
-			Start: req.Start, End: req.End, Enabled: enabled, Priority: priority}
+			Start: req.Start, End: req.End, Enabled: enabled, Priority: priority, Automation: auto}
+		if req.Automation == nil {
+			for i := range st.Reserved {
+				if st.Reserved[i].ID == id {
+					w.Automation = st.Reserved[i].Automation
+					break
+				}
+			}
+		}
 		replaced := false
 		for i := range st.Reserved {
 			if st.Reserved[i].ID == id {
@@ -194,7 +221,7 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 		}
 		// 同步到时间块（busy 块追加在末尾；裁决已与顺序无关）
 		blk := core.Block{ID: id, Days: req.Days, Start: req.Start, End: req.End,
-			Policy: core.PolicyBusy, Label: req.Title, Source: "manual", Priority: priority}
+			Policy: core.PolicyBusy, Automation: w.Automation, Label: req.Title, Source: "manual", Priority: priority}
 		found := false
 		for i := range st.Timetable.Blocks {
 			if st.Timetable.Blocks[i].ID == id {

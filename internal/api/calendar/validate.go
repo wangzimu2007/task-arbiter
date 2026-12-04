@@ -73,6 +73,8 @@ type BlockReq struct {
 	// Priority：重叠裁决的显式优先级（-100..100，越大越优先）。
 	// 指针：区分"没传"（新建=0；同 id 更新=沿用原值）和"显式 0"（清回默认规则）。
 	Priority *int `json:"priority"`
+	// Automation 可选：inherit/open/light/ask/closed；nil=更新时保持原值。
+	Automation *string `json:"automation"`
 }
 
 // PriorityMin / PriorityMax 是 Block.Priority 的合法范围（含两端）。
