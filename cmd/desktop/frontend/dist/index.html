@@ -450,7 +450,9 @@
     .mode.busy { background: var(--busy); }
     .mode .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--field); opacity: .9; }
     main { padding: 18px 22px 28px; display: grid; gap: 16px; }
-    .row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .time-card { cursor: pointer; }
+    .time-card:hover { border-color: var(--muted); }
     .card {
       background: var(--card); border: 1px solid var(--line); border-radius: 12px;
       padding: 14px 16px;
@@ -1970,17 +1972,22 @@
         <div class="bar"><i id="gpuLoadBar" style="width:0%"></i></div>
       </div>
       <div class="card">
-        <div data-i18n="stats.cpu" class="label">CPU / 前台</div>
+        <div data-i18n="stats.cpuTitle" class="label">CPU 调度</div>
         <div class="value" id="cpu">—</div>
-        <div class="sub" id="fg">—</div>
+        <div class="sub" id="cpuSub">—</div>
+      </div>
+      <div class="card" id="fgCard">
+        <div data-i18n="stats.fgTitle" class="label">前台窗口</div>
+        <div class="value" id="fg">—</div>
+        <div class="sub" id="fgSub">—</div>
       </div>
       <div class="card">
         <div data-i18n="stats.ram" class="label">内存可用</div>
         <div class="value" id="ramFree">—</div>
         <div class="sub" id="ramSub">—</div>
       </div>
-      <div class="card">
-        <div data-i18n="stats.span" class="label">当前时段</div>
+      <div class="card time-card" id="timeCard" role="button" tabindex="0" data-i18n-aria-label="stats.timeAria">
+        <div data-i18n="stats.timeTitle" class="label">今天 / 当前周</div>
         <div class="value" id="week">—</div>
         <div class="sub" id="span">—</div>
       </div>
@@ -4813,6 +4820,19 @@ const I18N = {
     "settings.weekStart": "周起始日",
     "stats.away": "上课：{title} {range}",
     "stats.cpu": "CPU / 前台",
+    "stats.cpuTitle": "CPU 调度",
+    "stats.fgTitle": "前台窗口",
+    "stats.fgFree": "前台空闲",
+    "stats.fgFreeHint": "当前没有前台窗口",
+    "stats.fgUnknown": "未知",
+    "stats.fgUnknownHint": "前台检测超时",
+    "stats.fgSelf": "本机 arbiter",
+    "stats.fgUser": "用户应用",
+    "stats.fgGame": "游戏/自动化目标",
+    "stats.timeTitle": "今天 / 当前周",
+    "stats.timeAria": "查看日历与当前时段",
+    "stats.dateDay": "{month}月{day}日 {weekday}",
+    "stats.weekRange": "{range} · 本周范围",
     "stats.gpuLoad": "GPU 负载",
     "stats.gpuLoadSub": "整卡利用率（nvidia-smi）",
     "stats.gpuLoadUnavailable": "无 GPU 数据",
@@ -6693,6 +6713,19 @@ const I18N = {
     "settings.weekStart": "Week starts on",
     "stats.away": "Class: {title} {range}",
     "stats.cpu": "CPU / foreground",
+    "stats.cpuTitle": "CPU scheduling",
+    "stats.fgTitle": "Foreground",
+    "stats.fgFree": "Foreground free",
+    "stats.fgFreeHint": "No foreground window",
+    "stats.fgUnknown": "Unknown",
+    "stats.fgUnknownHint": "Foreground probe unavailable",
+    "stats.fgSelf": "Local arbiter",
+    "stats.fgUser": "User app",
+    "stats.fgGame": "Game/automation target",
+    "stats.timeTitle": "Today / week",
+    "stats.timeAria": "Open calendar and current window",
+    "stats.dateDay": "{weekday}, {month}/{day}",
+    "stats.weekRange": "{range}",
     "stats.gpuLoad": "GPU load",
     "stats.gpuLoadSub": "Overall GPU utilization (nvidia-smi)",
     "stats.gpuLoadUnavailable": "No GPU data",
@@ -9136,28 +9169,52 @@ function watchSystemLang() {
       $("ramFree").textContent = fmtGB(r.freeRealGB);
       $("ramSub").textContent = r.ok ? t("stats.ramSub", { total: fmtGB(r.totalGB), pct: r.loadPct ?? "—" }) : t("stats.probeUnavailable");
 
-      // T45 + 可读性修订：主行=判定+整机利用率；次行=调度槽位/单核峰值/逻辑核+前台。
+      // CPU 卡只讲调度，不再和前台混在一起。
       $("cpu").textContent = cpuCardText(c, st.cpuSlots, t);
       const cpuCores = st.cpuTopology && st.cpuTopology.logicalCores;
       const cpuDetail = cpuCardDetail(c, st.cpuSlots, cpuCores, t);
-      const fgText = fg.busy ? t("stats.foregroundBusy", { names: (fg.detected || []).join(t("week.join")) }) : t("stats.foregroundFree");
-      $("fg").textContent = [cpuDetail, fgText].filter(Boolean).join(t("stats.cpuSep"));
-      // 槽位是并发调度名额，不是物理核数——鼠标悬停解释清楚。
+      $("cpuSub").textContent = cpuDetail || t("stats.probeUnavailable");
       if (cpuDetail && st.cpuSlots && st.cpuSlots.capacity != null) {
         $("cpu").title = t("stats.cpuSlotTip", { cap: st.cpuSlots.capacity, n: cpuCores != null ? cpuCores : "?" });
       } else { $("cpu").removeAttribute("title"); }
 
-      if (st.currentWeek) {
-        $("week").textContent = t("stats.week", { n: st.currentWeek });
-      } else if (!st.termStart) {
-        $("week").textContent = t("stats.noTerm");
+      // 前台卡：显示真实前台进程/标题，并区分用户应用、本机 arbiter、游戏/自动化目标、未知。
+      const fgProc = String(fg.process || "").trim();
+      const fgTitle = String(fg.title || "").trim();
+      let fgValue, fgSub;
+      if (!fg.known || !fg.pid) {
+        fgValue = t("stats.fgUnknown"); fgSub = t("stats.fgUnknownHint");
+      } else if (!fg.busy) {
+        fgValue = t("stats.fgFree"); fgSub = t("stats.fgFreeHint");
       } else {
-        $("week").textContent = t("stats.beforeTerm");
+        fgValue = fgProc || fgTitle || t("stats.fgUnknown");
+        let kind = t("stats.fgUser");
+        if (fg.isGame) kind = t("stats.fgGame");
+        else if (/arbiter/i.test(fgProc)) kind = t("stats.fgSelf");
+        fgSub = fgTitle ? kind + t("stats.cpuSep") + fgTitle : kind;
       }
+      $("fg").textContent = fgValue;
+      $("fgSub").textContent = fgSub;
+      $("fg").title = [fgProc, fgTitle].filter(Boolean).join(" · ");
+
+      // 时间卡：日期优先；只有存在学期基准时才显示第 N 周。
       const away = st.currentAway, resv = st.currentReserved;
-      $("span").textContent = away ? t("stats.away", { title: away.title, range: span(away.start, away.end) })
+      const windowText = away ? t("stats.away", { title: away.title, range: span(away.start, away.end) })
         : resv ? t("stats.reserved", { title: resv.title, range: span(resv.start, resv.end) })
         : t("stats.free");
+      const nowDate = st.now ? new Date(st.now) : new Date();
+      const m = nowDate.getMonth() + 1, day = nowDate.getDate();
+      const weekday = WEEKDAY_CN[nowDate.getDay()] || "";
+      if (st.currentWeek) {
+        $("week").textContent = t("stats.week", { n: st.currentWeek }) + t("stats.cpuSep") + weekday;
+        const mon = new Date(nowDate); mon.setDate(nowDate.getDate() - ((nowDate.getDay() + 6) % 7));
+        const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+        const range = (mon.getMonth() + 1) + "/" + mon.getDate() + "–" + (sun.getMonth() + 1) + "/" + sun.getDate();
+        $("span").textContent = t("stats.weekRange", { range: range }) + t("stats.cpuSep") + windowText;
+      } else {
+        $("week").textContent = t("stats.dateDay", { month: m, day: day, weekday: weekday });
+        $("span").textContent = windowText;
+      }
 
       // T20：租约行按 taskId 找回任务，显示优先级徽标 / 钉住标记 / 下拉。
       const taskById = {};
@@ -10467,6 +10524,20 @@ function renderDeviceAdb(dev) {
         return;
       }
     }
+
+    function openCalendarTab() {
+      const btn = document.querySelector('[data-tab-btn="schedule"]');
+      if (btn) btn.click();
+    }
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("#timeCard")) openCalendarTab();
+    });
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.closest("#timeCard")) {
+        e.preventDefault();
+        openCalendarTab();
+      }
+    });
 
     document.addEventListener("click", async (e) => {
       const a = e.target.closest("[data-approve]");
