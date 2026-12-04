@@ -1083,3 +1083,22 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P3 `release` 越权只审计不拦截**：非持有者释放只写 `lease_release_by_nonholder`，不返回 403。
   改前先确认没有旧客户端依赖（见 `docs/FOREGROUND-TAKEOVER.md` §已知限制）。
 - 待用户：T65 代码签名（无采购计划）；Lumine2 实机需用户确认可操作画面。
+
+## 2026-12-04 14:00（谷时收工，只记录不动手）
+
+- [ ] **P1 延期队列仍未接消费端**（09:00 那条的延续，**代码未动**）：`deferred\` 仍是 4 条
+  （07:05 / 08:05 / 08:50 / 09:00），`arbiter-client` 与 `scripts` 下无 `*resume*`，`obsolete-deferred.vbs` 空转。
+  好消息：已写进 `L6 矩阵迁移预检` 条款（「没有消费者就补消费者或改成显式失败告警，禁止写了没人读」），
+  但 L6 本身还没执行。修法仍按 09:00 三条，优先①。
+- [ ] **P2 acquire 侧 shadow 未落盘**：现在只有 create 写 `decision`；`would-deny/would-allow` 差异指标没有
+  → 观察期（起点 12-04 12:42，7–14 天）数据不完整，**G2 无从判定**。对应路线图 O2 / L2。
+- [ ] **P2 24h soak 又作废（需改监控方式）**：`soak-24h-20261204-084244` 64 个采样里出现 **5 个 pid**，
+  5.25h 重启 4 次（`uptimeSec` 最小 15）。根因不是「忘了冻结」，而是**部署节奏本身就比 24h 密**。
+  两条出路：① soak 用独立实例（独立端口 + 独立库，不被生产部署重启）；② 指标改成「跨重启分段累计」，
+  报告里带 restart 次数与每段时长。现状 `soak-analyze` 已能识别多 pid，但报告口径未定。
+- [ ] **P2 `wrap-task` fail-closed 改动未经真实调度**：12:00 改完，今天 11 次调度全在 09:10 前；
+  下次 18:00 后才算验过。观察点：正常任务仍能拿租约；`create/acquire` 的 4xx/5xx 应 exit 3（不再 fail-open）。
+- [ ] **P3 自动检查点首跑未验**：`schedule-04e0088c…` 每日 00:05/12:05/18:05、共 120 次，首跑 18:05；
+  未观察到实际触发，需确认它只读、按序推进、失败记 blocked 不空转。
+- 观察（非缺陷）：`ARBITER_APPROVAL_MATRIX` 与 `ARBITER_APPROVAL_STRICT` 均默认关 —— 矩阵仍 shadow、
+  自报 manual/preapproved 只告警。这是路线图 §四的既定状态，未过 G1/G1.5/G2 不得打开。

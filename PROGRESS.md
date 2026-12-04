@@ -2061,3 +2061,33 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 | U7 | F1 的修复本身待做 | 延期队列无消费者（见上） | 今天 4 条延期文件 + `obsolete-deferred.vbs` 空转 | 三条修法选一，优先 ①（最小改动、可回滚） |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-04，谷时结束）· 批准口径 A 线落地，但延期队列仍未接消费端
+
+09:00–14:00 这段窗口做的是**批准/准入语义**（不是延期队列），所以早上那张 P1 仍在。逐项核对如下。
+
+### 这一窗口完成（已核对线上）
+
+| 批次 | 内容 | 证据 |
+|---|---|---|
+| 批准口径一致性（A 线） | 纯函数 `decideApproval(st,t,now)`，create/reset/acquire 共用；修 `applyCreateApprovalRule` —— **前台 preapproved 在保留时段改回 pending**；decision 元数据（`decisionId/policyRevision/scheduleRevision/inputDigest/scope`）；`approvalScope` 绑 `scheduleRevision`，时间表变更后旧批准自动失效；presence/impact 影子字段；软信任边界（非桌面自报 manual/preapproved 只 warning，`ARBITER_APPROVAL_STRICT=1` 才降级）；MCP 建任务去掉 manual/preapproved | `467dc3a` `0903205` `7f66a01` `9cc5a8d`；实机验收见 `.handoff/20261204-123500-approval-a-line.md` |
+| 三层矩阵 shadow | `automation/impact` 矩阵合并，**默认不改裁决**（shadow 观察） | `96c0edb` → `02fff59`（12:42 部署） |
+| `wrap-task` fail-open 修复 | `Invoke-Api` 带 `_httpStatus`；create 4xx/5xx 与 acquire 非临时错误改 **fail-closed exit 3**；只有连接失败才 fail-open | 改前备份 `deploy-artifacts/wrap-task-before-approval-20261204-120015.ps1.bak` |
+| 安全/观察/B 线路线图 | O 观察 7–14 天、S1–S4、L1–L6、A canary 门禁；自动检查点 `schedule-04e0088c…`（00:05/12:05/18:05，共 120 次，**首跑 18:05**） | `.handoff/20261204-135500-security-roadmap.md` |
+
+**线上实测**：服务 pid **36644**（12:43 起，`uptime` 77min @14:0x）；当天连续三次部署 12:17 pid 40532 → 12:24 pid 39812 → 12:42 pid 36644；
+桌面端**没换**（安装位仍 08:32 的 `996C898C`）——这批提交无前端 diff，符合预期，不是漏洞。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **延期队列仍未接消费端（P1 延续）** | `deferred\` 仍是早上那 4 条（07:05/08:05/08:50/09:00），**没有任何进程读它** | 目录文件时间未变；`arbiter-client` 与 `scripts` 下无 `*resume*`；`obsolete-deferred.vbs` 仍空转 | L6 已把「deferred 必须有消费端或显式失败告警」写成门禁项，但**代码未动**；优先按 PENDING 09:00 的修法①做 |
+| U2 | **观察期数据不完整，G2 无法判定** | 目前只有 create 侧写 `decision`；**acquire 侧 shadow 还没落盘/没指标**（O2、L2 都列了未做） | 路线图 §三 O2/L2；A 线回执「真正的双路径影子差异统计……旧路径仍唯一裁决」 | 先补 acquire 的 decision 落盘 + would-deny/would-allow 差异指标，否则 7–14 天观察白跑 |
+| U3 | 矩阵仍是 shadow，真实裁决未启用 | `ARBITER_APPROVAL_MATRIX` 默认 off；`ARBITER_APPROVAL_STRICT` 也默认关 → 自报 manual/preapproved 目前**只告警不降级** | 路线图 §四 回滚项；A 线回执「未打开 STRICT」 | 按 S1–S4 → G1 → G1.5 → G2 顺序推进，未过门禁不得切 1 |
+| U4 | **`wrap-task` fail-closed 改动零真实执行** | 改动 12:00 完成，但今天 11 次调度全在 **09:10 前**；之后再没有任务走过 | `wrap-20261204.log` 最后一条 09:10:16；12:00 后 grep 无记录 | 等 18:00 后第一批判定：正常任务应仍能拿租约；确定性拒绝应 exit 3 而不是 fail-open |
+| U5 | **24h soak 再次作废** | `soak-24h-20261204-084244` 一轮采样里出现 **5 个 pid**（42336→…→36644），5.25h 内重启 4 次；soak 目录没有随部署重启 | 64 个采样，08:42:44→13:58:07，`pid` 去重 5 个，`uptimeSec` 最小 15 | 要么给 soak 单独实例（独立端口/库，不随生产部署重启），要么改成「跨重启分段累计」指标 |
+| U6 | 自动检查点 18:05 首跑未验 | 计划已建（120 次），但一次都没跑过 | 路线图 §六；`schedule-04e0088c…` | 18:05 后看首次触发是否只读、是否按顺序推进、失败是否记录 blocked |
+
+**待用户**：T65 签名（无采购计划）；B6 真实游戏验收需用户在场；Strata 迁移建议把触发器挪到周一 08:40（调度侧改动，需确认）。
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

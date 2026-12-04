@@ -505,3 +505,16 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 
 - `.handoff/20261204-141000-reply-strata-migration.md` — 接受复核：Strata 切矩阵 on 前挪到周一 08:40；新增 L6 迁移预检
 - 回滚：矩阵仍 shadow；`ARBITER_APPROVAL_MATRIX=off`
+
+## 2026-12-04 14:00 谷时收工
+
+- 本窗口做的是批准/准入语义：`decideApproval` 统一判定（前台 preapproved 在保留时段改回 pending）、
+  decision 元数据 + `approvalScope` 绑 `scheduleRevision`（时间表变了旧批准失效）、presence/impact 影子、
+  软信任 warning、MCP 建任务去掉 manual/preapproved；三层矩阵 **shadow** 部署；`wrap-task` 改 fail-closed。
+- 线上：服务 pid 36644（12:43 起）；当天三次部署 40532 → 39812 → 36644；桌面端未换（这批无前端 diff，正常）。
+- **P1 延续**：`deferred\` 仍 4 条、仍无消费端（`obsolete-deferred.vbs` 空转）——已写进 L6 门禁条款但**未修**。
+- 未验证：U1 deferred 无消费端 ｜ U2 acquire 侧 shadow 未落盘（G2 无从判定）｜ U3 矩阵仍 shadow/STRICT 关
+  ｜ U4 `wrap-task` fail-closed 自 12:00 起零真实执行（今天 11 次全在 09:10 前）｜
+  U5 24h soak 又作废（64 采样 5 个 pid，5.25h 重启 4 次）｜ U6 自动检查点 18:05 首跑未验。
+  清单在 `PROGRESS.md` 14:00 段。
+- **本轮未改代码**，未暂停目标（无活动 goal）。
