@@ -54,3 +54,12 @@ go test -p 1 ./cmd/... ./internal/...      → 通过
 - 本次构建/安装 SHA256：`AD65E5DC1D04115AFA74F50EF43F2EE0079131FA16A5D0434D9C592D4D86A9F1`。
 - 前端测试：i18n 84、ui 279、metrics 105、devices 121 全过；Go build 通过。
 - 桌面端已重新拉起，服务加载新 pin。
+
+
+## 顶部卡排序与周数兜底（2026-12-04 22:37）
+
+- 顺序调整为：**VRAM 真可用 → GPU 负载 → CPU / 前台 → 内存可用 → 当前周**。
+- `currentWeek` 后端算法 `core.WeekOf(termStart, now)`：以 `termStart` 所在周的周一为第 1 周，每 7 天 +1；`termStart` 空返回 0，开学前返回 0。
+- 前端兜底：`termStart` 未设置显示「未设置学期」；已设置但未开学显示「未开学」；有 termStart 时仍按周计算。
+- 本次安装 SHA256：`22C8A5C5A94735159D93580083190E1EBE47352D4E2B7EB8948A23B89F9D7251`。
+- 前端测试 84/279/105/121 全过；Go build 通过；`ArbiterDeploy` Last Result=0。

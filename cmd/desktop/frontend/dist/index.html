@@ -1970,14 +1970,14 @@
         <div class="bar"><i id="gpuLoadBar" style="width:0%"></i></div>
       </div>
       <div class="card">
-        <div data-i18n="stats.ram" class="label">内存可用</div>
-        <div class="value" id="ramFree">—</div>
-        <div class="sub" id="ramSub">—</div>
-      </div>
-      <div class="card">
         <div data-i18n="stats.cpu" class="label">CPU / 前台</div>
         <div class="value" id="cpu">—</div>
         <div class="sub" id="fg">—</div>
+      </div>
+      <div class="card">
+        <div data-i18n="stats.ram" class="label">内存可用</div>
+        <div class="value" id="ramFree">—</div>
+        <div class="sub" id="ramSub">—</div>
       </div>
       <div class="card">
         <div data-i18n="stats.span" class="label">当前时段</div>
@@ -4836,6 +4836,8 @@ const I18N = {
     "stats.vram": "VRAM 真可用",
     "stats.vramSub": "总 {total} · 已用 {used} · 借出未还 {reserved}",
     "stats.week": "第 {n} 周",
+    "stats.noTerm": "未设置学期",
+    "stats.beforeTerm": "未开学",
     "preempt.colSnapshot": "中断快照",
     "preempt.confirmRequired": "强制终止需要显式确认",
     "preempt.forceKill": "强制终止",
@@ -6714,6 +6716,8 @@ const I18N = {
     "stats.vram": "VRAM free (real)",
     "stats.vramSub": "Total {total} · used {used} · lent {reserved}",
     "stats.week": "Week {n}",
+    "stats.noTerm": "No term set",
+    "stats.beforeTerm": "Before term",
     "preempt.colSnapshot": "Interrupt snapshot",
     "preempt.confirmRequired": "Force kill requires explicit confirmation",
     "preempt.forceKill": "Force kill",
@@ -9143,7 +9147,13 @@ function watchSystemLang() {
         $("cpu").title = t("stats.cpuSlotTip", { cap: st.cpuSlots.capacity, n: cpuCores != null ? cpuCores : "?" });
       } else { $("cpu").removeAttribute("title"); }
 
-      $("week").textContent = st.currentWeek ? t("stats.week", { n: st.currentWeek }) : "—";
+      if (st.currentWeek) {
+        $("week").textContent = t("stats.week", { n: st.currentWeek });
+      } else if (!st.termStart) {
+        $("week").textContent = t("stats.noTerm");
+      } else {
+        $("week").textContent = t("stats.beforeTerm");
+      }
       const away = st.currentAway, resv = st.currentReserved;
       $("span").textContent = away ? t("stats.away", { title: away.title, range: span(away.start, away.end) })
         : resv ? t("stats.reserved", { title: resv.title, range: span(resv.start, resv.end) })
