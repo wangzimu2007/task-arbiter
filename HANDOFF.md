@@ -518,3 +518,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U5 24h soak 又作废（64 采样 5 个 pid，5.25h 重启 4 次）｜ U6 自动检查点 18:05 首跑未验。
   清单在 `PROGRESS.md` 14:00 段。
 - **本轮未改代码**，未暂停目标（无活动 goal）。
+## 最近交接卡（2026-12-04 16:28）
+
+- `.handoff/20261204-162800-ack-strata-receipt.md` — 确认 Strata 周日 08:40 迁移；deferred 无消费者列为 G1.5 阻塞

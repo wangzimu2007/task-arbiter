@@ -47,8 +47,9 @@ S1 自批/takeover 入口收口 ── S2 provider 身份 ── S3 策略写权
 - **L6 矩阵迁移预检（G1.5 新增）**：
   - 对 registry 全量模拟 legacy vs matrix，列出所有 `legacy allow → matrix ask` 的任务；
   - 每条必须处置：挪出保留段 / 用户批准例外 / 明确拒绝；不允许沉默跳过；
-  - `Strata-Weekly`（周一 10:00，model+GPU，heavy，无前台）切 on 后会被 ask；建议由调度侧把触发器挪到 **08:40**，不削弱矩阵 heavy 审批语义；
-  - 检查 fail-closed 写入的 deferred 是否有消费端/告警；没有就补消费者或改成显式失败告警，禁止“写了没人读”。
+  - `Strata-Weekly`（**周日** 10:00，model+GPU，heavy，无前台）切 on 后会被 ask；调度侧已把触发器改到 **周日 08:40**，`NextRun=2026-12-06 08:40`，在保留段前，矩阵 allow；
+  - 检查 fail-closed 写入的 deferred 是否有消费端/告警；**没有就补消费者或改成显式失败告警，禁止“写了没人读”**；这是 G1.5 的硬阻塞；
+  - `Strata每周自检` 的 `LastResult=1` 是 2026-11-29 旧运行，不是本次时间改动；调度侧需单独查旧失败原因。
 
 **L 门禁**：L1–L4/L6 的缺口有明确结论；L5 回归通过。L 未过，不允许 matrix canary。
 
