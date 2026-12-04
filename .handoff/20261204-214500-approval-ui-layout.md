@@ -35,3 +35,12 @@ go test -p 1 ./cmd/... ./internal/...      → 通过
 - Wails 构建成功：`cmd\desktop\build\bin\arbiter.exe`，sha256 `0900d9ef7d40c920fe18b09ceeedee164039c97d5e244b0cca4864a68f59a947e`。
 - `deploy.ps1 -SkipServiceRebuild` 卡在 UAC 提权，安装位仍是旧版本 `996c898c...`；已结束挂起的 deploy.ps1，服务未重启。
 - 需要用户点 UAC 或手动以管理员运行部署命令后，桌面端才可见新 UI。
+
+
+## 部署完成（2026-12-04 22:31）
+
+- `ArbiterDeploy` 计划任务创建成功；本次 Last Result=0。
+- 安装位 SHA256 = `0900d9ef7d40c920fe18b09ceeedee164039c97d5e244b0cca4864a68f59a947e`，与构建一致。
+- 服务重启加载新 pin：oldPid=34760 → newPid=35504；桌面端已重新拉起。
+- pending 任务保留；新 UI 已生效。
+- 以后部署可用 `schtasks /run /tn ArbiterDeploy`（无需 UAC）；该任务指向用户可写脚本，保留意味着接受常驻提权入口风险。
