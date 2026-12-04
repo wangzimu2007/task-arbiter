@@ -29,3 +29,10 @@
 - S2 provider 身份、S3 策略写权限、S4 holder proof；
 - G1.5 的 deferred 消费端仍阻塞；
 - 真实游戏验收仍需用户在。
+## 部署与实机验收（18:10）
+
+- 部署成功：ok=true，服务 pid 34760；`leases=0`。
+- 非桌面 manual 任务：`status=pending`，warning「非桌面来源自报 manual 已忽略；manual 只允许桌面端」。
+- 非桌面 approve：HTTP 403 `desktop_capability_required`。
+- registry 派生：`Strata-Weekly` 无 manual/preapproved 请求字段 → `status=approved`，warning「preapproved 来自 registry: Strata-Weekly」。
+- 验收任务已删除，未切 matrix；下一步 S2。
