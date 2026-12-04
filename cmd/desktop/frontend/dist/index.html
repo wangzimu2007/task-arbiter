@@ -450,7 +450,7 @@
     .mode.busy { background: var(--busy); }
     .mode .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--field); opacity: .9; }
     main { padding: 18px 22px 28px; display: grid; gap: 16px; }
-    .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
     .card {
       background: var(--card); border: 1px solid var(--line); border-radius: 12px;
       padding: 14px 16px;
@@ -1962,6 +1962,12 @@
         <div class="value" id="vramFree">—</div>
         <div class="sub" id="vramSub">—</div>
         <div class="bar"><i id="vramBar" style="width:0%"></i></div>
+      </div>
+      <div class="card">
+        <div data-i18n="stats.gpuLoad" class="label">GPU 负载</div>
+        <div class="value" id="gpuLoad">—</div>
+        <div class="sub" id="gpuLoadSub">—</div>
+        <div class="bar"><i id="gpuLoadBar" style="width:0%"></i></div>
       </div>
       <div class="card">
         <div data-i18n="stats.ram" class="label">内存可用</div>
@@ -4807,6 +4813,9 @@ const I18N = {
     "settings.weekStart": "周起始日",
     "stats.away": "上课：{title} {range}",
     "stats.cpu": "CPU / 前台",
+    "stats.gpuLoad": "GPU 负载",
+    "stats.gpuLoadSub": "整卡利用率（nvidia-smi）",
+    "stats.gpuLoadUnavailable": "无 GPU 数据",
     "stats.cpuMaxCore": "单核峰值 {pct}%",
     "stats.cpuSep": " · ",
     "stats.cpuSlots": "调度槽位 {free}/{cap}",
@@ -6682,6 +6691,9 @@ const I18N = {
     "settings.weekStart": "Week starts on",
     "stats.away": "Class: {title} {range}",
     "stats.cpu": "CPU / foreground",
+    "stats.gpuLoad": "GPU load",
+    "stats.gpuLoadSub": "Overall GPU utilization (nvidia-smi)",
+    "stats.gpuLoadUnavailable": "No GPU data",
     "stats.cpuMaxCore": "max core {pct}%",
     "stats.cpuSep": " · ",
     "stats.cpuSlots": "scheduler slots {free}/{cap}",
@@ -9104,6 +9116,18 @@ function watchSystemLang() {
       const pct = v.ok && v.totalGB ? Math.max(0, Math.min(100, (v.usedGB / v.totalGB) * 100)) : 0;
       $("vramBar").style.width = pct.toFixed(0) + "%";
       $("vramBar").style.background = v.freeRealGB !== null && v.freeRealGB < 4 ? "var(--busy)" : "var(--free)";
+
+      // GPU 负载：nvidia-smi 整卡利用率；多卡取最高，不用 Windows 3D/Copy/Encode 引擎。
+      let gpuPct = v.utilPct != null ? Number(v.utilPct) : null;
+      if (!Number.isFinite(gpuPct) && Array.isArray(st.gpuCards)) {
+        const vals = st.gpuCards.map((g) => Number(g && g.utilPct)).filter((n) => Number.isFinite(n));
+        if (vals.length) gpuPct = Math.max(...vals);
+      }
+      $("gpuLoad").textContent = Number.isFinite(gpuPct) ? Math.round(gpuPct) + "%" : "—";
+      $("gpuLoadSub").textContent = Number.isFinite(gpuPct)
+        ? t("stats.gpuLoadSub")
+        : t("stats.gpuLoadUnavailable");
+      $("gpuLoadBar").style.width = Number.isFinite(gpuPct) ? Math.max(0, Math.min(100, gpuPct)).toFixed(0) + "%" : "0%";
 
       $("ramFree").textContent = fmtGB(r.freeRealGB);
       $("ramSub").textContent = r.ok ? t("stats.ramSub", { total: fmtGB(r.totalGB), pct: r.loadPct ?? "—" }) : t("stats.probeUnavailable");

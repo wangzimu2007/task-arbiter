@@ -44,3 +44,13 @@ go test -p 1 ./cmd/... ./internal/...      → 通过
 - 服务重启加载新 pin：oldPid=34760 → newPid=35504；桌面端已重新拉起。
 - 原 pending 的 LLM GPU 任务已批准并完成（当前 pending=0、leases=0）；新 UI 已生效。
 - 以后部署可用 `schtasks /run /tn ArbiterDeploy`（无需 UAC）；该任务指向用户可写脚本，保留意味着接受常驻提权入口风险。
+
+
+## GPU 负载卡（2026-12-04 22:35）
+
+- 顶部状态卡由 4 张改为 5 张：新增 **GPU 负载**。
+- 数据口径：`ledger.vram.utilPct`（nvidia-smi 整卡利用率）；缺失时回退到 `gpuCards[*].utilPct` 的最大值。
+- 不采用 Windows Task Manager 的 3D/Copy/Video Encode/Video Decode 四个引擎，避免把 Windows 图形负载误当 CUDA/AI 负载。
+- 本次构建/安装 SHA256：`AD65E5DC1D04115AFA74F50EF43F2EE0079131FA16A5D0434D9C592D4D86A9F1`。
+- 前端测试：i18n 84、ui 279、metrics 105、devices 121 全过；Go build 通过。
+- 桌面端已重新拉起，服务加载新 pin。
