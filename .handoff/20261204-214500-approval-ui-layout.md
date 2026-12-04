@@ -42,5 +42,5 @@ go test -p 1 ./cmd/... ./internal/...      → 通过
 - `ArbiterDeploy` 计划任务创建成功；本次 Last Result=0。
 - 安装位 SHA256 = `0900d9ef7d40c920fe18b09ceeedee164039c97d5e244b0cca4864a68f59a947e`，与构建一致。
 - 服务重启加载新 pin：oldPid=34760 → newPid=35504；桌面端已重新拉起。
-- pending 任务保留；新 UI 已生效。
+- 原 pending 的 LLM GPU 任务已批准并完成（当前 pending=0、leases=0）；新 UI 已生效。
 - 以后部署可用 `schtasks /run /tn ArbiterDeploy`（无需 UAC）；该任务指向用户可写脚本，保留意味着接受常驻提权入口风险。
