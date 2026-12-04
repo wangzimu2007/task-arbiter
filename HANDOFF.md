@@ -496,3 +496,8 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U3 ADB 游戏映射待前台复验｜U4 overrun 180min 回收只有单测｜U5 `release` 越权只审计不拦截。
   清单在 `PROGRESS.md` 09:00 段。
 - **本轮未改代码**，未暂停目标（无活动 goal）。
+## 最近交接卡（2026-12-04 14:00）
+
+- `.handoff/20261204-135500-security-roadmap.md` — 安全/观察/B 线统一落实计划（含自动检查点协议）
+- `.handoff/20261204-140000-reply-to-game-automation-dispatch.md` — 给游戏自动化调度的回信（5 行回执）
+- 自动检查点：`schedule-04e0088c-15ad-42be-b23b-5c2a8e142398`，每日 00:05/12:05/18:05，首次 18:05。
