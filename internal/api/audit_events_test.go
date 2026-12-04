@@ -83,8 +83,7 @@ func TestApproveWritesAuditEvent(t *testing.T) {
 		t.Fatalf("失败请求不应写事件：%+v", got)
 	}
 
-	// readwrite 档下本机 API（无桌面端标记）批准 → actor=api。
-	// 先把 t-long 改回 pending（上一步已批准过），再换 API 身份批准。
+	// S1：即使 readwrite，非桌面 API 也不能批准；批准只允许桌面端。
 	if err := s.Store.Update(func(state *core.State) error {
 		for i := range state.Tasks {
 			if state.Tasks[i].ID == "t-long" {
@@ -96,12 +95,11 @@ func TestApproveWritesAuditEvent(t *testing.T) {
 		t.Fatalf("重置任务状态失败：%v", err)
 	}
 	code, body = postAgent(t, s, "/api/approve", map[string]any{"id": "t-long"})
-	if code != http.StatusOK {
-		t.Fatalf("readwrite 档 API 批准应 200，实际 %d %v", code, body)
+	if code != http.StatusForbidden || body["error"] != "desktop_capability_required" {
+		t.Fatalf("非桌面 API 批准应 403 desktop_capability_required，实际 %d %v", code, body)
 	}
-	events = recentEventsByKind(t, s, "task_approved")
-	if len(events) != 2 || events[0].Actor != "api" {
-		t.Fatalf("API 请求 actor 应为 api（新的在前）：%+v", events)
+	if got := recentEventsByKind(t, s, "task_approved"); len(got) != 1 {
+		t.Fatalf("被拒绝的 API 批准不应写事件：%+v", got)
 	}
 }
 

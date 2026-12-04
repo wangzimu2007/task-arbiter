@@ -167,8 +167,8 @@ func TestToolsList(t *testing.T) {
 	if !ok {
 		t.Fatalf("result.tools 应为数组：%v", result["tools"])
 	}
-	if len(list) != len(tools) || len(list) != 26 {
-		t.Fatalf("应返回全部 26 个工具，实际 %d 个", len(list))
+	if len(list) != len(tools) || len(list) != 25 {
+		t.Fatalf("应返回全部 25 个工具，实际 %d 个", len(list))
 	}
 	for i, item := range list {
 		tool, ok := item.(map[string]any)
@@ -220,7 +220,7 @@ func TestToolsCallForbiddenPassthrough(t *testing.T) {
 	defer ts.Close()
 	s := newServerForBase(ts.URL)
 
-	resp := runOne(t, s, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"arbiter_approve","arguments":{"id":"task-1"}}}`)
+	resp := runOne(t, s, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"arbiter_reset_task","arguments":{"id":"task-1"}}}`)
 	text, isError := toolText(t, resp)
 	if !isError {
 		t.Fatalf("403 应以 isError=true 返回：%s", text)

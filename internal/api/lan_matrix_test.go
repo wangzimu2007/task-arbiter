@@ -161,7 +161,6 @@ func TestLANReadOnlyMatrix(t *testing.T) {
 		{"导出", http.MethodPost, "/api/export", ``},
 		// 业务写 / 设置写：只读档一律 read_only
 		{"设置写", http.MethodPost, "/api/settings", `{"lanPort":18787}`},
-		{"审批", http.MethodPost, "/api/approve", `{"id":"x"}`},
 		{"课表写", http.MethodPost, "/api/calendar", `{}`},
 		{"课表导入", http.MethodPost, "/api/timetable/import", `{}`},
 		{"登记表写", http.MethodPost, "/api/registry", `{}`},
@@ -217,7 +216,6 @@ func TestLANWriteMatrix(t *testing.T) {
 		{"外部进程登记", http.MethodPost, "/api/foreign-processes/register", `{"pid":1}`},
 		{"外部进程忽略", http.MethodPost, "/api/foreign-processes/ignore", `{"names":["x"]}`},
 		{"非放宽方向设置写", http.MethodPost, "/api/settings", `{"historyRetentionDays":30}`},
-		{"审批", http.MethodPost, "/api/approve", `{"id":"x"}`},
 	}
 	for _, c := range allowed {
 		if code, body := lanReq(t, s, c.method, c.path, c.body, auth); code == http.StatusForbidden {
@@ -227,6 +225,7 @@ func TestLANWriteMatrix(t *testing.T) {
 
 	// 2) 主机 / 凭据 / 破坏性端点：即使 lan-write 也必须 403 且不写库。
 	blocked := []lanBlockedRow{
+		{"审批（主机授权）", http.MethodPost, "/api/approve", `{"id":"x"}`},
 		{"LAN 接入信息", http.MethodGet, "/api/lan-info", ""},
 		{"安全档位切换", http.MethodPost, apibase.SecurityPresetPath, `{"name":"lan-write","confirm":true}`},
 		{"关严格模式（放宽方向设置写）", http.MethodPost, "/api/settings", `{"localAuthRequired":false}`},

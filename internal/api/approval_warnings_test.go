@@ -23,7 +23,7 @@ func TestApprovalClaimsAndShapeWarnings(t *testing.T) {
 		joined = append(joined, w.(string))
 	}
 	text := strings.Join(joined, "\n")
-	for _, want := range []string{"调用方自报 manual", "kind=game 但未声明 foreground", "kind=game 但未声明 gpu"} {
+	for _, want := range []string{"非桌面来源自报 manual 已忽略", "kind=game 但未声明 foreground", "kind=game 但未声明 gpu"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("缺 warning %q，实际：%v", want, joined)
 		}
