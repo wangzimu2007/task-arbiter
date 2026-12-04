@@ -28,3 +28,10 @@ go test -p 1 ./cmd/... ./internal/...      → 通过
 - 这是**单任务批准 TTL**；跨任务/跨 batch 的短时 grant 仍属 U 线 U1–U5，尚未实现。
 - 批准 TTL 只影响 `ApprovalTTLMin`；时间表 revision 变化仍会使旧批准失效。
 - 桌面端需重建安装后 UI 才可见。
+
+
+## 部署状态（2026-12-04 21:55）
+
+- Wails 构建成功：`cmd\desktop\build\bin\arbiter.exe`，sha256 `0900d9ef7d40c920fe18b09ceeedee164039c97d5e244b0cca4864a68f59a947e`。
+- `deploy.ps1 -SkipServiceRebuild` 卡在 UAC 提权，安装位仍是旧版本 `996c898c...`；已结束挂起的 deploy.ps1，服务未重启。
+- 需要用户点 UAC 或手动以管理员运行部署命令后，桌面端才可见新 UI。
