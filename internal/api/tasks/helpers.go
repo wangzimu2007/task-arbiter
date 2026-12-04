@@ -34,9 +34,31 @@ func decisionView(d approvalDecision) map[string]any {
 		"scheduleRevision": d.ScheduleRevision,
 		"inputDigest":      d.InputDigest,
 		"scope":            d.Scope,
+		"presence":         d.Presence,
+		"impact":           d.Impact,
 	}
 }
 
+// taskImpact 是影子分类：foreground / heavy / light。
+// 当前只写入 decision，不参与放行；后续 automation 矩阵再消费它。
+func taskImpact(t *core.Task) string {
+	if requiresForeground(t) {
+		return "foreground"
+	}
+	for k := range t.Resources {
+		if strings.HasPrefix(strings.ToLower(k), "gpu") || strings.EqualFold(k, "igpu") {
+			return "heavy"
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(t.Kind)) {
+	case "image", "video", "model", "audio":
+		return "heavy"
+	}
+	if t.VramGB != nil && *t.VramGB > 6 {
+		return "heavy"
+	}
+	return "light"
+}
 func requiresForeground(t *core.Task) bool {
 	_, ok := t.Resources["foreground"]
 	return ok
@@ -73,6 +95,9 @@ type approvalDecision struct {
 	ScheduleRevision string
 	InputDigest      string
 	Scope            map[string]any
+	// 影子字段：为后续 automation/impact 矩阵积累决策数据，不参与当前放行。
+	Presence string
+	Impact   string
 }
 
 // decideApproval 只做“规则判定”，不在这里读时钟以外的外部事实。
@@ -84,6 +109,12 @@ func decideApproval(st *core.State, t *core.Task, now time.Time) approvalDecisio
 	d.ScheduleRevision = scheduleRevision(st)
 	d.InputDigest = taskInputDigest(t)
 	d.Scope = decisionScope(t)
+	d.Impact = taskImpact(t)
+	if st != nil && st.Timetable.ModeAt(now) == core.ModeAvailable {
+		d.Presence = "free"
+	} else {
+		d.Presence = "busy"
+	}
 	return d
 }
 

@@ -37,3 +37,21 @@ func TestCreateApprovalPreapprovedForegroundConsistency(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskImpactShadow(t *testing.T) {
+	cases := []struct {
+		name string
+		task *core.Task
+		want string
+	}{
+		{"foreground", &core.Task{Kind: "file", Resources: map[string]int{"foreground": 1}}, "foreground"},
+		{"gpu", &core.Task{Kind: "file", Resources: map[string]int{"gpu": 1}}, "heavy"},
+		{"image", &core.Task{Kind: "image", Resources: map[string]int{"cpu": 1}}, "heavy"},
+		{"file", &core.Task{Kind: "file", Resources: map[string]int{"cpu": 1}}, "light"},
+	}
+	for _, tc := range cases {
+		if got := taskImpact(tc.task); got != tc.want {
+			t.Errorf("%s: got %s want %s", tc.name, got, tc.want)
+		}
+	}
+}
