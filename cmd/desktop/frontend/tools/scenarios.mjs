@@ -124,7 +124,7 @@ export function baseState() {
         ok: true, utilPct: 12, utilTotalPct: 12, slotsFree: 1, gatePct: 95,
         utilMaxCorePct: 88, verdict: 'ok', schedulable: true,
       },
-      foreground: { busy: false, detected: [] },
+      foreground: { ok: true, busy: true, known: true, pid: 4242, process: 'deepseek harness.exe', title: '世界管家 — DeepSeek Harness', isGame: false, detected: [] },
     },
     leases,
     pending,

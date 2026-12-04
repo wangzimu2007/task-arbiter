@@ -9182,10 +9182,12 @@ function watchSystemLang() {
       const fgProc = String(fg.process || "").trim();
       const fgTitle = String(fg.title || "").trim();
       let fgValue, fgSub;
-      if (!fg.known || !fg.pid) {
+      if (!fg.known) {
         fgValue = t("stats.fgUnknown"); fgSub = t("stats.fgUnknownHint");
       } else if (!fg.busy) {
         fgValue = t("stats.fgFree"); fgSub = t("stats.fgFreeHint");
+      } else if (!fg.pid) {
+        fgValue = t("stats.fgUnknown"); fgSub = t("stats.fgUnknownHint");
       } else {
         fgValue = fgProc || fgTitle || t("stats.fgUnknown");
         let kind = t("stats.fgUser");
@@ -9204,7 +9206,7 @@ function watchSystemLang() {
         : t("stats.free");
       const nowDate = st.now ? new Date(st.now) : new Date();
       const m = nowDate.getMonth() + 1, day = nowDate.getDate();
-      const weekday = WEEKDAY_CN[nowDate.getDay()] || "";
+      const weekday = formatWeekday((nowDate.getDay() + 6) % 7);
       if (st.currentWeek) {
         $("week").textContent = t("stats.week", { n: st.currentWeek }) + t("stats.cpuSep") + weekday;
         const mon = new Date(nowDate); mon.setDate(nowDate.getDate() - ((nowDate.getDay() + 6) % 7));
@@ -9213,7 +9215,8 @@ function watchSystemLang() {
         $("span").textContent = t("stats.weekRange", { range: range }) + t("stats.cpuSep") + windowText;
       } else {
         $("week").textContent = t("stats.dateDay", { month: m, day: day, weekday: weekday });
-        $("span").textContent = windowText;
+        const beforeTerm = !!(st.termStart && !st.currentWeek);
+        $("span").textContent = (beforeTerm ? t("stats.beforeTerm") + t("stats.cpuSep") : "") + windowText;
       }
 
       // T20：租约行按 taskId 找回任务，显示优先级徽标 / 钉住标记 / 下拉。
