@@ -181,17 +181,7 @@ var tools = []tool{
 			return c.toolRequest(ctx, http.MethodPost, "/api/release", nil, body)
 		},
 	},
-	{
-		Name: "arbiter_approve",
-		Description: withSafety("批准一个待批准任务（POST /api/approve），把 pending 改成 approved 并记录 " +
-			"approvedAt。保留时段内「60 分钟内批准过」的任务仍可 acquire。这是写操作，等于用户授权开始占用资源，只在用户明确同意时调。"),
-		InputSchema: schema(map[string]any{
-			"id": propString("任务 id（task-xxx）"),
-		}, "id"),
-		Run: func(ctx context.Context, c *Client, args map[string]any) (string, bool, error) {
-			return c.toolRequest(ctx, http.MethodPost, "/api/approve", nil, pickArgs(args, "id"))
-		},
-	},
+
 	{
 		Name: "arbiter_reset_task",
 		Description: withSafety("把失败任务重置回队列（POST /api/tasks/{id}/reset）：按 v2 批准规则" +

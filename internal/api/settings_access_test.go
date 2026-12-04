@@ -150,8 +150,8 @@ func TestDefaultModeIsReadOnly(t *testing.T) {
 	if code, resp := post(t, s, "/api/settings", map[string]any{"aiAccessMode": "readwrite"}); code != http.StatusOK {
 		t.Fatalf("切 readwrite 失败：%d %v", code, resp)
 	}
-	if code, body := postAgent(t, s, "/api/approve", map[string]any{"id": "nope"}); code == http.StatusForbidden {
-		t.Fatalf("显式 readwrite 下不该再被 read_only 拦：%d %v", code, body)
+	if code, body := postAgent(t, s, "/api/approve", map[string]any{"id": "nope"}); code != http.StatusForbidden || body["error"] != "desktop_capability_required" {
+		t.Fatalf("S1：readwrite 下非桌面 approve 仍应 403 desktop_capability_required：%d %v", code, body)
 	}
 }
 

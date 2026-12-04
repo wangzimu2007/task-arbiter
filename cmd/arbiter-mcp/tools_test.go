@@ -22,7 +22,6 @@ var wantTools = []string{
 	"arbiter_tasks_create",
 	"arbiter_acquire",
 	"arbiter_release",
-	"arbiter_approve",
 	"arbiter_reset_task",
 	"arbiter_history",
 	"arbiter_foreign_list",
@@ -56,7 +55,6 @@ var oldTools = []string{
 	"arbiter_tasks_create",
 	"arbiter_acquire",
 	"arbiter_release",
-	"arbiter_approve",
 	"arbiter_reset_task",
 	"arbiter_history",
 	"arbiter_foreign_list",
@@ -68,7 +66,7 @@ var oldTools = []string{
 	"arbiter_preset_apply",
 }
 
-// TestToolNamesComplete：全量 25 个工具、不多不少、顺序稳定。
+// TestToolNamesComplete：全量 24 个工具、不多不少、顺序稳定。
 func TestToolNamesComplete(t *testing.T) {
 	if len(tools) != len(wantTools) {
 		t.Fatalf("工具数应为 %d，实际 %d", len(wantTools), len(tools))
@@ -277,8 +275,6 @@ func TestToolRouting(t *testing.T) {
 			http.MethodPost, "/api/acquire", "", []string{`"id":"task-1"`, `"ttlMin":20`, `"pid":123`}},
 		{"arbiter_release", `{"taskId":"task-1","result":"ok"}`,
 			http.MethodPost, "/api/release", "", []string{`"taskId":"task-1"`, `"result":"ok"`}},
-		{"arbiter_approve", `{"id":"task-1"}`,
-			http.MethodPost, "/api/approve", "", []string{`"id":"task-1"`}},
 		{"arbiter_reset_task", `{"id":"task-1"}`,
 			http.MethodPost, "/api/tasks/task-1/reset", "", nil},
 		{"arbiter_history", `{"limit":5}`, http.MethodGet, "/api/history", "limit=5", nil},

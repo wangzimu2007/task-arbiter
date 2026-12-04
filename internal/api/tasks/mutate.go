@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -210,20 +209,26 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		if t.Kind == "" {
 			t.Kind = "file"
 		}
-		// P1：manual/preapproved 是调用方声明，不是授权。桌面端来源才视为用户授权；
-		// 其他来源先记 warning，设置 ARBITER_APPROVAL_STRICT=1 时才降级（影子/灰度）。
+		// S1：manual/preapproved 是授权，不是普通声明。
+		// 只有桌面端可自称 manual；preapproved 只从 registry 派生。
+		claimedManual, claimedPreapproved := req.Manual, req.Preapproved
 		if !apibase.IsDesktopRequest(r) {
-			if req.Manual || req.Preapproved {
-				claim := "manual"
-				if req.Preapproved {
-					claim = "preapproved"
+			req.Manual = false
+			t.Manual = false
+			pre, source, ok := registryPreapproved(st, req.Title)
+			if ok && pre {
+				req.Preapproved = true
+				t.Preapproved = true
+				t.Warnings = append(t.Warnings, "preapproved 来自 registry: "+source)
+			} else {
+				req.Preapproved = false
+				t.Preapproved = false
+				if claimedPreapproved {
+					t.Warnings = append(t.Warnings, "非桌面来源自报 preapproved 已忽略（无 registry 派生）")
 				}
-				t.Warnings = append(t.Warnings, "调用方自报 "+claim+"，服务端未视为用户授权")
-				if os.Getenv("ARBITER_APPROVAL_STRICT") == "1" {
-					t.Manual = false
-					t.Preapproved = false
-					t.Warnings = append(t.Warnings, "已忽略非桌面来源的自报 "+claim+"（strict 模式）")
-				}
+			}
+			if claimedManual {
+				t.Warnings = append(t.Warnings, "非桌面来源自报 manual 已忽略；manual 只允许桌面端")
 			}
 		}
 		t.Warnings = append(t.Warnings, shapeWarnings(&t)...)
@@ -261,6 +266,10 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
+	// S1：批准是用户授权，不允许模型/普通本机脚本直接批准。
+	if !s.RequireDesktopCapability(w, r) {
+		return
+	}
 	var req struct {
 		ID string `json:"id"`
 	}
@@ -441,7 +450,31 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 						"detail": "takeover 只允许 manual 任务；请由用户/桌面端确认后重试",
 					}
 				}
-				if req.TargetPID > 0 && probe.ForegroundKnown && probe.ForegroundPID > 0 && probe.ForegroundPID != req.TargetPID {
+				// 如果请求方只给了 handoffFromTaskId，先从旧租约取 targetPid；
+				// 之后一律要求 targetPid>0、provider 已知、PID 匹配。
+				if req.TargetPID <= 0 && strings.TrimSpace(req.HandoffFromTaskID) != "" {
+					for i := range st.Leases {
+						if st.Leases[i].TaskID == req.HandoffFromTaskID {
+							req.TargetPID = st.Leases[i].TargetPID
+							break
+						}
+					}
+				}
+				if req.TargetPID <= 0 {
+					return http.StatusConflict, map[string]any{
+						"error": "resource_busy", "code": "target_identity_required",
+						"detail":     "takeover 必须提供 targetPid，不能接管未知前台",
+						"foreground": foregroundFacts(probe),
+					}
+				}
+				if !probe.ForegroundKnown || probe.ForegroundPID <= 0 {
+					return http.StatusConflict, map[string]any{
+						"error": "resource_busy", "code": "foreground_probe_unavailable",
+						"detail":     "真实前台未知，拒绝 takeover；请确认桌面端/provider 正常后重试",
+						"foreground": foregroundFacts(probe),
+					}
+				}
+				if probe.ForegroundPID != req.TargetPID {
 					return http.StatusConflict, map[string]any{
 						"error": "resource_busy", "code": "target_identity_mismatch",
 						"detail":     "targetPid 与真实前台不一致，请刷新前台 PID 后重试",
@@ -1335,4 +1368,22 @@ func foregroundFacts(p core.ProbeResult) map[string]any {
 		"detected": apibase.OrEmpty(p.Foreground),
 	}
 	return fg
+}
+
+// registryPreapproved 只从服务端登记表派生 preapproved；不采信任务请求里的同名字段。
+func registryPreapproved(st *core.State, title string) (bool, string, bool) {
+	if st == nil {
+		return false, "", false
+	}
+	t := strings.TrimSpace(title)
+	for i := range st.Registry {
+		e := st.Registry[i]
+		if !e.Enabled {
+			continue
+		}
+		if strings.EqualFold(e.Name, t) || strings.EqualFold(e.Title, t) {
+			return e.Preapproved, e.Name, true
+		}
+	}
+	return false, "", false
 }
