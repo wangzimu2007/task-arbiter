@@ -551,3 +551,7 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 00:05）
 
 - `.handoff/20261205-000500-card13-runtime-batch-registry.md` — CARD-13 Runtime-Batch registry 预批准；非桌面 create approved，lease-56f06eb7；未重启；batchId 待服务升级
+
+## Blocked（2026-12-05 00:20）
+
+- Phase 2 后端日期 API 未部署：UI 月视图已可用，但新建一次性日期事件需重启 TaskArbiterV2 才能生效；等待用户批准维护窗口。详见 `.handoff/20261204-230500-ui-night-plan.md`。

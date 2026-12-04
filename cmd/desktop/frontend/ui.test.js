@@ -393,7 +393,7 @@ lacksD('抽屉 HTML 里没有把 token 裸插进模板', /\$\{.*token/i);
 has('视图 tabs 有稳定 id + aria-label（可访问性/自动化）', /id="calViewAgenda" [^>]*aria-label="议程视图"/);
 has('日程表卡默认展开', /<details id="cardCalendar" open>/);
 has('抽屉 7 组导航都有稳定 id', /id="setNavAccess"/);
-has('视图 tabs', /data-calview="week"[\s\S]{0,200}data-calview="day"[\s\S]{0,200}data-calview="agenda"/);
+has('视图 tabs', /data-calview="week"[\s\S]{0,200}data-calview="day"[\s\S]{0,200}data-calview="month"[\s\S]{0,200}data-calview="agenda"/);
 has('setView 切换函数', /function setView\(v\)/);
 has('议程渲染', /function renderAgenda\(st\)/);
 has('议程 14 天', /for \(let i = 0; i < 14; i\+\+\)/);

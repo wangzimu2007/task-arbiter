@@ -1104,6 +1104,21 @@
     .cal-head .days.chips .daypick:hover { background: var(--hover); color: var(--ink); }
     .cal-head .days.chips .daypick.on { background: var(--field); border-color: var(--line); color: var(--ink); font-weight: 600; }
 
+    /* ---------- 日程表：月视图 ---------- */
+    .cal-month { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+    .cm-head, .cm-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .cm-head { background: var(--soft); border-bottom: 1px solid var(--line); }
+    .cm-dow { padding: 6px 8px; font-size: 11px; color: var(--muted); text-align: center; }
+    .cm-cell { min-height: 92px; padding: 5px 6px; border: 0; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+    .cm-cell:nth-child(7n) { border-right: 0; }
+    .cm-cell.out { background: var(--soft); opacity: .55; }
+    .cm-cell.today { box-shadow: inset 0 0 0 2px var(--accent); }
+    .cm-date { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .cm-week { font-size: 10px; color: var(--muted); font-weight: 400; }
+    .cm-ev { display: block; width: 100%; margin: 3px 0 0; padding: 2px 4px; border: 0; border-left: 3px solid var(--accent); border-radius: 3px; background: var(--field); color: var(--ink); font: inherit; font-size: 11px; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cm-ev:hover { background: var(--hover); }
+    .cm-more { margin-top: 2px; font-size: 10px; color: var(--muted); }
+
     /* ---------- 日程表：议程（列表）视图 ---------- */
     .cal-agenda { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
     .ag-day {
@@ -2787,6 +2802,7 @@
         <div data-i18n-aria-label="cal.tabsAria" class="cal-tabs" role="tablist" aria-label="日程表视图">
           <button data-i18n="cal.week" data-i18n-aria-label="cal.weekAria" id="calViewWeek" class="on" data-calview="week" role="tab" aria-selected="true" aria-label="周视图">周</button>
           <button data-i18n="cal.day" data-i18n-aria-label="cal.dayAria" id="calViewDay" data-calview="day" role="tab" aria-selected="false" aria-label="日视图">日</button>
+          <button data-i18n="cal.month" data-i18n-aria-label="cal.monthAria" id="calViewMonth" data-calview="month" role="tab" aria-selected="false" aria-label="月视图">月</button>
           <button data-i18n="cal.agenda" data-i18n-aria-label="cal.agendaAria" id="calViewAgenda" data-calview="agenda" role="tab" aria-selected="false" aria-label="议程视图">议程</button>
         </div>
         <div class="cal-nav">
@@ -2815,6 +2831,7 @@
           </div>
         </div>
       </div>
+      <div class="cal-month" id="calMonth" hidden></div>
       <div class="cal-agenda" id="calAgenda" hidden></div>
       <!-- 多选浮动操作条：勾选后出现（已选 N 项 + 批量删除 / 改周次 / 移动到某天 / 导出 ICS / 取消） -->
       <div data-i18n-aria-label="bulk.aria" class="ag-bulk" id="agBulk" role="toolbar" aria-label="批量操作" hidden>
@@ -2866,6 +2883,10 @@
           <div>
             <label data-i18n="editor.weeks" >周次（留空=每周）</label>
             <input data-i18n-placeholder="editor.weeksPlaceholder" id="ceWeeks" type="text" placeholder="1-16 / 单周 / 留空" />
+          </div>
+          <div style="grid-column: span 4">
+            <label data-i18n="editor.date">日期（一次性；留空=按周重复）</label>
+            <input id="ceDate" type="date" />
           </div>
         </div>
         <div class="r">
@@ -3872,7 +3893,14 @@ const I18N = {
     "bulk.weeksImpact": "将影响 {n} 周（勾上=加周，取消=删周）",
     "bulk.weeksNone": "还没有勾选任何周次",
     "bulk.weeksTitle": "为所有选中块设置周次（覆盖各自的 weeks）",
+    "cal.month": "月",
+    "cal.monthAria": "月视图",
     "cal.agenda": "议程",
+    "cal.prevMonth": "‹ 上个月",
+    "cal.nextMonth": "下个月 ›",
+    "cal.monthMore": "还有 {n} 条",
+    "editor.date": "日期（一次性；留空=按周重复）",
+    "editor.errDate": "日期格式必须是 YYYY-MM-DD",
     "cal.agendaAdd": "在当天新建单周日程",
     "cal.agendaAria": "议程视图",
     "cal.agendaDel": "删除这一条（单周日程整块删 / 多周只移除这一周）",
@@ -5764,7 +5792,14 @@ const I18N = {
     "bulk.weeksImpact": "Affects {n} weeks (check = add, uncheck = remove)",
     "bulk.weeksNone": "No weeks selected yet",
     "bulk.weeksTitle": "Set the weeks for all selected blocks (overwrites each block's weeks)",
+    "cal.month": "Month",
+    "cal.monthAria": "Month view",
     "cal.agenda": "Agenda",
+    "cal.prevMonth": "‹ Previous month",
+    "cal.nextMonth": "Next month ›",
+    "cal.monthMore": "{n} more",
+    "editor.date": "Date (one-off; blank = weekly)",
+    "editor.errDate": "Date must be YYYY-MM-DD",
     "cal.agendaAdd": "Create a single-week entry on this day",
     "cal.agendaAria": "Agenda view",
     "cal.agendaDel": "Delete this entry (whole block for single-week entries; remove only this week otherwise)",
@@ -12209,6 +12244,7 @@ function render() {
     let drag = null;
     let view = "week";               // week（周）/ day（日）/ agenda（议程）
     let weekOffset = 0;              // 相对今天的周偏移（导航条 / ←→ 快捷键）
+    let monthOffset = 0;             // 相对本月的月偏移（月视图）
     let viewDay = null;              // 日视图看哪一天（1=周一 … 7=周日），null = 跟今天
     let selectedId = null;           // 选中的块（Delete 删除的前提）
     let searchQuery = "";            // 搜索框内容（命中高亮 / 其余淡化）
@@ -12325,14 +12361,22 @@ function render() {
       const termStart = st && st.settings ? st.settings.termStart : "";
       const n = weekNumberFor(anchorDate(), termStart);
       const label = $("calWeekLabel");
-      if (label) label.textContent = n === null ? t("cal.weekLabelNone") : t("cal.weekLabel", { n: Math.max(1, n) });
+      if (label) {
+        if (view === "month") {
+          const d = new Date(nowDate().getFullYear(), nowDate().getMonth() + monthOffset, 1);
+          label.textContent = d.getFullYear() + "年" + (d.getMonth() + 1) + "月";
+        } else {
+          label.textContent = n === null ? t("cal.weekLabelNone") : t("cal.weekLabel", { n: Math.max(1, n) });
+        }
+      }
       document.querySelectorAll("[data-calview]").forEach((b) => {
         const on = b.dataset.calview === view;
         b.classList.toggle("on", on);
         b.setAttribute("aria-selected", on ? "true" : "false");
       });
       const one = view === "day";
-      if ($("calPrev")) $("calPrev").textContent = one ? t("cal.prev") : t("cal.prev");
+      if ($("calPrev")) $("calPrev").textContent = view === "month" ? t("cal.prevMonth") : t("cal.prev");
+      if ($("calNext")) $("calNext").textContent = view === "month" ? t("cal.nextMonth") : t("cal.next");
       if ($("calToday")) $("calToday").title = t("cal.todayTitle");
       // 日视图：列头那行胶囊显示的是「哪一周的周几」，导航条仍按周走
       if (one && $("calWeekLabel") && n !== null) $("calWeekLabel").title = dayLabel(anchorDate());
@@ -12674,16 +12718,18 @@ function render() {
 
     // ---------- 导航 / 视图 / 选中 / 删除 / 导出 ----------
     function shiftWeek(n) {
-      weekOffset += n;
+      if (view === "month") monthOffset += n;
+      else weekOffset += n;
       if (state) renderCal(state);
     }
     function goToday() {
       weekOffset = 0;
+      monthOffset = 0;
       viewDay = null;
       if (state) renderCal(state);
     }
     function setView(v) {
-      if (v !== "week" && v !== "day" && v !== "agenda") return;
+      if (v !== "week" && v !== "day" && v !== "month" && v !== "agenda") return;
       view = v;
       agMenuKey = null;                    // 切视图时收起 ⋯ 菜单（选中态 selKeys 保留）
       if (v === "day" && !viewDay) viewDay = weekdayOf(nowDate());
@@ -12849,6 +12895,20 @@ function render() {
       // 空态「暂无保留段 · 点这里新增」= 需求里的空白处入口
       const resvEmpty = e.target.closest("[data-resvnew]");
       if (resvEmpty) { openResvPop(resvEmpty, null); return; }
+      const cmEv = e.target.closest("[data-cmid]");
+      if (cmEv) {
+        const c = (state && state.calendar ? state.calendar : []).find((x) => x.id === cmEv.dataset.cmid);
+        if (c) { selectedId = c.id; fillEditor(c); }
+        return;
+      }
+      const cmCell = e.target.closest("[data-cmdate]");
+      if (cmCell) {
+        fillEditor({
+          date: cmCell.dataset.cmdate, title: "", days: [], start: "09:00", end: "10:00",
+          weeks: null, bufferBefore: defBuf("before"), bufferAfter: defBuf("after"),
+        });
+        return;
+      }
       const tab = e.target.closest("[data-calview]");
       if (tab) { setView(tab.dataset.calview); return; }
       const pick = e.target.closest(".daypick");
@@ -12913,15 +12973,70 @@ function render() {
       if (state) renderCal(state);
     });
 
+    // ---------- 月视图 ----------
+    // 月视图只做展示/点击编辑，不接管周/日/议程的骨架和拖动逻辑。
+    function monthKey(dt) {
+      return dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate());
+    }
+    function monthEventOn(c, dt, termStart) {
+      if (!c) return false;
+      const key = monthKey(dt);
+      if (c.date) return c.date === key;
+      const wd = dt.getDay() === 0 ? 7 : dt.getDay();
+      if (!(c.days || []).includes(wd)) return false;
+      if (!termStart || c.weeks == null) return true;
+      const wk = weekNumberFor(dt, termStart);
+      if (!wk) return false;
+      const spec = String(c.weeks).trim();
+      if (spec === "单周" || spec === "odd") return wk % 2 === 1;
+      if (spec === "双周" || spec === "even") return wk % 2 === 0;
+      const arr = weeksList(c.weeks);
+      return !arr || arr.includes(wk);
+    }
+    function renderMonth(st) {
+      const box = $("calMonth");
+      if (!box) return;
+      const now = nowDate();
+      const base = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+      const firstMonday = mondayOf(base);
+      const first = Number(ui().weekStart) === 7 ? addDays(firstMonday, -1) : firstMonday;
+      const termStart = (st.settings || {}).termStart || "";
+      const todayKey = monthKey(now);
+      const items = (st.calendar || []).filter((c) => c && c.start && c.end);
+      let head = '<div class="cm-head">' + dayOrder().map((d) => '<div class="cm-dow">' + escHtml(formatWeekday(d - 1)) + "</div>").join("") + "</div>";
+      let grid = '<div class="cm-grid">';
+      for (let i = 0; i < 42; i++) {
+        const dt = addDays(first, i);
+        const key = monthKey(dt);
+        const out = dt.getMonth() !== base.getMonth();
+        const evs = items.filter((c) => monthEventOn(c, dt, termStart));
+        evs.sort((a, b) => toMin(a.start) - toMin(b.start));
+        const wk = termStart ? weekNumberFor(dt, termStart) : null;
+        let h = '<button type="button" class="cm-cell' + (out ? " out" : "") + (key === todayKey ? " today" : "") + '" data-cmdate="' + esc(key) + '">' +
+          '<span class="cm-date"><span>' + dt.getDate() + '</span>' + (wk ? '<span class="cm-week">第' + wk + '周</span>' : "") + '</span>';
+        evs.slice(0, 3).forEach((c) => {
+          h += '<span class="cm-ev" role="button" tabindex="0" data-cmid="' + esc(c.id) + '" title="' + esc((c.title || "") + " " + c.start + "-" + c.end) + '">' + escHtml((c.title || t("cal.newEvent")) + " " + c.start) + '</span>';
+        });
+        if (evs.length > 3) h += '<span class="cm-more">' + escHtml(t("cal.monthMore", { n: evs.length - 3 })) + '</span>';
+        h += '</button>';
+        grid += h;
+      }
+      grid += '</div>';
+      box.innerHTML = head + grid;
+    }
+
     // ---------- 渲染 ----------
     function renderCal(st) {
       state = st;
       ensureSkeleton();
       renderChrome(st);
       const agenda = view === "agenda";
-      if ($("calScroll")) $("calScroll").hidden = agenda;
+      const monthly = view === "month";
+      if ($("calScroll")) $("calScroll").hidden = agenda || monthly;
       if ($("calAgenda")) $("calAgenda").hidden = !agenda;
+      if ($("calMonth")) $("calMonth").hidden = !monthly;
       if (agenda) { renderAgenda(st); return; }
+      if (monthly) { renderMonth(st); return; }
 
       const cols = $("calCols");
       cols.querySelectorAll(".blk").forEach((n) => n.remove());
@@ -13151,6 +13266,7 @@ function render() {
       $("ceTitle").value = c.title || "";
       $("ceStart").value = c.start || "08:00";
       $("ceEnd").value = c.end || "09:40";
+      $("ceDate").value = c.date || "";
       $("ceWeeks").value = weeksToText(c.weeks);
       $("ceBefore").value = c.bufferBefore == null ? 10 : c.bufferBefore;
       $("ceAfter").value = c.bufferAfter == null ? 30 : c.bufferAfter;
@@ -13179,20 +13295,24 @@ function render() {
     function readEditor() {
       const days = [...$("ceDays").querySelectorAll("input:checked")].map((n) => Number(n.value));
       const title = $("ceTitle").value.trim();
+      const date = $("ceDate").value.trim();
       const start = $("ceStart").value || "08:00";
       const end = $("ceEnd").value || "09:40";
       const before = $("ceBefore").value === "" ? 10 : Number($("ceBefore").value);
       const after = $("ceAfter").value === "" ? 30 : Number($("ceAfter").value);
       const color = String((editing && editing.color) || "").trim();
       if (!title) return { err: t("editor.errTitle") };
-      if (!days.length) return { err: t("editor.errDays") };
+      if (!date && !days.length) return { err: t("editor.errDays") };
+      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { err: t("editor.errDate") };
       if (!(toMin(end) > toMin(start))) return { err: t("editor.errOrder") };
       if (end === "24:00") return { err: t("editor.errLate") };
       if (before < 0 || before > 240 || after < 0 || after > 240) return { err: t("editor.errBuffer") };
       if (color && !HEX.test(color)) return { err: t("editor.errColor") };
       const we = weeksError($("ceWeeks").value);
       if (we) return { err: we };
-      const body = { title, days, start, end, weeks: textToWeeks($("ceWeeks").value), bufferBefore: before, bufferAfter: after, color };
+      const body = date
+        ? { title, date, start, end, weeks: null, bufferBefore: before, bufferAfter: after, color }
+        : { title, days, start, end, weeks: textToWeeks($("ceWeeks").value), bufferBefore: before, bufferAfter: after, color };
       if (editing && editing.id) body.id = editing.id;
       return { body };
     }
@@ -13225,6 +13345,17 @@ function render() {
     async function saveEditor() {
       const r = readEditor();
       if (r.err) { $("ceMsg").textContent = r.err; return; }
+      // 一次性日期事件不走课程系列拆分，直接保存一个块。
+      if (r.body.date) {
+        try {
+          const res = await window.go.main.App.SaveCalendar(JSON.stringify(r.body));
+          if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = t("err.save", { detail: res }); return; }
+        } catch (err) { $("ceMsg").textContent = t("err.save", { detail: err }); return; }
+        showToast(isNew ? t("editor.added") : t("editor.saved"));
+        closeEditor();
+        await refresh();
+        return;
+      }
       // 作用域三选一：仅本周（拆单周块）/ 本课程全部 / 自定义周次（网格决定 weeks）
       const edits = {
         title: r.body.title, days: r.body.days, start: r.body.start, end: r.body.end,
@@ -13251,6 +13382,18 @@ function render() {
     }
     async function deleteEditing() {
       if (!editing || !editing.id) return;
+      if (editing.date) {
+        const title = editing.title || t("cal.newEvent");
+        const yes = await askConfirm(t("editor.deleteConfirmTitle", { title: title }), t("editor.deleteConfirmBody"), t("common.delete"));
+        if (!yes) return;
+        try {
+          const res = await window.go.main.App.DeleteCalendar(JSON.stringify({ id: editing.id }));
+          if (String(res).indexOf('"ok":true') < 0) { $("ceMsg").textContent = t("err.delete", { detail: res }); return; }
+        } catch (err) { $("ceMsg").textContent = t("err.delete", { detail: err }); return; }
+        closeEditor();
+        await refresh();
+        return;
+      }
       const plan = scopeDeletePlan(editing, editScope, editWeek);
       if (!plan) return;
       const title = editing.title || t("cal.newEvent");

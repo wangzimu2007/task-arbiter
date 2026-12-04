@@ -640,6 +640,40 @@ export const scenarios = [
     },
   },
 
+  // ---------- 4.1 月视图 + 一次性日期事件 ----------
+  {
+    name: 't-month',
+    title: '月视图 42 格、切月、点日期创建一次性事件并提交 date',
+    run: async (page, { check }) => {
+      await page.click('#calViewMonth');
+      check('月视图 tab 选中', await page.evaluate(() => document.getElementById('calViewMonth').classList.contains('on')));
+      check(
+        '月视图显示、周网格/议程隐藏',
+        await page.evaluate(() => !document.getElementById('calMonth').hidden && document.getElementById('calScroll').hidden && document.getElementById('calAgenda').hidden)
+      );
+      check('月视图 7 列 42 格', (await page.count('.cm-cell')) === 42 && (await page.count('.cm-head .cm-dow')) === 7);
+      const cell = await page.evaluate(() => {
+        const c = [...document.querySelectorAll('.cm-cell:not(.out)')][0];
+        return c ? { date: c.dataset.cmdate } : null;
+      });
+      check('月视图有本月日期格', !!cell && /^\d{4}-\d{2}-\d{2}$/.test(cell.date), cell);
+      await page.click('.cm-cell:not(.out)');
+      check('点日期打开编辑器并回填 date', await page.evaluate((d) => !document.getElementById('calEditor').hidden && document.getElementById('ceDate').value === d, cell.date));
+      await page.setValue('#ceTitle', '月视图特殊日程');
+      await page.setValue('#ceStart', '09:00');
+      await page.setValue('#ceEnd', '10:00');
+      await page.click('#ceSave');
+      await page.waitFor(() => (window.__stubCalls || []).some((c) => c.method === 'SaveCalendar'), 6000);
+      const body = await page.evaluate(() => {
+        const c = (window.__stubCalls || []).filter((x) => x.method === 'SaveCalendar').pop();
+        if (!c) return null;
+        try { return JSON.parse(c.args[0]); } catch (e) { return null; }
+      });
+      check('SaveCalendar 带 date', !!body && body.date === cell.date, body);
+      check('日期事件不发送 days/weeks', !!body && !body.days && !body.weeks, body);
+    },
+  },
+
   // ---------- 5. T28：保留段块旁弹层 ----------
   {
     name: 't28-popover',
