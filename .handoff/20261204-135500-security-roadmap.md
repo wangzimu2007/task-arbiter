@@ -12,6 +12,7 @@
 - **A 线（矩阵启用）**：观察达标 + S1–S4 通过才允许 canary；之前保持 shadow。
 - **B 线（功能）**：B4 holder proof 与 S4 合并；B2/B3/B1/B5 在 S1–S4 后按依赖推进。
 - **I 线（runtime 集成，P0 发布阻塞）**：runtime 唯一执行网关 + 一个 batch 一个 lease + 工作台 `resource_governor` 停止重复 acquire；优先于 A/B，可与 O 并行。
+- **U 线（短时用户授权，P0 UX）**：桌面签发 grant，绑定 batch/资源/TTL/次数；模型只能消费，不能自批；I1 后优先，不替代 S1。
 
 ## 二、DAG
 
@@ -21,6 +22,8 @@ O 观察（7-14天，只读，并行）
 S1 自批/takeover（完成）
         │
 I1/I2 runtime batch lease + governor 去重（P0，优先）
+        │
+U1–U5 短时用户授权 grant（I1 后，P0 UX；与 S 并行）
         │
 S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
         │                               │
@@ -70,6 +73,18 @@ S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
 - **I4（验收）**：同 batchId 最多一个 active lease；arbiter down 队列停住；reserved/签到/前台 409 直接生效；重启能 reconcile 孤儿 lease。
 - **G1.6**：I1–I4 通过，才允许宣称“arbiter 与守护队列兼容”。
 
+### U：短时用户授权（P0 UX，I1 后优先；不替代 S1）
+
+> 目的：避免“每条对话任务点一次批准”，但模型仍不能自批。
+> 只在桌面端由用户手势签发 grant；模型只能消费 grant，不能创建 grant。
+
+- **U1 数据模型/存储**：`grantId`、`scope=batch|gpu`、`batchId`、`resources/vramGB`、`expiresAt`、`maxUses`、`issuedBy=desktop`；内存存储，重启即失效。
+- **U2 端点**：`POST /api/approval/grants`、`GET /api/approval/grants`、`POST /api/approval/grants/{id}/revoke`；全部桌面 capability。
+- **U3 消费**：`POST /api/tasks` / `/api/acquire` 接受 `grantId`；校验 scope/batchId/资源/次数/过期；匹配则 task 自动 approved，审计 `runtime_batch_grant_used`。
+- **U4 安全边界**：grant 不允许 `foreground`/takeover；模型不能签发/延长 grant；过期/撤销立即失效。
+- **U5 测试**：桌面签发→batch acquire 免逐条点；非桌面签发 403；跨 batch/超资源/过期/重放拒绝；grant 使用次数正确。
+- **G1.7**：U1–U5 通过，才允许把“对话内 GPU 批任务免逐条点”作为正式 UX。
+
 ### S：安全 P0（顺序；S1 已完成 04ae7dc）
 - **S1（最高）**：MCP 移除 `arbiter_approve`；`/api/approve` 仅桌面/用户手势；`manual/preapproved` 只从桌面/registry 派生；takeover 必须 `targetPid>0` + 真实前台匹配，去掉 targetPid=0 bypass。
 - **S2**：`/api/foreground/report` 加 provider token/nonce + pinned desktop + session 校验；或独立会话 agent。
@@ -99,6 +114,7 @@ S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
 - **G1**：S1–S4 全部通过 + build/test；未过 G1 不得开 `ARBITER_APPROVAL_MATRIX=1`。
 - **G1.5**：L1–L4 有结论 + L5 回归通过；未过 G1.5 不得 matrix canary。
 - **G1.6**：I1–I4 通过；未过不得宣称 runtime/守护兼容，也不得开始 A/B 高风险迁移。
+- **G1.7**：U1–U5 通过；未过不得把“对话内免逐条批准”作为正式 UX（不影响 S1 基本批准闸）。
 - **G2**：观察 ≥7 天且达标；未过 G2 不切矩阵默认。
 - 任何安全修复先在分支，默认 shadow/off；回滚 `ARBITER_APPROVAL_MATRIX=off` + 旧二进制。
 - 观察期代码修复不改变矩阵默认；数据以 decisionId/矩阵字段标记版本。
@@ -106,8 +122,9 @@ S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
 ## 五、预计节奏
 
 - 12/05–12/06：I1/I2 runtime batch lease + O 继续（最高优先）；
-- 12/07–12/10：S2/S3/S4 + L1–L6 + I3/I4 回归；
-- 12/11：G1/G1.5/G1.6 + O 首次评审；达标则 matrix canary；
+- 12/07–12/08：U1–U5 短时用户授权；S2/S3/S4 同时推进（不同文件）；
+- 12/09–12/10：L1–L6 + I3/I4 回归；
+- 12/11：G1/G1.5/G1.6/G1.7 + O 首次评审；达标则 matrix canary；
 - 12/12–12/18：B2/B3/B1/B5 分批；真实游戏验收需用户在场。
 
 ## 六、自动检查点协议
@@ -116,9 +133,9 @@ S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
 - 每次检查点顺序：
   1. 读本卡、`HANDOFF.md`、最新回执；
   2. 查 `/api/state`、health、leases；
-  3. 只做依赖已满足的下一个 I/S/L/O/A/B 步骤；I 线优先于 A/B；
+  3. 只做依赖已满足的下一个 I/U/S/L/O/A/B 步骤；I 线优先于 U，U 不替代 S；A/B 最后；
   4. 先修上次失败/未提交项，跑 build/test/BOM/硬编码；
   5. 门禁通过自动推进；未通过记录 blocked，不重复空转；
   6. 只有里程碑、阻塞或需用户决策才汇报；否则继续。
-- 硬门禁：**matrix=1 必须 G1+G1.5+G1.6+G2**；B3/B1/B5 必须在 S1–S4 之后；I 线必须优先于 A/B。
-- 完成条件：I1–I4、S1–S4、L1–L6、A 观察+canary、B 线、真实游戏验收、发布工程全部完成 → 暂停检查点并交付发布版。
+- 硬门禁：**matrix=1 必须 G1+G1.5+G1.6+G2**；B3/B1/B5 必须在 S1–S4 之后；I 线优先于 A/B；U 在 I1 后、G1.7 前不宣称免逐条批准。
+- 完成条件：I1–I4、U1–U5、S1–S4、L1–L6、A 观察+canary、B 线、真实游戏验收、发布工程全部完成 → 暂停检查点并交付发布版。
