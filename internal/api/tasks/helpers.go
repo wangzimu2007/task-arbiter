@@ -1,6 +1,9 @@
 package tasks
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -21,8 +24,19 @@ func decisionView(d approvalDecision) map[string]any {
 	if d.Allow {
 		effect = "allow"
 	}
-	return map[string]any{"effect": effect, "code": d.Code, "reason": d.Reason, "source": d.Source}
+	return map[string]any{
+		"decisionId":       d.DecisionID,
+		"effect":           effect,
+		"code":             d.Code,
+		"reason":           d.Reason,
+		"source":           d.Source,
+		"policyRevision":   d.PolicyRevision,
+		"scheduleRevision": d.ScheduleRevision,
+		"inputDigest":      d.InputDigest,
+		"scope":            d.Scope,
+	}
 }
+
 func requiresForeground(t *core.Task) bool {
 	_, ok := t.Resources["foreground"]
 	return ok
@@ -50,14 +64,30 @@ func FindTask(st *core.State, id string) *core.Task {
 // 先复刻旧行为，不在这里做资源准入；manual/preapproved 的可信来源收紧
 // 在后续步骤通过入参/服务端派生处理。
 type approvalDecision struct {
-	Allow  bool
-	Code   string
-	Reason string
-	Source string
+	Allow            bool
+	Code             string
+	Reason           string
+	Source           string
+	DecisionID       string
+	PolicyRevision   string
+	ScheduleRevision string
+	InputDigest      string
+	Scope            map[string]any
 }
 
-// decideApproval 只看时间表、任务声明与批准新鲜度，无 I/O、无副作用。
+// decideApproval 只做“规则判定”，不在这里读时钟以外的外部事实。
+// 元数据（decisionId/revision/digest/scope）由外层补齐，保证同一份规则可重放。
 func decideApproval(st *core.State, t *core.Task, now time.Time) approvalDecision {
+	d := decideApprovalCore(st, t, now)
+	d.DecisionID = "dec-" + core.NewID(10)
+	d.PolicyRevision = "approval-v1"
+	d.ScheduleRevision = scheduleRevision(st)
+	d.InputDigest = taskInputDigest(t)
+	d.Scope = decisionScope(t)
+	return d
+}
+
+func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDecision {
 	if t.Manual {
 		return approvalDecision{Allow: true, Code: "approved_manual", Reason: "手动任务：直接放行", Source: "manual"}
 	}
@@ -74,6 +104,56 @@ func decideApproval(st *core.State, t *core.Task, now time.Time) approvalDecisio
 		return approvalDecision{Allow: true, Code: "approved_preapproved_background", Reason: "预批准（后台任务）", Source: "preapproved"}
 	}
 	return approvalDecision{Allow: false, Code: "pending_reserved", Reason: "保留时段，需要批准", Source: "timetable"}
+}
+
+func scheduleRevision(st *core.State) string {
+	if st == nil {
+		return "none"
+	}
+	b, err := json.Marshal(struct {
+		Timetable core.Timetable `json:"timetable"`
+		Reserved  []core.Window  `json:"reserved"`
+	}{st.Timetable, st.Reserved})
+	if err != nil {
+		return "error"
+	}
+	sum := sha256.Sum256(b)
+	return fmt.Sprintf("%x", sum[:8])
+}
+
+func taskInputDigest(t *core.Task) string {
+	if t == nil {
+		return "none"
+	}
+	b, err := json.Marshal(struct {
+		Title       string         `json:"title"`
+		Kind        string         `json:"kind"`
+		Resources   map[string]int `json:"resources"`
+		Manual      bool           `json:"manual"`
+		Preapproved bool           `json:"preapproved"`
+		DurationMin int            `json:"durationMin"`
+		VramGB      *float64       `json:"vramGB,omitempty"`
+		RamGB       *float64       `json:"ramGB,omitempty"`
+	}{t.Title, t.Kind, t.Resources, t.Manual, t.Preapproved, t.DurationMin, t.VramGB, t.RamGB})
+	if err != nil {
+		return "error"
+	}
+	sum := sha256.Sum256(b)
+	return fmt.Sprintf("%x", sum[:8])
+}
+
+func decisionScope(t *core.Task) map[string]any {
+	scope := map[string]any{"resources": map[string]int{}, "kind": t.Kind, "durationMin": t.DurationMin}
+	for k, v := range t.Resources {
+		scope["resources"].(map[string]int)[k] = v
+	}
+	if t.ForegroundIntent != "" {
+		scope["foregroundIntent"] = t.ForegroundIntent
+	}
+	if t.TargetPID > 0 {
+		scope["targetPid"] = t.TargetPID
+	}
+	return scope
 }
 
 // applyCreateApprovalRule 按「建任务的批准规则」给任务定状态与原因。

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -69,6 +70,15 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 			Name: name, Title: title, Resources: res, DurationMin: dur,
 			Priority: priority, Preapproved: pre, Kind: req.Kind, Enabled: enabled,
 		}
+		// P2a dry-run/Audit：只记录形状问题，不拒绝、不改登记表。
+		shapeWarnings := registryShapeWarnings(entry)
+		if len(shapeWarnings) > 0 {
+			if detail, err := json.Marshal(map[string]any{
+				"name": name, "kind": entry.Kind, "resources": res, "warnings": shapeWarnings,
+			}); err == nil {
+				_ = s.Store.InsertEvent("registry_shape_warning", "registry", string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
+			}
+		}
 		kept := st.Registry[:0]
 		for _, x := range st.Registry {
 			if x.Name != name {
@@ -76,7 +86,7 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		st.Registry = append(kept, entry)
-		return http.StatusOK, map[string]any{"ok": true, "entry": entry}
+		return http.StatusOK, map[string]any{"ok": true, "entry": entry, "warnings": shapeWarnings}
 	})
 }
 
@@ -99,4 +109,34 @@ func (s *Server) handleRegistryDelete(w http.ResponseWriter, r *http.Request) {
 		st.Registry = kept
 		return http.StatusOK, map[string]any{"ok": true, "removed": before - len(st.Registry)}
 	})
+}
+
+func registryShapeWarnings(e core.RegistryEntry) []string {
+	var w []string
+	has := func(x string) bool {
+		for _, r := range e.Resources {
+			if strings.EqualFold(r, x) {
+				return true
+			}
+		}
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(e.Kind)) {
+	case "game":
+		if !has("foreground") {
+			w = append(w, "kind=game 但未登记 foreground")
+		}
+		if !has("gpu") {
+			w = append(w, "kind=game 但未登记 gpu")
+		}
+	case "game-bg":
+		if has("foreground") {
+			w = append(w, "kind=game-bg 不应登记 foreground")
+		}
+	case "image", "video", "model":
+		if !has("gpu") {
+			w = append(w, "kind="+e.Kind+" 但未登记 gpu")
+		}
+	}
+	return w
 }
