@@ -537,3 +537,7 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-04 22:35）
 
 - `.handoff/20261204-223500-deploy-task-security-note.md` — **ArbiterDeploy 最高权限免 UAC 部署任务**现状、风险、删除命令、发布前复核
+
+## 最近交接卡（2026-12-04 22:50）
+
+- `.handoff/20261204-225000-card8-strata-weekly-registry.md` — CARD-8 Strata-Weekly registry 资源声明修正（无 gpu，未重启）

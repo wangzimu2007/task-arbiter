@@ -55,7 +55,7 @@ S2 provider 身份 ── S3 策略写权限 ── S4 holder proof
 - **L6 矩阵迁移预检（G1.5 新增）**：
   - 对 registry 全量模拟 legacy vs matrix，列出所有 `legacy allow → matrix ask` 的任务；
   - 每条必须处置：挪出保留段 / 用户批准例外 / 明确拒绝；不允许沉默跳过；
-  - `Strata-Weekly`（**周日** 10:00，model+GPU，heavy，无前台）切 on 后会被 ask；调度侧已把触发器改到 **周日 08:40**，`NextRun=2026-12-06 08:40`，在保留段前，矩阵 allow；
+  - `Strata-Weekly`（**周日** 08:40，原声明 model+GPU）资源声明已于 2026-12-04 修正为 **cpu+network / kind=verify，不再占 GPU**；矩阵迁移预检仍需按新画像复核；`NextRun=2026-12-06 08:40` 未变；
   - 检查 fail-closed 写入的 deferred 是否有消费端/告警；**没有就补消费者或改成显式失败告警，禁止“写了没人读”**；这是 G1.5 的硬阻塞；
   - `Strata每周自检` 的 `LastResult=1` 已排查：8080 未运行的旧误报，非真故障；判据修正卡在 `D:\qwen-image-2.1\.handoff\20261204-162721-strata-weekly-judgment-fix.md`；12-06 08:40 前该值仍会显示 1，不代表未修；
   - 矩阵环境变量已核实：Machine/User/Process 均未设置，代码默认 shadow。
