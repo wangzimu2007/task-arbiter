@@ -156,3 +156,35 @@ func TestCPULightTaskBypassesSlots(t *testing.T) {
 		t.Fatalf("第二个重 CPU 应被拒：%d %v", code, body)
 	}
 }
+
+// CARD-A Phase2 rate mode：budget 启用后，多个 stream 按真实速率预算放行，
+// 不再被旧的权重容量 1.0 挡住。
+func TestNetworkRateModeAllowsMultipleStreams(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	if err := s.Store.Update(func(st *core.State) error {
+		st.Resources["network"] = core.Resource{Capacity: 1}
+		st.Settings.NetworkBudgetKBps = 20000
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	create := func(title string) string {
+		code, body := createNetTask(t, s, title, 120, nil)
+		if code != 200 {
+			t.Fatalf("create %s: %d %v", title, code, body)
+		}
+		return body["task"].(map[string]any)["id"].(string)
+	}
+	first := create("云游戏1")
+	second := create("云游戏2")
+	third := create("云游戏3")
+	for _, id := range []string{first, second} {
+		if code, body := postAgent(t, s, "/api/acquire", map[string]any{"id": id}); code != 200 {
+			t.Fatalf("rate 预算内应允许 stream：%d %v", code, body)
+		}
+	}
+	code, body := postAgent(t, s, "/api/acquire", map[string]any{"id": third})
+	if code != 409 || body["rateBudgetKBps"] == nil {
+		t.Fatalf("第三个 stream 应被速率预算拒绝：%d %v", code, body)
+	}
+}

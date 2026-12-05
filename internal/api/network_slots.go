@@ -46,7 +46,7 @@ func (s *Server) handleNetworkSlots(w http.ResponseWriter, r *http.Request) {
 			vertices = append(vertices, map[string]any{
 				"taskId": l.TaskID, "title": l.Title, "leaseId": l.ID,
 				"class": core.NetworkClassOfLease(l), "weight": core.NetworkWeightOfLease(l),
-				"networkKBps": l.NetworkKBps, "expiresAt": eta.Format(time.RFC3339),
+				"networkKBps": core.NetworkKBpsOfLease(l), "expiresAt": eta.Format(time.RFC3339),
 			})
 		}
 	}

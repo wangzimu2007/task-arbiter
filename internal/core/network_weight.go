@@ -15,6 +15,13 @@ const (
 	NetworkWeightBulk   = 0.6
 	NetworkWeightNormal = 0.15
 	NetworkWeightLight  = 0.01
+
+	// Phase2 速率默认值（KB/s）。只有启用 settings.networkBudgetKBps 时才参与准入；
+	// 显式 networkKBps 优先。stream 约 64Mbps，bulk 约 128Mbps。
+	DefaultNetworkStreamKBps = 8000
+	DefaultNetworkBulkKBps   = 16000
+	DefaultNetworkNormalKBps = 1000
+	DefaultNetworkLightKBps  = 10
 )
 
 // ValidNetworkClass 判断显式等级是否合法（空=未指定，合法）。
@@ -76,6 +83,17 @@ func NetworkClassOfLease(l Lease) string {
 	if c := strings.ToLower(strings.TrimSpace(l.NetworkClass)); c != "" {
 		return c
 	}
+	// 兼容 Phase1 之前只写 NetworkWeight、没写 class 的租约。
+	switch l.NetworkWeight {
+	case NetworkWeightLight:
+		return NetworkClassLight
+	case NetworkWeightNormal:
+		return NetworkClassNormal
+	case NetworkWeightBulk:
+		return NetworkClassBulk
+	case NetworkWeightStream:
+		return NetworkClassStream
+	}
 	if l.Resources["network"] > 0 {
 		return NetworkClassStream
 	}
@@ -102,12 +120,46 @@ func NetworkUsed(leases []Lease) float64 {
 	return used
 }
 
-// NetworkRateUsedKBps 返回当前租约声明的 network 速率总和（KB/s）。
+// NetworkKBpsForClass 返回等级的默认速率（KB/s）。
+func NetworkKBpsForClass(class string) float64 {
+	switch strings.ToLower(strings.TrimSpace(class)) {
+	case NetworkClassStream:
+		return DefaultNetworkStreamKBps
+	case NetworkClassBulk:
+		return DefaultNetworkBulkKBps
+	case NetworkClassNormal:
+		return DefaultNetworkNormalKBps
+	case NetworkClassLight:
+		return DefaultNetworkLightKBps
+	}
+	return 0
+}
+
+// NetworkKBpsForTask 返回任务的 network 速率：显式值优先，否则按等级默认。
+func NetworkKBpsForTask(t *Task) float64 {
+	if t == nil || t.Resources["network"] <= 0 {
+		return 0
+	}
+	if t.NetworkKBps > 0 {
+		return t.NetworkKBps
+	}
+	return NetworkKBpsForClass(NetworkClassForTask(t))
+}
+
+// NetworkKBpsOfLease 返回租约的 network 速率；旧租约无速率时按等级默认。
+func NetworkKBpsOfLease(l Lease) float64 {
+	if l.NetworkKBps > 0 {
+		return l.NetworkKBps
+	}
+	return NetworkKBpsForClass(NetworkClassOfLease(l))
+}
+
+// NetworkRateUsedKBps 返回当前租约的 network 速率总和（KB/s）。
 func NetworkRateUsedKBps(leases []Lease) float64 {
 	var used float64
 	for _, l := range leases {
-		if l.NetworkKBps > 0 {
-			used += l.NetworkKBps
+		if l.Resources["network"] > 0 {
+			used += NetworkKBpsOfLease(l)
 		}
 	}
 	return used

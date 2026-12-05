@@ -50,7 +50,8 @@ func TestNetworkUsedLegacy(t *testing.T) {
 	if got := NetworkUsed(leases); got < want-1e-9 || got > want+1e-9 {
 		t.Fatalf("NetworkUsed=%v want %v", got, want)
 	}
-	if got := NetworkRateUsedKBps(leases); got != 0 {
-		t.Fatalf("NetworkRateUsedKBps=%v", got)
+	wantRate := float64(DefaultNetworkStreamKBps + DefaultNetworkLightKBps + DefaultNetworkNormalKBps)
+	if got := NetworkRateUsedKBps(leases); got != wantRate {
+		t.Fatalf("NetworkRateUsedKBps=%v want %v", got, wantRate)
 	}
 }

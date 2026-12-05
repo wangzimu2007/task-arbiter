@@ -495,7 +495,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		signin := isSigninTask(t)
 		networkClass := core.NetworkClassForTask(t)
-		networkKBps := t.NetworkKBps
+		networkKBps := core.NetworkKBpsForTask(t)
 		// 签到类永不拦截：并发上限、前台闸、槽位/让路、探针/账本全部跳过。
 		// 普通任务仍走下面的完整闸门，不能为了签到放宽。
 		if !signin {
@@ -687,7 +687,11 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			networkCap = 1
 		}
 		networkUsed := core.NetworkUsed(st.Leases)
-		if !signin && effective["network"] > 0 && networkUsed+networkWeight > float64(networkCap)+1e-9 {
+		// Phase2：budget>0 时进入速率模式；此时 network 由速率预算判定，不再被权重容量挡。
+		// budget=0 保持权重模式，完全兼容未配置的用户。
+		rateBudget := st.Settings.NetworkBudgetKBps
+		rateMode := rateBudget > 0
+		if !signin && !rateMode && effective["network"] > 0 && networkUsed+networkWeight > float64(networkCap)+1e-9 {
 			holders := make([]map[string]any, 0, 4)
 			retryAfterSec := 0
 			for _, l := range st.Leases {
@@ -721,9 +725,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		// Phase2：可选速率预算（KB/s）。light 任务保留 burst 通道，不受速率预留限制；
 		// budget=0 时关闭速率层，完全兼容旧行为。
-		rateBudget := st.Settings.NetworkBudgetKBps
 		rateUsed := core.NetworkRateUsedKBps(st.Leases)
-		if !signin && rateBudget > 0 && networkKBps > 0 && networkClass != core.NetworkClassLight &&
+		if !signin && rateMode && networkKBps > 0 && networkClass != core.NetworkClassLight &&
 			rateUsed+networkKBps > rateBudget+1e-9 {
 			holders := make([]map[string]any, 0, 4)
 			retryAfterSec := 0

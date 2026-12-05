@@ -222,7 +222,10 @@ v2 曾经只输出 `core.Debt` 原始结构（缺这三个字段），消费方�
 
 因此长任务 + 签到/巡检/发帖准备可以共存，两个重任务仍互斥。
 `POST /api/tasks` 可显式传 `networkClass`（stream/bulk/normal/light）；也可传 `networkKBps` 做 Phase2 速率预留。
-`settings.networkBudgetKBps` > 0 时启用速率预算；`light` 任务保留 burst 通道。
+`settings.networkBudgetKBps` > 0 时启用**速率模式**：network 改由 KB/s 预算判定，不再被权重容量挡住；
+默认速率 `stream=8000 KB/s`、`bulk=16000`、`normal=1000`、`light=10`，任务可显式 `networkKBps` 覆盖。
+两个 stream 默认共 16000 KB/s，只要预算 ≥16000 就能并行；`light` 任务保留 burst 通道。
+budget=0 或任务未声明 network 时，仍走权重模式。
 `GET /api/slots/network` 返回 `capacity/used/free/rateUsedKBps/rateBudgetKBps/holders[]/retryAfterSec`；
 holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 `/api/state.leases` 的 `networkWeight/networkClass/networkKBps` 是实际值；旧租约缺省按 `stream` 兼容。
