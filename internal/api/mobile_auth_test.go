@@ -595,7 +595,7 @@ func TestMobileUnknownPathRequiresSession(t *testing.T) {
 	s, _ := newMobileTestServer(t)
 
 	// 没有会话：401（而不是 404 —— 不给未认证请求枚举移动路径）。
-	rec := doMobileReq(t, s, mobileReqOpts{method: http.MethodGet, path: "/api/mobile/state", host: mobileTestHost})
+	rec := doMobileReq(t, s, mobileReqOpts{method: http.MethodGet, path: "/api/mobile/__unknown__", host: mobileTestHost})
 	if rec.Code != http.StatusUnauthorized || mobileErrCode(t, rec) != "unauthorized" {
 		t.Fatalf("未配对访问移动接口应 401：%d %s", rec.Code, rec.Body.String())
 	}
@@ -606,9 +606,9 @@ func TestMobileUnknownPathRequiresSession(t *testing.T) {
 	}
 
 	cookie := pairMobileSession(t, s)
-	// 有会话：未注册路径 404（A2 facade 尚未追加），说明已通过会话闸门。
+	// 有会话：未注册路径 404，说明已通过会话闸门。
 	rec = doMobileReq(t, s, mobileReqOpts{
-		method: http.MethodGet, path: "/api/mobile/state", host: mobileTestHost, cookie: cookie,
+		method: http.MethodGet, path: "/api/mobile/__unknown__", host: mobileTestHost, cookie: cookie,
 	})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("已认证访问未注册移动路径应 404，实际 %d %s", rec.Code, rec.Body.String())
@@ -616,7 +616,7 @@ func TestMobileUnknownPathRequiresSession(t *testing.T) {
 
 	// 写接口必须带 X-Arbiter-Mobile: 1（lane 统一强制，A2 facade 不用各自重复）。
 	rec = doMobileReq(t, s, mobileReqOpts{
-		method: http.MethodPost, path: "/api/mobile/approve", host: mobileTestHost, cookie: cookie,
+		method: http.MethodPost, path: "/api/mobile/__unknown__", host: mobileTestHost, cookie: cookie,
 		body: map[string]any{"id": "task-1"},
 	})
 	if rec.Code != http.StatusForbidden || mobileErrCode(t, rec) != "csrf_header_required" {
@@ -624,7 +624,7 @@ func TestMobileUnknownPathRequiresSession(t *testing.T) {
 	}
 	rec = doMobileReq(t, s, mobileReqOpts{
 		method:  http.MethodPost,
-		path:    "/api/mobile/approve",
+		path:    "/api/mobile/__unknown__",
 		host:    mobileTestHost,
 		cookie:  cookie,
 		headers: map[string]string{HeaderMobileClient: MobileClientValue},
