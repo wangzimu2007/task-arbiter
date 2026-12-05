@@ -211,6 +211,13 @@ v2 曾经只输出 `core.Debt` 原始结构（缺这三个字段），消费方�
 
 **T45：CPU 槽位 vs 利用率（只增字段，老客户端忽略即可）**
 
+**network 权重（CARD-A）**：network 不再按布尔独占，而按权重累计。容量仍为 1.0；
+重任务（`durationMin > 15`、`kind=game` 或声明 `foreground`）占 0.9，轻任务（≤15 分钟且不占前台）占 0.01。
+因此长任务 + 签到/巡检/发帖准备可以共存，两个重任务仍互斥。
+`/api/state.leases` 的 `networkWeight` 是实际权重（旧租约缺省按 0.9 兼容）。
+network 不足的 409 响应带 `slot/used/capacity/weight/holders[]/retryAfterSec`；
+每个 holder 含 `taskId/title/leaseId/weight/expiresAt`。
+
 `usage.cpu` / `cpuSlots` 是**租约槽位（名额）**，不是 CPU 占用率；CPU 占用率看 `ledger.cpu.utilTotalPct`。
 2026-12-02 实测误报：机器 24 逻辑核、总 CPU 12.6%、单核 core12 88%，arbiter 账面
 `resources.cpu.capacity=2`、`usage.cpu=1`，旧文案把它写成「CPU 已满 1/2」，被读成「CPU 1/1 满 /

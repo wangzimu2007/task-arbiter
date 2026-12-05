@@ -27,7 +27,7 @@ func TestSigninBypassesNetworkSlots(t *testing.T) {
 	// 普通任务：network 槽位不足，仍应拒绝。
 	code, body := postAgent(t, s, "/api/tasks", map[string]any{
 		"title": "普通网络任务", "kind": "file", "resources": []string{"network"},
-		"durationMin": 5,
+		"durationMin": 60,
 	})
 	if code != 200 {
 		t.Fatalf("普通任务创建失败：%d %v", code, body)

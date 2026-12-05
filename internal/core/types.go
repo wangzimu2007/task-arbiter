@@ -453,7 +453,9 @@ type Lease struct {
 	MaxConcurrent  int            `json:"maxConcurrent,omitempty"`
 	EstimatedItems int            `json:"estimatedItems,omitempty"`
 	Resources      map[string]int `json:"resources"`
-	HolderPID      int            `json:"holderPid,omitempty"`
+	// NetworkWeight 是 CARD-A 的 network 权重（0.9 重 / 0.01 轻）；0=旧租约按重任务兼容。
+	NetworkWeight float64 `json:"networkWeight,omitempty"`
+	HolderPID     int     `json:"holderPid,omitempty"`
 	// TargetPID/ForegroundMode 是 P0 前台接管的归属事实；旧租约为空/零值。
 	TargetPID      int           `json:"targetPid,omitempty"`
 	ForegroundMode string        `json:"foregroundMode,omitempty"`

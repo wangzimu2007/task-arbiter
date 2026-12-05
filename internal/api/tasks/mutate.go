@@ -655,6 +655,51 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		for k, v := range cardModel.ResourceView(st.Resources) {
 			capacity[k] = v.Capacity
 		}
+		// CARD-A：network 不再按布尔独占，而按权重累计。capacity 仍是 1.0：
+		// 重任务 0.9、轻任务 0.01；两个重任务仍互斥，长任务+签到/巡检可共存。
+		networkWeight := core.NetworkWeightForTask(t)
+		networkCap := capacity["network"]
+		if networkCap <= 0 {
+			networkCap = 1
+		}
+		networkUsed := core.NetworkUsed(st.Leases)
+		if !signin && effective["network"] > 0 && networkUsed+networkWeight > float64(networkCap)+1e-9 {
+			holders := make([]map[string]any, 0, 4)
+			retryAfterSec := 0
+			for _, l := range st.Leases {
+				if l.Resources["network"] <= 0 {
+					continue
+				}
+				eta := l.ExpiresAt.Std()
+				secs := int(time.Until(eta).Seconds())
+				if secs < 0 {
+					secs = 0
+				}
+				if retryAfterSec == 0 || (secs > 0 && secs < retryAfterSec) {
+					retryAfterSec = secs
+				}
+				holders = append(holders, map[string]any{
+					"taskId": l.TaskID, "title": l.Title, "leaseId": l.ID,
+					"weight": core.NetworkWeightOfLease(l), "expiresAt": eta.Format(time.RFC3339),
+				})
+			}
+			body := errBody("resource_busy", fmt.Sprintf("network 槽位不足：已用 %.2f/%.2f（轻任务 0.01，重任务 0.9）", networkUsed, float64(networkCap)))
+			body["slot"] = "network"
+			body["used"] = networkUsed
+			body["capacity"] = networkCap
+			body["weight"] = networkWeight
+			body["holders"] = holders
+			body["retryAfterSec"] = retryAfterSec
+			return http.StatusConflict, body
+		}
+		// network 由上面的权重检查负责；余下资源仍走原有 int 槽位闸门。
+		admitNeed := withoutResource(effective, "network")
+		admitCapacity := make(map[string]int, len(capacity))
+		for k, v := range capacity {
+			if k != "network" {
+				admitCapacity[k] = v
+			}
+		}
 		if signin {
 			// 签到豁免会跳过槽位；这里把超占事实写进日志/审计，避免“看不见”。
 			capMap := core.CapacityOf(st)
@@ -674,14 +719,14 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !signin {
-			if ok, why := core.Allocate(st.Leases, effective, capacity); !ok {
+			if ok, why := core.Allocate(st.Leases, admitNeed, admitCapacity); !ok {
 				// 卡模式下把笼统的「gpu:1 槽位不足」换成含卡名的文案（同卡容量 1）。
 				if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
 					if reason := cardSlotReason(st.Leases, cardModel, cardDecision.Key); reason != "" {
 						why = reason
 					}
 				}
-				blockers := core.Blockers(st.Leases, effective)
+				blockers := core.Blockers(st.Leases, admitNeed)
 				prioCtx := apibase.PriorityContext(st, now)
 				cfg := preempt.DefaultConfig()
 				holders := make([]map[string]any, 0, len(blockers))
@@ -701,6 +746,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					holders = append(holders, map[string]any{
 						"taskId":       holder.ID,
 						"title":        holder.Title,
+						"leaseId":      b.ID,
+						"expiresAt":    b.ExpiresAt.Std().Format(time.RFC3339),
 						"yieldable":    yieldable && !needsManual,
 						"needsManual":  needsManual,
 						"priorityTier": enriched.PriorityTier,
@@ -786,6 +833,11 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			clone.Resources = withoutCardKeys(effective)
 			admitTask = &clone
 		}
+		if admitTask.Resources["network"] > 0 {
+			clone := *admitTask
+			clone.Resources = withoutResource(admitTask.Resources, "network")
+			admitTask = &clone
+		}
 		if !signin {
 			if ok, why := core.Admit(st, admitTask, probe, s.Policy); !ok {
 				return http.StatusConflict, errBody("resource_busy", why)
@@ -821,6 +873,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			EstimatedItems: t.EstimatedItems,
 			TargetPID:      t.TargetPID,
 			Resources:      effective,
+			NetworkWeight:  networkWeight,
 			// v1 契约：acquire 请求可带 pid（wrap-task 传自己的 PID），写进 holderPid。
 			// v2 之前漏了这个字段，导致过期宽限判活永远拿不到 PID；T46 自动绑定也依赖它。
 			HolderPID: leaseHolderPID,
@@ -914,6 +967,18 @@ func replaceCardKey(res map[string]int, key string) map[string]int {
 		out[k] = v
 	}
 	out[key] = 1
+	return out
+}
+
+// withoutResource 复制一份去掉指定资源的资源表；不修改入参。
+func withoutResource(res map[string]int, name string) map[string]int {
+	out := make(map[string]int, len(res))
+	for k, v := range res {
+		if k == name {
+			continue
+		}
+		out[k] = v
+	}
 	return out
 }
 

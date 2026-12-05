@@ -575,3 +575,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 13:05）
 
 - `.handoff/20261205-130500-card9-overcommit-observability.md` — 卡9：state.slots/超占审计/attempts/清理探针；arbiter 未部署 slots
+## 最近交接卡（2026-12-05 13:50）
+
+- `.handoff/20261205-135000-network-weight.md` — network 权重制：重 0.9/轻 0.01，409 带持有者+ETA；待维护窗口部署
