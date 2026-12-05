@@ -33,7 +33,7 @@ var defaultSpeedTestURLs = []string{
 	"https://mirrors.ustc.edu.cn/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
 	"https://mirrors.tuna.tsinghua.edu.cn/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
 	// 国内镜像 WAF 时兜底；Cloudflare 支持 __down?bytes=，客户端只读固定稳态窗口。
-	"https://speed.cloudflare.com/__down?bytes=536870912",
+	"https://speed.cloudflare.com/__down?bytes=67108864",
 }
 
 // ErrSpeedTestSkipped 表示当前有租约，测速跳过（不是失败）。
