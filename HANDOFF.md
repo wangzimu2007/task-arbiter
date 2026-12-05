@@ -572,3 +572,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 12:20）
 
 - `.handoff/20261205-122000-card8-signin-no-retry.md` — 卡8 签到被拒/无重试：acquire 四层补 signin 豁免；测试过，待维护窗口部署
+## 最近交接卡（2026-12-05 13:05）
+
+- `.handoff/20261205-130500-card9-overcommit-observability.md` — 卡9：state.slots/超占审计/attempts/清理探针；arbiter 未部署 slots
