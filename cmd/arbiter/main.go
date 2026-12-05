@@ -449,6 +449,10 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	// 数据目录与服务端运行时文件同源（ARBITER_DATA_DIR 或默认 data），不写死。
 	backupCtx, stopBackup := context.WithCancel(context.Background())
 	srv.StartBackupAuto(backupCtx)
+	// CARD-A：空闲时定期测真实带宽，按实测 80% 自动更新 networkBudgetKBps。
+	// 首轮延迟 1 分钟；有租约时跳过；失败不覆盖已有预算。
+	speedCtx, stopSpeed := context.WithCancel(context.Background())
+	safego.Go("network-speedtest", func() { srv.RunNetworkSpeedTestLoop(speedCtx, 30*time.Minute) })
 	// 局域网相关提示：开了就先把令牌准备好（启动时读一次/没有就生成），日志只给路径不给内容；
 	// 如果设置开了但显式 -addr 绑的是仅本机地址，要说清楚"为什么不生效"。
 	if settings, err := db.Settings(); err == nil {
@@ -508,6 +512,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 		srv.WriteShutdownAudit()
 		stopCoreUtil()
 		stopMetrics()
+		stopSpeed()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {

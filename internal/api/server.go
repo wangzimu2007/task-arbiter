@@ -29,6 +29,10 @@ import (
 type Server struct {
 	apibase.Server
 
+	// 定期 network 测速（生产默认 30 分钟；测试可换成 httptest client/URL）。
+	SpeedTestClient *http.Client
+	SpeedTestURL    string
+
 	// ---- T70 可观测性 ----
 	// httpMetrics 是进程内 Prometheus 指标注册表（请求计数/时延直方图），
 	// 懒初始化：零值 Server（极少数测试）也能安全使用；生产走 New 后第一次请求建表。
@@ -241,8 +245,14 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"backupAuto": s.BackupAutoState(),
 		"resources":  cardModel.ResourceView(st.Resources),
 		"slots":      s.ResourceSlotsView(cardModel.ResourceView(st.Resources), st.Leases),
-		"usage":      usage,
-		"cpuSlots":   cpuSlots,
+		"networkSpeedTest": map[string]any{
+			"measuredKBps": st.Settings.NetworkMeasuredKBps,
+			"budgetKBps":   st.Settings.NetworkBudgetKBps,
+			"at":           st.Settings.NetworkSpeedTestAt,
+			"error":        st.Settings.NetworkSpeedTestError,
+		},
+		"usage":    usage,
+		"cpuSlots": cpuSlots,
 		// T46：CPU 拓扑（逻辑核/物理核/SMT 兄弟/P|E/处理器组/affinity/预留核/建议示例）。
 		"cpuTopology": cpuTopology,
 		// T49（只增字段）：GPU 卡事实 + 每卡槽位/显存/利用率/占用任务。

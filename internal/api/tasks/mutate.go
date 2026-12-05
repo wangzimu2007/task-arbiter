@@ -692,6 +692,10 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		rateBudget := st.Settings.NetworkBudgetKBps
 		rateMode := rateBudget > 0
 		if !signin && !rateMode && effective["network"] > 0 && networkUsed+networkWeight > float64(networkCap)+1e-9 {
+			// CARD-A：仅严格更高 P 级可请求低 P 级 network 租约让路；同级不互踢。
+			if ok, body := s.requestNetworkYield(st, t, now); ok {
+				return http.StatusConflict, body
+			}
 			holders := make([]map[string]any, 0, 4)
 			retryAfterSec := 0
 			for _, l := range st.Leases {
@@ -728,6 +732,9 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		rateUsed := core.NetworkRateUsedKBps(st.Leases)
 		if !signin && rateMode && networkKBps > 0 && networkClass != core.NetworkClassLight &&
 			rateUsed+networkKBps > rateBudget+1e-9 {
+			if ok, body := s.requestNetworkYield(st, t, now); ok {
+				return http.StatusConflict, body
+			}
 			holders := make([]map[string]any, 0, 4)
 			retryAfterSec := 0
 			for _, l := range st.Leases {
@@ -1047,6 +1054,74 @@ func replaceCardKey(res map[string]int, key string) map[string]int {
 	}
 	out[key] = 1
 	return out
+}
+
+// priorityRank 越小优先级越高：P-1=0, P0=1 ... P3=4；非法/自动走 P2。
+func priorityRank(tier string) int {
+	switch tier {
+	case "P-1":
+		return 0
+	case "P0":
+		return 1
+	case "P1":
+		return 2
+	case "P2":
+		return 3
+	case "P3":
+		return 4
+	}
+	return 3
+}
+
+// requestNetworkYield 在 network 不足时，尝试让「严格更低优先级」的 network 租约让路。
+// 只设置 yield 请求（由低优先级 wrapper 轮询后退出），不直接杀进程；同级/更高持有者不动。
+func (s *Server) requestNetworkYield(st *core.State, t *core.Task, now time.Time) (bool, map[string]any) {
+	ctx := apibase.PriorityContext(st, now)
+	newTier := priority.Enrich(*t, ctx).PriorityTier
+	newRank := priorityRank(newTier)
+	bestIdx := -1
+	bestRank := -1
+	for i := range st.Leases {
+		l := &st.Leases[i]
+		if l.Resources["network"] <= 0 {
+			continue
+		}
+		holder := FindTask(st, l.TaskID)
+		if holder == nil || !core.IsYieldable(holder) {
+			continue
+		}
+		holderTier := priority.Enrich(*holder, ctx).PriorityTier
+		rank := priorityRank(holderTier)
+		if rank <= newRank {
+			continue
+		}
+		if bestIdx < 0 || rank > bestRank {
+			bestIdx, bestRank = i, rank
+		}
+	}
+	if bestIdx < 0 {
+		return false, nil
+	}
+	l := &st.Leases[bestIdx]
+	cfg := preempt.DefaultConfig()
+	_ = preempt.RequestYield(l, *t, now, cfg)
+	holders := []map[string]any{{
+		"taskId": l.TaskID, "title": l.Title, "leaseId": l.ID,
+		"class": core.NetworkClassOfLease(*l), "weight": core.NetworkWeightOfLease(*l),
+		"networkKBps": core.NetworkKBpsOfLease(*l),
+		"expiresAt":   l.ExpiresAt.Std().Format(time.RFC3339),
+	}}
+	detail, _ := json.Marshal(map[string]any{
+		"byTaskId": t.ID, "byTitle": t.Title,
+		"holderTaskId": l.TaskID, "holderTitle": l.Title, "leaseId": l.ID,
+	})
+	_ = s.Store.InsertEvent("network_yield_requested", ActorOfRequest(nil), string(detail), now.Format("2006-01-02T15:04:05"))
+	body := errBody("yield_requested", "已请求低优先级任务让出 network，等待其退出后重试")
+	body["code"] = "yield_requested"
+	body["holders"] = holders
+	body["retryAfterSec"] = int(cfg.YieldGrace / time.Second)
+	body["yieldRequested"] = true
+	return true, body
 }
 
 // withoutResource 复制一份去掉指定资源的资源表；不修改入参。

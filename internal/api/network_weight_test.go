@@ -188,3 +188,64 @@ func TestNetworkRateModeAllowsMultipleStreams(t *testing.T) {
 		t.Fatalf("第三个 stream 应被速率预算拒绝：%d %v", code, body)
 	}
 }
+
+// CARD-A 驱逐：P0 可请求 P3 network 租约让路；同级不互踢。
+func TestNetworkPriorityYield(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	if err := s.Store.Update(func(st *core.State) error {
+		st.Resources["network"] = core.Resource{Capacity: 1}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	create := func(title, priority string) string {
+		code, body := createNetTask(t, s, title, 120, map[string]any{"priority": priority})
+		if code != 200 {
+			t.Fatalf("create %s: %d %v", title, code, body)
+		}
+		return body["task"].(map[string]any)["id"].(string)
+	}
+	acquire := func(id string) (int, map[string]any) {
+		return postAgent(t, s, "/api/acquire", map[string]any{"id": id})
+	}
+	low := create("低优先级云游戏", "P3")
+	lowCode, lowBody := acquire(low)
+	if lowCode != 200 {
+		t.Fatalf("低优先级先拿租约：%d %v", lowCode, lowBody)
+	}
+	lowLease := lowBody["lease"].(map[string]any)["id"].(string)
+
+	// 同级（P3）不能驱逐，普通 409。
+	same := create("同级云游戏", "P3")
+	if code, body := acquire(same); code != 409 || body["yieldRequested"] != nil {
+		t.Fatalf("同级不应驱逐：%d %v", code, body)
+	}
+
+	// P0 可请求 P3 让路。
+	high := create("高优先级云游戏", "P0")
+	code, body := acquire(high)
+	if code != 409 || body["yieldRequested"] != true {
+		t.Fatalf("P0 应请求 P3 让路：%d %v", code, body)
+	}
+	st, _ := s.Store.Load()
+	found := false
+	for _, l := range st.Leases {
+		if l.ID == lowLease {
+			found = true
+			if l.YieldRequested == nil {
+				t.Fatalf("P3 租约应收到 yieldRequested")
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("找不到低优先级 lease")
+	}
+
+	// 低优先级释放后，高优先级可重新拿到。
+	if code, body := postAgent(t, s, "/api/release", map[string]any{"taskId": low, "leaseId": lowLease, "result": "yielded"}); code != 200 {
+		t.Fatalf("release low: %d %v", code, body)
+	}
+	if code, body := acquire(high); code != 200 {
+		t.Fatalf("高优先级重试应拿到租约：%d %v", code, body)
+	}
+}
