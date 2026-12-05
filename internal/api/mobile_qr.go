@@ -38,14 +38,16 @@ type mobileQRCode struct {
 }
 
 type mobileQRRequest struct {
-	id           string
-	createdAt    time.Time
-	expiresAt    time.Time
-	status       string // pending / approved / denied
-	host         string
-	userAgent    string
-	session      *mobileSessionRecord
-	sessionToken string
+	id            string
+	createdAt     time.Time
+	expiresAt     time.Time
+	status        string // pending / approved / denied
+	host          string
+	userAgent     string
+	device        string
+	tailscaleUser string
+	session       *mobileSessionRecord
+	sessionToken  string
 }
 
 type mobileQRState struct {
@@ -89,6 +91,27 @@ func mobileQRUserAgent(r *http.Request) string {
 		ua = ua[:120]
 	}
 	return ua
+}
+
+// mobileDeviceLabel 从 UA 给出便于用户辨认的设备描述；只用于展示，绝不用于授权。
+func mobileDeviceLabel(ua string) string {
+	l := strings.ToLower(ua)
+	switch {
+	case strings.Contains(l, "harmonyos") || strings.Contains(l, "harmony"):
+		return "鸿蒙 / HarmonyOS"
+	case strings.Contains(l, "android"):
+		return "Android"
+	case strings.Contains(l, "iphone") || strings.Contains(l, "ipad"):
+		return "iPhone / iPad"
+	case strings.Contains(l, "windows"):
+		return "Windows"
+	case strings.Contains(l, "macintosh") || strings.Contains(l, "mac os"):
+		return "macOS"
+	case strings.Contains(l, "linux"):
+		return "Linux"
+	default:
+		return "未知设备"
+	}
 }
 
 // handleQRCode 处理 POST /api/mobile/qr/code：桌面签发 60s 一次性 QR 码。
@@ -205,14 +228,16 @@ func (ma *mobileAuth) handleQRClaim(w http.ResponseWriter, r *http.Request) {
 		scopes:    mobileSessionScopes(),
 	}
 	pairReq := &mobileQRRequest{
-		id:           "qr-" + requestID,
-		createdAt:    now,
-		expiresAt:    now.Add(mobileQRRequestTTL),
-		status:       "pending",
-		host:         mobileAuditHost(r),
-		userAgent:    mobileQRUserAgent(r),
-		session:      sess,
-		sessionToken: token,
+		id:            "qr-" + requestID,
+		createdAt:     now,
+		expiresAt:     now.Add(mobileQRRequestTTL),
+		status:        "pending",
+		host:          mobileAuditHost(r),
+		userAgent:     mobileQRUserAgent(r),
+		device:        mobileDeviceLabel(r.UserAgent()),
+		tailscaleUser: strings.TrimSpace(r.Header.Get("Tailscale-User-Login")),
+		session:       sess,
+		sessionToken:  token,
 	}
 	qr.requests = append(qr.requests, pairReq)
 	qr.mu.Unlock()
@@ -351,6 +376,7 @@ func (ma *mobileAuth) handleQRPending(w http.ResponseWriter, r *http.Request) {
 			"requestId": x.id, "createdAt": x.createdAt.Format(mobileTimeLayout),
 			"expiresAt": x.expiresAt.Format(mobileTimeLayout),
 			"host":      x.host, "userAgent": x.userAgent,
+			"device": x.device, "tailscaleUser": x.tailscaleUser,
 		})
 	}
 	qr.mu.Unlock()

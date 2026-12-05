@@ -1853,6 +1853,8 @@
       .main-tabs [data-tab-btn] { padding: 4px 11px; font-size: 12px; }
     }
   #mobilePairQR svg { display:block; width:min(280px, 100%); height:auto; }
+  #mobilePairAlert[hidden] { display: none !important; }
+  #mobilePairAlert button { cursor:pointer; border:1px solid #d8d2c6; background:#f7f3ea; color:#1f2933; border-radius:8px; padding:9px 16px; }
   </style>
   <script src="qrcode-generator.js"></script>
 </head>
@@ -17878,6 +17880,52 @@ function auditCategoryLabel(cat, tf) {
       }
     }
 
+    // ---------- 手机配对全局悬浮确认窗（独立于设置抽屉） ----------
+    let mobilePairAlertSeen = {};
+    let mobilePairAlertCurrent = null;
+    function mobileAlertShow(item) {
+      mobilePairAlertCurrent = item;
+      const set = (id, v) => { const el = $(id); if (el) el.textContent = v || "—"; };
+      set("mobileAlertDevice", item.device || "未知设备");
+      set("mobileAlertUA", item.userAgent || "—");
+      set("mobileAlertUser", item.tailscaleUser || "Tailscale 用户未提供");
+      set("mobileAlertAt", String(item.createdAt || "").replace("T", " "));
+      set("mobileAlertID", item.requestId || "—");
+      const box = $("mobilePairAlert");
+      if (box) { box.hidden = false; box.setAttribute("aria-hidden", "false"); }
+    }
+    async function pollMobilePairAlerts() {
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      if (!app || typeof app.ListMobilePairRequests !== "function") return;
+      try {
+        const res = JSON.parse((await app.ListMobilePairRequests()) || "{}");
+        const items = Array.isArray(res.items) ? res.items : [];
+        for (const item of items) {
+          if (!item || !item.requestId || mobilePairAlertSeen[item.requestId]) continue;
+          mobilePairAlertSeen[item.requestId] = true;
+          mobileAlertShow(item);
+          break;
+        }
+      } catch (e) { /* 未连接桌面桥时忽略 */ }
+    }
+    async function mobileAlertAnswer(approve) {
+      const item = mobilePairAlertCurrent;
+      const box = $("mobilePairAlert");
+      if (box) { box.hidden = true; box.setAttribute("aria-hidden", "true"); }
+      mobilePairAlertCurrent = null;
+      if (!item) return;
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      if (!app || typeof app.ConfirmMobilePair !== "function") return;
+      try {
+        await app.ConfirmMobilePair(item.requestId, approve);
+      } catch (e) { /* 失败时下一次轮询仍会显示（如果还存在） */ }
+      pollMobilePairAlerts();
+    }
+    if ($("mobileAlertApprove")) $("mobileAlertApprove").addEventListener("click", () => mobileAlertAnswer(true));
+    if ($("mobileAlertDeny")) $("mobileAlertDeny").addEventListener("click", () => mobileAlertAnswer(false));
+    setInterval(pollMobilePairAlerts, 3000);
+    setTimeout(pollMobilePairAlerts, 1200);
+
     // ---------- T19：安全档位预设（卡片选择 + 二次确认 + 风险说明表） ----------
     // 数据流：打开抽屉 → GET /api/security/presets（档位表 + 当前匹配）→ 画 6 张卡片；
     // 点卡片 → 二次确认（高风险档位写清后果）→ POST /api/security/preset → 回填设置并重画。
@@ -19661,5 +19709,22 @@ function auditCategoryLabel(cat, tf) {
   if (document.readyState !== "loading") renderDiag();
 })();
 </script>
+<div id="mobilePairAlert" hidden style="position:fixed;inset:0;z-index:900;background:rgba(10,15,20,.55);display:flex;align-items:center;justify-content:center;padding:20px">
+  <div role="dialog" aria-modal="true" aria-labelledby="mobilePairAlertTitle" style="background:#fff;color:#1f2933;border-radius:16px;padding:22px;max-width:420px;width:100%;box-shadow:0 18px 60px rgba(0,0,0,.35)">
+    <h3 id="mobilePairAlertTitle" style="margin:0 0 6px;font-size:18px">手机请求配对</h3>
+    <p style="margin:0 0 14px;color:#6b7280;font-size:13px">确认后才会给这台手机下发移动会话。</p>
+    <dl style="display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:13px;margin:0 0 18px">
+      <dt style="color:#6b7280">设备</dt><dd id="mobileAlertDevice" style="margin:0">—</dd>
+      <dt style="color:#6b7280">系统/浏览器</dt><dd id="mobileAlertUA" style="margin:0;word-break:break-word">—</dd>
+      <dt style="color:#6b7280">Tailscale 用户</dt><dd id="mobileAlertUser" style="margin:0">—</dd>
+      <dt style="color:#6b7280">请求时间</dt><dd id="mobileAlertAt" style="margin:0">—</dd>
+      <dt style="color:#6b7280">请求 ID</dt><dd id="mobileAlertID" style="margin:0;font-family:monospace;font-size:12px">—</dd>
+    </dl>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button id="mobileAlertDeny" type="button">拒绝</button>
+      <button id="mobileAlertApprove" type="button" style="background:#2f5d50;color:#fff;border:0;border-radius:8px;padding:9px 16px">确认这台手机</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
