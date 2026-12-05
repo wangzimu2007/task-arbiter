@@ -924,6 +924,7 @@
             if (code) {
               stopMobileScan();
               if (dialog && dialog.open) dialog.close();
+              qrMode = true;
               $('codeInput').value = code;
               showNotice('ok', '已扫码，点“配对”，然后在电脑上确认。');
               $('pairBtn').focus();

@@ -1852,7 +1852,7 @@
       .main-tabs { padding: 7px 12px; }
       .main-tabs [data-tab-btn] { padding: 4px 11px; font-size: 12px; }
     }
-  #mobilePairQR svg { display:block; width:min(380px, 100%); height:auto; }
+  #mobilePairQR svg { display:block; width:min(280px, 100%); height:auto; }
   </style>
   <script src="qrcode-generator.js"></script>
 </head>
@@ -17782,7 +17782,7 @@ function auditCategoryLabel(cat, tf) {
         qr.addData(String(url));
         qr.make();
         // 只渲染本地 qrcode-generator 生成的 SVG，不含任何远端资源。
-        box.innerHTML = qr.createSvgTag({ cellSize: 8, margin: 4 });
+        box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3 });
       } catch (e) {
         box.textContent = "二维码生成失败，请手动输入配对码。";
       }
