@@ -243,7 +243,7 @@
       <button id="scanClose" type="button" style="background:none;border:0;color:#fff;font-size:22px;line-height:1">×</button>
     </div>
     <video id="scanVideo" playsinline muted style="width:min(92vw,520px);max-height:60vh;object-fit:cover;display:block;background:#000"></video>
-    <div id="scanHint" style="padding:8px 12px;font-size:12px;color:#aaa">把二维码放进画面，识别后自动填入配对码。</div>
+    <div id="scanHint" style="padding:8px 12px;font-size:12px;color:#aaa">距离二维码约 20–30 厘米，等画面清晰/对焦后再识别。</div>
   </dialog>
 
   <script>
@@ -910,7 +910,7 @@
         if (dialog && dialog.showModal) dialog.showModal();
         hint.textContent = '把二维码放进画面…';
         scanTimer = setInterval(async function () {
-          if (!video.videoWidth) return;
+          if (!video.videoWidth || video.readyState < 2) return;
           try {
             var codes = await detector.detect(video);
             for (var i = 0; i < codes.length; i++) {
