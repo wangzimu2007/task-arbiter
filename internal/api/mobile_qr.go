@@ -286,7 +286,8 @@ func (ma *mobileAuth) handleQRStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	// approved：一次性下发 cookie，然后删除请求。
 	ma.setSessionCookie(w, req.sessionToken, req.session.expiresAt)
-	ma.removeQRSessionLocked(qr, matched)
+	// 只删配对请求，保留会话：cookie 刚要生效，删掉会话会让手机紧接着 401。
+	removeQRRequestLocked(qr, matched)
 	qr.mu.Unlock()
 	ma.audit("mobile_paired", "mobile", map[string]any{
 		"sessionId": req.session.id,
@@ -300,6 +301,14 @@ func (ma *mobileAuth) handleQRStatus(w http.ResponseWriter, r *http.Request) {
 		"expiresAt": req.session.expiresAt.Format(mobileTimeLayout),
 		"scopes":    req.session.scopes,
 	})
+}
+
+// removeQRRequestLocked 只删除配对请求，不碰已签发的会话。
+func removeQRRequestLocked(qr *mobileQRState, idx int) {
+	if idx < 0 || idx >= len(qr.requests) {
+		return
+	}
+	qr.requests = append(qr.requests[:idx], qr.requests[idx+1:]...)
 }
 
 func (ma *mobileAuth) removeQRSessionLocked(qr *mobileQRState, idx int) {

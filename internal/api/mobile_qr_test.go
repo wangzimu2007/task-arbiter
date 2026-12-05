@@ -72,6 +72,13 @@ func TestMobileQRDesktopConfirmation(t *testing.T) {
 	if cookie == nil {
 		t.Fatalf("approved 响应应下发会话 cookie")
 	}
+	// 确认后会话必须真的可用，否则手机会在 loadState 立刻 401。
+	rec = doMobileReq(t, s, mobileReqOpts{
+		method: http.MethodGet, path: MobileStatePath, host: mobileTestHost, cookie: cookie,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("确认后 state 应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
 
 	// 重放同一个 requestId 不应再发 cookie。
 	rec = doMobileReq(t, s, mobileReqOpts{
