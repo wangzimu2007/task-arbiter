@@ -72,7 +72,7 @@ func buildToastScript(title, body string, sound bool) string {
 	if title == "" {
 		title = "任务仲裁"
 	}
-	soundLine := "$sound = " + map[bool]string{true: "true", false: "false"}[sound]
+	soundLine := "$sound = " + map[bool]string{true: "$true", false: "$false"}[sound]
 	return `$ErrorActionPreference = 'Stop'
 $title = ` + psQuote(title) + `
 $body = ` + psQuote(body) + `
