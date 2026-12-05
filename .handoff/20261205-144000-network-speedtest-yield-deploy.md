@@ -28,13 +28,14 @@
 
 ## live 验证（国内测速源）
 
-- `health.commit=9648ce2`，pid 31276；
-- 国内镜像 10MB 首轮：`measuredKBps=13200.1`（≈103Mbps），`budgetKBps=10560.1`；
-- 3 路 stream（各 1000 KB/s）同时 acquire 成功，`rateUsedKBps=3000/10560`；
+- `health.commit=d0814ce`，pid 48348；
+- v2 首轮：4 路聚合 `measuredKBps=38976.6`（≈305Mbps），单流 `singleStreamKBps=12304.6`（≈96Mbps），TTFB `88.7ms`，抖动 `20.1ms`，source=`repo.huaweicloud.com`；
+- 预算 `budgetKBps=31181.3`（≈249Mbps，聚合×80%）；
+- 之前 3 路 stream 在 82Mbps 预算下已通过；现在预算更高，3+ 路更宽松；
 - 释放后 `leases=0`、`pending=0`；
 - 未执行真实云游戏/签到命令。
 
-对比：Cloudflare 直连约 3.4MB/s，国内镜像约 11–16MB/s；之前的 25.7Mbps 是国际路径，不是 VPN/网卡上限。
+对比：Cloudflare 直连约 3.4MB/s，国内镜像单流 11–16MB/s，4 路聚合约 305Mbps；USTC 浏览器 202–770Mbps 波动，取多流中位数更稳。
 
 ## 注意
 
