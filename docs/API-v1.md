@@ -934,6 +934,27 @@ POST /api/settings
 
 ---
 
+## 6.5 短时用户授权 grant（U1–U5）
+
+只有桌面 capability 能签发/查看/撤销；内存存储，服务重启即失效。
+
+```text
+POST /api/approval/grants
+{"scope":"batch|gpu","batchId":"...","resources":{"cpu":1},"vramGB":8,"maxUses":1,"ttlMin":30}
+GET  /api/approval/grants
+POST /api/approval/grants/{id}/revoke
+```
+
+- `scope=batch` 必须带 `batchId`；`scope=gpu` 必须带 `vramGB>0`；
+- `resources` 不允许 `foreground`；`maxUses` 1..100；`ttlMin` 1..240；
+- `POST /api/tasks` / `POST /api/acquire` 可带 `grantId`：
+  - batch 任务必须匹配 grant 的 batchId；
+  - GPU 任务必须声明 GPU 且 vramGB 不超过 grant；
+  - 校验通过自动 approved，写审计 `runtime_batch_grant_used`；次数/过期/撤销立即失效；
+  - 同一 batch 重放按 batch 幂等返回已有任务，不重复消费 grant。
+
+---
+
 ## 7. 任务登记表
 
 ```json

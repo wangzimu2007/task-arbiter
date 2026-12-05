@@ -593,3 +593,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 19:20）
 
 - `.handoff/20261205-192000-gpu-resource-integrity-plan.md` — GPU 不做动态 resize；R0 审计下个维护窗口，R1 峰值准入排 U/S 之后
+## 最近交接卡（2026-12-05 19:40）
+
+- `.handoff/20261205-194000-u-grant-implemented.md` — U1–U5 grant 已实现/测试，未部署

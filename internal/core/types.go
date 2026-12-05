@@ -235,8 +235,10 @@ type Task struct {
 	// 前台接管意图（P0）：空/avoid=普通前台任务；takeover=明确接管用户当前前台。
 	ForegroundIntent string `json:"foregroundIntent,omitempty"`
 	// TargetPID 是本次要驱动的已存在进程（可选；用于 takeover 身份校验）。
-	TargetPID   int            `json:"targetPid,omitempty"`
-	Preapproved bool           `json:"preapproved"`
+	TargetPID   int  `json:"targetPid,omitempty"`
+	Preapproved bool `json:"preapproved"`
+	// GrantID 是 U3 短时授权来源（可选；仅审计/追踪，不替代 approvalScope）。
+	GrantID     string         `json:"grantId,omitempty"`
 	Resources   map[string]int `json:"resources"`
 	DurationMin int            `json:"durationMin"`
 	// CARD-A Phase1/2：network 显式等级与速率预算（都可选；空/0 走启发式）。

@@ -44,6 +44,10 @@ type Server struct {
 	httpMetrics *prom.Registry
 	// inFlight 是在途 HTTP 请求数（/metrics 的 gauge）。
 	inFlight atomic.Int64
+
+	// U1：短时用户授权 grant（内存存储，重启即失效；只有桌面端能签发）。
+	grantMu sync.Mutex
+	grants  map[string]*approvalGrant
 }
 
 // httpMetricsRegistry 返回（必要时初始化）指标注册表。
@@ -61,7 +65,7 @@ func (s *Server) httpMetricsRegistry() *prom.Registry {
 // Proc 默认注入平台进程控制器（Windows 才能真正终止进程；其它平台返回「不支持」，
 // 强制终止端点会明确失败而不是假装成功）。单测可覆盖 s.Proc 为假实现。
 func New(db *store.DB, probes core.Probes) *Server {
-	return &Server{Server: apibase.Server{
+	s := &Server{Server: apibase.Server{
 		Store:  db,
 		Probes: probes,
 		Policy: core.DefaultAdmitConfig(),
@@ -74,6 +78,8 @@ func New(db *store.DB, probes core.Probes) *Server {
 		HolderPIDLookup:    procctl.HolderPID,
 		ForegroundPatterns: adapters.DefaultForegroundPatterns(),
 	}}
+	s.ConsumeApprovalGrant = s.consumeGrantForTask
+	return s
 }
 
 // 路由表在 routes.go（Handler）；本文件只留基础端点的 handler 与 /api/state 组装。

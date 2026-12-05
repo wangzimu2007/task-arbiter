@@ -62,6 +62,8 @@ type taskReq struct {
 	EstimatedItems int      `json:"estimatedItems"`
 	VramGB         *float64 `json:"vramGB"`
 	RamGB          *float64 `json:"ramGB"`
+	// U3：短时用户授权 grant；只有桌面签发的 grant 能免逐条批准。
+	GrantID string `json:"grantId"`
 	// CARD-A Phase1/2：可选 network 等级与速率预算。
 	NetworkClass string  `json:"networkClass"`
 	NetworkKBps  float64 `json:"networkKBps"`
@@ -222,6 +224,8 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 
 	// T58：进入待批准的任务在响应写完后投一条通知（异步，不阻塞建任务）。
 	var pendingTask *core.Task
+	grantUsed := false
+	grantID := strings.TrimSpace(req.GrantID)
 	s.WithState(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
 		// batchId 幂等：同一 batch 重复 create 返回已有 task，不重复建任务/占资源。
@@ -239,6 +243,16 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		// T24：依赖必须在写入口就校验（存在/不自依赖/不成环），不能等到 acquire 才发现。
 		if err := taskqueue.ValidateDeps(st.Tasks, id, dependsOn); err != nil {
 			return http.StatusBadRequest, errBody("invalid_param", err.Error())
+		}
+		if grantID != "" {
+			if s.ConsumeApprovalGrant == nil {
+				return http.StatusForbidden, errBody("grant_unavailable", "grant 服务未初始化")
+			}
+			errCode, code := s.ConsumeApprovalGrant(grantID, batchID, map[string]int(req.Resources), req.VramGB)
+			if code != 0 {
+				return code, errBody(errCode, "grant 校验失败："+errCode)
+			}
+			grantUsed = true
 		}
 		t := core.Task{
 			ID:             id,
@@ -288,6 +302,13 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 				t.Warnings = append(t.Warnings, "非桌面来源自报 manual 已忽略；manual 只允许桌面端")
 			}
 		}
+		// U3：grant 是桌面签发的授权，必须在上面「非桌面自报 preapproved 忽略」之后设置，
+		// 否则会被当成自报覆盖成 pending。
+		if grantUsed {
+			t.Preapproved = true
+			t.GrantID = grantID
+			t.Warnings = append(t.Warnings, "approval grant: "+grantID)
+		}
 		t.Warnings = append(t.Warnings, shapeWarnings(&t)...)
 		// 建任务时**不**伪造优先级：空 priority = 交给机器评分（见 docs/PRIORITY.md）。
 		// 调用方显式传了优先级才算人工钉住（Effective 读它判定 source=explicit）。
@@ -304,9 +325,14 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			"decisionSource": decision.Source, "matrixEffect": decision.MatrixEffect,
 			"matrixCode": decision.MatrixCode, "batchId": t.BatchID, "onBehalfOf": t.OnBehalfOf,
 			"claimedManual":      req.Manual,
-			"claimedPreapproved": req.Preapproved, "warnings": t.Warnings,
+			"claimedPreapproved": req.Preapproved, "warnings": t.Warnings, "grantId": t.GrantID,
 		}); err == nil {
 			_ = s.Store.InsertEvent("task_created", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
+		}
+		if grantUsed {
+			RecordEvent(s.Server, "runtime_batch_grant_used", ActorOfRequest(r), map[string]any{
+				"taskId": t.ID, "grantId": grantID, "batchId": t.BatchID, "title": t.Title,
+			})
 		}
 		if t.Status == core.TaskPending {
 			cp := t
@@ -373,6 +399,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		BatchID string `json:"batchId"`
 		// HandoffFromTaskID 是“用户已同意把当前 manual 前台租约交给本次任务”的显式凭据。
 		HandoffFromTaskID string `json:"handoffFromTaskId"`
+		// U3：待批准任务可用桌面签发的 grant 免逐条批准。
+		GrantID string `json:"grantId"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -425,6 +453,30 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					"detail":  "runtime batch 处于 running 但没有活跃 lease；请重新建 batch 或人工核对",
 					"batchId": t.BatchID,
 				}
+			}
+		}
+		// U3：pending 任务带 grantId 时，消费 grant 并自动批准；已批准任务不重复消费。
+		if grantID := strings.TrimSpace(req.GrantID); grantID != "" {
+			if t.Status == core.TaskPending {
+				if s.ConsumeApprovalGrant == nil {
+					return http.StatusForbidden, errBody("grant_unavailable", "grant 服务未初始化")
+				}
+				errCode, code := s.ConsumeApprovalGrant(grantID, t.BatchID, t.Resources, t.VramGB)
+				if code != 0 {
+					return code, errBody(errCode, "grant 校验失败："+errCode)
+				}
+				t.Status = core.TaskApproved
+				t.Preapproved = true
+				t.GrantID = grantID
+				approvedAt := core.TimeOf(now)
+				t.ApprovedAt = &approvedAt
+				t.ApprovalScope = scheduleRevision(st)
+				t.Reason = "approval grant: " + grantID
+				RecordEvent(s.Server, "runtime_batch_grant_used", ActorOfRequest(r), map[string]any{
+					"taskId": t.ID, "grantId": grantID, "batchId": t.BatchID, "title": t.Title,
+				})
+			} else if t.GrantID != grantID {
+				return http.StatusConflict, errBody("grant_not_needed", "任务已有其他批准，grant 未消费")
 			}
 		}
 		// 让路中断（preempted）不是「待批准」：error 仍用 v1 的 "not approved"

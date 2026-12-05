@@ -68,6 +68,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/foreground/report", s.ServeForegroundReport)
 	mux.HandleFunc("/api/foreground", s.ServeForeground)
 	mux.HandleFunc("/api/state", s.handleState)
+	// U1/U2：短时用户授权 grant（仅桌面 capability 签发/查看/撤销）。
+	mux.HandleFunc("/api/approval/grants", s.handleGrants)
+	mux.HandleFunc("/api/approval/grants/", s.handleGrantByID)
 	// CARD-A：network 权重/速率租约明细（只读，独立于 /api/state）。
 	mux.HandleFunc("/api/slots/network", s.handleNetworkSlots)
 
