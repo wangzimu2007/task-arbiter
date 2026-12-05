@@ -49,10 +49,12 @@
 - bgi-scan：`30eb043`（wrap-task attempts/清理）
 - wrap-task 备份：`arbiter-client/wrap-task.ps1.bak-20261205-125320`
 
-## 未部署
+## 部署（2026-12-05 13:00，用户批准）
 
-- arbiter 服务未重启：`slots`/`signin_overcommit` 尚未在 live 生效；需要维护窗口。
-- 当前 live 仍是旧二进制（无 `slots`），但 wrap-task 改动已落盘，下一次执行即生效。
+- `deploy.ps1 -Force`：服务 rebuilt+restarted，pid 41088，桌面 hash `953aada9...`。
+- `health.commit=944aa98`；live `/api/state.slots` 已出现。
+- live 验证：CStation-Post 占 network 后签到 acquire 成功；`slots.network={capacity:1,used:2,free:0}`；审计 id 373 `signin_overcommit`；释放后 used=0，`leases=0`、`pending=0`。
+- 未执行真实签到命令；未补签。
 
 ## 5 行回执
 
