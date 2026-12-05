@@ -49,7 +49,13 @@ type toastRecorder struct {
 // ---------- toast 命令构造（纯函数） ----------
 
 func TestBuildToastScript(t *testing.T) {
-	script := buildToastScript("有新任务待批准", "「渲染夜景」在保留时段，需要你批准")
+	script := buildToastScript("有新任务待批准", "「渲染夜景」在保留时段，需要你批准", true)
+	if !strings.Contains(script, "ms-winsoundevent:Notification.Default") {
+		t.Fatalf("默认应带提示音：\n%s", script)
+	}
+	if silent := buildToastScript("标题", "正文", false); !strings.Contains(silent, "$audio.SetAttribute('silent', 'true')") {
+		t.Fatalf("关闭声音应带 silent：\n%s", silent)
+	}
 	for _, want := range []string{
 		"ToastNotificationManager",
 		"ToastText02",
@@ -64,21 +70,21 @@ func TestBuildToastScript(t *testing.T) {
 		}
 	}
 	// 标题空 → 用默认应用名，不能让 toast 出现空白标题
-	if got := buildToastScript("  ", "正文"); !strings.Contains(got, "'任务仲裁'") {
+	if got := buildToastScript("  ", "正文", true); !strings.Contains(got, "'任务仲裁'") {
 		t.Fatalf("空标题应回退应用名：\n%s", got)
 	}
 }
 
 func TestBuildToastScriptQuotesAndClips(t *testing.T) {
 	// 单引号必须翻倍（PowerShell 单引号字符串里唯一需要转义的字符），否则就是注入面
-	script := buildToastScript("it's", "a'b")
+	script := buildToastScript("it's", "a'b", true)
 	if !strings.Contains(script, "'it''s'") || !strings.Contains(script, "'a''b'") {
 		t.Fatalf("单引号没有转义：\n%s", script)
 	}
 	// 超长文本要截断，避免命令行撑爆（按 rune 截，不切坏中文）
 	longTitle := strings.Repeat("标", 300)
 	longBody := strings.Repeat("正", 900)
-	script = buildToastScript(longTitle, longBody)
+	script = buildToastScript(longTitle, longBody, true)
 	if strings.Contains(script, strings.Repeat("标", 300)) {
 		t.Fatal("超长标题没有截断")
 	}

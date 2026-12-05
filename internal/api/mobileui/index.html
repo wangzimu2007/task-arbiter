@@ -177,6 +177,10 @@
         <dt>网络实测</dt><dd id="netText">—</dd>
         <dt>速率预算</dt><dd id="netBudget">—</dd>
       </dl>
+      <div class="row" style="margin-top:12px;gap:8px;align-items:center">
+        <button class="btn ghost small" id="notifyBtn" type="button" style="width:auto">开启提醒</button>
+        <span class="muted" id="notifyState">页面打开时提醒</span>
+      </div>
     </section>
 
     <section class="card" id="pendingCard" hidden>
@@ -252,6 +256,9 @@
     // 日程月历的本地视图状态（数据只来自 /api/mobile/calendar；不写服务端）。
     var qrMode = false;
     var qrPollTimer = null;
+    var notifyEnabled = false;
+    var notifyAudioCtx = null;
+    var notifyKnownPending = null;
     var calState = { data: null, viewMonth: null, selectedDate: null, initialized: false, termStart: null, mode: 'month' };
 
     var ERROR_TEXT = {
@@ -405,6 +412,65 @@
       renderCalendar(st.calendar || {});
     }
 
+    function loadNotifyPref() {
+      try { notifyEnabled = localStorage.getItem('arbiter.mobile.notify') === '1'; } catch (e) { notifyEnabled = false; }
+      renderNotifyState();
+    }
+    function renderNotifyState() {
+      var btn = $('notifyBtn'), txt = $('notifyState');
+      if (!btn || !txt) return;
+      btn.textContent = notifyEnabled ? '关闭提醒' : '开启提醒';
+      txt.textContent = notifyEnabled ? '页面打开时提醒' : '页面打开时提醒（未开启）';
+    }
+    function mobileBeep() {
+      try {
+        if (!notifyAudioCtx) notifyAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (notifyAudioCtx.state === 'suspended') notifyAudioCtx.resume();
+        var osc = notifyAudioCtx.createOscillator();
+        var gain = notifyAudioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, notifyAudioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.12, notifyAudioCtx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, notifyAudioCtx.currentTime + 0.18);
+        osc.connect(gain); gain.connect(notifyAudioCtx.destination);
+        osc.start(); osc.stop(notifyAudioCtx.currentTime + 0.2);
+      } catch (e) { /* 浏览器未解锁音频时静默 */ }
+    }
+    function maybeNotifyPending(items) {
+      var ids = {};
+      (items || []).forEach(function (x) { if (x && x.id) ids[String(x.id)] = true; });
+      if (notifyKnownPending === null) { notifyKnownPending = ids; return; }
+      var fresh = [];
+      (items || []).forEach(function (x) { if (x && x.id && !notifyKnownPending[String(x.id)]) fresh.push(x); });
+      notifyKnownPending = ids;
+      if (!notifyEnabled || !fresh.length) return;
+      var title = fresh.length === 1 ? ('待批准：' + (fresh[0].title || fresh[0].id)) : ('有 ' + fresh.length + ' 个新任务待批准');
+      showNotice('ok', title, true);
+      mobileBeep();
+      try {
+        if (window.Notification && Notification.permission === 'granted') {
+          new Notification('任务仲裁', { body: title, tag: 'arbiter-pending' });
+        }
+      } catch (e) { /* 通知不可用时页面提示已足够 */ }
+    }
+    function toggleMobileNotify() {
+      notifyEnabled = !notifyEnabled;
+      try { localStorage.setItem('arbiter.mobile.notify', notifyEnabled ? '1' : '0'); } catch (e) {}
+      if (notifyEnabled) {
+        try {
+          if (window.Notification && Notification.permission === 'default') {
+            Notification.requestPermission().catch(function () {});
+          }
+        } catch (e) {}
+        // 用户手势内创建/恢复 AudioContext，后续提示音才不会被浏览器拦截。
+        try {
+          if (!notifyAudioCtx) notifyAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (notifyAudioCtx.state === 'suspended') notifyAudioCtx.resume();
+        } catch (e) {}
+      }
+      renderNotifyState();
+    }
+
     function renderPending(items, total) {
       var list = $('pendingList');
       clear(list);
@@ -432,6 +498,7 @@
         li.appendChild(actions);
         list.appendChild(li);
       });
+      maybeNotifyPending(items);
     }
 
     function renderLeases(items, total) {
@@ -949,6 +1016,8 @@
 
     function init() {
       $('hostLabel').textContent = location.host;
+      loadNotifyPref();
+      $('notifyBtn').addEventListener('click', toggleMobileNotify);
       try {
         var match = (location.hash || '').match(/^#qr=([0-9a-fA-F]{64})$/);
         if (match) {

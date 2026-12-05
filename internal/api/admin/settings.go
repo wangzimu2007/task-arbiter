@@ -82,6 +82,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// 全部用指针区分「没传（保持）」和「显式关闭/清空」；改完立即生效，不需要重启。
 		NotifyEnabled   *bool   `json:"notifyEnabled"`
 		NotifyToast     *bool   `json:"notifyToast"`
+		NotifySound     *bool   `json:"notifySound"`
 		NotifyWechatURL *string `json:"notifyWechatURL"`
 		// NotifyWechatClear 是「清除推送地址」的显式标志（T36 混版本保护）。
 		// 为什么需要：旧桌面端整份回传 settings 时永远带 notifyWechatURL:""，
@@ -326,6 +327,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.NotifyToast != nil {
 			st.Settings.NotifyToast = *req.NotifyToast
+			if req.NotifySound != nil {
+				st.Settings.NotifySound = req.NotifySound
+			}
 		}
 		if wechatClear {
 			// 显式清除（优先级最高：即使同一次请求里带了 URL 也以清除为准）。

@@ -3318,6 +3318,7 @@
             <div class="set-card" id="setCardNotifyToast">
               <h5 data-i18n="settings.notifyToast">Windows 系统通知</h5>
               <label data-i18n-title="settings.notifyToastTitle" class="switch" title="用 PowerShell 子进程发 Windows toast（尽力而为，失败只写日志）"><input id="setNotifyToast" type="checkbox" /><span data-i18n="settings.notifyToastEnabled">发送系统通知（toast）</span></label>
+                <label class="switch" title="系统通知是否播放提示音"><input id="setNotifySound" type="checkbox" /><span data-i18n="settings.notifySoundEnabled">播放提示音</span></label>
               <div class="set-notify-row">
                 <button data-i18n="settings.notifyToastTest" id="setNotifyToastTest" type="button">发送测试通知</button>
                 <span class="onb-msg" id="setNotifyToastMsg"></span>
@@ -4624,6 +4625,7 @@ const I18N = {
     "settings.notifySaved": "通知设置已保存",
     "settings.notifyToast": "Windows 系统通知",
     "settings.notifyToastEnabled": "发送系统通知（toast）",
+    "settings.notifySoundEnabled": "播放提示音",
     "settings.notifyToastNote": "只有「重要」通知才会弹系统通知（待批准 / 让路请求 / 备份恢复 / 安全档位变更 / 外来自动化检测）；免打扰时段不弹。系统通知用 PowerShell 子进程实现，不需要额外组件，可能受系统通知策略影响。",
     "settings.notifyToastTest": "发送测试通知",
     "settings.notifyToastTitle": "用 PowerShell 子进程发 Windows toast（尽力而为，失败只写日志）",
@@ -6539,6 +6541,7 @@ const I18N = {
     "settings.notifySaved": "Notification settings saved",
     "settings.notifyToast": "Windows notifications",
     "settings.notifyToastEnabled": "Send system notifications (toast)",
+    "settings.notifySoundEnabled": "Play notification sound",
     "settings.notifyToastNote": "Only \"important\" notifications pop a system toast (pending approval / yield request / backup restore / security preset change / external automation detected); quiet hours suppress them. Toasts are sent via a PowerShell child process, no extra component needed, and may be affected by system notification policy.",
     "settings.notifyToastTest": "Send test notification",
     "settings.notifyToastTitle": "Send Windows toast via a PowerShell child process (best effort, failures only logged)",
@@ -15864,6 +15867,7 @@ function auditCategoryLabel(cat, tf) {
     return {
       enabled: pick(s.notifyEnabled, s.enabled) !== false,
       toast: pick(s.notifyToast, s.toast) === true,
+      sound: pick(s.notifySound, s.sound) !== false,
       wechatURL: rawURL,
       wechatConfigured: configured,
       wechatHint: rawHint || (rawURL ? notifyWechatHintFromURL(rawURL) : ""),
@@ -16365,6 +16369,7 @@ function auditCategoryLabel(cat, tf) {
       setChecked("setNotifyEnabled", nsettings.enabled);
       if ($("setMuteRule")) $("setMuteRule").checked = Array.isArray(s.notifyMutedSources) && s.notifyMutedSources.indexOf("rule") >= 0;
       setChecked("setNotifyToast", nsettings.toast);
+      setChecked("setNotifySound", nsettings.sound);
       setChecked("setQuietMuteAll", nsettings.quietMuteAll);
       // 密钥框：读回值不回填；只保留用户尚未提交的输入。
       const input = $("setNotifyWechatURL");
@@ -16437,6 +16442,7 @@ function auditCategoryLabel(cat, tf) {
       const body = {
         notifyEnabled: !!($("setNotifyEnabled") && $("setNotifyEnabled").checked),
         notifyToast: !!($("setNotifyToast") && $("setNotifyToast").checked),
+        notifySound: !!($("setNotifySound") && $("setNotifySound").checked),
         notifyMutedSources: ($("setMuteRule") && $("setMuteRule").checked) ? ["rule"] : [],
         quietFrom: $("setQuietFrom") ? $("setQuietFrom").value : "",
         quietTo: $("setQuietTo") ? $("setQuietTo").value : "",
@@ -16527,7 +16533,7 @@ function auditCategoryLabel(cat, tf) {
       }
     }
     // 开关/时间变化：立即保存（与「外部占用检测」勾选即保存同一套体验）
-    ["setNotifyEnabled", "setNotifyToast", "setQuietMuteAll"].forEach((id) => {
+    ["setNotifyEnabled", "setNotifyToast", "setNotifySound", "setQuietMuteAll"].forEach((id) => {
       if ($(id)) $(id).addEventListener("change", saveNotifySettings);
     });
     ["setQuietFrom", "setQuietTo"].forEach((id) => {

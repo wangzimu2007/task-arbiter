@@ -66,21 +66,30 @@ func clipRunes(s string, n int) string {
 // 优先 WinRT ToastNotificationManager（AUMID 用 Microsoft.Windows.PowerShell）；
 // 非交互会话 / 系统通知被策略关闭时 WinRT 会抛异常，catch 后退化为
 // System.Windows.Forms.NotifyIcon 气泡（观感旧一些，但不受 WinRT 注册限制）。
-func buildToastScript(title, body string) string {
+func buildToastScript(title, body string, sound bool) string {
 	title = clipRunes(strings.TrimSpace(title), toastTitleMax)
 	body = clipRunes(strings.TrimSpace(body), toastBodyMax)
 	if title == "" {
 		title = "任务仲裁"
 	}
+	soundLine := "$sound = " + map[bool]string{true: "true", false: "false"}[sound]
 	return `$ErrorActionPreference = 'Stop'
 $title = ` + psQuote(title) + `
 $body = ` + psQuote(body) + `
+` + soundLine + `
 try {
   [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
   $template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
   $texts = $template.GetElementsByTagName('text')
   $texts.Item(0).AppendChild($template.CreateTextNode($title)) | Out-Null
   $texts.Item(1).AppendChild($template.CreateTextNode($body)) | Out-Null
+  $audio = $template.CreateElement('audio')
+  if ($sound) {
+    $audio.SetAttribute('src', 'ms-winsoundevent:Notification.Default')
+  } else {
+    $audio.SetAttribute('silent', 'true')
+  }
+  $template.DocumentElement.AppendChild($audio) | Out-Null
   $toast = [Windows.UI.Notifications.ToastNotification]::new($template)
   [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Microsoft.Windows.PowerShell').Show($toast)
 } catch {
@@ -162,7 +171,7 @@ func (a *App) Notify(title, body string) error {
 		logTray("免打扰时段，跳过系统 toast：" + clipRunes(strings.TrimSpace(title), 80))
 		return nil
 	}
-	if err := toastRun(buildToastScript(title, body)); err != nil {
+	if err := toastRun(buildToastScript(title, body, st.EffectiveNotifySound())); err != nil {
 		// 失败只写日志：系统通知是尽力而为，不能因为它打断用户正在做的事。
 		logTray("系统 toast 发送失败（已忽略）：" + err.Error())
 		return nil

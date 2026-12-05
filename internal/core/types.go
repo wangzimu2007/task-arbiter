@@ -693,6 +693,8 @@ type Settings struct {
 	// NotifyToast 是否发送 Windows 系统 toast（默认 false = 只在应用内记录）。
 	// 默认关闭：系统通知会打扰用户，必须由用户显式打开。
 	NotifyToast bool `json:"notifyToast,omitempty"`
+	// NotifySound 控制 toast 是否播放提示音；nil/未设置 = 默认播放（兼容旧行为）。
+	NotifySound *bool `json:"notifySound,omitempty"`
 	// NotifyWechatURL 是微信推送地址（Server酱等兼容服务，https，≤500 字符）。
 	// 空 = 未配置（不推送）；推送失败只提示一次，不阻塞任何主流程。
 	NotifyWechatURL string `json:"notifyWechatURL,omitempty"`
@@ -780,6 +782,14 @@ func (s Settings) EffectiveNotifyEnabled() bool {
 		return DefaultNotifyEnabled
 	}
 	return *s.NotifyEnabled
+}
+
+// EffectiveNotifySound 返回 toast 声音开关：未设置时默认播放，兼容旧版行为。
+func (s Settings) EffectiveNotifySound() bool {
+	if s.NotifySound == nil {
+		return true
+	}
+	return *s.NotifySound
 }
 
 // 备份设置的范围与默认值（T32）。校验在 POST /api/settings；这里只提供事实来源。
