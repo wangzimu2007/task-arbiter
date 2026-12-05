@@ -12,18 +12,25 @@ import (
 )
 
 const (
-	defaultSpeedTestURL   = "https://speed.cloudflare.com/__down?bytes=8388608"
+	// 国内镜像（支持 Range）作为默认测速源；国际 Cloudflare 直连会被跨网路径拖慢。
+	speedTestBytes        = 10 * 1024 * 1024
 	speedTestTimeout      = 60 * time.Second
 	speedTestBudgetRatio  = 0.8
 	speedTestMinBytes     = 4 * 1024 * 1024
 	speedTestSkipNoLeases = "skipped: active leases"
 )
 
+var defaultSpeedTestURLs = []string{
+	"https://mirrors.ustc.edu.cn/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
+	"https://mirrors.tuna.tsinghua.edu.cn/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
+	"https://repo.huaweicloud.com/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
+}
+
 // ErrSpeedTestSkipped 表示当前有租约，测速跳过（不是失败）。
 var ErrSpeedTestSkipped = errors.New(speedTestSkipNoLeases)
 
-// RunNetworkSpeedTest 做一次 8MB 下载测速；只在 leases=0 时更新预算。
-// 失败只记录错误，不覆盖已有预算（避免一次网络抖动把预算打太低）。
+// RunNetworkSpeedTest 做一次 10MB 下载测速；只在 leases=0 时更新预算。
+// 默认用国内镜像；失败只记录错误，不覆盖已有预算。
 func (s *Server) RunNetworkSpeedTest(ctx context.Context) error {
 	st, err := s.Store.Load()
 	if err != nil {
@@ -32,43 +39,59 @@ func (s *Server) RunNetworkSpeedTest(ctx context.Context) error {
 	if st == nil || len(st.Leases) > 0 {
 		return ErrSpeedTestSkipped
 	}
-	url := s.SpeedTestURL
-	if url == "" {
-		url = defaultSpeedTestURL
-	}
 	client := s.SpeedTestClient
 	if client == nil {
 		client = &http.Client{Timeout: speedTestTimeout}
 	}
+	urls := defaultSpeedTestURLs
+	if s.SpeedTestURL != "" {
+		urls = []string{s.SpeedTestURL}
+	}
+	var lastErr error
+	for _, url := range urls {
+		kbps, n, err := measureSpeedTestURL(ctx, client, url)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if n < speedTestMinBytes || kbps <= 0 {
+			lastErr = fmt.Errorf("speedtest 数据不足：%d bytes", n)
+			continue
+		}
+		return s.applySpeedTestResult(kbps)
+	}
+	if lastErr == nil {
+		lastErr = errors.New("没有可用的测速源")
+	}
+	s.recordSpeedTestError(lastErr)
+	return lastErr
+}
+
+func measureSpeedTestURL(ctx context.Context, client *http.Client, url string) (float64, int64, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
+	// 只取前 10MB；镜像必须支持 Range（不支持也能通过 LimitReader 截断）。
+	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", speedTestBytes-1))
 	start := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
-		s.recordSpeedTestError(err)
-		return err
+		return 0, 0, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		err := fmt.Errorf("speedtest HTTP %d", resp.StatusCode)
-		s.recordSpeedTestError(err)
-		return err
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+		return 0, 0, fmt.Errorf("speedtest HTTP %d", resp.StatusCode)
 	}
-	n, err := io.Copy(io.Discard, resp.Body)
+	n, err := io.Copy(io.Discard, io.LimitReader(resp.Body, speedTestBytes))
 	elapsed := time.Since(start)
 	if err != nil {
-		s.recordSpeedTestError(err)
-		return err
+		return 0, n, err
 	}
-	if n < speedTestMinBytes || elapsed <= 0 {
-		err := fmt.Errorf("speedtest 数据不足：%d bytes / %s", n, elapsed)
-		s.recordSpeedTestError(err)
-		return err
+	if elapsed <= 0 {
+		return 0, n, fmt.Errorf("speedtest elapsed <= 0")
 	}
-	kbps := float64(n) / 1024 / elapsed.Seconds()
-	return s.applySpeedTestResult(kbps)
+	return float64(n) / 1024 / elapsed.Seconds(), n, nil
 }
 
 func (s *Server) recordSpeedTestError(err error) {
