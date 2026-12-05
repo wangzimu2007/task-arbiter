@@ -566,3 +566,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 12:00）
 
 - `.handoff/20261205-120000-health-commit-buildinfo-receipt.md` — deploy-elevated 已注入 buildinfo；临时 CLI 验证 commit=ac779da；live 待下次部署
+## 最近交接卡（2026-12-05 12:10）
+
+- `.handoff/20261205-121000-q1q2-audit-review.md` — Q1/Q2 实测复核：Q2 静态基本解决，Q1 未闭合；Lumine2 缺映射；health.commit 待部署
