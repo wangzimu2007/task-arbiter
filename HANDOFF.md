@@ -596,3 +596,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 19:40）
 
 - `.handoff/20261205-194000-u-grant-implemented.md` — U1–U5 grant 已实现/测试，未部署
+## 最近交接卡（2026-12-05 20:00）
+
+- `.handoff/20261205-200000-mobile-pwa-plan.md` — 手机端现状/方案：轻量 PWA + Tailscale HTTPS + 手机配对会话，审批/日程编辑
