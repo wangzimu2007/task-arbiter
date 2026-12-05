@@ -17921,8 +17921,12 @@ function auditCategoryLabel(cat, tf) {
       } catch (e) { /* 失败时下一次轮询仍会显示（如果还存在） */ }
       pollMobilePairAlerts();
     }
-    if ($("mobileAlertApprove")) $("mobileAlertApprove").addEventListener("click", () => mobileAlertAnswer(true));
-    if ($("mobileAlertDeny")) $("mobileAlertDeny").addEventListener("click", () => mobileAlertAnswer(false));
+    // 弹窗 HTML 在脚本之后，使用事件委托，避免加载时按钮还不存在。
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      if (t && t.id === "mobileAlertApprove") mobileAlertAnswer(true);
+      else if (t && t.id === "mobileAlertDeny") mobileAlertAnswer(false);
+    });
     setInterval(pollMobilePairAlerts, 3000);
     setTimeout(pollMobilePairAlerts, 1200);
 
@@ -19710,7 +19714,7 @@ function auditCategoryLabel(cat, tf) {
 })();
 </script>
 <div id="mobilePairAlert" hidden style="position:fixed;inset:0;z-index:900;background:rgba(10,15,20,.55);display:flex;align-items:center;justify-content:center;padding:20px">
-  <div role="dialog" aria-modal="true" aria-labelledby="mobilePairAlertTitle" style="background:#fff;color:#1f2933;border-radius:16px;padding:22px;max-width:420px;width:100%;box-shadow:0 18px 60px rgba(0,0,0,.35)">
+  <div role="dialog" aria-modal="true" aria-labelledby="mobilePairAlertTitle" style="background:#fff;color:#1f2933;border-radius:16px;padding:22px;max-width:420px;width:100%;max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 18px 60px rgba(0,0,0,.35)">
     <h3 id="mobilePairAlertTitle" style="margin:0 0 6px;font-size:18px">手机请求配对</h3>
     <p style="margin:0 0 14px;color:#6b7280;font-size:13px">确认后才会给这台手机下发移动会话。</p>
     <dl style="display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:13px;margin:0 0 18px">
