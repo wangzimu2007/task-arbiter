@@ -584,3 +584,9 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 14:40）
 
 - `.handoff/20261205-144000-network-speedtest-yield-deploy.md` — 测速+优先级yield 已部署；实测25.7Mbps/预算2572；两路stream通过
+## 自动检查点（2026-12-05 18:05）
+
+- live：pid 40884，commit `2281e51`，mode=reserved，leases=0，pending=0。
+- network 测速 v3：日校准 + 小时健康检查；当前国内镜像 WAF 418，自动 fallback 到 Cloudflare；国内恢复后小时健康检查会自动补跑校准切回国内。
+- 本轮只做构建/定向测试收口，无代码改动、无服务重启。
+- roadmap 下一项 U1–U5 grant 尚未开始；弹性租约/resize 方案待用户确认范围（GPU 只做峰值申报，不承诺运行中动态 resize）。
