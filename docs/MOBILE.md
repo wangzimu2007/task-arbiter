@@ -97,8 +97,10 @@ tailscale serve --bg http://127.0.0.1:8787
 # 3) 查看生效的 Serve 规则（会显示 https://<主机>.<tailnet>.ts.net/）
 tailscale serve status
 
-# 4) 本机自检（应返回 200/JSON）
-curl.exe https://<主机>.<tailnet>.ts.net/api/health
+# 4) HTTPS 自检（/m 应 200；移动 state 未配对应 401）
+#    注意：/api/health 仍走桌面 Host 白名单，经 tailnet Host 会 421，这是预期行为。
+curl.exe https://<主机>.<tailnet>.ts.net/m
+curl.exe https://<主机>.<tailnet>.ts.net/api/mobile/state
 ```
 
 在**手机**上执行：

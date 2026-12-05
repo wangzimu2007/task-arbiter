@@ -1,7 +1,7 @@
 # 手机端安全 MVP 部署回执
 
 > 2026-12-05 21:35；task-arbiter v2
-> 状态：已合并、服务/桌面已部署；Tailscale Serve 待 tailnet 管理台启用。
+> 状态：已合并、服务/桌面已部署；Tailscale Serve 已启用（tailnet only）。
 
 ## 合并
 
@@ -28,7 +28,7 @@ GET /api/mobile/state (bad Host)       421
 health                                  ok, commit=25589a3, pid=43196
 ```
 
-## 未完成：Tailscale Serve
+## Tailscale Serve（已完成）
 
 `tailscale serve --bg http://127.0.0.1:8787` 返回：
 
@@ -38,14 +38,14 @@ To enable, visit:
 https://login.tailscale.com/f/serve?node=nndkw8mhNn11CNTRL
 ```
 
-需要 tailnet 管理员在浏览器打开该链接，启用 Serve（一次性设置）；启用后再执行：
+tailnet 管理员已在管理台启用 Serve；客户端已启动：
 
 ```powershell
 tailscale serve --bg http://127.0.0.1:8787
 tailscale serve status
 ```
 
-然后手机访问：
+Serve 状态：`https://laptop-ervrp4f5.tail449228.ts.net -> 127.0.0.1:8787`，证书校验通过。\n\n手机访问：
 
 ```text
 https://laptop-ervrp4f5.tail449228.ts.net/m
