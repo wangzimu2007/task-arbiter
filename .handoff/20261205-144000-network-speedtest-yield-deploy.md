@@ -26,18 +26,19 @@
 - 同 P 级不互踢，仍返回普通 409；
 - 不直接杀进程。
 
-## live 验证
+## live 验证（国内测速源）
 
-- `health.commit=c98c6cd`，pid 48472；
-- 首轮测速：`measuredKBps=3215.4`，`budgetKBps=2572.3`；
-- 两路 stream（各 1000 KB/s）同时 acquire 成功；
-- 第三路被 409：`rateUsedKBps=2000/2572`，带 holders/expiresAt/retryAfterSec；
+- `health.commit=9648ce2`，pid 31276；
+- 国内镜像 10MB 首轮：`measuredKBps=13200.1`（≈103Mbps），`budgetKBps=10560.1`；
+- 3 路 stream（各 1000 KB/s）同时 acquire 成功，`rateUsedKBps=3000/10560`；
 - 释放后 `leases=0`、`pending=0`；
 - 未执行真实云游戏/签到命令。
 
+对比：Cloudflare 直连约 3.4MB/s，国内镜像约 11–16MB/s；之前的 25.7Mbps 是国际路径，不是 VPN/网卡上限。
+
 ## 注意
 
-- 本机链路是 1Gbps，但 Cloudflare 8MB 实测约 25.7Mbps；可能是外网/代理/路径限速，不是网卡能力。预算按实测走，后续可调大或改测速端点。
+- 本机链路是 1Gbps，国内镜像实测约 103Mbps；若套餐是千兆，仍可能受 CDN/路径/单连接限制，建议用 Ookla/M-Lab 多服务器复核。预算按国内实测走。
 - `deploy.ps1` 的桌面替换步骤因文件占用失败（`[FAIL] desktop ... 用户映射区域`），**服务重建/重启成功**；桌面端仍是旧安装文件，不影响 network 服务逻辑，可下次单独重试。
 - 未改 registry/签到脚本/schema。
 
