@@ -74,8 +74,8 @@ func TestRegistryModeField(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("旧调用失败：%d %v", code, body)
 	}
-	if e := body["entry"].(map[string]any); e["mode"] != nil {
-		t.Fatalf("旧调用 mode 应为空：%v", e)
+	if e := body["entry"].(map[string]any); e["mode"] != "" {
+		t.Fatalf("旧调用 mode 应为空串：%v", e)
 	}
 
 	// state 回显。
