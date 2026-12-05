@@ -49,7 +49,7 @@ arbiter API 服务（只监听 127.0.0.1:8787）
 | 项 | 说明 |
 |---|---|
 | 变量名 | `ARBITER_MOBILE_HOSTS` |
-| 取值 | 逗号分隔的主机名列表，例如 `laptop-ervrp4f5.tail449228.ts.net` |
+| 取值 | 逗号分隔的主机名列表，例如 `host.tailnet.ts.net` |
 | 写法 | 裸主机名或带 scheme 的 URL 都行（`https://x.ts.net` / `x.ts.net`）；端口不参与判断（Serve 固定 443 终止 TLS） |
 | 缺省 | **未设置 = 只允许本机回环**。手机经 Serve 访问会得到 `421 {"error":"bad_host"}` |
 | 匹配口径 | 与浏览器请求的 **Host 头**比对（去端口、小写、去尾部点），必须与 MagicDNS 主机名一致 |

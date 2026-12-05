@@ -26,7 +26,7 @@ import (
 
 const (
 	// mobileTestHost 是测试用 tailnet 主机名（对应 ARBITER_MOBILE_HOSTS 的配置）。
-	mobileTestHost = "laptop-test.tail449228.ts.net"
+	mobileTestHost = "node-test.tailnet.ts.net"
 	// mobileTestOrigin 是 Serve 终止 HTTPS 后浏览器同源请求带的 Origin。
 	mobileTestOrigin = "https://" + mobileTestHost
 	// mobileTestWrongCode 是格式合法但从未签发的配对码（64 hex）。

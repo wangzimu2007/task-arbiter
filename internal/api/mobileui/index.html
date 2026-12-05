@@ -489,7 +489,7 @@
       busy = true;
       var btn = $('pairBtn');
       btn.disabled = true;
-      btn.textContent = '配对中…'; 
+      btn.textContent = '配对中…';
       api('/api/mobile/pair', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

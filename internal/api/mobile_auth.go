@@ -40,6 +40,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,7 +62,7 @@ const (
 	// EnvMobileHosts 是移动 lane 允许的 Host 列表（逗号分隔）。
 	//
 	// 生产填 Tailscale Serve 的 tailnet 主机名，例如：
-	//   ARBITER_MOBILE_HOSTS=laptop-ervrp4f5.tail449228.ts.net
+	//   ARBITER_MOBILE_HOSTS=host.tailnet.ts.net
 	// 允许写成裸主机名或带 scheme 的 URL；端口不参与判断（Serve 固定 443）。
 	// 未设置时只允许本机回环（127.0.0.1/localhost/::1），用于本机测试。
 	EnvMobileHosts = "ARBITER_MOBILE_HOSTS"
@@ -156,6 +157,9 @@ type mobileAuth struct {
 	// failsMu 只保护失败计数表（限流与配对校验互不阻塞）。
 	failsMu sync.Mutex
 	fails   map[string]mobileFailureEntry
+	// rateAuditMu 限制限流 429 的审计写入频率（每窗口最多一条），防未认证审计写放大。
+	rateAuditMu   sync.Mutex
+	lastRateAudit time.Time
 }
 
 // MobileSession 是校验通过的移动会话视图（不含 token/哈希）。
@@ -354,10 +358,19 @@ func (ma *mobileAuth) handlePair(w http.ResponseWriter, r *http.Request) {
 	// 试探信号；429 也写一条审计（量由限流本身约束）。
 	if retry, limited := ma.pairLimited(r, code); limited {
 		w.Header().Set("Retry-After", strconv.Itoa(retry))
-		ma.audit("mobile_pair_failed", "mobile", map[string]any{
-			"reason": "rate_limited",
-			"host":   mobileAuditHost(r),
-		})
+		now := ma.srv.CurTime()
+		ma.rateAuditMu.Lock()
+		shouldAudit := ma.lastRateAudit.IsZero() || now.Sub(ma.lastRateAudit) >= time.Minute
+		if shouldAudit {
+			ma.lastRateAudit = now
+		}
+		ma.rateAuditMu.Unlock()
+		if shouldAudit {
+			ma.audit("mobile_pair_failed", "mobile", map[string]any{
+				"reason": "rate_limited",
+				"host":   mobileAuditHost(r),
+			})
+		}
 		apibase.WriteJSON(w, http.StatusTooManyRequests, map[string]any{
 			"error":         "too_many_requests",
 			"retryAfterSec": retry,
@@ -705,9 +718,29 @@ func (ma *mobileAuth) recordPairFailure(r *http.Request, code string) {
 		st.count++
 		ma.fails[k.key] = st
 	}
-	// 软上限：伪造 Host/乱码可能撑大 map；整表清空只丢限流状态，不影响授权面。
+	// 软上限：伪造 Host/乱码可能撑大 map；只淘汰最旧桶，不动全局桶（避免并发刷表把限流清零）。
 	if len(ma.fails) > mobileFailureMapMax {
-		ma.fails = map[string]mobileFailureEntry{}
+		ma.trimFailsLocked()
+	}
+}
+
+// trimFailsLocked 在超上限时淘汰最早重置的桶，保留 global（调用方持 ma.failsMu）。
+func (ma *mobileAuth) trimFailsLocked() {
+	type item struct {
+		key string
+		at  time.Time
+	}
+	items := make([]item, 0, len(ma.fails))
+	for k, st := range ma.fails {
+		if k == "global" {
+			continue
+		}
+		items = append(items, item{key: k, at: st.resetAt})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].at.Before(items[j].at) })
+	remove := len(ma.fails) - mobileFailureMapMax
+	for i := 0; i < remove && i < len(items); i++ {
+		delete(ma.fails, items[i].key)
 	}
 }
 
