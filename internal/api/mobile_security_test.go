@@ -1122,7 +1122,7 @@ func TestMobileSecurityStateWhitelist(t *testing.T) {
 	// 顶层键必须恰好是白名单。
 	mobileSecurityWantKeys(t, "state 顶层", body, []string{
 		"now", "mode", "currentWeek", "termStart", "session",
-		"pending", "pendingTotal", "leases", "leaseTotal", "calendar",
+		"pending", "pendingTotal", "leases", "leaseTotal", "calendar", "network",
 	})
 	// session 摘要只含非秘密字段。
 	sessionObj, _ := body["session"].(map[string]any)

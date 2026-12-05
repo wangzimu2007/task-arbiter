@@ -40,6 +40,7 @@ const (
 	MobileStatePath    = "/api/mobile/state"
 	MobileApprovePath  = "/api/mobile/approve"
 	MobileCalendarPath = "/api/mobile/calendar"
+	MobileActivityPath = "/api/mobile/activity"
 
 	// KindMobileApprove 是「手机批准了一个任务」的移动安全审计事件（SPEC 8）。
 	//
@@ -99,6 +100,7 @@ type mobileCalendarBlockView struct {
 	Days         []int           `json:"days"`
 	Start        string          `json:"start"`
 	End          string          `json:"end"`
+	Date         string          `json:"date,omitempty"`
 	Weeks        json.RawMessage `json:"weeks,omitempty"`
 	BufferBefore int             `json:"bufferBefore,omitempty"`
 	BufferAfter  int             `json:"bufferAfter,omitempty"`
@@ -154,6 +156,13 @@ func newMobileLeaseView(l *core.Lease) mobileLeaseView {
 // 不含 settings 副本（例如默认缓冲、时区这些属于设置，不在这里）。
 func mobileCalendarView(st *core.State, now time.Time) map[string]any {
 	cal, resv := core.BlocksToLegacy(st.Timetable)
+	// 单次日程（Block.Date）不进入 LegacyCalendarEvent；按 id 补回，供手机月历显示。
+	blockDate := make(map[string]string, len(st.Timetable.Blocks))
+	for i := range st.Timetable.Blocks {
+		if st.Timetable.Blocks[i].Date != "" {
+			blockDate[st.Timetable.Blocks[i].ID] = st.Timetable.Blocks[i].Date
+		}
+	}
 
 	calViews := make([]mobileCalendarBlockView, 0, len(cal))
 	for i := range cal {
@@ -163,7 +172,7 @@ func mobileCalendarView(st *core.State, now time.Time) map[string]any {
 		c := cal[i]
 		v := mobileCalendarBlockView{
 			ID: c.ID, Title: c.Title, Days: c.Days, Start: c.Start, End: c.End,
-			BufferBefore: c.BufferBefore, BufferAfter: c.BufferAfter,
+			Date: blockDate[c.ID], BufferBefore: c.BufferBefore, BufferAfter: c.BufferAfter,
 		}
 		// WeekSet 是自定义 Marshaler（[]int / "1-16" / null）；只在非「每周」时输出，
 		// 避免每个块都多一个 weeks 字段。
@@ -257,6 +266,15 @@ func (ma *mobileAuth) handleMobileState(w http.ResponseWriter, r *http.Request) 
 		"leases":       leases,
 		"leaseTotal":   len(st.Leases),
 		"calendar":     mobileCalendarView(st, now),
+		"network": map[string]any{
+			"budgetKBps":   st.Settings.NetworkBudgetKBps,
+			"measuredKBps": st.Settings.NetworkMeasuredKBps,
+			"latencyMs":    st.Settings.NetworkSpeedTestLatencyMs,
+			"jitterMs":     st.Settings.NetworkSpeedTestJitterMs,
+			"source":       st.Settings.NetworkSpeedTestSource,
+			"at":           st.Settings.NetworkSpeedTestAt,
+			"healthAt":     st.Settings.NetworkHealthAt,
+		},
 	})
 }
 
@@ -275,6 +293,53 @@ func (ma *mobileAuth) handleMobileCalendar(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	apibase.WriteJSON(w, http.StatusOK, mobileCalendarView(st, now))
+}
+
+// handleMobileActivity 处理 GET /api/mobile/activity（scope=read）：最近移动/任务事件。
+// 只返回显式白名单：时间、类型、actor 和少量任务摘要；绝不返回原始 detail/路径/token。
+func (ma *mobileAuth) handleMobileActivity(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 GET"))
+		return
+	}
+	if _, ok := RequireMobileScope(w, r, MobileScopeRead); !ok {
+		return
+	}
+	events, err := ma.srv.Store.RecentEvents(60)
+	if err != nil {
+		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("state_corrupted", "读取活动失败"))
+		return
+	}
+	allowed := map[string]bool{
+		"mobile_paired": true, "mobile_approve": true, "mobile_revoked": true,
+		"task_approved": true, "task_created": true, "task_deleted": true,
+		"task_failed": true, "lease_acquired": true, "lease_released": true,
+	}
+	items := make([]map[string]any, 0, 20)
+	for i := range events {
+		if len(items) >= 20 {
+			break
+		}
+		e := events[i]
+		if !allowed[e.Kind] {
+			continue
+		}
+		item := map[string]any{"at": e.At, "kind": e.Kind, "actor": e.Actor}
+		var raw map[string]any
+		if json.Unmarshal([]byte(e.Detail), &raw) == nil {
+			summary := map[string]any{}
+			for _, k := range []string{"taskId", "title", "from", "to", "status", "ttlMin", "reason"} {
+				if v, ok := raw[k]; ok {
+					summary[k] = v
+				}
+			}
+			if len(summary) > 0 {
+				item["summary"] = summary
+			}
+		}
+		items = append(items, item)
+	}
+	apibase.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // mobileApproveRequest 是 POST /api/mobile/approve 的请求体（A2 契约：taskId）。

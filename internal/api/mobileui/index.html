@@ -89,6 +89,18 @@
     .cal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
     .cal-head h2 { margin:0; }
     .cal-title { font-size:18px; font-weight:650; margin-top:5px; }
+    .cal-navbtn.mode { width:auto; padding:0 9px; font-size:13px; }
+    .cal-navbtn.mode.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+    .cal-week { display:flex; flex-direction:column; gap:7px; margin-top:8px; }
+    .cal-weekrow { border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--card); }
+    .cal-weekrow.today { border-color:var(--accent); }
+    .cal-weekrow.selected { background:#e8f0ec; border-color:var(--accent); }
+    .cal-weekhead { display:flex; justify-content:space-between; gap:8px; font-size:13px; font-weight:600; }
+    .cal-weekhead .muted { font-weight:400; }
+    .cal-weekevents { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+    .cal-wevent { border-radius:999px; padding:3px 8px; font-size:12px; background:var(--chip); }
+    .cal-wevent.busy { background:#fdf3e3; color:var(--warn); }
+    .cal-wevent.free { background:#eaf5ee; color:var(--ok); }
     .cal-sub { color:var(--muted); font-size:12px; margin-top:3px; }
     .cal-nav { display:flex; gap:6px; flex:none; }
     .cal-navbtn { border:1px solid var(--line); background:var(--card); color:var(--ink);
@@ -159,6 +171,8 @@
         <dt>当前时段</dt><dd><span class="pill" id="modePill">—</span></dd>
         <dt>学期周次</dt><dd id="weekText">—</dd>
         <dt>会话有效期</dt><dd id="sessionText">—</dd>
+        <dt>网络实测</dt><dd id="netText">—</dd>
+        <dt>速率预算</dt><dd id="netBudget">—</dd>
       </dl>
     </section>
 
@@ -174,6 +188,12 @@
       <div class="empty" id="leaseEmpty" hidden>当前没有活跃租约。</div>
     </section>
 
+    <section class="card" id="activityCard" hidden>
+      <h2>最近活动 <span class="pill" id="activityPill">只读</span></h2>
+      <ul class="list" id="activityList"></ul>
+      <div class="empty" id="activityEmpty" hidden>还没有可显示的活动。</div>
+    </section>
+
     <section class="card" id="calendarCard" hidden>
       <div class="cal-head">
         <div>
@@ -182,8 +202,10 @@
           <div class="cal-sub" id="calSub">当前周</div>
         </div>
         <div class="cal-nav">
-          <button class="cal-navbtn" id="calPrev" type="button" aria-label="上个月">‹</button>
-          <button class="cal-navbtn" id="calNext" type="button" aria-label="下个月">›</button>
+          <button class="cal-navbtn mode" id="calMonth" type="button">月</button>
+          <button class="cal-navbtn mode" id="calWeek" type="button">周</button>
+          <button class="cal-navbtn" id="calPrev" type="button" aria-label="上一页">‹</button>
+          <button class="cal-navbtn" id="calNext" type="button" aria-label="下一页">›</button>
           <button class="cal-navbtn today" id="calToday" type="button">今天</button>
         </div>
       </div>
@@ -216,7 +238,7 @@
     var $ = function (id) { return document.getElementById(id); };
 
     // 日程月历的本地视图状态（数据只来自 /api/mobile/calendar；不写服务端）。
-    var calState = { data: null, viewMonth: null, selectedDate: null, initialized: false, termStart: null };
+    var calState = { data: null, viewMonth: null, selectedDate: null, initialized: false, termStart: null, mode: 'month' };
 
     var ERROR_TEXT = {
       unauthorized: '会话无效或已过期：请输入电脑端重新签发的配对码。',
@@ -350,6 +372,7 @@
       $('statusCard').hidden = false;
       $('pendingCard').hidden = false;
       $('leaseCard').hidden = false;
+      $('activityCard').hidden = false;
       $('calendarCard').hidden = false;
 
       $('serverNow').textContent = fmtDateTime(st.now);
@@ -361,6 +384,7 @@
       $('sessionText').textContent = sess.expiresAt
         ? ('有效至 ' + fmtDateTime(sess.expiresAt) + '（' + (sess.scopes || []).join('/') + '）')
         : '—';
+      renderNetwork(st.network || {});
 
       renderPending(st.pending || [], st.pendingTotal || 0);
       renderLeases(st.leases || [], st.leaseTotal || 0);
@@ -448,7 +472,9 @@
       return null;
     }
     function calEventMatches(ev, date, dow) {
-      if (!ev || !ev.days || ev.days.indexOf(dow) < 0) return false;
+      if (!ev) return false;
+      if (ev.date) return ev.date === calYMD(date);
+      if (!ev.days || ev.days.indexOf(dow) < 0) return false;
       var weeks = calWeeks(ev.weeks);
       if (!weeks) return true;
       var wk = calWeekNo(date);
@@ -492,9 +518,106 @@
       });
       box.appendChild(list);
     }
-    function renderCalendarMonth() {
+    function renderNetwork(net) {
+      var parts = [];
+      if (net.measuredKBps) parts.push(Math.round(net.measuredKBps) + ' KB/s');
+      if (net.latencyMs) parts.push(Math.round(net.latencyMs) + ' ms');
+      if (net.source) parts.push(net.source);
+      $('netText').textContent = parts.length ? parts.join(' · ') : '—';
+      $('netBudget').textContent = net.budgetKBps ? (Math.round(net.budgetKBps) + ' KB/s') : '未设置';
+    }
+
+    function activityText(kind) {
+      var map = {
+        mobile_paired: '手机配对成功', mobile_approve: '手机批准任务',
+        mobile_revoked: '手机会话撤销', task_approved: '任务已批准',
+        task_created: '任务创建', task_deleted: '任务删除',
+        task_failed: '任务失败', lease_acquired: '获得租约', lease_released: '释放租约'
+      };
+      return map[kind] || kind;
+    }
+
+    function renderActivity(items) {
+      var list = $('activityList');
+      clear(list);
+      $('activityEmpty').hidden = items.length > 0;
+      items.forEach(function (it) {
+        var li = el('li');
+        var line = el('div', 'row');
+        line.appendChild(el('span', 'item-title', activityText(it.kind)));
+        line.appendChild(el('span', 'muted', fmtDateTime(it.at)));
+        li.appendChild(line);
+        var s = it.summary || {};
+        var meta = el('div', 'item-meta');
+        if (s.title) meta.appendChild(metaChip(s.title));
+        if (s.taskId) meta.appendChild(metaChip(s.taskId));
+        if (s.status) meta.appendChild(metaChip('状态 ' + s.status));
+        if (s.ttlMin) meta.appendChild(metaChip('TTL ' + s.ttlMin + ' 分'));
+        if (it.actor) meta.appendChild(metaChip('来源 ' + it.actor));
+        if (meta.childNodes.length) li.appendChild(meta);
+        list.appendChild(li);
+      });
+    }
+
+    function loadActivity() {
+      return api('/api/mobile/activity').then(function (body) {
+        renderActivity((body && body.items) || []);
+      }).catch(function () { /* 活动是辅助信息，失败不打断主页面 */ });
+    }
+
+    function renderCalendarWeek() {
       var grid = $('calGrid');
       if (!grid) return;
+      grid.className = 'cal-week';
+      clear(grid);
+      var base = calState.selectedDate || calStartOfDay(new Date());
+      var monday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay() + 6) % 7));
+      var names = ['一', '二', '三', '四', '五', '六', '日'];
+      var today = calYMD(new Date());
+      for (var i = 0; i < 7; i++) {
+        var d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        var row = el('button', 'cal-weekrow');
+        row.type = 'button';
+        if (calYMD(d) === today) row.className += ' today';
+        if (calState.selectedDate && calYMD(d) === calYMD(calState.selectedDate)) row.className += ' selected';
+        var head = el('div', 'cal-weekhead');
+        head.appendChild(el('span', '', '周' + names[i] + ' · ' + (d.getMonth() + 1) + '/' + d.getDate()));
+        var events = calEventsForDate(d);
+        head.appendChild(el('span', 'muted', events.length ? (events.length + ' 项') : '—'));
+        row.appendChild(head);
+        if (events.length) {
+          var chips = el('div', 'cal-weekevents');
+          events.forEach(function (ev) {
+            chips.appendChild(el('span', 'cal-wevent ' + (ev.kind === 'busy' ? 'busy' : 'free'), (ev.start || '?') + ' ' + ev.title));
+          });
+          row.appendChild(chips);
+        }
+        (function (day) {
+          row.addEventListener('click', function () {
+            calState.selectedDate = day;
+            renderCalendarMonth();
+          });
+        })(d);
+        grid.appendChild(row);
+      }
+      var title = $('calTitle');
+      if (title) title.textContent = '本周 · ' + (monday.getMonth() + 1) + '月' + monday.getDate() + '日–' + new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6).getDate() + '日';
+      var sub = $('calSub');
+      if (sub) sub.textContent = (calState.data && calState.data.currentWeek ? '第 ' + calState.data.currentWeek + ' 周 · ' : '') + '点日期看当天';
+      var mb = $('calMonth'), wb = $('calWeek');
+      if (mb) mb.className = 'cal-navbtn mode' + (calState.mode === 'month' ? ' on' : '');
+      if (wb) wb.className = 'cal-navbtn mode' + (calState.mode === 'week' ? ' on' : '');
+      calRenderDay();
+    }
+
+    function renderCalendarMonth() {
+      if (calState.mode === 'week') {
+        renderCalendarWeek();
+        return;
+      }
+      var grid = $('calGrid');
+      if (!grid) return;
+      grid.className = 'cal-grid';
       clear(grid);
       var now = calParseDate(calState.data && calState.data.now) || new Date();
       if (!calState.viewMonth) calState.viewMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -530,6 +653,9 @@
       if (title) title.textContent = view.getFullYear() + '年' + (view.getMonth() + 1) + '月';
       var sub = $('calSub');
       if (sub) sub.textContent = (calState.data && calState.data.currentWeek ? '第 ' + calState.data.currentWeek + ' 周 · ' : '') + '点日期看当天';
+      var mb = $('calMonth'), wb = $('calWeek');
+      if (mb) mb.className = 'cal-navbtn mode' + (calState.mode === 'month' ? ' on' : '');
+      if (wb) wb.className = 'cal-navbtn mode' + (calState.mode === 'week' ? ' on' : '');
       calRenderDay();
     }
 
@@ -604,6 +730,7 @@
       $('statusCard').hidden = true;
       $('pendingCard').hidden = true;
       $('leaseCard').hidden = true;
+      $('activityCard').hidden = true;
       $('calendarCard').hidden = true;
       if (message) showNotice('info', message);
       stopPolling();
@@ -645,6 +772,7 @@
     function loadState(silent) {
       return api('/api/mobile/state').then(function (st) {
         renderState(st);
+        loadActivity();
         if (!silent) hideNotice();
         startPolling();
       }).catch(function (err) {
@@ -708,13 +836,31 @@
     function init() {
       $('hostLabel').textContent = location.host;
       $('pairForm').addEventListener('submit', onPair);
+      $('calMonth').addEventListener('click', function () {
+        calState.mode = 'month'; renderCalendarMonth();
+      });
+      $('calWeek').addEventListener('click', function () {
+        calState.mode = 'week'; renderCalendarMonth();
+      });
       $('calPrev').addEventListener('click', function () {
+        if (calState.mode === 'week') {
+          var d = calState.selectedDate || new Date();
+          calState.selectedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 7);
+          renderCalendarMonth();
+          return;
+        }
         if (!calState.viewMonth) return;
         calState.viewMonth = new Date(calState.viewMonth.getFullYear(), calState.viewMonth.getMonth() - 1, 1);
         calState.selectedDate = calState.viewMonth;
         renderCalendarMonth();
       });
       $('calNext').addEventListener('click', function () {
+        if (calState.mode === 'week') {
+          var d = calState.selectedDate || new Date();
+          calState.selectedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7);
+          renderCalendarMonth();
+          return;
+        }
         if (!calState.viewMonth) return;
         calState.viewMonth = new Date(calState.viewMonth.getFullYear(), calState.viewMonth.getMonth() + 1, 1);
         calState.selectedDate = calState.viewMonth;

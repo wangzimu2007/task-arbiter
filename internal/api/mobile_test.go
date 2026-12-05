@@ -231,6 +231,25 @@ func TestMobileStateRequiresSession(t *testing.T) {
 
 // ---- calendar：只读投影 ----
 
+func TestMobileActivityEndpoint(t *testing.T) {
+	s, _ := newMobileFacadeServer(t)
+	cookie := pairMobileSession(t, s)
+	rec := doMobileReq(t, s, mobileReqOpts{method: http.MethodGet, path: MobileActivityPath, host: mobileTestHost, cookie: cookie})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("activity 应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	body := decodeMobileBody(t, rec)
+	if _, ok := body["items"].([]any); !ok {
+		t.Fatalf("activity.items 应为数组：%v", body)
+	}
+	raw := rec.Body.String()
+	for _, bad := range []string{"settings", "notifyChannels", "devices", "token", "cookie"} {
+		if strings.Contains(raw, bad) {
+			t.Fatalf("activity 泄露 %q：%s", bad, raw)
+		}
+	}
+}
+
 func TestMobileCalendarReadOnly(t *testing.T) {
 	s, _ := newMobileFacadeServer(t)
 	cookie := pairMobileSession(t, s)

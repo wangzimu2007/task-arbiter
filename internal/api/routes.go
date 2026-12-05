@@ -92,6 +92,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(MobileStatePath, mobile.handleMobileState)
 	mux.HandleFunc(MobileApprovePath, mobile.handleMobileApprove)
 	mux.HandleFunc(MobileCalendarPath, mobile.handleMobileCalendar)
+	mux.HandleFunc(MobileActivityPath, mobile.handleMobileActivity)
 	// U1/U2：短时用户授权 grant（仅桌面 capability 签发/查看/撤销）。
 	mux.HandleFunc("/api/approval/grants", s.handleGrants)
 	mux.HandleFunc("/api/approval/grants/", s.handleGrantByID)
