@@ -1,0 +1,52 @@
+# network 测速 + 优先级 yield 部署回执
+
+> 2026-12-05 14:40；task-arbiter v2
+> 提交：`c98c6cd`；服务 pid `48472`
+
+## 已实现
+
+### 定期真实测速
+
+- 服务每 30 分钟在 `leases=0` 时下载 **8MB**（Cloudflare speed 端点），按耗时算实际 KB/s；
+- 实测 ×80% 自动写入 `settings.networkBudgetKBps`；
+- `networkBudgetKBps>0` 时进入速率模式，network 不再被权重容量挡；
+- 有租约跳过；失败只写 `networkSpeedTestError`，不覆盖已有预算；
+- 状态：`/api/state.networkSpeedTest`，审计 `network_speedtest`；
+- 约 **384MB/天**（8MB × 48 次），只在没有租约时跑。
+
+### 默认速率
+
+`stream=1000 KB/s`（≈8Mbps）、`bulk=2000`、`normal=200`、`light=10`；
+任务可显式 `networkKBps` 覆盖。
+
+### 优先级 yield
+
+- network 不足时，只有**严格更高 P 级**能对低 P 级 network 租约发 `yield_requested`；
+- 低任务 wrapper 收到让路后退出，高任务重试；
+- 同 P 级不互踢，仍返回普通 409；
+- 不直接杀进程。
+
+## live 验证
+
+- `health.commit=c98c6cd`，pid 48472；
+- 首轮测速：`measuredKBps=3215.4`，`budgetKBps=2572.3`；
+- 两路 stream（各 1000 KB/s）同时 acquire 成功；
+- 第三路被 409：`rateUsedKBps=2000/2572`，带 holders/expiresAt/retryAfterSec；
+- 释放后 `leases=0`、`pending=0`；
+- 未执行真实云游戏/签到命令。
+
+## 注意
+
+- 本机链路是 1Gbps，但 Cloudflare 8MB 实测约 25.7Mbps；可能是外网/代理/路径限速，不是网卡能力。预算按实测走，后续可调大或改测速端点。
+- `deploy.ps1` 的桌面替换步骤因文件占用失败（`[FAIL] desktop ... 用户映射区域`），**服务重建/重启成功**；桌面端仍是旧安装文件，不影响 network 服务逻辑，可下次单独重试。
+- 未改 registry/签到脚本/schema。
+
+## 4 行回执
+
+````text
+【回执】network 测速 + 优先级 yield
+1 改了什么：服务每30分钟空闲测速8MB，实测×80%自动设预算；rate模式多stream按KB/s放行；仅严格更高P级可对低P级发yield，同级不驱逐
+2 怎么验的：单测 TestNetworkRateModeAllowsMultipleStreams/TestNetworkPriorityYield/TestRunNetworkSpeedTest 通过；全量 Go 测试通过；live 两路stream成功、第三路409
+3 备份/回滚：提交 c98c6cd；部署前备份 arbiter-20261205-143232.db；服务 pid 48472；桌面替换失败仅影响桌面文件
+4 风险提示：实测 25.7Mbps（非1Gbps链路能力），8MB测速约384MB/天；默认stream 8Mbps可两路，三路超预算；网络抖动会改变预算
+````

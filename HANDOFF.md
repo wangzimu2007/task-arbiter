@@ -581,3 +581,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 14:10）
 
 - `.handoff/20261205-141000-network-slot-phase123.md` — network class/速率预算/CPU短任务/slots 明细；未部署
+## 最近交接卡（2026-12-05 14:40）
+
+- `.handoff/20261205-144000-network-speedtest-yield-deploy.md` — 测速+优先级yield 已部署；实测25.7Mbps/预算2572；两路stream通过
