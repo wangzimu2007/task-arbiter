@@ -234,7 +234,8 @@ budget=0 或任务未声明 network 时，仍走权重模式。
   指标：`networkMeasuredKBps`（聚合 P30）、`networkMeasuredSingleKBps`（单流中位数）、
   `networkSpeedTestLatencyMs`、`networkSpeedTestJitterMs`、`networkSpeedTestSource`。
   预算变化 <20% 时不改，防抖；失败不覆盖已有预算。
-- **小时健康检查**：每 1 小时只测 2MB 可达性/延迟，写 `networkHealthAt/networkHealthLatencyMs/networkHealthError`，不改预算。
+- **小时健康检查**：每 1 小时只测 2MB 可达性/延迟，写 `networkHealthAt/networkHealthLatencyMs/networkHealthError/networkHealthSource`，不改预算。
+- **国内源恢复自动切换**：健康检查若命中 huaweicloud/ustc/tuna，而当前校准来源不是国内，立即补跑一次校准，把预算切回国内。
 - 有租约时跳过；数据量约 `3轮×2秒×4流×实测速率 + 48MB/天`。
 
 **优先级让路**：network 不足时，只有**严格更高 P 级**（P-1..P3 的 rank）能对低 P 级

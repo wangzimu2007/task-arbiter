@@ -261,6 +261,7 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 			"healthAt":         st.Settings.NetworkHealthAt,
 			"healthLatencyMs":  st.Settings.NetworkHealthLatencyMs,
 			"healthError":      st.Settings.NetworkHealthError,
+			"healthSource":     st.Settings.NetworkHealthSource,
 		},
 		"usage":    usage,
 		"cpuSlots": cpuSlots,

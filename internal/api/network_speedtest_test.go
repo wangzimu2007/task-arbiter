@@ -91,3 +91,15 @@ func TestRunNetworkHealthCheck(t *testing.T) {
 		t.Fatalf("健康检查元数据不对：%+v", st.Settings)
 	}
 }
+
+func TestIsDomesticSpeedSource(t *testing.T) {
+	yes := []string{"mirrors.huaweicloud.com", "mirrors.ustc.edu.cn", "mirrors.tuna.tsinghua.edu.cn"}
+	for _, h := range yes {
+		if !isDomesticSpeedSource(h) {
+			t.Fatalf("%s 应识别为国内源", h)
+		}
+	}
+	if isDomesticSpeedSource("speed.cloudflare.com") {
+		t.Fatal("Cloudflare 不应识别为国内源")
+	}
+}

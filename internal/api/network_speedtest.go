@@ -227,12 +227,19 @@ func (s *Server) RunNetworkHealthCheck(ctx context.Context) error {
 			lastErr = err
 			continue
 		}
+		source := hostOf(url)
+		prevCalSource := st.Settings.NetworkSpeedTestSource
 		_ = s.Store.Update(func(st *core.State) error {
 			st.Settings.NetworkHealthAt = s.CurTime().Format(time.RFC3339)
 			st.Settings.NetworkHealthLatencyMs = lat
 			st.Settings.NetworkHealthError = ""
+			st.Settings.NetworkHealthSource = source
 			return nil
 		})
+		// 国内源恢复且当前校准来源不是国内：立即补跑校准，把预算切回国内。
+		if isDomesticSpeedSource(source) && !isDomesticSpeedSource(prevCalSource) {
+			_ = s.RunNetworkSpeedTest(ctx)
+		}
 		return nil
 	}
 	if lastErr == nil {
@@ -354,6 +361,13 @@ func spreadFloat(v []float64) float64 {
 		}
 	}
 	return max - min
+}
+
+func isDomesticSpeedSource(host string) bool {
+	h := strings.ToLower(host)
+	return strings.Contains(h, "huaweicloud.com") ||
+		strings.Contains(h, "ustc.edu.cn") ||
+		strings.Contains(h, "tuna.tsinghua.edu.cn")
 }
 
 func hostOf(raw string) string {
