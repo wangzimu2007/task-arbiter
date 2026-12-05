@@ -3176,6 +3176,29 @@
               <div data-i18n="settings.restartHint" class="onb-warn" id="setRestartHint" hidden>局域网 / 服务端口相关设置需要重启服务才生效。</div>
               <p class="note"><span data-i18n="settings.firewallPrefix">防火墙放行：</span><code data-i18n="settings.firewallCode">scripts\lan-firewall.ps1 -Action add -Port &lt;端口&gt;</code><span data-i18n="settings.firewallSuffix">（需管理员）。</span></p>
             </div>
+            <!-- D1：手机配对最小入口。桌面端签发一次性码，手机在 /m 页手输（二维码后续再做）。
+                 安全边界：只走数据绑定 App.IssueMobilePairing（服务端校验完整桌面身份链），
+                 前端不生成码、不写 localStorage、不引第三方/二维码依赖；码只在本卡片内存里，
+                 关闭设置抽屉即清除。 -->
+            <div class="set-card" id="setCardMobilePair">
+              <h5 data-i18n="mobilePair.title">手机配对</h5>
+              <p data-i18n="mobilePair.hint" class="note">手机先经 Tailscale Serve 打开 /m，再在电脑端点「生成配对码」，5 分钟内手输完成配对。配对后的手机只能查看状态、批准待批准任务，不能改设置、签发授权或强杀进程。</p>
+              <div class="sched-actions">
+                <button data-i18n="mobilePair.issue" data-i18n-title="mobilePair.issueTitle" id="mobilePairIssue" type="button" title="签发一次性配对码（5 分钟内有效，只显示这一次）">生成配对码</button>
+                <button data-i18n="common.copy" id="mobilePairCopy" type="button" hidden>复制</button>
+                <span class="onb-msg" id="mobilePairMsg" role="status"></span>
+              </div>
+              <div class="set-row" id="mobilePairCodeRow" hidden>
+                <span data-i18n="mobilePair.codeLabel" class="hint">配对码</span>
+                <code class="token" id="mobilePairCode">—</code>
+              </div>
+              <div class="set-row" id="mobilePairMetaRow" hidden>
+                <span data-i18n="mobilePair.expiresLabel" class="hint">有效期</span>
+                <span id="mobilePairExpires">—</span>
+                <span data-i18n="mobilePair.scopesLabel" class="hint">权限</span>
+                <span id="mobilePairScopes">—</span>
+              </div>
+            </div>
             <!-- T25 日历订阅（只读）：地址含令牌，等同密码；只在服务模式 + 局域网访问时对外可用。 -->
             <div class="set-card" id="setCardIcs">
               <h5 data-i18n="ics.title">日历订阅（ICS）</h5>
@@ -4519,6 +4542,22 @@ const I18N = {
     "settings.lanPortInvalid": "局域网端口必须在 0–65535",
     "settings.lanPortPlaceholder": "0 = 跟随服务端口",
     "settings.lanPortTitle": "0 = 跟随服务端口；改端口需要重启服务才生效",
+    // D1：手机配对（桌面端签发一次性码，手机 /m 页手输；不引二维码/第三方依赖）
+    "mobilePair.title": "手机配对",
+    "mobilePair.hint": "手机先经 Tailscale Serve 打开 /m，再在电脑端点「生成配对码」，5 分钟内手输完成配对。配对后的手机只能查看状态、批准待批准任务，不能改设置、签发授权或强杀进程。",
+    "mobilePair.issue": "生成配对码",
+    "mobilePair.issueTitle": "签发一次性配对码（5 分钟内有效，只显示这一次）",
+    "mobilePair.codeLabel": "配对码",
+    "mobilePair.expiresLabel": "有效期",
+    "mobilePair.expiresValue": "{minutes} 分钟内有效（{at} 过期，服务端时间）",
+    "mobilePair.scopesLabel": "权限",
+    "mobilePair.scopeRead": "查看状态",
+    "mobilePair.scopeApprove": "批准任务",
+    "mobilePair.issuing": "正在签发配对码…",
+    "mobilePair.issued": "配对码已生成：请在手机 /m 页面手输（只显示这一次；关闭设置后需重新生成）。",
+    "mobilePair.issueFailed": "签发配对码失败：{detail}",
+    "mobilePair.bridgeMissing": "当前环境没有桌面绑定，无法签发配对码（请在桌面端操作）。",
+    "mobilePair.copied": "配对码已复制",
     "settings.language": "语言",
     "settings.languageAuto": "跟随系统",
     "settings.languageEn": "English",
@@ -6418,6 +6457,22 @@ const I18N = {
     "settings.lanPortInvalid": "LAN port must be within 0–65535",
     "settings.lanPortPlaceholder": "0 = follow the service port",
     "settings.lanPortTitle": "0 = follow the service port; port changes apply after restarting the service",
+    // D1: phone pairing (one-time code issued by the desktop app, typed on the phone /m page)
+    "mobilePair.title": "Phone pairing",
+    "mobilePair.hint": "Open /m on the phone through Tailscale Serve, click \"Generate pairing code\" here, then type the code on the phone within 5 minutes. A paired phone can only view state and approve pending tasks; it cannot change settings, issue grants, or force-kill processes.",
+    "mobilePair.issue": "Generate pairing code",
+    "mobilePair.issueTitle": "Issue a one-time pairing code (valid for 5 minutes, shown only once)",
+    "mobilePair.codeLabel": "Pairing code",
+    "mobilePair.expiresLabel": "Validity",
+    "mobilePair.expiresValue": "Valid for {minutes} minutes (expires {at}, server time)",
+    "mobilePair.scopesLabel": "Scopes",
+    "mobilePair.scopeRead": "View state",
+    "mobilePair.scopeApprove": "Approve tasks",
+    "mobilePair.issuing": "Issuing pairing code…",
+    "mobilePair.issued": "Pairing code generated: type it into the /m page on the phone (shown only once; regenerate after closing settings).",
+    "mobilePair.issueFailed": "Failed to issue pairing code: {detail}",
+    "mobilePair.bridgeMissing": "No desktop bridge in this environment; pairing codes can only be issued from the desktop app.",
+    "mobilePair.copied": "Pairing code copied",
     "settings.language": "Language",
     "settings.languageAuto": "Follow system",
     "settings.languageEn": "English",
@@ -17235,6 +17290,10 @@ function auditCategoryLabel(cat, tf) {
     const App = () => window.go.main.App;
     const GROUPS = ["general", "calendar", "resource", "access", "notify", "data", "about"];
     let uiLocal = null;    // 最近一次打开时读到的界面偏好（避免每处都重新解析 localStorage）
+    // D1 手机配对：一次性码只在本页设置抽屉打开期间留在内存（不写 localStorage、不落盘），
+    // 关闭抽屉即清除；响应对象只用于语言切换后重画「有效期 / 权限」文案。
+    let mobilePairCode = "";
+    let mobilePairView = null;
     const pref = () => (uiLocal || (uiLocal = uiPrefs()));
 
     // ---------- 打开 / 关闭 ----------
@@ -17253,6 +17312,7 @@ function auditCategoryLabel(cat, tf) {
       const mask = $("settingsMask");
       if (!mask) return;
       mask.hidden = true;
+      resetMobilePairCode();   // 一次性码只显示一次：关抽屉就清掉内存与界面
       if ($("settingsOpen")) $("settingsOpen").focus();   // 焦点回到齿轮
     }
     function fillBox(id, cls, text) {
@@ -17613,6 +17673,75 @@ function auditCategoryLabel(cat, tf) {
       }
     }
 
+    // ---------- D1：手机配对（签发一次性码；只走桌面绑定） ----------
+    // 数据流：点「生成配对码」→ App.IssueMobilePairing() → 服务端 POST /api/mobile/pairing。
+    // 服务端用**完整桌面身份链**授权（回环 + 桌面标记 + capability + 进程 pin），
+    // 码 256-bit、TTL 5 分钟、一次性、只存哈希；前端不生成码、不写日志、不持久化。
+    // 手机端输入侧（internal/api/mobile_auth.go）会去掉空格/短横线，所以这里按 4 位分组展示。
+    const MOBILE_PAIR_SCOPE_KEYS = { read: "mobilePair.scopeRead", approve: "mobilePair.scopeApprove" };
+    function groupMobilePairCode(code) {
+      return String(code || "").replace(/(.{4})/g, "$1 ").trim();
+    }
+    // 把签发响应画进卡片：code 只进文本节点（不拼 innerHTML），其余字段走 t()。
+    function renderMobilePair(res) {
+      mobilePairView = res || null;
+      const code = String((res && res.code) || "");
+      const at = String((res && res.expiresAt) || "");
+      const ttl = Number((res && res.ttlSeconds) || 0);
+      if ($("mobilePairCode")) $("mobilePairCode").textContent = code ? groupMobilePairCode(code) : "—";
+      if ($("mobilePairCodeRow")) $("mobilePairCodeRow").hidden = !code;
+      if ($("mobilePairCopy")) $("mobilePairCopy").hidden = !code;
+      if ($("mobilePairExpires")) {
+        $("mobilePairExpires").textContent = at
+          ? t("mobilePair.expiresValue", { minutes: ttl > 0 ? Math.round(ttl / 60) : 0, at: at.replace("T", " ") })
+          : "—";
+      }
+      const scopes = Array.isArray(res && res.scopes) ? res.scopes : [];
+      if ($("mobilePairScopes")) {
+        $("mobilePairScopes").textContent = scopes.length
+          ? scopes.map((s) => (MOBILE_PAIR_SCOPE_KEYS[s] ? t(MOBILE_PAIR_SCOPE_KEYS[s]) : String(s))).join(" / ")
+          : "—";
+      }
+      if ($("mobilePairMetaRow")) $("mobilePairMetaRow").hidden = !(at || scopes.length);
+    }
+    // 清掉卡片里的一次性码（关闭抽屉 / 签发失败 / 重新签发前都调用）。
+    function resetMobilePairCode() {
+      mobilePairCode = "";
+      mobilePairView = null;
+      if ($("mobilePairCode")) $("mobilePairCode").textContent = "—";
+      if ($("mobilePairCodeRow")) $("mobilePairCodeRow").hidden = true;
+      if ($("mobilePairCopy")) $("mobilePairCopy").hidden = true;
+      if ($("mobilePairMetaRow")) $("mobilePairMetaRow").hidden = true;
+      fillBox("mobilePairMsg", "", "");
+    }
+    async function issueMobilePairing() {
+      // 不直接用本段的 App()：浏览器/PWA 里没有 Wails 桥时要给可读提示而不是抛异常。
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      resetMobilePairCode();
+      if (!app || typeof app.IssueMobilePairing !== "function") {
+        fillBox("mobilePairMsg", "err", t("mobilePair.bridgeMissing"));
+        return;
+      }
+      const btn = $("mobilePairIssue");
+      if (btn) btn.disabled = true;
+      fillBox("mobilePairMsg", "", t("mobilePair.issuing"));
+      try {
+        const res = JSON.parse((await app.IssueMobilePairing()) || "{}");
+        if (!res || res.ok !== true || !res.code) {
+          fillBox("mobilePairMsg", "err", t("mobilePair.issueFailed", { detail: errText(res) || t("common.unknownError") }));
+          return;
+        }
+        // 明文码只进本页内存与文本节点，不写 localStorage / 日志 / 通知。
+        mobilePairCode = String(res.code);
+        renderMobilePair(res);
+        fillBox("mobilePairMsg", "ok", t("mobilePair.issued"));
+      } catch (err) {
+        fillBox("mobilePairMsg", "err", t("mobilePair.issueFailed", { detail: String((err && err.message) || err) }));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     // ---------- T19：安全档位预设（卡片选择 + 二次确认 + 风险说明表） ----------
     // 数据流：打开抽屉 → GET /api/security/presets（档位表 + 当前匹配）→ 画 6 张卡片；
     // 点卡片 → 二次确认（高风险档位写清后果）→ POST /api/security/preset → 回填设置并重画。
@@ -17942,6 +18071,9 @@ function auditCategoryLabel(cat, tf) {
     if ($("setCopyDataDir")) $("setCopyDataDir").addEventListener("click", () => copyText($("setDataDir").textContent, t("copy.dataDir")));
     if ($("setCopyLogDir")) $("setCopyLogDir").addEventListener("click", () => copyText($("setLogDir").textContent, t("copy.logDir")));
     if ($("setRotateToken")) $("setRotateToken").addEventListener("click", rotateToken);
+    // D1 手机配对：签发按钮走桌面绑定；复制只复制码本身（分组空格只是展示用）。
+    if ($("mobilePairIssue")) $("mobilePairIssue").addEventListener("click", issueMobilePairing);
+    if ($("mobilePairCopy")) $("mobilePairCopy").addEventListener("click", () => copyText(mobilePairCode, t("mobilePair.copied")));
 
     // ---------- T18：主题 / 强调色 / 背景 / 更新 事件绑定 ----------
     buildThemeGrid();
@@ -18023,6 +18155,7 @@ function auditCategoryLabel(cat, tf) {
       try { syncPrefsToUI(); } catch (e) {}
       try { renderRiskRows(); } catch (e) {}
       try { renderForceKillCard(); } catch (e) {}
+      try { if (mobilePairCode) renderMobilePair(mobilePairView); } catch (e) {}
       try { if (window.__syncSecurityPresetUI) window.__syncSecurityPresetUI(accessSettingsFromUI()); } catch (e) {}
       try { renderUpdateResult(langUpdateResult); } catch (e) {}
       try { renderUpdateBanner(langUpdateBannerRes); } catch (e) {}

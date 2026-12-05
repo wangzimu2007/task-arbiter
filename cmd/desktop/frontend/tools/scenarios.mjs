@@ -2553,6 +2553,116 @@ export const scenarios = [
     },
   },
 
+  // ---------- 17. D1 手机配对（桌面端一次性码；设置抽屉 → 访问与安全）----------
+  {
+    name: 'd1-mobile-pairing',
+    title: 'D1 手机配对：设置抽屉签发一次性码，4 位分组展示 + 有效期/权限 + 复制原始码，关抽屉即清除',
+    handlers: {
+      IssueMobilePairing: function () {
+        return JSON.stringify({
+          ok: true,
+          code: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+          expiresAt: '2026-12-05T12:05:00',
+          ttlSeconds: 300,
+          scopes: ['read', 'approve'],
+        });
+      },
+    },
+    run: async (page, { check }) => {
+      const CODE = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      await page.click('#settingsOpen');
+      await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
+      await page.click('#setNavAccess');
+      await page.waitFor(() => document.getElementById('setPaneAccess').classList.contains('on'), 3000);
+      check('访问与安全里有手机配对卡片', await page.evaluate(() => {
+        const pane = document.getElementById('setPaneAccess');
+        const card = document.getElementById('setCardMobilePair');
+        return !!card && pane.contains(card);
+      }));
+      check('未点生成前不展示码/复制按钮', await page.evaluate(() =>
+        document.getElementById('mobilePairCodeRow').hidden === true &&
+        document.getElementById('mobilePairCopy').hidden === true));
+      await page.click('#mobilePairIssue');
+      await page.waitFor(() => document.getElementById('mobilePairCodeRow').hidden === false, 4000);
+      check('只调桌面绑定一次', (await page.stubCalls('IssueMobilePairing')).length === 1);
+      const shown = await page.evaluate(() => document.getElementById('mobilePairCode').textContent.trim());
+      check('配对码按 4 位分组显示', /^([0-9a-f]{4} ){15}[0-9a-f]{4}$/.test(shown), shown);
+      check('分组只是展示：去空格后 == 服务端码', shown.replace(/\s+/g, '') === CODE);
+      check('有效期文案含 5 分钟与过期时刻', await page.evaluate(() => {
+        const text = document.getElementById('mobilePairExpires').textContent;
+        return /5 分钟/.test(text) && /2026-12-05 12:05/.test(text);
+      }));
+      check('权限显示为查看状态/批准任务', await page.evaluate(() => {
+        const text = document.getElementById('mobilePairScopes').textContent;
+        return /查看状态/.test(text) && /批准任务/.test(text);
+      }));
+      check('成功提示出现', await page.evaluate(() => /已生成/.test(document.getElementById('mobilePairMsg').textContent)));
+      // 复制按钮：覆盖 navigator.clipboard，验证复制的是原始码（而不是带空格的展示值）
+      await page.evaluate(() => {
+        window.__copied = '';
+        try {
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText: (v) => { window.__copied = String(v); return Promise.resolve(); } },
+          });
+        } catch (e) { /* 覆盖失败时后面的断言会红，如实暴露 */ }
+      });
+      await page.click('#mobilePairCopy');
+      check('复制得到原始码（无分组空格）', (await page.evaluate(() => window.__copied)) === CODE);
+      // 一次性语义：关抽屉即清除界面与内存，重开不会复活旧码
+      await page.click('#setDrawerClose');
+      await page.waitFor(() => document.getElementById('settingsMask').hidden === true, 3000);
+      check('关抽屉后码不再展示', await page.evaluate(() =>
+        document.getElementById('mobilePairCodeRow').hidden === true &&
+        document.getElementById('mobilePairCode').textContent === '—'));
+      await page.click('#settingsOpen');
+      await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
+      await page.click('#setNavAccess');
+      check('重开抽屉不会复活旧码', await page.evaluate(() => document.getElementById('mobilePairCodeRow').hidden === true));
+      check('配对码不进 localStorage', await page.evaluate(() => {
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const v = localStorage.getItem(localStorage.key(i)) || '';
+            if (v.indexOf('0123456789abcdef0123456789abcdef') >= 0) return false;
+          }
+        } catch (e) { return true; }
+        return true;
+      }));
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
+  // ---------- 18. D1 手机配对失败路径（桌面身份被拒）----------
+  {
+    name: 'd1-mobile-pairing-fail',
+    title: 'D1 手机配对失败：桌面身份链拒绝时显示服务端原因，不展示任何码，按钮可重试',
+    handlers: {
+      IssueMobilePairing: function () {
+        return JSON.stringify({
+          error: 'desktop_capability_required',
+          detail: '桌面 capability 缺失或已轮换：请确认服务在运行，然后重试',
+        });
+      },
+    },
+    run: async (page, { check }) => {
+      await page.click('#settingsOpen');
+      await page.waitFor(() => !document.getElementById('settingsMask').hidden, 4000);
+      await page.click('#setNavAccess');
+      await page.waitFor(() => document.getElementById('setPaneAccess').classList.contains('on'), 3000);
+      await page.click('#mobilePairIssue');
+      await page.waitFor(() => /签发配对码失败/.test(document.getElementById('mobilePairMsg').textContent), 4000);
+      check('失败时显示服务端原因', await page.evaluate(() => {
+        const text = document.getElementById('mobilePairMsg').textContent;
+        return /签发配对码失败/.test(text) && /capability/.test(text);
+      }));
+      check('失败时不展示码/复制按钮', await page.evaluate(() =>
+        document.getElementById('mobilePairCodeRow').hidden === true &&
+        document.getElementById('mobilePairCopy').hidden === true));
+      check('按钮可再次点击（disabled 已恢复）', await page.evaluate(() => document.getElementById('mobilePairIssue').disabled === false));
+      check('页面 0 未捕获异常 / console error', page.errors.length === 0, page.errors.slice(0, 3));
+    },
+  },
+
   // ---------- 16. T25 ICS 订阅地址（服务模式 + 局域网）----------
   {
     name: 't25-ics',
