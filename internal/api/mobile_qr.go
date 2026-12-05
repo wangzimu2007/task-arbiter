@@ -221,11 +221,14 @@ func (ma *mobileAuth) handleQRClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := &mobileSessionRecord{
-		id:        "ms-" + core.NewID(12),
-		hash:      mobileHash(token),
-		createdAt: now,
-		expiresAt: now.Add(mobileSessionTTL),
-		scopes:    mobileSessionScopes(),
+		id:         "ms-" + core.NewID(12),
+		hash:       mobileHash(token),
+		createdAt:  now,
+		expiresAt:  now.Add(mobileSessionTTL),
+		scopes:     mobileSessionScopes(),
+		device:     mobileDeviceLabel(r.UserAgent()),
+		userAgent:  mobileQRUserAgent(r),
+		lastSeenAt: now,
 	}
 	pairReq := &mobileQRRequest{
 		id:            "qr-" + requestID,

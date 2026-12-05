@@ -237,6 +237,19 @@ func (a *App) ConfirmMobilePair(requestID string, approve bool) (string, error) 
 	return a.result(out, code)
 }
 
+// ListMobileSessions 返回当前手机移动会话（桌面专属，不含 token）。
+func (a *App) ListMobileSessions() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/mobile/sessions", nil)
+	return a.result(out, code)
+}
+
+// RevokeMobileSession 撤销某一条手机会话（桌面专属）。
+func (a *App) RevokeMobileSession(sessionID string) (string, error) {
+	body, _ := json.Marshal(map[string]any{"sessionId": sessionID})
+	out, code := a.srv.HandleJSON("POST", "/api/mobile/revoke", body)
+	return a.result(out, code)
+}
+
 // desktopLogDir 返回日志目录（CWD 的 logs\ 可写就用它，否则 %LOCALAPPDATA%\arbiter\logs）。
 // 选择顺序与 logTray 的文件落点一致，这里只给设置抽屉只读展示。
 func desktopLogDir() string {

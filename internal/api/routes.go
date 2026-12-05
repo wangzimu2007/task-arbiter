@@ -82,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(MobilePairingPath, mobile.handlePairing)
 	mux.HandleFunc(MobilePairPath, mobile.handlePair)
 	mux.HandleFunc(MobileRevokePath, mobile.handleRevoke)
+	mux.HandleFunc(MobileSessionsPath, mobile.handleMobileSessions)
 	mux.HandleFunc(MobileQRCodePath, mobile.handleQRCode)
 	mux.HandleFunc(MobileQRClaimPath, mobile.handleQRClaim)
 	mux.HandleFunc(MobileQRStatusPath, mobile.handleQRStatus)

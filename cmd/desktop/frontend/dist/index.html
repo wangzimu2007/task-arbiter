@@ -1855,6 +1855,8 @@
   #mobilePairQR svg { display:block; width:min(280px, 100%); height:auto; }
   #mobilePairAlert[hidden] { display: none !important; }
   #mobilePairAlert button { cursor:pointer; border:1px solid #d8d2c6; background:#f7f3ea; color:#1f2933; border-radius:8px; padding:9px 16px; }
+  #mobileConnModal[hidden] { display:none !important; }
+  #mobileConnQR svg { display:block; width:min(280px,100%); height:auto; }
   </style>
   <script src="qrcode-generator.js"></script>
 </head>
@@ -2009,6 +2011,11 @@
         <div data-i18n="stats.timeTitle" class="label">今天 / 当前周</div>
         <div class="value" id="week">—</div>
         <div class="sub" id="span">—</div>
+      </div>
+      <div class="card" id="mobileConnCard" role="button" tabindex="0" title="查看/配对/管理手机连接">
+        <div class="label">手机连接</div>
+        <div class="value" id="mobileConnValue">未连接</div>
+        <div class="sub" id="mobileConnSub">点此配对或管理</div>
       </div>
     </div>
 
@@ -17880,6 +17887,108 @@ function auditCategoryLabel(cat, tf) {
       }
     }
 
+    // ---------- 主界面「手机连接」卡片 + 管理弹窗 ----------
+    let mobileConnSessions = [];
+    function renderMobileConnCard(items) {
+      mobileConnSessions = Array.isArray(items) ? items : [];
+      const n = mobileConnSessions.length;
+      if ($("mobileConnValue")) $("mobileConnValue").textContent = n ? ("已连接 " + n + " 台") : "未连接";
+      if ($("mobileConnSub")) {
+        const first = mobileConnSessions[0] || null;
+        $("mobileConnSub").textContent = first
+          ? ((first.device || "手机") + " · 至 " + String(first.expiresAt || "").replace("T", " "))
+          : "点此配对或管理";
+      }
+      renderMobileConnList();
+    }
+    function renderMobileConnList() {
+      const list = $("mobileConnList");
+      if (!list) return;
+      list.textContent = "";
+      $("mobileConnEmpty").hidden = mobileConnSessions.length > 0;
+      mobileConnSessions.forEach((s) => {
+        const li = document.createElement("li");
+        li.style.cssText = "border-top:1px solid #e5e0d6;padding:9px 0";
+        const title = document.createElement("div");
+        title.style.cssText = "font-weight:600";
+        title.textContent = (s.device || "未知设备") + " · " + String(s.sessionId || "").slice(0, 10) + "…";
+        li.appendChild(title);
+        const meta = document.createElement("div");
+        meta.style.cssText = "color:#6b7280;font-size:12px;margin-top:3px;word-break:break-word";
+        meta.textContent = "有效期至 " + String(s.expiresAt || "—").replace("T", " ") +
+          " · 最近 " + String(s.lastSeenAt || "—").replace("T", " ");
+        li.appendChild(meta);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "撤销";
+        btn.setAttribute("data-mobile-session", String(s.sessionId || ""));
+        btn.style.cssText = "margin-top:6px;border:1px solid #d8d2c6;background:#f7f3ea;border-radius:7px;padding:5px 10px;cursor:pointer";
+        li.appendChild(btn);
+        list.appendChild(li);
+      });
+    }
+    async function refreshMobileConnCard() {
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      if (!app || typeof app.ListMobileSessions !== "function") return;
+      try {
+        const res = JSON.parse((await app.ListMobileSessions()) || "{}");
+        renderMobileConnCard(res.items || []);
+      } catch (e) { /* 服务未就绪时忽略 */ }
+    }
+    function openMobileConnModal() {
+      if ($("mobileConnModal")) $("mobileConnModal").hidden = false;
+      refreshMobileConnCard();
+    }
+    function closeMobileConnModal() {
+      if ($("mobileConnModal")) $("mobileConnModal").hidden = true;
+    }
+    async function issueMobileConnQR() {
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      const msg = $("mobileConnMsg");
+      if (msg) msg.textContent = "";
+      if (!app || typeof app.IssueMobileQRCode !== "function") {
+        if (msg) msg.textContent = "桌面桥不可用";
+        return;
+      }
+      try {
+        const res = JSON.parse((await app.IssueMobileQRCode()) || "{}");
+        if (!res || res.ok !== true || !res.pairUrl) {
+          if (msg) msg.textContent = "生成失败：" + (res && (res.error || res.detail) || "未知错误");
+          return;
+        }
+        const box = $("mobileConnQR");
+        if (box) {
+          box.textContent = "";
+          if (typeof qrcode === "function") {
+            const qr = qrcode(0, "M"); qr.addData(String(res.pairUrl)); qr.make();
+            box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3 });
+          } else {
+            box.textContent = "二维码组件不可用，请到设置 → 访问与安全配对。";
+          }
+        }
+        if (msg) msg.textContent = "二维码 60 秒有效；手机扫码后需在悬浮窗确认。";
+      } catch (e) {
+        if (msg) msg.textContent = "生成失败：" + String((e && e.message) || e);
+      }
+    }
+    async function revokeMobileSession(sessionId) {
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      if (!app || typeof app.RevokeMobileSession !== "function") return;
+      try { await app.RevokeMobileSession(sessionId); } catch (e) { /* 忽略，刷新会反映 */ }
+      refreshMobileConnCard();
+    }
+    document.addEventListener("click", function (e) {
+      const t = e.target;
+      if (!t) return;
+      if (t.id === "mobileConnCard" || (t.closest && t.closest("#mobileConnCard"))) { openMobileConnModal(); return; }
+      if (t.id === "mobileConnClose") { closeMobileConnModal(); return; }
+      if (t.id === "mobileConnPairBtn") { issueMobileConnQR(); return; }
+      const sid = t.getAttribute && t.getAttribute("data-mobile-session");
+      if (sid) { revokeMobileSession(sid); return; }
+    });
+    setInterval(refreshMobileConnCard, 5000);
+    setTimeout(refreshMobileConnCard, 1500);
+
     // ---------- 手机配对全局悬浮确认窗（独立于设置抽屉） ----------
     let mobilePairAlertSeen = {};
     let mobilePairAlertCurrent = null;
@@ -17919,6 +18028,7 @@ function auditCategoryLabel(cat, tf) {
       try {
         await app.ConfirmMobilePair(item.requestId, approve);
       } catch (e) { /* 失败时下一次轮询仍会显示（如果还存在） */ }
+      refreshMobileConnCard();
       pollMobilePairAlerts();
     }
     // 弹窗 HTML 在脚本之后，使用事件委托，避免加载时按钮还不存在。
@@ -19713,6 +19823,24 @@ function auditCategoryLabel(cat, tf) {
   if (document.readyState !== "loading") renderDiag();
 })();
 </script>
+<div id="mobileConnModal" hidden style="position:fixed;inset:0;z-index:880;background:rgba(10,15,20,.5);display:flex;align-items:center;justify-content:center;padding:20px">
+  <div role="dialog" aria-modal="true" aria-labelledby="mobileConnTitle" style="background:#fff;color:#1f2933;border-radius:16px;padding:20px;max-width:560px;width:100%;max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 18px 60px rgba(0,0,0,.35)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px">
+      <h3 id="mobileConnTitle" style="margin:0;font-size:18px">手机连接</h3>
+      <button id="mobileConnClose" type="button" style="border:0;background:none;font-size:22px;cursor:pointer">×</button>
+    </div>
+    <h4 style="margin:0 0 6px;font-size:14px">已连接设备</h4>
+    <ul id="mobileConnList" style="list-style:none;margin:0 0 16px;padding:0;font-size:13px"></ul>
+    <div id="mobileConnEmpty" style="color:#6b7280;font-size:13px;margin-bottom:12px">当前没有手机连接。</div>
+    <div style="border-top:1px solid #e5e0d6;padding-top:14px">
+      <h4 style="margin:0 0 6px;font-size:14px">配对新手机</h4>
+      <p style="margin:0 0 10px;color:#6b7280;font-size:12px">生成二维码后，用手机 /m 页扫码；还需要在弹窗里确认。</p>
+      <button id="mobileConnPairBtn" type="button" style="border:0;border-radius:8px;padding:9px 16px;background:#2f5d50;color:#fff;cursor:pointer">生成配对二维码</button>
+      <span id="mobileConnMsg" style="margin-left:10px;font-size:12px"></span>
+      <div id="mobileConnQR" style="margin-top:12px;background:#fff;width:max-content;max-width:100%"></div>
+    </div>
+  </div>
+</div>
 <div id="mobilePairAlert" hidden style="position:fixed;inset:0;z-index:900;background:rgba(10,15,20,.55);display:flex;align-items:center;justify-content:center;padding:20px">
   <div role="dialog" aria-modal="true" aria-labelledby="mobilePairAlertTitle" style="background:#fff;color:#1f2933;border-radius:16px;padding:22px;max-width:420px;width:100%;max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 18px 60px rgba(0,0,0,.35)">
     <h3 id="mobilePairAlertTitle" style="margin:0 0 6px;font-size:18px">手机请求配对</h3>

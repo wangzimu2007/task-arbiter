@@ -69,9 +69,10 @@ const (
 
 	// MobilePairingPath / MobilePairPath / MobileRevokePath 是 A1 登记的移动路由。
 	// facade（state/approve/calendar）由 A2 追加，不在这里。
-	MobilePairingPath = "/api/mobile/pairing"
-	MobilePairPath    = "/api/mobile/pair"
-	MobileRevokePath  = "/api/mobile/revoke"
+	MobilePairingPath  = "/api/mobile/pairing"
+	MobilePairPath     = "/api/mobile/pair"
+	MobileRevokePath   = "/api/mobile/revoke"
+	MobileSessionsPath = "/api/mobile/sessions"
 
 	// mobileCookieName 是移动会话 cookie 名（Path=/api/mobile，不出现在其它路径）。
 	mobileCookieName = "arbiter_mobile"
@@ -132,11 +133,14 @@ type mobilePairingCode struct {
 
 // mobileSessionRecord 是一条移动会话记录（token 同样只存哈希）。
 type mobileSessionRecord struct {
-	id        string // 非秘密标识：审计与按会话撤销用
-	hash      string // SHA-256(cookie token)
-	createdAt time.Time
-	expiresAt time.Time
-	scopes    []string
+	id         string // 非秘密标识：审计与按会话撤销用
+	hash       string // SHA-256(cookie token)
+	createdAt  time.Time
+	expiresAt  time.Time
+	scopes     []string
+	device     string
+	userAgent  string
+	lastSeenAt time.Time
 }
 
 // mobileFailureEntry 是某个限流桶的失败计数（窗口内）。
@@ -426,6 +430,31 @@ type mobileRevokeRequest struct {
 	SessionID string `json:"sessionId"`
 }
 
+// handleMobileSessions 处理 GET /api/mobile/sessions：桌面查看当前移动会话（不含 token）。
+func (ma *mobileAuth) handleMobileSessions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method_not_allowed"})
+		return
+	}
+	if !ma.srv.RequireDesktopIdentity(w, r) {
+		return
+	}
+	now := ma.srv.CurTime()
+	ma.mu.Lock()
+	ma.pruneLocked(now)
+	items := make([]map[string]any, 0, len(ma.sessions))
+	for _, s := range ma.sessions {
+		items = append(items, map[string]any{
+			"sessionId": s.id, "device": s.device, "userAgent": s.userAgent,
+			"scopes": s.scopes, "createdAt": s.createdAt.Format(mobileTimeLayout),
+			"expiresAt":  s.expiresAt.Format(mobileTimeLayout),
+			"lastSeenAt": s.lastSeenAt.Format(mobileTimeLayout),
+		})
+	}
+	ma.mu.Unlock()
+	apibase.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "total": len(items)})
+}
+
 // handleRevoke 处理 POST /api/mobile/revoke：桌面身份撤销移动会话。
 func (ma *mobileAuth) handleRevoke(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -510,6 +539,8 @@ func (ma *mobileAuth) sessionFromRequest(r *http.Request) (MobileSession, bool) 
 	if !now.Before(rec.expiresAt) {
 		return MobileSession{}, false
 	}
+	rec.lastSeenAt = now
+
 	return MobileSession{
 		ID:        rec.id,
 		ExpiresAt: rec.expiresAt,
@@ -805,7 +836,7 @@ func isMobileUIPath(path string) bool {
 //   - pair：一次性配对码（JSON-only + 失败限流）。
 func isMobileAuthPath(path string) bool {
 	switch path {
-	case MobilePairingPath, MobilePairPath, MobileRevokePath,
+	case MobilePairingPath, MobilePairPath, MobileRevokePath, MobileSessionsPath,
 		MobileQRCodePath, MobileQRClaimPath, MobileQRStatusPath, MobileQRPendingPath, MobileQRConfirmPath:
 		return true
 	}
