@@ -227,15 +227,15 @@ v2 曾经只输出 `core.Debt` 原始结构（缺这三个字段），消费方�
 两个 stream 默认共 16000 KB/s，只要预算 ≥16000 就能并行；`light` 任务保留 burst 通道。
 budget=0 或任务未声明 network 时，仍走权重模式。
 
-**定期测速 v2**：服务每 **2 小时**在 `leases=0` 时做 **2 轮 × 4 路并行 × 5MB** 下载
-（华为云优先，中科大/清华 fallback），记录：
-- `networkMeasuredKBps`（聚合中位数）
-- `networkMeasuredSingleKBps`（单流中位数）
-- `networkSpeedTestLatencyMs`（TTFB 均值）
-- `networkSpeedTestJitterMs`（TTFB 极差）
-- `networkSpeedTestSource`
-预算 = 聚合中位数 × 0.8；失败只记 error，不覆盖已有预算。
-约 480MB/天（40MB × 12 次）；有租约时跳过。
+**测速 v3（日校准 + 小时健康检查）**：
+
+- **日校准**：每 24 小时在 `leases=0` 时做 **3 轮 × 4 路并行**，
+  每轮预热 1 秒 + 固定稳态窗口 2 秒；取 **P30 聚合吞吐**；预算 = P30 ×0.8。
+  指标：`networkMeasuredKBps`（聚合 P30）、`networkMeasuredSingleKBps`（单流中位数）、
+  `networkSpeedTestLatencyMs`、`networkSpeedTestJitterMs`、`networkSpeedTestSource`。
+  预算变化 <20% 时不改，防抖；失败不覆盖已有预算。
+- **小时健康检查**：每 1 小时只测 2MB 可达性/延迟，写 `networkHealthAt/networkHealthLatencyMs/networkHealthError`，不改预算。
+- 有租约时跳过；数据量约 `3轮×2秒×4流×实测速率 + 48MB/天`。
 
 **优先级让路**：network 不足时，只有**严格更高 P 级**（P-1..P3 的 rank）能对低 P 级
 network 租约发 `yield_requested`；低任务 wrapper 收到让路后退出，高任务重试。

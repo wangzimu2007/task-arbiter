@@ -12,13 +12,23 @@ import (
 func TestRunNetworkSpeedTestUpdatesBudget(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(10 * time.Millisecond)
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(make([]byte, 5*1024*1024))
+		buf := make([]byte, 64*1024)
+		for {
+			if _, err := w.Write(buf); err != nil {
+				return
+			}
+			if r.Context().Err() != nil {
+				return
+			}
+		}
 	}))
 	defer ts.Close()
 	s.SpeedTestURL = ts.URL
 	s.SpeedTestClient = ts.Client()
+	s.SpeedTestWarmup = 10 * time.Millisecond
+	s.SpeedTestSteady = 30 * time.Millisecond
+	s.SpeedTestRounds = 1
 	if err := s.RunNetworkSpeedTest(context.Background()); err != nil {
 		t.Fatalf("测速失败：%v", err)
 	}
@@ -31,6 +41,12 @@ func TestRunNetworkSpeedTestUpdatesBudget(t *testing.T) {
 	}
 	if st.Settings.NetworkSpeedTestAt == "" || st.Settings.NetworkSpeedTestError != "" {
 		t.Fatalf("测速元数据不对：%+v", st.Settings)
+	}
+	if st.Settings.NetworkMeasuredSingleKBps <= 0 || st.Settings.NetworkSpeedTestSource == "" {
+		t.Fatalf("单流/来源指标未写入：%+v", st.Settings)
+	}
+	if st.Settings.NetworkSpeedTestLatencyMs < 0 || st.Settings.NetworkSpeedTestJitterMs < 0 {
+		t.Fatalf("延迟/抖动指标异常：%+v", st.Settings)
 	}
 }
 
@@ -55,5 +71,23 @@ func TestRunNetworkSpeedTestSkipsActiveLeases(t *testing.T) {
 	after, _ := s.Store.Load()
 	if after.Settings.NetworkBudgetKBps != before.Settings.NetworkBudgetKBps {
 		t.Fatalf("跳过时不应改预算：before=%v after=%v", before.Settings.NetworkBudgetKBps, after.Settings.NetworkBudgetKBps)
+	}
+}
+
+func TestRunNetworkHealthCheck(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(make([]byte, 2*1024*1024))
+	}))
+	defer ts.Close()
+	s.SpeedTestURL = ts.URL
+	s.SpeedTestClient = ts.Client()
+	if err := s.RunNetworkHealthCheck(context.Background()); err != nil {
+		t.Fatalf("健康检查失败：%v", err)
+	}
+	st, _ := s.Store.Load()
+	if st.Settings.NetworkHealthAt == "" || st.Settings.NetworkHealthError != "" {
+		t.Fatalf("健康检查元数据不对：%+v", st.Settings)
 	}
 }

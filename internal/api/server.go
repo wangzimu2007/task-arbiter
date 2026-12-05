@@ -32,6 +32,10 @@ type Server struct {
 	// 定期 network 测速（生产默认 30 分钟；测试可换成 httptest client/URL）。
 	SpeedTestClient *http.Client
 	SpeedTestURL    string
+	// v3 固定时长参数；测试可缩短，生产留零值走默认（预热1s/稳态2s/3轮）。
+	SpeedTestWarmup time.Duration
+	SpeedTestSteady time.Duration
+	SpeedTestRounds int
 
 	// ---- T70 可观测性 ----
 	// httpMetrics 是进程内 Prometheus 指标注册表（请求计数/时延直方图），
@@ -254,6 +258,9 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 			"budgetKBps":       st.Settings.NetworkBudgetKBps,
 			"at":               st.Settings.NetworkSpeedTestAt,
 			"error":            st.Settings.NetworkSpeedTestError,
+			"healthAt":         st.Settings.NetworkHealthAt,
+			"healthLatencyMs":  st.Settings.NetworkHealthLatencyMs,
+			"healthError":      st.Settings.NetworkHealthError,
 		},
 		"usage":    usage,
 		"cpuSlots": cpuSlots,

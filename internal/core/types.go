@@ -611,6 +611,10 @@ type Settings struct {
 	NetworkSpeedTestSource    string  `json:"networkSpeedTestSource,omitempty"`
 	NetworkSpeedTestAt        string  `json:"networkSpeedTestAt,omitempty"`
 	NetworkSpeedTestError     string  `json:"networkSpeedTestError,omitempty"`
+	// 小时健康检查（不改预算）。
+	NetworkHealthAt        string  `json:"networkHealthAt,omitempty"`
+	NetworkHealthLatencyMs float64 `json:"networkHealthLatencyMs,omitempty"`
+	NetworkHealthError     string  `json:"networkHealthError,omitempty"`
 
 	// AIAccessMode 限制本机 AI 代理/脚本的写权限：
 	// ""/"readonly"（默认，只读 + 调度脚本白名单）、"readwrite"（不限制）、"off"（只留 /api/health）。
