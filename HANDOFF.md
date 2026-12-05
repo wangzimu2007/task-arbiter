@@ -602,3 +602,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 20:15）
 
 - `.handoff/20261205-201500-matrix-v2-mobile-m0.md` — 矩阵 v2 结构 + 手机 M0 静态页，未部署；M1 配对/审批下一步
+## 最近交接卡（2026-12-05 21:25）
+
+- `.handoff/20261205-212500-mobile-mvp-deployed.md` — 手机端安全 MVP 已合并/部署；Tailscale Serve 待管理台启用
