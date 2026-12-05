@@ -470,18 +470,22 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				"missing":   apibase.OrEmpty(ds.Missing),
 			}
 		}
-		if limit := st.Settings.MaxConcurrentTasks; limit > 0 {
-			if running := taskqueue.RunningCount(st); running >= limit {
-				return http.StatusConflict, map[string]any{
-					"error":         "concurrency_limit",
-					"detail":        fmt.Sprintf("同时运行任务已达上限 %d，等有任务释放后再试", limit),
-					"limit":         limit,
-					"running":       running,
-					"retryAfterSec": 60,
+		signin := isSigninTask(t)
+		// 签到类永不拦截：并发上限、前台闸、槽位/让路、探针/账本全部跳过。
+		// 普通任务仍走下面的完整闸门，不能为了签到放宽。
+		if !signin {
+			if limit := st.Settings.MaxConcurrentTasks; limit > 0 {
+				if running := taskqueue.RunningCount(st); running >= limit {
+					return http.StatusConflict, map[string]any{
+						"error":         "concurrency_limit",
+						"detail":        fmt.Sprintf("同时运行任务已达上限 %d，等有任务释放后再试", limit),
+						"limit":         limit,
+						"running":       running,
+						"retryAfterSec": 60,
+					}
 				}
 			}
 		}
-		signin := isSigninTask(t)
 
 		// 1) 签到窗口：非签到任务不得占前台
 		if !signin && requiresForeground(t) {
@@ -527,7 +531,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if req.TargetPID < 0 {
 			return http.StatusBadRequest, errBody("invalid_param", "targetPid 不能为负")
 		}
-		if requiresForeground(t) {
+		if !signin && requiresForeground(t) {
 			if intent == "takeover" {
 				if !t.Manual {
 					return http.StatusConflict, map[string]any{
@@ -650,99 +654,101 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		for k, v := range cardModel.ResourceView(st.Resources) {
 			capacity[k] = v.Capacity
 		}
-		if ok, why := core.Allocate(st.Leases, effective, capacity); !ok {
-			// 卡模式下把笼统的「gpu:1 槽位不足」换成含卡名的文案（同卡容量 1）。
-			if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
-				if reason := cardSlotReason(st.Leases, cardModel, cardDecision.Key); reason != "" {
-					why = reason
-				}
-			}
-			blockers := core.Blockers(st.Leases, effective)
-			prioCtx := apibase.PriorityContext(st, now)
-			cfg := preempt.DefaultConfig()
-			holders := make([]map[string]any, 0, len(blockers))
-			preemptable := len(blockers) > 0
-			blockedByManual := false
-			for _, b := range blockers {
-				holder := FindTask(st, b.TaskID)
-				if holder == nil {
-					// 孤儿租约（任务记录已不在）：沿用 T20 之前的 P2 口径，避免改变历史行为。
-					holder = &core.Task{ID: b.TaskID, Title: b.Title, Priority: "P2"}
-				}
-				l := preempt.FindLease(st, b.ID, "")
-				needsManual := holder.NeedsManual ||
-					(l != nil && l.YieldRequested != nil && l.YieldRequested.TimedOut)
-				yieldable := priority.CanPreempt(*t, *holder, prioCtx)
-				enriched := priority.Enrich(*holder, prioCtx)
-				holders = append(holders, map[string]any{
-					"taskId":       holder.ID,
-					"title":        holder.Title,
-					"yieldable":    yieldable && !needsManual,
-					"needsManual":  needsManual,
-					"priorityTier": enriched.PriorityTier,
-				})
-				if needsManual || !yieldable {
-					preemptable = false
-				}
-				if needsManual {
-					blockedByManual = true
-				}
-			}
-			if preemptable {
-				// 让路请求带宽限期（RequestYield 幂等：已有请求不刷新截止时间，防无限宽限）。
-				var requestEvents []preempt.Event
-				for i := range st.Leases {
-					if !isBlockingLease(blockers, st.Leases[i].ID) {
-						continue
-					}
-					if preempt.RequestYield(&st.Leases[i], *t, now, cfg) {
-						l := st.Leases[i]
-						requestEvents = append(requestEvents, preempt.Event{
-							Kind: preempt.KindYieldRequested,
-							Detail: map[string]any{
-								"taskId": l.TaskID, "title": l.Title,
-								"by": t.ID, "byTitle": t.Title,
-								"graceSec": int(cfg.YieldGrace / time.Second),
-								"deadline": l.YieldRequested.Deadline.Format(),
-							},
-						})
+		if !signin {
+			if ok, why := core.Allocate(st.Leases, effective, capacity); !ok {
+				// 卡模式下把笼统的「gpu:1 槽位不足」换成含卡名的文案（同卡容量 1）。
+				if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
+					if reason := cardSlotReason(st.Leases, cardModel, cardDecision.Key); reason != "" {
+						why = reason
 					}
 				}
-				if err := s.Store.Save(st); err != nil {
-					return http.StatusInternalServerError, errBody("internal_error", err.Error())
-				}
-				s.recordPreemptEvents(requestEvents, ActorOfRequest(r))
-				retry := int(cfg.YieldGrace / time.Second)
-				for i := range st.Leases {
-					if !isBlockingLease(blockers, st.Leases[i].ID) {
-						continue
+				blockers := core.Blockers(st.Leases, effective)
+				prioCtx := apibase.PriorityContext(st, now)
+				cfg := preempt.DefaultConfig()
+				holders := make([]map[string]any, 0, len(blockers))
+				preemptable := len(blockers) > 0
+				blockedByManual := false
+				for _, b := range blockers {
+					holder := FindTask(st, b.TaskID)
+					if holder == nil {
+						// 孤儿租约（任务记录已不在）：沿用 T20 之前的 P2 口径，避免改变历史行为。
+						holder = &core.Task{ID: b.TaskID, Title: b.Title, Priority: "P2"}
 					}
-					if r := preempt.YieldRemaining(&st.Leases[i], now); r > 0 && r < retry {
-						retry = r
+					l := preempt.FindLease(st, b.ID, "")
+					needsManual := holder.NeedsManual ||
+						(l != nil && l.YieldRequested != nil && l.YieldRequested.TimedOut)
+					yieldable := priority.CanPreempt(*t, *holder, prioCtx)
+					enriched := priority.Enrich(*holder, prioCtx)
+					holders = append(holders, map[string]any{
+						"taskId":       holder.ID,
+						"title":        holder.Title,
+						"yieldable":    yieldable && !needsManual,
+						"needsManual":  needsManual,
+						"priorityTier": enriched.PriorityTier,
+					})
+					if needsManual || !yieldable {
+						preemptable = false
+					}
+					if needsManual {
+						blockedByManual = true
 					}
 				}
-				if retry < 5 {
-					retry = 5
+				if preemptable {
+					// 让路请求带宽限期（RequestYield 幂等：已有请求不刷新截止时间，防无限宽限）。
+					var requestEvents []preempt.Event
+					for i := range st.Leases {
+						if !isBlockingLease(blockers, st.Leases[i].ID) {
+							continue
+						}
+						if preempt.RequestYield(&st.Leases[i], *t, now, cfg) {
+							l := st.Leases[i]
+							requestEvents = append(requestEvents, preempt.Event{
+								Kind: preempt.KindYieldRequested,
+								Detail: map[string]any{
+									"taskId": l.TaskID, "title": l.Title,
+									"by": t.ID, "byTitle": t.Title,
+									"graceSec": int(cfg.YieldGrace / time.Second),
+									"deadline": l.YieldRequested.Deadline.Format(),
+								},
+							})
+						}
+					}
+					if err := s.Store.Save(st); err != nil {
+						return http.StatusInternalServerError, errBody("internal_error", err.Error())
+					}
+					s.recordPreemptEvents(requestEvents, ActorOfRequest(r))
+					retry := int(cfg.YieldGrace / time.Second)
+					for i := range st.Leases {
+						if !isBlockingLease(blockers, st.Leases[i].ID) {
+							continue
+						}
+						if r := preempt.YieldRemaining(&st.Leases[i], now); r > 0 && r < retry {
+							retry = r
+						}
+					}
+					if retry < 5 {
+						retry = 5
+					}
+					return http.StatusConflict, map[string]any{
+						"error":         "yield_requested",
+						"detail":        "已在请求让路（宽限期内到安全点释放后重试）",
+						"retryAfterSec": retry,
+						"graceSec":      int(cfg.YieldGrace / time.Second),
+						"holders":       holders,
+						"blockers":      blockers,
+					}
 				}
-				return http.StatusConflict, map[string]any{
-					"error":         "yield_requested",
-					"detail":        "已在请求让路（宽限期内到安全点释放后重试）",
-					"retryAfterSec": retry,
-					"graceSec":      int(cfg.YieldGrace / time.Second),
-					"holders":       holders,
-					"blockers":      blockers,
+				if len(blockers) > 0 {
+					detail := "占用的任务不可让路（签到/游戏/手动/P-1）：" + why
+					if blockedByManual {
+						detail = "持有者让路超时/需人工处理（阶段 1 不杀进程）：" + why
+					}
+					body := errBody("blocked_by_non_yieldable", detail)
+					body["holders"] = holders
+					return http.StatusConflict, body
 				}
+				return http.StatusConflict, errBody("resource_busy", why)
 			}
-			if len(blockers) > 0 {
-				detail := "占用的任务不可让路（签到/游戏/手动/P-1）：" + why
-				if blockedByManual {
-					detail = "持有者让路超时/需人工处理（阶段 1 不杀进程）：" + why
-				}
-				body := errBody("blocked_by_non_yieldable", detail)
-				body["holders"] = holders
-				return http.StatusConflict, body
-			}
-			return http.StatusConflict, errBody("resource_busy", why)
 		}
 		// 3.5) 按卡准入：槽位过了还要看「所选卡」的显存/算力。
 		//     独显用该卡 nvidia-smi 数据（缺数据时只有整机唯一独显允许聚合探针兜底）；
@@ -761,8 +767,10 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			clone.Resources = withoutCardKeys(effective)
 			admitTask = &clone
 		}
-		if ok, why := core.Admit(st, admitTask, probe, s.Policy); !ok {
-			return http.StatusConflict, errBody("resource_busy", why)
+		if !signin {
+			if ok, why := core.Admit(st, admitTask, probe, s.Policy); !ok {
+				return http.StatusConflict, errBody("resource_busy", why)
+			}
 		}
 		// 5) 发租约
 		ttl := t.DurationMin

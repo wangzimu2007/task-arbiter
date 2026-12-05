@@ -569,3 +569,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 12:10）
 
 - `.handoff/20261205-121000-q1q2-audit-review.md` — Q1/Q2 实测复核：Q2 静态基本解决，Q1 未闭合；Lumine2 缺映射；health.commit 待部署
+## 最近交接卡（2026-12-05 12:20）
+
+- `.handoff/20261205-122000-card8-signin-no-retry.md` — 卡8 签到被拒/无重试：acquire 四层补 signin 豁免；测试过，待维护窗口部署
