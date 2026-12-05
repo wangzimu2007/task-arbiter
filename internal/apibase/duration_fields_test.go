@@ -12,8 +12,11 @@ func TestRecordDurationOptionalFields(t *testing.T) {
 	exit := 4
 	dur := 12.5
 	path := `E:\tmp\r,1.json` // 含逗号，验证 CSV 转义
+	fg := true
+	fgProc := "game.exe"
 	s.RecordDuration("带结果", "t-new", base, base.Add(time.Minute), 1, "failed",
-		RunResultFields{ExitCode: &exit, DurationSec: &dur, RunStatusPath: path})
+		RunResultFields{ExitCode: &exit, DurationSec: &dur, RunStatusPath: path,
+			ForegroundSeen: &fg, ForegroundProcess: fgProc})
 	s.RecordDuration("老记录", "t-old", base.Add(-time.Hour), base.Add(-time.Hour+time.Minute), 1, "ok")
 
 	items, total, err := s.ReadDurations(10)
@@ -27,7 +30,11 @@ func TestRecordDurationOptionalFields(t *testing.T) {
 	if got.RunStatusPath == nil || *got.RunStatusPath != path {
 		t.Fatalf("runStatusPath 解析不对：%v", got.RunStatusPath)
 	}
-	if items[1].ExitCode != nil || items[1].DurationSec != nil || items[1].RunStatusPath != nil {
+	if got.ForegroundSeen == nil || *got.ForegroundSeen != true || got.ForegroundProcess == nil || *got.ForegroundProcess != fgProc {
+		t.Fatalf("foreground 字段解析不对：%+v", got)
+	}
+	if items[1].ExitCode != nil || items[1].DurationSec != nil || items[1].RunStatusPath != nil ||
+		items[1].ForegroundSeen != nil || items[1].ForegroundProcess != nil {
 		t.Fatalf("老记录应为 null：%+v", items[1])
 	}
 }

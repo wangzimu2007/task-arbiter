@@ -45,6 +45,8 @@ func (s *Server) SetForegroundReport(rep ForegroundReport) {
 	s.foregroundRep = rep
 	s.foregroundRecv = now
 	s.foregroundMu.Unlock()
+	// P1：把真实前台归因到活跃租约的进程树，供 history 记录 foregroundSeen。
+	s.noteLeaseForeground(rep)
 }
 
 // ForegroundReport 返回最新事实；超过 TTL 返回 ok=false（unknown）。

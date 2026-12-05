@@ -13,7 +13,7 @@ import (
 )
 
 // durationLogHeader 是实测耗时 CSV 的固定表头（写入/读取/裁剪三处共用，别再手打一份）。
-const durationLogHeader = "at,title,taskId,startedAt,endedAt,actualMin,result,exitCode,durationSec,runStatusPath"
+const durationLogHeader = "at,title,taskId,startedAt,endedAt,actualMin,result,exitCode,durationSec,runStatusPath,foregroundSeen,foregroundProcess"
 
 // durationTimeLayout 是 CSV 里 at/startedAt/endedAt 的时间格式（本地时间，无时区）。
 const durationTimeLayout = "2006-01-02 15:04:05"
@@ -47,6 +47,9 @@ type RunResultFields struct {
 	ExitCode      *int
 	DurationSec   *float64
 	RunStatusPath string
+	// P1 actual attribution：lease 期间是否有属于该租约的真实前台。
+	ForegroundSeen    *bool
+	ForegroundProcess string
 }
 
 func (s *Server) RecordDuration(title, taskID string, started, ended time.Time, actualMin float64, result string, extra ...RunResultFields) {
@@ -68,6 +71,14 @@ func (s *Server) RecordDuration(title, taskID string, started, ended time.Time, 
 		rf = extra[0]
 	}
 	exitText, durText, pathText := "", "", strings.TrimSpace(rf.RunStatusPath)
+	fgText, fgProc := "", strings.TrimSpace(rf.ForegroundProcess)
+	if rf.ForegroundSeen != nil {
+		if *rf.ForegroundSeen {
+			fgText = "true"
+		} else {
+			fgText = "false"
+		}
+	}
 	if rf.ExitCode != nil {
 		exitText = strconv.Itoa(*rf.ExitCode)
 	}
@@ -80,7 +91,7 @@ func (s *Server) RecordDuration(title, taskID string, started, ended time.Time, 
 		ended.Format(durationTimeLayout), title, taskID,
 		started.Format(durationTimeLayout), ended.Format(durationTimeLayout),
 		strconv.FormatFloat(actualMin, 'f', 2, 64), result,
-		exitText, durText, pathText,
+		exitText, durText, pathText, fgText, fgProc,
 	})
 	w.Flush()
 }
@@ -99,6 +110,9 @@ type DurationRecord struct {
 	ExitCode      *int     `json:"exitCode"`
 	DurationSec   *float64 `json:"durationSec"`
 	RunStatusPath *string  `json:"runStatusPath"`
+	// P1 actual attribution；老 CSV 行缺这两列为 null/空。
+	ForegroundSeen    *bool   `json:"foregroundSeen,omitempty"`
+	ForegroundProcess *string `json:"foregroundProcess,omitempty"`
 }
 
 // parseDurationLine 解析 CSV 的一行数据。
@@ -159,6 +173,17 @@ func parseDurationLine(line string) (rec DurationRecord, at time.Time, ok bool) 
 	if len(fields) >= 10 {
 		if s := strings.TrimSpace(fields[9]); s != "" {
 			rec.RunStatusPath = &s
+		}
+	}
+	if len(fields) >= 11 {
+		if s := strings.TrimSpace(fields[10]); s == "true" || s == "false" {
+			v := s == "true"
+			rec.ForegroundSeen = &v
+		}
+	}
+	if len(fields) >= 12 {
+		if s := strings.TrimSpace(fields[11]); s != "" {
+			rec.ForegroundProcess = &s
 		}
 	}
 	return rec, at, true

@@ -83,10 +83,13 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if mode == "foreground" && !containsResource(res, "foreground") {
-			return http.StatusBadRequest, errBody("invalid_param", "mode=foreground 必须包含 foreground 资源")
+			// 可能是漏标：保留旧行为，只告警，不拒绝。
 		}
 		if (mode == "cloud" || mode == "background" || mode == "headless") && containsResource(res, "foreground") {
 			return http.StatusBadRequest, errBody("invalid_param", "mode="+mode+" 不应包含 foreground 资源")
+		}
+		if mode == "cloud" && containsResource(res, "gpu") {
+			return http.StatusBadRequest, errBody("invalid_param", "mode=cloud 不应包含 gpu 资源")
 		}
 		entry := core.RegistryEntry{
 			Name: name, Title: title, Resources: res, DurationMin: dur,
@@ -160,8 +163,8 @@ func registryShapeWarnings(e core.RegistryEntry) []string {
 		}
 		return false
 	}
-	if e.Mode == "cloud" && has("gpu") {
-		w = append(w, "mode=cloud 但登记了 gpu；云游戏后台通常不占本地 GPU")
+	if e.Mode == "foreground" && !has("foreground") {
+		w = append(w, "mode=foreground 但未登记 foreground 资源（可能是漏标）")
 	}
 	if e.Mode == "" && has("foreground") {
 		w = append(w, "未设置 mode，但登记了 foreground（建议补 mode=foreground）")

@@ -40,12 +40,15 @@ func TestRegistryModeField(t *testing.T) {
 		t.Fatalf("非法 mode 应 400，实际 %d", code)
 	}
 
-	// foreground 缺 foreground 资源。
-	code, _ = post(t, s, "/api/registry", map[string]any{
+	// foreground 缺 foreground 资源：只告警，不拒绝（调度侧迁移契约）。
+	code, body = post(t, s, "/api/registry", map[string]any{
 		"name": "Bad-Fg", "resources": []string{"cpu"}, "mode": "foreground",
 	})
-	if code != http.StatusBadRequest {
-		t.Fatalf("foreground 缺资源应 400，实际 %d", code)
+	if code != http.StatusOK {
+		t.Fatalf("foreground 缺资源应允许并告警，实际 %d %v", code, body)
+	}
+	if w, _ := body["warnings"].([]any); len(w) == 0 {
+		t.Fatalf("foreground 缺资源应产生 warning：%v", body)
 	}
 
 	// cloud 带 foreground 资源。
@@ -56,15 +59,12 @@ func TestRegistryModeField(t *testing.T) {
 		t.Fatalf("cloud 带 foreground 应 400，实际 %d", code)
 	}
 
-	// cloud + gpu：允许但给 warning。
+	// cloud + gpu：拒绝（调度侧迁移契约）。
 	code, body = post(t, s, "/api/registry", map[string]any{
 		"name": "Cloud-GPU", "resources": []string{"cpu", "gpu"}, "mode": "cloud", "kind": "game",
 	})
-	if code != http.StatusOK {
-		t.Fatalf("cloud+gpu 应允许（仅 warning）：%d %v", code, body)
-	}
-	if w, _ := body["warnings"].([]any); len(w) == 0 {
-		t.Fatalf("cloud+gpu 应产生 warning：%v", body)
+	if code != http.StatusBadRequest {
+		t.Fatalf("cloud+gpu 应 400，实际 %d %v", code, body)
 	}
 
 	// 老客户端不传 mode：仍合法，mode 为空。

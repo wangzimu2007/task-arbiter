@@ -919,6 +919,15 @@ POST /api/registry
 
 `POST /api/registry/delete {"name":"Daily-All"}`
 
+### 历史记录的实际前台归因（P1）
+
+`GET /api/history` 的每条记录在旧字段之外可选包含：
+
+- `foregroundSeen`（bool）：该 lease 运行期间，真实前台 PID 属于该租约的 HolderPID/TargetPID/ProcessReport 进程树；
+- `foregroundProcess`（string）：命中的前台进程名。
+
+旧 CSV 行没有这两列时为 `null`/省略。该字段只用于审计/告警，不参与准入。
+
 ---
 
 ## 8. 保护名单

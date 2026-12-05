@@ -992,6 +992,8 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		lease := st.Leases[idx]
 		taskID := lease.TaskID
+		fgSeen, fgProc := s.LeaseForeground(lease.ID)
+		defer s.ForgetLeaseForeground(lease.ID)
 		if b := strings.TrimSpace(req.BatchID); b != "" && lease.BatchID != b {
 			return http.StatusConflict, errBody("batch_mismatch", "batchId 与租约不一致")
 		}
@@ -1057,8 +1059,12 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
 		s.ForgetLeaseReportToken(lease.ID)
 		logTaskID, logLeaseID, logResult = taskID, lease.ID, req.Result
+		fgSeenPtr := fgSeen
 		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result,
-			apibase.RunResultFields{ExitCode: req.ExitCode, DurationSec: req.DurationSec, RunStatusPath: req.RunStatusPath})
+			apibase.RunResultFields{
+				ExitCode: req.ExitCode, DurationSec: req.DurationSec, RunStatusPath: req.RunStatusPath,
+				ForegroundSeen: &fgSeenPtr, ForegroundProcess: fgProc,
+			})
 
 		// T24 任务队列 DAG 的状态机（失败 → 重试/放弃 → 级联依赖失败）：
 		// 只有显式声明 maxAttempts>1 的任务才启用重试；没声明的保持 v1 语义
