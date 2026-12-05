@@ -1914,7 +1914,7 @@
       <button data-i18n-title="toolbar.modeTitle" id="mode" class="mode busy" type="button" title="当前时段 · 点击查看/编辑保留段">
         <span class="dot"></span><span data-i18n="mode.connecting" id="modeText">连接中…</span><span class="time" id="modeTime"></span>
       </button>
-      <button id="mobileConnChip" class="mode" type="button" title="手机连接：查看、配对或管理" style="gap:6px">
+      <button id="mobileConnChip" class="mode" type="button" data-i18n-title="mobileConn.title" title="手机连接：查看、配对或管理" style="gap:6px">
         <span class="dot"></span><span id="mobileConnChipText">手机 · 未连接</span>
       </button>
       <!-- T35 通知中心：铃铛 + 未读徽标（点开右侧面板；未读只在本机 localStorage 记） -->
@@ -17798,7 +17798,7 @@ function auditCategoryLabel(cat, tf) {
         // 只渲染本地 qrcode-generator 生成的 SVG，不含任何远端资源。
         box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3 });
       } catch (e) {
-        box.textContent = "二维码生成失败，请手动输入配对码。";
+        box.textContent = t("mobileConn.qrFail");
       }
     }
     function renderMobilePairRequests(items) {
@@ -17811,7 +17811,7 @@ function auditCategoryLabel(cat, tf) {
         const li = document.createElement("li");
         li.style.cssText = "border-top:1px solid var(--line);padding:8px 0;font-size:13px";
         const info = document.createElement("div");
-        info.textContent = "请求 " + String(it.requestId || "").slice(0, 12) + "… · " + String(it.createdAt || "").replace("T", " ");
+        info.textContent = t("mobileConn.request") + " " + String(it.requestId || "").slice(0, 12) + "… · " + String(it.createdAt || "").replace("T", " ");
         li.appendChild(info);
         const ua = document.createElement("div");
         ua.className = "muted";
@@ -17820,10 +17820,10 @@ function auditCategoryLabel(cat, tf) {
         const actions = document.createElement("div");
         actions.style.cssText = "margin-top:6px;display:flex;gap:8px";
         const ok = document.createElement("button");
-        ok.type = "button"; ok.textContent = "确认这台手机";
+        ok.type = "button"; ok.textContent = t("mobileConn.approve");
         ok.addEventListener("click", () => confirmMobilePair(it.requestId, true));
         const no = document.createElement("button");
-        no.type = "button"; no.textContent = "拒绝";
+        no.type = "button"; no.textContent = t("mobileConn.deny");
         no.addEventListener("click", () => confirmMobilePair(it.requestId, false));
         actions.appendChild(ok); actions.appendChild(no); li.appendChild(actions);
         list.appendChild(li);
@@ -17918,7 +17918,7 @@ function auditCategoryLabel(cat, tf) {
         li.appendChild(meta);
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.textContent = "撤销";
+        btn.textContent = t("mobileConn.revoke");
         btn.setAttribute("data-mobile-session", String(s.sessionId || ""));
         btn.style.cssText = "margin-top:6px;border:1px solid #d8d2c6;background:#f7f3ea;border-radius:7px;padding:5px 10px;cursor:pointer";
         li.appendChild(btn);
@@ -17945,13 +17945,13 @@ function auditCategoryLabel(cat, tf) {
       const msg = $("mobileConnMsg");
       if (msg) msg.textContent = "";
       if (!app || typeof app.IssueMobileQRCode !== "function") {
-        if (msg) msg.textContent = "桌面桥不可用";
+        if (msg) msg.textContent = t("mobileConn.bridgeMissing");
         return;
       }
       try {
         const res = JSON.parse((await app.IssueMobileQRCode()) || "{}");
         if (!res || res.ok !== true || !res.pairUrl) {
-          if (msg) msg.textContent = "生成失败：" + (res && (res.error || res.detail) || "未知错误");
+          if (msg) msg.textContent = t("mobileConn.issueFailed", { detail: (res && (res.error || res.detail) || t("common.unknownError")) });
           return;
         }
         const box = $("mobileConnQR");
@@ -17961,12 +17961,12 @@ function auditCategoryLabel(cat, tf) {
             const qr = qrcode(0, "M"); qr.addData(String(res.pairUrl)); qr.make();
             box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3 });
           } else {
-            box.textContent = "二维码组件不可用，请到设置 → 访问与安全配对。";
+            box.textContent = t("mobileConn.qrMissing");
           }
         }
-        if (msg) msg.textContent = "二维码 60 秒有效；手机扫码后需在悬浮窗确认。";
+        if (msg) msg.textContent = t("mobileConn.issued");
       } catch (e) {
-        if (msg) msg.textContent = "生成失败：" + String((e && e.message) || e);
+        if (msg) msg.textContent = t("mobileConn.issueFailed", { detail: String((e && e.message) || e) });
       }
     }
     async function revokeMobileSession(sessionId) {

@@ -180,7 +180,7 @@ has('偏好里 language 归一（auto/zh/en）', /language: normalizeLangPref\(r
 has('语言说明：服务端错误详情保持原语言', /settings\.languageHint/);
 
 // 动态文案必须走 t()：这几类「直接写中文」的写法在脚本里必须为 0
-const scripts = src.split(/<script>|<\/script>/).filter((_, i) => i % 2 === 1).join('\n');
+const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
 const directWrite = [
   ['showToast 里直接写中文', /showToast\("[^"]*[\u4e00-\u9fff]/],
   ['textContent 直接写中文', /\.textContent = "[^"]*[\u4e00-\u9fff]/],

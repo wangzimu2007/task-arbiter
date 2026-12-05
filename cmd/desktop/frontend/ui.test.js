@@ -470,7 +470,8 @@ has('i18n 有 runtime.localReadOnly 中文', /"runtime\.localReadOnly": "只读�
 has('i18n 有 runtime.localReadOnly 英文', /"runtime\.localReadOnly": "read-only fallback \(writes rejected\)"/);
 
 // ---------- 6) 不引入外部资源 / 无框架 ----------
-lacks('无外链 script', /<script[^>]+src=/);
+lacks('无外链 script', /<script[^>]+src=["']https?:\/\//);
+has('本地内置二维码库 script', /<script[^>]+src="qrcode-generator\.js"/);
 lacks('无外部样式表', /<link[^>]+rel="stylesheet"/);
 lacks('无外链图片字体', /<(?:img|link)[^>]+https?:\/\//);
 lacks('没有引入 React/Vue（保持零构建）', /react|vue\.js|cdn\./i);
