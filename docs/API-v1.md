@@ -211,12 +211,24 @@ v2 曾经只输出 `core.Debt` 原始结构（缺这三个字段），消费方�
 
 **T45：CPU 槽位 vs 利用率（只增字段，老客户端忽略即可）**
 
-**network 权重（CARD-A）**：network 不再按布尔独占，而按权重累计。容量仍为 1.0；
-重任务（`durationMin > 15`、`kind=game` 或声明 `foreground`）占 0.9，轻任务（≤15 分钟且不占前台）占 0.01。
+**network 权重（CARD-A Phase1/2/3）**：network 不再按布尔独占，而按四档权重累计。容量仍为 1.0：
+
+| class | 权重 | 默认判定 |
+|---|---:|---|
+| `stream` | 0.8 | `durationMin>60`、`kind=game` 或声明 `foreground` |
+| `bulk` | 0.6 | 仅显式 `networkClass=bulk` |
+| `normal` | 0.15 | `16..60` 分钟 |
+| `light` | 0.01 | ≤15 分钟且不占前台 |
+
 因此长任务 + 签到/巡检/发帖准备可以共存，两个重任务仍互斥。
-`/api/state.leases` 的 `networkWeight` 是实际权重（旧租约缺省按 0.9 兼容）。
-network 不足的 409 响应带 `slot/used/capacity/weight/holders[]/retryAfterSec`；
-每个 holder 含 `taskId/title/leaseId/weight/expiresAt`。
+`POST /api/tasks` 可显式传 `networkClass`（stream/bulk/normal/light）；也可传 `networkKBps` 做 Phase2 速率预留。
+`settings.networkBudgetKBps` > 0 时启用速率预算；`light` 任务保留 burst 通道。
+`GET /api/slots/network` 返回 `capacity/used/free/rateUsedKBps/rateBudgetKBps/holders[]/retryAfterSec`；
+holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
+`/api/state.leases` 的 `networkWeight/networkClass/networkKBps` 是实际值；旧租约缺省按 `stream` 兼容。
+
+**CPU 短任务（CARD-A Phase3）**：`durationMin<=15` 且不声明 `foreground` 的任务不占 CPU int 槽位，
+但仍受内存/GPU/前台等其它闸门约束。
 
 `usage.cpu` / `cpuSlots` 是**租约槽位（名额）**，不是 CPU 占用率；CPU 占用率看 `ledger.cpu.utilTotalPct`。
 2026-12-02 实测误报：机器 24 逻辑核、总 CPU 12.6%、单核 core12 88%，arbiter 账面

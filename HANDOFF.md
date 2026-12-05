@@ -578,3 +578,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 13:50）
 
 - `.handoff/20261205-135000-network-weight.md` — network 权重制：重 0.9/轻 0.01，409 带持有者+ETA；待维护窗口部署
+## 最近交接卡（2026-12-05 14:10）
+
+- `.handoff/20261205-141000-network-slot-phase123.md` — network class/速率预算/CPU短任务/slots 明细；未部署

@@ -239,12 +239,15 @@ type Task struct {
 	Preapproved bool           `json:"preapproved"`
 	Resources   map[string]int `json:"resources"`
 	DurationMin int            `json:"durationMin"`
-	VramGB      *float64       `json:"vramGB,omitempty"`
-	RamGB       *float64       `json:"ramGB,omitempty"`
-	Status      TaskStatus     `json:"status"`
-	Reason      string         `json:"reason,omitempty"`
-	LeaseID     string         `json:"leaseId,omitempty"`
-	ApprovedAt  *Time          `json:"approvedAt,omitempty"`
+	// CARD-A Phase1/2：network 显式等级与速率预算（都可选；空/0 走启发式）。
+	NetworkClass string     `json:"networkClass,omitempty"`
+	NetworkKBps  float64    `json:"networkKBps,omitempty"`
+	VramGB       *float64   `json:"vramGB,omitempty"`
+	RamGB        *float64   `json:"ramGB,omitempty"`
+	Status       TaskStatus `json:"status"`
+	Reason       string     `json:"reason,omitempty"`
+	LeaseID      string     `json:"leaseId,omitempty"`
+	ApprovedAt   *Time      `json:"approvedAt,omitempty"`
 	// ApprovalScope 是批准时的时间表 revision；时间表变更后旧批准自动失效。
 	// 空值兼容历史数据（旧批准没有 scope，仍按 60 分钟新鲜度处理）。
 	ApprovalScope string `json:"approvalScope,omitempty"`
@@ -453,8 +456,11 @@ type Lease struct {
 	MaxConcurrent  int            `json:"maxConcurrent,omitempty"`
 	EstimatedItems int            `json:"estimatedItems,omitempty"`
 	Resources      map[string]int `json:"resources"`
-	// NetworkWeight 是 CARD-A 的 network 权重（0.9 重 / 0.01 轻）；0=旧租约按重任务兼容。
+	// NetworkWeight 是 CARD-A 的 network 权重（stream .8 / bulk .6 / normal .15 / light .01）；
+	// 0=旧租约按 stream 兼容。
 	NetworkWeight float64 `json:"networkWeight,omitempty"`
+	NetworkClass  string  `json:"networkClass,omitempty"`
+	NetworkKBps   float64 `json:"networkKBps,omitempty"`
 	HolderPID     int     `json:"holderPid,omitempty"`
 	// TargetPID/ForegroundMode 是 P0 前台接管的归属事实；旧租约为空/零值。
 	TargetPID      int           `json:"targetPid,omitempty"`
@@ -595,6 +601,8 @@ type Settings struct {
 	// 合法范围 0..3650（POST /api/settings 校验），由 apibase.PruneDurations 执行裁剪；
 	// 前端下拉里的 30/90/180/365 只是便利档位，不是唯一合法值。
 	HistoryRetentionDays int `json:"historyRetentionDays,omitempty"`
+	// NetworkBudgetKBps 是 Phase2 的可选 network 速率预算（KB/s）；0 = 关闭速率预留。
+	NetworkBudgetKBps float64 `json:"networkBudgetKBps,omitempty"`
 
 	// AIAccessMode 限制本机 AI 代理/脚本的写权限：
 	// ""/"readonly"（默认，只读 + 调度脚本白名单）、"readwrite"（不限制）、"off"（只留 /api/health）。

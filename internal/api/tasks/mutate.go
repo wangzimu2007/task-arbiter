@@ -62,6 +62,9 @@ type taskReq struct {
 	EstimatedItems int      `json:"estimatedItems"`
 	VramGB         *float64 `json:"vramGB"`
 	RamGB          *float64 `json:"ramGB"`
+	// CARD-A Phase1/2：可选 network 等级与速率预算。
+	NetworkClass string  `json:"networkClass"`
+	NetworkKBps  float64 `json:"networkKBps"`
 	// ---- T24 任务队列 DAG：依赖与重试策略（都是可选项，不传行为与之前一致）----
 	// DependsOn 是前驱任务 id 列表：全部 done 之后才允许 acquire；防环在写入口校验。
 	DependsOn []string `json:"dependsOn"`
@@ -168,6 +171,23 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "durationMin 必须在 1..1440"))
 		return
 	}
+	networkClass := strings.ToLower(strings.TrimSpace(req.NetworkClass))
+	if !core.ValidNetworkClass(networkClass) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "networkClass 只能是 stream/bulk/normal/light"))
+		return
+	}
+	if networkClass != "" && req.Resources["network"] <= 0 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "networkClass 要求声明 network 资源"))
+		return
+	}
+	if math.IsNaN(req.NetworkKBps) || math.IsInf(req.NetworkKBps, 0) || req.NetworkKBps < 0 || req.NetworkKBps > 10000000 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "networkKBps 必须在 0..10000000"))
+		return
+	}
+	if req.NetworkKBps > 0 && req.Resources["network"] <= 0 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "networkKBps 要求声明 network 资源"))
+		return
+	}
 	// T24 重试策略的取值范围：0/1 = 不重试；上限挡手滑输入。
 	maxAttempts := 0
 	if req.MaxAttempts != nil {
@@ -233,6 +253,8 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			Preapproved:    req.Preapproved,
 			Resources:      map[string]int(req.Resources),
 			DurationMin:    dur,
+			NetworkClass:   networkClass,
+			NetworkKBps:    req.NetworkKBps,
 			VramGB:         req.VramGB,
 			RamGB:          req.RamGB,
 			Status:         core.TaskApproved,
@@ -472,6 +494,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		signin := isSigninTask(t)
+		networkClass := core.NetworkClassForTask(t)
+		networkKBps := t.NetworkKBps
 		// 签到类永不拦截：并发上限、前台闸、槽位/让路、探针/账本全部跳过。
 		// 普通任务仍走下面的完整闸门，不能为了签到放宽。
 		if !signin {
@@ -680,25 +704,70 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				}
 				holders = append(holders, map[string]any{
 					"taskId": l.TaskID, "title": l.Title, "leaseId": l.ID,
-					"weight": core.NetworkWeightOfLease(l), "expiresAt": eta.Format(time.RFC3339),
+					"class": core.NetworkClassOfLease(l), "weight": core.NetworkWeightOfLease(l),
+					"networkKBps": l.NetworkKBps, "expiresAt": eta.Format(time.RFC3339),
 				})
 			}
-			body := errBody("resource_busy", fmt.Sprintf("network 槽位不足：已用 %.2f/%.2f（轻任务 0.01，重任务 0.9）", networkUsed, float64(networkCap)))
+			body := errBody("resource_busy", fmt.Sprintf("network 槽位不足：已用 %.2f/%.2f（stream .8 / bulk .6 / normal .15 / light .01）", networkUsed, float64(networkCap)))
 			body["slot"] = "network"
 			body["used"] = networkUsed
 			body["capacity"] = networkCap
 			body["weight"] = networkWeight
+			body["networkClass"] = networkClass
+			body["networkKBps"] = networkKBps
 			body["holders"] = holders
 			body["retryAfterSec"] = retryAfterSec
 			return http.StatusConflict, body
 		}
+		// Phase2：可选速率预算（KB/s）。light 任务保留 burst 通道，不受速率预留限制；
+		// budget=0 时关闭速率层，完全兼容旧行为。
+		rateBudget := st.Settings.NetworkBudgetKBps
+		rateUsed := core.NetworkRateUsedKBps(st.Leases)
+		if !signin && rateBudget > 0 && networkKBps > 0 && networkClass != core.NetworkClassLight &&
+			rateUsed+networkKBps > rateBudget+1e-9 {
+			holders := make([]map[string]any, 0, 4)
+			retryAfterSec := 0
+			for _, l := range st.Leases {
+				if l.Resources["network"] <= 0 {
+					continue
+				}
+				eta := l.ExpiresAt.Std()
+				secs := int(time.Until(eta).Seconds())
+				if secs < 0 {
+					secs = 0
+				}
+				if retryAfterSec == 0 || (secs > 0 && secs < retryAfterSec) {
+					retryAfterSec = secs
+				}
+				holders = append(holders, map[string]any{
+					"taskId": l.TaskID, "title": l.Title, "leaseId": l.ID,
+					"class": core.NetworkClassOfLease(l), "weight": core.NetworkWeightOfLease(l),
+					"networkKBps": l.NetworkKBps, "expiresAt": eta.Format(time.RFC3339),
+				})
+			}
+			body := errBody("resource_busy", fmt.Sprintf("network 速率预算不足：已预留 %.0f/%.0f KB/s", rateUsed, rateBudget))
+			body["slot"] = "network"
+			body["rateUsedKBps"] = rateUsed
+			body["rateBudgetKBps"] = rateBudget
+			body["networkKBps"] = networkKBps
+			body["holders"] = holders
+			body["retryAfterSec"] = retryAfterSec
+			return http.StatusConflict, body
+		}
+		// Phase3：CPU 短任务（≤15min 且不占前台）不占 CPU 槽位；
+		// 只影响槽位，不跳过内存/GPU 判定。
+		cpuLight := !signin && effective["cpu"] > 0 && t.DurationMin <= 15 && !requiresForeground(t)
 		// network 由上面的权重检查负责；余下资源仍走原有 int 槽位闸门。
 		admitNeed := withoutResource(effective, "network")
+		if cpuLight {
+			admitNeed = withoutResource(admitNeed, "cpu")
+		}
 		admitCapacity := make(map[string]int, len(capacity))
 		for k, v := range capacity {
-			if k != "network" {
-				admitCapacity[k] = v
+			if k == "network" || (cpuLight && k == "cpu") {
+				continue
 			}
+			admitCapacity[k] = v
 		}
 		if signin {
 			// 签到豁免会跳过槽位；这里把超占事实写进日志/审计，避免“看不见”。
@@ -833,10 +902,15 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			clone.Resources = withoutCardKeys(effective)
 			admitTask = &clone
 		}
-		if admitTask.Resources["network"] > 0 {
-			clone := *admitTask
-			clone.Resources = withoutResource(admitTask.Resources, "network")
-			admitTask = &clone
+		for _, res := range []string{"network", "cpu"} {
+			if res == "cpu" && !cpuLight {
+				continue
+			}
+			if admitTask.Resources[res] > 0 {
+				clone := *admitTask
+				clone.Resources = withoutResource(admitTask.Resources, res)
+				admitTask = &clone
+			}
 		}
 		if !signin {
 			if ok, why := core.Admit(st, admitTask, probe, s.Policy); !ok {
@@ -874,6 +948,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			TargetPID:      t.TargetPID,
 			Resources:      effective,
 			NetworkWeight:  networkWeight,
+			NetworkClass:   networkClass,
+			NetworkKBps:    networkKBps,
 			// v1 契约：acquire 请求可带 pid（wrap-task 传自己的 PID），写进 holderPid。
 			// v2 之前漏了这个字段，导致过期宽限判活永远拿不到 PID；T46 自动绑定也依赖它。
 			HolderPID: leaseHolderPID,

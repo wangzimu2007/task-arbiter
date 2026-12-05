@@ -68,6 +68,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/foreground/report", s.ServeForegroundReport)
 	mux.HandleFunc("/api/foreground", s.ServeForeground)
 	mux.HandleFunc("/api/state", s.handleState)
+	// CARD-A：network 权重/速率租约明细（只读，独立于 /api/state）。
+	mux.HandleFunc("/api/slots/network", s.handleNetworkSlots)
 
 	// ---------- 领域（各子包注册，路径与 v1 一致）----------
 	// 任务域（tasks/approve/acquire/release/renew/yield/resume）：8 条路由。
