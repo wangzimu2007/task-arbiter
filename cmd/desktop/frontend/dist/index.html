@@ -17908,12 +17908,13 @@ function auditCategoryLabel(cat, tf) {
         li.style.cssText = "border-top:1px solid #e5e0d6;padding:9px 0";
         const title = document.createElement("div");
         title.style.cssText = "font-weight:600";
-        title.textContent = (s.device || "未知设备") + " · " + String(s.sessionId || "").slice(0, 10) + "…";
+        title.textContent = (s.deviceName || s.device || "未知设备") +
+          (s.model ? " · " + s.model : "") + " · " + String(s.sessionId || "").slice(0, 10) + "…";
         li.appendChild(title);
         const meta = document.createElement("div");
         meta.style.cssText = "color:#6b7280;font-size:12px;margin-top:3px;word-break:break-word";
-        meta.textContent = "有效期至 " + String(s.expiresAt || "—").replace("T", " ") +
-          " · 最近 " + String(s.lastSeenAt || "—").replace("T", " ");
+        meta.textContent = [s.screen, s.language, s.timezone].filter(Boolean).join(" · ") + " · 有效期至 " +
+          String(s.expiresAt || "—").replace("T", " ") + " · 最近 " + String(s.lastSeenAt || "—").replace("T", " ");
         li.appendChild(meta);
         const btn = document.createElement("button");
         btn.type = "button";
@@ -17992,8 +17993,11 @@ function auditCategoryLabel(cat, tf) {
     function mobileAlertShow(item) {
       mobilePairAlertCurrent = item;
       const set = (id, v) => { const el = $(id); if (el) el.textContent = v || "—"; };
+      set("mobileAlertName", item.deviceName || "未命名");
       set("mobileAlertDevice", item.device || "未知设备");
+      set("mobileAlertModel", item.model || "—");
       set("mobileAlertUA", item.userAgent || "—");
+      set("mobileAlertMeta", [item.screen, item.language, item.timezone].filter(Boolean).join(" · ") || "—");
       set("mobileAlertUser", item.tailscaleUser || "Tailscale 用户未提供");
       set("mobileAlertAt", String(item.createdAt || "").replace("T", " "));
       set("mobileAlertID", item.requestId || "—");
@@ -19843,8 +19847,11 @@ function auditCategoryLabel(cat, tf) {
     <h3 id="mobilePairAlertTitle" style="margin:0 0 6px;font-size:18px">手机请求配对</h3>
     <p style="margin:0 0 14px;color:#6b7280;font-size:13px">确认后才会给这台手机下发移动会话。</p>
     <dl style="display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:13px;margin:0 0 18px">
-      <dt style="color:#6b7280">设备</dt><dd id="mobileAlertDevice" style="margin:0">—</dd>
+      <dt style="color:#6b7280">手机名称</dt><dd id="mobileAlertName" style="margin:0">—</dd>
+      <dt style="color:#6b7280">设备/系统</dt><dd id="mobileAlertDevice" style="margin:0">—</dd>
+      <dt style="color:#6b7280">机型</dt><dd id="mobileAlertModel" style="margin:0">—</dd>
       <dt style="color:#6b7280">系统/浏览器</dt><dd id="mobileAlertUA" style="margin:0;word-break:break-word">—</dd>
+      <dt style="color:#6b7280">屏幕/语言</dt><dd id="mobileAlertMeta" style="margin:0">—</dd>
       <dt style="color:#6b7280">Tailscale 用户</dt><dd id="mobileAlertUser" style="margin:0">—</dd>
       <dt style="color:#6b7280">请求时间</dt><dd id="mobileAlertAt" style="margin:0">—</dd>
       <dt style="color:#6b7280">请求 ID</dt><dd id="mobileAlertID" style="margin:0;font-family:monospace;font-size:12px">—</dd>

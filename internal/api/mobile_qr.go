@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +46,11 @@ type mobileQRRequest struct {
 	host          string
 	userAgent     string
 	device        string
+	model         string
+	deviceName    string
+	screen        string
+	language      string
+	timezone      string
 	tailscaleUser string
 	session       *mobileSessionRecord
 	sessionToken  string
@@ -114,6 +120,17 @@ func mobileDeviceLabel(ua string) string {
 	}
 }
 
+// mobileModelFromUA 尽量从 UA 中提取机型代码；只用于展示，拿不到就空。
+func mobileModelFromUA(ua string) string {
+	if m := regexp.MustCompile(`(?i)HarmonyOS;\s*([^;)]+)`).FindStringSubmatch(ua); len(m) > 1 {
+		return strings.TrimSpace(m[1])
+	}
+	if m := regexp.MustCompile(`(?i)Android[^;]*;\s*([^;)]+?)\s+Build`).FindStringSubmatch(ua); len(m) > 1 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
 // handleQRCode 处理 POST /api/mobile/qr/code：桌面签发 60s 一次性 QR 码。
 func (ma *mobileAuth) handleQRCode(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -174,7 +191,11 @@ func (ma *mobileAuth) handleQRClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Code string `json:"code"`
+		Code       string `json:"code"`
+		DeviceName string `json:"deviceName"`
+		Screen     string `json:"screen"`
+		Language   string `json:"language"`
+		Timezone   string `json:"timezone"`
 	}
 	if err := decodeMobileJSON(w, r, &req); err != nil {
 		apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "请求体不是合法 JSON"))
@@ -227,6 +248,11 @@ func (ma *mobileAuth) handleQRClaim(w http.ResponseWriter, r *http.Request) {
 		expiresAt:  now.Add(mobileSessionTTL),
 		scopes:     mobileSessionScopes(),
 		device:     mobileDeviceLabel(r.UserAgent()),
+		model:      mobileModelFromUA(r.UserAgent()),
+		deviceName: clipMobileDisplay(req.DeviceName, 48),
+		screen:     clipMobileDisplay(req.Screen, 24),
+		language:   clipMobileDisplay(req.Language, 24),
+		timezone:   clipMobileDisplay(req.Timezone, 48),
 		userAgent:  mobileQRUserAgent(r),
 		lastSeenAt: now,
 	}
@@ -238,10 +264,15 @@ func (ma *mobileAuth) handleQRClaim(w http.ResponseWriter, r *http.Request) {
 		host:          mobileAuditHost(r),
 		userAgent:     mobileQRUserAgent(r),
 		device:        mobileDeviceLabel(r.UserAgent()),
+		model:         mobileModelFromUA(r.UserAgent()),
 		tailscaleUser: strings.TrimSpace(r.Header.Get("Tailscale-User-Login")),
 		session:       sess,
 		sessionToken:  token,
 	}
+	pairReq.deviceName = clipMobileDisplay(req.DeviceName, 48)
+	pairReq.screen = clipMobileDisplay(req.Screen, 24)
+	pairReq.language = clipMobileDisplay(req.Language, 24)
+	pairReq.timezone = clipMobileDisplay(req.Timezone, 48)
 	qr.requests = append(qr.requests, pairReq)
 	qr.mu.Unlock()
 
@@ -379,7 +410,9 @@ func (ma *mobileAuth) handleQRPending(w http.ResponseWriter, r *http.Request) {
 			"requestId": x.id, "createdAt": x.createdAt.Format(mobileTimeLayout),
 			"expiresAt": x.expiresAt.Format(mobileTimeLayout),
 			"host":      x.host, "userAgent": x.userAgent,
-			"device": x.device, "tailscaleUser": x.tailscaleUser,
+			"device": x.device, "model": x.model, "deviceName": x.deviceName,
+			"screen": x.screen, "language": x.language, "timezone": x.timezone,
+			"tailscaleUser": x.tailscaleUser,
 		})
 	}
 	qr.mu.Unlock()
@@ -440,4 +473,12 @@ func (ma *mobileAuth) handleQRConfirm(w http.ResponseWriter, r *http.Request) {
 
 func subtleCompare(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func clipMobileDisplay(s string, max int) string {
+	s = strings.TrimSpace(s)
+	if max > 0 && len([]rune(s)) > max {
+		return string([]rune(s)[:max])
+	}
+	return s
 }

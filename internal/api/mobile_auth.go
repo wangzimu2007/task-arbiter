@@ -139,6 +139,11 @@ type mobileSessionRecord struct {
 	expiresAt  time.Time
 	scopes     []string
 	device     string
+	model      string
+	deviceName string
+	screen     string
+	language   string
+	timezone   string
 	userAgent  string
 	lastSeenAt time.Time
 }
@@ -445,8 +450,9 @@ func (ma *mobileAuth) handleMobileSessions(w http.ResponseWriter, r *http.Reques
 	items := make([]map[string]any, 0, len(ma.sessions))
 	for _, s := range ma.sessions {
 		items = append(items, map[string]any{
-			"sessionId": s.id, "device": s.device, "userAgent": s.userAgent,
-			"scopes": s.scopes, "createdAt": s.createdAt.Format(mobileTimeLayout),
+			"sessionId": s.id, "device": s.device, "model": s.model,
+			"deviceName": s.deviceName, "screen": s.screen, "language": s.language, "timezone": s.timezone,
+			"userAgent": s.userAgent, "scopes": s.scopes, "createdAt": s.createdAt.Format(mobileTimeLayout),
 			"expiresAt":  s.expiresAt.Format(mobileTimeLayout),
 			"lastSeenAt": s.lastSeenAt.Format(mobileTimeLayout),
 		})
