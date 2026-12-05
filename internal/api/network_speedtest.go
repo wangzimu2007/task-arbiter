@@ -21,9 +21,10 @@ const (
 )
 
 var defaultSpeedTestURLs = []string{
+	// 华为云对 Range 最稳定；USTC/TUNA 对 Go/curl 的请求可能返回 WAF 页，作为 fallback。
+	"https://repo.huaweicloud.com/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
 	"https://mirrors.ustc.edu.cn/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
 	"https://mirrors.tuna.tsinghua.edu.cn/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
-	"https://repo.huaweicloud.com/ubuntu-releases/22.04/ubuntu-22.04.5-live-server-amd64.iso",
 }
 
 // ErrSpeedTestSkipped 表示当前有租约，测速跳过（不是失败）。
@@ -74,6 +75,7 @@ func measureSpeedTestURL(ctx context.Context, client *http.Client, url string) (
 	}
 	// 只取前 10MB；镜像必须支持 Range（不支持也能通过 LimitReader 截断）。
 	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", speedTestBytes-1))
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
 	start := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
