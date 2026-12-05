@@ -14,7 +14,7 @@ func TestRunNetworkSpeedTestUpdatesBudget(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(10 * time.Millisecond)
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(make([]byte, 512*1024))
+		_, _ = w.Write(make([]byte, 5*1024*1024))
 	}))
 	defer ts.Close()
 	s.SpeedTestURL = ts.URL

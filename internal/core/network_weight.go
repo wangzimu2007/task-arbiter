@@ -18,9 +18,9 @@ const (
 
 	// Phase2 速率默认值（KB/s）。只有启用 settings.networkBudgetKBps 时才参与准入；
 	// 显式 networkKBps 优先。stream 约 64Mbps，bulk 约 128Mbps。
-	DefaultNetworkStreamKBps = 8000
-	DefaultNetworkBulkKBps   = 16000
-	DefaultNetworkNormalKBps = 1000
+	DefaultNetworkStreamKBps = 1000
+	DefaultNetworkBulkKBps   = 2000
+	DefaultNetworkNormalKBps = 200
 	DefaultNetworkLightKBps  = 10
 )
 

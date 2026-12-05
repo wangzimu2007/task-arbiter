@@ -227,7 +227,7 @@ v2 曾经只输出 `core.Debt` 原始结构（缺这三个字段），消费方�
 两个 stream 默认共 16000 KB/s，只要预算 ≥16000 就能并行；`light` 任务保留 burst 通道。
 budget=0 或任务未声明 network 时，仍走权重模式。
 
-**定期测速**：服务每 30 分钟在 `leases=0` 时下载 2MB（Cloudflare speed 端点），
+**定期测速**：服务每 30 分钟在 `leases=0` 时下载 8MB（Cloudflare speed 端点），
 把 `networkMeasuredKBps` 和 `networkBudgetKBps=实测×0.8` 写回 settings；
 失败只记 `networkSpeedTestError`，不覆盖已有预算。状态在 `/api/state.networkSpeedTest`。
 约 96MB/天；有租约时跳过。

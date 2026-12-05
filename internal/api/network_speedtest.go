@@ -12,17 +12,17 @@ import (
 )
 
 const (
-	defaultSpeedTestURL   = "https://speed.cloudflare.com/__down?bytes=2000000"
-	speedTestTimeout      = 25 * time.Second
+	defaultSpeedTestURL   = "https://speed.cloudflare.com/__down?bytes=8388608"
+	speedTestTimeout      = 60 * time.Second
 	speedTestBudgetRatio  = 0.8
-	speedTestMinBytes     = 256 * 1024
+	speedTestMinBytes     = 4 * 1024 * 1024
 	speedTestSkipNoLeases = "skipped: active leases"
 )
 
 // ErrSpeedTestSkipped 表示当前有租约，测速跳过（不是失败）。
 var ErrSpeedTestSkipped = errors.New(speedTestSkipNoLeases)
 
-// RunNetworkSpeedTest 做一次 2MB 下载测速；只在 leases=0 时更新预算。
+// RunNetworkSpeedTest 做一次 8MB 下载测速；只在 leases=0 时更新预算。
 // 失败只记录错误，不覆盖已有预算（避免一次网络抖动把预算打太低）。
 func (s *Server) RunNetworkSpeedTest(ctx context.Context) error {
 	st, err := s.Store.Load()

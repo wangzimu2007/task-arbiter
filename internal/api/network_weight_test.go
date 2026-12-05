@@ -163,7 +163,7 @@ func TestNetworkRateModeAllowsMultipleStreams(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	if err := s.Store.Update(func(st *core.State) error {
 		st.Resources["network"] = core.Resource{Capacity: 1}
-		st.Settings.NetworkBudgetKBps = 20000
+		st.Settings.NetworkBudgetKBps = 2500
 		return nil
 	}); err != nil {
 		t.Fatal(err)
