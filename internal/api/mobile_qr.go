@@ -109,12 +109,14 @@ func (ma *mobileAuth) handleQRCode(w http.ResponseWriter, r *http.Request) {
 	qr := qrState(ma)
 	qr.mu.Lock()
 	qr.qrPruneLocked(now)
+	// 每次签发/刷新只保留当前这一个 QR 码：旧码立即失效，避免多个二维码同时可用。
 	if len(qr.codes) >= mobileQRMaxCodes {
 		qr.mu.Unlock()
 		w.Header().Set("Retry-After", "30")
 		apibase.WriteJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too_many_pairing_codes"})
 		return
 	}
+	qr.codes = nil
 	qr.codes = append(qr.codes, &mobileQRCode{hash: mobileHash(code), expiresAt: now.Add(mobileQRCodeTTL)})
 	qr.mu.Unlock()
 	ma.audit("mobile_qr_issued", "desktop", map[string]any{

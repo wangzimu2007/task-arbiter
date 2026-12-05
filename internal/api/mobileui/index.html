@@ -246,6 +246,17 @@
     <div id="scanHint" style="padding:8px 12px;font-size:12px;color:#aaa">距离二维码约 20–30 厘米，等画面清晰/对焦后再识别。</div>
   </dialog>
 
+  <div id="scanConfirm" hidden style="position:fixed;inset:0;z-index:80;background:rgba(17,25,32,.55);display:flex;align-items:center;justify-content:center;padding:20px">
+    <div style="background:var(--card);color:var(--ink);border-radius:14px;padding:18px;max-width:340px;width:100%">
+      <h3 style="margin:0 0 8px;font-size:17px">扫码成功</h3>
+      <p class="muted" style="margin:0 0 14px">是否用这个配对码连接电脑？提交后还要在电脑上确认。</p>
+      <div style="display:flex;gap:8px">
+        <button id="scanCancel" type="button" class="btn ghost" style="flex:1">取消</button>
+        <button id="scanConfirmBtn" type="button" class="btn" style="flex:1">确认配对</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/m/jsQR.js"></script>
   <script>
   (function () {
@@ -925,9 +936,18 @@
               stopMobileScan();
               if (dialog && dialog.open) dialog.close();
               qrMode = true;
-              $('codeInput').value = code;
-              showNotice('ok', '已扫码，点“配对”，然后在电脑上确认。');
-              $('pairBtn').focus();
+              $('scanConfirm').hidden = false;
+              $('scanConfirmBtn').onclick = function () {
+                $('scanConfirm').hidden = true;
+                $('codeInput').value = code;
+                showNotice('ok', '已确认配对码，正在提交…');
+                var form = $('pairForm');
+                if (form.requestSubmit) form.requestSubmit(); else $('pairBtn').click();
+              };
+              $('scanCancel').onclick = function () {
+                $('scanConfirm').hidden = true;
+                $('codeInput').value = '';
+              };
             }
           } catch (e) { /* 单帧失败继续 */ }
         }, 350);

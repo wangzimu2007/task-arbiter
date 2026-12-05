@@ -3189,6 +3189,7 @@
                 <button data-i18n="mobilePair.issue" data-i18n-title="mobilePair.issueTitle" id="mobilePairIssue" type="button" title="签发一次性配对码（5 分钟内有效，只显示这一次）">生成配对码</button>
                 <button id="mobilePairQr" type="button" title="生成二维码；手机扫码后仍需你在下方确认">生成二维码</button>
                 <button data-i18n="common.copy" id="mobilePairCopy" type="button" hidden>复制</button>
+                <button id="mobilePairCodeRefresh" type="button" hidden>刷新配对码</button>
                 <span class="onb-msg" id="mobilePairMsg" role="status"></span>
               </div>
               <div class="set-row" id="mobilePairCodeRow" hidden>
@@ -3204,6 +3205,7 @@
               <div id="mobilePairQRWrap" hidden style="margin-top:12px">
                 <div class="muted" style="margin-bottom:6px">手机扫码后打开 /m；必须在下方点确认才会下发会话。</div>
                 <div id="mobilePairQR" style="background:#fff;padding:10px;border-radius:8px;width:max-content;max-width:100%;margin:0 auto"></div>
+                <button id="mobilePairQrRefresh" type="button" style="margin-top:8px">刷新二维码</button>
               </div>
               <div id="mobilePairPending" hidden style="margin-top:12px">
                 <div class="muted" style="margin-bottom:6px">等待确认的手机请求</div>
@@ -17709,6 +17711,7 @@ function auditCategoryLabel(cat, tf) {
       if ($("mobilePairCode")) $("mobilePairCode").textContent = code ? groupMobilePairCode(code) : "—";
       if ($("mobilePairCodeRow")) $("mobilePairCodeRow").hidden = !code;
       if ($("mobilePairCopy")) $("mobilePairCopy").hidden = !code;
+      if ($("mobilePairCodeRefresh")) $("mobilePairCodeRefresh").hidden = !code;
       if ($("mobilePairExpires")) {
         $("mobilePairExpires").textContent = at
           ? t("mobilePair.expiresValue", { minutes: ttl > 0 ? Math.round(ttl / 60) : 0, at: at.replace("T", " ") })
@@ -17734,6 +17737,7 @@ function auditCategoryLabel(cat, tf) {
       if ($("mobilePairCode")) $("mobilePairCode").textContent = "—";
       if ($("mobilePairCodeRow")) $("mobilePairCodeRow").hidden = true;
       if ($("mobilePairCopy")) $("mobilePairCopy").hidden = true;
+      if ($("mobilePairCodeRefresh")) $("mobilePairCodeRefresh").hidden = true;
       if ($("mobilePairMetaRow")) $("mobilePairMetaRow").hidden = true;
       fillBox("mobilePairMsg", "", "");
     }
@@ -18207,6 +18211,8 @@ function auditCategoryLabel(cat, tf) {
     if ($("mobilePairIssue")) $("mobilePairIssue").addEventListener("click", issueMobilePairing);
       if ($("mobilePairQr")) $("mobilePairQr").addEventListener("click", issueMobileQRCode);
     if ($("mobilePairCopy")) $("mobilePairCopy").addEventListener("click", () => copyText(mobilePairCode, t("mobilePair.copied")));
+    if ($("mobilePairCodeRefresh")) $("mobilePairCodeRefresh").addEventListener("click", issueMobilePairing);
+    if ($("mobilePairQrRefresh")) $("mobilePairQrRefresh").addEventListener("click", issueMobileQRCode);
 
     // ---------- T18：主题 / 强调色 / 背景 / 更新 事件绑定 ----------
     buildThemeGrid();
