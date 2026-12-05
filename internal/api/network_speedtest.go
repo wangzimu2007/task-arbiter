@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -157,7 +158,10 @@ func measureSpeedStream(ctx context.Context, client *http.Client, url string, wa
 	if err != nil {
 		return speedSample{err: err}
 	}
-	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", speedTestStreamCap-1))
+	// Cloudflare __down 不支持 Range（会 403）；它按 bytes= 返回，客户端只读固定窗口。
+	if !strings.Contains(url, "speed.cloudflare.com") {
+		req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", speedTestStreamCap-1))
+	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
 	start := time.Now()
 	resp, err := client.Do(req)
@@ -247,7 +251,9 @@ func measureHealth(ctx context.Context, client *http.Client, url string) (float6
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", speedTestHealthSize-1))
+	if !strings.Contains(url, "speed.cloudflare.com") {
+		req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", speedTestHealthSize-1))
+	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
 	start := time.Now()
 	resp, err := client.Do(req)
