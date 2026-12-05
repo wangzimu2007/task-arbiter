@@ -4,49 +4,555 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1f2933">
+  <meta name="robots" content="noindex,nofollow">
   <title>任务仲裁 · 手机端</title>
   <style>
-    :root { color-scheme: light; --paper:#faf7f0; --ink:#1f2933; --muted:#6b7280; --line:#e5e0d6; --accent:#2f5d50; }
+    :root {
+      color-scheme: light;
+      --paper:#faf7f0; --ink:#1f2933; --muted:#6b7280; --line:#e5e0d6;
+      --accent:#2f5d50; --accent-ink:#ffffff; --warn:#a35b00; --bad:#a4262c;
+      --card:#ffffff; --chip:#f1ede4; --ok:#20693f;
+    }
     * { box-sizing: border-box; }
-    body { margin:0; font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--paper); color:var(--ink); }
-    header { padding:20px 18px 12px; border-bottom:1px solid var(--line); }
-    h1 { font-size:20px; margin:0 0 4px; }
-    .sub { color:var(--muted); font-size:13px; }
-    main { padding:18px; max-width:640px; margin:0 auto; }
-    .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; margin:0 0 14px; }
-    .state { display:inline-block; padding:2px 8px; border-radius:999px; background:#f1ede4; color:var(--muted); font-size:12px; }
-    .btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 16px; border-radius:10px; border:0; background:var(--accent); color:#fff; font-size:16px; width:100%; }
-    .btn[disabled] { opacity:.45; }
-    .muted { color:var(--muted); font-size:13px; }
-    .row { display:flex; gap:10px; align-items:center; justify-content:space-between; }
-    code { background:#f1ede4; padding:1px 5px; border-radius:5px; font-size:13px; }
+    html, body { margin: 0; }
+    body {
+      font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--paper); color: var(--ink);
+      -webkit-text-size-adjust: 100%;
+      padding-bottom: constant(safe-area-inset-bottom);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--paper);
+      padding: 14px 16px 10px; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; gap: 10px;
+    }
+    header h1 { font-size: 17px; margin: 0; flex: 1 1 auto; min-width: 0; }
+    header .host { display: block; font-size: 11px; color: var(--muted); font-weight: 400;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    main { padding: 14px 16px 32px; max-width: 680px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+      padding: 14px; margin: 0 0 12px; }
+    .card > h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+    .card > h2 .count { font-size: 12px; color: var(--muted); font-weight: 400; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+    .row + .row { margin-top: 8px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center;
+      min-height: 46px; padding: 0 16px; border: 0; border-radius: 11px;
+      background: var(--accent); color: var(--accent-ink); font-size: 16px; font-weight: 600;
+      width: 100%; cursor: pointer; touch-action: manipulation; }
+    .btn:disabled { opacity: .45; cursor: default; }
+    .btn.small { min-height: 40px; width: auto; font-size: 14px; padding: 0 14px; }
+    .btn.ghost { background: var(--chip); color: var(--ink); }
+    input[type="text"] {
+      width: 100%; min-height: 48px; padding: 0 12px; font-size: 17px;
+      border: 1px solid var(--line); border-radius: 11px; background: #fff; color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .04em;
+    }
+    input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .field { margin: 10px 0 12px; }
+    .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    .notice { border-radius: 11px; padding: 10px 12px; font-size: 13px; margin: 0 0 12px;
+      border: 1px solid transparent; display: none; white-space: pre-wrap; }
+    .notice.show { display: block; }
+    .notice.info { background: #eef3f1; border-color: #cfe0da; color: #24463d; }
+    .notice.ok { background: #eaf5ee; border-color: #c8e6d3; color: var(--ok); }
+    .notice.error { background: #fbebeb; border-color: #f0c8c8; color: var(--bad); }
+    .notice.warn { background: #fdf3e3; border-color: #f0ddb8; color: var(--warn); }
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; background: var(--chip);
+      color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .pill.ok { background: #eaf5ee; color: var(--ok); }
+    .pill.warn { background: #fdf3e3; color: var(--warn); }
+    .pill.bad { background: #fbebeb; color: var(--bad); }
+    ul.list { list-style: none; margin: 0; padding: 0; }
+    ul.list > li { border-top: 1px solid var(--line); padding: 11px 0; }
+    ul.list > li:first-child { border-top: 0; padding-top: 0; }
+    ul.list > li:last-child { padding-bottom: 0; }
+    .item-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+    .item-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; font-size: 12px; color: var(--muted); }
+    .item-actions { margin-top: 9px; }
+    .empty { color: var(--muted); font-size: 13px; padding: 4px 0; }
+    .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; overflow-wrap: anywhere; }
+    footer { text-align: center; color: var(--muted); font-size: 11px; padding: 0 16px 24px; }
+    code { background: var(--chip); padding: 1px 5px; border-radius: 5px; font-size: 12px; }
+    @media (max-width: 380px) { .btn.small { width: 100%; } }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   </style>
 </head>
 <body>
   <header>
-    <h1>任务仲裁 · 手机端</h1>
-    <div class="sub">M0 静态入口 · 尚未配对</div>
+    <h1>任务仲裁 · 手机端
+      <span class="host" id="hostLabel">—</span>
+    </h1>
+    <button class="btn ghost small" id="refreshBtn" type="button">刷新</button>
   </header>
+
   <main>
-    <section class="card">
-      <div class="row">
-        <strong>连接状态</strong>
-        <span class="state" id="status">未连接</span>
-      </div>
-      <p class="muted" id="hint">当前是 M0 静态壳。M1 会加入一次性二维码配对与只读/审批页，不会复用桌面 capability。</p>
+    <div class="notice" id="notice" role="status" aria-live="polite"></div>
+
+    <!-- 配对：手机上还没有移动会话时显示。 -->
+    <section class="card" id="pairCard" hidden>
+      <h2>连接这台电脑</h2>
+      <p class="muted" style="margin:0 0 4px">
+        在电脑端「手机配对」入口签发一次性配对码，再输入到这里。码 5 分钟内有效、只能用一次。
+      </p>
+      <form id="pairForm" autocomplete="off">
+        <div class="field">
+          <label for="codeInput">一次性配对码</label>
+          <input id="codeInput" type="text" inputmode="text" autocapitalize="off"
+                 autocomplete="one-time-code" spellcheck="false" maxlength="128"
+                 placeholder="粘贴或输入 64 位配对码" aria-describedby="pairHint">
+          <div class="muted" id="pairHint" style="margin-top:6px">
+            大小写不敏感，可带空格或短横线。配对成功后本机会记住 24 小时，可在电脑端撤销。
+          </div>
+        </div>
+        <button class="btn" id="pairBtn" type="submit">配对</button>
+      </form>
     </section>
-    <section class="card">
-      <strong>待批准任务</strong>
-      <p class="muted" id="pending">配对后才能读取。</p>
+
+    <!-- 已配对：只读状态 + 待批准 + 日程。 -->
+    <section class="card" id="statusCard" hidden>
+      <h2>连接状态 <span class="pill ok" id="connPill">已连接</span></h2>
+      <dl class="kv">
+        <dt>服务器时间</dt><dd id="serverNow">—</dd>
+        <dt>当前时段</dt><dd><span class="pill" id="modePill">—</span></dd>
+        <dt>学期周次</dt><dd id="weekText">—</dd>
+        <dt>会话有效期</dt><dd id="sessionText">—</dd>
+      </dl>
     </section>
-    <section class="card">
-      <strong>日程</strong>
-      <p class="muted" id="calendar">配对后才能读取；日程编辑要等矩阵 v2 + S3。</p>
+
+    <section class="card" id="pendingCard" hidden>
+      <h2>待批准任务 <span class="count" id="pendingCount"></span></h2>
+      <ul class="list" id="pendingList"></ul>
+      <div class="empty" id="pendingEmpty" hidden>没有待批准任务。</div>
     </section>
+
+    <section class="card" id="leaseCard" hidden>
+      <h2>活跃租约 <span class="count" id="leaseCount"></span></h2>
+      <ul class="list" id="leaseList"></ul>
+      <div class="empty" id="leaseEmpty" hidden>当前没有活跃租约。</div>
+    </section>
+
+    <section class="card" id="calendarCard" hidden>
+      <h2>日程与保留段 <span class="pill" id="calendarModePill">只读</span></h2>
+      <div id="currentBlocks"></div>
+      <h2 style="margin-top:14px">保留段 <span class="count" id="reservedCount"></span></h2>
+      <ul class="list" id="reservedList"></ul>
+      <div class="empty" id="reservedEmpty" hidden>没有保留段。</div>
+      <details style="margin-top:12px">
+        <summary class="muted">查看课程/可用时段（只读）</summary>
+        <ul class="list" id="calendarList" style="margin-top:10px"></ul>
+        <div class="empty" id="calendarEmpty" hidden>没有日程块。</div>
+      </details>
+    </section>
+
+    <footer>
+      只读 + 审批的最小权限入口 · 不能改设置/授权/强杀<br>
+      撤销本机会话请到电脑端「手机配对」入口操作
+    </footer>
   </main>
+
   <script>
-    // M0 故意不调用 /api：没有任何会话/令牌，避免把未授权读取伪装成可用。
-    document.getElementById('status').textContent = 'M0';
+  (function () {
+    'use strict';
+
+    // 所有数据都用 textContent 渲染（任务标题/日程名来自桌面端，不拼 HTML）。
+    var $ = function (id) { return document.getElementById(id); };
+
+    var ERROR_TEXT = {
+      unauthorized: '会话无效或已过期：请输入电脑端重新签发的配对码。',
+      invalid_code: '配对码无效、已过期或已被使用：请在电脑端重新签发。',
+      too_many_requests: '尝试次数过多，请等一两分钟再试。',
+      too_many_pairing_codes: '电脑端未使用的配对码过多，请等旧码过期后再签发。',
+      bad_host: '当前地址不在服务端允许列表：请用 ARBITER_MOBILE_HOSTS 里配置的 Tailscale 主机名打开本页。',
+      bad_origin: '请求来源校验失败：请直接打开本页，不要从其它站点跳转。',
+      csrf_header_required: '请求缺少移动端安全头：请刷新本页后重试。',
+      mobile_scope_denied: '当前移动会话没有执行该操作的权限。',
+      bad_state: '这个任务已经不是待批准状态（可能刚被处理）。',
+      task_not_found: '任务不存在或已被删除。',
+      json_required: '请求格式不对：请刷新本页后重试。',
+      invalid_param: '请求参数不合法。',
+      method_not_allowed: '请求方法不支持。',
+      internal_error: '服务端内部错误，请稍后重试。',
+      state_corrupted: '服务端状态读取失败，请稍后重试。',
+      mobile_lane_disabled: '手机端入口未启用：请用带移动 lane 的完整服务访问。'
+    };
+
+    var DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    var busy = false;
+    var hasSession = false;
+    var pollTimer = null;
+    var lastNoticeAt = 0;
+
+    function errText(err) {
+      if (err && err.code && ERROR_TEXT[err.code]) return ERROR_TEXT[err.code];
+      if (err && err.message) return err.message;
+      return '请求失败，请稍后重试。';
+    }
+
+    function showNotice(kind, text, sticky) {
+      var el = $('notice');
+      el.className = 'notice show ' + kind;
+      el.textContent = text;
+      lastNoticeAt = Date.now();
+      if (!sticky) {
+        // 成功提示 4 秒后自动收起；错误保留到下一次操作。
+        window.setTimeout(function () {
+          if (Date.now() - lastNoticeAt >= 3900) {
+            el.className = 'notice';
+            el.textContent = '';
+          }
+        }, 4000);
+      }
+    }
+
+    function hideNotice() {
+      var el = $('notice');
+      el.className = 'notice';
+      el.textContent = '';
+    }
+
+    function api(path, options) {
+      var opts = options || {};
+      opts.credentials = 'same-origin';
+      return fetch(path, opts).then(function (res) {
+        var ct = res.headers.get('Content-Type') || '';
+        var parse = ct.indexOf('application/json') >= 0
+          ? res.json().catch(function () { return null; })
+          : Promise.resolve(null);
+        return parse.then(function (body) {
+          if (!res.ok) {
+            var err = new Error((body && body.detail) || ('HTTP ' + res.status));
+            err.status = res.status;
+            err.code = body && body.error;
+            err.body = body;
+            throw err;
+          }
+          return body;
+        });
+      });
+    }
+
+    function fmtClock(iso) {
+      if (!iso) return '—';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      return pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    function fmtDateTime(iso) {
+      if (!iso) return '—';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      return (d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + fmtClock(iso);
+    }
+
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+    function daysText(days) {
+      if (!days || !days.length) return '每天';
+      if (days.length === 7) return '每天';
+      return days.map(function (d) { return DAY_NAMES[d - 1] || ('周' + d); }).join('、');
+    }
+
+    function modeText(mode) {
+      return mode === 'reserved' ? '保留（需批准）' : '可用';
+    }
+
+    function renderMode(pill, mode) {
+      pill.textContent = mode === 'reserved' ? '保留' : '可用';
+      pill.className = 'pill ' + (mode === 'reserved' ? 'warn' : 'ok');
+    }
+
+    function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+
+    function el(tag, cls, text) {
+      var node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function metaChip(text) { return el('span', 'pill', text); }
+
+    function resourcesText(resources) {
+      if (!resources) return '';
+      var parts = [];
+      Object.keys(resources).forEach(function (k) {
+        var v = resources[k];
+        parts.push(k + '×' + v);
+      });
+      return parts.join(' ');
+    }
+
+    function renderState(st) {
+      hasSession = true;
+      $('pairCard').hidden = true;
+      $('statusCard').hidden = false;
+      $('pendingCard').hidden = false;
+      $('leaseCard').hidden = false;
+      $('calendarCard').hidden = false;
+
+      $('serverNow').textContent = fmtDateTime(st.now);
+      renderMode($('modePill'), st.mode);
+      $('weekText').textContent = st.termStart
+        ? ('第 ' + (st.currentWeek || 0) + ' 周 · 起始 ' + st.termStart)
+        : '未设置学期起始日';
+      var sess = st.session || {};
+      $('sessionText').textContent = sess.expiresAt
+        ? ('有效至 ' + fmtDateTime(sess.expiresAt) + '（' + (sess.scopes || []).join('/') + '）')
+        : '—';
+
+      renderPending(st.pending || [], st.pendingTotal || 0);
+      renderLeases(st.leases || [], st.leaseTotal || 0);
+      renderCalendar(st.calendar || {});
+    }
+
+    function renderPending(items, total) {
+      var list = $('pendingList');
+      clear(list);
+      $('pendingCount').textContent = total ? ('共 ' + total + ' 条') : '';
+      $('pendingEmpty').hidden = items.length > 0;
+      items.forEach(function (t) {
+        var li = el('li');
+        li.appendChild(el('div', 'item-title', t.title || t.id));
+        var meta = el('div', 'item-meta');
+        if (t.kind) meta.appendChild(metaChip('类型 ' + t.kind));
+        if (t.priority) meta.appendChild(metaChip('优先级 ' + t.priority));
+        if (t.durationMin) meta.appendChild(metaChip('预计 ' + t.durationMin + ' 分钟'));
+        var res = resourcesText(t.resources);
+        if (res) meta.appendChild(metaChip(res));
+        if (t.manual) meta.appendChild(metaChip('手动'));
+        meta.appendChild(metaChip('创建 ' + fmtClock(t.createdAt)));
+        li.appendChild(meta);
+
+        var actions = el('div', 'item-actions');
+        var btn = el('button', 'btn small', '批准（60 分钟）');
+        btn.type = 'button';
+        btn.setAttribute('data-task-id', t.id || '');
+        btn.addEventListener('click', function () { onApprove(btn, t); });
+        actions.appendChild(btn);
+        li.appendChild(actions);
+        list.appendChild(li);
+      });
+    }
+
+    function renderLeases(items, total) {
+      var list = $('leaseList');
+      clear(list);
+      $('leaseCount').textContent = total ? ('共 ' + total + ' 条') : '';
+      $('leaseEmpty').hidden = items.length > 0;
+      items.forEach(function (l) {
+        var li = el('li');
+        li.appendChild(el('div', 'item-title', l.title || l.taskId || l.id));
+        var meta = el('div', 'item-meta');
+        var res = resourcesText(l.resources);
+        if (res) meta.appendChild(metaChip(res));
+        meta.appendChild(metaChip('开始 ' + fmtClock(l.startedAt)));
+        meta.appendChild(metaChip('到期 ' + fmtClock(l.expiresAt)));
+        if (l.expired) meta.appendChild(el('span', 'pill bad', '已过期'));
+        if (l.overrun) meta.appendChild(el('span', 'pill warn', '超时'));
+        li.appendChild(meta);
+        list.appendChild(li);
+      });
+    }
+
+    function renderCalendar(cal) {
+      renderMode($('calendarModePill'), cal.mode);
+      var nowBox = $('currentBlocks');
+      clear(nowBox);
+      var rows = [
+        ['可用时段', cal.currentAway],
+        ['保留时段', cal.currentReserved]
+      ];
+      rows.forEach(function (pair) {
+        var block = pair[1];
+        var line = el('div', 'row');
+        line.appendChild(el('span', 'muted', pair[0]));
+        var value = el('span');
+        if (block) {
+          value.textContent = (block.title || '—') + ' · ' + fmtClock(block.start) + '–' + fmtClock(block.end);
+        } else {
+          value.textContent = '当前没有';
+          value.className = 'muted';
+        }
+        line.appendChild(value);
+        nowBox.appendChild(line);
+      });
+
+      var reserved = cal.reserved || [];
+      var resvList = $('reservedList');
+      clear(resvList);
+      $('reservedCount').textContent = reserved.length ? ('共 ' + reserved.length + ' 条') : '';
+      $('reservedEmpty').hidden = reserved.length > 0;
+      reserved.forEach(function (w) {
+        var li = el('li');
+        li.appendChild(el('div', 'item-title', w.title || w.id));
+        var meta = el('div', 'item-meta');
+        meta.appendChild(metaChip(daysText(w.days)));
+        meta.appendChild(metaChip((w.start || '?') + '–' + (w.end || '?')));
+        if (!w.enabled) meta.appendChild(el('span', 'pill', '已停用'));
+        li.appendChild(meta);
+        resvList.appendChild(li);
+      });
+
+      var blocks = cal.calendar || [];
+      var calList = $('calendarList');
+      clear(calList);
+      $('calendarEmpty').hidden = blocks.length > 0;
+      blocks.forEach(function (b) {
+        var li = el('li');
+        li.appendChild(el('div', 'item-title', b.title || b.id));
+        var meta = el('div', 'item-meta');
+        meta.appendChild(metaChip(daysText(b.days)));
+        meta.appendChild(metaChip((b.start || '?') + '–' + (b.end || '?')));
+        if (b.bufferBefore) meta.appendChild(metaChip('前缓冲 ' + b.bufferBefore + ' 分'));
+        if (b.bufferAfter) meta.appendChild(metaChip('后缓冲 ' + b.bufferAfter + ' 分'));
+        li.appendChild(meta);
+        calList.appendChild(li);
+      });
+    }
+
+    function showPairing(message) {
+      hasSession = false;
+      $('pairCard').hidden = false;
+      $('statusCard').hidden = true;
+      $('pendingCard').hidden = true;
+      $('leaseCard').hidden = true;
+      $('calendarCard').hidden = true;
+      if (message) showNotice('info', message);
+      stopPolling();
+    }
+
+    function onApprove(btn, task) {
+      if (busy) return;
+      var label = task.title || task.id;
+      if (!window.confirm('批准任务「' + label + '」60 分钟？\n\n批准后调度脚本可以开始执行。')) return;
+      busy = true;
+      btn.disabled = true;
+      btn.textContent = '批准中…';
+      api('/api/mobile/approve', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          // 移动写接口的 CSRF 双保险：服务端 lane 统一要求该头。
+          'X-Arbiter-Mobile': '1'
+        },
+        body: JSON.stringify({ taskId: task.id, ttlMin: 60 })
+      }).then(function () {
+        showNotice('ok', '已批准：' + label);
+        return loadState(true);
+      }).catch(function (err) {
+        showNotice('error', errText(err), true);
+        if (err.status === 401) {
+          showPairing();
+        } else if (err.status === 409 || err.status === 404) {
+          // 状态已变化：刷新列表，让用户看到最新 pending。
+          loadState(true).catch(function () {});
+        }
+      }).then(function () {
+        busy = false;
+        btn.disabled = false;
+        btn.textContent = '批准（60 分钟）';
+      });
+    }
+
+    function loadState(silent) {
+      return api('/api/mobile/state').then(function (st) {
+        renderState(st);
+        if (!silent) hideNotice();
+        startPolling();
+      }).catch(function (err) {
+        if (err.status === 401) {
+          showPairing(silent ? null : '还没有移动会话：先在电脑端签发配对码，再在下面配对。');
+          return;
+        }
+        // Host/Origin 错或服务异常：保留错误提示，不把页面伪装成已连接。
+        showNotice('error', errText(err), true);
+        if (err.status === 421 || err.status === 403) showPairing();
+      });
+    }
+
+    function onPair(ev) {
+      ev.preventDefault();
+      if (busy) return;
+      var code = ($('codeInput').value || '').trim();
+      if (!code) {
+        showNotice('error', '请先输入配对码。', true);
+        $('codeInput').focus();
+        return;
+      }
+      busy = true;
+      var btn = $('pairBtn');
+      btn.disabled = true;
+      btn.textContent = '配对中…'; 
+      api('/api/mobile/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code })
+      }).then(function () {
+        $('codeInput').value = '';
+        showNotice('ok', '配对成功，正在读取状态…');
+        return loadState(true);
+      }).catch(function (err) {
+        showNotice('error', errText(err), true);
+      }).then(function () {
+        busy = false;
+        btn.disabled = false;
+        btn.textContent = '配对';
+      });
+    }
+
+    function startPolling() {
+      if (pollTimer) return;
+      // 20 秒静默刷新一次；页面不可见时不发请求。
+      pollTimer = window.setInterval(function () {
+        if (document.visibilityState === 'visible' && hasSession && !busy) {
+          loadState(true).catch(function () {});
+        }
+      }, 20000);
+    }
+
+    function stopPolling() {
+      if (pollTimer) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function init() {
+      $('hostLabel').textContent = location.host;
+      $('pairForm').addEventListener('submit', onPair);
+      $('refreshBtn').addEventListener('click', function () {
+        if (!hasSession) {
+          loadState(false);
+          return;
+        }
+        $('refreshBtn').disabled = true;
+        loadState(false).then(function () {
+          $('refreshBtn').disabled = false;
+        }, function () {
+          $('refreshBtn').disabled = false;
+        });
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && hasSession && !busy) {
+          loadState(true).catch(function () {});
+        }
+      });
+      loadState(false);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+  })();
   </script>
 </body>
 </html>

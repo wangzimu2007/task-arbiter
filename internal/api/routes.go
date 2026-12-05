@@ -82,6 +82,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(MobilePairingPath, mobile.handlePairing)
 	mux.HandleFunc(MobilePairPath, mobile.handlePair)
 	mux.HandleFunc(MobileRevokePath, mobile.handleRevoke)
+	// A2：移动 facade（只读 state / 只读 calendar / 审批 pending）。三条都在移动 lane
+	// 之后注册：Host/Origin/会话与写接口的 X-Arbiter-Mobile 头由 lane 统一校验，
+	// handler 只做 scope 闸门 + 白名单投影（见 mobile_api.go）。
+	//   - state：scope=read，只回 pending/leases/calendar 摘要；
+	//   - approve：scope=approve，只批准 pending，调用任务域 ApproveTaskAsTTL（actor=mobile）
+	//     并另写 mobile_approve 审计；不复用 /api/approve 的 desktop capability 语义；
+	//   - calendar：scope=read，只回日程/保留段只读投影。
+	mux.HandleFunc(MobileStatePath, mobile.handleMobileState)
+	mux.HandleFunc(MobileApprovePath, mobile.handleMobileApprove)
+	mux.HandleFunc(MobileCalendarPath, mobile.handleMobileCalendar)
 	// U1/U2：短时用户授权 grant（仅桌面 capability 签发/查看/撤销）。
 	mux.HandleFunc("/api/approval/grants", s.handleGrants)
 	mux.HandleFunc("/api/approval/grants/", s.handleGrantByID)
