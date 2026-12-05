@@ -28,10 +28,11 @@
 
 ## live 验证（国内测速源）
 
-- `health.commit=d0814ce`，pid 48348；
-- v2 首轮：4 路聚合 `measuredKBps=38976.6`（≈305Mbps），单流 `singleStreamKBps=12304.6`（≈96Mbps），TTFB `88.7ms`，抖动 `20.1ms`，source=`repo.huaweicloud.com`；
-- 预算 `budgetKBps=31181.3`（≈249Mbps，聚合×80%）；
-- 之前 3 路 stream 在 82Mbps 预算下已通过；现在预算更高，3+ 路更宽松；
+- `health.commit=178c805`，pid 39588；
+- v3 首轮：4 路聚合 P30 `measuredKBps=28578.3`（≈228Mbps），单流 `singleStreamKBps=2892.8`（≈23Mbps），TTFB `908.3ms`，抖动 `204.3ms`，source=`speed.cloudflare.com`（fallback）；
+- 预算 `budgetKBps=22862.7`（≈183Mbps，聚合 P30×80%）；
+- 国内 Huawei/USTC/TUNA 当前对高频 Range 返回 WAF 403，自动 fallback 到 Cloudflare；下一轮国内恢复会优先国内源；
+- 3 路 stream 在之前 82Mbps 预算下已通过；当前预算更高，3+ 路更宽松；
 - 释放后 `leases=0`、`pending=0`；
 - 未执行真实云游戏/签到命令。
 
