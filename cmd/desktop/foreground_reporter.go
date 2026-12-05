@@ -22,17 +22,30 @@ func (a *App) startForegroundReporter() {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		lastErr := ""
+		providerToken := ""
 		for range ticker.C {
+			if providerToken == "" {
+				if out, code := a.srv.HandleJSON("POST", "/api/foreground/provider-token", nil); code == 200 {
+					providerToken, _ = out["token"].(string)
+				}
+				if providerToken == "" {
+					continue
+				}
+			}
 			info := adapters.ForegroundWindowNow()
 			body, err := json.Marshal(map[string]any{
 				"ok": info.OK, "pid": info.PID, "process": info.Process,
 				"title": info.Title, "sessionId": info.SessionID,
 				"source": "desktop", "sampledAt": info.At,
+				"providerToken": providerToken,
 			})
 			if err != nil {
 				continue
 			}
 			_, code := a.srv.HandleJSON("POST", "/api/foreground/report", body)
+			if code == 403 {
+				providerToken = ""
+			}
 			if code != 200 && lastErr != "status" {
 				log.Printf("前台事实上报失败：HTTP %d", code)
 				lastErr = "status"

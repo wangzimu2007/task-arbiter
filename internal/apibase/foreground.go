@@ -1,6 +1,9 @@
 package apibase
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -14,15 +17,16 @@ import (
 // 服务端只把这份事实放内存（TTL 快照），不写 core.State：心跳不应触发
 // SQLite 写入；服务重启后事实清零 = unknown（fail-closed），而不是 free。
 type ForegroundReport struct {
-	OK        bool      `json:"ok"`
-	PID       int       `json:"pid,omitempty"`
-	Process   string    `json:"process,omitempty"`
-	Title     string    `json:"title,omitempty"`
-	SessionID uint32    `json:"sessionId,omitempty"`
-	Source    string    `json:"source,omitempty"`
-	Locked    bool      `json:"locked,omitempty"`
-	IdleSec   *int64    `json:"idleSec,omitempty"`
-	SampledAt time.Time `json:"sampledAt,omitempty"`
+	OK            bool      `json:"ok"`
+	PID           int       `json:"pid,omitempty"`
+	Process       string    `json:"process,omitempty"`
+	Title         string    `json:"title,omitempty"`
+	SessionID     uint32    `json:"sessionId,omitempty"`
+	Source        string    `json:"source,omitempty"`
+	Locked        bool      `json:"locked,omitempty"`
+	IdleSec       *int64    `json:"idleSec,omitempty"`
+	SampledAt     time.Time `json:"sampledAt,omitempty"`
+	ProviderToken string    `json:"providerToken,omitempty"`
 }
 
 // ForegroundTTL 是上报事实对展示/准入可用的最长年龄。
@@ -60,6 +64,44 @@ func (s *Server) ForegroundReport() (ForegroundReport, bool) {
 	return rep, true
 }
 
+// HeaderForegroundProvider 是 provider token 的请求头名（仅内部桌面进程使用）。
+const HeaderForegroundProvider = "X-Arbiter-Foreground-Token"
+
+// ServeForegroundProviderToken 由**完整桌面身份**签发一次性进程 token；不算业务权限。
+func (s *Server) ServeForegroundProviderToken(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, ErrBody("method_not_allowed", "只支持 POST"))
+		return
+	}
+	if !s.RequireDesktopIdentity(w, r) {
+		return
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		WriteJSON(w, http.StatusInternalServerError, ErrBody("internal_error", "随机源失败"))
+		return
+	}
+	token := hex.EncodeToString(buf)
+	s.foregroundMu.Lock()
+	s.foregroundToken = token
+	s.foregroundMu.Unlock()
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "token": token})
+}
+
+func (s *Server) foregroundTokenOK(token string) bool {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return false
+	}
+	s.foregroundMu.RLock()
+	want := s.foregroundToken
+	s.foregroundMu.RUnlock()
+	if want == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1
+}
+
 // ServeForegroundReport 接收用户会话代理的真实前台上报（桌面 capability）。
 func (s *Server) ServeForegroundReport(w http.ResponseWriter, r *http.Request) {
 	if !s.RequireDesktopCapability(w, r) {
@@ -78,6 +120,11 @@ func (s *Server) ServeForegroundReport(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, ErrBody("invalid_param", "pid 不能为负"))
 		return
 	}
+	if !s.foregroundTokenOK(rep.ProviderToken) {
+		WriteJSON(w, http.StatusForbidden, ErrBody("provider_token_required", "前台事实必须带有效 provider token"))
+		return
+	}
+	rep.ProviderToken = ""
 	if len(rep.Title) > 256 {
 		rep.Title = rep.Title[:256]
 	}
