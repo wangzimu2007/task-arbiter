@@ -44,23 +44,30 @@ func decisionView(d approvalDecision) map[string]any {
 	}
 }
 
-// taskImpact 是影子分类：foreground / heavy / light。
-// 当前只写入 decision，不参与放行；后续 automation 矩阵再消费它。
+// taskImpact 是影子分类：foreground / gpu / io / light。
+// 矩阵 v2 用 gpu/io 区分“后台 GPU”和“普通后台 IO”，避免 background 挡位误挡 GPU。
 func taskImpact(t *core.Task) string {
 	if requiresForeground(t) {
 		return "foreground"
 	}
 	for k := range t.Resources {
-		if strings.HasPrefix(strings.ToLower(k), "gpu") || strings.EqualFold(k, "igpu") {
-			return "heavy"
+		lk := strings.ToLower(k)
+		if strings.HasPrefix(lk, "gpu") || strings.EqualFold(k, "igpu") {
+			return "gpu"
 		}
 	}
 	switch strings.ToLower(strings.TrimSpace(t.Kind)) {
 	case "image", "video", "model", "audio":
-		return "heavy"
+		return "gpu"
 	}
 	if t.VramGB != nil && *t.VramGB > 6 {
-		return "heavy"
+		return "gpu"
+	}
+	for k := range t.Resources {
+		lk := strings.ToLower(k)
+		if lk == "network" || lk == "disk" || lk == "io" {
+			return "io"
+		}
 	}
 	return "light"
 }
@@ -114,7 +121,7 @@ type approvalDecision struct {
 func decideApproval(st *core.State, t *core.Task, now time.Time) approvalDecision {
 	d := decideApprovalCore(st, t, now)
 	d.DecisionID = "dec-" + core.NewID(10)
-	d.PolicyRevision = "approval-v1"
+	d.PolicyRevision = "approval-v2"
 	d.ScheduleRevision = scheduleRevision(st)
 	d.InputDigest = taskInputDigest(t)
 	d.Scope = decisionScope(t)
@@ -177,7 +184,11 @@ func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDec
 		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st)) {
 		fresh = true
 	}
-	return resolveMatrix(presence, automation, taskImpact(t), fresh)
+	d := resolveMatrix(presence, automation, taskImpact(t), fresh)
+	d.Presence = legacyPresence(st, now)
+	d.Automation = string(automation)
+	d.Impact = taskImpact(t)
+	return d
 }
 
 func decideApprovalLegacy(st *core.State, t *core.Task, now time.Time) approvalDecision {
@@ -232,10 +243,19 @@ func resolveMatrix(presence core.Policy, automation core.Automation, impact stri
 	if automation == core.AutomationOpen {
 		return allow("approved_automation_open", "该时段自动化全放行", "automation")
 	}
+	if automation == core.AutomationBackground {
+		if impact == "foreground" && !fresh {
+			return ask("pending_foreground_approval", "后台允许，但前台仍需批准")
+		}
+		if impact == "foreground" && fresh {
+			return allow("approved_fresh", "前台任务已获 fresh 批准", "approval")
+		}
+		return allow("approved_background", "该时段允许后台任务", "automation")
+	}
 	if presence == core.PolicyFree && automation == core.AutomationInherit {
 		return allow("approved_available", "非保留时段，可自动使用", "timetable")
 	}
-	// busy 或显式 light/ask：light 可自动；heavy/foreground 需要 fresh。
+	// busy 或显式 light/ask：light 可自动；gpu/io/foreground 需要 fresh。
 	if impact == "light" && (automation == core.AutomationInherit || automation == core.AutomationLight) {
 		return allow("approved_light", "轻任务在保留时段可自动", "matrix")
 	}

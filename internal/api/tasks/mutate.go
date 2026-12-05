@@ -323,7 +323,9 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		if detail, err := json.Marshal(map[string]any{
 			"taskId": t.ID, "status": t.Status, "decisionCode": decision.Code,
 			"decisionSource": decision.Source, "matrixEffect": decision.MatrixEffect,
-			"matrixCode": decision.MatrixCode, "batchId": t.BatchID, "onBehalfOf": t.OnBehalfOf,
+			"matrixCode": decision.MatrixCode, "policyRevision": decision.PolicyRevision,
+			"presence": decision.Presence, "automation": decision.Automation, "impact": decision.Impact,
+			"batchId": t.BatchID, "onBehalfOf": t.OnBehalfOf,
 			"claimedManual":      req.Manual,
 			"claimedPreapproved": req.Preapproved, "warnings": t.Warnings, "grantId": t.GrantID,
 		}); err == nil {

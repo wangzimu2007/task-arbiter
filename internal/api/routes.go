@@ -68,6 +68,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/foreground/report", s.ServeForegroundReport)
 	mux.HandleFunc("/api/foreground", s.ServeForeground)
 	mux.HandleFunc("/api/state", s.handleState)
+	// M0：手机端静态壳（不含数据权限；M1 再接配对会话/只读/审批）。
+	mux.HandleFunc("/m", s.handleMobileUI)
+	mux.HandleFunc("/m/", s.handleMobileUI)
 	// U1/U2：短时用户授权 grant（仅桌面 capability 签发/查看/撤销）。
 	mux.HandleFunc("/api/approval/grants", s.handleGrants)
 	mux.HandleFunc("/api/approval/grants/", s.handleGrantByID)

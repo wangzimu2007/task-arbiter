@@ -45,8 +45,9 @@ func TestTaskImpactShadow(t *testing.T) {
 		want string
 	}{
 		{"foreground", &core.Task{Kind: "file", Resources: map[string]int{"foreground": 1}}, "foreground"},
-		{"gpu", &core.Task{Kind: "file", Resources: map[string]int{"gpu": 1}}, "heavy"},
-		{"image", &core.Task{Kind: "image", Resources: map[string]int{"cpu": 1}}, "heavy"},
+		{"gpu", &core.Task{Kind: "file", Resources: map[string]int{"gpu": 1}}, "gpu"},
+		{"image", &core.Task{Kind: "image", Resources: map[string]int{"cpu": 1}}, "gpu"},
+		{"network", &core.Task{Kind: "file", Resources: map[string]int{"network": 1}}, "io"},
 		{"file", &core.Task{Kind: "file", Resources: map[string]int{"cpu": 1}}, "light"},
 	}
 	for _, tc := range cases {
@@ -82,13 +83,17 @@ func TestResolveMatrix(t *testing.T) {
 		want       bool
 	}{
 		{"busy light auto", core.PolicyBusy, core.AutomationInherit, "light", false, true},
-		{"busy heavy ask", core.PolicyBusy, core.AutomationInherit, "heavy", false, false},
-		{"busy heavy fresh", core.PolicyBusy, core.AutomationInherit, "heavy", true, true},
+		{"busy gpu ask", core.PolicyBusy, core.AutomationInherit, "gpu", false, false},
+		{"busy gpu fresh", core.PolicyBusy, core.AutomationInherit, "gpu", true, true},
 		{"free foreground", core.PolicyFree, core.AutomationInherit, "foreground", false, true},
 		{"closed light", core.PolicyBusy, core.AutomationClosed, "light", true, false},
 		{"open foreground", core.PolicyBusy, core.AutomationOpen, "foreground", false, true},
 		{"ask light", core.PolicyBusy, core.AutomationAsk, "light", false, false},
-		{"light heavy", core.PolicyBusy, core.AutomationLight, "heavy", false, false},
+		{"light gpu", core.PolicyBusy, core.AutomationLight, "gpu", false, false},
+		{"busy background gpu", core.PolicyBusy, core.AutomationBackground, "gpu", false, true},
+		{"busy background io", core.PolicyBusy, core.AutomationBackground, "io", false, true},
+		{"busy background foreground", core.PolicyBusy, core.AutomationBackground, "foreground", false, false},
+		{"busy background foreground fresh", core.PolicyBusy, core.AutomationBackground, "foreground", true, true},
 	}
 	for _, tc := range cases {
 		if got := resolveMatrix(tc.presence, tc.automation, tc.impact, tc.fresh); got.Allow != tc.want {

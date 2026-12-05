@@ -68,16 +68,17 @@ const (
 type Automation string
 
 const (
-	AutomationInherit Automation = ""
-	AutomationOpen    Automation = "open"   // 全部自动化可自动
-	AutomationLight   Automation = "light"  // 仅 light 自动
-	AutomationAsk     Automation = "ask"    // 全部需要 fresh 批准
-	AutomationClosed  Automation = "closed" // 自动化禁止，manual/签到例外
+	AutomationInherit    Automation = ""
+	AutomationOpen       Automation = "open"       // 全部自动化可自动
+	AutomationBackground Automation = "background" // 后台可自动；foreground 需 fresh 批准
+	AutomationLight      Automation = "light"      // 仅 light 自动
+	AutomationAsk        Automation = "ask"        // 全部需要 fresh 批准
+	AutomationClosed     Automation = "closed"     // 自动化禁止，manual/签到例外
 )
 
 func NormalizeAutomation(a Automation) Automation {
 	switch Automation(strings.ToLower(strings.TrimSpace(string(a)))) {
-	case AutomationOpen, AutomationLight, AutomationAsk, AutomationClosed:
+	case AutomationOpen, AutomationBackground, AutomationLight, AutomationAsk, AutomationClosed:
 		return Automation(strings.ToLower(strings.TrimSpace(string(a))))
 	default:
 		return AutomationInherit
@@ -88,10 +89,12 @@ func NormalizeAutomation(a Automation) Automation {
 func automationRank(a Automation) int {
 	switch NormalizeAutomation(a) {
 	case AutomationClosed:
-		return 4
+		return 5
 	case AutomationAsk:
-		return 3
+		return 4
 	case AutomationLight:
+		return 3
+	case AutomationBackground:
 		return 2
 	case AutomationOpen:
 		return 1

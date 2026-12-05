@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#1f2933">
+  <title>任务仲裁 · 手机端</title>
+  <style>
+    :root { color-scheme: light; --paper:#faf7f0; --ink:#1f2933; --muted:#6b7280; --line:#e5e0d6; --accent:#2f5d50; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--paper); color:var(--ink); }
+    header { padding:20px 18px 12px; border-bottom:1px solid var(--line); }
+    h1 { font-size:20px; margin:0 0 4px; }
+    .sub { color:var(--muted); font-size:13px; }
+    main { padding:18px; max-width:640px; margin:0 auto; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; margin:0 0 14px; }
+    .state { display:inline-block; padding:2px 8px; border-radius:999px; background:#f1ede4; color:var(--muted); font-size:12px; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 16px; border-radius:10px; border:0; background:var(--accent); color:#fff; font-size:16px; width:100%; }
+    .btn[disabled] { opacity:.45; }
+    .muted { color:var(--muted); font-size:13px; }
+    .row { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+    code { background:#f1ede4; padding:1px 5px; border-radius:5px; font-size:13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>任务仲裁 · 手机端</h1>
+    <div class="sub">M0 静态入口 · 尚未配对</div>
+  </header>
+  <main>
+    <section class="card">
+      <div class="row">
+        <strong>连接状态</strong>
+        <span class="state" id="status">未连接</span>
+      </div>
+      <p class="muted" id="hint">当前是 M0 静态壳。M1 会加入一次性二维码配对与只读/审批页，不会复用桌面 capability。</p>
+    </section>
+    <section class="card">
+      <strong>待批准任务</strong>
+      <p class="muted" id="pending">配对后才能读取。</p>
+    </section>
+    <section class="card">
+      <strong>日程</strong>
+      <p class="muted" id="calendar">配对后才能读取；日程编辑要等矩阵 v2 + S3。</p>
+    </section>
+  </main>
+  <script>
+    // M0 故意不调用 /api：没有任何会话/令牌，避免把未授权读取伪装成可用。
+    document.getElementById('status').textContent = 'M0';
+  </script>
+</body>
+</html>

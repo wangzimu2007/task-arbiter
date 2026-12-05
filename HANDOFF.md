@@ -599,3 +599,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 20:00）
 
 - `.handoff/20261205-200000-mobile-pwa-plan.md` — 手机端现状/方案：轻量 PWA + Tailscale HTTPS + 手机配对会话，审批/日程编辑
+## 最近交接卡（2026-12-05 20:15）
+
+- `.handoff/20261205-201500-matrix-v2-mobile-m0.md` — 矩阵 v2 结构 + 手机 M0 静态页，未部署；M1 配对/审批下一步
