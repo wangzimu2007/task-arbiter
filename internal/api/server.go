@@ -240,6 +240,7 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		// T59（只增字段）：自动备份策略 + 上次检查/最新快照事实；encrypted 自 T50 起为生效策略真值。
 		"backupAuto": s.BackupAutoState(),
 		"resources":  cardModel.ResourceView(st.Resources),
+		"slots":      s.ResourceSlotsView(cardModel.ResourceView(st.Resources), st.Leases),
 		"usage":      usage,
 		"cpuSlots":   cpuSlots,
 		// T46：CPU 拓扑（逻辑核/物理核/SMT 兄弟/P|E/处理器组/affinity/预留核/建议示例）。

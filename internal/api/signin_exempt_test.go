@@ -58,6 +58,19 @@ func TestSigninBypassesNetworkSlots(t *testing.T) {
 	if lease["taskId"] != signinID {
 		t.Fatalf("租约 taskId 不对：%v", lease)
 	}
+	// A：state.slots 必须能看见 network 超占（2/1），并写 signin_overcommit。
+	_, state := get(t, s, "/api/state")
+	slots, ok := state["slots"].(map[string]any)
+	if !ok {
+		t.Fatalf("state 缺 slots：%v", state["slots"])
+	}
+	net, ok := slots["network"].(map[string]any)
+	if !ok || net["used"] != float64(2) || net["capacity"] != float64(1) || net["free"] != float64(0) {
+		t.Fatalf("slots.network 应为 used=2/cap=1/free=0：%v", net)
+	}
+	if got := recentEventsByKind(t, s, "signin_overcommit"); len(got) == 0 {
+		t.Fatal("签到超占应写 signin_overcommit 审计")
+	}
 	// 普通任务仍不能拿到租约。
 	code, _ = postAgent(t, s, "/api/acquire", map[string]any{"id": normalID})
 	if code != 409 {

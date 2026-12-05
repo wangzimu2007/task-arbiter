@@ -3,6 +3,7 @@ package tasks
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strings"
@@ -653,6 +654,24 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		capacity := map[string]int{}
 		for k, v := range cardModel.ResourceView(st.Resources) {
 			capacity[k] = v.Capacity
+		}
+		if signin {
+			// 签到豁免会跳过槽位；这里把超占事实写进日志/审计，避免“看不见”。
+			capMap := core.CapacityOf(st)
+			for res, need := range effective {
+				if need <= 0 {
+					continue
+				}
+				info := core.SlotsOf(st.Leases, capMap, res)
+				projected := info.Used + need
+				if projected > info.Capacity {
+					log.Printf("[WARN] signin bypass: %s over commit %s (used %d / cap %d)", t.Title, res, projected, info.Capacity)
+					RecordEvent(s.Server, "signin_overcommit", ActorOfRequest(r), map[string]any{
+						"taskId": t.ID, "title": t.Title, "resource": res,
+						"need": need, "used": projected, "capacity": info.Capacity,
+					})
+				}
+			}
 		}
 		if !signin {
 			if ok, why := core.Allocate(st.Leases, effective, capacity); !ok {

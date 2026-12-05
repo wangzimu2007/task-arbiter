@@ -49,6 +49,20 @@ func (s *Server) StateResourceView(st *core.State) map[string]core.Resource {
 }
 
 // GPUCardsView 返回 /api/state.gpuCards 的卡事实 + 租约占位。
+// ResourceSlotsView 返回 /api/state.slots：每类资源的 capacity/used/free。
+// 并列新增字段，resources 保持原样；签到等豁免可让 used > capacity，free 夹到 0。
+func (s *Server) ResourceSlotsView(resources map[string]core.Resource, leases []core.Lease) map[string]core.SlotInfo {
+	capacity := make(map[string]int, len(resources))
+	for k, v := range resources {
+		capacity[k] = v.Capacity
+	}
+	out := make(map[string]core.SlotInfo, len(resources))
+	for key := range resources {
+		out[key] = core.SlotsOf(leases, capacity, key)
+	}
+	return out
+}
+
 func (s *Server) GPUCardsView(st *core.State, p core.ProbeResult) []gpucards.CardState {
 	if st == nil {
 		return gpucards.CardsState(gpucards.Model{}, nil)
