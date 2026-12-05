@@ -588,7 +588,7 @@ func TestMobileUIPage(t *testing.T) {
 		`id="pairCard"`, `id="pairForm"`, `id="codeInput"`,
 		`id="pendingList"`, `id="calendarCard"`,
 		"/api/mobile/pair", "/api/mobile/state", "/api/mobile/approve",
-		"X-Arbiter-Mobile",
+		"X-Arbiter-Mobile", `id="calGrid"`, `id="calTitle"`,
 	} {
 		if !strings.Contains(raw, want) {
 			t.Fatalf("手机页缺少 %q", want)
