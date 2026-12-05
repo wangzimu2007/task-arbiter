@@ -71,6 +71,27 @@ func (s *Server) Handler() http.Handler {
 	// M0：手机端静态壳（不含数据权限；M1 再接配对会话/只读/审批）。
 	mux.HandleFunc("/m", s.handleMobileUI)
 	mux.HandleFunc("/m/", s.handleMobileUI)
+	// A1：手机端配对/会话（移动 lane）。这些路径由 AccessMiddleware 的 mobile lane
+	// 分支接管（Host/Origin 用 ARBITER_MOBILE_HOSTS 规则、不套桌面四层闸门），
+	// 路由表只登记路径。授权边界：
+	//   - /api/mobile/pairing、/api/mobile/revoke：桌面身份链（capability + 进程 pin）；
+	//   - /api/mobile/pair：一次性配对码（JSON-only + 失败限流）；
+	//   - 其余 /api/mobile/*：必须带有效移动会话（facade 由 A2 追加）。
+	// 移动安全状态按 Server 单例（见 mobile_auth.go 的 mobileAuthFor）。
+	mobile := mobileAuthFor(s)
+	mux.HandleFunc(MobilePairingPath, mobile.handlePairing)
+	mux.HandleFunc(MobilePairPath, mobile.handlePair)
+	mux.HandleFunc(MobileRevokePath, mobile.handleRevoke)
+	// A2：移动 facade（只读 state / 只读 calendar / 审批 pending）。三条都在移动 lane
+	// 之后注册：Host/Origin/会话与写接口的 X-Arbiter-Mobile 头由 lane 统一校验，
+	// handler 只做 scope 闸门 + 白名单投影（见 mobile_api.go）。
+	//   - state：scope=read，只回 pending/leases/calendar 摘要；
+	//   - approve：scope=approve，只批准 pending，调用任务域 ApproveTaskAsTTL（actor=mobile）
+	//     并另写 mobile_approve 审计；不复用 /api/approve 的 desktop capability 语义；
+	//   - calendar：scope=read，只回日程/保留段只读投影。
+	mux.HandleFunc(MobileStatePath, mobile.handleMobileState)
+	mux.HandleFunc(MobileApprovePath, mobile.handleMobileApprove)
+	mux.HandleFunc(MobileCalendarPath, mobile.handleMobileCalendar)
 	// U1/U2：短时用户授权 grant（仅桌面 capability 签发/查看/撤销）。
 	mux.HandleFunc("/api/approval/grants", s.handleGrants)
 	mux.HandleFunc("/api/approval/grants/", s.handleGrantByID)
@@ -96,6 +117,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
 	})
+	// 移动 lane 接入 AccessMiddleware 最前面：注入的是**包装器**而不是最终 handler ——
+	// 只有 AccessMiddleware 手里有 next，lane 校验完 Host/Origin/会话后要把请求交回
+	// 这张路由表。重复调用 Handler()（测试常见）时以最后一次注入为准，安全状态仍是
+	// 同一个 Server 单例，不会丢失已配对会话。
+	s.SetMobileLane(mobile.lane)
 	// 访问控制包在最外层：令牌（非本机）→ AI 访问模式（非桌面端）→ 业务路由。
 	// 默认设置下等价于直通，对外行为与加中间件前完全一致。
 	// T76：panic 兜底再包一层（最外层），鉴权中间件自身的 panic 也兜住 —— 回 500 +

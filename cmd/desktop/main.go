@@ -196,6 +196,28 @@ func (a *App) RotateLANToken() (string, error) {
 	return a.result(out, code)
 }
 
+// ---------- D1：手机配对（设置抽屉 → 访问与安全）----------
+
+// IssueMobilePairing 签发一次性手机配对码（POST /api/mobile/pairing）。
+//
+// 语义全在服务端（internal/api/mobile_auth.go），桌面壳只做薄转发：
+//   - 只接受完整桌面身份链（回环 + X-Arbiter-Client: desktop + capability + 进程 pin）；
+//   - 码 256-bit crypto/rand、TTL ≤5 分钟、一次性、服务端只存 SHA-256；
+//   - 响应 {"ok":true,"code":"<64 hex>","expiresAt":...,"ttlSeconds":300,
+//     "scopes":["read","approve"]}，code 明文只在这一个响应里出现一次。
+//
+// 为什么必须是桌面壳的绑定而不是前端自己拼 HTTP：手机配对把「用户手势授权」复制到
+// 另一台设备，服务端用完整桌面身份链而不是只验 capability 来挡本机脚本/AI 代理
+// （见 handlePairing 注释）；桌面壳的 HandleJSON 才带得出这套身份。
+//
+// 桌面层不自己生成码、不缓存、不写日志：前端拿到后只在卡片里展示，用户抄到手机。
+// 走 HandleJSON 与设置/强杀同一档：进程内模式自动带本进程 capability，服务模式由
+// remoteAPI 从 desktop-cap.txt 读后加请求头。
+func (a *App) IssueMobilePairing() (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/mobile/pairing", nil)
+	return a.result(out, code)
+}
+
 // desktopLogDir 返回日志目录（CWD 的 logs\ 可写就用它，否则 %LOCALAPPDATA%\arbiter\logs）。
 // 选择顺序与 logTray 的文件落点一致，这里只给设置抽屉只读展示。
 func desktopLogDir() string {
