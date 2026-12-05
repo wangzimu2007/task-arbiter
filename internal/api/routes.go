@@ -82,6 +82,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(MobilePairingPath, mobile.handlePairing)
 	mux.HandleFunc(MobilePairPath, mobile.handlePair)
 	mux.HandleFunc(MobileRevokePath, mobile.handleRevoke)
+	mux.HandleFunc(MobileQRCodePath, mobile.handleQRCode)
+	mux.HandleFunc(MobileQRClaimPath, mobile.handleQRClaim)
+	mux.HandleFunc(MobileQRStatusPath, mobile.handleQRStatus)
+	mux.HandleFunc(MobileQRPendingPath, mobile.handleQRPending)
+	mux.HandleFunc(MobileQRConfirmPath, mobile.handleQRConfirm)
 	// A2：移动 facade（只读 state / 只读 calendar / 审批 pending）。三条都在移动 lane
 	// 之后注册：Host/Origin/会话与写接口的 X-Arbiter-Mobile 头由 lane 统一校验，
 	// handler 只做 scope 闸门 + 白名单投影（见 mobile_api.go）。

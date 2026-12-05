@@ -218,6 +218,25 @@ func (a *App) IssueMobilePairing() (string, error) {
 	return a.result(out, code)
 }
 
+// IssueMobileQRCode 签发 60 秒一次性 QR 码；手机 claim 后仍需桌面 ConfirmMobilePair。
+func (a *App) IssueMobileQRCode() (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/mobile/qr/code", nil)
+	return a.result(out, code)
+}
+
+// ListMobilePairRequests 返回等待桌面确认的手机配对请求（只含 requestId/时间/UA）。
+func (a *App) ListMobilePairRequests() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/mobile/qr/pending", nil)
+	return a.result(out, code)
+}
+
+// ConfirmMobilePair 由用户在桌面点确认/拒绝；这是 QR 配对的授权点。
+func (a *App) ConfirmMobilePair(requestID string, approve bool) (string, error) {
+	body, _ := json.Marshal(map[string]any{"requestId": requestID, "approve": approve})
+	out, code := a.srv.HandleJSON("POST", "/api/mobile/qr/confirm", body)
+	return a.result(out, code)
+}
+
 // desktopLogDir 返回日志目录（CWD 的 logs\ 可写就用它，否则 %LOCALAPPDATA%\arbiter\logs）。
 // 选择顺序与 logTray 的文件落点一致，这里只给设置抽屉只读展示。
 func desktopLogDir() string {

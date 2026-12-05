@@ -1853,6 +1853,7 @@
       .main-tabs [data-tab-btn] { padding: 4px 11px; font-size: 12px; }
     }
   </style>
+  <script src="qrcode-generator.js"></script>
 </head>
 <body>
 <script>
@@ -3185,6 +3186,7 @@
               <p data-i18n="mobilePair.hint" class="note">手机先经 Tailscale Serve 打开 /m，再在电脑端点「生成配对码」，5 分钟内手输完成配对。配对后的手机只能查看状态、批准待批准任务，不能改设置、签发授权或强杀进程。</p>
               <div class="sched-actions">
                 <button data-i18n="mobilePair.issue" data-i18n-title="mobilePair.issueTitle" id="mobilePairIssue" type="button" title="签发一次性配对码（5 分钟内有效，只显示这一次）">生成配对码</button>
+                <button id="mobilePairQr" type="button" title="生成二维码；手机扫码后仍需你在下方确认">生成二维码</button>
                 <button data-i18n="common.copy" id="mobilePairCopy" type="button" hidden>复制</button>
                 <span class="onb-msg" id="mobilePairMsg" role="status"></span>
               </div>
@@ -3197,6 +3199,14 @@
                 <span id="mobilePairExpires">—</span>
                 <span data-i18n="mobilePair.scopesLabel" class="hint">权限</span>
                 <span id="mobilePairScopes">—</span>
+              </div>
+              <div id="mobilePairQRWrap" hidden style="margin-top:12px">
+                <div class="muted" style="margin-bottom:6px">手机扫码后打开 /m；必须在下方点确认才会下发会话。</div>
+                <div id="mobilePairQR" style="background:#fff;padding:8px;border-radius:8px;width:max-content;max-width:100%"></div>
+              </div>
+              <div id="mobilePairPending" hidden style="margin-top:12px">
+                <div class="muted" style="margin-bottom:6px">等待确认的手机请求</div>
+                <ul id="mobilePairPendingList" style="list-style:none;margin:0;padding:0"></ul>
               </div>
             </div>
             <!-- T25 日历订阅（只读）：地址含令牌，等同密码；只在服务模式 + 局域网访问时对外可用。 -->
@@ -17294,6 +17304,7 @@ function auditCategoryLabel(cat, tf) {
     // 关闭抽屉即清除；响应对象只用于语言切换后重画「有效期 / 权限」文案。
     let mobilePairCode = "";
     let mobilePairView = null;
+    let mobilePairPollTimer = null;
     const pref = () => (uiLocal || (uiLocal = uiPrefs()));
 
     // ---------- 打开 / 关闭 ----------
@@ -17708,6 +17719,11 @@ function auditCategoryLabel(cat, tf) {
     function resetMobilePairCode() {
       mobilePairCode = "";
       mobilePairView = null;
+      stopMobilePairPoll();
+      if ($("mobilePairQRWrap")) $("mobilePairQRWrap").hidden = true;
+      if ($("mobilePairQR")) $("mobilePairQR").textContent = "";
+      if ($("mobilePairPending")) $("mobilePairPending").hidden = true;
+      if ($("mobilePairPendingList")) $("mobilePairPendingList").textContent = "";
       if ($("mobilePairCode")) $("mobilePairCode").textContent = "—";
       if ($("mobilePairCodeRow")) $("mobilePairCodeRow").hidden = true;
       if ($("mobilePairCopy")) $("mobilePairCopy").hidden = true;
@@ -17735,6 +17751,115 @@ function auditCategoryLabel(cat, tf) {
         mobilePairCode = String(res.code);
         renderMobilePair(res);
         fillBox("mobilePairMsg", "ok", t("mobilePair.issued"));
+      } catch (err) {
+        fillBox("mobilePairMsg", "err", t("mobilePair.issueFailed", { detail: String((err && err.message) || err) }));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    // ---------- 二维码配对：手机 claim 后必须桌面 confirm ----------
+    function stopMobilePairPoll() {
+      if (mobilePairPollTimer) { clearInterval(mobilePairPollTimer); mobilePairPollTimer = null; }
+    }
+    function renderMobilePairQR(url) {
+      const box = $("mobilePairQR");
+      if (!box) return;
+      box.textContent = "";
+      if (!url || typeof qrcode !== "function") {
+        box.textContent = url ? "二维码组件不可用，请手动输入配对码。" : "未配置手机 Host，无法生成扫码链接。";
+        return;
+      }
+      try {
+        const qr = qrcode(0, "M");
+        qr.addData(String(url));
+        qr.make();
+        // 只渲染本地 qrcode-generator 生成的 SVG，不含任何远端资源。
+        box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2 });
+      } catch (e) {
+        box.textContent = "二维码生成失败，请手动输入配对码。";
+      }
+    }
+    function renderMobilePairRequests(items) {
+      const box = $("mobilePairPending");
+      const list = $("mobilePairPendingList");
+      if (!box || !list) return;
+      list.textContent = "";
+      box.hidden = !(items && items.length);
+      (items || []).forEach((it) => {
+        const li = document.createElement("li");
+        li.style.cssText = "border-top:1px solid var(--line);padding:8px 0;font-size:13px";
+        const info = document.createElement("div");
+        info.textContent = "请求 " + String(it.requestId || "").slice(0, 12) + "… · " + String(it.createdAt || "").replace("T", " ");
+        li.appendChild(info);
+        const ua = document.createElement("div");
+        ua.className = "muted";
+        ua.textContent = String(it.userAgent || "未知设备");
+        li.appendChild(ua);
+        const actions = document.createElement("div");
+        actions.style.cssText = "margin-top:6px;display:flex;gap:8px";
+        const ok = document.createElement("button");
+        ok.type = "button"; ok.textContent = "确认这台手机";
+        ok.addEventListener("click", () => confirmMobilePair(it.requestId, true));
+        const no = document.createElement("button");
+        no.type = "button"; no.textContent = "拒绝";
+        no.addEventListener("click", () => confirmMobilePair(it.requestId, false));
+        actions.appendChild(ok); actions.appendChild(no); li.appendChild(actions);
+        list.appendChild(li);
+      });
+    }
+    async function refreshMobilePairRequests() {
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      if (!app || typeof app.ListMobilePairRequests !== "function") return;
+      try {
+        const res = JSON.parse((await app.ListMobilePairRequests()) || "{}");
+        renderMobilePairRequests((res && res.items) || []);
+      } catch (e) { /* 轮询失败不弹错，下一次再试 */ }
+    }
+    function startMobilePairPoll() {
+      stopMobilePairPoll();
+      refreshMobilePairRequests();
+      mobilePairPollTimer = setInterval(refreshMobilePairRequests, 2000);
+    }
+    async function confirmMobilePair(requestId, approve) {
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      if (!app || typeof app.ConfirmMobilePair !== "function") return;
+      try {
+        const res = JSON.parse((await app.ConfirmMobilePair(requestId, approve)) || "{}");
+        if (res && res.ok) {
+          fillBox("mobilePairMsg", "ok", approve ? "已确认，手机正在获取会话。" : "已拒绝该请求。");
+          refreshMobilePairRequests();
+        }
+      } catch (e) {
+        fillBox("mobilePairMsg", "err", "确认失败：" + String((e && e.message) || e));
+      }
+    }
+    async function issueMobileQRCode() {
+      const app = (window.go && window.go.main && window.go.main.App) || null;
+      resetMobilePairCode();
+      if (!app || typeof app.IssueMobileQRCode !== "function") {
+        fillBox("mobilePairMsg", "err", t("mobilePair.bridgeMissing"));
+        return;
+      }
+      const btn = $("mobilePairQr");
+      if (btn) btn.disabled = true;
+      fillBox("mobilePairMsg", "", "正在生成二维码…");
+      try {
+        const res = JSON.parse((await app.IssueMobileQRCode()) || "{}");
+        if (!res || res.ok !== true || !res.code) {
+          fillBox("mobilePairMsg", "err", t("mobilePair.issueFailed", { detail: errText(res) || t("common.unknownError") }));
+          return;
+        }
+        mobilePairCode = String(res.code);
+        renderMobilePair(res);
+        if (res.pairUrl) {
+          renderMobilePairQR(res.pairUrl);
+          if ($("mobilePairQRWrap")) $("mobilePairQRWrap").hidden = false;
+          startMobilePairPoll();
+          fillBox("mobilePairMsg", "ok", "二维码 60 秒有效；手机扫码后请在下方确认。");
+        } else {
+          fillBox("mobilePairMsg", "err", "服务端未配置 ARBITER_MOBILE_HOSTS，无法生成扫码链接。");
+        }
       } catch (err) {
         fillBox("mobilePairMsg", "err", t("mobilePair.issueFailed", { detail: String((err && err.message) || err) }));
       } finally {
@@ -18073,6 +18198,7 @@ function auditCategoryLabel(cat, tf) {
     if ($("setRotateToken")) $("setRotateToken").addEventListener("click", rotateToken);
     // D1 手机配对：签发按钮走桌面绑定；复制只复制码本身（分组空格只是展示用）。
     if ($("mobilePairIssue")) $("mobilePairIssue").addEventListener("click", issueMobilePairing);
+      if ($("mobilePairQr")) $("mobilePairQr").addEventListener("click", issueMobileQRCode);
     if ($("mobilePairCopy")) $("mobilePairCopy").addEventListener("click", () => copyText(mobilePairCode, t("mobilePair.copied")));
 
     // ---------- T18：主题 / 强调色 / 背景 / 更新 事件绑定 ----------

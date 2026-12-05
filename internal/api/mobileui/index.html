@@ -238,6 +238,8 @@
     var $ = function (id) { return document.getElementById(id); };
 
     // 日程月历的本地视图状态（数据只来自 /api/mobile/calendar；不写服务端）。
+    var qrMode = false;
+    var qrPollTimer = null;
     var calState = { data: null, viewMonth: null, selectedDate: null, initialized: false, termStart: null, mode: 'month' };
 
     var ERROR_TEXT = {
@@ -799,11 +801,13 @@
       var btn = $('pairBtn');
       btn.disabled = true;
       btn.textContent = '配对中…';
-      api('/api/mobile/pair', {
+      var endpoint = qrMode ? '/api/mobile/qr/claim' : '/api/mobile/pair';
+      api(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: code })
-      }).then(function () {
+      }).then(function (res) {
+        if (qrMode) return waitForQRConfirm(res.requestId);
         $('codeInput').value = '';
         showNotice('ok', '配对成功，正在读取状态…');
         return loadState(true);
@@ -813,6 +817,38 @@
         busy = false;
         btn.disabled = false;
         btn.textContent = '配对';
+      });
+    }
+
+    function waitForQRConfirm(requestId) {
+      if (!requestId) return Promise.reject(new Error('缺少配对请求 id'));
+      showNotice('ok', '已提交，等待电脑确认…', true);
+      var btn = $('pairBtn');
+      if (btn) btn.textContent = '等待电脑确认…';
+      return new Promise(function (resolve, reject) {
+        var attempts = 0;
+        var timer = setInterval(function () {
+          attempts++;
+          api('/api/mobile/qr/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ requestId: requestId })
+          }).then(function (res) {
+            if (res && res.status === 'approved') {
+              clearInterval(timer);
+              $('codeInput').value = '';
+              showNotice('ok', '电脑已确认，正在读取状态…');
+              resolve(loadState(true));
+            }
+          }).catch(function (err) {
+            clearInterval(timer);
+            reject(err);
+          });
+          if (attempts > 90) {
+            clearInterval(timer);
+            reject(new Error('等待确认超时，请重新生成二维码'));
+          }
+        }, 1500);
       });
     }
 
@@ -835,6 +871,15 @@
 
     function init() {
       $('hostLabel').textContent = location.host;
+      try {
+        var match = (location.hash || '').match(/^#qr=([0-9a-fA-F]{64})$/);
+        if (match) {
+          qrMode = true;
+          $('codeInput').value = match[1];
+          history.replaceState(null, '', location.pathname + location.search);
+          showNotice('ok', '二维码已读取，请点“配对”，然后在电脑上确认。');
+        }
+      } catch (e) { /* 老浏览器忽略 */ }
       $('pairForm').addEventListener('submit', onPair);
       $('calMonth').addEventListener('click', function () {
         calState.mode = 'month'; renderCalendarMonth();

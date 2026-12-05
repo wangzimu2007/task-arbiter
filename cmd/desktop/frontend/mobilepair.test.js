@@ -71,7 +71,8 @@ hasC('调用桌面绑定 IssueMobilePairing', /app\.IssueMobilePairing\(\)/);
 hasC('检查桥不存在时给可读提示', /mobilePair\.bridgeMissing/);
 hasNotC('没有直连 HTTP（fetch/XHR）', /fetch\(|XMLHttpRequest/);
 hasNotC('没有自己生成随机码', /Math\.random|crypto\.getRandomValues/);
-hasNotC('没有引入二维码库', /QRCode|qrcode|qrious|qrcodejs/i);
+has('只引用本地 vendored QR 库', /qrcode-generator\.js/);
+  hasNotC('QR 库不来自远程 URL', /https?:\/\/.*qrcode/i);
 hasNotC('没有写 localStorage', /localStorage/);
 hasNotC('没有写 sessionStorage', /sessionStorage/);
 hasNotC('没有 console 打印（码不进日志）', /console\.(log|info|warn|error)/);
@@ -96,6 +97,8 @@ hasC('签发前先 reset（旧码不残留）', /async function issueMobilePairi
 
 // ---------- 6) 事件接线 ----------
 has('生成按钮绑 click', /mobilePairIssue"\)\) \$\("mobilePairIssue"\)\.addEventListener\("click", issueMobilePairing\)/);
+  has('二维码按钮绑 click', /mobilePairQr"\)\) \$\("mobilePairQr"\)\.addEventListener\("click", issueMobileQRCode\)/);
+  has('待确认请求区存在', /mobilePairPendingList/);
 has('复制按钮绑 click 且复制原始码', /mobilePairCopy"\)\) \$\("mobilePairCopy"\)\.addEventListener\("click", \(\) => copyText\(mobilePairCode, t\("mobilePair\.copied"\)\)\)/);
 
 // ---------- 7) 卡片块内无外部资源（不引 CDN/二维码/远程图）----------

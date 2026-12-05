@@ -805,7 +805,8 @@ func isMobileUIPath(path string) bool {
 //   - pair：一次性配对码（JSON-only + 失败限流）。
 func isMobileAuthPath(path string) bool {
 	switch path {
-	case MobilePairingPath, MobilePairPath, MobileRevokePath:
+	case MobilePairingPath, MobilePairPath, MobileRevokePath,
+		MobileQRCodePath, MobileQRClaimPath, MobileQRStatusPath, MobileQRPendingPath, MobileQRConfirmPath:
 		return true
 	}
 	return false
