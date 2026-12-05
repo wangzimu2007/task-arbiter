@@ -560,3 +560,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 10:25）
 
 - `.handoff/20261205-102500-registry-mode-p0.md` — registry mode 字段 P0 已实现，待维护窗口部署；P1 实际归因待契约
+## 最近交接卡（2026-12-05 10:40）
+
+- `.handoff/20261205-104000-registry-mode-deploy-receipt.md` — registry mode P0/P1 已部署（commit 9294bc8，pid 6052，43/43 mode 键）；数据迁移待调度侧
