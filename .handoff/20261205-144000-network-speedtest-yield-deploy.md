@@ -7,12 +7,12 @@
 
 ### 定期真实测速
 
-- 服务每 30 分钟在 `leases=0` 时从国内镜像下载 **10MB**（中科大/清华/华为云，失败自动换源），按耗时算实际 KB/s；
-- 实测 ×80% 自动写入 `settings.networkBudgetKBps`；
+- 服务每 2 小时在 `leases=0` 时做 **2 轮 × 4 路并行 × 5MB** 下载（华为云优先，中科大/清华 fallback），按耗时算实际 KB/s；
+- 聚合中位数 ×80% 自动写入 `settings.networkBudgetKBps`，并记录单流/TTFB/抖动/来源；
 - `networkBudgetKBps>0` 时进入速率模式，network 不再被权重容量挡；
 - 有租约跳过；失败只写 `networkSpeedTestError`，不覆盖已有预算；
 - 状态：`/api/state.networkSpeedTest`，审计 `network_speedtest`；
-- 约 **480MB/天**（10MB × 48 次），只在没有租约时跑。
+- 约 **480MB/天**（40MB × 12 次），只在没有租约时跑。
 
 ### 默认速率
 

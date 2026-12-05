@@ -227,10 +227,15 @@ v2 曾经只输出 `core.Debt` 原始结构（缺这三个字段），消费方�
 两个 stream 默认共 16000 KB/s，只要预算 ≥16000 就能并行；`light` 任务保留 burst 通道。
 budget=0 或任务未声明 network 时，仍走权重模式。
 
-**定期测速**：服务每 30 分钟在 `leases=0` 时从国内镜像下载 10MB（中科大/清华/华为云，失败自动换源），
-把 `networkMeasuredKBps` 和 `networkBudgetKBps=实测×0.8` 写回 settings；
-失败只记 `networkSpeedTestError`，不覆盖已有预算。状态在 `/api/state.networkSpeedTest`。
-约 480MB/天；有租约时跳过。
+**定期测速 v2**：服务每 **2 小时**在 `leases=0` 时做 **2 轮 × 4 路并行 × 5MB** 下载
+（华为云优先，中科大/清华 fallback），记录：
+- `networkMeasuredKBps`（聚合中位数）
+- `networkMeasuredSingleKBps`（单流中位数）
+- `networkSpeedTestLatencyMs`（TTFB 均值）
+- `networkSpeedTestJitterMs`（TTFB 极差）
+- `networkSpeedTestSource`
+预算 = 聚合中位数 × 0.8；失败只记 error，不覆盖已有预算。
+约 480MB/天（40MB × 12 次）；有租约时跳过。
 
 **优先级让路**：network 不足时，只有**严格更高 P 级**（P-1..P3 的 rank）能对低 P 级
 network 租约发 `yield_requested`；低任务 wrapper 收到让路后退出，高任务重试。

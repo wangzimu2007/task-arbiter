@@ -604,9 +604,13 @@ type Settings struct {
 	// NetworkBudgetKBps 是 Phase2 的可选 network 速率预算（KB/s）；0 = 关闭速率预留。
 	NetworkBudgetKBps float64 `json:"networkBudgetKBps,omitempty"`
 	// 定期测速结果（仅信息/自动预算用；不是用户设置）。
-	NetworkMeasuredKBps   float64 `json:"networkMeasuredKBps,omitempty"`
-	NetworkSpeedTestAt    string  `json:"networkSpeedTestAt,omitempty"`
-	NetworkSpeedTestError string  `json:"networkSpeedTestError,omitempty"`
+	NetworkMeasuredKBps       float64 `json:"networkMeasuredKBps,omitempty"`
+	NetworkMeasuredSingleKBps float64 `json:"networkMeasuredSingleKBps,omitempty"`
+	NetworkSpeedTestLatencyMs float64 `json:"networkSpeedTestLatencyMs,omitempty"`
+	NetworkSpeedTestJitterMs  float64 `json:"networkSpeedTestJitterMs,omitempty"`
+	NetworkSpeedTestSource    string  `json:"networkSpeedTestSource,omitempty"`
+	NetworkSpeedTestAt        string  `json:"networkSpeedTestAt,omitempty"`
+	NetworkSpeedTestError     string  `json:"networkSpeedTestError,omitempty"`
 
 	// AIAccessMode 限制本机 AI 代理/脚本的写权限：
 	// ""/"readonly"（默认，只读 + 调度脚本白名单）、"readwrite"（不限制）、"off"（只留 /api/health）。
