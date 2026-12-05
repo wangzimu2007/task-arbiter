@@ -590,3 +590,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - network 测速 v3：日校准 + 小时健康检查；当前国内镜像 WAF 418，自动 fallback 到 Cloudflare；国内恢复后小时健康检查会自动补跑校准切回国内。
 - 本轮只做构建/定向测试收口，无代码改动、无服务重启。
 - roadmap 下一项 U1–U5 grant 尚未开始；弹性租约/resize 方案待用户确认范围（GPU 只做峰值申报，不承诺运行中动态 resize）。
+## 最近交接卡（2026-12-05 19:20）
+
+- `.handoff/20261205-192000-gpu-resource-integrity-plan.md` — GPU 不做动态 resize；R0 审计下个维护窗口，R1 峰值准入排 U/S 之后
