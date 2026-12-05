@@ -1911,6 +1911,9 @@
       <button data-i18n-title="toolbar.modeTitle" id="mode" class="mode busy" type="button" title="当前时段 · 点击查看/编辑保留段">
         <span class="dot"></span><span data-i18n="mode.connecting" id="modeText">连接中…</span><span class="time" id="modeTime"></span>
       </button>
+      <button id="mobileConnChip" class="mode" type="button" title="手机连接：查看、配对或管理" style="gap:6px">
+        <span class="dot"></span><span id="mobileConnChipText">手机 · 未连接</span>
+      </button>
       <!-- T35 通知中心：铃铛 + 未读徽标（点开右侧面板；未读只在本机 localStorage 记） -->
       <button data-i18n-title="notify.bellTitle" data-i18n-aria-label="notify.bellAria" id="notifyBell" class="bell" type="button" title="通知中心" aria-label="打开通知中心" aria-expanded="false" aria-controls="notifyPanel">
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -2011,11 +2014,6 @@
         <div data-i18n="stats.timeTitle" class="label">今天 / 当前周</div>
         <div class="value" id="week">—</div>
         <div class="sub" id="span">—</div>
-      </div>
-      <div class="card" id="mobileConnCard" role="button" tabindex="0" title="查看/配对/管理手机连接">
-        <div class="label">手机连接</div>
-        <div class="value" id="mobileConnValue">未连接</div>
-        <div class="sub" id="mobileConnSub">点此配对或管理</div>
       </div>
     </div>
 
@@ -17892,12 +17890,8 @@ function auditCategoryLabel(cat, tf) {
     function renderMobileConnCard(items) {
       mobileConnSessions = Array.isArray(items) ? items : [];
       const n = mobileConnSessions.length;
-      if ($("mobileConnValue")) $("mobileConnValue").textContent = n ? ("已连接 " + n + " 台") : "未连接";
-      if ($("mobileConnSub")) {
-        const first = mobileConnSessions[0] || null;
-        $("mobileConnSub").textContent = first
-          ? ((first.device || "手机") + " · 至 " + String(first.expiresAt || "").replace("T", " "))
-          : "点此配对或管理";
+      if ($("mobileConnChipText")) {
+        $("mobileConnChipText").textContent = n ? ("手机 · 已连接 " + n + " 台") : "手机 · 未连接";
       }
       renderMobileConnList();
     }
@@ -17980,7 +17974,7 @@ function auditCategoryLabel(cat, tf) {
     document.addEventListener("click", function (e) {
       const t = e.target;
       if (!t) return;
-      if (t.id === "mobileConnCard" || (t.closest && t.closest("#mobileConnCard"))) { openMobileConnModal(); return; }
+      if (t.id === "mobileConnChip" || (t.closest && t.closest("#mobileConnChip"))) { openMobileConnModal(); return; }
       if (t.id === "mobileConnClose") { closeMobileConnModal(); return; }
       if (t.id === "mobileConnPairBtn") { issueMobileConnQR(); return; }
       const sid = t.getAttribute && t.getAttribute("data-mobile-session");
