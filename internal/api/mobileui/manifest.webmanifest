@@ -1,0 +1,33 @@
+{
+  "id": "/m",
+  "name": "任务仲裁 · 手机端",
+  "short_name": "任务仲裁",
+  "description": "查看任务、批准待批准任务与日程只读。",
+  "lang": "zh-CN",
+  "start_url": "/m",
+  "scope": "/m/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#faf7f0",
+  "theme_color": "#1f2933",
+  "icons": [
+    {
+      "src": "/m/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/m/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/m/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

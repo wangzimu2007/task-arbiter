@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1f2933">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="任务仲裁">
+  <link rel="manifest" href="/m/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/m/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="/m/favicon-64.png">
   <title>任务仲裁 · 手机端</title>
   <style>
     :root {
@@ -553,6 +559,13 @@
       init();
     }
   })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/m/sw.js', {scope: '/m/'}).catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>

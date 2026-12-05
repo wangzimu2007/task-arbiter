@@ -609,4 +609,28 @@ func TestMobileUIPage(t *testing.T) {
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /m 应 405，实际 %d", rec.Code)
 	}
+
+	// PWA 资源：manifest / 图标 / Service Worker 必须可被浏览器直接取到。
+	for _, tc := range []struct {
+		path string
+		ct   string
+	}{
+		{"/m/manifest.webmanifest", "application/manifest+json"},
+		{"/m/icon-192.png", "image/png"},
+		{"/m/icon-512.png", "image/png"},
+		{"/m/apple-touch-icon.png", "image/png"},
+		{"/m/sw.js", "application/javascript"},
+	} {
+		rec = doMobileReq(t, s, mobileReqOpts{method: http.MethodGet, path: tc.path, host: mobileTestHost})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s 应 200，实际 %d", tc.path, rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, tc.ct) {
+			t.Fatalf("%s Content-Type=%q，期望 %q", tc.path, got, tc.ct)
+		}
+	}
+	rec = doMobileReq(t, s, mobileReqOpts{method: http.MethodGet, path: "/m/no-such-asset.js", host: mobileTestHost})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("未知 PWA 资源应 404，实际 %d", rec.Code)
+	}
 }
