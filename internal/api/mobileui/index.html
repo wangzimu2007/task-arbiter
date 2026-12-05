@@ -159,7 +159,10 @@
             大小写不敏感，可带空格或短横线。配对成功后本机会记住 24 小时，可在电脑端撤销。
           </div>
         </div>
-        <button class="btn" id="pairBtn" type="submit">配对</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="pairBtn" type="submit" style="flex:1">配对</button>
+          <button class="btn ghost" id="scanBtn" type="button" style="flex:none">扫码</button>
+        </div>
       </form>
     </section>
 
@@ -229,6 +232,15 @@
       撤销本机会话请到电脑端「手机配对」入口操作
     </footer>
   </main>
+
+  <dialog id="scanDialog" style="border:0;border-radius:14px;padding:0;max-width:92vw;background:#111;color:#fff">
+    <div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px">
+      <span style="font-size:14px">扫描电脑上的二维码</span>
+      <button id="scanClose" type="button" style="background:none;border:0;color:#fff;font-size:22px;line-height:1">×</button>
+    </div>
+    <video id="scanVideo" playsinline muted style="width:min(92vw,520px);max-height:60vh;object-fit:cover;display:block;background:#000"></video>
+    <div id="scanHint" style="padding:8px 12px;font-size:12px;color:#aaa">把二维码放进画面，识别后自动填入配对码。</div>
+  </dialog>
 
   <script>
   (function () {
@@ -788,6 +800,72 @@
       });
     }
 
+    var scanStream = null;
+    var scanTimer = null;
+
+    function stopMobileScan() {
+      if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+      if (scanStream) {
+        scanStream.getTracks().forEach(function (track) { track.stop(); });
+        scanStream = null;
+      }
+      var video = $('scanVideo');
+      if (video) video.srcObject = null;
+    }
+
+    function qrCodeFromText(text) {
+      var s = String(text || '').trim();
+      var m = s.match(/#qr=([0-9a-fA-F]{64})/);
+      if (m) return m[1].toLowerCase();
+      m = s.match(/^([0-9a-fA-F]{64})$/);
+      return m ? m[1].toLowerCase() : '';
+    }
+
+    async function startMobileScan() {
+      var dialog = $('scanDialog');
+      var hint = $('scanHint');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showNotice('error', '这个浏览器不支持直接调用摄像头，请用系统相机扫码。', true);
+        return;
+      }
+      if (typeof window.BarcodeDetector !== 'function') {
+        showNotice('error', '这个浏览器不支持内置扫码（iPhone Safari 常见），请用系统相机扫描，或手动输入配对码。', true);
+        return;
+      }
+      try {
+        var detector = new BarcodeDetector({ formats: ['qr_code'] });
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } }, audio: false
+        });
+        var video = $('scanVideo');
+        video.srcObject = scanStream;
+        await video.play();
+        if (dialog && dialog.showModal) dialog.showModal();
+        hint.textContent = '把二维码放进画面…';
+        scanTimer = setInterval(async function () {
+          if (!video.videoWidth) return;
+          try {
+            var codes = await detector.detect(video);
+            for (var i = 0; i < codes.length; i++) {
+              var code = qrCodeFromText(codes[i].rawValue);
+              if (code) {
+                stopMobileScan();
+                if (dialog && dialog.open) dialog.close();
+                $('codeInput').value = code;
+                showNotice('ok', '已扫码，点“配对”，然后在电脑上确认。');
+                $('pairBtn').focus();
+                return;
+              }
+            }
+          } catch (e) { /* 单帧识别失败继续 */ }
+        }, 300);
+      } catch (e) {
+        stopMobileScan();
+        if (dialog && dialog.open) dialog.close();
+        showNotice('error', '无法打开摄像头：' + ((e && e.message) || e), true);
+      }
+    }
+
     function onPair(ev) {
       ev.preventDefault();
       if (busy) return;
@@ -881,6 +959,11 @@
         }
       } catch (e) { /* 老浏览器忽略 */ }
       $('pairForm').addEventListener('submit', onPair);
+      $('scanBtn').addEventListener('click', startMobileScan);
+      $('scanClose').addEventListener('click', function () {
+        stopMobileScan();
+        var d = $('scanDialog'); if (d && d.open) d.close();
+      });
       $('calMonth').addEventListener('click', function () {
         calState.mode = 'month'; renderCalendarMonth();
       });
