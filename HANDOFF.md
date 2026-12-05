@@ -556,3 +556,7 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 
 - 用户批准重启；服务重建/重启 oldPid=32128 → newPid=36352，桌面 hash `953aada9...`。
 - live 日期 API、Runtime-Batch batchId lease 均已验证；Phase 2 不再 blocked。详见 `.handoff/20261204-230500-ui-night-plan.md`。
+
+## 最近交接卡（2026-12-05 10:25）
+
+- `.handoff/20261205-102500-registry-mode-p0.md` — registry mode 字段 P0 已实现，待维护窗口部署；P1 实际归因待契约

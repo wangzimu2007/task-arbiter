@@ -21,6 +21,7 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 		Preapproved *bool    `json:"preapproved"`
 		Kind        string   `json:"kind"`
 		Enabled     *bool    `json:"enabled"`
+		Mode        *string  `json:"mode"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -66,9 +67,30 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 		if priority == "" {
 			priority = "P2"
 		}
+		mode := ""
+		if req.Mode != nil {
+			mode = strings.ToLower(strings.TrimSpace(*req.Mode))
+			if mode != "" && !validRegistryMode(mode) {
+				return http.StatusBadRequest, errBody("invalid_param", "mode 只能是 foreground/cloud/background/headless")
+			}
+		} else {
+			// 更新时不传 mode = 保留原值；新建时为空。
+			for i := range st.Registry {
+				if st.Registry[i].Name == name {
+					mode = st.Registry[i].Mode
+					break
+				}
+			}
+		}
+		if mode == "foreground" && !containsResource(res, "foreground") {
+			return http.StatusBadRequest, errBody("invalid_param", "mode=foreground 必须包含 foreground 资源")
+		}
+		if (mode == "cloud" || mode == "background" || mode == "headless") && containsResource(res, "foreground") {
+			return http.StatusBadRequest, errBody("invalid_param", "mode="+mode+" 不应包含 foreground 资源")
+		}
 		entry := core.RegistryEntry{
 			Name: name, Title: title, Resources: res, DurationMin: dur,
-			Priority: priority, Preapproved: pre, Kind: req.Kind, Enabled: enabled,
+			Priority: priority, Preapproved: pre, Kind: req.Kind, Enabled: enabled, Mode: mode,
 		}
 		// P2a dry-run/Audit：只记录形状问题，不拒绝、不改登记表。
 		shapeWarnings := registryShapeWarnings(entry)
@@ -111,6 +133,23 @@ func (s *Server) handleRegistryDelete(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func validRegistryMode(mode string) bool {
+	switch mode {
+	case "foreground", "cloud", "background", "headless":
+		return true
+	}
+	return false
+}
+
+func containsResource(res []string, name string) bool {
+	for _, r := range res {
+		if strings.EqualFold(r, name) {
+			return true
+		}
+	}
+	return false
+}
+
 func registryShapeWarnings(e core.RegistryEntry) []string {
 	var w []string
 	has := func(x string) bool {
@@ -120,6 +159,12 @@ func registryShapeWarnings(e core.RegistryEntry) []string {
 			}
 		}
 		return false
+	}
+	if e.Mode == "cloud" && has("gpu") {
+		w = append(w, "mode=cloud 但登记了 gpu；云游戏后台通常不占本地 GPU")
+	}
+	if e.Mode == "" && has("foreground") {
+		w = append(w, "未设置 mode，但登记了 foreground（建议补 mode=foreground）")
 	}
 	switch strings.ToLower(strings.TrimSpace(e.Kind)) {
 	case "game":

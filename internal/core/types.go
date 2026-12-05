@@ -563,6 +563,9 @@ type RegistryEntry struct {
 	Preapproved bool     `json:"preapproved"`
 	Kind        string   `json:"kind,omitempty"`
 	Enabled     bool     `json:"enabled"`
+	// Mode 是机器可读的运行模式：foreground / cloud / background / headless。
+	// 空值兼容历史 registry；不参与调度，只用于校验与工具判断。
+	Mode string `json:"mode,omitempty"`
 }
 
 // Window 是保留/签到窗口的定义（v1 的 reserved / signinWindows）。

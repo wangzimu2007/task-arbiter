@@ -902,8 +902,20 @@ POST /api/settings
 ```json
 POST /api/registry
 {"name":"Daily-All","title":"原神+绝区零日常","resources":["foreground","gpu","cpu"],
- "durationMin":65,"priority":"P1","preapproved":true,"kind":"game","enabled":true}
+ "durationMin":65,"priority":"P1","preapproved":true,"kind":"game","enabled":true,
+ "mode":"foreground"}
 ```
+
+`mode` 是可选、机器可读的运行模式：
+
+| mode | 含义 | 资源约束 |
+|---|---|---|
+| `foreground` | 真占本地前台/键鼠 | 必须含 `foreground` |
+| `cloud` | 云游戏/浏览器后台 | 不应含 `foreground`；含 `gpu` 只告警 |
+| `background` | 本地后台任务 | 不应含 `foreground` |
+| `headless` | 无界面/服务型任务 | 不应含 `foreground` |
+
+空值兼容历史数据；更新时不传 `mode` 保留原值，显式传空串才清空。
 
 `POST /api/registry/delete {"name":"Daily-All"}`
 
