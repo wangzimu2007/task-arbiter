@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -315,6 +316,63 @@ func (s *Server) RequireDesktopIdentity(w http.ResponseWriter, r *http.Request) 
 		return false
 	}
 	return true
+}
+
+// ---------- 移动 lane（A1，2026-12-05）----------
+//
+// 手机端（/m 与 /api/mobile/*）的访问语义与桌面/局域网请求**不同**，不能套用下面
+// 四层闸门：
+//   - Host 是 Tailscale Serve 的 tailnet 主机名（不是回环字面量，hostAllowed 会 421）；
+//   - 来源经 Serve 反代后是 127.0.0.1（loopback 不能当授权，必须有移动会话 cookie）；
+//   - 浏览器导航/fetch 会带 Origin（桌面脚本一般不带，originAllowed 只认同源 http）；
+//   - LAN 令牌 / AI 访问模式 / 桌面 capability 都不该被手机继承。
+//
+// 所以 AccessMiddleware 对这些路径**整段让开**：Host/Origin 由移动层按
+// ARBITER_MOBILE_HOSTS 自己校验，会话由移动 cookie 自己授权
+// （实现见 internal/api/mobile_auth.go）。这里只负责「把请求交给移动层」。
+//
+// 接线方式：internal/api 构造路由表时用 SetMobileLane 注入**包装器**（而不是最终
+// handler）—— 只有 AccessMiddleware 手里有 next，移动层需要它把校验通过的请求交回
+// 同一张路由表。用按 *Server 登记的包级注册表而不是给 apibase.Server 加字段，
+// 是为了把 A1 的改动面限制在本文件、不动共享的 server.go 结构体；生产进程只有
+// 一个 Server，单测里每个用例一个（Handler() 可能被多次调用，注入是幂等的）。
+var (
+	mobileLaneMu sync.Mutex
+	mobileLanes  = map[*Server]func(http.Handler) http.Handler{}
+)
+
+// SetMobileLane 注入本 Server 的移动 lane 包装器（nil = 注销）。
+//
+// 由 internal/api.Server.Handler 在每次构造路由表时调用；重复调用以最后一次为准
+// （路由表本身是幂等的，移动安全状态按 Server 单例保存，不受影响）。
+func (s *Server) SetMobileLane(wrap func(http.Handler) http.Handler) {
+	mobileLaneMu.Lock()
+	defer mobileLaneMu.Unlock()
+	if wrap == nil {
+		delete(mobileLanes, s)
+		return
+	}
+	mobileLanes[s] = wrap
+}
+
+// MobileLaneWrapper 返回本 Server 的移动 lane 包装器；nil = 未启用移动 lane。
+func (s *Server) MobileLaneWrapper() func(http.Handler) http.Handler {
+	mobileLaneMu.Lock()
+	defer mobileLaneMu.Unlock()
+	return mobileLanes[s]
+}
+
+// IsMobileLanePath 判断路径是否属于移动 lane。
+//
+// 只有 /m（手机静态壳）与 /api/mobile/*（配对/会话 + 后续只读/审批 facade）走移动
+// lane；其它路径（/api/state、/api/approve、/api/settings ...）保持桌面/局域网原有
+// 语义 —— 手机经 Tailscale Serve 访问它们时仍会被桌面 Host 校验挡掉，这是刻意的
+// 安全边界：移动端只能从 /api/mobile/* 这个最小入口进来。
+func IsMobileLanePath(path string) bool {
+	if path == "/m" || strings.HasPrefix(path, "/m/") {
+		return true
+	}
+	return path == "/api/mobile" || strings.HasPrefix(path, "/api/mobile/")
 }
 
 // readonlyPostPaths 是 readonly 模式下仍放行的 POST 接口。
@@ -779,22 +837,44 @@ func (s *Server) settingsSnapshot() (core.Settings, bool) {
 // AccessMiddleware 是所有 API 请求的统一闸门。
 //
 // 顺序很重要（安全层叠，前一层失败不进入下一层）：
-//  0. Host 校验 → 421 bad_host；Origin 校验 → 403 bad_origin（/api/health 也走）。
-//  1. 令牌：非本机请求必须带 X-Arbiter-Token（常量时间比较）；严格模式下本机也要。
+//  0. 移动 lane（A1）：/m 与 /api/mobile/* **整段**交给移动层 —— 它们有独立的
+//     Host 白名单（ARBITER_MOBILE_HOSTS + 本机回环）、Origin 规则与会话授权，
+//     下面桌面侧的 Host/令牌/AI 访问模式/桌面身份都不适用（见 SetMobileLane）。
+//     其余路径照旧：
+//  1. Host 校验 → 421 bad_host；Origin 校验 → 403 bad_origin（/api/health 也走）。
+//  2. 令牌：非本机请求必须带 X-Arbiter-Token（常量时间比较）；严格模式下本机也要。
 //     /api/health 永远豁免令牌。不通过 → 403 unauthorized。
-//     1.5 只读日历订阅 /api/ics：允许用 ?token= 代替请求头（日历客户端没法带头），
+//     2.5 只读日历订阅 /api/ics：允许用 ?token= 代替请求头（日历客户端没法带头），
 //     失败按来源限流（429）；通过后**跳过** AI 访问模式（只读 + 令牌门禁）。
-//  2. 桌面端（X-Arbiter-Client: desktop）直接放行：readonly/off 是限制本机
+//  3. 桌面端（X-Arbiter-Client: desktop）直接放行：readonly/off 是限制本机
 //     AI 代理/脚本的，不能把用户自己的桌面壳一起锁掉。
-//     2.5 安全档位端点（SecurityPresetPath 写 / SecurityPresetsPath 读）不受访问模式
+//     3.5 安全档位端点（SecurityPresetPath 写 / SecurityPresetsPath 读）不受访问模式
 //     限制：它们是读/切档位的逃生口，否则 readonly/off 下本机脚本再也切不回其它档位。
 //     T52 起「放宽」类切档（开 LAN / 提权 / 关严格模式）在 handler 里还要求**桌面
 //     身份链**，收紧照旧放行；本层豁免只解决「读档位表/降档不能被访问模式拦死」。
-//  3. 其余请求按当前 AI 访问模式判定，403 时错误码分别是 read_only / access_off，
+//  4. 其余请求按当前 AI 访问模式判定，403 时错误码分别是 read_only / access_off，
 //     并附结构化提示字段（hint / suggested_preset / can_switch，见 readOnlyForbiddenBody）；
 //     令牌闸门的 403 unauthorized 附 hint / needs_token（见 tokenRequiredBody）。
 func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 0.0) 移动 lane（A1）：/m 与 /api/mobile/* 整段交给移动层。
+		//      Host/Origin/会话都由移动层自己校验（见 mobile_lane 的注释），这里**不**
+		//      套用下面的 Host 白名单 / LAN 令牌 / AI 访问模式 / 桌面身份 —— 那些规则
+		//      会把 Tailscale Serve 进来的真实手机请求拦死（421/403）。
+		//      未注入移动层时明确 403：宁可拒绝，也不让移动路径落回桌面语义被"顺带放行"。
+		if IsMobileLanePath(r.URL.Path) {
+			wrap := s.MobileLaneWrapper()
+			if wrap == nil {
+				WriteJSON(w, http.StatusForbidden, map[string]any{
+					"error": "mobile_lane_disabled",
+					"hint":  "移动端入口未启用：请使用带 /m 路由的完整 Handler()",
+				})
+				return
+			}
+			wrap(next).ServeHTTP(w, r)
+			return
+		}
+
 		// 每请求读一次设置：lanAccess（Host 白名单）、localAuthRequired（严格模式）、
 		// aiAccessMode（读写限制）都靠它，改完立即生效。
 		settings, settingsOK := s.settingsSnapshot()
