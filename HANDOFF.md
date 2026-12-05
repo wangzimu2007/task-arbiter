@@ -563,3 +563,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 10:40）
 
 - `.handoff/20261205-104000-registry-mode-deploy-receipt.md` — registry mode P0/P1 已部署（commit 9294bc8，pid 6052，43/43 mode 键）；数据迁移待调度侧
+## 最近交接卡（2026-12-05 12:00）
+
+- `.handoff/20261205-120000-health-commit-buildinfo-receipt.md` — deploy-elevated 已注入 buildinfo；临时 CLI 验证 commit=ac779da；live 待下次部署

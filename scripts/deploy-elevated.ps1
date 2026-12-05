@@ -116,7 +116,21 @@ if ($req.rebuildService) {
     Log ("服务状态：{0}" -f (Get-Service $svc -ErrorAction SilentlyContinue).Status)
     Log '构建 bin\arbiter.exe…'
     Push-Location $repo
-    $o = & go build -o (Join-Path $repo 'bin\arbiter.exe') ./cmd/arbiter 2>&1
+    # 部署构建注入 buildinfo（health/metrics/arbiter version 可核对部署版本）。
+    # 复用 release-lib 的 Get-GoLdflags，避免手写 module 路径；失败则保持裸构建。
+    $ldflags = ''
+    try {
+      . (Join-Path $PSScriptRoot 'release-lib.ps1')
+      $ldflags = Get-GoLdflags
+      Log ("buildinfo ldflags：{0}" -f $ldflags)
+    } catch {
+      Log ("buildinfo ldflags 生成失败，回退裸构建：{0}" -f $_.Exception.Message)
+    }
+    if ($ldflags) {
+      $o = & go build -ldflags $ldflags -o (Join-Path $repo 'bin\arbiter.exe') ./cmd/arbiter 2>&1
+    } else {
+      $o = & go build -o (Join-Path $repo 'bin\arbiter.exe') ./cmd/arbiter 2>&1
+    }
     $code = $LASTEXITCODE
     Pop-Location
     Log ("构建退出码={0} 输出={1}" -f $code, (($o | Select-Object -First 5) -join ' '))
