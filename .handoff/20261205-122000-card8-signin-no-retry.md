@@ -38,9 +38,19 @@
 - 旧 8 次 400 无法从现有日志回溯 body（wrap-task 只记 `HTTP 400`），且当前不可复现；
 - deferred 里 `Signin-Evening-20261204-191246` 是 `kind=signin` + `arbiter-noop.ps1` 的测试记录，不是真实签到脚本。
 
+## 部署完成（2026-12-05 12:15，用户批准）
+
+- `deploy.ps1 -Force`：服务 rebuilt+restarted oldPid=42000 → newPid=29588；桌面 hash `953aada9...`。
+- `health.commit=0ae2756`（buildinfo 注入生效），`version=0.0.1-dev`。
+- 服务前快照：`arbiter-20261205-121414.db`；部署前 pending=8，部署后 pending=8，未丢。
+- live 验证：
+  - `CStation-Post` 先占 network：`lease-84dc5953`；
+  - 签到 `社区签到-0705` create approved，acquire 成功：`lease-1de984a6`，resources `{network:1}`；
+  - 两条均 release，测试 task 删除；`leases=0`。
+- 未执行任何真实签到脚本；未补签。
+
 ## 未做 / 边界
 
-- 未部署 live 服务：需要维护窗口；
 - 未手动补跑 12-04/12-05 的签到；
 - 未改 `daily-checkin` 脚本、未动 schema；
 - 未加 wrap-task 自动重试循环（豁免后签到的资源拒绝路径已消除；400 当前不可复现）。
