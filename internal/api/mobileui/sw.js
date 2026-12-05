@@ -1,5 +1,5 @@
 // 手机端 PWA 的离线壳：只缓存 /m 静态资源，绝不缓存 /api/**。
-const CACHE = 'arbiter-mobile-v1';
+const CACHE = 'arbiter-mobile-v2';
 const ASSETS = [
   '/m',
   '/m/manifest.webmanifest',
@@ -7,7 +7,8 @@ const ASSETS = [
   '/m/icon-512.png',
   '/m/icon-512-maskable.png',
   '/m/apple-touch-icon.png',
-  '/m/favicon-64.png'
+  '/m/favicon-64.png',
+  '/m/jsQR.js'
 ];
 
 self.addEventListener('install', (event) => {
