@@ -355,6 +355,14 @@ func (a *App) ApproveTask(id string) (string, error) {
 	return a.result(body, code)
 }
 
+// AuthorizeForegroundTakeover 由桌面上的一次用户手势授权：把带 foreground 的
+// pending 任务转为 manual/approved；之后非桌面调用方可用 takeover + targetPid 正常 acquire。
+func (a *App) AuthorizeForegroundTakeover(id string) (string, error) {
+	path := "/api/tasks/" + url.PathEscape(strings.TrimSpace(id)) + "/foreground-grant"
+	out, code := a.srv.HandleJSON("POST", path, nil)
+	return a.result(out, code)
+}
+
 // ApproveTaskWithTTL 是带有效期的人工批准（5..240 分钟）。
 // 不修改 arbiterAPI 最小面：本地/远端实现可选支持，不支持时退回默认批准。
 func (a *App) ApproveTaskWithTTL(id string, ttlMin int) (string, error) {

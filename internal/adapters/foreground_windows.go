@@ -16,6 +16,7 @@ var (
 	fgUser32                   = windows.NewLazySystemDLL("user32.dll")
 	fgGetForegroundWindow      = fgUser32.NewProc("GetForegroundWindow")
 	fgGetWindowThreadProcessID = fgUser32.NewProc("GetWindowThreadProcessId")
+	fgIsWindowVisible          = fgUser32.NewProc("IsWindowVisible")
 	fgSendMessageTimeoutW      = fgUser32.NewProc("SendMessageTimeoutW")
 	fgProcessIdToSessionId     = windows.NewLazySystemDLL("kernel32.dll").NewProc("ProcessIdToSessionId")
 )
@@ -26,6 +27,10 @@ func ForegroundWindowNow() ForegroundWindowInfo {
 	now := time.Now()
 	hwnd, _, _ := fgGetForegroundWindow.Call()
 	if hwnd == 0 {
+		return ForegroundWindowInfo{At: now}
+	}
+	// 隐藏控制台/非交互窗口不是用户实际前台；不要把它上报成 ForegroundKnown。
+	if visible, _, _ := fgIsWindowVisible.Call(hwnd); visible == 0 {
 		return ForegroundWindowInfo{At: now}
 	}
 	var pid uint32

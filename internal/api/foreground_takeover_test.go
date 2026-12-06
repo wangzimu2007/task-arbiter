@@ -62,6 +62,27 @@ func TestForegroundTakeoverRequiresManual(t *testing.T) {
 	}
 }
 
+func TestDesktopForegroundGrantUnblocksTakeover(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	s.SetForegroundReport(apibase.ForegroundReport{OK: true, PID: 4242, Process: "zenlesszonezero.exe"})
+	id := createForegroundTask(t, s, "桌面授权前台", false)
+	// 非桌面任务默认 manual=false；桌面用户手势授权后才转 manual/approved。
+	code, body := postAsDesktop(t, s, "/api/tasks/"+id+"/foreground-grant", nil)
+	if code != 200 {
+		t.Fatalf("桌面授权应 200：%d %v", code, body)
+	}
+	task := body["task"].(map[string]any)
+	if task["manual"] != true || task["status"] != "approved" {
+		t.Fatalf("授权后应 manual/approved：%v", task)
+	}
+	code, body = post(t, s, "/api/acquire", map[string]any{
+		"id": id, "ttlMin": 5, "foregroundIntent": "takeover", "targetPid": 4242,
+	})
+	if code != 200 {
+		t.Fatalf("授权后 takeover 应 200：%d %v", code, body)
+	}
+}
+
 // provider 缺失但游戏进程存在：确定性 fail-closed，不是静默放行。
 func TestForegroundProbeUnavailableFailClosed(t *testing.T) {
 	p := goodProbe()

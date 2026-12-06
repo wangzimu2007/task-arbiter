@@ -5059,6 +5059,12 @@ const I18N = {
     "task.release": "释放",
     "task.releaseFailed": "释放失败：{detail}",
     "task.retry": "重试",
+    "task.foregroundGrant": "授权前台接管",
+    "task.foregroundGrantTitle": "由桌面用户授权一次前台接管；调用方随后可用 takeover 获取租约",
+    "task.foregroundGrantConfirmTitle": "授权前台接管？",
+    "task.foregroundGrantConfirmBody": "「{name}」将转为手动批准，调用方可用 takeover 获取前台租约。",
+    "task.foregroundGrantConfirmOk": "授权接管",
+    "task.foregroundGrantFailed": "授权失败：{detail}",
     "task.retryHint": "重新过批准规则后排回队列（不会级联重置依赖任务）",
     "task.retryConfirmTitle": "重试失败任务？",
     "task.retryConfirmBody": "任务「{name}」会清空失败痕迹、重新过批准规则并排回队列；已产生的输出不会被删除。",
@@ -6976,6 +6982,12 @@ const I18N = {
     "task.release": "Release",
     "task.releaseFailed": "Release failed: {detail}",
     "task.retry": "Retry",
+    "task.foregroundGrant": "Authorize foreground",
+    "task.foregroundGrantTitle": "Desktop user authorizes one foreground takeover; caller can then acquire with takeover",
+    "task.foregroundGrantConfirmTitle": "Authorize foreground takeover?",
+    "task.foregroundGrantConfirmBody": "\"{name}\" becomes manual/approved; the caller can then acquire a foreground lease with takeover.",
+    "task.foregroundGrantConfirmOk": "Authorize",
+    "task.foregroundGrantFailed": "Authorization failed: {detail}",
     "task.retryHint": "Re-run approval, then requeue (dependents are not reset)",
     "task.retryConfirmTitle": "Retry failed task?",
     "task.retryConfirmBody": "Task \"{name}\" will clear failure traces, re-run approval, and be requeued; existing outputs are kept.",
@@ -9372,8 +9384,11 @@ function watchSystemLang() {
         const ttl = `<select class="approve-ttl" data-approve-ttl="${id}" aria-label="${escHtml(t("approve.ttl"))}">` +
           [5, 15, 30, 60].map((n) => `<option value="${n}"${n === 30 ? " selected" : ""}>${escHtml(t("approve.minutes", { n }))}</option>`).join("") +
           `</select>`;
+        const fgBtn = (it.resources && it.resources.foreground)
+          ? `<button data-fg-grant="${id}" title="${escHtml(t("task.foregroundGrantTitle"))}">${escHtml(t("task.foregroundGrant"))}</button>`
+          : "";
         return `<tr><td>${escHtml(it.title)}</td><td>${prioCellHTML(it)}</td><td>${escHtml(it.reason || "")}</td><td>${escHtml(res)}</td>
-          <td>${ttl}<button data-approve="${id}">${escHtml(t("common.approve"))}</button>
+          <td>${ttl}${fgBtn}<button data-approve="${id}">${escHtml(t("common.approve"))}</button>
               <button data-delete="${id}" class="danger">${escHtml(t("common.delete"))}</button></td></tr>`;
       }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPending")) + '</td></tr>';
 
@@ -10665,9 +10680,17 @@ function renderDeviceAdb(dev) {
       const rv = e.target.closest("[data-resume]");
       const fk = e.target.closest("[data-forcekill]");
       const rt = e.target.closest("[data-retry]");
-      if (!a && !r && !d && !rv && !fk && !rt) return;
+      const fg = e.target.closest("[data-fg-grant]");
+      if (!a && !r && !d && !rv && !fk && !rt && !fg) return;
       try {
-        if (a) {
+        if (fg) {
+          const name = taskTitle(fg.dataset.fgGrant);
+          const yes = await askConfirm(t("task.foregroundGrantConfirmTitle"),
+            t("task.foregroundGrantConfirmBody", { name: name }), t("task.foregroundGrantConfirmOk"));
+          if (!yes) return;
+          const res = await window.go.main.App.AuthorizeForegroundTakeover(fg.dataset.fgGrant);
+          if (res && res.indexOf('"ok":true') < 0) showToast(t("task.foregroundGrantFailed", { detail: res }));
+        } else if (a) {
           const ttlSel = a.parentElement ? a.parentElement.querySelector("[data-approve-ttl]") : null;
           const ttl = ttlSel ? (parseInt(ttlSel.value, 10) || 60) : 60;
           const res = await window.go.main.App.ApproveTaskWithTTL(a.dataset.approve, ttl);
