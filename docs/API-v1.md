@@ -377,8 +377,23 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 ```
 
 - `pid`：持有进程 PID，用于「进程还活着就不抢槽」
-- 成功：`{"ok":true,"lease":{...},"tookDebts":[...]}`
-- 失败：409，见错误码
+- 成功（字段完整形状）：
+
+```json
+{"ok":true,
+ "lease":{"id":"lease-xxx","taskId":"task-xxx","holderPid":12345,"expiresAt":"..."},
+ "reportToken":"<per-lease report token>",
+ "task":{"id":"task-xxx","status":"running",...}}
+```
+
+  **注意**：租约稳定标识是 `lease.id`；`lease.leaseId` 是旧误读，不存在。
+  `reportToken` 用于 `/api/processes` 的 holder 身份证明。
+- 失败：409，见错误码。前台冲突（`foreground_user_other` / `foreground_user_playing` /
+  `foreground_probe_unavailable`）的 `foreground` 事实包含
+  `pid/process/title/sessionId/isGame/idleSec/locked/away/detected`；
+  `away=true` 表示命中当前可用/离开块，`idleSec>=300` 或 `locked=true` 表示用户空闲/锁屏。
+- 用户空闲（`idleSec>=300`、`locked=true` 或 `away=true`）时，前台任务可直接 acquire；
+  用户正在操作时仍要求显式 takeover。
 
 **判定顺序**：任务存在 → 状态 approved → 签到窗口（前台）→ 时段复检（`reserved_now`）→ 槽位 → 显存/内存/算力 → 让路请求。
 

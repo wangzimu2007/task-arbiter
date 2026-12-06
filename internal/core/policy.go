@@ -56,6 +56,8 @@ type ProbeResult struct {
 	// ForegroundIdleSec / ForegroundLocked 来自用户会话 provider，用于“用户空闲”判定。
 	ForegroundIdleSec int64
 	ForegroundLocked  bool
+	// ForegroundAway 表示当前命中用户声明的可用/离开块（currentAway）；由服务端派生。
+	ForegroundAway bool
 	// ForegroundBypass 是服务端已确认 takeover/manual 后的一次性放行标记（内存态）。
 	ForegroundBypass bool
 
@@ -274,7 +276,7 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 	// P0：用户会话 provider 缺失时，若仍有已知游戏进程在跑，按 unknown 处理并
 	// fail-closed（提示显式 takeover），不再把后台游戏当“前台被占用”。
 	if _, wantsFG := t.Resources["foreground"]; wantsFG && !p.ForegroundBypass {
-		userAway := p.ForegroundLocked || p.ForegroundIdleSec >= ForegroundIdleBypassSec
+		userAway := p.ForegroundAway || p.ForegroundLocked || p.ForegroundIdleSec >= ForegroundIdleBypassSec
 		if !userAway && p.ForegroundKnown {
 			if p.ForegroundPID > 0 {
 				name := p.ForegroundProcess

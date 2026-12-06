@@ -599,6 +599,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		probe = s.ApplyAdbForegroundAdmission(st, probe)
 		// P0：用户会话 provider 的真实前台事实（短 TTL；缺失则 ForegroundKnown=false）。
 		s.ApplyForegroundReport(&probe)
+		// B：用户显式声明的当前可用/离开块（currentAway）也视为空闲。
+		probe.ForegroundAway = apibase.CurrentBlockInfo(st, now, core.PolicyFree) != nil
 		// P0：前台接管/用户前台判定。缺省 avoid 保持安全；takeover 首版只允许 manual。
 		intent := strings.ToLower(strings.TrimSpace(req.ForegroundIntent))
 		if intent == "" {
@@ -613,7 +615,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if !signin && requiresForeground(t) {
 			// B：用户明确空闲/锁屏时，真实前台不算“用户正在使用”；允许计划任务自行接管。
 			// 阈值 5 分钟，避免用户短暂停顿就被抢前台。provider 未上报 idle 时按 0 处理。
-			userAway := probe.ForegroundLocked || probe.ForegroundIdleSec >= core.ForegroundIdleBypassSec
+			userAway := probe.ForegroundAway || probe.ForegroundLocked || probe.ForegroundIdleSec >= core.ForegroundIdleBypassSec
 			if intent == "takeover" {
 				if !t.Manual {
 					return http.StatusConflict, map[string]any{
@@ -1798,6 +1800,7 @@ func foregroundFacts(p core.ProbeResult) map[string]any {
 		"ok": p.ForegroundKnown, "pid": p.ForegroundPID,
 		"process": p.ForegroundProcess, "title": p.ForegroundTitle,
 		"sessionId": p.ForegroundSessionID, "isGame": p.ForegroundIsGame,
+		"idleSec": p.ForegroundIdleSec, "locked": p.ForegroundLocked, "away": p.ForegroundAway,
 		"detected": apibase.OrEmpty(p.Foreground),
 	}
 	return fg

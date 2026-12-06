@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
 func createForegroundTask(t *testing.T, s *Server, title string, manual bool) string {
@@ -105,6 +106,21 @@ func TestForegroundLockedBypass(t *testing.T) {
 	code, body := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5})
 	if code != 200 {
 		t.Fatalf("锁屏应放行：%d %v", code, body)
+	}
+}
+
+func TestForegroundCurrentAwayBypass(t *testing.T) {
+	st := freeState()
+	st.Timetable.Blocks = []core.Block{{
+		ID: "away-now", Policy: core.PolicyFree, Days: []int{1, 2, 3, 4, 5, 6, 7},
+		Start: "00:00", End: "23:59",
+	}}
+	s := newTestServer(t, st, goodProbe())
+	s.SetForegroundReport(apibase.ForegroundReport{OK: true, PID: 4242, Process: "arbiter.exe"})
+	id := createForegroundTask(t, s, "currentAway 放行", false)
+	code, body := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5})
+	if code != 200 {
+		t.Fatalf("currentAway 命中应放行：%d %v", code, body)
 	}
 }
 
