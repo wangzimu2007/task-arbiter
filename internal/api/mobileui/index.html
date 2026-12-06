@@ -884,6 +884,7 @@
     }
 
     var scanStream = null;
+    var scanDetectedCode = "";
     var scanTimer = null;
 
     function stopMobileScan() {
@@ -940,18 +941,8 @@
               stopMobileScan();
               if (dialog && dialog.open) dialog.close();
               qrMode = true;
+              scanDetectedCode = code;
               $('scanConfirm').hidden = false;
-              $('scanConfirmBtn').onclick = function () {
-                $('scanConfirm').hidden = true;
-                $('codeInput').value = code;
-                showNotice('ok', '已确认配对码，正在提交…');
-                var form = $('pairForm');
-                if (form.requestSubmit) form.requestSubmit(); else $('pairBtn').click();
-              };
-              $('scanCancel').onclick = function () {
-                $('scanConfirm').hidden = true;
-                $('codeInput').value = '';
-              };
             }
           } catch (e) { /* 单帧失败继续 */ }
         }, 350);
@@ -1062,6 +1053,21 @@
       } catch (e) { /* 老浏览器忽略 */ }
       $('pairForm').addEventListener('submit', onPair);
       $('scanBtn').addEventListener('click', startMobileScan);
+      document.addEventListener('click', function (e) {
+        var id = e.target && e.target.id;
+        if (id === 'scanConfirmBtn') {
+          $('scanConfirm').hidden = true;
+          if (!scanDetectedCode) return;
+          $('codeInput').value = scanDetectedCode;
+          showNotice('ok', '已确认配对码，正在提交…');
+          var form = $('pairForm');
+          if (form.requestSubmit) form.requestSubmit(); else $('pairBtn').click();
+        } else if (id === 'scanCancel') {
+          $('scanConfirm').hidden = true;
+          scanDetectedCode = '';
+          $('codeInput').value = '';
+        }
+      });
       $('scanClose').addEventListener('click', function () {
         stopMobileScan();
         var d = $('scanDialog'); if (d && d.open) d.close();
