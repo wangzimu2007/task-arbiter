@@ -1538,6 +1538,15 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 			return http.StatusConflict, errBody("batch_mismatch", "batchId 与租约不一致")
 		}
 		renewBatchID, renewHeld = l.BatchID, req.Hold
+		// S4 audit 阶段：非 holder renew 只留痕，不改变旧的续租行为。
+		if callerPID, callerProc := s.CallerInfo(r); callerPID > 0 && l.HolderPID > 0 && callerPID != l.HolderPID {
+			if detail, err := json.Marshal(map[string]any{
+				"taskId": l.TaskID, "leaseId": l.ID, "holderPid": l.HolderPID,
+				"callerPid": callerPID, "callerProcess": callerProc,
+			}); err == nil {
+				_ = s.Store.InsertEvent("lease_renew_by_nonholder", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
+			}
+		}
 		ttl := 30
 		if req.TTLMin != nil {
 			if *req.TTLMin < 1 || *req.TTLMin > 240 {
@@ -1587,6 +1596,21 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		// 删除前留一份副本：任务从 state 里拿掉后，审计事件还要记标题/原状态。
 		cp := st.Tasks[idx]
 		deleted := &cp
+		// S4 audit 阶段：带 active lease 的任务被非 holder 删除时留痕（行为暂不改变）。
+		for i := range st.Leases {
+			if st.Leases[i].TaskID == req.ID {
+				if callerPID, callerProc := s.CallerInfo(r); callerPID > 0 && st.Leases[i].HolderPID > 0 && callerPID != st.Leases[i].HolderPID {
+					if detail, err := json.Marshal(map[string]any{
+						"taskId": req.ID, "leaseId": st.Leases[i].ID,
+						"holderPid": st.Leases[i].HolderPID, "callerPid": callerPID,
+						"callerProcess": callerProc,
+					}); err == nil {
+						_ = s.Store.InsertEvent("task_delete_by_nonholder", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
+					}
+				}
+				break
+			}
+		}
 		st.Tasks = append(st.Tasks[:idx], st.Tasks[idx+1:]...)
 		for i := range st.Leases {
 			if st.Leases[i].TaskID == req.ID {
