@@ -11,9 +11,13 @@ import (
 )
 
 type approvalGrant struct {
-	ID        string         `json:"id"`
-	Scope     string         `json:"scope"` // batch|gpu
-	BatchID   string         `json:"batchId,omitempty"`
+	ID      string `json:"id"`
+	Scope   string `json:"scope"` // batch|gpu
+	BatchID string `json:"batchId,omitempty"`
+	// P0 模块能力授权元数据；可选，旧调用方不传时行为不变。
+	Module    string         `json:"module,omitempty"`
+	Actions   []string       `json:"actions,omitempty"`
+	Audience  string         `json:"audience,omitempty"`
 	Resources map[string]int `json:"resources,omitempty"`
 	VramGB    *float64       `json:"vramGB,omitempty"`
 	MaxUses   int            `json:"maxUses"`
@@ -35,6 +39,7 @@ func (s *Server) ensureGrants() {
 func (g *approvalGrant) view() map[string]any {
 	return map[string]any{
 		"id": g.ID, "scope": g.Scope, "batchId": g.BatchID,
+		"module": g.Module, "actions": g.Actions, "audience": g.Audience,
 		"resources": g.Resources, "vramGB": g.VramGB,
 		"maxUses": g.MaxUses, "uses": g.Uses, "issuedBy": g.IssuedBy,
 		"createdAt": g.CreatedAt, "expiresAt": g.ExpiresAt, "revoked": g.Revoked,
@@ -61,6 +66,9 @@ func (s *Server) handleGrants(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Scope     string         `json:"scope"`
 			BatchID   string         `json:"batchId"`
+			Module    string         `json:"module"`
+			Actions   []string       `json:"actions"`
+			Audience  string         `json:"audience"`
 			Resources map[string]int `json:"resources"`
 			VramGB    *float64       `json:"vramGB"`
 			MaxUses   *int           `json:"maxUses"`
@@ -72,6 +80,32 @@ func (s *Server) handleGrants(w http.ResponseWriter, r *http.Request) {
 		scope := strings.ToLower(strings.TrimSpace(req.Scope))
 		if scope != "batch" && scope != "gpu" {
 			apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "scope 只能是 batch/gpu"))
+			return
+		}
+		module := strings.TrimSpace(req.Module)
+		audience := strings.TrimSpace(req.Audience)
+		actions := make([]string, 0, len(req.Actions))
+		for _, a := range req.Actions {
+			a = strings.TrimSpace(a)
+			if a == "" {
+				continue
+			}
+			if len(actions) >= 16 {
+				apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "actions 最多 16 个"))
+				return
+			}
+			if len(a) > 64 {
+				apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "action 最长 64 字符"))
+				return
+			}
+			actions = append(actions, a)
+		}
+		if len(module) > 64 || len(audience) > 64 {
+			apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "module/audience 最长 64 字符"))
+			return
+		}
+		if len(actions) > 0 && module == "" {
+			apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "提供 actions 时必须提供 module"))
 			return
 		}
 		if scope == "batch" && strings.TrimSpace(req.BatchID) == "" {
@@ -107,7 +141,8 @@ func (s *Server) handleGrants(w http.ResponseWriter, r *http.Request) {
 		now := s.CurTime()
 		g := &approvalGrant{
 			ID: "grant-" + core.NewID(10), Scope: scope,
-			BatchID: strings.TrimSpace(req.BatchID), Resources: req.Resources,
+			BatchID: strings.TrimSpace(req.BatchID), Module: module,
+			Actions: actions, Audience: audience, Resources: req.Resources,
 			VramGB: req.VramGB, MaxUses: maxUses, IssuedBy: "desktop",
 			CreatedAt: now, ExpiresAt: now.Add(time.Duration(ttl) * time.Minute),
 		}

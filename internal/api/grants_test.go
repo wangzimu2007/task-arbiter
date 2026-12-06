@@ -166,3 +166,43 @@ func TestGrantExpired(t *testing.T) {
 		t.Fatalf("过期 grant 应 403，实际 %d", code)
 	}
 }
+
+func TestGrantModuleMetadataRoundTrip(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	headers := desktopGrantHeaders(s)
+
+	code, body := postWithHeaders(t, s, "/api/approval/grants", map[string]any{
+		"scope": "batch", "batchId": "batch-audio-1", "module": "audio",
+		"actions": []string{"transcribe"}, "audience": "office",
+		"maxUses": 3, "ttlMin": 60,
+	}, headers)
+	if code != 200 {
+		t.Fatalf("签发模块 grant 失败：%d %v", code, body)
+	}
+	grant := body["grant"].(map[string]any)
+	id := grant["id"].(string)
+	if grant["module"] != "audio" || grant["audience"] != "office" {
+		t.Fatalf("模块元数据未回显：%v", grant)
+	}
+	actions, _ := grant["actions"].([]any)
+	if len(actions) != 1 || actions[0] != "transcribe" {
+		t.Fatalf("actions 未回显：%v", grant)
+	}
+
+	// P0 只存元数据，旧消费语义不变：任务仍可按 grant 自动批准。
+	code, body = postAgent(t, s, "/api/tasks", map[string]any{
+		"title": "audio grant", "batchId": "batch-audio-1", "resources": []string{"cpu"},
+		"durationMin": 5, "grantId": id,
+	})
+	if code != 200 || body["task"].(map[string]any)["status"] != "approved" {
+		t.Fatalf("带模块元数据的 grant 仍应可消费：%d %v", code, body)
+	}
+
+	// 非法：提供 actions 但缺 module。
+	code, _ = postWithHeaders(t, s, "/api/approval/grants", map[string]any{
+		"scope": "batch", "batchId": "batch-audio-2", "actions": []string{"transcribe"},
+	}, headers)
+	if code != 400 {
+		t.Fatalf("actions 缺 module 应 400，实际 %d", code)
+	}
+}

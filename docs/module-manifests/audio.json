@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "module": "audio",
+  "version": "0.1.0",
+  "displayName": "本地音频",
+  "description": "P0 样例：只声明当前 MCP 已暴露的 probe/transcribe；23 个完整 action 在 P1 补齐资源/风险声明。",
+  "actions": {
+    "probe": {
+      "risk": "readonly",
+      "approval": "auto",
+      "async": false,
+      "timeoutSec": 120,
+      "resources": { "cpu": 1 },
+      "outputs": ["json"],
+      "description": "只读探测时长/格式，不修改文件。"
+    },
+    "transcribe": {
+      "risk": "background_compute",
+      "approval": "batch_grant",
+      "async": true,
+      "timeoutSec": 1800,
+      "resources": { "gpu": 1, "vramGB": 8, "cpu": 2 },
+      "limits": { "maxFiles": 20, "maxDurationSec": 7200 },
+      "outputs": ["text", "json"],
+      "description": "录音/视频转写，后台 GPU；不占前台。"
+    }
+  },
+  "forbidden": ["foreground", "destructive"],
+  "defaultOutputRoot": "桌面\\生成音频"
+}

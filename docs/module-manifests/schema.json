@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.task-arbiter/module-manifest.schema.json",
+  "title": "Task Arbiter Module Capability Manifest",
+  "description": "One manifest per execution module (audio, office-pptx, image-edit, ...). Actions are declared inside the module; approval is granted per batch by task-arbiter.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "module", "version", "actions", "forbidden"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,63}$",
+      "description": "Stable module id, lowercase kebab-case."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "displayName": { "type": "string", "maxLength": 80 },
+    "description": { "type": "string", "maxLength": 500 },
+    "actions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+      "additionalProperties": { "$ref": "#/$defs/action" }
+    },
+    "forbidden": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "foreground",
+          "destructive",
+          "external_paid",
+          "filesystem_write_outside_root"
+        ]
+      }
+    },
+    "defaultOutputRoot": {
+      "type": "string",
+      "maxLength": 260,
+      "description": "Absolute or well-known root the module may write artifacts under; enforced by the module adapter in P1."
+    }
+  },
+  "$defs": {
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["risk", "approval"],
+      "properties": {
+        "risk": {
+          "type": "string",
+          "enum": [
+            "readonly",
+            "background_compute",
+            "synthesis",
+            "foreground",
+            "destructive",
+            "external"
+          ]
+        },
+        "approval": {
+          "type": "string",
+          "enum": ["auto", "batch_grant", "explicit"],
+          "description": "auto: no user approval; batch_grant: one user gesture per batch; explicit: per-task desktop confirmation."
+        },
+        "async": { "type": "boolean", "default": true },
+        "timeoutSec": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpu": { "type": "number", "minimum": 0 },
+            "gpu": { "type": "number", "minimum": 0 },
+            "vramGB": { "type": "number", "minimum": 0 },
+            "ramGB": { "type": "number", "minimum": 0 },
+            "networkKBps": { "type": "number", "minimum": 0 },
+            "diskMB": { "type": "number", "minimum": 0 }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxFiles": { "type": "integer", "minimum": 1 },
+            "maxDurationSec": { "type": "integer", "minimum": 1 },
+            "maxBytes": { "type": "integer", "minimum": 1 },
+            "maxOutputs": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["file", "directory", "text", "json", "audio", "image", "video", "document"]
+          }
+        },
+        "description": { "type": "string", "maxLength": 300 }
+      }
+    }
+  }
+}
