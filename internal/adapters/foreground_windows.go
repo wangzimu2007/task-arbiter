@@ -17,6 +17,10 @@ var (
 	fgGetForegroundWindow      = fgUser32.NewProc("GetForegroundWindow")
 	fgGetWindowThreadProcessID = fgUser32.NewProc("GetWindowThreadProcessId")
 	fgIsWindowVisible          = fgUser32.NewProc("IsWindowVisible")
+	fgGetLastInputInfo         = fgUser32.NewProc("GetLastInputInfo")
+	fgOpenInputDesktop         = fgUser32.NewProc("OpenInputDesktop")
+	fgCloseDesktop             = fgUser32.NewProc("CloseDesktop")
+	fgGetTickCount64           = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetTickCount64")
 	fgSendMessageTimeoutW      = fgUser32.NewProc("SendMessageTimeoutW")
 	fgProcessIdToSessionId     = windows.NewLazySystemDLL("kernel32.dll").NewProc("ProcessIdToSessionId")
 )
@@ -25,13 +29,15 @@ var (
 // 在 Session 0 服务进程里调用通常拿不到用户桌面，上层必须识别 OK=false 并降级。
 func ForegroundWindowNow() ForegroundWindowInfo {
 	now := time.Now()
+	idle := foregroundIdleSec()
+	locked := inputDesktopLocked()
 	hwnd, _, _ := fgGetForegroundWindow.Call()
 	if hwnd == 0 {
-		return ForegroundWindowInfo{At: now}
+		return ForegroundWindowInfo{At: now, IdleSec: idle, Locked: locked}
 	}
 	// 隐藏控制台/非交互窗口不是用户实际前台；不要把它上报成 ForegroundKnown。
 	if visible, _, _ := fgIsWindowVisible.Call(hwnd); visible == 0 {
-		return ForegroundWindowInfo{At: now}
+		return ForegroundWindowInfo{At: now, IdleSec: idle, Locked: locked}
 	}
 	var pid uint32
 	fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
@@ -42,8 +48,39 @@ func ForegroundWindowNow() ForegroundWindowInfo {
 	title := foregroundWindowTitle(hwnd)
 	return ForegroundWindowInfo{
 		OK: true, PID: pid, Process: name, Title: title,
-		SessionID: processSessionID(pid), At: now,
+		SessionID: processSessionID(pid), IdleSec: idle, Locked: locked, At: now,
 	}
+}
+
+type lastInputInfo struct {
+	cbSize uint32
+	dwTime uint32
+}
+
+// foregroundIdleSec 返回用户最近一次键鼠输入的间隔秒数；拿不到返回 0（保守）。
+func foregroundIdleSec() int64 {
+	var li lastInputInfo
+	li.cbSize = uint32(unsafe.Sizeof(li))
+	ok, _, _ := fgGetLastInputInfo.Call(uintptr(unsafe.Pointer(&li)))
+	if ok == 0 {
+		return 0
+	}
+	tick, _, _ := fgGetTickCount64.Call()
+	now, last := uint64(tick), uint64(li.dwTime)
+	if now <= last {
+		return 0
+	}
+	return int64((now - last) / 1000)
+}
+
+// inputDesktopLocked 用 OpenInputDesktop 探测锁屏/安全桌面；打不开按锁定处理。
+func inputDesktopLocked() bool {
+	h, _, _ := fgOpenInputDesktop.Call(0, 0, 0x0001) // DESKTOP_READOBJECTS
+	if h == 0 {
+		return true
+	}
+	fgCloseDesktop.Call(h)
+	return false
 }
 
 func foregroundProcessName(pid uint32) string {

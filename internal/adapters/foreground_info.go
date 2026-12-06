@@ -12,5 +12,7 @@ type ForegroundWindowInfo struct {
 	Process   string
 	Title     string
 	SessionID uint32
+	IdleSec   int64
+	Locked    bool
 	At        time.Time
 }

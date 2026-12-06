@@ -83,6 +83,31 @@ func TestDesktopForegroundGrantUnblocksTakeover(t *testing.T) {
 	}
 }
 
+func TestForegroundIdleBypass(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	idle := int64(600)
+	s.SetForegroundReport(apibase.ForegroundReport{
+		OK: true, PID: 4242, Process: "arbiter.exe", Title: "任务仲裁", IdleSec: &idle,
+	})
+	id := createForegroundTask(t, s, "计划任务空闲放行", false)
+	code, body := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5})
+	if code != 200 {
+		t.Fatalf("用户空闲 10 分钟应放行：%d %v", code, body)
+	}
+}
+
+func TestForegroundLockedBypass(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	s.SetForegroundReport(apibase.ForegroundReport{
+		OK: true, PID: 4242, Process: "arbiter.exe", Title: "任务仲裁", Locked: true,
+	})
+	id := createForegroundTask(t, s, "锁屏放行", false)
+	code, body := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5})
+	if code != 200 {
+		t.Fatalf("锁屏应放行：%d %v", code, body)
+	}
+}
+
 // provider 缺失但游戏进程存在：确定性 fail-closed，不是静默放行。
 func TestForegroundProbeUnavailableFailClosed(t *testing.T) {
 	p := goodProbe()

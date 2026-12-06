@@ -37,6 +37,7 @@ func (a *App) startForegroundReporter() {
 				"ok": info.OK, "pid": info.PID, "process": info.Process,
 				"title": info.Title, "sessionId": info.SessionID,
 				"source": "desktop", "sampledAt": info.At,
+				"idleSec": info.IdleSec, "locked": info.Locked,
 				"providerToken": providerToken,
 			})
 			if err != nil {

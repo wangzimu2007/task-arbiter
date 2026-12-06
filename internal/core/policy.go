@@ -53,6 +53,9 @@ type ProbeResult struct {
 	ForegroundTitle     string
 	ForegroundSessionID uint32
 	ForegroundIsGame    bool
+	// ForegroundIdleSec / ForegroundLocked 来自用户会话 provider，用于“用户空闲”判定。
+	ForegroundIdleSec int64
+	ForegroundLocked  bool
 	// ForegroundBypass 是服务端已确认 takeover/manual 后的一次性放行标记（内存态）。
 	ForegroundBypass bool
 
@@ -248,6 +251,11 @@ func CPUVerdictOf(slotsFree, utilPct, gatePct int) string {
 // Admit 判定任务现在能不能启动。返回 (ok, reason)：
 //
 //	ok=false 时 reason 是给人看的中文原因（与 v1 对齐）。
+//
+// ForegroundIdleBypassSec：用户连续无输入达到该秒数（或锁屏）时，前台视为空闲。
+// 计划任务/自动链可在用户不在时合法获取前台；用户回来输入后立即恢复保护。
+const ForegroundIdleBypassSec int64 = 300
+
 func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 	if st == nil || t == nil {
 		return false, "任务或状态为空"
@@ -266,7 +274,8 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 	// P0：用户会话 provider 缺失时，若仍有已知游戏进程在跑，按 unknown 处理并
 	// fail-closed（提示显式 takeover），不再把后台游戏当“前台被占用”。
 	if _, wantsFG := t.Resources["foreground"]; wantsFG && !p.ForegroundBypass {
-		if p.ForegroundKnown {
+		userAway := p.ForegroundLocked || p.ForegroundIdleSec >= ForegroundIdleBypassSec
+		if !userAway && p.ForegroundKnown {
 			if p.ForegroundPID > 0 {
 				name := p.ForegroundProcess
 				if name == "" {
@@ -274,7 +283,7 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 				}
 				return false, "前台被用户占用（" + name + "）；需要桌面端批准 takeover"
 			}
-		} else if len(p.Foreground) > 0 {
+		} else if !userAway && !p.ForegroundKnown && len(p.Foreground) > 0 {
 			return false, "前台被占用（探针不可用，检测到游戏进程 " + strings.Join(p.Foreground, "、") + "；需要桌面端上报真实前台或显式 takeover）"
 		}
 	}

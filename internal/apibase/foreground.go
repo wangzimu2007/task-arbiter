@@ -163,6 +163,10 @@ func (s *Server) ApplyForegroundReport(p *core.ProbeResult) {
 	p.ForegroundProcess = strings.ToLower(strings.TrimSpace(rep.Process))
 	p.ForegroundTitle = strings.TrimSpace(rep.Title)
 	p.ForegroundSessionID = rep.SessionID
+	if rep.IdleSec != nil {
+		p.ForegroundIdleSec = *rep.IdleSec
+	}
+	p.ForegroundLocked = rep.Locked
 	proc := strings.TrimSuffix(strings.ToLower(p.ForegroundProcess), ".exe")
 	patterns := s.ForegroundPatterns
 	if len(patterns) == 0 {

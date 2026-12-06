@@ -611,6 +611,9 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			return http.StatusBadRequest, errBody("invalid_param", "targetPid 不能为负")
 		}
 		if !signin && requiresForeground(t) {
+			// B：用户明确空闲/锁屏时，真实前台不算“用户正在使用”；允许计划任务自行接管。
+			// 阈值 5 分钟，避免用户短暂停顿就被抢前台。provider 未上报 idle 时按 0 处理。
+			userAway := probe.ForegroundLocked || probe.ForegroundIdleSec >= core.ForegroundIdleBypassSec
 			if intent == "takeover" {
 				if !t.Manual {
 					return http.StatusConflict, map[string]any{
@@ -697,7 +700,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				probe.ForegroundBypass = true
 				t.ForegroundIntent = "takeover"
 				t.TargetPID = req.TargetPID
-			} else if probe.ForegroundKnown && probe.ForegroundPID > 0 {
+			} else if probe.ForegroundKnown && probe.ForegroundPID > 0 && !userAway {
 				code := "foreground_user_other"
 				if probe.ForegroundIsGame {
 					code = "foreground_user_playing"
@@ -707,7 +710,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					"detail":     "真实前台是用户窗口；请使用 foregroundIntent=takeover（manual）或等用户空闲",
 					"foreground": foregroundFacts(probe),
 				}
-			} else if !probe.ForegroundKnown && len(probe.Foreground) > 0 {
+			} else if !probe.ForegroundKnown && len(probe.Foreground) > 0 && !userAway {
 				return http.StatusConflict, map[string]any{
 					"error": "resource_busy", "code": "foreground_probe_unavailable",
 					"detail":     "真实前台未知（桌面端未上报或已过期），但检测到游戏进程；请打开桌面端或显式 takeover",
