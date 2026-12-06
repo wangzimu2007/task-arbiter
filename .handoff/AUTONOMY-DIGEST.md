@@ -21,3 +21,9 @@
 - T1 完成：service 部署 4228277（pid 43196），包含 S4 audit + P0 契约；build/test/前端全绿。
 - live mode=available，无 lease/pending；桌面端未重建。
 - 开始 T2：U grant 桌面签发 UI。
+## 2026-12-07 00:15
+
+- T2 完成：设置页 grant 管理面板（签发/列表/撤销）；Wails/前端/i18n/Go 全绿。
+- 部署：service 4228277 / desktop AB03253B；health 200，无 lease/pending。
+- T3 仍 blocked：等音频接口第二轮回执（data plane 拆分/executionToken）。
+- 下一轮：等待外部回执；12-09 调研到期。

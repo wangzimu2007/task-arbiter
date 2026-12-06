@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T00:06:00+08:00",
+  "updatedAt": "2026-12-07T00:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
-  "nextTaskId": "T2",
+  "nextTaskId": "T3",
   "tasks": [
     {
       "id": "T0",
@@ -38,7 +38,7 @@
     {
       "id": "T2",
       "title": "U grant 桌面签发 UI",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [
         "cmd/desktop/frontend/dist/index.html",
@@ -49,7 +49,7 @@
         "非桌面 403",
         "i18n/ui 测试通过"
       ],
-      "note": "先做 UI，不启用 module/actions 强制校验"
+      "note": "2026-12-07 00:15 完成：设置页 grant 面板（签发/列表/撤销），Wails 构建/前端/i18n/Go 通过；desktop AB03253B 已部署"
     },
     {
       "id": "T3",
@@ -68,7 +68,7 @@
         "带 grantId 时在保留段自动批准",
         "无 grant 时行为不变"
       ],
-      "note": "音频已提供 HTTP 8792/CLI/MCP，probe/transcribe 可用；但 8792 自带审批/租约，需拆分 data plane + caller 审批，且等 T1/T2；契约卡 D:\\audio-tools\\.handoff\\20261206-222500-arbiter-to-audio-contract-next.md"
+      "note": "T1/T2 已完成；阻塞在音频 data plane 拆分/executionToken 契约，等待音频域回执；卡片 D:\\audio-tools\\.handoff\\20261206-222500-arbiter-to-audio-contract-next.md"
     },
     {
       "id": "T4",
@@ -140,7 +140,7 @@
   "deploy": {
     "policy": "auto_after_gates",
     "lastDeployCommit": "4228277",
-    "lastDeployAt": "2026-12-07T00:06:00+08:00",
+    "lastDeployAt": "2026-12-07T00:15:00+08:00",
     "notes": "仅无 lease/pending、测试全绿、有回滚时自动部署；不自动做 schema/ACL/矩阵 enforce"
   },
   "research": {
@@ -165,10 +165,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T00:06:00+08:00",
-    "summary": "T1 完成：部署 4228277，测试全绿；开始 T2 U grant UI",
-    "next": "T2"
+    "at": "2026-12-07T00:15:00+08:00",
+    "summary": "T2 完成并部署 grant UI；T3 等音频契约；无 ready 任务",
+    "next": "等待音频回执/12-09 调研"
   },
-  "waitingUntil": null,
-  "blockedReason": null
+  "waitingUntil": "2026-12-09T18:05:00+08:00",
+  "blockedReason": "T3 等待音频接口契约第二轮回执；T7 调研未到期"
 }
