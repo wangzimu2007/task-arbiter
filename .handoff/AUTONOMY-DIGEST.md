@@ -32,3 +32,8 @@
 - Office 接口回执处理：P0 CLI 验收通过（manifest/doctor 独立验证 exit 0，单 JSON）。
 - 发接受卡：CLI --request、单 job 串行、COM Visible=false、executionToken 未验证前不接 broker。
 - T5 仍按计划等音频链路；P0 可做本地测试。
+## 2026-12-07 01:00
+
+- executionToken 端点完成：acquire 带 execution 返回 5 分钟一次性 token；verify 单次消费/绑定/过期；release/delete 清理。
+- 全量测试通过；部署 service ff1a521（pid 14724）；缺 token verify 实测 403 execution_required。
+- Office 接线卡已发；T3 仍等音频第二轮回执。

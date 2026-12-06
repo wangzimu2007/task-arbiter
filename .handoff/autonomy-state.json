@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T00:45:00+08:00",
+  "updatedAt": "2026-12-07T01:00:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
@@ -101,7 +101,7 @@
         "至少一个 action 端到端",
         "与音频共用 grant 契约"
       ],
-      "note": "office-docs P0 CLI 已可用（manifest/doctor 独立验证通过）；仍按计划等 T3/T4 音频后再接 broker；接受卡 C:\\Users\\wangzimu\\Documents\\office-automation\\.handoff\\20261207-004500-arbiter-to-office-p0-accepted.md"
+      "note": "Office P0 CLI 已验证；executionToken 端点 ff1a521 已上线，Office P1 可接线；仍按计划等音频链路后进 broker"
     },
     {
       "id": "T6",
@@ -135,6 +135,25 @@
         "每 3 天一次，不重复"
       ],
       "note": "research.nextAt 到期执行"
+    },
+    {
+      "id": "T8",
+      "title": "executionToken broker 端点",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/apibase",
+        "internal/api/tasks",
+        "internal/api/execution_token_test.go"
+      ],
+      "acceptance": [
+        "acquire 返回 token",
+        "verify 单次消费/绑定/过期",
+        "release 清理",
+        "全量测试"
+      ],
+      "note": "2026-12-07 01:00 完成并部署 ff1a521 pid 14724；Office 接线卡已发",
+      "evidence": "ff1a521"
     }
   ],
   "deploy": {
@@ -165,9 +184,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T00:45:00+08:00",
-    "summary": "Office P0 CLI 验收通过；发接受卡；T5 仍按顺序等待",
-    "next": "等待音频回执；T5 可提前准备但不上 broker"
+    "at": "2026-12-07T01:00:00+08:00",
+    "summary": "executionToken 端点实现/部署；Office 接线卡已发；等待音频/Office 回执",
+    "next": "等待 T3 音频契约 / Office P1 回执"
   },
   "waitingUntil": "2026-12-09T18:05:00+08:00",
   "blockedReason": "T3 等待音频接口契约第二轮回执；T7 调研未到期"
