@@ -10,3 +10,9 @@
 - 下一项：T1（S4 部署观察）或 T2（U grant UI）；两者可并行。
 - 调研：已完成模块授权/RAR 调研；下次 2026-12-09。
 - 阻塞：无。
+
+## 2026-12-06 22:25
+
+- 音频卡19回执：HTTP 8792 + CLI + MCP，probe/transcribe 可用；资源声明接受。
+- 阻塞：8792/CLI 自带 arbiter 审批/租约，违反 control/data plane 分离；已发第二轮契约卡。
+- 下一项：等音频回执 + T1/T2；T3 仍 blocked。
