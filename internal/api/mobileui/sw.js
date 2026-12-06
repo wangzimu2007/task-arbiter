@@ -1,5 +1,5 @@
 // 手机端 PWA 的离线壳：只缓存 /m 静态资源，绝不缓存 /api/**。
-const CACHE = 'arbiter-mobile-v2';
+const CACHE = 'arbiter-mobile-v3';
 const ASSETS = [
   '/m',
   '/m/manifest.webmanifest',
