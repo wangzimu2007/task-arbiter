@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T01:00:00+08:00",
+  "updatedAt": "2026-12-07T01:23:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
@@ -101,7 +101,7 @@
         "至少一个 action 端到端",
         "与音频共用 grant 契约"
       ],
-      "note": "Office P0 CLI 已验证；executionToken 端点 ff1a521 已上线，Office P1 可接线；仍按计划等音频链路后进 broker"
+      "note": "Office P0 CLI + executionToken e2e 已真实验证（task-a5031659/lease-0fe9d9bb/job-20261207-012249-1474bd42，pptx 36117B sha256 9489c11...）；仍按计划等音频链路后接 broker；Office AUTH_MODE 默认 off"
     },
     {
       "id": "T6",
@@ -184,9 +184,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T01:00:00+08:00",
-    "summary": "executionToken 端点实现/部署；Office 接线卡已发；等待音频/Office 回执",
-    "next": "等待 T3 音频契约 / Office P1 回执"
+    "at": "2026-12-07T01:23:00+08:00",
+    "summary": "Office executionToken e2e 真实通过；task/lease 已清理",
+    "next": "等待音频契约；Office 可做 P1 canary"
   },
   "waitingUntil": "2026-12-09T18:05:00+08:00",
   "blockedReason": "T3 等待音频接口契约第二轮回执；T7 调研未到期"

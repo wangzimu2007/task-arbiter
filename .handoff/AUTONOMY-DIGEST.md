@@ -37,3 +37,8 @@
 - executionToken 端点完成：acquire 带 execution 返回 5 分钟一次性 token；verify 单次消费/绑定/过期；release/delete 清理。
 - 全量测试通过；部署 service ff1a521（pid 14724）；缺 token verify 实测 403 execution_required。
 - Office 接线卡已发；T3 仍等音频第二轮回执。
+## 2026-12-07 01:23
+
+- Office executionToken e2e 真跑通过：task-a5031659 → lease-0fe9d9bb → token → verify → job done → pptx 36117B。
+- token 重放 403 execution_invalid；release/task delete 成功。
+- 证据：C:\Users\wangzimu\Documents\office-automation\.handoff\20261207-012300-office-e2e-evidence.md
