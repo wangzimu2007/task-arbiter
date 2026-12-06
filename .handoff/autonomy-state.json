@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-06T21:58:00+08:00",
+  "mode": "autonomous",
+  "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
+  "currentPhase": "P1-prereq",
+  "nextTaskId": "T2",
+  "tasks": [
+    {
+      "id": "T0",
+      "title": "P0 模块能力契约",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": ["internal/api/grants.go", "internal/api/grants_test.go", "docs/module-manifests"],
+      "acceptance": ["go build", "grant 旧行为兼容", "manifest JSON 合法"],
+      "evidence": "d921e26"
+    },
+    {
+      "id": "T1",
+      "title": "S4 audit 部署并观察",
+      "status": "ready",
+      "dependsOn": [],
+      "writeScope": [],
+      "acceptance": ["service 部署后 health 200", "lease_release_by_nonholder / renew/delete 审计可见"],
+      "note": "71a53c3 已提交未部署；选择无 active lease/pending 的窗口"
+    },
+    {
+      "id": "T2",
+      "title": "U grant 桌面签发 UI",
+      "status": "ready",
+      "dependsOn": [],
+      "writeScope": ["cmd/desktop/frontend/dist/index.html", "cmd/desktop/main.go"],
+      "acceptance": ["桌面可签发/列表/撤销 batch|gpu grant", "非桌面 403", "i18n/ui 测试通过"],
+      "note": "先做 UI，不启用 module/actions 强制校验"
+    },
+    {
+      "id": "T3",
+      "title": "音频 P1：probe/transcribe 接 batchId/grantId",
+      "status": "blocked",
+      "dependsOn": ["T1", "T2"],
+      "writeScope": ["D:\\audio-tools\\audio-runtime", "docs/module-manifests"],
+      "acceptance": ["音频 MCP 生成 batchId", "带 grantId 时在保留段自动批准", "无 grant 时行为不变"],
+      "note": "音频侧接口仍在建；先等 T1/T2 和音频接口稳定"
+    },
+    {
+      "id": "T4",
+      "title": "音频 P1 端到端验收 + 观测",
+      "status": "blocked",
+      "dependsOn": ["T3"],
+      "writeScope": [],
+      "acceptance": ["probe/transcribe 各 1 次真实任务", "grant 次数/撤销/过期测试", "审计含 module/action/batchId"],
+      "note": "需要真实音频文件与 GPU；谷时执行"
+    },
+    {
+      "id": "T5",
+      "title": "第二模块（PPT 或修图）接入",
+      "status": "blocked",
+      "dependsOn": ["T4"],
+      "writeScope": ["docs/module-manifests", "对应适配器"],
+      "acceptance": ["manifest + job envelope", "至少一个 action 端到端", "与音频共用 grant 契约"],
+      "note": "二选一；优先 PPT（CPU/文档）或修图（GPU/图像），由接口成熟度决定"
+    },
+    {
+      "id": "T6",
+      "title": "多模块 authorization_details[]",
+      "status": "blocked",
+      "dependsOn": ["T5"],
+      "writeScope": ["internal/api/grants.go", "internal/api/tasks"],
+      "acceptance": ["一个用户手势授权两个模块", "每模块独立资源/次数", "旧单模块 grant 兼容"],
+      "note": "P2；不早于两个模块验证"
+    },
+    {
+      "id": "T7",
+      "title": "调研与优化复盘",
+      "status": "ready",
+      "dependsOn": [],
+      "writeScope": [".handoff"],
+      "acceptance": ["调研来源含链接/版本/置信度", "结论写入 AUTONOMY.md 或新卡", "每 3 天一次，不重复"],
+      "note": "research.nextAt 到期执行"
+    }
+  ],
+  "deploy": {
+    "policy": "auto_after_gates",
+    "lastDeployCommit": "96bbf9f",
+    "lastDeployAt": "2026-12-06T21:20:00+08:00",
+    "notes": "仅无 lease/pending、测试全绿、有回滚时自动部署；不自动做 schema/ACL/矩阵 enforce"
+  },
+  "research": {
+    "lastAt": "2026-12-06T21:45:00+08:00",
+    "nextAt": "2026-12-09T18:05:00+08:00",
+    "topics": [
+      "模块 capability/batch 授权与 RAR 最新实践",
+      "OAuth RAR / capability token 在本地多模块的适用性",
+      "PPT/修图模块的接口与资源声明模式"
+    ]
+  },
+  "reporting": {
+    "mode": "milestone_or_blocked_only",
+    "digestPath": ".handoff/AUTONOMY-DIGEST.md"
+  },
+  "stopConditions": [
+    "删除/覆盖生产数据、schema 迁移/恢复",
+    "账号/密钥/权限/UAC",
+    "付费、对外发布/发消息/合并外部仓库",
+    "安全边界放宽（foreground grant、模型自批、绕过 S1）",
+    "两个互斥架构方向或验收标准不清",
+    "连续 3 轮同一阻塞"
+  ],
+  "lastRun": {
+    "at": "2026-12-06T21:58:00+08:00",
+    "summary": "P0 契约完成并提交；自主推进协议建立",
+    "next": "T1/T2 可并行：S4 部署观察 + U grant UI"
+  },
+  "waitingUntil": null,
+  "blockedReason": null
+}

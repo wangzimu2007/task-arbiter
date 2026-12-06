@@ -4,6 +4,10 @@
 > `PROGRESS.md`（按时间的事实日志）、`docs/V2-COMPLETE-REPORT.md`（验收报告）、
 > `docs/PENDING-FIXES.md`（待修清单）、`docs/HARDCODES.md`（路径规范）、
 > `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-02 12:10。
+>
+> **自主推进入口（2026-12-06 起）**：每日 3 次自动检查点已改为读
+> `.handoff/AUTONOMY.md` + `.handoff/autonomy-state.json` + `.handoff/AUTONOMY-PLAN.md`
+> 自动开工；用户已授权不再逐次询问是否开始。汇报看 `.handoff/AUTONOMY-DIGEST.md`。
 
 ## 一句话状态
 
