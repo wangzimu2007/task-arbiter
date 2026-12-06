@@ -27,3 +27,8 @@
 - 部署：service 4228277 / desktop AB03253B；health 200，无 lease/pending。
 - T3 仍 blocked：等音频接口第二轮回执（data plane 拆分/executionToken）。
 - 下一轮：等待外部回执；12-09 调研到期。
+## 2026-12-07 00:45
+
+- Office 接口回执处理：P0 CLI 验收通过（manifest/doctor 独立验证 exit 0，单 JSON）。
+- 发接受卡：CLI --request、单 job 串行、COM Visible=false、executionToken 未验证前不接 broker。
+- T5 仍按计划等音频链路；P0 可做本地测试。

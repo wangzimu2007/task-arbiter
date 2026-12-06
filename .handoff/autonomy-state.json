@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T00:15:00+08:00",
+  "updatedAt": "2026-12-07T00:45:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
@@ -101,7 +101,7 @@
         "至少一个 action 端到端",
         "与音频共用 grant 契约"
       ],
-      "note": "二选一；优先 PPT（CPU/文档）或修图（GPU/图像），由接口成熟度决定"
+      "note": "office-docs P0 CLI 已可用（manifest/doctor 独立验证通过）；仍按计划等 T3/T4 音频后再接 broker；接受卡 C:\\Users\\wangzimu\\Documents\\office-automation\\.handoff\\20261207-004500-arbiter-to-office-p0-accepted.md"
     },
     {
       "id": "T6",
@@ -165,9 +165,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T00:15:00+08:00",
-    "summary": "T2 完成并部署 grant UI；T3 等音频契约；无 ready 任务",
-    "next": "等待音频回执/12-09 调研"
+    "at": "2026-12-07T00:45:00+08:00",
+    "summary": "Office P0 CLI 验收通过；发接受卡；T5 仍按顺序等待",
+    "next": "等待音频回执；T5 可提前准备但不上 broker"
   },
   "waitingUntil": "2026-12-09T18:05:00+08:00",
   "blockedReason": "T3 等待音频接口契约第二轮回执；T7 调研未到期"
