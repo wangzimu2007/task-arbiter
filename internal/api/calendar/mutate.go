@@ -15,6 +15,10 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 	if !s.Decode(w, r, &req) {
 		return
 	}
+	// S3：automation 是调度策略写权限，只允许完整桌面身份/用户手势修改；AI 只读。
+	if req.Automation != nil && !s.RequireDesktopIdentity(w, r) {
+		return
+	}
 	if strings.TrimSpace(req.Title) == "" {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "title 必填"))
 		return
@@ -164,6 +168,10 @@ func (s *Server) handleCalendarDelete(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 	var req BlockReq
 	if !s.Decode(w, r, &req) {
+		return
+	}
+	// S3：automation 是调度策略写权限，只允许完整桌面身份/用户手势修改；AI 只读。
+	if req.Automation != nil && !s.RequireDesktopIdentity(w, r) {
 		return
 	}
 	if strings.TrimSpace(req.Title) == "" || !ValidDays(req.Days) {
