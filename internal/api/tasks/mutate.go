@@ -403,6 +403,11 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		HandoffFromTaskID string `json:"handoffFromTaskId"`
 		// U3：待批准任务可用桌面签发的 grant 免逐条批准。
 		GrantID string `json:"grantId"`
+		// P1：可选执行范围；提供时 acquire 响应返回一次性 executionToken。
+		Execution *struct {
+			Module string `json:"module"`
+			Action string `json:"action"`
+		} `json:"execution"`
 	}
 	if !s.Decode(w, r, &req) {
 		return
@@ -410,6 +415,18 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	if req.PID < 0 {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "pid 必须是非负整数"))
 		return
+	}
+	if req.Execution != nil {
+		req.Execution.Module = strings.TrimSpace(req.Execution.Module)
+		req.Execution.Action = strings.TrimSpace(req.Execution.Action)
+		if req.Execution.Module == "" || req.Execution.Action == "" {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "execution.module/action 不能为空"))
+			return
+		}
+		if len(req.Execution.Module) > 64 || len(req.Execution.Action) > 64 {
+			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "execution.module/action 最长 64 字符"))
+			return
+		}
 	}
 	// T70：成功签发租约后补一条结构化日志（taskId/leaseId/requestId 可关联审计与排障）。
 	var acquiredTaskID, acquiredLeaseID string
@@ -440,11 +457,13 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					"taskId": t.ID, "leaseId": l.ID, "batchId": t.BatchID,
 					"onBehalfOf": t.OnBehalfOf, "idempotent": true,
 				})
-				return http.StatusOK, map[string]any{
+				resp := map[string]any{
 					"ok": true, "idempotent": true, "batchId": t.BatchID,
 					"lease": leaseOut, "task": taskOut, "reportToken": reportToken,
 					"holderPid": l.HolderPID,
 				}
+				attachExecutionToken(s.Server, resp, t.ID, l.ID, req.Execution)
+				return http.StatusOK, resp
 			}
 			if t.Status == core.TaskRunning {
 				RecordEvent(s.Server, "runtime_batch_lease_lost", ActorOfRequest(r), map[string]any{
@@ -1090,6 +1109,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		//   holderPid   —— 本次租约记录的调用方 PID（0 = 反查失败，后续上报会被拒）。
 		body["reportToken"] = reportToken
 		body["holderPid"] = holderPID
+		attachExecutionToken(s.Server, body, leaseOut.TaskID, leaseOut.ID, req.Execution)
 		acquiredTaskID, acquiredLeaseID = leaseOut.TaskID, leaseOut.ID
 		return http.StatusOK, body
 	})
@@ -1473,6 +1493,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	if logLeaseID != "" {
 		logTaskEvent(r, "lease released", logTaskID, logLeaseID, "result", logResult)
 	}
+	s.RevokeExecutionTokensForTask(logTaskID)
 	if logLeaseID != "" && releaseBatchID != "" {
 		RecordEvent(s.Server, "runtime_batch_lease_released", ActorOfRequest(r), map[string]any{
 			"taskId": logTaskID, "leaseId": logLeaseID, "batchId": releaseBatchID, "result": logResult,
@@ -1630,6 +1651,7 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		return http.StatusOK, map[string]any{"ok": true, "returnedDebts": []string{}}
 	})
 	if deletedID != "" {
+		s.RevokeExecutionTokensForTask(deletedID)
 		logTaskEvent(r, "task deleted", deletedID, "")
 	}
 }
@@ -1846,4 +1868,19 @@ func registryPreapproved(st *core.State, title string) (bool, string, bool) {
 		}
 	}
 	return false, "", false
+}
+
+func attachExecutionToken(s *apibase.Server, body map[string]any, taskID, leaseID string, ex *struct {
+	Module string `json:"module"`
+	Action string `json:"action"`
+}) {
+	if ex == nil {
+		return
+	}
+	token, expiresAt := s.IssueExecutionToken(taskID, leaseID, ex.Module, ex.Action)
+	if token == "" {
+		return
+	}
+	body["executionToken"] = token
+	body["executionTokenExpiresAt"] = expiresAt.Format(time.RFC3339)
 }

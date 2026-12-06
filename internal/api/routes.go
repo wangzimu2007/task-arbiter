@@ -65,6 +65,7 @@ func (s *Server) Handler() http.Handler {
 	// 与 /api/health（存活）区分；访问控制与 /api/state 一致。
 	mux.HandleFunc("/api/ready", s.handleReady)
 	// 用户会话代理上报的真实前台事实（内存 TTL；桌面 capability）。
+	mux.HandleFunc("/api/executions/verify", s.ServeExecutionVerify)
 	mux.HandleFunc("/api/foreground/provider-token", s.ServeForegroundProviderToken)
 	mux.HandleFunc("/api/foreground/report", s.ServeForegroundReport)
 	mux.HandleFunc("/api/foreground", s.ServeForeground)

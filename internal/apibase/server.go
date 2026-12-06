@@ -161,6 +161,10 @@ type Server struct {
 	foregroundRecv  time.Time
 	foregroundToken string
 
+	// P1 execution token：内存一次性凭据，绑定 task/lease/module/action。
+	executionMu     sync.Mutex
+	executionTokens map[string]*executionTokenRecord
+
 	// WechatHTTPClient 是服务端代发微信推送的 HTTP 客户端注入点（nil = 默认 8s 超时）。
 	// 单测/真机验证指向本地假 HTTP 服务；生产不设置，走默认。
 	WechatHTTPClient *http.Client
