@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06T22:25:00+08:00",
+  "updatedAt": "2026-12-07T00:06:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
@@ -26,19 +26,19 @@
     {
       "id": "T1",
       "title": "S4 audit 部署并观察",
-      "status": "ready",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [],
       "acceptance": [
         "service 部署后 health 200",
         "lease_release_by_nonholder / renew/delete 审计可见"
       ],
-      "note": "71a53c3 已提交未部署；选择无 active lease/pending 的窗口"
+      "note": "2026-12-07 00:06 service deployed 4228277 pid 43196；S4 audit/P0 契约 live；health 200"
     },
     {
       "id": "T2",
       "title": "U grant 桌面签发 UI",
-      "status": "ready",
+      "status": "doing",
       "dependsOn": [],
       "writeScope": [
         "cmd/desktop/frontend/dist/index.html",
@@ -139,8 +139,8 @@
   ],
   "deploy": {
     "policy": "auto_after_gates",
-    "lastDeployCommit": "96bbf9f",
-    "lastDeployAt": "2026-12-06T21:20:00+08:00",
+    "lastDeployCommit": "4228277",
+    "lastDeployAt": "2026-12-07T00:06:00+08:00",
     "notes": "仅无 lease/pending、测试全绿、有回滚时自动部署；不自动做 schema/ACL/矩阵 enforce"
   },
   "research": {
@@ -165,9 +165,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-06T22:25:00+08:00",
-    "summary": "音频卡19回执验收：接口可用，但发现 data plane 自带审批冲突；发出第二轮契约卡",
-    "next": "等音频回执 + T1/T2；不误开 T3"
+    "at": "2026-12-07T00:06:00+08:00",
+    "summary": "T1 完成：部署 4228277，测试全绿；开始 T2 U grant UI",
+    "next": "T2"
   },
   "waitingUntil": null,
   "blockedReason": null

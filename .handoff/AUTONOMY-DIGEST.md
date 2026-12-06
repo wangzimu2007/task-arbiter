@@ -16,3 +16,8 @@
 - 音频卡19回执：HTTP 8792 + CLI + MCP，probe/transcribe 可用；资源声明接受。
 - 阻塞：8792/CLI 自带 arbiter 审批/租约，违反 control/data plane 分离；已发第二轮契约卡。
 - 下一项：等音频回执 + T1/T2；T3 仍 blocked。
+## 2026-12-07 00:06
+
+- T1 完成：service 部署 4228277（pid 43196），包含 S4 audit + P0 契约；build/test/前端全绿。
+- live mode=available，无 lease/pending；桌面端未重建。
+- 开始 T2：U grant 桌面签发 UI。
