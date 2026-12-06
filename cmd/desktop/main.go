@@ -363,6 +363,25 @@ func (a *App) AuthorizeForegroundTakeover(id string) (string, error) {
 	return a.result(out, code)
 }
 
+// ListApprovalGrants 返回当前内存中的临时授权 grant（桌面 capability）。
+func (a *App) ListApprovalGrants() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/approval/grants", nil)
+	return a.result(out, code)
+}
+
+// IssueApprovalGrant 由桌面用户手势签发临时授权；payload 与 POST /api/approval/grants 一致。
+func (a *App) IssueApprovalGrant(payload string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/approval/grants", []byte(payload))
+	return a.result(out, code)
+}
+
+// RevokeApprovalGrant 撤销一个 grant（立即失效）。
+func (a *App) RevokeApprovalGrant(id string) (string, error) {
+	path := "/api/approval/grants/" + url.PathEscape(strings.TrimSpace(id)) + "/revoke"
+	out, code := a.srv.HandleJSON("POST", path, nil)
+	return a.result(out, code)
+}
+
 // ApproveTaskWithTTL 是带有效期的人工批准（5..240 分钟）。
 // 不修改 arbiterAPI 最小面：本地/远端实现可选支持，不支持时退回默认批准。
 func (a *App) ApproveTaskWithTTL(id string, ttlMin int) (string, error) {

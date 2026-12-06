@@ -3222,6 +3222,60 @@
                 <ul id="mobilePairPendingList" style="list-style:none;margin:0;padding:0"></ul>
               </div>
             </div>
+            <!-- U2：临时授权 grant。桌面用户手势签发；模型只能消费。 -->
+            <div class="set-card" id="setCardGrants">
+              <h5 data-i18n="grant.title">临时授权（grant）</h5>
+              <p data-i18n="grant.hint" class="note">桌面用户签发，模型只能消费、不能创建；重启服务即失效。foreground 不允许走 grant。</p>
+              <div class="set-row">
+                <div class="set-field" style="width:120px">
+                  <label data-i18n="grant.scope">范围</label>
+                  <select id="grantScope">
+                    <option value="batch" data-i18n="grant.scopeBatch">batch</option>
+                    <option value="gpu" data-i18n="grant.scopeGpu">gpu</option>
+                  </select>
+                </div>
+                <div class="set-field" style="width:230px">
+                  <label data-i18n="grant.batchId">batchId</label>
+                  <input id="grantBatchId" type="text" maxlength="128" autocomplete="off" placeholder="batch-office-..." />
+                </div>
+                <div class="set-field" style="width:110px">
+                  <label data-i18n="grant.vram">VRAM GB</label>
+                  <input id="grantVram" type="number" min="0" step="0.5" placeholder="8" />
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-field" style="width:100px">
+                  <label data-i18n="grant.ttl">TTL（分）</label>
+                  <select id="grantTtl">
+                    <option value="5">5</option><option value="15">15</option>
+                    <option value="30" selected>30</option><option value="60">60</option>
+                  </select>
+                </div>
+                <div class="set-field" style="width:100px">
+                  <label data-i18n="grant.maxUses">次数</label>
+                  <input id="grantMaxUses" type="number" min="1" max="100" value="3" />
+                </div>
+                <div class="set-field" style="width:150px">
+                  <label data-i18n="grant.module">模块（可选）</label>
+                  <input id="grantModule" type="text" maxlength="64" placeholder="audio" />
+                </div>
+                <div class="set-field" style="width:140px">
+                  <label data-i18n="grant.audience">调用方（可选）</label>
+                  <input id="grantAudience" type="text" maxlength="64" placeholder="office" />
+                </div>
+                <div class="set-field" style="width:170px">
+                  <label data-i18n="grant.actions">动作（逗号分隔）</label>
+                  <input id="grantActions" type="text" maxlength="300" placeholder="transcribe,denoise" />
+                </div>
+              </div>
+              <div class="sched-actions">
+                <button id="grantIssue" type="button" data-i18n="grant.issue">签发授权</button>
+                <button id="grantRefresh" type="button" data-i18n="grant.refresh">刷新</button>
+                <span class="onb-msg" id="grantMsg" role="status"></span>
+              </div>
+              <div id="grantList" style="margin-top:10px"></div>
+            </div>
+
             <!-- T25 日历订阅（只读）：地址含令牌，等同密码；只在服务模式 + 局域网访问时对外可用。 -->
             <div class="set-card" id="setCardIcs">
               <h5 data-i18n="ics.title">日历订阅（ICS）</h5>
@@ -4567,6 +4621,28 @@ const I18N = {
     "settings.lanPortPlaceholder": "0 = 跟随服务端口",
     "settings.lanPortTitle": "0 = 跟随服务端口；改端口需要重启服务才生效",
     // D1：手机配对（桌面端签发一次性码，手机 /m 页手输；不引二维码/第三方依赖）
+    "grant.title": "临时授权（grant）",
+    "grant.hint": "桌面用户签发，模型只能消费、不能创建；重启服务即失效。foreground 不允许走 grant。",
+    "grant.scope": "范围",
+    "grant.scopeBatch": "batch（批）",
+    "grant.scopeGpu": "gpu（显卡）",
+    "grant.batchId": "批次 ID",
+    "grant.vram": "显存 GB",
+    "grant.ttl": "TTL（分）",
+    "grant.maxUses": "次数",
+    "grant.module": "模块（可选）",
+    "grant.audience": "调用方（可选）",
+    "grant.actions": "动作（逗号分隔）",
+    "grant.issue": "签发授权",
+    "grant.refresh": "刷新",
+    "grant.empty": "当前没有临时授权。",
+    "grant.revoke": "撤销",
+    "grant.issued": "已签发",
+    "grant.failed": "操作失败：{detail}",
+    "grant.revokeConfirm": "撤销 {id}？撤销后立即失效。",
+    "grant.uses": "已用 {used}/{max}",
+    "grant.scopeLine": "{scope} · {module} · 动作 {actions}",
+    "grant.expires": "至 {at}",
     "mobilePair.title": "手机配对",
     "mobilePair.hint": "手机先经 Tailscale Serve 打开 /m，再在电脑端点「生成配对码」，5 分钟内手输完成配对。配对后的手机只能查看状态、批准待批准任务，不能改设置、签发授权或强杀进程。",
     "mobilePair.issue": "生成配对码",
@@ -6489,6 +6565,28 @@ const I18N = {
     "settings.lanPortPlaceholder": "0 = follow the service port",
     "settings.lanPortTitle": "0 = follow the service port; port changes apply after restarting the service",
     // D1: phone pairing (one-time code issued by the desktop app, typed on the phone /m page)
+    "grant.title": "Temporary grants",
+    "grant.hint": "Issued by the desktop user; the model may consume but not create. Grants expire when the service restarts. foreground is not allowed.",
+    "grant.scope": "Scope",
+    "grant.scopeBatch": "batch",
+    "grant.scopeGpu": "gpu",
+    "grant.batchId": "batchId",
+    "grant.vram": "VRAM GB",
+    "grant.ttl": "TTL (min)",
+    "grant.maxUses": "Uses",
+    "grant.module": "Module (optional)",
+    "grant.audience": "Audience (optional)",
+    "grant.actions": "Actions (comma-separated)",
+    "grant.issue": "Issue grant",
+    "grant.refresh": "Refresh",
+    "grant.empty": "No temporary grants.",
+    "grant.revoke": "Revoke",
+    "grant.issued": "Grant issued",
+    "grant.failed": "Operation failed: {detail}",
+    "grant.revokeConfirm": "Revoke {id}? It takes effect immediately.",
+    "grant.uses": "Used {used}/{max}",
+    "grant.scopeLine": "{scope} · {module} · {actions}",
+    "grant.expires": "until {at}",
     "mobilePair.title": "Phone pairing",
     "mobilePair.hint": "Open /m on the phone through Tailscale Serve, click \"Generate pairing code\" here, then type the code on the phone within 5 minutes. A paired phone can only view state and approve pending tasks; it cannot change settings, issue grants, or force-kill processes.",
     "mobilePair.issue": "Generate pairing code",
@@ -17349,6 +17447,106 @@ function auditCategoryLabel(cat, tf) {
     let mobilePairPollTimer = null;
     const pref = () => (uiLocal || (uiLocal = uiPrefs()));
 
+    function grantMsg(text, isError) {
+      const m = $("grantMsg");
+      if (!m) return;
+      m.textContent = text || "";
+      m.style.color = isError ? "var(--danger, #b42318)" : "var(--muted)";
+    }
+
+    async function loadApprovalGrants() {
+      const box = $("grantList");
+      if (!box) return;
+      try {
+        const raw = await window.go.main.App.ListApprovalGrants();
+        let data;
+        try { data = JSON.parse(raw); } catch (e) { data = null; }
+        if (!data || data.ok !== true) {
+          box.innerHTML = '<div class="empty">' + escHtml(t("grant.failed", { detail: raw || "?" })) + '</div>';
+          return;
+        }
+        const items = Array.isArray(data.grants) ? data.grants : [];
+        if (!items.length) {
+          box.innerHTML = '<div class="empty">' + escHtml(t("grant.empty")) + '</div>';
+          return;
+        }
+        box.innerHTML = items.map(function (g) {
+          const id = escHtml(g.id || "");
+          const actions = Array.isArray(g.actions) ? g.actions.join(", ") : "";
+          const line = t("grant.scopeLine", {
+            scope: g.scope || "?",
+            module: g.module || "—",
+            actions: actions || "—"
+          });
+          const meta = t("grant.uses", { used: g.uses || 0, max: g.maxUses || 0 }) + " · " +
+            t("grant.expires", { at: String(g.expiresAt || "").replace("T", " ").slice(0, 16) });
+          return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)">' +
+            '<div style="min-width:0"><b style="font-size:12px">' + escHtml(line) + '</b>' +
+            '<div class="muted" style="font-size:12px">' + escHtml(meta) + '</div></div>' +
+            '<button type="button" data-grant-revoke="' + id + '">' + escHtml(t("grant.revoke")) + '</button></div>';
+        }).join("");
+      } catch (e) {
+        box.innerHTML = '<div class="empty">' + escHtml(t("grant.failed", { detail: String(e) })) + '</div>';
+      }
+    }
+
+    async function issueApprovalGrant() {
+      if (!window.go || !window.go.main || !window.go.main.App) return;
+      const scope = ($("grantScope") && $("grantScope").value) || "batch";
+      const actions = String(($("grantActions") && $("grantActions").value) || "")
+        .split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+      const payload = {
+        scope: scope,
+        ttlMin: parseInt(($("grantTtl") && $("grantTtl").value) || "30", 10) || 30,
+        maxUses: parseInt(($("grantMaxUses") && $("grantMaxUses").value) || "1", 10) || 1,
+        module: String(($("grantModule") && $("grantModule").value) || "").trim(),
+        audience: String(($("grantAudience") && $("grantAudience").value) || "").trim(),
+        actions: actions
+      };
+      if (scope === "batch") {
+        payload.batchId = String(($("grantBatchId") && $("grantBatchId").value) || "").trim();
+      } else {
+        payload.vramGB = parseFloat(($("grantVram") && $("grantVram").value) || "0") || 0;
+      }
+      try {
+        const raw = await window.go.main.App.IssueApprovalGrant(JSON.stringify(payload));
+        let data;
+        try { data = JSON.parse(raw); } catch (e) { data = null; }
+        if (!data || data.ok !== true) {
+          grantMsg(t("grant.failed", { detail: raw || "?" }), true);
+          return;
+        }
+        grantMsg(t("grant.issued"), false);
+        await loadApprovalGrants();
+      } catch (e) {
+        grantMsg(t("grant.failed", { detail: String(e) }), true);
+      }
+    }
+
+    async function revokeApprovalGrant(id) {
+      const yes = await askConfirm(t("grant.revokeConfirm", { id: id }), "", t("grant.revoke"));
+      if (!yes) return;
+      try {
+        const raw = await window.go.main.App.RevokeApprovalGrant(id);
+        let data;
+        try { data = JSON.parse(raw); } catch (e) { data = null; }
+        if (!data || data.ok !== true) {
+          grantMsg(t("grant.failed", { detail: raw || "?" }), true);
+          return;
+        }
+        await loadApprovalGrants();
+      } catch (e) {
+        grantMsg(t("grant.failed", { detail: String(e) }), true);
+      }
+    }
+
+    if ($("grantIssue")) $("grantIssue").addEventListener("click", issueApprovalGrant);
+    if ($("grantRefresh")) $("grantRefresh").addEventListener("click", loadApprovalGrants);
+    document.addEventListener("click", function (e) {
+      const b = e.target && e.target.closest ? e.target.closest("[data-grant-revoke]") : null;
+      if (b) revokeApprovalGrant(b.dataset.grantRevoke);
+    });
+
     // ---------- 打开 / 关闭 ----------
     function openDrawer() {
       const mask = $("settingsMask");
@@ -17357,6 +17555,7 @@ function auditCategoryLabel(cat, tf) {
       syncPrefsToUI();
       fillStatic();
       loadServerSide();
+      loadApprovalGrants();
       if (typeof refreshDeskPrefs === "function") refreshDeskPrefs();   // 外观偏好重新从 desktop.json 拉一次
       const first = document.querySelector("#setNav button");
       if (first) first.focus();
