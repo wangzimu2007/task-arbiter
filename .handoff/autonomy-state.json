@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-08T07:35:00+08:00",
+  "updatedAt": "2026-12-08T07:43:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
@@ -187,9 +187,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-08T07:35:00+08:00",
-    "summary": "部署 550f312：freeUntil=当前有效free窗口结束；live freeUntil=12:00；补跑 lease 仍活",
-    "next": "等 lease 释放；12-09 调研"
+    "at": "2026-12-08T07:43:00+08:00",
+    "summary": "部署 f018854：桌面“临时切换”一次性覆盖（任意日期/跨日 free|reserved），后端/live 冒烟通过",
+    "next": "桌面真机 UI 验收；等补跑 lease 释放；12-09 调研"
   },
   "waitingUntil": "2026-12-08T09:23:09+08:00",
   "blockedReason": null

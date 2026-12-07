@@ -94,3 +94,7 @@
 
 - 部署 550f312：freeUntil 改为当前有效 free 窗口结束，与 freeWindows[0] 对齐；live canRun=true/freeUntil=12:00。
 - freeWindows/reservedWindows 保持合并后的 effective 区间；补跑 lease-b23dbc30 仍活。
+## 2026-12-08 07:43
+
+- 新增桌面“临时切换”一次性状态覆盖：任意日期/时间、跨日、free|reserved；后端 /api/status-overrides + Wails 绑定 + UI 弹层。
+- 只影响新 acquire，不打断运行中 lease；live 创建/列表/删除冒烟 1/1/0。服务 f018854，桌面 BCF885。
