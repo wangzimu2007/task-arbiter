@@ -4,7 +4,7 @@
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
-  "nextTaskId": "T5",
+  "nextTaskId": "T6",
   "tasks": [
     {
       "id": "T0",
@@ -90,7 +90,7 @@
     {
       "id": "T5",
       "title": "第二模块（PPT 或修图）接入",
-      "status": "ready",
+      "status": "done",
       "dependsOn": [
         "T4"
       ],
@@ -103,12 +103,13 @@
         "至少一个 action 端到端",
         "与音频共用 grant 契约"
       ],
-      "note": "Office P0/P1 + e2e 已通过；下一步 broker 专用启动器/canary；等音频 status 归一不阻塞"
+      "note": "T5 broker launcher + 3 canary 通过；Office AUTH_MODE=required；lease/pending 归零",
+      "evidence": "3 canary: task-ecea0da4/task-e2feb5a2/task-cc32844e"
     },
     {
       "id": "T6",
       "title": "多模块 authorization_details[]",
-      "status": "blocked",
+      "status": "ready",
       "dependsOn": [
         "T5"
       ],
@@ -121,7 +122,7 @@
         "每模块独立资源/次数",
         "旧单模块 grant 兼容"
       ],
-      "note": "P2；不早于两个模块验证"
+      "note": "等 T5 done；可开始多模块 authorization_details[]，先不改 existing single-module contract"
     },
     {
       "id": "T7",
@@ -187,8 +188,8 @@
   ],
   "lastRun": {
     "at": "2026-12-07T08:45:00+08:00",
-    "summary": "音频 status 归一完成；T4/P1 闭环；T5 ready",
-    "next": "T5 Office broker canary"
+    "summary": "T5 3 canary 全部通过；T6 ready",
+    "next": "T6 多模块授权"
   },
   "waitingUntil": null,
   "blockedReason": null
