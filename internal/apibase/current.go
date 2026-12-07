@@ -77,6 +77,11 @@ func AccessView(st *core.State, now time.Time) map[string]any {
 		reason = "available"
 	}
 	freeUntil := ""
+	if canRun && len(freeWindows) > 0 {
+		if end, ok := freeWindows[0]["end"].(core.Time); ok {
+			freeUntil = end.Std().Format(time.RFC3339)
+		}
+	}
 	if !canRun {
 		// canRun=false 时不要展示一个未来/无效的 freeUntil。
 		return map[string]any{
@@ -91,19 +96,6 @@ func AccessView(st *core.State, now time.Time) map[string]any {
 			"freeWindows":     freeWindows,
 			"reservedWindows": reservedWindows,
 			"note":            "canRun 是唯一准入判断；currentAway 只是当前可用块，不是保留段；不要只认固定谷时。",
-		}
-	}
-	for i := range st.Timetable.Blocks {
-		b := &st.Timetable.Blocks[i]
-		if b.Policy != core.PolicyFree || !b.ActiveAt(&st.Timetable, now) {
-			continue
-		}
-		_, end, ok := b.SpanOn(now)
-		if !ok {
-			continue
-		}
-		if end.Format(time.RFC3339) > freeUntil {
-			freeUntil = end.Format(time.RFC3339)
 		}
 	}
 	return map[string]any{
