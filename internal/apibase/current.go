@@ -62,10 +62,15 @@ func AwayWindows(st *core.State, now time.Time) []map[string]any {
 // 不要把 currentAway.title 或固定谷时当成保留判断。
 func AccessView(st *core.State, now time.Time) map[string]any {
 	mode := st.Timetable.ModeAt(now)
-	away := CurrentBlockInfo(st, now, core.PolicyFree)
-	reserved := CurrentBlockInfo(st, now, core.PolicyBusy)
-	signin := CurrentSignin(st, now)
 	canRun := mode == core.ModeAvailable
+	// only expose the effective block: a free block can override a reserved block.
+	var away, reserved map[string]any
+	if canRun {
+		away = CurrentBlockInfo(st, now, core.PolicyFree)
+	} else {
+		reserved = CurrentBlockInfo(st, now, core.PolicyBusy)
+	}
+	signin := CurrentSignin(st, now)
 	reason := string(mode)
 	if canRun {
 		reason = "available"
