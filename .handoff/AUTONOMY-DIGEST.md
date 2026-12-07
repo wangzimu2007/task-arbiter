@@ -63,3 +63,7 @@
 - 新增 GET /api/access：canRun/freeUntil/currentAway/currentReserved；live 验证 freeUntil=19:00。
 - clone executionToken 增 explicit claim：audio/clone 仅 manual/ApprovedAt 签发；verify 返回 explicit；未批准 403。
 - 全量测试绿；部署 9cef3c4（pid 56372）；音频域 access/clone 卡已发。
+## 2026-12-07 09:05
+
+- T7 调研循环已存在：lastAt=2026-12-06T21:45、nextAt=2026-12-09T18:05、topics 已入 state；无需重复实现。
+- T0–T8 全部完成；当前阶段 done；保留定时调研/监控。

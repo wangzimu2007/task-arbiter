@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T09:00:00+08:00",
+  "updatedAt": "2026-12-07T09:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "P1-prereq",
-  "nextTaskId": "T7",
+  "currentPhase": "done",
+  "nextTaskId": null,
   "tasks": [
     {
       "id": "T0",
@@ -127,7 +127,7 @@
     {
       "id": "T7",
       "title": "调研与优化复盘",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [
         ".handoff"
@@ -137,7 +137,7 @@
         "结论写入 AUTONOMY.md 或新卡",
         "每 3 天一次，不重复"
       ],
-      "note": "已补 /api/access 准入契约、clone explicit token claim、T6 多模块 grant；剩余总体验收/收尾"
+      "note": "调研循环已实现：lastAt=2026-12-06T21:45+08:00, nextAt=2026-12-09T18:05+08:00；topics 在 state；不重复已有结论。无需额外代码。"
     },
     {
       "id": "T8",
@@ -187,9 +187,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T09:00:00+08:00",
-    "summary": "T6+access+clone explicit 完成并部署 9cef3c4；全量测试绿",
-    "next": "T7 收尾"
+    "at": "2026-12-07T09:05:00+08:00",
+    "summary": "T7 调研循环已存在，全部 T 任务完成；下一次调研 12-09 18:05",
+    "next": "保持定时研究/监控"
   },
   "waitingUntil": null,
   "blockedReason": null
