@@ -67,3 +67,8 @@
 
 - T7 调研循环已存在：lastAt=2026-12-06T21:45、nextAt=2026-12-09T18:05、topics 已入 state；无需重复实现。
 - T0–T8 全部完成；当前阶段 done；保留定时调研/监控。
+## 2026-12-07 12:08
+
+- 自主检查点：无 ready/doing 任务，T0–T8 已完成。
+- 发现并修复 access 语义：free 覆盖保留段时 currentReserved 应为 null；部署 5bef148（pid 51344）。
+- live access：canRun=true、freeUntil=19:00；下一次调研 2026-12-09 18:05。
