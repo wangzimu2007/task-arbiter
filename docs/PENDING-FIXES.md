@@ -1112,8 +1112,9 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   `go build ./...` + `go test ./internal/api ./internal/apibase`，盯 `TestAccessEndpointAvailable/Reserved`。
 - [ ] **P2 T4 音频独立 e2e 未做**：T3 标 done 只凭音频域自测/回执（摘要 08:50 明说「不拿音频自测当 arbiter 证据」）。
   需起 8792 + GPU 谷时，跑 transcribe/verify/cancel 全链并自收 artifacts。
-- [ ] **P2 soak 又停摆两天**：`soak-24h-20261204-084244` 最后采样 12-05 08:39（watchdog 08:43 后静默），
-  12-07 09:00:37 才新起进程。需确认拉起者与自愈机制，否则数据缺口要写进 soak 结论。
+- [x] **P2 soak「停摆两天」判断有误（14:00 已核正）**：`soak-24h-20261204-084244` 是 **288 采样 / 24.03h / health 失败 0**，
+  watchdog 12-05 08:43「到达截止时间，退出」= 正常收尾，不是停摆。但 24h 内 **13 个 pid**（13 次重启），
+  只能写「24h 内无 health 失败」，不能写「连续 24h 稳定」。详见 `PROGRESS.md` 14:00 段。
 - [ ] **P2 延期队列仍无自动重试**：`deferred\` 现在为空，但只是 `Clear-Deferred` 在**同任务下次成功**时清旧记录
   （`wrap-task.ps1:94-121,426`），没有「重试被拒的那一次」；也没有非空告警。
   仍按 12-04 修法：加消费端或让 `daily-health` 对非空延期告警。
@@ -1122,3 +1123,17 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P3 `scripts/deploy-elevated.ps1.bak-20261205-115641` 未入库**：属部署脚本备份产物，应加 `.gitignore`
   或清理；不要提交进版本库。
 - [ ] **P2 175 个提交未 push**：`origin/main..main` = 175（含本轮）。等用户确认后 push；先确认无密钥/大文件。
+
+## 2026-12-07 14:00（谷时收工，只记录不动手）
+
+- [ ] **P2 `fix(access)` 没有测试覆盖**：`5bef148` 改了「只有 `canRun=false` 才返回 effective reserved」，
+  但只动 `internal/apibase/current.go`（8+/3−），没加没改测试；`access_test.go` 仍只有 free/reserved 两态。
+  补两条：① free 覆盖保留段 → `canRun=true` 且 `currentReserved=null`；② `canRun=false` → 返回 effective reserved。
+- [ ] **P2 T4 音频独立 e2e 仍未做**：延续 09:00 条；T3 依据仍是音频域自测。需谷时起 8792 + GPU 跑全链。
+- [ ] **P2 24h soak 只能证明「无 health 失败」**：288 采样 / 24.03h / 0 失败，但 13 个 pid；
+  要么给 soak 独立实例，要么让 analyzer 按 pid 分段（每段时长 + 趋势），否则「24h 稳定」无法主张。
+- [ ] **P3 微信云总结显式闸只验了单测**：`3c04208` + `clone_explicit_test.go` 27 行；真实调用路径未跑
+  （未批准 403 / 已批准 explicit 两条）。
+- [ ] **P2 180 个提交未 push**：`origin/main..main` = 180。等用户确认；push 前查密钥/大文件。
+- [ ] **P3 `scripts/deploy-elevated.ps1.bak-20261205-115641` 未入库**：工作树唯一未跟踪文件；
+  建议 `.gitignore` 加 `scripts/*.bak-*` 或清理，别提交进库。

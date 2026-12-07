@@ -625,3 +625,17 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U3 soak 停摆两天（12-05 08:39 后无采样）｜ U4 延期队列仍无自动重试（只是成功时清旧记录）｜
   U5 音频 MCP 参数未重载验证 ｜ U6 **175 个提交未 push**。清单在 `PROGRESS.md` 09:00 段。
 - **没有暂停目标**（无活动 goal）。
+
+## 2026-12-07 14:00 谷时收工
+
+- 本窗口 3 个提交：`5bef148`（**access 语义修正**：只有 `canRun=false` 才返回 effective reserved，
+  free 覆盖保留段时 `currentReserved=null`）、`0542926`（中午检查点）、`3c04208`（微信云总结显式闸 + 测试）。
+- 线上：服务 commit `3c04208`、pid 44988（13:00 重建）；`/api/access` 实测 `canRun=false` / `reason=reserved` /
+  `currentReserved=白天与晚上保留 09:00-24:00` / `freeUntil=19:00`，语义符合约定。
+  桌面端未重建（两批都无前端 diff），安装位 `AB03253B` = pin。
+- **更正一条昨天的判断**：`soak-24h-20261204-084244` 是 **288 采样 / 24.03h / health 失败 0**，看门狗按截止时间正常退出，
+  **不是「停摆」**；但 24h 内 **13 个 pid**，只能主张「24h 内无 health 失败」，不能主张「连续 24h 稳定」。
+- 未验证：U1 `fix(access)` 无测试覆盖 ｜ U2 T4 音频独立 e2e 仍未做 ｜ U3 soak 13 个 pid 无法证明连续稳定 ｜
+  U4 微信云总结闸只验单测 ｜ U5 **180 个提交未 push** ｜ U6 部署脚本 `.bak` 未入 `.gitignore`。
+  清单在 `PROGRESS.md` 14:00 段。
+- **本轮未改代码**，未暂停目标（无活动 goal）。

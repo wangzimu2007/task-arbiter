@@ -2123,7 +2123,7 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 |---|---|---|---|---|
 | U1 | **补提交的代码没在本窗口编译验证** | 按收工规则不跑 build/test；自治摘要称「全量测试绿」，但那是提交前、且我不知道它测的是不是同一份内容 | `internal/api/access_test.go` 新增单测；`git status` 现已干净 | 下次谷时第一件事：`go build` + `go test ./internal/api ./internal/apibase`，盯 `TestAccessEndpoint*` 两条 |
 | U2 | **T4 音频独立 e2e 没做** | T3 标 done 的依据是音频域**自测/回执**，不是 arbiter 侧独立 e2e | 摘要 08:50「T4 独立 lead e2e 待 8792 启动 + GPU 谷时；不拿音频自测当 arbiter 证据」 | 谷时起 8792 + GPU，按 T4 跑 transcribe/verify/cancel 全链，自己收 artifacts |
-| U3 | **soak 又停摆两天** | `soak-24h-20261204-084244` 最后采样 **12-05 08:39**、watchdog 08:43 后无输出；今天 09:00:37 才新起一个进程 | 目录 mtime；`Get-CimInstance` 见新 soak 进程 56992（09:00:37） | 确认这次是谁拉起的、能否自动重启；否则两天数据缺口要写进 soak 结论 |
+| U3 | ~~soak 又停摆两天~~ → **更正：24h 跑满了，但跨 13 个 pid** | `soak-24h-20261204-084244` 是 **288 个采样 / 24.03 小时 / health 失败 0**，看门狗 12-05 08:43「到达截止时间，退出」——属正常结束，不是停摆（原判断有误，14:00 已核正）。但 24h 内出现 **13 个 pid**（13 次重启），最后一段 uptime 约 8.35h | `summary.txt`（samples 288 over 24.03 h、health failures 0、workingSet 42.0→69.7 min 38.6 max 99.1、dbBytes 626688、uptimeSec 30048）；`samples.jsonl` pid 去重 13 个 | 结论只能写「24h 内无 health 失败」，**不能写「连续 24h 稳定」**；下一轮要么部署冻结、要么按 pid 分段报告（analyzer 已支持稳态段，需加分段） |
 | U4 | **延期队列仍无自动重试** | `deferred\` 现在是空的，但原因只是 `Clear-Deferred` 在**同任务下次成功时**清旧记录；没有「重试被拒那一次」 | `wrap-task.ps1:94-121`（`Clear-Deferred`/`Write-Deferred`）、`:426` 成功才清理；`arbiter-client` 下仍无 resume 脚本 | 仍按 12-04 09:00 修法：加消费端（读 `deferred\*.json` 按 `rerun` 重跑、`attempts` 上限）或至少让 `daily-health` 对非空延期告警 |
 | U5 | 音频域 MCP 参数未重载验证 | 摘要 08:40「MCP 新参数未重载验证」；后来 T3 标 done 但没写 MCP 复验结论 | `AUTONOMY-DIGEST.md` 08:40/08:50 两条 | 重启 MCP 后带 `executionToken/taskId` 各跑一次，含 mime/sha256 与 cancel |
 | U6 | 175 个提交未 push | `origin/main` 落后很多 | `git rev-list --count origin/main..main` = 175（含本轮两次提交） | 等用户确认后 push；push 前先确认无密钥/大文件 |
@@ -2132,3 +2132,43 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 但本轮补提交的 `access` 代码内容**已在线上二进制里**，所以「提交后 HEAD 领先部署」不代表线上缺功能。
 
 **本轮只补了一次源码提交 + 文档**（没跑编译/测试/部署）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-07，谷时结束）· access 语义修正 + 24h soak 结论更正
+
+09:00–14:00 这窗口只有 3 个提交，但其中一条把早上补提交的 `access` 语义修对了，另一条给微信云总结加了显式闸。
+
+### 本窗口完成（已核对线上）
+
+| 提交 | 内容 | 验证 |
+|---|---|---|
+| `5bef148` 12:07 `fix(access): expose effective reserved only` | 只改 `internal/apibase/current.go`（8+/3−）：**只有 `canRun=false` 时才返回 effective reserved**；free 覆盖保留段时 `canRun=true` 且 `currentReserved=null` | 12:08 检查点部署（pid 51344）；live 复验见下 |
+| `0542926` 12:08 `chore: noon autonomy checkpoint` | 自治账本 | — |
+| `3c04208` 13:00 `feat(auth): explicit gate for wechat cloud summary` | `internal/api/tasks/mutate.go` 加显式闸 + `clone_explicit_test.go` 27 行用例 | 13:00 重建服务并部署（pid 44988，uptime 59.8min @14:00） |
+
+**线上实测（14:00）**：`/api/access` → `canRun=false`、`mode=reserved`、`reason=reserved`、
+`currentReserved=白天与晚上保留（09:00-24:00）`、`currentAway=null`、`freeUntil=19:00` —— 与约定语义一致；
+`/api/health` → commit `3c04208`、pid 44988。
+**桌面端没重建**：两批提交都无前端 diff（`git show --stat` 只有 `internal/`），安装位仍 `AB03253B` = pin 值，合理。
+
+### soak 24h 结论更正（重要）
+
+早上把「12-05 08:39 后没有新采样」判成停摆，**错了**。`deploy-artifacts\soak-24h-20261204-084244`：
+
+- `samples: 288 over 24.03 h`、`health failures: 0`、watchdog 12-05 08:43 打印「看门狗到达截止时间，退出」——**是跑满 24h 正常收尾**。
+- 但 `samples.jsonl` 里 **pid 去重 13 个**（24h 内重启 13 次），最后一段 `uptimeSec=30048`（≈8.35h）。
+- 内存：`workingSetMB` 42.0 → 69.7（min 38.6 / max 99.1）；`dbBytes` 626,688。
+
+→ 正确表述是「24h 内 health 全绿」，**不能写成「连续 24h 稳定」**；单进程趋势只能用最后一段（约 8.35h）。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **`fix(access)` 没有测试覆盖** | 改了 `canRun=false` 才返回 effective reserved 的语义，但只动 `current.go`，**没加也没改测试** | `git show --stat 5bef148` 只有 1 个文件 8+/3−；现有 `access_test.go` 仍只测 free/reserved 两态 | 补一条「free 覆盖保留段 → `canRun=true` 且 `currentReserved=null`」的用例，再补一条 `canRun=false` 返回 effective reserved |
+| U2 | **T4 音频独立 e2e 仍未做** | 延续早上：T3 的依据仍是音频域自测/回执 | 自治摘要 08:50「不拿音频自测当 arbiter 证据」；本窗口无 T4 记录 | 谷时起 8792 + GPU，跑 transcribe/verify/cancel 全链，自收 artifacts |
+| U3 | 24h soak 无法证明「连续稳定」 | 跑满 24h 但 13 个 pid；analyzer 只对最后一段给稳态结论 | `summary.txt` + `samples.jsonl` pid 去重 13 | 或给 soak 独立实例（不随生产重启），或让 analyzer 按 pid 分段输出每段时长与趋势 |
+| U4 | 微信云总结显式闸只验了单测 | `clone_explicit_test.go` 27 行；真实「云总结」调用路径没跑过 | `git show --stat 3c04208` | 用真实入口跑一次未批准/已批准两条路径，看 403 与 explicit 标记 |
+| U5 | **180 个提交未 push** | 周末至今一直没推 | `git rev-list --count origin/main..main` = 180 | 等用户确认后 push；先确认无密钥/大文件 |
+| U6 | `deploy-elevated.ps1.bak-20261205-115641` 未入库 | 工作树唯一未跟踪文件 | `git status --short` | 加 `.gitignore`（`scripts/*.bak-*`）或清理；不要提交进库 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
