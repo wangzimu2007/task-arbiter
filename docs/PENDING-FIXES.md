@@ -1102,3 +1102,23 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   未观察到实际触发，需确认它只读、按序推进、失败记 blocked 不空转。
 - 观察（非缺陷）：`ARBITER_APPROVAL_MATRIX` 与 `ARBITER_APPROVAL_STRICT` 均默认关 —— 矩阵仍 shadow、
   自报 manual/preapproved 只告警。这是路线图 §四的既定状态，未过 G1/G1.5/G2 不得打开。
+
+## 2026-12-07 09:00（周末收工，只补提交 + 记录）
+
+- [x] **P1 源码与线上漂移（已补提交）**：`GET /api/access`（`AccessView` + `state.access` +
+  `internal/api/access_test.go`）已部署、已测绿，但源码只在工作树，部署产物由脏树构建。
+  本轮已 `fix(access): 补提交…` 入库，同时补 6 张积压交接卡。
+- [ ] **P1 补提交的代码未在本窗口编译验证**：收工规则不跑 build/test。下次谷时第一件事
+  `go build ./...` + `go test ./internal/api ./internal/apibase`，盯 `TestAccessEndpointAvailable/Reserved`。
+- [ ] **P2 T4 音频独立 e2e 未做**：T3 标 done 只凭音频域自测/回执（摘要 08:50 明说「不拿音频自测当 arbiter 证据」）。
+  需起 8792 + GPU 谷时，跑 transcribe/verify/cancel 全链并自收 artifacts。
+- [ ] **P2 soak 又停摆两天**：`soak-24h-20261204-084244` 最后采样 12-05 08:39（watchdog 08:43 后静默），
+  12-07 09:00:37 才新起进程。需确认拉起者与自愈机制，否则数据缺口要写进 soak 结论。
+- [ ] **P2 延期队列仍无自动重试**：`deferred\` 现在为空，但只是 `Clear-Deferred` 在**同任务下次成功**时清旧记录
+  （`wrap-task.ps1:94-121,426`），没有「重试被拒的那一次」；也没有非空告警。
+  仍按 12-04 修法：加消费端或让 `daily-health` 对非空延期告警。
+- [ ] **P3 音频域 MCP 参数未重载验证**：摘要 08:40「MCP 新参数未重载验证」，之后 T3 标 done 但无 MCP 复验结论；
+  重启 MCP 后带 `executionToken/taskId` 各跑一次（含 mime/sha256、cancel）。
+- [ ] **P3 `scripts/deploy-elevated.ps1.bak-20261205-115641` 未入库**：属部署脚本备份产物，应加 `.gitignore`
+  或清理；不要提交进版本库。
+- [ ] **P2 175 个提交未 push**：`origin/main..main` = 175（含本轮）。等用户确认后 push；先确认无密钥/大文件。

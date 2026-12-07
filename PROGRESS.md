@@ -2091,3 +2091,44 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 
 **待用户**：T65 签名（无采购计划）；B6 真实游戏验收需用户在场；Strata 迁移建议把触发器挪到周一 08:40（调度侧改动，需确认）。
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-07，周末窗口结束）· 自治循环跑了三天，抓回一处源码/线上漂移
+
+12-04 14:00 → 12-07 09:00 共 **127 个提交**（12-04:25 / 12-05:66 / 12-06:17 / 12-07:19），
+自动检查点按 00:05/12:05/18:05 在跑，`.handoff/AUTONOMY-DIGEST.md` 逐轮记账，**T0–T8 全部完成**（HEAD `0cca82d` = `chore: all T tasks closed`）。
+
+### 这三天的主线（摘自自治摘要 + 线上实测）
+
+| 线 | 内容 |
+|---|---|
+| 资源/网络 | network 权重制（重 0.9 / 轻 0.01，409 带持有者与 ETA）、slots 明细、超占审计、测速 v3（日校准 + 小时健康检查，国内镜像 WAF 418 时自动 fallback Cloudflare） |
+| 准入 | 签到豁免（acquire 四层补 signin）、`GET /api/access`（`canRun/freeUntil/currentAway/currentReserved`）、clone `explicit` claim（仅 manual/ApprovedAt 可签发） |
+| 执行令牌 | executionToken：acquire 带 execution 时发 **5 分钟一次性** token，verify 单次消费/绑定/过期，release/delete 清理；缺 token 实测 **403 `execution_required`**，重放 **403 `execution_invalid`** |
+| 授权 | U1–U5 grant 模型 + 桌面设置页签发/列表/撤销 |
+| 跨域 | Office 域 e2e 真跑通（`task-a5031659` → `lease-0fe9d9bb` → token → verify → job done → pptx 36117 B）；音频域 8792 data plane + token v1 接通 |
+| 手机端 | 安全 MVP 合并部署（Tailscale Serve 待管理台启用） |
+
+**线上实测**：`/api/access` → **200**（`canRun=true`、`freeUntil=19:00`、`currentAway=数学分析（Ⅰ）07:50-10:55`）；
+`/api/health` → commit `9cef3c4`、pid 56372；桌面 pin `AB03253B`（12-07 00:08）。
+
+### 本轮修的：源码与线上漂移
+
+`GET /api/access` 的代码（`AccessView` + `state.access` + `access_test.go`）**已部署、已测绿，但源码一直没提交**，
+部署产物是拿脏工作树构建的。本轮已补提交（`fix(access): …`），并把积压的 6 张交接卡一并入库。
+未入库：`scripts/deploy-elevated.ps1.bak-20261205-115641`（备份产物，不该进版本库）。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **补提交的代码没在本窗口编译验证** | 按收工规则不跑 build/test；自治摘要称「全量测试绿」，但那是提交前、且我不知道它测的是不是同一份内容 | `internal/api/access_test.go` 新增单测；`git status` 现已干净 | 下次谷时第一件事：`go build` + `go test ./internal/api ./internal/apibase`，盯 `TestAccessEndpoint*` 两条 |
+| U2 | **T4 音频独立 e2e 没做** | T3 标 done 的依据是音频域**自测/回执**，不是 arbiter 侧独立 e2e | 摘要 08:50「T4 独立 lead e2e 待 8792 启动 + GPU 谷时；不拿音频自测当 arbiter 证据」 | 谷时起 8792 + GPU，按 T4 跑 transcribe/verify/cancel 全链，自己收 artifacts |
+| U3 | **soak 又停摆两天** | `soak-24h-20261204-084244` 最后采样 **12-05 08:39**、watchdog 08:43 后无输出；今天 09:00:37 才新起一个进程 | 目录 mtime；`Get-CimInstance` 见新 soak 进程 56992（09:00:37） | 确认这次是谁拉起的、能否自动重启；否则两天数据缺口要写进 soak 结论 |
+| U4 | **延期队列仍无自动重试** | `deferred\` 现在是空的，但原因只是 `Clear-Deferred` 在**同任务下次成功时**清旧记录；没有「重试被拒那一次」 | `wrap-task.ps1:94-121`（`Clear-Deferred`/`Write-Deferred`）、`:426` 成功才清理；`arbiter-client` 下仍无 resume 脚本 | 仍按 12-04 09:00 修法：加消费端（读 `deferred\*.json` 按 `rerun` 重跑、`attempts` 上限）或至少让 `daily-health` 对非空延期告警 |
+| U5 | 音频域 MCP 参数未重载验证 | 摘要 08:40「MCP 新参数未重载验证」；后来 T3 标 done 但没写 MCP 复验结论 | `AUTONOMY-DIGEST.md` 08:40/08:50 两条 | 重启 MCP 后带 `executionToken/taskId` 各跑一次，含 mime/sha256 与 cancel |
+| U6 | 175 个提交未 push | `origin/main` 落后很多 | `git rev-list --count origin/main..main` = 175（含本轮两次提交） | 等用户确认后 push；push 前先确认无密钥/大文件 |
+
+**观察**：部署提交 `9cef3c4` 与 HEAD 之间只差自治账本（`AUTONOMY-DIGEST`/`autonomy-state`），无代码差异；
+但本轮补提交的 `access` 代码内容**已在线上二进制里**，所以「提交后 HEAD 领先部署」不代表线上缺功能。
+
+**本轮只补了一次源码提交 + 文档**（没跑编译/测试/部署）；**没有暂停目标**（`get_goal` = null）。

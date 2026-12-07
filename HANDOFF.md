@@ -609,3 +609,19 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-05 21:25）
 
 - `.handoff/20261205-212500-mobile-mvp-deployed.md` — 手机端安全 MVP 已合并/部署；Tailscale Serve 待管理台启用
+
+## 2026-12-07 09:00 周末收工（自治循环三天后）
+
+- 三天 **127 个提交**，自动检查点按 00:05/12:05/18:05 在跑，`T0–T8 全部完成`（HEAD `0cca82d`）；
+  逐轮记账见 `.handoff/AUTONOMY-DIGEST.md`。
+- 主线：network 权重制/测速 v3、签到豁免、**executionToken**（5 分钟一次性、verify 单次消费、
+  缺 token 403 `execution_required`、重放 403 `execution_invalid`）、clone `explicit` claim、
+  U1–U5 grant + 桌面签发 UI、`GET /api/access` 契约、Office 域 e2e（pptx 36117 B）、音频域 8792 接通、手机端 MVP。
+- **本轮修：源码/线上漂移** —— `/api/access` 代码已部署且测试绿，但源码一直没提交（部署用脏树构建）；
+  已补提交 `fix(access): …`，并把 6 张积压交接卡入库。`deploy-elevated.ps1.bak-*` 不入库。
+- 线上实测：`/api/access` 200（`canRun=true`、`freeUntil=19:00`）、`/api/health` commit `9cef3c4` pid 56372、
+  桌面 pin `AB03253B`。
+- 未验证：U1 补提交代码未经本窗口编译 ｜ U2 **T4 音频独立 e2e 未做**（T3 只凭音频域自测）｜
+  U3 soak 停摆两天（12-05 08:39 后无采样）｜ U4 延期队列仍无自动重试（只是成功时清旧记录）｜
+  U5 音频 MCP 参数未重载验证 ｜ U6 **175 个提交未 push**。清单在 `PROGRESS.md` 09:00 段。
+- **没有暂停目标**（无活动 goal）。
