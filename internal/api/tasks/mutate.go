@@ -64,6 +64,9 @@ type taskReq struct {
 	RamGB          *float64 `json:"ramGB"`
 	// U3：短时用户授权 grant；只有桌面签发的 grant 能免逐条批准。
 	GrantID string `json:"grantId"`
+	// P2：多模块 authorizationDetails[] 消费范围（可选；旧调用不传保持旧行为）。
+	Module string `json:"module"`
+	Action string `json:"action"`
 	// CARD-A Phase1/2：可选 network 等级与速率预算。
 	NetworkClass string  `json:"networkClass"`
 	NetworkKBps  float64 `json:"networkKBps"`
@@ -103,6 +106,16 @@ func validateResourceGB(name string, v *float64) error {
 func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	var req taskReq
 	if !s.Decode(w, r, &req) {
+		return
+	}
+	req.Module = strings.TrimSpace(req.Module)
+	req.Action = strings.TrimSpace(req.Action)
+	if (req.Module == "") != (req.Action == "") {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "module/action 必须同时提供"))
+		return
+	}
+	if len(req.Module) > 64 || len(req.Action) > 64 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "module/action 最长 64 字符"))
 		return
 	}
 	if strings.TrimSpace(req.Title) == "" {
@@ -248,7 +261,13 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			if s.ConsumeApprovalGrant == nil {
 				return http.StatusForbidden, errBody("grant_unavailable", "grant 服务未初始化")
 			}
-			errCode, code := s.ConsumeApprovalGrant(grantID, batchID, map[string]int(req.Resources), req.VramGB)
+			var errCode string
+			var code int
+			if (req.Module != "" || req.Action != "") && s.ConsumeApprovalGrantScoped != nil {
+				errCode, code = s.ConsumeApprovalGrantScoped(grantID, batchID, req.Module, req.Action, map[string]int(req.Resources), req.VramGB)
+			} else {
+				errCode, code = s.ConsumeApprovalGrant(grantID, batchID, map[string]int(req.Resources), req.VramGB)
+			}
 			if code != 0 {
 				return code, errBody(errCode, "grant 校验失败："+errCode)
 			}
@@ -482,7 +501,13 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				if s.ConsumeApprovalGrant == nil {
 					return http.StatusForbidden, errBody("grant_unavailable", "grant 服务未初始化")
 				}
-				errCode, code := s.ConsumeApprovalGrant(grantID, t.BatchID, t.Resources, t.VramGB)
+				var errCode string
+				var code int
+				if req.Execution != nil && s.ConsumeApprovalGrantScoped != nil {
+					errCode, code = s.ConsumeApprovalGrantScoped(grantID, t.BatchID, req.Execution.Module, req.Execution.Action, t.Resources, t.VramGB)
+				} else {
+					errCode, code = s.ConsumeApprovalGrant(grantID, t.BatchID, t.Resources, t.VramGB)
+				}
 				if code != 0 {
 					return code, errBody(errCode, "grant 校验失败："+errCode)
 				}

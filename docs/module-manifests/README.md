@@ -18,6 +18,34 @@ P0 只定义契约，不启用 enforcement。
 - 模块不得自行审批；审批统一由 task-arbiter 做；
 - 禁止在 grant 中出现 `foreground`。
 
+## 多模块授权：authorizationDetails[]（P2）
+
+grant 可选 `authorizationDetails` 数组；提供时表示一次授权覆盖多个模块/动作：
+
+```json
+{
+  "scope": "batch",
+  "batchId": "batch-001",
+  "authorizationDetails": [
+    {"module": "office-docs", "actions": ["pptx.create"], "resources": {"cpu": 1}},
+    {"module": "audio", "actions": ["transcribe"], "resources": {"gpu": 1}, "vramGB": 8}
+  ],
+  "maxUses": 3,
+  "ttlMin": 60
+}
+```
+
+规则：
+
+- 最多 8 项；每项 1–16 个 action；禁止 `foreground`；
+- 旧 `module/actions/resources` 单模块 grant 继续可用，不传 `authorizationDetails` 时行为不变；
+- 消费时，task 创建带 `module/action` 或 acquire 带 `execution.module/action`：
+  - 命中某个 detail → 通过；
+  - module 不对/action 不在 detail → `403 grant_scope_mismatch`；
+  - 含 details 但没传 module/action → `403 grant_scope_required`；
+  - 资源超出 detail → `403 grant_resource_mismatch`；
+- 消费时 `Uses` 只增加一次；旧单模块兼容。
+
 ## 新增模块时
 
 1. 复制 `audio.json`，改 `module/version/actions`；

@@ -18,6 +18,7 @@ type approvalGrant struct {
 	Module    string         `json:"module,omitempty"`
 	Actions   []string       `json:"actions,omitempty"`
 	Audience  string         `json:"audience,omitempty"`
+	Details   []grantDetail  `json:"authorizationDetails,omitempty"`
 	Resources map[string]int `json:"resources,omitempty"`
 	VramGB    *float64       `json:"vramGB,omitempty"`
 	MaxUses   int            `json:"maxUses"`
@@ -26,6 +27,14 @@ type approvalGrant struct {
 	CreatedAt time.Time      `json:"createdAt"`
 	ExpiresAt time.Time      `json:"expiresAt"`
 	Revoked   bool           `json:"revoked"`
+}
+
+// grantDetail 是 authorization_details[] 的单个模块授权项（P2 模型层）。
+type grantDetail struct {
+	Module    string         `json:"module"`
+	Actions   []string       `json:"actions"`
+	Resources map[string]int `json:"resources,omitempty"`
+	VramGB    *float64       `json:"vramGB,omitempty"`
 }
 
 func (s *Server) ensureGrants() {
@@ -40,7 +49,8 @@ func (g *approvalGrant) view() map[string]any {
 	return map[string]any{
 		"id": g.ID, "scope": g.Scope, "batchId": g.BatchID,
 		"module": g.Module, "actions": g.Actions, "audience": g.Audience,
-		"resources": g.Resources, "vramGB": g.VramGB,
+		"authorizationDetails": g.Details,
+		"resources":            g.Resources, "vramGB": g.VramGB,
 		"maxUses": g.MaxUses, "uses": g.Uses, "issuedBy": g.IssuedBy,
 		"createdAt": g.CreatedAt, "expiresAt": g.ExpiresAt, "revoked": g.Revoked,
 	}
@@ -64,15 +74,16 @@ func (s *Server) handleGrants(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "grants": out})
 	case http.MethodPost:
 		var req struct {
-			Scope     string         `json:"scope"`
-			BatchID   string         `json:"batchId"`
-			Module    string         `json:"module"`
-			Actions   []string       `json:"actions"`
-			Audience  string         `json:"audience"`
-			Resources map[string]int `json:"resources"`
-			VramGB    *float64       `json:"vramGB"`
-			MaxUses   *int           `json:"maxUses"`
-			TTLMin    *int           `json:"ttlMin"`
+			Scope                string         `json:"scope"`
+			BatchID              string         `json:"batchId"`
+			Module               string         `json:"module"`
+			Actions              []string       `json:"actions"`
+			Audience             string         `json:"audience"`
+			AuthorizationDetails []grantDetail  `json:"authorizationDetails"`
+			Resources            map[string]int `json:"resources"`
+			VramGB               *float64       `json:"vramGB"`
+			MaxUses              *int           `json:"maxUses"`
+			TTLMin               *int           `json:"ttlMin"`
 		}
 		if !s.Decode(w, r, &req) {
 			return
@@ -106,6 +117,47 @@ func (s *Server) handleGrants(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(actions) > 0 && module == "" {
 			apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "提供 actions 时必须提供 module"))
+			return
+		}
+		details := make([]grantDetail, 0, len(req.AuthorizationDetails))
+		if len(req.AuthorizationDetails) > 8 {
+			apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "authorizationDetails 最多 8 项"))
+			return
+		}
+		for _, d := range req.AuthorizationDetails {
+			d.Module = strings.TrimSpace(d.Module)
+			if d.Module == "" || len(d.Module) > 64 {
+				apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "每个 authorizationDetail 必须有 module（≤64）"))
+				return
+			}
+			if len(d.Actions) == 0 || len(d.Actions) > 16 {
+				apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "每个 authorizationDetail 需要 1..16 个 action"))
+				return
+			}
+			for _, a := range d.Actions {
+				if strings.TrimSpace(a) == "" || len(a) > 64 {
+					apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "action 长度必须 1..64"))
+					return
+				}
+				if strings.EqualFold(a, "foreground") {
+					apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "authorizationDetails 不允许 foreground"))
+					return
+				}
+			}
+			for res, n := range d.Resources {
+				if strings.EqualFold(res, "foreground") || n < 0 {
+					apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "authorizationDetails 资源非法"))
+					return
+				}
+			}
+			if d.VramGB != nil && *d.VramGB < 0 {
+				apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "vramGB 不能为负"))
+				return
+			}
+			details = append(details, d)
+		}
+		if len(details) > 0 && scope != "batch" {
+			apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "authorizationDetails 仅支持 scope=batch"))
 			return
 		}
 		if scope == "batch" && strings.TrimSpace(req.BatchID) == "" {
@@ -142,7 +194,7 @@ func (s *Server) handleGrants(w http.ResponseWriter, r *http.Request) {
 		g := &approvalGrant{
 			ID: "grant-" + core.NewID(10), Scope: scope,
 			BatchID: strings.TrimSpace(req.BatchID), Module: module,
-			Actions: actions, Audience: audience, Resources: req.Resources,
+			Actions: actions, Audience: audience, Details: details, Resources: req.Resources,
 			VramGB: req.VramGB, MaxUses: maxUses, IssuedBy: "desktop",
 			CreatedAt: now, ExpiresAt: now.Add(time.Duration(ttl) * time.Minute),
 		}
@@ -233,11 +285,19 @@ func (s *Server) consumeGrant(id, scope, batchID string, resources map[string]in
 	return "", 0
 }
 
-// consumeGrantForTask 按 grant 自身 scope 校验并消费；返回错误码/HTTP 状态。
+// consumeGrantForTask 按 grant 自身 scope 校验并消费；旧调用无 module/action。
 func (s *Server) consumeGrantForTask(id, batchID string, resources map[string]int, vramGB *float64) (string, int) {
+	return s.consumeGrantForTaskScoped(id, batchID, "", "", resources, vramGB)
+}
+
+// consumeGrantForTaskScoped 支持多模块 authorizationDetails[]：task 提供 module/action 时
+// 必须匹配某个 detail；旧单模块 grant 不传 module/action 时保持旧行为。
+func (s *Server) consumeGrantForTaskScoped(id, batchID, module, action string, resources map[string]int, vramGB *float64) (string, int) {
 	if strings.TrimSpace(id) == "" {
 		return "", 0
 	}
+	module = strings.TrimSpace(module)
+	action = strings.TrimSpace(action)
 	s.ensureGrants()
 	s.grantMu.Lock()
 	defer s.grantMu.Unlock()
@@ -261,8 +321,69 @@ func (s *Server) consumeGrantForTask(id, batchID string, resources map[string]in
 			return "grant_resource_mismatch", http.StatusForbidden
 		}
 	}
+	// 多模块 details：module/action 必填，且必须命中某个 detail。
+	if len(g.Details) > 0 {
+		if module == "" || action == "" {
+			return "grant_scope_required", http.StatusForbidden
+		}
+		matched := false
+		for _, d := range g.Details {
+			if d.Module != module || !grantContainsString(d.Actions, action) {
+				continue
+			}
+			if !grantResourcesWithin(resources, d.Resources) {
+				return "grant_resource_mismatch", http.StatusForbidden
+			}
+			if d.VramGB != nil && vramGB != nil && *vramGB > *d.VramGB+1e-9 {
+				return "grant_resource_mismatch", http.StatusForbidden
+			}
+			matched = true
+			break
+		}
+		if !matched {
+			// 若 module 命中但 action/资源不命中，错误更精确。
+			for _, d := range g.Details {
+				if d.Module == module {
+					return "grant_scope_mismatch", http.StatusForbidden
+				}
+			}
+			return "grant_scope_mismatch", http.StatusForbidden
+		}
+	} else if module != "" {
+		if g.Module != "" && g.Module != module {
+			return "grant_scope_mismatch", http.StatusForbidden
+		}
+		if action != "" && len(g.Actions) > 0 && !grantContainsString(g.Actions, action) {
+			return "grant_scope_mismatch", http.StatusForbidden
+		}
+	}
 	g.Uses++
 	return "", 0
+}
+
+func grantContainsString(items []string, want string) bool {
+	for _, item := range items {
+		if strings.TrimSpace(item) == want {
+			return true
+		}
+	}
+	return false
+}
+
+func grantResourcesWithin(requested, allowed map[string]int) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	for res, n := range requested {
+		if res == "foreground" {
+			return false
+		}
+		limit, ok := allowed[res]
+		if !ok || n > limit {
+			return false
+		}
+	}
+	return true
 }
 
 // grantError 把 consumeGrant 的错误码转成统一响应体。
@@ -276,6 +397,7 @@ func grantError(w http.ResponseWriter, code int, errCode string) {
 		"grant_batch_mismatch":       "batchId 与 grant 不匹配",
 		"grant_resource_mismatch":    "资源超出 grant 允许范围",
 		"grant_foreground_forbidden": "grant 不允许 foreground",
+		"grant_scope_required":       "多模块 grant 需要 module/action",
 	}[errCode]
 	if msg == "" {
 		msg = errCode

@@ -46,6 +46,9 @@ type Server struct {
 	// ConsumeApprovalGrant 是任务域消费 U3 grant 的钩子（由 api.New 注入）。
 	// 返回 (错误码, HTTP 状态)；状态 0 表示成功。
 	ConsumeApprovalGrant func(id, batchID string, resources map[string]int, vramGB *float64) (string, int)
+	// ConsumeApprovalGrantScoped 是多模块 authorizationDetails[] 的消费钩子；
+	// 提供 module/action 时使用，缺失时仍走旧 ConsumeApprovalGrant。
+	ConsumeApprovalGrantScoped func(id, batchID, module, action string, resources map[string]int, vramGB *float64) (string, int)
 	// DurationLog 是实测耗时的追加日志（CSV）。空则写 logs/durations.csv。
 	DurationLog string
 	// MetricsLog 是资源趋势 CSV 的路径（T34）。空则 <数据目录>/logs/metrics.csv，

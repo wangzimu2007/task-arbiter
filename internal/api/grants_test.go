@@ -206,3 +206,87 @@ func TestGrantModuleMetadataRoundTrip(t *testing.T) {
 		t.Fatalf("actions 缺 module 应 400，实际 %d", code)
 	}
 }
+
+func TestGrantAuthorizationDetails(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	headers := desktopGrantHeaders(s)
+	code, body := postWithHeaders(t, s, "/api/approval/grants", map[string]any{
+		"scope": "batch", "batchId": "batch-multi-1", "audience": "office",
+		"authorizationDetails": []map[string]any{
+			{"module": "office-docs", "actions": []string{"pptx.create"}, "resources": map[string]int{"cpu": 1}},
+			{"module": "audio", "actions": []string{"transcribe"}, "resources": map[string]int{"gpu": 1}, "vramGB": 8},
+		},
+		"maxUses": 3, "ttlMin": 60,
+	}, headers)
+	if code != 200 {
+		t.Fatalf("签发多模块 grant 失败：%d %v", code, body)
+	}
+	grant := body["grant"].(map[string]any)
+	details, _ := grant["authorizationDetails"].([]any)
+	if len(details) != 2 {
+		t.Fatalf("authorizationDetails 未回显：%v", grant)
+	}
+	first := details[0].(map[string]any)
+	if first["module"] != "office-docs" {
+		t.Fatalf("detail module 不对：%v", first)
+	}
+
+	// details 不允许 foreground
+	code, _ = postWithHeaders(t, s, "/api/approval/grants", map[string]any{
+		"scope": "batch", "batchId": "batch-multi-2",
+		"authorizationDetails": []map[string]any{
+			{"module": "office-docs", "actions": []string{"pptx.create"}, "resources": map[string]int{"foreground": 1}},
+		},
+	}, headers)
+	if code != 400 {
+		t.Fatalf("details 带 foreground 应 400，实际 %d", code)
+	}
+}
+
+func TestGrantAuthorizationDetailsConsumption(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	headers := desktopGrantHeaders(s)
+	issue := func(batch string) string {
+		code, body := postWithHeaders(t, s, "/api/approval/grants", map[string]any{
+			"scope": "batch", "batchId": batch, "audience": "office",
+			"authorizationDetails": []map[string]any{
+				{"module": "office-docs", "actions": []string{"pptx.create"}, "resources": map[string]int{"cpu": 1}},
+				{"module": "audio", "actions": []string{"transcribe"}, "resources": map[string]int{"gpu": 1}, "vramGB": 8},
+			},
+			"maxUses": 3, "ttlMin": 60,
+		}, headers)
+		if code != 200 {
+			t.Fatalf("issue: %d %v", code, body)
+		}
+		return body["grant"].(map[string]any)["id"].(string)
+	}
+
+	grant1 := issue("batch-multi-match")
+	code, body := post(t, s, "/api/tasks", map[string]any{
+		"title": "multi-grant-office", "batchId": "batch-multi-match",
+		"grantId": grant1, "module": "office-docs", "action": "pptx.create",
+		"resources": []string{"cpu"}, "durationMin": 5,
+	})
+	if code != 200 {
+		t.Fatalf("matching detail should approve task: %d %v", code, body)
+	}
+
+	grant2 := issue("batch-multi-wrong")
+	code, body = post(t, s, "/api/tasks", map[string]any{
+		"title": "multi-grant-wrong-action", "batchId": "batch-multi-wrong",
+		"grantId": grant2, "module": "office-docs", "action": "pptx.export",
+		"resources": []string{"cpu"}, "durationMin": 5,
+	})
+	if code != 403 || body["error"] != "grant_scope_mismatch" {
+		t.Fatalf("wrong action should be rejected: %d %v", code, body)
+	}
+
+	grant3 := issue("batch-multi-missing")
+	code, body = post(t, s, "/api/tasks", map[string]any{
+		"title": "multi-grant-no-scope", "batchId": "batch-multi-missing",
+		"grantId": grant3, "resources": []string{"cpu"}, "durationMin": 5,
+	})
+	if code != 403 || body["error"] != "grant_scope_required" {
+		t.Fatalf("missing module/action should be rejected: %d %v", code, body)
+	}
+}

@@ -79,6 +79,7 @@ func New(db *store.DB, probes core.Probes) *Server {
 		ForegroundPatterns: adapters.DefaultForegroundPatterns(),
 	}}
 	s.ConsumeApprovalGrant = s.consumeGrantForTask
+	s.ConsumeApprovalGrantScoped = s.consumeGrantForTaskScoped
 	return s
 }
 
