@@ -1921,5 +1921,9 @@ func taskExplicit(t *core.Task) bool {
 }
 
 func requiresExplicit(module, action string) bool {
-	return module == "audio" && action == "clone"
+	if module == "audio" && action == "clone" {
+		return true
+	}
+	// 群聊原文外发到云模型属于数据外发，不能由 batch grant 自动放行。
+	return module == "wechat-todo" && action == "summarize-cloud"
 }

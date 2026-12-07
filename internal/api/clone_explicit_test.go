@@ -72,3 +72,30 @@ func TestNonCloneTokenNotMarkedExplicit(t *testing.T) {
 		t.Fatalf("non-clone should not be explicit: %d %v", code, body)
 	}
 }
+
+func TestWechatCloudSummaryRequiresExplicit(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	code, body := postAgent(t, s, "/api/tasks", map[string]any{
+		"title": "wechat cloud summary", "resources": []string{"cpu", "network"}, "durationMin": 5,
+	})
+	if code != 200 {
+		t.Fatalf("create: %d %v", code, body)
+	}
+	taskID := body["task"].(map[string]any)["id"].(string)
+	code, body = post(t, s, "/api/acquire", map[string]any{
+		"id": taskID, "execution": map[string]any{"module": "wechat-todo", "action": "summarize-cloud"},
+	})
+	if code != 403 || body["error"] != "explicit_approval_required" {
+		t.Fatalf("cloud summary should require explicit: %d %v", code, body)
+	}
+	code, body = post(t, s, "/api/approve", map[string]any{"id": taskID})
+	if code != 200 {
+		t.Fatalf("approve: %d %v", code, body)
+	}
+	code, body = post(t, s, "/api/acquire", map[string]any{
+		"id": taskID, "execution": map[string]any{"module": "wechat-todo", "action": "summarize-cloud"},
+	})
+	if code != 200 {
+		t.Fatalf("approved cloud summary acquire: %d %v", code, body)
+	}
+}
