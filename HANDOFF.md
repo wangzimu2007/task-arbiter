@@ -1,9 +1,16 @@
 # HANDOFF · task-arbiter v2
 
+## 当前状态（2026-12-07 22:56）
+
+- **在做什么**：T0–T8 自主计划已全部完成，当前维护期；只做定时调研、新域接口协调（微信待办/文件获取）和审查记录收口。
+- **下一步**：① 2026-12-09 18:05 执行定期调研；② 完成 `.handoff/20261207-2200-card32-a-task-arbiter-review-history-draft.md` 的审查/归档；③ 等微信待办新会话回接口确认，再决定是否补 `summarize-cloud` 以外的显式权限。
+- **阻塞**：无。当前 `/api/access.canRun=false`（22:56 在保留段），自动重任务按门禁等批准/free，不是故障。
+- **被否决的方案**：HMAC executionToken（改 opaque + verify，2026-12-07）；微信待办常驻轮询（改一次性 runner，2026-12-07）；file-intake 当消息内核（改独立 inbox-core，2026-12-07）；用 `currentAway.title`/固定谷时判准入（改 `/api/access.canRun`，2026-12-07）；把 24h soak 当连续稳定（13 个 pid，2026-12-07）。
+
 > **项目入口**。新会话/新模型接手先读本文，再按需读：
 > `PROGRESS.md`（按时间的事实日志）、`docs/V2-COMPLETE-REPORT.md`（验收报告）、
 > `docs/PENDING-FIXES.md`（待修清单）、`docs/HARDCODES.md`（路径规范）、
-> `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-02 12:10。
+> `docs/DESKTOP.md`（桌面壳细节与踩坑）。最后更新：2026-12-07 22:56。
 >
 > **自主推进入口（2026-12-06 起）**：每日 3 次自动检查点已改为读
 > `.handoff/AUTONOMY.md` + `.handoff/autonomy-state.json` + `.handoff/AUTONOMY-PLAN.md`
