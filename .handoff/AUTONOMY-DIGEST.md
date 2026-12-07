@@ -77,3 +77,8 @@
 - 18:05 检查点：无 ready 任务；修 access 两个语义问题：canRun=false 时 freeUntil 必须空；临时 free 块需高 priority 才能覆盖保留段。
 - live：canRun=true、currentReserved=null、freeUntil=19:00；部署最新提交。
 - 全量测试一次 flake 后复跑绿；下一次调研 12-09 18:05。
+## 2026-12-08 00:05
+
+- 午夜检查点：无 ready/doing 任务；lease=0、pending=0；模式 available。
+- 服务 1a82b34，桌面 pin 613771（可点击 toast 已部署）；等待真机点击确认。
+- 下一次定期调研 2026-12-09 18:05。
