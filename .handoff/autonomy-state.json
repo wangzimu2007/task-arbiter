@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T08:40:00+08:00",
+  "updatedAt": "2026-12-07T08:45:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
@@ -84,7 +84,7 @@
         "grant 次数/撤销/过期测试",
         "审计含 module/action/batchId"
       ],
-      "note": "lead e2e 通过：真实中文语音/中文目录/3非空artifacts/token重放403/release；残留 status=succeeded vs state=done 命名待归一",
+      "note": "lead e2e 通过；status 归一已完成：status=done, legacyStatus=succeeded, state=done；3 artifacts 不变；P1 闭环",
       "evidence": "task-d3f2a2b3 / lease-635b7cd4 / job-20261207-083943-507712"
     },
     {
@@ -186,9 +186,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T08:40:00+08:00",
-    "summary": "音频 T4 e2e 通过；T5 可开始 Office broker canary；status 命名待音频归一",
-    "next": "T5"
+    "at": "2026-12-07T08:45:00+08:00",
+    "summary": "音频 status 归一完成；T4/P1 闭环；T5 ready",
+    "next": "T5 Office broker canary"
   },
   "waitingUntil": null,
   "blockedReason": null
