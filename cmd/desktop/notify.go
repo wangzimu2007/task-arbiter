@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -30,7 +31,7 @@ import (
 
 const (
 	// toastRunTimeout 是发一条系统 toast 的子进程超时（PowerShell 启动就有 1–3 秒开销）。
-	toastRunTimeout = 20 * time.Second
+	toastRunTimeout = 60 * time.Second
 	// toastTitleMax / toastBodyMax 是塞进 PowerShell 命令行的文本上限：
 	// 应用内通知中心不受限，这里只保护「子进程命令行」不被超长文本撑爆。
 	toastTitleMax = 120
@@ -66,17 +67,20 @@ func clipRunes(s string, n int) string {
 // 优先 WinRT ToastNotificationManager（AUMID 用 Microsoft.Windows.PowerShell）；
 // 非交互会话 / 系统通知被策略关闭时 WinRT 会抛异常，catch 后退化为
 // System.Windows.Forms.NotifyIcon 气泡（观感旧一些，但不受 WinRT 注册限制）。
-func buildToastScript(title, body string, sound bool) string {
+func buildToastScript(title, body string, sound bool, exePath string) string {
 	title = clipRunes(strings.TrimSpace(title), toastTitleMax)
 	body = clipRunes(strings.TrimSpace(body), toastBodyMax)
 	if title == "" {
 		title = "任务仲裁"
 	}
 	soundLine := "$sound = " + map[bool]string{true: "$true", false: "$false"}[sound]
+	exeLine := "$exe = " + psQuote(exePath)
 	return `$ErrorActionPreference = 'Stop'
 $title = ` + psQuote(title) + `
 $body = ` + psQuote(body) + `
 ` + soundLine + `
+` + exeLine + `
+function Open-Arbiter { try { Start-Process -FilePath $exe } catch {} }
 try {
   [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
   $template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
@@ -91,13 +95,17 @@ try {
   }
   $template.DocumentElement.AppendChild($audio) | Out-Null
   $toast = [Windows.UI.Notifications.ToastNotification]::new($template)
+  $toast.add_Activated({ Open-Arbiter })
   [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Microsoft.Windows.PowerShell').Show($toast)
+  # 保持进程 30 秒以接收点击；超时退出，不影响系统通知中心里的历史 toast。
+  Start-Sleep -Seconds 30
 } catch {
   Add-Type -AssemblyName System.Windows.Forms
   Add-Type -AssemblyName System.Drawing
   $n = New-Object System.Windows.Forms.NotifyIcon
   $n.Icon = [System.Drawing.SystemIcons]::Information
   $n.Visible = $true
+  $n.add_BalloonTipClicked({ Open-Arbiter })
   $n.ShowBalloonTip(5000, $title, $body, [System.Windows.Forms.ToolTipIcon]::Info)
   Start-Sleep -Milliseconds 5200
   $n.Dispose()
@@ -108,20 +116,22 @@ try {
 // runPowerShellToast 起一个隐藏窗口的 PowerShell 跑 toast 脚本；失败返回错误（由调用方记日志）。
 func runPowerShellToast(script string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), toastRunTimeout)
-	defer cancel()
 	cmd := exec.CommandContext(ctx, "powershell.exe",
 		"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
 		"-WindowStyle", "Hidden", "-Command", script)
 	// 不创建控制台窗口：从 GUI 进程 fork 的 PowerShell 默认会闪一下黑框。
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		msg := clipRunes(strings.TrimSpace(string(out)), 300)
-		if msg != "" {
-			return fmt.Errorf("%v：%s", err, msg)
-		}
+	if err := cmd.Start(); err != nil {
+		cancel()
 		return err
 	}
+	// 不阻塞 Wails 调用：toast 进程要存活一段时间等点击。
+	go func() {
+		defer cancel()
+		if err := cmd.Wait(); err != nil {
+			logTray("系统 toast 子进程退出异常（已忽略）：" + err.Error())
+		}
+	}()
 	return nil
 }
 
@@ -171,7 +181,11 @@ func (a *App) Notify(title, body string) error {
 		logTray("免打扰时段，跳过系统 toast：" + clipRunes(strings.TrimSpace(title), 80))
 		return nil
 	}
-	if err := toastRun(buildToastScript(title, body, st.EffectiveNotifySound())); err != nil {
+	exePath, exeErr := os.Executable()
+	if exeErr != nil {
+		exePath = ""
+	}
+	if err := toastRun(buildToastScript(title, body, st.EffectiveNotifySound(), exePath)); err != nil {
 		// 失败只写日志：系统通知是尽力而为，不能因为它打断用户正在做的事。
 		logTray("系统 toast 发送失败（已忽略）：" + err.Error())
 		return nil
