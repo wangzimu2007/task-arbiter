@@ -17,13 +17,14 @@ type executionTokenRecord struct {
 	Module    string
 	Action    string
 	ExpiresAt time.Time
+	Explicit  bool
 	Used      bool
 }
 
 const ExecutionTokenTTL = 5 * time.Minute
 
 // IssueExecutionToken 为一次 lease 签发 execution token。
-func (s *Server) IssueExecutionToken(taskID, leaseID, module, action string) (string, time.Time) {
+func (s *Server) IssueExecutionToken(taskID, leaseID, module, action string, explicit bool) (string, time.Time) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", time.Time{}
@@ -37,34 +38,34 @@ func (s *Server) IssueExecutionToken(taskID, leaseID, module, action string) (st
 	s.executionTokens[token] = &executionTokenRecord{
 		TaskID: strings.TrimSpace(taskID), LeaseID: strings.TrimSpace(leaseID),
 		Module: strings.TrimSpace(module), Action: strings.TrimSpace(action),
-		ExpiresAt: exp,
+		ExpiresAt: exp, Explicit: explicit,
 	}
 	s.executionMu.Unlock()
 	return token, exp
 }
 
 // VerifyExecutionToken 原子消费一次 token；失败返回稳定错误码。
-func (s *Server) VerifyExecutionToken(token, taskID, module, action string) (string, string) {
+func (s *Server) VerifyExecutionToken(token, taskID, module, action string) (string, string, bool) {
 	token = strings.TrimSpace(token)
 	if token == "" {
-		return "", "execution_required"
+		return "", "execution_required", false
 	}
 	s.executionMu.Lock()
 	defer s.executionMu.Unlock()
 	rec := s.executionTokens[token]
 	if rec == nil || rec.Used {
-		return "", "execution_invalid"
+		return "", "execution_invalid", false
 	}
 	if !s.CurTime().Before(rec.ExpiresAt) {
-		return "", "execution_expired"
+		return "", "execution_expired", false
 	}
 	if rec.TaskID != strings.TrimSpace(taskID) ||
 		rec.Module != strings.TrimSpace(module) ||
 		rec.Action != strings.TrimSpace(action) {
-		return "", "execution_mismatch"
+		return "", "execution_mismatch", false
 	}
 	rec.Used = true
-	return rec.ExpiresAt.Format(time.RFC3339), ""
+	return rec.ExpiresAt.Format(time.RFC3339), "", rec.Explicit
 }
 
 // RevokeExecutionTokensForTask 清理某任务未消费的 token（release/delete 时调用）。
@@ -103,7 +104,7 @@ func (s *Server) ServeExecutionVerify(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, ErrBody("invalid_param", "taskId/module/action 必填"))
 		return
 	}
-	expiresAt, errCode := s.VerifyExecutionToken(req.Token, req.TaskID, req.Module, req.Action)
+	expiresAt, errCode, explicit := s.VerifyExecutionToken(req.Token, req.TaskID, req.Module, req.Action)
 	if errCode != "" {
 		WriteJSON(w, http.StatusForbidden, ErrBody(errCode, "执行凭据校验失败"))
 		return
@@ -111,6 +112,6 @@ func (s *Server) ServeExecutionVerify(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "taskId": strings.TrimSpace(req.TaskID),
 		"module": strings.TrimSpace(req.Module), "action": strings.TrimSpace(req.Action),
-		"expiresAt": expiresAt,
+		"expiresAt": expiresAt, "explicit": explicit,
 	})
 }

@@ -46,6 +46,18 @@ grant 可选 `authorizationDetails` 数组；提供时表示一次授权覆盖�
   - 资源超出 detail → `403 grant_resource_mismatch`；
 - 消费时 `Uses` 只增加一次；旧单模块兼容。
 
+## explicit 授权 claim（identity-sensitive）
+
+`audio/clone` 一类 `identity_sensitive` 动作不能在 auto-approve/普通 batch grant 下执行。
+
+- 签发：`POST /api/acquire` 带 `execution:{module:"audio",action:"clone"}`；
+  只有 task 为 `manual=true`（桌面可设）或 `approvedAt!=nil`（桌面/显式批准）才签发；
+  否则 `403 explicit_approval_required`；
+- claim：token 内 `explicit=true`；
+- verify：200 响应带 `"explicit": true`，音频侧只校验 claim，不读 `manual/preapproved`；
+- 非 clone 动作 token 的 `explicit=false`，行为不变；
+- 不接受 caller 在 acquire 请求里自报 `explicit:true`。
+
 ## 新增模块时
 
 1. 复制 `audio.json`，改 `module/version/actions`；

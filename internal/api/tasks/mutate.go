@@ -461,6 +461,9 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
 		}
+		if req.Execution != nil && requiresExplicit(req.Execution.Module, req.Execution.Action) && !taskExplicit(t) {
+			return http.StatusForbidden, errBody("explicit_approval_required", "该动作需要用户显式批准：请先在桌面端批准任务")
+		}
 		reqBatchID := strings.TrimSpace(req.BatchID)
 		if reqBatchID != "" {
 			if t.BatchID == "" || t.BatchID != reqBatchID {
@@ -481,7 +484,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					"lease": leaseOut, "task": taskOut, "reportToken": reportToken,
 					"holderPid": l.HolderPID,
 				}
-				attachExecutionToken(s.Server, resp, t.ID, l.ID, req.Execution)
+				attachExecutionToken(s.Server, resp, t.ID, l.ID, req.Execution, taskExplicit(t))
 				return http.StatusOK, resp
 			}
 			if t.Status == core.TaskRunning {
@@ -1134,7 +1137,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		//   holderPid   —— 本次租约记录的调用方 PID（0 = 反查失败，后续上报会被拒）。
 		body["reportToken"] = reportToken
 		body["holderPid"] = holderPID
-		attachExecutionToken(s.Server, body, leaseOut.TaskID, leaseOut.ID, req.Execution)
+		attachExecutionToken(s.Server, body, leaseOut.TaskID, leaseOut.ID, req.Execution, taskExplicit(t))
 		acquiredTaskID, acquiredLeaseID = leaseOut.TaskID, leaseOut.ID
 		return http.StatusOK, body
 	})
@@ -1898,14 +1901,25 @@ func registryPreapproved(st *core.State, title string) (bool, string, bool) {
 func attachExecutionToken(s *apibase.Server, body map[string]any, taskID, leaseID string, ex *struct {
 	Module string `json:"module"`
 	Action string `json:"action"`
-}) {
+}, explicit bool) {
 	if ex == nil {
 		return
 	}
-	token, expiresAt := s.IssueExecutionToken(taskID, leaseID, ex.Module, ex.Action)
+	token, expiresAt := s.IssueExecutionToken(taskID, leaseID, ex.Module, ex.Action, explicit)
 	if token == "" {
 		return
 	}
 	body["executionToken"] = token
 	body["executionTokenExpiresAt"] = expiresAt.Format(time.RFC3339)
+}
+
+func taskExplicit(t *core.Task) bool {
+	if t == nil {
+		return false
+	}
+	return t.Manual || t.ApprovedAt != nil
+}
+
+func requiresExplicit(module, action string) bool {
+	return module == "audio" && action == "clone"
 }
