@@ -125,6 +125,17 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 `rule_notify` 审计事件（`message` 形如「通知投递失败：渠道类型 webhook（服务端错误（HTTP 500））」），
 复用 T35 桌面通知中心的数据源，不需要前端新增映射。
 
+### 0.3.1 Server酱日配额（免费档 5 条）
+
+- 仅 **错误/失败/待批准/每日摘要** 事件进 Server酱；普通完成类事件记
+  `skipped_policy`，仍进本地通知中心；
+- 每天最多 **5 条成功发送**；计数持久化到 `notify-channels.json.quota.json`，
+  服务重启不清零；
+- 测试消息也占额度；
+- 第 6 条起记 `quota_exceeded`，不重试；
+- 若配置了启用的 SMTP 渠道，配额满时自动用邮件兜底；没有 SMTP 则只保留本地记录；
+- 手动兼容层 `POST /api/notify/wechat` 同样经过该配额。
+
 ### 0.4 API（全部要求桌面身份 + capability）
 
 本地库模式（桌面壳内嵌 `api.Server`）经 `HandleJSON` 进程内调用，自动带桌面 capability；

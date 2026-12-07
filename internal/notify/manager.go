@@ -45,6 +45,7 @@ const (
 	DeliverySkippedDisabled = "skipped_disabled"
 	DeliverySkippedSeverity = "skipped_severity"
 	DeliverySkippedQuiet    = "skipped_quiet"
+	DeliverySkippedPolicy   = "skipped_policy"
 	DeliveryInvalidConfig   = "invalid_config"
 )
 
@@ -130,6 +131,10 @@ type Manager struct {
 	dedupeWindow  time.Duration
 	maxDeliveries int
 	maxAttempts   int
+	// Server酱日配额：持久化到 <channels>.quota.json，重启不清零。
+	quotaPath  string
+	quotaDate  string
+	quotaCount int
 	// ---- A：渠道连续失败告警状态（内存态）----
 	health                map[string]*channelHealthState
 	failureAlertThreshold int
@@ -152,7 +157,7 @@ func NewManager(path string, client *http.Client, now func() time.Time, logf fun
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	return &Manager{
+	m := &Manager{
 		store:         NewChannelStore(path),
 		client:        client,
 		now:           now,
@@ -166,6 +171,11 @@ func NewManager(path string, client *http.Client, now func() time.Time, logf fun
 		sleep:         time.Sleep,
 		stats:         Stats{ByReason: map[string]int64{}},
 	}
+	if path != "" {
+		m.quotaPath = path + ".quota.json"
+		m.loadQuota()
+	}
+	return m
 }
 
 // Channels 返回全部渠道（含密钥；**只允许服务端内部使用**）。
@@ -365,6 +375,8 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	}
 	targets := make([]target, 0, len(channels))
 	sendable := 0
+	quotaHit := false
+	seenSendable := map[string]bool{}
 	for _, ch := range channels {
 		t := target{ch: ch}
 		provider, ok := ProviderFor(ch.Type)
@@ -378,11 +390,35 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 			t.skipStatus = DeliverySkippedSeverity
 		} else if ch.QuietHours.Active(now) {
 			t.skipStatus = DeliverySkippedQuiet
+		} else if canonicalType(ch.Type) == "serverchan" && !wechatEventAllowed(msg) {
+			t.skipStatus = DeliverySkippedPolicy
+		} else if canonicalType(ch.Type) == "serverchan" && !m.serverChanQuotaAvailable(now) {
+			t.skipStatus = DeliveryQuotaExceeded
+			quotaHit = true
 		} else {
 			t.provider = provider
 			sendable++
+			seenSendable[ch.ID] = true
 		}
 		targets = append(targets, t)
+	}
+	// 微信日配额满：允许 SMTP 邮件渠道兜底（同一消息，不重复入队）。
+	if quotaHit {
+		for _, ch := range channels {
+			if canonicalType(ch.Type) != "smtp" || seenSendable[ch.ID] {
+				continue
+			}
+			provider, ok := ProviderFor(ch.Type)
+			if !ok || provider.Validate(normalizeConfig(ch.Config)) != nil {
+				continue
+			}
+			if !ch.Enabled || SeverityRank(msg.Severity) < SeverityRank(NormalizeSeverity(ch.MinSeverity)) || ch.QuietHours.Active(now) {
+				continue
+			}
+			targets = append(targets, target{ch: ch, provider: provider})
+			sendable++
+			seenSendable[ch.ID] = true
+		}
 	}
 	if sendable == 0 {
 		report.Reason = SkipNoChannels
@@ -451,6 +487,15 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 //
 // 调用方已持有 dispatchMu；本方法不碰 m.mu（发送记录由调用方写）。
 func (m *Manager) sendOne(ctx context.Context, ch Channel, provider Provider, msg Message) Delivery {
+	// Server酱免费档每天 5 条：TestChannel/SendChannel/Dispatch 都从这里过闸。
+	if canonicalType(ch.Type) == "serverchan" && !m.serverChanQuotaAvailable(m.now()) {
+		return Delivery{
+			ChannelID: ch.ID, Type: ch.Type, Severity: NormalizeSeverity(msg.Severity),
+			Status: DeliveryQuotaExceeded, LastError: "Server酱每日 5 条预算已用完",
+			Event: msg.Event, Source: msg.Source, Title: msg.Title,
+			At: m.now().Format(time.RFC3339),
+		}
+	}
 	callCtx := withHTTPClient(ctx, m.client)
 	d := Delivery{
 		ChannelID:     ch.ID,
@@ -474,6 +519,9 @@ func (m *Manager) sendOne(ctx context.Context, ch Channel, provider Provider, ms
 			d.LastError = ""
 			d.At = m.now().Format(time.RFC3339)
 			d.LatencyMS = time.Since(started).Milliseconds()
+			if canonicalType(ch.Type) == "serverchan" {
+				m.consumeServerChanQuota(m.now())
+			}
 			return d
 		}
 		d.LastError = clipRunes(err.Error(), 300)
