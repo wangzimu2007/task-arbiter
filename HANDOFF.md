@@ -1,10 +1,10 @@
 # HANDOFF · task-arbiter v2
 
-## 当前状态（2026-12-07 23:25）
+## 当前状态（2026-12-08 07:35）
 
-- **在做什么**：T0–T8 自主计划已全部完成，当前维护期；桌面端已支持点击系统通知 toast/气泡跳回 arbiter，等待真机点击确认。
-- **下一步**：① 在设置 → 通知里点一次测试，确认点击弹窗能聚焦窗口；② 2026-12-09 18:05 执行定期调研；③ 完成 `.handoff/20261207-2200-card32-a-task-arbiter-review-history-draft.md` 的审查/归档。
-- **阻塞**：无。当前 `/api/access.canRun=false`（23:25 在保留段），自动重任务按门禁等批准/free，不是故障。
+- **在做什么**：T0–T8 自主计划已全部完成，当前维护期；`/api/access` 已统一为 effective 窗口语义（`freeUntil` 与 `freeWindows[0]` 一致），补跑租约仍在跑。
+- **下一步**：① 等 `lease-b23dbc30` 释放；② 2026-12-09 18:05 执行定期调研；③ 完成 `.handoff/20261207-2200-card32-a-task-arbiter-review-history-draft.md` 的审查/归档。
+- **阻塞**：无。当前 `canRun=true`、`freeUntil=12:00`；补跑结束前不重复重启服务。
 - **被否决的方案**：HMAC executionToken（改 opaque + verify，2026-12-07）；微信待办常驻轮询（改一次性 runner，2026-12-07）；file-intake 当消息内核（改独立 inbox-core，2026-12-07）；用 `currentAway.title`/固定谷时判准入（改 `/api/access.canRun`，2026-12-07）；把 24h soak 当连续稳定（13 个 pid，2026-12-07）。
 
 > **项目入口**。新会话/新模型接手先读本文，再按需读：

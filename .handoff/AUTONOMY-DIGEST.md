@@ -90,3 +90,7 @@
 
 - 部署 e4a3e9b：/api/access 增 freeWindows/reservedWindows（裁决后合并）。
 - live freeWindows[0]=07:30–12:00，09:00 不再形成边界；补跑 lease-b23dbc30 仍活（holderPid 51292），未孤儿化。
+## 2026-12-08 07:35
+
+- 部署 550f312：freeUntil 改为当前有效 free 窗口结束，与 freeWindows[0] 对齐；live canRun=true/freeUntil=12:00。
+- freeWindows/reservedWindows 保持合并后的 effective 区间；补跑 lease-b23dbc30 仍活。
