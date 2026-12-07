@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T08:45:00+08:00",
+  "updatedAt": "2026-12-07T08:50:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
-  "nextTaskId": "T3",
+  "nextTaskId": "T4",
   "tasks": [
     {
       "id": "T0",
@@ -54,7 +54,7 @@
     {
       "id": "T3",
       "title": "音频 P1：probe/transcribe 接 batchId/grantId",
-      "status": "blocked",
+      "status": "done",
       "dependsOn": [
         "T1",
         "T2"
@@ -68,12 +68,13 @@
         "带 grantId 时在保留段自动批准",
         "无 grant 时行为不变"
       ],
-      "note": "音频 P1 仍未闭环：直连 CLI 通，但 8792 POST transcribe 崩溃 response ended prematurely；等 traceback/修复卡 D:\\audio-tools\\.handoff\\20261207-084500-arbiter-to-audio-8792-handler.md"
+      "note": "音频模块 P1 闭环：--result-file、中文 artifacts、无 token 403、带 token 3 artifacts、cancel 0 残留；MCP 403 以 HTTP Error 呈现",
+      "evidence": "audio P1 module closure receipt"
     },
     {
       "id": "T4",
       "title": "音频 P1 端到端验收 + 观测",
-      "status": "blocked",
+      "status": "ready",
       "dependsOn": [
         "T3"
       ],
@@ -83,7 +84,7 @@
         "grant 次数/撤销/过期测试",
         "审计含 module/action/batchId"
       ],
-      "note": "等 T3 caller/MCP 参数完成；再做音频真实 e2e（需 GPU 谷时）"
+      "note": "模块侧 P1 已闭环；lead 独立 e2e 待 8792 启动+GPU 谷时；不复用音频域自测当证据"
     },
     {
       "id": "T5",
@@ -184,10 +185,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T08:45:00+08:00",
-    "summary": "音频 8792 handler 崩溃，P1 仍 blocked",
-    "next": "等音频 traceback/修复"
+    "at": "2026-12-07T08:50:00+08:00",
+    "summary": "音频模块 P1 闭环；T4 独立 e2e 待做",
+    "next": "T4 lead e2e"
   },
-  "waitingUntil": "2026-12-09T18:05:00+08:00",
-  "blockedReason": "T3 等待音频接口契约第二轮回执；T7 调研未到期"
+  "waitingUntil": null,
+  "blockedReason": null
 }

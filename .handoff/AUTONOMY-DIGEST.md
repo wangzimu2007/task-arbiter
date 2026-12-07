@@ -54,3 +54,7 @@
 
 - 音频 P1 仍 blocked：直连 CLI 可用，但 8792 POST transcribe 崩溃 response ended prematurely。
 - 已要求音频域抓 stderr/traceback、修 handler 结构化 JSON、重验 token/cancel/MCP/result-file。
+## 2026-12-07 08:50
+
+- 音频模块侧 P1 闭环：--result-file、中文 artifacts、无 token 403、带 token 3 artifacts、cancel 0 残留。
+- 已把 T3 标 done；T4 独立 lead e2e 待 8792 启动 + GPU 谷时；不拿音频自测当 arbiter 证据。
