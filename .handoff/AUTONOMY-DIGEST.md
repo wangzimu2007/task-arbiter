@@ -58,3 +58,8 @@
 
 - 音频模块侧 P1 闭环：--result-file、中文 artifacts、无 token 403、带 token 3 artifacts、cancel 0 残留。
 - 已把 T3 标 done；T4 独立 lead e2e 待 8792 启动 + GPU 谷时；不拿音频自测当 arbiter 证据。
+## 2026-12-07 09:00
+
+- 新增 GET /api/access：canRun/freeUntil/currentAway/currentReserved；live 验证 freeUntil=19:00。
+- clone executionToken 增 explicit claim：audio/clone 仅 manual/ApprovedAt 签发；verify 返回 explicit；未批准 403。
+- 全量测试绿；部署 9cef3c4（pid 56372）；音频域 access/clone 卡已发。
