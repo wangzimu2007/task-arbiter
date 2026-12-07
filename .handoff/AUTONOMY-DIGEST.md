@@ -86,3 +86,7 @@
 
 - access 新增 effective freeWindows/reservedWindows（先裁决再合并），全量测试绿，提交 37e5dc7。
 - live 部署延后：Daily-All lease-b23dbc30 有效到 09:23，不重启服务打断补跑；lease 释放后部署验证。
+## 2026-12-08 07:30
+
+- 部署 e4a3e9b：/api/access 增 freeWindows/reservedWindows（裁决后合并）。
+- live freeWindows[0]=07:30–12:00，09:00 不再形成边界；补跑 lease-b23dbc30 仍活（holderPid 51292），未孤儿化。
