@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T01:23:00+08:00",
+  "updatedAt": "2026-12-07T08:30:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
@@ -54,7 +54,7 @@
     {
       "id": "T3",
       "title": "音频 P1：probe/transcribe 接 batchId/grantId",
-      "status": "blocked",
+      "status": "doing",
       "dependsOn": [
         "T1",
         "T2"
@@ -68,7 +68,7 @@
         "带 grantId 时在保留段自动批准",
         "无 grant 时行为不变"
       ],
-      "note": "T1/T2 已完成；阻塞在音频 data plane 拆分/executionToken 契约，等待音频域回执；卡片 D:\\audio-tools\\.handoff\\20261206-222500-arbiter-to-audio-contract-next.md"
+      "note": "音频 data plane/token v1 已接：opaque token+verify、无 token 403、transcribe 成功、probe 限流；剩余 MCP 参数 executionToken/taskId、mime/sha256、cancel 实测"
     },
     {
       "id": "T4",
@@ -83,7 +83,7 @@
         "grant 次数/撤销/过期测试",
         "审计含 module/action/batchId"
       ],
-      "note": "需要真实音频文件与 GPU；谷时执行"
+      "note": "等 T3 caller/MCP 参数完成；再做音频真实 e2e（需 GPU 谷时）"
     },
     {
       "id": "T5",
@@ -184,9 +184,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T01:23:00+08:00",
-    "summary": "Office executionToken e2e 真实通过；task/lease 已清理",
-    "next": "等待音频契约；Office 可做 P1 canary"
+    "at": "2026-12-07T08:30:00+08:00",
+    "summary": "音频 data plane/token v1 接入完成；剩 MCP caller 参数与 e2e",
+    "next": "T3 收尾；T4 音频 e2e"
   },
   "waitingUntil": "2026-12-09T18:05:00+08:00",
   "blockedReason": "T3 等待音频接口契约第二轮回执；T7 调研未到期"

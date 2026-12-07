@@ -42,3 +42,7 @@
 - Office executionToken e2e 真跑通过：task-a5031659 → lease-0fe9d9bb → token → verify → job done → pptx 36117B。
 - token 重放 403 execution_invalid；release/task delete 成功。
 - 证据：C:\Users\wangzimu\Documents\office-automation\.handoff\20261207-012300-office-e2e-evidence.md
+## 2026-12-07 08:30
+
+- 音频 data plane/token v1：放弃 HMAC，接 opaque executionToken + verify；transcribe 无 token 403，成功出 3 artifacts；probe 10次/60s 限流。
+- T3 进入 doing：剩 MCP 参数 executionToken/taskId、mime/sha256、cancel 实测；T4 音频 e2e 待做。
