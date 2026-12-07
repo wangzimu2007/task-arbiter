@@ -72,3 +72,8 @@
 - 自主检查点：无 ready/doing 任务，T0–T8 已完成。
 - 发现并修复 access 语义：free 覆盖保留段时 currentReserved 应为 null；部署 5bef148（pid 51344）。
 - live access：canRun=true、freeUntil=19:00；下一次调研 2026-12-09 18:05。
+## 2026-12-07 18:08
+
+- 18:05 检查点：无 ready 任务；修 access 两个语义问题：canRun=false 时 freeUntil 必须空；临时 free 块需高 priority 才能覆盖保留段。
+- live：canRun=true、currentReserved=null、freeUntil=19:00；部署最新提交。
+- 全量测试一次 flake 后复跑绿；下一次调研 12-09 18:05。
