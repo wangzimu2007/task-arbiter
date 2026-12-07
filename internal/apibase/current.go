@@ -57,3 +57,42 @@ func AwayWindows(st *core.State, now time.Time) []map[string]any {
 	}
 	return out
 }
+
+// AccessView 是给其他域/脚本的准入契约：只看 canRun/freeUntil，
+// 不要把 currentAway.title 或固定谷时当成保留判断。
+func AccessView(st *core.State, now time.Time) map[string]any {
+	mode := st.Timetable.ModeAt(now)
+	away := CurrentBlockInfo(st, now, core.PolicyFree)
+	reserved := CurrentBlockInfo(st, now, core.PolicyBusy)
+	signin := CurrentSignin(st, now)
+	canRun := mode == core.ModeAvailable
+	reason := string(mode)
+	if canRun {
+		reason = "available"
+	}
+	freeUntil := ""
+	for i := range st.Timetable.Blocks {
+		b := &st.Timetable.Blocks[i]
+		if b.Policy != core.PolicyFree || !b.ActiveAt(&st.Timetable, now) {
+			continue
+		}
+		_, end, ok := b.SpanOn(now)
+		if !ok {
+			continue
+		}
+		if end.Format(time.RFC3339) > freeUntil {
+			freeUntil = end.Format(time.RFC3339)
+		}
+	}
+	return map[string]any{
+		"asOf":            core.TimeOf(now),
+		"canRun":          canRun,
+		"mode":            string(mode),
+		"reason":          reason,
+		"freeUntil":       freeUntil,
+		"currentAway":     away,
+		"currentReserved": reserved,
+		"currentSignin":   signin,
+		"note":            "canRun 是唯一准入判断；currentAway 只是当前可用块，不是保留段；不要只认固定谷时。",
+	}
+}

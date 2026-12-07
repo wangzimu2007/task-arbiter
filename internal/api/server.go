@@ -129,6 +129,24 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	apibase.WriteJSON(w, http.StatusOK, body)
 }
 
+// handleAccess 是给其他域/脚本的最小准入查询：只看 canRun/freeUntil。
+func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 GET"))
+		return
+	}
+	s.Lock()
+	defer s.Unlock()
+	st, err := s.Store.Load()
+	if err != nil {
+		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("state_corrupted", err.Error()))
+		return
+	}
+	body := apibase.AccessView(st, s.CurTime())
+	body["ok"] = true
+	apibase.WriteJSON(w, http.StatusOK, body)
+}
+
 // StateSnapshot 组装 /api/state 的响应（HTTP 与 Wails 外壳共用）。
 //
 // T80：**探针与设备快照在业务锁外采样**。两者都可能阻塞几百毫秒（CPU 采样是
@@ -300,6 +318,7 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"currentSignin":   apibase.CurrentSignin(st, now),
 		"currentAway":     apibase.CurrentBlockInfo(st, now, core.PolicyFree),
 		"currentReserved": apibase.CurrentBlockInfo(st, now, core.PolicyBusy),
+		"access":          apibase.AccessView(st, now),
 		"awayWindows":     apibase.AwayWindows(st, now),
 		"pending":         apibase.OrEmpty(pendingTasks(st)),
 		"expiredLeases":   apibase.OrEmpty(expiredLeases(st)),
