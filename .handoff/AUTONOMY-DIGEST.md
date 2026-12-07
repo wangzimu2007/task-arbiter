@@ -46,3 +46,7 @@
 
 - 音频 data plane/token v1：放弃 HMAC，接 opaque executionToken + verify；transcribe 无 token 403，成功出 3 artifacts；probe 10次/60s 限流。
 - T3 进入 doing：剩 MCP 参数 executionToken/taskId、mime/sha256、cancel 实测；T4 音频 e2e 待做。
+## 2026-12-07 08:40
+
+- 音频 P1 回归失败：transcribe 经 8792 因 PowerShell UTF-8/中文 artifact 路径 U+FFFD 不可用；MCP 新参数未重载验证。
+- T3 重新 blocked；P1 不放行；已发编码修复卡给音频域。
