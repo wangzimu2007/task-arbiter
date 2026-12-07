@@ -14,6 +14,9 @@ func TestAccessEndpointAvailable(t *testing.T) {
 	if body["currentReserved"] != nil {
 		t.Fatalf("free state should not have currentReserved: %v", body)
 	}
+	if fw, ok := body["freeWindows"].([]any); !ok || len(fw) == 0 {
+		t.Fatalf("free state should expose freeWindows: %v", body["freeWindows"])
+	}
 	// 同字段必须也在 /api/state 里，旧脚本只读 state 也能拿到。
 	code, state := get(t, s, "/api/state")
 	if code != 200 {
@@ -40,6 +43,9 @@ func TestAccessEndpointReserved(t *testing.T) {
 	if body["freeUntil"] != "" {
 		t.Fatalf("reserved state must not expose freeUntil: %v", body)
 	}
+	if rw, ok := body["reservedWindows"].([]any); !ok || len(rw) == 0 {
+		t.Fatalf("reserved state should expose reservedWindows: %v", body["reservedWindows"])
+	}
 }
 
 func TestAccessFreePriorityOverridesReserved(t *testing.T) {
@@ -62,5 +68,8 @@ func TestAccessFreePriorityOverridesReserved(t *testing.T) {
 	}
 	if acc["freeUntil"] == "" {
 		t.Fatalf("free override should expose freeUntil: %v", acc)
+	}
+	if fw, ok := acc["freeWindows"].([]any); !ok || len(fw) == 0 {
+		t.Fatalf("free override should expose freeWindows: %v", acc["freeWindows"])
 	}
 }

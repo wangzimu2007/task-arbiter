@@ -71,6 +71,7 @@ func AccessView(st *core.State, now time.Time) map[string]any {
 		reserved = CurrentBlockInfo(st, now, core.PolicyBusy)
 	}
 	signin := CurrentSignin(st, now)
+	freeWindows, reservedWindows := AccessWindows(st, now, 7*24*time.Hour)
 	reason := string(mode)
 	if canRun {
 		reason = "available"
@@ -87,6 +88,8 @@ func AccessView(st *core.State, now time.Time) map[string]any {
 			"currentAway":     nil,
 			"currentReserved": reserved,
 			"currentSignin":   signin,
+			"freeWindows":     freeWindows,
+			"reservedWindows": reservedWindows,
 			"note":            "canRun 是唯一准入判断；currentAway 只是当前可用块，不是保留段；不要只认固定谷时。",
 		}
 	}
@@ -112,6 +115,8 @@ func AccessView(st *core.State, now time.Time) map[string]any {
 		"currentAway":     away,
 		"currentReserved": reserved,
 		"currentSignin":   signin,
+		"freeWindows":     freeWindows,
+		"reservedWindows": reservedWindows,
 		"note":            "canRun 是唯一准入判断；currentAway 只是当前可用块，不是保留段；不要只认固定谷时。",
 	}
 }
