@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T08:50:00+08:00",
+  "updatedAt": "2026-12-07T08:40:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
-  "nextTaskId": "T4",
+  "nextTaskId": "T5",
   "tasks": [
     {
       "id": "T0",
@@ -74,7 +74,7 @@
     {
       "id": "T4",
       "title": "音频 P1 端到端验收 + 观测",
-      "status": "ready",
+      "status": "done",
       "dependsOn": [
         "T3"
       ],
@@ -84,12 +84,13 @@
         "grant 次数/撤销/过期测试",
         "审计含 module/action/batchId"
       ],
-      "note": "模块侧 P1 已闭环；lead 独立 e2e 待 8792 启动+GPU 谷时；不复用音频域自测当证据"
+      "note": "lead e2e 通过：真实中文语音/中文目录/3非空artifacts/token重放403/release；残留 status=succeeded vs state=done 命名待归一",
+      "evidence": "task-d3f2a2b3 / lease-635b7cd4 / job-20261207-083943-507712"
     },
     {
       "id": "T5",
       "title": "第二模块（PPT 或修图）接入",
-      "status": "blocked",
+      "status": "ready",
       "dependsOn": [
         "T4"
       ],
@@ -102,7 +103,7 @@
         "至少一个 action 端到端",
         "与音频共用 grant 契约"
       ],
-      "note": "Office P0 CLI + executionToken e2e 已真实验证（task-a5031659/lease-0fe9d9bb/job-20261207-012249-1474bd42，pptx 36117B sha256 9489c11...）；仍按计划等音频链路后接 broker；Office AUTH_MODE 默认 off"
+      "note": "Office P0/P1 + e2e 已通过；下一步 broker 专用启动器/canary；等音频 status 归一不阻塞"
     },
     {
       "id": "T6",
@@ -185,9 +186,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T08:50:00+08:00",
-    "summary": "音频模块 P1 闭环；T4 独立 e2e 待做",
-    "next": "T4 lead e2e"
+    "at": "2026-12-07T08:40:00+08:00",
+    "summary": "音频 T4 e2e 通过；T5 可开始 Office broker canary；status 命名待音频归一",
+    "next": "T5"
   },
   "waitingUntil": null,
   "blockedReason": null
