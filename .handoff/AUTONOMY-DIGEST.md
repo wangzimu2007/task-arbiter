@@ -50,3 +50,7 @@
 
 - 音频 P1 回归失败：transcribe 经 8792 因 PowerShell UTF-8/中文 artifact 路径 U+FFFD 不可用；MCP 新参数未重载验证。
 - T3 重新 blocked；P1 不放行；已发编码修复卡给音频域。
+## 2026-12-07 08:45
+
+- 音频 P1 仍 blocked：直连 CLI 可用，但 8792 POST transcribe 崩溃 response ended prematurely。
+- 已要求音频域抓 stderr/traceback、修 handler 结构化 JSON、重验 token/cancel/MCP/result-file。

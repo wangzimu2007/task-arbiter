@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T08:40:00+08:00",
+  "updatedAt": "2026-12-07T08:45:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "P1-prereq",
@@ -68,7 +68,7 @@
         "带 grantId 时在保留段自动批准",
         "无 grant 时行为不变"
       ],
-      "note": "音频 P1 未闭环：transcribe 经 8792 因 PowerShell UTF-8/中文路径 U+FFFD 失败；MCP 参数未重载验证；卡 D:\\audio-tools\\.handoff\\20261207-084000-arbiter-to-audio-p1-encoding-blocker.md"
+      "note": "音频 P1 仍未闭环：直连 CLI 通，但 8792 POST transcribe 崩溃 response ended prematurely；等 traceback/修复卡 D:\\audio-tools\\.handoff\\20261207-084500-arbiter-to-audio-8792-handler.md"
     },
     {
       "id": "T4",
@@ -184,9 +184,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-07T08:40:00+08:00",
-    "summary": "音频 P1 编码回归阻塞，P1 不放行",
-    "next": "等音频编码修复回执"
+    "at": "2026-12-07T08:45:00+08:00",
+    "summary": "音频 8792 handler 崩溃，P1 仍 blocked",
+    "next": "等音频 traceback/修复"
   },
   "waitingUntil": "2026-12-09T18:05:00+08:00",
   "blockedReason": "T3 等待音频接口契约第二轮回执；T7 调研未到期"
