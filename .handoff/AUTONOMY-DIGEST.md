@@ -82,3 +82,7 @@
 - 午夜检查点：无 ready/doing 任务；lease=0、pending=0；模式 available。
 - 服务 1a82b34，桌面 pin 613771（可点击 toast 已部署）；等待真机点击确认。
 - 下一次定期调研 2026-12-09 18:05。
+## 2026-12-08 07:28
+
+- access 新增 effective freeWindows/reservedWindows（先裁决再合并），全量测试绿，提交 37e5dc7。
+- live 部署延后：Daily-All lease-b23dbc30 有效到 09:23，不重启服务打断补跑；lease 释放后部署验证。
