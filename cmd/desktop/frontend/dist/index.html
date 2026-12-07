@@ -1914,6 +1914,7 @@
       <button data-i18n-title="toolbar.modeTitle" id="mode" class="mode busy" type="button" title="当前时段 · 点击查看/编辑保留段">
         <span class="dot"></span><span data-i18n="mode.connecting" id="modeText">连接中…</span><span class="time" id="modeTime"></span>
       </button>
+      <button id="statusOverrideBtn" class="mode" type="button" title="临时切换状态（一次性，可跨日；只影响新任务）" style="gap:6px">临时切换</button>
       <button id="mobileConnChip" class="mode" type="button" data-i18n-title="mobileConn.title" title="手机连接：查看、配对或管理" style="gap:6px">
         <span class="dot"></span><span id="mobileConnChipText">手机 · 未连接</span>
       </button>
@@ -20084,5 +20085,108 @@ function auditCategoryLabel(cat, tf) {
     </div>
   </div>
 </div>
+
+<!-- 一次性状态覆盖：任意日期/时间，free/reserved；不改课表，不打断运行中任务 -->
+<div id="statusOverrideMask" hidden style="position:fixed;inset:0;z-index:950;background:rgba(10,15,20,.45);display:flex;align-items:center;justify-content:center;padding:20px">
+  <div role="dialog" aria-modal="true" aria-labelledby="statusOverrideTitle" style="background:#fff;color:#1f2933;border-radius:14px;padding:18px 20px;width:100%;max-width:460px;max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 18px 60px rgba(0,0,0,.35)">
+    <h3 id="statusOverrideTitle" style="margin:0 0 4px;font-size:17px">临时切换状态</h3>
+    <p style="margin:0 0 12px;color:#6b7280;font-size:12px">一次性覆盖，不改课表；立即影响新任务，不打断正在运行的任务。</p>
+    <form id="statusOverrideForm" novalidate>
+      <label style="display:block;margin:8px 0 4px;font-size:12px;color:#52606d">标题</label>
+      <input id="soTitle" type="text" maxlength="60" placeholder="例如 今天下午临时可用" style="width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid #cbd2d9;border-radius:7px" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">
+        <label style="font-size:12px;color:#52606d">开始日期<input id="soDate" type="date" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:6px;border:1px solid #cbd2d9;border-radius:7px" /></label>
+        <label style="font-size:12px;color:#52606d">开始时间<input id="soStart" type="time" step="300" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:6px;border:1px solid #cbd2d9;border-radius:7px" /></label>
+        <label style="font-size:12px;color:#52606d">结束日期<input id="soEndDate" type="date" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:6px;border:1px solid #cbd2d9;border-radius:7px" /></label>
+        <label style="font-size:12px;color:#52606d">结束时间<input id="soEnd" type="time" step="300" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:6px;border:1px solid #cbd2d9;border-radius:7px" /></label>
+      </div>
+      <label style="display:block;margin:10px 0 4px;font-size:12px;color:#52606d">目标状态</label>
+      <select id="soStatus" style="width:100%;box-sizing:border-box;padding:7px;border:1px solid #cbd2d9;border-radius:7px"><option value="free">可用（free）</option><option value="reserved">保留（reserved）</option></select>
+      <div id="soMsg" style="min-height:18px;margin-top:8px;color:#b42318;font-size:12px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+        <button id="soCancel" type="button">取消</button>
+        <button id="soSave" type="submit" style="background:#2f5d50;color:#fff;border:0;border-radius:8px;padding:8px 16px">保存</button>
+      </div>
+    </form>
+    <div style="margin-top:14px;border-top:1px solid #e4e7eb;padding-top:10px">
+      <div style="font-size:12px;color:#6b7280;margin-bottom:6px">当前临时覆盖</div>
+      <div id="soList" style="font-size:12px;color:#52606d">加载中…</div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const byId = (id) => document.getElementById(id);
+  const btn = byId("statusOverrideBtn");
+  if (!btn) return;
+  const App = () => (window.go && window.go.main && window.go.main.App) || null;
+  if (!App() || typeof App().SaveStatusOverride !== "function") { btn.hidden = true; return; }
+  const mask = byId("statusOverrideMask");
+  const msg = byId("soMsg");
+  function pad(n){ return String(n).padStart(2,"0"); }
+  function localDate(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function setDefault(){
+    const d = new Date(); const e = new Date(d.getTime()+2*3600*1000);
+    byId("soTitle").value = "";
+    byId("soDate").value = localDate(d); byId("soEndDate").value = localDate(e);
+    byId("soStart").value = pad(d.getHours())+":00"; byId("soEnd").value = pad(e.getHours())+":00";
+    byId("soStatus").value = "free"; msg.textContent = "";
+  }
+  async function list(){
+    const el = byId("soList"); el.textContent = "加载中…";
+    try {
+      const st = JSON.parse(await App().GetState() || "{}");
+      const blocks = (st.timetable && st.timetable.blocks) || [];
+      const groups = new Map();
+      for (const b of blocks) {
+        if (!b || !String(b.id||"").startsWith("ovr-")) continue;
+        const base = String(b.id).split("__")[0];
+        if (!groups.has(base)) groups.set(base, []);
+        groups.get(base).push(b);
+      }
+      if (!groups.size) { el.textContent = "暂无"; return; }
+      el.innerHTML = "";
+      for (const [id, parts] of groups) {
+        const first = parts[0];
+        const label = (first.label || "临时覆盖") + " · " + (first.policy === "busy" ? "保留" : "可用");
+        const range = parts.map(p => p.date + " " + p.start + "–" + p.end).join(" / ");
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;gap:8px;align-items:flex-start;margin:4px 0";
+        row.innerHTML = '<span style="flex:1;word-break:break-all">'+label+'<br><span style="color:#9aa5b1">'+range+'</span></span>';
+        const del = document.createElement("button"); del.type="button"; del.textContent="删除";
+        del.addEventListener("click", async () => {
+          try {
+            const raw = await App().DeleteStatusOverride(JSON.stringify({id}));
+            if (String(raw).indexOf('"ok":true') < 0) throw new Error(raw);
+            await list(); window.location.reload();
+          } catch (e) { el.textContent = "删除失败：" + String(e && e.message || e); }
+        });
+        row.appendChild(del); el.appendChild(row);
+      }
+    } catch (e) { el.textContent = "读取失败：" + String(e && e.message || e); }
+  }
+  function open(){
+    setDefault(); mask.hidden = false; list(); byId("soTitle").focus();
+  }
+  function close(){ mask.hidden = true; }
+  btn.addEventListener("click", open);
+  byId("soCancel").addEventListener("click", close);
+  mask.addEventListener("click", (e) => { if (e.target === mask) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !mask.hidden) close(); });
+  byId("statusOverrideForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); msg.textContent = "";
+    const body = {
+      title: byId("soTitle").value, date: byId("soDate").value,
+      endDate: byId("soEndDate").value, start: byId("soStart").value,
+      end: byId("soEnd").value, status: byId("soStatus").value
+    };
+    try {
+      const raw = await App().SaveStatusOverride(JSON.stringify(body));
+      if (String(raw).indexOf('"ok":true') < 0) throw new Error(raw);
+      close(); window.location.reload();
+    } catch (err) { msg.textContent = "保存失败：" + String(err && err.message || err); }
+  });
+})();
+</script>
 </body>
 </html>

@@ -416,6 +416,18 @@ func (a *App) DeleteCalendar(body string) (string, error) {
 	return a.result(out, code)
 }
 
+// SaveStatusOverride 创建一次性状态覆盖（任意日期/时间，free|reserved）。
+func (a *App) SaveStatusOverride(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/status-overrides", []byte(body))
+	return a.result(out, code)
+}
+
+// DeleteStatusOverride 删除一次性状态覆盖。body: {"id":"ovr-..."}
+func (a *App) DeleteStatusOverride(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/status-overrides/delete", []byte(body))
+	return a.result(out, code)
+}
+
 // SaveReserved 新增/更新/停用保留段。body 与 POST /api/reserved 一致（enabled:false 即停用）。
 func (a *App) SaveReserved(body string) (string, error) {
 	out, code := a.srv.HandleJSON("POST", "/api/reserved", []byte(body))

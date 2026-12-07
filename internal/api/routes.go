@@ -66,6 +66,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/ready", s.handleReady)
 	// 用户会话代理上报的真实前台事实（内存 TTL；桌面 capability）。
 	mux.HandleFunc("/api/access", s.handleAccess)
+	mux.HandleFunc("/api/status-overrides", s.handleStatusOverrides)
+	mux.HandleFunc("/api/status-overrides/", s.handleStatusOverrideDelete)
 	mux.HandleFunc("/api/executions/verify", s.ServeExecutionVerify)
 	mux.HandleFunc("/api/foreground/provider-token", s.ServeForegroundProviderToken)
 	mux.HandleFunc("/api/foreground/report", s.ServeForegroundReport)
