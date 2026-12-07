@@ -37,4 +37,30 @@ func TestAccessEndpointReserved(t *testing.T) {
 	if body["currentReserved"] == nil {
 		t.Fatalf("reserved state should expose currentReserved: %v", body)
 	}
+	if body["freeUntil"] != "" {
+		t.Fatalf("reserved state must not expose freeUntil: %v", body)
+	}
+}
+
+func TestAccessFreePriorityOverridesReserved(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	now := s.CurTime()
+	code, body := post(t, s, "/api/calendar", map[string]any{
+		"title": "临时可用", "date": now.Format("2006-01-02"),
+		"start": "00:00", "end": "23:59", "bufferBefore": 0, "bufferAfter": 0,
+		"priority": 50,
+	})
+	if code != 200 {
+		t.Fatalf("calendar: %d %v", code, body)
+	}
+	code, acc := get(t, s, "/api/access")
+	if code != 200 {
+		t.Fatalf("access: %d %v", code, acc)
+	}
+	if acc["canRun"] != true || acc["currentReserved"] != nil {
+		t.Fatalf("free priority should override reserved: %v", acc)
+	}
+	if acc["freeUntil"] == "" {
+		t.Fatalf("free override should expose freeUntil: %v", acc)
+	}
 }

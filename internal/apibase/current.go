@@ -76,6 +76,20 @@ func AccessView(st *core.State, now time.Time) map[string]any {
 		reason = "available"
 	}
 	freeUntil := ""
+	if !canRun {
+		// canRun=false 时不要展示一个未来/无效的 freeUntil。
+		return map[string]any{
+			"asOf":            core.TimeOf(now),
+			"canRun":          false,
+			"mode":            string(mode),
+			"reason":          string(mode),
+			"freeUntil":       "",
+			"currentAway":     nil,
+			"currentReserved": reserved,
+			"currentSignin":   signin,
+			"note":            "canRun 是唯一准入判断；currentAway 只是当前可用块，不是保留段；不要只认固定谷时。",
+		}
+	}
 	for i := range st.Timetable.Blocks {
 		b := &st.Timetable.Blocks[i]
 		if b.Policy != core.PolicyFree || !b.ActiveAt(&st.Timetable, now) {
