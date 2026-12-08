@@ -111,3 +111,7 @@
 
 - 检查点：health 606e5fd、lease=0；1 个 pending：task-15273590「规则集覆盖率对照」（cpu+gpu，保留时段待批准）。
 - 没有 ready 任务；待用户批准/拒绝后再继续，模型不自批。
+## 2026-12-08 12:16
+
+- 新增 WxPusher 免费个人微信 provider + 桌面渠道类型；部署 826bbc5，桌面 17A8D8。
+- 真实发送待用户填 appToken/uids；mock 测试通过。
