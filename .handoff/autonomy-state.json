@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-08T07:50:00+08:00",
+  "updatedAt": "2026-12-08T08:12:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
@@ -187,9 +187,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-08T07:50:00+08:00",
-    "summary": "部署 2269385：Server酱日配额 5 条持久化、仅紧急事件、SMTP 邮件兜底；补跑 lease 仍活",
-    "next": "桌面临时切换验收；每日摘要生成器；12-09 调研"
+    "at": "2026-12-08T08:12:00+08:00",
+    "summary": "部署 606e5fd：QQ 官方机器人渠道（provider+UI）；mock 测试绿；真实发送待凭据",
+    "next": "设置里配置 QQ bot；桌面临时切换验收；12-09 调研"
   },
   "waitingUntil": "2026-12-08T09:23:09+08:00",
   "blockedReason": null
