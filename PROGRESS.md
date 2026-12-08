@@ -2172,3 +2172,36 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 | U6 | `deploy-elevated.ps1.bak-20261205-115641` 未入库 | 工作树唯一未跟踪文件 | `git status --short` | 加 `.gitignore`（`scripts/*.bak-*`）或清理；不要提交进库 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-08，谷时结束）· access 语义收敛 + 通知配额/QQ 渠道
+
+12-07 14:00 → 12-08 09:00 共 **15 个提交**，主线是 access 窗口语义、桌面一次性状态覆盖、通知渠道与配额。
+
+### 这一夜完成（已核对线上）
+
+| 线 | 内容 | 提交 |
+|---|---|---|
+| access 语义（三轮收敛） | ① 不可运行时 `freeUntil` 置空 → ② `freeUntil` 取**当前有效 free 窗口**结束 → ③ 新增 `freeWindows`/`reservedWindows`（**先裁决再合并**）；过程中一直避免重启服务打断补跑（`lease-b23dbc30` 有效到 09:23） | `3b43c94` `37e5dc7` `550f312` |
+| 桌面一次性状态覆盖 | 任意日期/时间、跨日、`free\|reserved`；后端 `/api/status-overrides` + Wails 绑定 + UI 弹层；**只影响新 acquire，不打断运行中 lease**；live 创建/列表/删除冒烟 1/1/0 | `f018854` |
+| 通知 | Server酱免费档**每天 5 条持久配额**（重启不清零）；只有错误/失败/待批准/摘要进微信，普通事件 `skipped_policy`；配额满优先 SMTP 邮件兜底；**QQ 官方机器人渠道**（appid/secret 换 token、group/user openid、Bot API v2） | `2269385` `606e5fd` |
+
+**线上实测（09:00）**：`/api/health` → commit `606e5fd`、pid 56116（08:12 起）；
+`/api/access` 200、`/api/status-overrides` 200；桌面端 **08:11 已替换**（23,652,864 B、sha `3B24D216` = pin 值）。
+
+**上次的 U1 已结**：`internal/api/access_test.go` 现在有 3 条，含 `TestAccessFreePriorityOverridesReserved`（free 覆盖保留段）。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **QQ 机器人没真发过** | 代码/UI/表单已上，但真实发送要用户给 QQ 开放平台凭据与目标 openid | 自治摘要 08:12「真实 QQ 发送待用户提供凭据与目标 openid；未使用 WorkBuddy 登录态」 | 拿到 appid/secret + openid 后发一条，验 token 刷新、错误码、限流 |
+| U2 | **延期队列仍无消费者，且这条 `reason` 是空的** | `deferred\Wuwa-Probe-TunerProbeTask-20261207-224346.json`：`reason: "denied: "`（空串）、`attempts: 1`、命令是裸 `powershell.exe`；仍没有进程去读它 | 文件内容；`arbiter-client` 下仍无 resume 脚本；`daily-health` 不查该目录 | ① 修 `wrap-task` 把拒绝详情补全（空 reason 无法排障）；② 加消费端或至少非空延期告警 |
+| U3 | **每日摘要生成器未实现** | 配额与事件放行已就绪，但「每日摘要」只预留了事件，没有生成器 | 自治摘要 07:50「每日摘要生成器尚未实现（只预留了事件放行）」 | 明确要不要摘要；要就补生成器 + 定时任务，不要就从文案里去掉 |
+| U4 | **soak 没有新一轮** | 12-04 那轮之后 `deploy-artifacts` 里没有新 soak 目录；今天 09:00:28 才起一个 monitor 进程 | 目录列表最新仍是 `soak-24h-20261204-084244`；进程 40584 @09:00:28 | 让检查点固定每轮谷时起 soak，或明确「只在发布后跑 24h」 |
+| U5 | access 语义三天改三轮，仍缺组合测试 | 每次改动只配 1 条新测试 + live 抽查；`free`/`reserved`/`status-override` 三者叠加的矩阵没有系统用例 | 测试文件 3 条；三轮提交各自只动 `current.go` + 少量测试 | 补「override 覆盖 reserved」「override 与 free 冲突」「跨日 override」组合用例 |
+| U6 | **198 个提交未 push** | 周末至今持续累积 | `git rev-list --count origin/main..main` = 198 | 等用户确认后 push；先确认无密钥/大文件 |
+
+**观察**：`docs/` 与 `.handoff/` 里还有一张未入库的「11 轮审查史」草稿卡（12-07 22:00 由另一会话产出），
+本轮一并入库避免丢失；`scripts/deploy-elevated.ps1.bak-20261205-115641` 仍不入库。
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

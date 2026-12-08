@@ -646,3 +646,18 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U4 微信云总结闸只验单测 ｜ U5 **180 个提交未 push** ｜ U6 部署脚本 `.bak` 未入 `.gitignore`。
   清单在 `PROGRESS.md` 14:00 段。
 - **本轮未改代码**，未暂停目标（无活动 goal）。
+
+## 2026-12-08 09:00 谷时收工
+
+- 这一夜 15 个提交：**access 语义三轮收敛**（不可运行时 `freeUntil` 置空 → 取当前有效 free 窗口 →
+  新增 `freeWindows`/`reservedWindows` 先裁决再合并）、**桌面一次性状态覆盖**（`/api/status-overrides`，
+  只影响新 acquire、不打断运行中 lease）、**通知配额与渠道**（Server酱每天 5 条持久配额 + SMTP 邮件兜底 +
+  QQ 官方机器人 Bot API v2）。
+- 线上：服务 `606e5fd`、pid 56116（08:12 起）；`/api/access` 与 `/api/status-overrides` 均 200；
+  桌面端 08:11 已替换（sha `3B24D216` = pin）。
+- 上次 U1 已结：`access_test.go` 现有 3 条，含 `TestAccessFreePriorityOverridesReserved`。
+- 未验证：U1 **QQ 机器人未真发**（要用户凭据/openid）｜ U2 **延期队列仍无消费者，且本次 `reason` 是空串**
+  （`Wuwa-Probe-TunerProbeTask` 22:43）｜ U3 每日摘要生成器未实现 ｜ U4 soak 自 12-04 后无新一轮 ｜
+  U5 access 缺 `free`/`reserved`/`override` 组合测试 ｜ U6 **198 个提交未 push**。
+  清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

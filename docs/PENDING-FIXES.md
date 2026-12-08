@@ -1126,7 +1126,7 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 
 ## 2026-12-07 14:00（谷时收工，只记录不动手）
 
-- [ ] **P2 `fix(access)` 没有测试覆盖**：`5bef148` 改了「只有 `canRun=false` 才返回 effective reserved」，
+- [x] **P2 `fix(access)` 没有测试覆盖**（**已补**：12-08 已有 `TestAccessFreePriorityOverridesReserved`，共 3 条）：`5bef148` 改了「只有 `canRun=false` 才返回 effective reserved」，
   但只动 `internal/apibase/current.go`（8+/3−），没加没改测试；`access_test.go` 仍只有 free/reserved 两态。
   补两条：① free 覆盖保留段 → `canRun=true` 且 `currentReserved=null`；② `canRun=false` → 返回 effective reserved。
 - [ ] **P2 T4 音频独立 e2e 仍未做**：延续 09:00 条；T3 依据仍是音频域自测。需谷时起 8792 + GPU 跑全链。
@@ -1137,3 +1137,20 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 180 个提交未 push**：`origin/main..main` = 180。等用户确认；push 前查密钥/大文件。
 - [ ] **P3 `scripts/deploy-elevated.ps1.bak-20261205-115641` 未入库**：工作树唯一未跟踪文件；
   建议 `.gitignore` 加 `scripts/*.bak-*` 或清理，别提交进库。
+
+## 2026-12-08 09:00（谷时收工，只记录不动手）
+
+- [ ] **P2 QQ 官方机器人未真发**：渠道代码/UI/表单已上（`606e5fd`），真实发送要用户给 QQ 开放平台
+  appid/secret 与目标 openid（摘要 08:12 明确「未使用 WorkBuddy 登录态」）。拿到后验 token 刷新、错误码、限流。
+- [ ] **P2 延期队列仍无消费者 + 本次 reason 为空**：`deferred\Wuwa-Probe-TunerProbeTask-20261207-224346.json`
+  里 `reason: "denied: "`（空串）、`attempts: 1`、命令是裸 `powershell.exe`；`arbiter-client` 下仍无 resume 脚本、
+  `daily-health` 不查该目录。两件事：① `wrap-task` 要把拒绝详情补全（空 reason 无法排障）；
+  ② 加消费端或至少对非空 `deferred\` 告警。
+- [ ] **P3 每日摘要生成器未实现**：配额与事件放行已就绪，摘要生成器只有占位（07:50 记录）。
+  明确要/不要：要就补生成器 + 定时任务；不要就把相关文案去掉。
+- [ ] **P2 soak 没有新一轮**：12-04 那轮后无新目录，今天 09:00:28 才起 monitor。需定策略：
+  每轮谷时固定起 soak，或明确「只在发布后跑 24h」。
+- [ ] **P2 access 语义缺组合测试**：三天改三轮（空 freeUntil → effective free window → 合并窗口），
+  每轮只加 1 条测试；`free`/`reserved`/`status-override` 叠加矩阵无系统用例。
+  补：override 覆盖 reserved、override 与 free 冲突、跨日 override。
+- [ ] **P2 198 个提交未 push**：`origin/main..main` = 198。等用户确认；push 前查密钥/大文件。
