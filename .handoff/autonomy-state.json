@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-08T18:05:00+08:00",
+  "updatedAt": "2026-12-09T00:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
@@ -187,9 +187,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-08T18:05:00+08:00",
-    "summary": "18:05 检查点：canRun=true（课程块至18:45）、lease/pending=0；无 ready 任务；通知渠道卡已记录；规则歧义已修正",
-    "next": "等待下一个检查点/调研 12-09 18:05"
+    "at": "2026-12-09T00:05:00+08:00",
+    "summary": "00:05 检查点：canRun=true（夜间窗口至12:45）、lease/pending=0；无 ready 任务；下次调研 12-09 18:05",
+    "next": "等待 12:05 检查点/调研"
   },
   "waitingUntil": null,
   "blockedReason": null

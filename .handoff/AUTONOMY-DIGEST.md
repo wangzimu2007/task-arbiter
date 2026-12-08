@@ -119,3 +119,7 @@
 
 - 检查点：canRun=true（课程块 15:40–18:45，currentReserved 空）；lease=0、pending=0；无 ready 任务。
 - 通知渠道交接卡已在 12:50 记录；18:00 不再按静态保留时段误判。
+## 2026-12-09 00:05
+
+- 检查点：canRun=true（夜间窗口至 12:45），currentReserved 空；lease=0、pending=0；无 ready 任务。
+- 不空转，等 12:05 检查点；调研仍为 18:05。
