@@ -115,3 +115,7 @@
 
 - 新增 WxPusher 免费个人微信 provider + 桌面渠道类型；部署 826bbc5，桌面 17A8D8。
 - 真实发送待用户填 appToken/uids；mock 测试通过。
+## 2026-12-08 18:05
+
+- 检查点：canRun=true（课程块 15:40–18:45，currentReserved 空）；lease=0、pending=0；无 ready 任务。
+- 通知渠道交接卡已在 12:50 记录；18:00 不再按静态保留时段误判。
