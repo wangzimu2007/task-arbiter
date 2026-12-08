@@ -4882,6 +4882,10 @@ const I18N = {
     "notifyCh.type.smtp.desc": "发一封纯文本邮件；填服务器、端口、帐号和收件人。",
     "notifyCh.type.pushplus.label": "PushPlus 推送",
     "notifyCh.type.pushplus.desc": "推送到微信；填 PushPlus token 即可。",
+    "notifyCh.type.qqbot.label": "QQ 官方机器人",
+    "notifyCh.type.qqbot.desc": "官方 QQ Bot API；填 appid/secret 和群或用户 openid。主动消息需平台权限。",
+    "notifyCh.fieldTargetType": "目标类型",
+    "notifyCh.fieldTargetID": "群/用户 OpenID",
     "notifyCh.type.ntfy.label": "ntfy 推送",
     "notifyCh.type.ntfy.desc": "开源推送；填服务地址与主题（本机 / 私网自建可用 http://）。",
     "notifyCh.type.gotify.label": "Gotify 推送",
@@ -6823,6 +6827,10 @@ const I18N = {
     "notifyCh.type.smtp.desc": "Send a plain-text email; fill in server, port, account and recipients.",
     "notifyCh.type.pushplus.label": "PushPlus",
     "notifyCh.type.pushplus.desc": "Push to WeChat; just fill in the PushPlus token.",
+    "notifyCh.type.qqbot.label": "QQ official bot",
+    "notifyCh.type.qqbot.desc": "QQ Bot OpenAPI; fill appid/secret and a group/user openid. Proactive messages require platform permission.",
+    "notifyCh.fieldTargetType": "Target type",
+    "notifyCh.fieldTargetID": "Group/user OpenID",
     "notifyCh.type.ntfy.label": "ntfy",
     "notifyCh.type.ntfy.desc": "Open-source push; fill in server URL and topic (http:// allowed for local / private self-hosted servers).",
     "notifyCh.type.gotify.label": "Gotify",
@@ -15586,6 +15594,7 @@ function auditCategoryLabel(cat, tf) {
     { type: "serverchan", icon: "SC" },
     { type: "smtp", icon: "✉" },
     { type: "pushplus", icon: "PP" },
+    { type: "qqbot", icon: "QQ" },
     { type: "ntfy", icon: "nt" },
     { type: "gotify", icon: "G" },
     { type: "bark", icon: "B" },
@@ -15713,6 +15722,16 @@ function auditCategoryLabel(cat, tf) {
           { key: "bottoken", kind: "password", labelKey: "notifyCh.fieldBotToken", secret: true, required: true },
           { key: "chatid", kind: "text", labelKey: "notifyCh.fieldChatID", required: true },
           { key: "apibase", kind: "url", labelKey: "notifyCh.fieldAPIBase", optional: true },
+        ];
+      case "qqbot":
+        // 键名必须与服务端 internal/notify/qqbot.go 的白名单一致。
+        return [
+          { key: "appid", kind: "text", labelKey: "notifyCh.fieldAppID", required: true },
+          { key: "secret", kind: "password", labelKey: "notifyCh.fieldAppSecret", secret: true, required: true },
+          { key: "targettype", kind: "select", labelKey: "notifyCh.fieldTargetType", options: ["group", "user"], literal: true, defaultValue: "group", optional: true },
+          { key: "targetid", kind: "text", labelKey: "notifyCh.fieldTargetID", required: true },
+          { key: "tokenurl", kind: "url", labelKey: "notifyCh.fieldTokenURL", optional: true, placeholder: "https://bots.qq.com/app/getAppAccessToken" },
+          { key: "apibase", kind: "url", labelKey: "notifyCh.fieldAPIBase", optional: true, placeholder: "https://api.sgroup.qq.com" },
         ];
       case "huaweipush":
         // 键名必须与服务端 internal/notify/huaweipush.go 的白名单一致（配置键统一小写）。

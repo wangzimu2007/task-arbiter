@@ -68,13 +68,13 @@ eq('重要类型五类', u.NOTIFY_IMPORTANT_KINDS, ['pending', 'yield', 'backup_
 
 // ---------- 3) 设置规范化 ----------
 const EMPTY_NOTIFY = {
-  enabled: true, toast: false, wechatURL: '', wechatConfigured: false, wechatHint: '',
+  enabled: true, toast: false, sound: true, wechatURL: '', wechatConfigured: false, wechatHint: '',
   quietFrom: '', quietTo: '', quietMuteAll: false,
 };
 eq('缺省设置：通知开、toast 关、微信未配置、免打扰空', u.notifySettings({}), EMPTY_NOTIFY);
 eq('显式关通知 / 开 toast / 免打扰静音',
   u.notifySettings({ notifyEnabled: false, notifyToast: true, quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true }),
-  { enabled: false, toast: true, wechatURL: '', wechatConfigured: false, wechatHint: '', quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true });
+  { enabled: false, toast: true, sound: true, wechatURL: '', wechatConfigured: false, wechatHint: '', quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true });
 eq('微信 URL 去首尾空白、字段 null 兜住', u.notifySettings({ notifyWechatURL: '  https://x/y  ', quietFrom: null, quietTo: undefined }).wechatURL, 'https://x/y');
 eq('notifyEnabled 只认显式 false', [u.notifySettings({ notifyEnabled: 0 }).enabled, u.notifySettings({ notifyEnabled: 'false' }).enabled], [true, true]);
 eq('null / 非对象输入不抛错', u.notifySettings(null), EMPTY_NOTIFY);
@@ -94,7 +94,7 @@ eq('notifySettings 幂等（再规范化一次不丢字段）',
     notifyToast: true, notifyWechatURL: 'https://x/y',
     quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true,
   })),
-  { enabled: true, toast: true, wechatURL: 'https://x/y', wechatConfigured: true, wechatHint: 'x…y', quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true });
+  { enabled: true, toast: true, sound: true, wechatURL: 'https://x/y', wechatConfigured: true, wechatHint: 'x…y', quietFrom: '23:00', quietTo: '07:00', quietMuteAll: true });
 
 // ---------- 4) 成对时间解析 / 免打扰 ----------
 eq('HH:MM 解析', [u.notifyParseClock('00:00'), u.notifyParseClock('23:59'), u.notifyParseClock(' 07:05 ')], [0, 1439, 425]);

@@ -52,13 +52,13 @@ const u = ctx.__nch;
 if (!u) { console.error('NO_EXPORTS'); process.exit(1); }
 
 // ---------- 2) 常量与类型 schema ----------
-eq('9 种渠道类型，顺序固定', u.NOTIFY_CH_TYPES.map((m) => m.type),
-  ['webhook', 'serverchan', 'smtp', 'pushplus', 'ntfy', 'gotify', 'bark', 'telegram', 'huaweipush']);
+eq('10 种渠道类型，顺序固定', u.NOTIFY_CH_TYPES.map((m) => m.type),
+  ['webhook', 'serverchan', 'smtp', 'pushplus', 'qqbot', 'ntfy', 'gotify', 'bark', 'telegram', 'huaweipush']);
 eq('legacy 渠道 id 与服务端一致', u.NOTIFY_CH_LEGACY_ID, 'serverchan-legacy');
 eq('严重级别三档', u.NOTIFY_CH_SEVERITIES, ['info', 'warn', 'critical']);
 eq('webhook 预设 = 空(自定义)+5 家', u.NOTIFY_CH_WEBHOOK_PRESETS, ['', 'wecom', 'dingtalk', 'feishu', 'slack', 'discord']);
-eq('9 个类型都有中文名 key', u.NOTIFY_CH_TYPES.every((m) => /^notifyCh\.type\.[a-z]+\.label$/.test(u.notifyChTypeLabelKey(m.type))), true);
-eq('9 个类型都有说明 key', u.NOTIFY_CH_TYPES.every((m) => /^notifyCh\.type\.[a-z]+\.desc$/.test(u.notifyChTypeDescKey(m.type))), true);
+eq('10 个类型都有中文名 key', u.NOTIFY_CH_TYPES.every((m) => /^notifyCh\.type\.[a-z]+\.label$/.test(u.notifyChTypeLabelKey(m.type))), true);
+eq('10 个类型都有说明 key', u.NOTIFY_CH_TYPES.every((m) => /^notifyCh\.type\.[a-z]+\.desc$/.test(u.notifyChTypeDescKey(m.type))), true);
 eq('华为 Push Kit 有独立适用性警示 key', u.notifyChTypeDescKey('huaweipush'), 'notifyCh.type.huaweipush.desc');
 // 类型别名（type 直接写 wecom 等）：不能显示裸 i18n key，借用预设名 / webhook 说明。
 eq('别名类型名借用预设文案', ['wecom', 'slack'].map((x) => u.notifyChTypeLabelKey(x)), ['notifyCh.presetWecom', 'notifyCh.presetSlack']);
@@ -305,7 +305,7 @@ const CRITICAL = ['notifyCh.title', 'notifyCh.headHint', 'notifyCh.add', 'notify
   'notifyCh.type', 'notifyCh.name', 'notifyCh.severity', 'notifyCh.quietFrom', 'notifyCh.quietTo',
   'notifyCh.configured', 'notifyCh.notConfigured', 'notifyCh.noDelivery', 'notifyCh.invalidConfig'];
 eq('关键文案 key 全部存在（中英）', CRITICAL.filter((k) => !zh[k] || !en[k]), []);
-eq('9 种类型中英名都在', u.NOTIFY_CH_TYPES.filter((m) => !zh[u.notifyChTypeLabelKey(m.type)] || !en[u.notifyChTypeLabelKey(m.type)]), []);
+eq('10 种类型中英名都在', u.NOTIFY_CH_TYPES.filter((m) => !zh[u.notifyChTypeLabelKey(m.type)] || !en[u.notifyChTypeLabelKey(m.type)]), []);
 eq('中文类型名确实不同（不是漏翻复制）', ['notifyCh.type.smtp.label', 'notifyCh.type.bark.label', 'notifyCh.type.telegram.label', 'notifyCh.type.huaweipush.label'].filter((k) => zh[k] === en[k]), []);
 // T44 华为 Push Kit：字段文案 + 适用性警示必须中英齐全，且中文警示含关键约束。
 ['notifyCh.fieldAppID', 'notifyCh.fieldAppSecret', 'notifyCh.fieldDeviceToken',
