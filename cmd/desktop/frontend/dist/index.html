@@ -4882,6 +4882,12 @@ const I18N = {
     "notifyCh.type.smtp.desc": "发一封纯文本邮件；填服务器、端口、帐号和收件人。",
     "notifyCh.type.pushplus.label": "PushPlus 推送",
     "notifyCh.type.pushplus.desc": "推送到微信；填 PushPlus token 即可。",
+    "notifyCh.type.wxpusher.label": "WxPusher 微信",
+    "notifyCh.type.wxpusher.desc": "免费个人微信推送；填 appToken 与 UID（或主题 ID）。",
+    "notifyCh.fieldAppToken": "appToken",
+    "notifyCh.fieldUIDs": "用户 UID",
+    "notifyCh.fieldTopicIDs": "主题 ID（可选）",
+    "notifyCh.fieldLinkURL": "原文链接（可选）",
     "notifyCh.type.qqbot.label": "QQ 官方机器人",
     "notifyCh.type.qqbot.desc": "官方 QQ Bot API；填 appid/secret 和群或用户 openid。主动消息需平台权限。",
     "notifyCh.fieldTargetType": "目标类型",
@@ -6827,6 +6833,12 @@ const I18N = {
     "notifyCh.type.smtp.desc": "Send a plain-text email; fill in server, port, account and recipients.",
     "notifyCh.type.pushplus.label": "PushPlus",
     "notifyCh.type.pushplus.desc": "Push to WeChat; just fill in the PushPlus token.",
+    "notifyCh.type.wxpusher.label": "WxPusher WeChat",
+    "notifyCh.type.wxpusher.desc": "Free personal WeChat push; fill appToken and UID (or topic IDs).",
+    "notifyCh.fieldAppToken": "appToken",
+    "notifyCh.fieldUIDs": "User UIDs",
+    "notifyCh.fieldTopicIDs": "Topic IDs (optional)",
+    "notifyCh.fieldLinkURL": "Link URL (optional)",
     "notifyCh.type.qqbot.label": "QQ official bot",
     "notifyCh.type.qqbot.desc": "QQ Bot OpenAPI; fill appid/secret and a group/user openid. Proactive messages require platform permission.",
     "notifyCh.fieldTargetType": "Target type",
@@ -15595,6 +15607,7 @@ function auditCategoryLabel(cat, tf) {
     { type: "smtp", icon: "✉" },
     { type: "pushplus", icon: "PP" },
     { type: "qqbot", icon: "QQ" },
+    { type: "wxpusher", icon: "WX" },
     { type: "ntfy", icon: "nt" },
     { type: "gotify", icon: "G" },
     { type: "bark", icon: "B" },
@@ -15722,6 +15735,14 @@ function auditCategoryLabel(cat, tf) {
           { key: "bottoken", kind: "password", labelKey: "notifyCh.fieldBotToken", secret: true, required: true },
           { key: "chatid", kind: "text", labelKey: "notifyCh.fieldChatID", required: true },
           { key: "apibase", kind: "url", labelKey: "notifyCh.fieldAPIBase", optional: true },
+        ];
+      case "wxpusher":
+        return [
+          { key: "apptoken", kind: "password", labelKey: "notifyCh.fieldAppToken", secret: true, required: true },
+          { key: "uids", kind: "text", labelKey: "notifyCh.fieldUIDs", required: true },
+          { key: "topicids", kind: "text", labelKey: "notifyCh.fieldTopicIDs", optional: true },
+          { key: "url", kind: "url", labelKey: "notifyCh.fieldLinkURL", optional: true },
+          { key: "apiurl", kind: "url", labelKey: "notifyCh.fieldAPIBase", optional: true, placeholder: "https://wxpusher.zjiecode.com/api/send/message" },
         ];
       case "qqbot":
         // 键名必须与服务端 internal/notify/qqbot.go 的白名单一致。

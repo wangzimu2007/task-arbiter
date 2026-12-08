@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | 应用内通知中心 | 顶栏铃铛 + 未读徽标 + 右侧面板 | 开 | 设置 → 通知 → 应用内通知中心 | 只落本机 `localStorage`，最多 100 条 |
 | 系统 toast | Windows 通知（PowerShell 子进程 WinRT） | 关 | 设置 → 通知 → Windows 系统通知 | best-effort，失败只写日志 |
-| 外部通知渠道 | 10 种 provider（Server酱 / Webhook / SMTP / PushPlus / ntfy / Gotify / Bark / Telegram / 华为 Push / QQ 官方机器人） | 无渠道 = 不发 | 设置 → 通知 → 通知渠道（T42 起） | **服务端持有密钥**，按渠道策略分发；详见下文「T42 多渠道框架」 |
+| 外部通知渠道 | 11 种 provider（Server酱 / Webhook / SMTP / PushPlus / ntfy / Gotify / Bark / Telegram / 华为 Push / QQ 官方机器人 / WxPusher） | 无渠道 = 不发 | 设置 → 通知 → 通知渠道（T42 起） | **服务端持有密钥**，按渠道策略分发；详见下文「T42 多渠道框架」 |
 
 > T36 的「微信推送」是外部渠道的一个特例：T42 起它成为 `serverchan` 渠道，
 > **legacy `settings.notifyWechatURL` 保留兼容**（启动时自动迁移成渠道；没有渠道时仍按
@@ -65,7 +65,7 @@
 只出现脱敏摘要（`id/type/name/enabled/minSeverity/quietHours/configured/hint`），
 `hint` 形如 `sctapi.ftqq.com…CRET`（主机名 + 密钥末 4 位）或 `…abcd`。
 
-### 0.2 内置 Provider（10 个）与配置字段
+### 0.2 内置 Provider（11 个）与配置字段
 
 所有 `config` 键不区分大小写（统一转小写）；未知键会被拒绝（防把密钥填错位置）。
 
@@ -78,6 +78,7 @@
 | `smtp` | 邮件（STARTTLS / SSL） | `host*`、`port`(默认 587)、`user`、`pass`、`from`(默认=user)、`to*`（逗号/分号分隔）、`tls`(auto/starttls/ssl/none) | 8s 超时；只信任系统根证书 |
 | `pushplus` | PushPlus | `token*`、`server`(默认官方地址，便于自建代理) | 仅 https |
 | `qqbot` | QQ 官方机器人（Bot API v2） | `appid*`、`secret*`、`targettype`(group/user)、`targetid*`（群/用户 openid）、`tokenurl`、`apibase` | 仅 https；官方 Bot，非个人 QQ 协议 |
+| `wxpusher` | WxPusher（个人微信，免费） | `apptoken*`、`uids*`（或 `topicids`）、`url`、`apiurl` | 仅 https；UID/Topic 二选一 |
 | `ntfy` | ntfy（公共或自建） | `server*`、`topic*`、`token` | https；**http 仅允许 loopback/私网** |
 | `gotify` | Gotify（自建常见） | `server*`、`token*` | https；**http 仅允许 loopback/私网** |
 | `bark` | Bark（iOS） | `server`(默认 `https://api.day.app`)、`key*` | https；**http 仅允许 loopback/私网** |
@@ -199,7 +200,7 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 - 列表每行显示：类型图标 / 名称 / 类型名 / 配置是否完整 / 最低级别 / 免打扰时段 /
   启用状态 / 最近一次发送结果（来自 `/api/notify/deliveries`）；
 - **启用开关即时保存**（`App.SaveNotifyChannel({id,enabled})`，无需点保存）；
-- **添加渠道**：弹窗先在 10 种类型里选一个（webhook / Server酱 / SMTP / PushPlus /
+- **添加渠道**：弹窗先在 11 种类型里选一个（webhook / Server酱 / SMTP / PushPlus /
   ntfy / Gotify / Bark / Telegram / 华为 Push Kit），再按类型渲染字段表单；必填项在客户端先校验
   （URL 必须是 https，ntfy/gotify/bark 允许本机/私网 http；SMTP 端口 1–65535；
   填了用户名必须填密码；华为 appId 必须是纯数字；免打扰两端必须同时填或同时空）；
@@ -253,6 +254,15 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 - 主动消息受平台频率/日限额（以开放平台当前文档为准）；
 - 机器人必须已在目标群或被用户添加；
 - 失败按 401/403（凭据/权限）、4xx（永久）、5xx/超时（临时）分类。
+
+### 0.7.2 WxPusher（`wxpusher`，免费个人微信）
+
+- 官方标准推送：`POST https://wxpusher.zjiecode.com/api/send/message`；
+- `appToken` 放 JSON body，不使用 Authorization；
+- 目标用 `uids`（用户 UID）或 `topicIds`（主题），至少一个；
+- 成功业务码 `1000`；
+- 免费，单 UID 每天接收上限约 2000 条；发送 QPS 不要超过 1；
+- 需要 WxPusher 后台创建应用、拿 appToken，并让用户关注取得 UID。
 
 ### 0.8 华为 Push Kit（`huaweipush`，T44，默认不启用）
 

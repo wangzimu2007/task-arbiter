@@ -114,6 +114,8 @@ func ProviderFor(kind string) (Provider, bool) {
 		return huaweiPushProvider{}, true
 	case "qqbot":
 		return qqbotProvider{}, true
+	case "wxpusher":
+		return wxpusherProvider{}, true
 	}
 	return nil, false
 }
@@ -125,7 +127,7 @@ func SupportedTypes() []string {
 	return []string{
 		"webhook", "wecom", "dingtalk", "feishu", "slack", "discord",
 		"serverchan", "smtp", "pushplus", "ntfy", "gotify", "bark", "telegram",
-		"huaweipush", "qqbot",
+		"huaweipush", "qqbot", "wxpusher",
 	}
 }
 

@@ -52,8 +52,8 @@ const u = ctx.__nch;
 if (!u) { console.error('NO_EXPORTS'); process.exit(1); }
 
 // ---------- 2) 常量与类型 schema ----------
-eq('10 种渠道类型，顺序固定', u.NOTIFY_CH_TYPES.map((m) => m.type),
-  ['webhook', 'serverchan', 'smtp', 'pushplus', 'qqbot', 'ntfy', 'gotify', 'bark', 'telegram', 'huaweipush']);
+eq('11 种渠道类型，顺序固定', u.NOTIFY_CH_TYPES.map((m) => m.type),
+  ['webhook', 'serverchan', 'smtp', 'pushplus', 'qqbot', 'wxpusher', 'ntfy', 'gotify', 'bark', 'telegram', 'huaweipush']);
 eq('legacy 渠道 id 与服务端一致', u.NOTIFY_CH_LEGACY_ID, 'serverchan-legacy');
 eq('严重级别三档', u.NOTIFY_CH_SEVERITIES, ['info', 'warn', 'critical']);
 eq('webhook 预设 = 空(自定义)+5 家', u.NOTIFY_CH_WEBHOOK_PRESETS, ['', 'wecom', 'dingtalk', 'feishu', 'slack', 'discord']);
