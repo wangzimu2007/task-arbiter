@@ -107,3 +107,7 @@
 - 新增 QQ 官方机器人通知渠道：appid/secret 换 access_token，支持 group/user openid，官方 Bot API v2；桌面渠道 UI 已加类型与字段。
 - 全量 Go/前端测试绿（S1 清理竞态为已知 flake，复跑绿）；部署 606e5fd，桌面 3B24D2。
 - 真实 QQ 发送待用户提供 QQ 开放平台凭据与目标 openid；未使用 WorkBuddy 登录态。
+## 2026-12-08 12:05
+
+- 检查点：health 606e5fd、lease=0；1 个 pending：task-15273590「规则集覆盖率对照」（cpu+gpu，保留时段待批准）。
+- 没有 ready 任务；待用户批准/拒绝后再继续，模型不自批。
