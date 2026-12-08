@@ -672,3 +672,6 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U5 access 缺 `free`/`reserved`/`override` 组合测试 ｜ U6 **198 个提交未 push**。
   清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+## 最近交接卡（2026-12-08 12:50）
+
+- .handoff/20261208-125000-notify-channels.md — 通知渠道变更与现状：Server酱关闭、WxPusher 启用（warn，muteAll）、无 SMTP/QQ 渠道；AppToken 加密位置与验证结果
