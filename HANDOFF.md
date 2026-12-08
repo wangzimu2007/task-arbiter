@@ -7,6 +7,17 @@
 - **阻塞**：无。QQ 渠道代码/UI 已就绪，但真实发送待凭据；不拿 WorkBuddy 登录态替代官方 Bot 凭据。
 - **被否决的方案**：HMAC executionToken（改 opaque + verify，2026-12-07）；微信待办常驻轮询（改一次性 runner，2026-12-07）；file-intake 当消息内核（改独立 inbox-core，2026-12-07）；用 `currentAway.title`/固定谷时判准入（改 `/api/access.canRun`，2026-12-07）；把 24h soak 当连续稳定（13 个 pid，2026-12-07）。
 
+## 通知渠道现状（2026-12-08 12:50）
+
+- 当前只有两条渠道：
+  - `serverchan-legacy`（Server酱）：**enabled=false**，minSeverity=`info`；
+  - `ch-2b81d369`（WxPusher）：**enabled=true**，minSeverity=`warn`，`quietHours.muteAll=true`；
+- 没有 SMTP、PushPlus、QQ 官方机器人渠道；
+- 变更：Server酱 5 条/天持久配额 + 邮件兜底（`2269385`）；QQ 官方机器人 provider（`606e5fd`，未建渠道）；WxPusher provider（`826bbc5`，已建渠道）；
+- WxPusher AppToken 加密在 `%LOCALAPPDATA%\arbiter-secrets\wxpusher-apptoken.dpapi`，UID 在 `wxpusher-uid.txt`；不要把 AppToken 发聊天/提交仓库；
+- 直连 WxPusher 测试 `code=1000`，应用用户列表 UID 一致；WxPusher 走 App/桌面客户端接收，不是微信公众号；
+- 详情见 `.handoff/20261208-125000-notify-channels.md`。
+
 > **项目入口**。新会话/新模型接手先读本文，再按需读：
 > `PROGRESS.md`（按时间的事实日志）、`docs/V2-COMPLETE-REPORT.md`（验收报告）、
 > `docs/PENDING-FIXES.md`（待修清单）、`docs/HARDCODES.md`（路径规范）、
