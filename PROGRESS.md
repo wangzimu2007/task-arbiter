@@ -2205,3 +2205,32 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 本轮一并入库避免丢失；`scripts/deploy-elevated.ps1.bak-20261205-115641` 仍不入库。
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-08，谷时结束）· WxPusher 通道上线：直连已验，arbiter 内部分发待用户点测试
+
+09:00–14:00 只有 5 个提交，主线是通知渠道：新增 WxPusher 免费个人微信 provider 并部署。
+
+### 本窗口完成（已核对线上）
+
+| 提交 | 内容 | 验证 |
+|---|---|---|
+| `826bbc5` 12:15 `feat(notify): add WxPusher free WeChat channel` | 新增 `internal/notify/wxpusher.go`（123 行）+ 单测 69 行、provider 注册、桌面渠道类型与字段、`NOTIFICATIONS.md` | **mock 测试通过**；桌面 12:15:04 已替换（sha `17A8D857` = pin，pin 时间 12:15:18） |
+| `660a330` / `c336e7f` / `2479c13` / `adceb73` | 部署记录、中午检查点、通知渠道状态与交接索引（纯文档） | — |
+| 12:50 渠道现状卡 | **Server酱 `serverchan-legacy` 关闭**、WxPusher `ch-2b81d369` 启用（`warn`、`muteAll=true`）；当前**没有 SMTP / PushPlus / QQ 渠道**（PushPlus 需付费实名，不做） | `.handoff/20261208-125000-notify-channels.md` |
+
+**线上实测（14:00）**：`/api/health` → commit `826bbc5`、pid 23180（12:15 起，uptime 104.8min）；
+`/api/state` → pending 0、leases 0、mode available、任务总数 386。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **arbiter 内部走通知分发这条路没验过**（不是凭据问题） | 12:50 渠道卡已确认：WxPusher 渠道 `ch-2b81d369` 已建并启用（warn、`quietHours.muteAll=true`）；**直连发送** `code=1000`/`success=true`、应用用户 `total=1` 且 UID 匹配 `reject=false`、手机 App 已订阅。但 **task-arbiter 自己的分发没跑过**——渠道「测试」按钮必须桌面身份（服务端校验 `X-Arbiter-Client: desktop` + cap + 已安装 exe），**模型不能代点** | `.handoff/20261208-125000-notify-channels.md`「已验证 / 下一步」；`internal/notify` 的桌面身份校验 | **需要用户**在桌面渠道页点一次「测试」，确认内部分发成功；同时确认 `muteAll=true` 是否符合预期（免打扰时段外部渠道不发） |
+| U2 | **延期队列仍未修（承接 09:00 U2）** | `deferred\Wuwa-Probe-TunerProbeTask-20261207-224346.json` 原封不动（22:43 写入），`reason` 仍是空串，仍无消费端 | 文件时间未变；`arbiter-client`/`scripts` 下无 `*resume*` | ① `wrap-task` 补全拒绝详情；② 加消费端或非空告警。两件都还没人动 |
+| U3 | QQ 机器人仍未真发 | 延续：要用户给 QQ 开放平台 appid/secret + 目标 openid | 摘要 08:12 | 拿凭据后发一条，验 token/错误码/限流 |
+| U4 | 每日摘要生成器未实现 | 配额与事件放行就绪，摘要只有占位 | 摘要 07:50 | 明确要不要；要就补生成器+定时 |
+| U5 | soak 自 12-04 后无新一轮 | `deploy-artifacts` 最新仍是 `soak-24h-20261204-084244` | 目录列表；今天也没有新 soak 进程被记录 | 定策略：每轮谷时固定起，或明确「只在发布后跑 24h」 |
+| U6 | **`task-15273590`「规则集覆盖率对照」批准后没执行** | 12:19:24 已被批准，但 14:00 仍 `status=approved`、**无租约、无 lastResult** | `/api/state` 该任务字段：`approvedAt=2026/12/08 12:19:24`、`lastResult` 空；当前 leases=0 | 确认是「排期未到」还是「批了没人跑」；若不再需要就删，别挂在新增的 386 条里 |
+| U7 | **204 个提交未 push** | 持续累积 | `git rev-list --count origin/main..main` = 204 | 等用户确认后 push；先确认无密钥/大文件 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

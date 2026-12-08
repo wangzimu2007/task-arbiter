@@ -1154,3 +1154,21 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   每轮只加 1 条测试；`free`/`reserved`/`status-override` 叠加矩阵无系统用例。
   补：override 覆盖 reserved、override 与 free 冲突、跨日 override。
 - [ ] **P2 198 个提交未 push**：`origin/main..main` = 198。等用户确认；push 前查密钥/大文件。
+
+## 2026-12-08 14:00（谷时收工，只记录不动手）
+
+- [ ] **P2 arbiter 内部通知分发未验（需用户点桌面「测试」）**：12:50 渠道卡确认 WxPusher `ch-2b81d369` 已启用（warn、
+  `muteAll=true`），**直连发送** `code=1000`/`success=true`、UID 匹配 `reject=false`、手机 App 已订阅；
+  但 task-arbiter 自己的分发没跑过。渠道「测试」必须桌面身份（`X-Arbiter-Client: desktop` + cap + 已安装 exe），
+  **模型不能代点**。需用户点一次测试；并确认 `muteAll=true` 是否符合预期（免打扰时段外部渠道不发）。
+  参见 `.handoff/20261208-125000-notify-channels.md`。
+- [ ] **P2 延期队列仍未修（承接 09:00）**：`deferred\Wuwa-Probe-TunerProbeTask-20261207-224346.json`
+  22:43 写入后原封不动，`reason` 仍是空串，仍无消费端、`daily-health` 不查。
+  两件事：① `wrap-task` 补全拒绝详情；② 加消费端或非空告警。
+- [ ] **P2 `task-15273590`「规则集覆盖率对照」批准后未执行**：12:19:24 approved，14:00 仍
+  `status=approved`、无租约、`lastResult` 空。确认是排期未到还是批了没人跑；不需要就删掉，
+  别混在 386 条任务里。
+- [ ] **P2 QQ 机器人仍未真发**：延续；要 QQ 开放平台 appid/secret + openid。
+- [ ] **P3 每日摘要生成器未实现**：延续；要就补生成器+定时，不要就删文案。
+- [ ] **P2 soak 自 12-04 后无新一轮**：延续；定策略（每轮谷时固定起 / 只在发布后跑 24h）。
+- [ ] **P2 204 个提交未 push**：`origin/main..main` = 204。等用户确认；push 前查密钥/大文件。

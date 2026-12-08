@@ -675,3 +675,18 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 ## 最近交接卡（2026-12-08 12:50）
 
 - .handoff/20261208-125000-notify-channels.md — 通知渠道变更与现状：Server酱关闭、WxPusher 启用（warn，muteAll）、无 SMTP/QQ 渠道；AppToken 加密位置与验证结果
+
+## 2026-12-08 14:00 谷时收工
+
+- 本窗口 5 个提交：新增 **WxPusher 免费个人微信渠道**（`826bbc5`，含 provider 123 行 + 单测 69 行 + 桌面渠道类型），
+  12:15 部署完成；其余为部署记录/检查点/通知现状卡（纯文档）。
+- 线上：服务 `826bbc5`、pid 23180（12:15 起）；桌面 12:15:04 已替换（sha `17A8D857` = pin）；
+  `/api/state` pending 0 / leases 0 / 任务总数 386。
+- **通知渠道现状**（见 12:50 卡）：Server酱 `serverchan-legacy` 关闭、WxPusher `ch-2b81d369` 启用
+  （`warn`、`muteAll=true`）；当前无 SMTP / PushPlus / QQ 渠道。**直连 WxPusher 已验证**（`code=1000`、
+  `success=true`、UID 匹配 `reject=false`、手机 App 已订阅）。
+- 未验证：U1 **arbiter 内部走分发没验过**——渠道「测试」必须桌面身份，**模型不能代点，需用户点一次**；
+  U2 **延期队列仍未修**（同一文件 22:43 起原封不动、`reason` 空串、无消费端）｜ U3 QQ 仍未创建/真发 ｜
+  U4 每日摘要生成器未实现 ｜ U5 soak 自 12-04 后无新一轮 ｜ U6 `task-15273590` 12:19 批准后仍 approved、
+  无租约无结果 ｜ U7 **204 个提交未 push**。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。
