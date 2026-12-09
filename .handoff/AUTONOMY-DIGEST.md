@@ -128,3 +128,7 @@
 - 检查点：canRun=true（至 12:45）、lease=0、pending=0；无 ready 任务。
 - notify relay 已上线 248af02；本地 ba93984（severity_filtered 文案修复）未部署，线上探测行为已正确；其他域 relay token 尚未发放。
 - 不自动部署未列入自治计划的 ba93984；等 18:05 检查点/调研。
+## 2026-12-09 19:34
+
+- A/B 收口：ab-run.vbs 项目 logs 只读时回落 %LOCALAPPDATA%\arbiter\logs；ab_compare.py 自动发现 v1 归档、v2 请求带测试 desktop capability、汇总日志回落本地。
+- 实跑 49 项、差异 0、exit=0；直接 python 运行也 exit=0。
