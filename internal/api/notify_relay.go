@@ -1,0 +1,188 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/notify"
+	"github.com/wangzimu2007/task-arbiter/internal/notifyrelay"
+)
+
+// HeaderNotifyRelayToken 是 relay 的独立鉴权头。
+//
+// 刻意不复用桌面 capability / 局域网令牌：relay 只给「发一条通知」的最小权限，
+// 持有 relay token 的进程读不到渠道配置、改不了渠道、也看不到发送历史。
+const HeaderNotifyRelayToken = "X-Arbiter-Notify-Token"
+
+const (
+	// relayMaxBodyBytes 是请求体硬上限（与 /api/notify/send 一致）。
+	relayMaxBodyBytes = 64 << 10
+	// 标题/正文/事件上限（按 rune 计，避免中文按字节被误判超长）。
+	relayMaxTitleRunes = 200
+	relayMaxBodyRunes  = 4000
+	relayMaxEventRunes = 120
+)
+
+type notifyRelayRequest struct {
+	Title    string `json:"title"`
+	Body     string `json:"body"`
+	Severity string `json:"severity"`
+	Event    string `json:"event"`
+}
+
+type notifyRelayResponse struct {
+	OK     bool   `json:"ok"`
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// notifyRelay 返回 relay 单例（懒初始化，失败不缓存，便于修文件后重试）。
+func (s *Server) notifyRelay() (*notifyrelay.Relay, error) {
+	s.relayMu.Lock()
+	defer s.relayMu.Unlock()
+	if s.relay != nil {
+		return s.relay, nil
+	}
+	store, err := notifyrelay.NewStore(notifyrelay.Path())
+	if err != nil {
+		return nil, err
+	}
+	s.relay = notifyrelay.New(store, s.CurTime,
+		notifyrelay.DefaultPerMinute, notifyrelay.DefaultPerDay, notifyrelay.DefaultDedupeWindow)
+	return s.relay, nil
+}
+
+// ServeNotifyRelay 处理 POST /api/notify/relay。
+//
+// 契约（2026-12-09）：
+//   - 请求头 X-Arbiter-Notify-Token: <域 token>；
+//   - body {"title","body","severity","event"}；
+//   - 成功 {"ok":true,"status":"sent"}；失败 {"ok":false,"status":"failed","reason":"..."}；
+//   - 失败原因一律脱敏（不返回渠道名、URL、token、上游错误原文）；
+//   - 401=未带/无效/已吊销 token；429=超出单 token 限流；400=请求不合法；502=投递失败。
+//
+// 显式**不要求**桌面 capability：relay 有独立身份层；但该端点仍受最外层
+// AccessMiddleware 的本机/令牌/限流约束（服务默认只监听 loopback）。
+func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeNotifyRelay(w, http.StatusMethodNotAllowed, notifyRelayResponse{Status: "failed", Reason: "method_not_allowed"})
+		return
+	}
+	relay, err := s.notifyRelay()
+	if err != nil {
+		log.Printf("通知 relay：令牌存储不可用：%v", err)
+		writeNotifyRelay(w, http.StatusServiceUnavailable, notifyRelayResponse{Status: "failed", Reason: "relay_unavailable"})
+		return
+	}
+	plain := strings.TrimSpace(r.Header.Get(HeaderNotifyRelayToken))
+	if plain == "" {
+		writeNotifyRelay(w, http.StatusUnauthorized, notifyRelayResponse{Status: "failed", Reason: "unauthorized"})
+		return
+	}
+	token, ok := relay.Authenticate(plain)
+	if !ok {
+		writeNotifyRelay(w, http.StatusUnauthorized, notifyRelayResponse{Status: "failed", Reason: "unauthorized"})
+		return
+	}
+
+	var req notifyRelayRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, relayMaxBodyBytes)).Decode(&req); err != nil {
+		writeNotifyRelay(w, http.StatusBadRequest, notifyRelayResponse{Status: "failed", Reason: "invalid_json"})
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	body := strings.TrimSpace(req.Body)
+	event := strings.TrimSpace(req.Event)
+	severity := strings.TrimSpace(req.Severity)
+	if severity == "" {
+		severity = notify.SeverityWarn
+	}
+	switch {
+	case title == "" && body == "":
+		writeNotifyRelay(w, http.StatusBadRequest, notifyRelayResponse{Status: "failed", Reason: "empty_message"})
+		return
+	case !notify.ValidSeverity(severity):
+		writeNotifyRelay(w, http.StatusBadRequest, notifyRelayResponse{Status: "failed", Reason: "invalid_severity"})
+		return
+	case utf8.RuneCountInString(title) > relayMaxTitleRunes:
+		writeNotifyRelay(w, http.StatusBadRequest, notifyRelayResponse{Status: "failed", Reason: "title_too_long"})
+		return
+	case utf8.RuneCountInString(body) > relayMaxBodyRunes:
+		writeNotifyRelay(w, http.StatusBadRequest, notifyRelayResponse{Status: "failed", Reason: "body_too_long"})
+		return
+	case utf8.RuneCountInString(event) > relayMaxEventRunes:
+		writeNotifyRelay(w, http.StatusBadRequest, notifyRelayResponse{Status: "failed", Reason: "event_too_long"})
+		return
+	}
+
+	// 先扣限流，再去重：重复请求也占额度（防止被当成无成本探测通道）。
+	if err := relay.Allow(token); err != nil {
+		w.Header().Set("Retry-After", "60")
+		writeNotifyRelay(w, http.StatusTooManyRequests, notifyRelayResponse{Status: "failed", Reason: "rate_limited"})
+		return
+	}
+	if relay.ShouldSkip(token.ID, event) {
+		// 去重命中按“已送达”返回，调用方不会误判失败。
+		writeNotifyRelay(w, http.StatusOK, notifyRelayResponse{OK: true, Status: "sent"})
+		return
+	}
+
+	settings, err := s.Store.Settings()
+	if err != nil {
+		log.Printf("通知 relay：读取设置失败：%v", err)
+		writeNotifyRelay(w, http.StatusServiceUnavailable, notifyRelayResponse{Status: "failed", Reason: "settings_unavailable"})
+		return
+	}
+	enabled := settings.NotifyEnabled == nil || *settings.NotifyEnabled
+	ctx, cancel := context.WithTimeout(r.Context(), notify.DefaultDispatchTimeout)
+	defer cancel()
+	report := s.DispatchNotify(ctx, notify.Message{
+		Severity: severity,
+		Title:    title,
+		Body:     body,
+		Event:    event,
+		Source:   "relay",
+	}, notify.Policy{
+		Enabled:      enabled,
+		QuietFrom:    settings.QuietFrom,
+		QuietTo:      settings.QuietTo,
+		QuietMuteAll: settings.QuietMuteAll,
+	})
+
+	if report.Sent > 0 {
+		log.Printf("通知 relay：tokenId=%s event=%q severity=%s sent=%d", token.ID, event, severity, report.Sent)
+		writeNotifyRelay(w, http.StatusOK, notifyRelayResponse{OK: true, Status: "sent"})
+		return
+	}
+	reason := relayFailureReason(report)
+	log.Printf("通知 relay：tokenId=%s event=%q severity=%s failed=%d skipped=%d reason=%s",
+		token.ID, event, severity, report.Failed, report.Skipped, reason)
+	writeNotifyRelay(w, http.StatusBadGateway, notifyRelayResponse{Status: "failed", Reason: reason})
+}
+
+// relayFailureReason 把分发结果映射成脱敏原因码（不含渠道/URL/上游文本）。
+func relayFailureReason(report notify.DispatchReport) string {
+	switch report.Reason {
+	case notify.SkipNotifyDisabled:
+		return "notify_disabled"
+	case notify.SkipQuietHours:
+		return "quiet_hours"
+	case notify.SkipNoChannels:
+		return "no_channels"
+	case notify.SkipLoadFailed:
+		return "channels_unavailable"
+	}
+	if report.Failed > 0 {
+		return "send_failed"
+	}
+	return "not_sent"
+}
+
+func writeNotifyRelay(w http.ResponseWriter, status int, body notifyRelayResponse) {
+	apibase.WriteJSON(w, status, body)
+}

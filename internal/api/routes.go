@@ -34,6 +34,9 @@ func (s *Server) Handler() http.Handler {
 	// 新增（T36 补）：服务端代发微信推送（本机 + 桌面身份 + 每分钟限流）。
 	// 桌面端 App.WechatPush 转发到这条；URL 只存在服务端，不再经前端/桌面读回。
 	mux.HandleFunc("/api/notify/wechat", s.ServeNotifyWechat)
+	// 新增（2026-12-09）：通知 relay——其他域用独立 X-Arbiter-Notify-Token 发消息，
+	// 渠道 AppToken/UID 永不离开 arbiter。不走桌面 capability，鉴权在 handler 内。
+	mux.HandleFunc("/api/notify/relay", s.ServeNotifyRelay)
 	// 新增（T42）：通知渠道框架。管理端点全部要求桌面身份 + capability（只增不改）。
 	mux.HandleFunc("/api/notify/channels", s.ServeNotifyChannels)
 	mux.HandleFunc("/api/notify/channels/", s.ServeNotifyChannelByID)

@@ -1,9 +1,9 @@
-# HANDOFF · task-arbiter v2
+﻿# HANDOFF · task-arbiter v2
 
-## 当前状态（2026-12-08 08:12）
+## 当前状态（2026-12-09 12:00）
 
-- **在做什么**：T0–T8 自主计划全部完成，当前维护期；已部署桌面“临时切换”、Server酱 5 条日配额 + 邮件兜底、以及 QQ 官方机器人通知渠道。
-- **下一步**：① 在设置 → 通知新增 `QQ 官方机器人`，填 QQ 开放平台 appid/secret 与目标 openid；② 桌面真机验收“临时切换”；③ 2026-12-09 18:05 定期调研。
+- **在做什么**：T0–T8 自主计划全部完成，当前维护期；2026-12-09 已上线 **通知 relay**（其他域凭独立 token 发消息，渠道 AppToken/UID 永不离开 arbiter）。
+- **下一步**：① 观察 relay 调用方（daily-checkin 已迁移）；② 可选：桌面通知页展示 relay 令牌状态；③ QQ 官方机器人渠道真实发送待凭据；④ 2026-12-09 18:05 定期调研。
 - **阻塞**：无。QQ 渠道代码/UI 已就绪，但真实发送待凭据；不拿 WorkBuddy 登录态替代官方 Bot 凭据。
 - **被否决的方案**：HMAC executionToken（改 opaque + verify，2026-12-07）；微信待办常驻轮询（改一次性 runner，2026-12-07）；file-intake 当消息内核（改独立 inbox-core，2026-12-07）；用 `currentAway.title`/固定谷时判准入（改 `/api/access.canRun`，2026-12-07）；把 24h soak 当连续稳定（13 个 pid，2026-12-07）。
 
@@ -17,6 +17,13 @@
 - WxPusher AppToken 加密在 `%LOCALAPPDATA%\arbiter-secrets\wxpusher-apptoken.dpapi`，UID 在 `wxpusher-uid.txt`；不要把 AppToken 发聊天/提交仓库；
 - 直连 WxPusher 测试 `code=1000`，应用用户列表 UID 一致；WxPusher 走 App/桌面客户端接收，不是微信公众号；
 - 详情见 `.handoff/20261208-125000-notify-channels.md`。
+
+## 通知 relay（2026-12-09）
+
+- `POST /api/notify/relay` + `X-Arbiter-Notify-Token`；只发消息，不暴露渠道/凭据/历史
+- 令牌只存 SHA-256：`%PROGRAMDATA%\arbiter\notify-relay-tokens.json`；CLI `arbiter notify-token create|list|revoke`
+- 每 token 默认 30/min、200/day；event 5 分钟去重；401/400/429/502 语义固定
+- 单测：`internal/notifyrelay`、`internal/api/notify_relay_test.go`；交接卡 `.handoff/20261209-120000-notify-relay.md`
 
 > **项目入口**。新会话/新模型接手先读本文，再按需读：
 > `PROGRESS.md`（按时间的事实日志）、`docs/V2-COMPLETE-REPORT.md`（验收报告）、

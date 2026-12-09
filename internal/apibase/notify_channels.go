@@ -91,6 +91,15 @@ func (s *Server) NotifyStats() notify.Stats {
 	return s.notifyManager().Stats()
 }
 
+// DispatchNotify 是「按现有渠道策略分发一条消息」的导出入口。
+//
+// 供 internal/api 的通知 relay 复用同一 Manager（渠道筛选/免打扰/限流/重试/去重/
+// 发送历史都在 Manager 内），避免在 api 包重新实现一套。只暴露 dispatch 动作，
+// 不暴露 Manager 本身，调用方拿不到渠道配置。
+func (s *Server) DispatchNotify(ctx context.Context, msg notify.Message, pol notify.Policy) notify.DispatchReport {
+	return s.notifyManager().Dispatch(ctx, msg, pol)
+}
+
 // EnsureNotifyChannels 在服务启动时执行 legacy 微信 URL 的一次性渠道迁移。
 //
 // 幂等：渠道文件已存在（哪怕内容为空）时什么都不做；legacy URL 为空时也不做。

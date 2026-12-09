@@ -13,6 +13,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/buildinfo"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/gpucards"
+	"github.com/wangzimu2007/task-arbiter/internal/notifyrelay"
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/procctl"
@@ -48,6 +49,11 @@ type Server struct {
 	// U1：短时用户授权 grant（内存存储，重启即失效；只有桌面端能签发）。
 	grantMu sync.Mutex
 	grants  map[string]*approvalGrant
+
+	// 通知 relay（2026-12-09）：独立 token 闸门 + 限流/去重，懒初始化。
+	// 令牌文件与渠道配置分离，relay 调用方拿不到渠道凭据。
+	relayMu sync.Mutex
+	relay   *notifyrelay.Relay
 }
 
 // httpMetricsRegistry 返回（必要时初始化）指标注册表。

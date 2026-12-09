@@ -91,6 +91,23 @@ wails build -s                                   # 桌面版（在 cmd/desktop �
 .\scripts\package.ps1                            # 打便携 zip
 ```
 
+## 通知 relay（2026-12-09）
+
+其它域只拿「发一条通知」的权限，渠道 AppToken/UID 永不离开 arbiter：
+
+```text
+POST http://127.0.0.1:8787/api/notify/relay
+Header: X-Arbiter-Notify-Token: <域 token>
+Body:   {"title":"...","body":"...","severity":"warn","event":"..."}
+返回:   {"ok":true,"status":"sent"} 或 {"ok":false,"status":"failed","reason":"..."}
+```
+
+- 独立鉴权，不复用桌面 capability/局域网令牌；只监听 loopback（服务默认绑定 127.0.0.1）
+- token 只存 SHA-256 于 `%PROGRAMDATA%\arbiter`（ACL 收紧），明文只在创建时返回一次
+- 每 token 默认 30 次/分钟、200 次/天；超限 429；无效/吊销 401；请求不合法 400；投递失败 502
+- 同 token 同 event 5 分钟去重；失败原因脱敏
+- CLI：`arbiter notify-token create|list|revoke ...`
+- 调用方示例：`D:\tools\daily-checkin\tools\notify.py`
 ## 设计文档
 
 - `docs/ARCHITECTURE.md` —— 分层、数据流、时间块模型、v1 兼容四原则
