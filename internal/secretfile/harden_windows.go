@@ -23,9 +23,10 @@
 //     改读 %PROGRAMDATA%\arbiter\lan-token.txt 那份机器级只读副本（见下）。
 //
 //  2. %PROGRAMDATA%\arbiter 下的机器级共享副本 —— 3 条 ACE、无继承：
-//     service-addr.json / lan-token.txt：SYSTEM(F) + Administrators(F) + Users(R)
-//     目录：                            SYSTEM(F) + Administrators(F) + Users(RX)
-//     （Users 要能进入/列出目录，缺 traverse 会"文件存在但读不到"）
+//     service-addr.json / lan-token.txt：SYSTEM(F) + Administrators(F) + 登录用户(R)
+//     目录：                            SYSTEM(F) + Administrators(F) + 登录用户(RX)
+//     登录用户从当前控制台会话动态解析（WTSQueryUserToken），不再给 BUILTIN\Users；
+//     没有交互会话时退回当前进程用户（服务是 LocalSystem 时即 SYSTEM，去重）。
 //
 // 失败只返回 error，由调用方决定记日志还是失败（ACL 失败不该把功能本身弄坏）。
 package secretfile
@@ -95,27 +96,29 @@ func HardenSecretFile(path string) error {
 	return err
 }
 
-// HardenSharedFile 把机器级共享文件收紧为「无继承 + 3 条 ACE」：
-// SYSTEM(F) / BUILTIN\Administrators(F) / BUILTIN\Users(R)。
+// HardenSharedFile 把机器级共享文件收紧为「无继承 + 最多 3 条 ACE」：
+// SYSTEM(F) / BUILTIN\Administrators(F) / 当前登录用户(R)。
 func HardenSharedFile(path string) error {
-	systemSID, adminSID, usersSID, err := sharedSIDs()
+	systemSID, adminSID, _, err := sharedSIDs()
 	if err != nil {
 		return err
 	}
 	grants := []aclGrant{
 		{systemSID, windows.TRUSTEE_IS_USER, fileAllAccess},
 		{adminSID, windows.TRUSTEE_IS_GROUP, fileAllAccess},
-		{usersSID, windows.TRUSTEE_IS_GROUP, windows.FILE_GENERIC_READ},
+	}
+	if reader := interactiveUserSID(); reader != nil && !reader.Equals(systemSID) && !reader.Equals(adminSID) {
+		grants = append(grants, aclGrant{reader, windows.TRUSTEE_IS_USER, windows.FILE_GENERIC_READ})
+		runtime.KeepAlive(reader)
 	}
 	err = applyProtectedDACL(path, grants)
 	runtime.KeepAlive(systemSID)
 	runtime.KeepAlive(adminSID)
-	runtime.KeepAlive(usersSID)
 	return err
 }
 
-// HardenSharedDir 建目录（不存在时）并收紧为「无继承 + 3 条 ACE」：
-// SYSTEM(F) / BUILTIN\Administrators(F) / BUILTIN\Users(RX)。
+// HardenSharedDir 建目录（不存在时）并收紧为「无继承 + 最多 3 条 ACE」：
+// SYSTEM(F) / BUILTIN\Administrators(F) / 当前登录用户(RX)。
 //
 // 目录必须先存在才能设 DACL；调用方一般先写文件再收紧目录（否则目录只读后
 // 非管理员进程没法在里面建临时文件做原子写）。
@@ -123,19 +126,21 @@ func HardenSharedDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	systemSID, adminSID, usersSID, err := sharedSIDs()
+	systemSID, adminSID, _, err := sharedSIDs()
 	if err != nil {
 		return err
 	}
 	grants := []aclGrant{
 		{systemSID, windows.TRUSTEE_IS_USER, fileAllAccess},
 		{adminSID, windows.TRUSTEE_IS_GROUP, fileAllAccess},
-		{usersSID, windows.TRUSTEE_IS_GROUP, dirReadExec},
+	}
+	if reader := interactiveUserSID(); reader != nil && !reader.Equals(systemSID) && !reader.Equals(adminSID) {
+		grants = append(grants, aclGrant{reader, windows.TRUSTEE_IS_USER, dirReadExec})
+		runtime.KeepAlive(reader)
 	}
 	err = applyProtectedDACL(dir, grants)
 	runtime.KeepAlive(systemSID)
 	runtime.KeepAlive(adminSID)
-	runtime.KeepAlive(usersSID)
 	return err
 }
 
@@ -188,6 +193,35 @@ func secretSIDs() (system, admins, current *windows.SID, err error) {
 		return nil, nil, nil, err
 	}
 	return system, admins, current, nil
+}
+
+// interactiveUserSID 返回当前控制台登录用户的 SID；服务是 LocalSystem，
+// 不能直接拿进程用户，必须查活动会话。查不到时退回当前进程用户。
+//
+// 只在 Windows 上可用；不写死用户名/机器名。调用方需 runtime.KeepAlive。
+func interactiveUserSID() *windows.SID {
+	session := windows.WTSGetActiveConsoleSessionId()
+	if session != 0xFFFFFFFF {
+		var token windows.Token
+		if err := windows.WTSQueryUserToken(session, &token); err == nil {
+			defer token.Close()
+			if u, err := token.GetTokenUser(); err == nil {
+				if sid, err := u.User.Sid.Copy(); err == nil {
+					return sid
+				}
+			}
+		}
+	}
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &token); err == nil {
+		defer token.Close()
+		if u, err := token.GetTokenUser(); err == nil {
+			if sid, err := u.User.Sid.Copy(); err == nil {
+				return sid
+			}
+		}
+	}
+	return nil
 }
 
 // sharedSIDs 返回机器级共享副本需要的三个 Windows 内置 SID。

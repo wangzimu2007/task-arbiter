@@ -91,17 +91,11 @@ func wantSecretSIDs(t *testing.T) map[string]bool {
 }
 
 // wantSharedSIDs 返回机器级共享副本（ProgramData 下）的期望 SID 集合：
-// SYSTEM / Administrators / Users 三条（不含当前进程用户；共享副本交互用户要能读）。
+// SYSTEM / Administrators / 当前登录用户（不再给 BUILTIN\Users）。
+// 测试进程是普通交互用户时，交互用户 SID 与当前进程用户相同，故复用 wantSecretSIDs。
 func wantSharedSIDs(t *testing.T) map[string]bool {
 	t.Helper()
-	want := wantSecretSIDs(t)
-	delete(want, mustCurrentUserSID(t))
-	usersSID, err := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
-	if err != nil {
-		t.Fatalf("生成 Users SID 失败：%v", err)
-	}
-	want[usersSID.String()] = true
-	return want
+	return wantSecretSIDs(t)
 }
 
 // currentProcessUserSIDForTest 返回当前进程运行身份 SID。
@@ -234,7 +228,7 @@ func TestLANTokenLoadHardensACL(t *testing.T) {
 }
 
 // TestHardenSharedFileAndDir：ProgramData 机器级共享副本的 ACL 规则 =
-// 无继承 + 3 条 ACE（SYSTEM F / Administrators F / Users R 或 RX）。
+// 无继承 + SYSTEM/Administrators + 当前登录用户（不给 BUILTIN\Users）。
 func TestHardenSharedFileAndDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "arbiter")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -256,7 +250,7 @@ func TestHardenSharedFileAndDir(t *testing.T) {
 	}
 	assertHardenedACL(t, dir, wantSharedSIDs(t))
 
-	// 收紧后当前用户仍应能读（Users R + 目录 RX；证明没把交互用户锁在外面）
+	// 收紧后当前用户仍应能读（登录用户 R + 目录 RX；证明没把交互用户锁在外面）
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatalf("收紧后应仍能读共享副本：%v", err)
