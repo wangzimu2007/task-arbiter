@@ -123,3 +123,8 @@
 
 - 检查点：canRun=true（夜间窗口至 12:45），currentReserved 空；lease=0、pending=0；无 ready 任务。
 - 不空转，等 12:05 检查点；调研仍为 18:05。
+## 2026-12-09 12:05
+
+- 检查点：canRun=true（至 12:45）、lease=0、pending=0；无 ready 任务。
+- notify relay 已上线 248af02；本地 ba93984（severity_filtered 文案修复）未部署，线上探测行为已正确；其他域 relay token 尚未发放。
+- 不自动部署未列入自治计划的 ba93984；等 18:05 检查点/调研。
