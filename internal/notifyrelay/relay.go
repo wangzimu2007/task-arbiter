@@ -118,8 +118,8 @@ func (r *Relay) Allow(token Token) error {
 	return nil
 }
 
-// ShouldSkip 判断同令牌同 event 是否在去重窗口内（event 为空则从不去重）。
-// 若返回 true，调用方应视为“已送达”（幂等成功），不再真正发送。
+// ShouldSkip 只判断同令牌同 event 是否在去重窗口内，不记账。
+// 必须等真正发送成功后调用 MarkSent，否则失败重试会被吞掉。
 func (r *Relay) ShouldSkip(tokenID, event string) bool {
 	event = trimEvent(event)
 	if event == "" {
@@ -129,23 +129,33 @@ func (r *Relay) ShouldSkip(tokenID, event string) bool {
 	key := tokenID + "\x00" + event
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	// 顺带清理过期项，避免 map 无限增长。
+	r.pruneSeenLocked(now)
+	if at, ok := r.seen[key]; ok && now.Sub(at) <= r.dedupeWindow {
+		return true
+	}
+	return false
+}
+
+// MarkSent 记录一次成功发送；失败路径绝不能调用。
+func (r *Relay) MarkSent(tokenID, event string) {
+	event = trimEvent(event)
+	if event == "" {
+		return
+	}
+	now := r.now()
+	key := tokenID + "\x00" + event
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.pruneSeenLocked(now)
+	r.seen[key] = now
+}
+
+func (r *Relay) pruneSeenLocked(now time.Time) {
 	for k, at := range r.seen {
 		if now.Sub(at) > r.dedupeWindow {
 			delete(r.seen, k)
 		}
 	}
-	if at, ok := r.seen[key]; ok && now.Sub(at) <= r.dedupeWindow {
-		return true
-	}
-	r.seen[key] = now
-	return false
-}
-
-// MarkSent 记录一次成功发送（当前只用于未来扩展；保留语义清晰）。
-func (r *Relay) MarkSent(tokenID, event string) {
-	_ = tokenID
-	_ = event
 }
 
 func trimEvent(event string) string {

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
@@ -147,6 +149,9 @@ func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
 		Body:     body,
 		Event:    event,
 		Source:   "relay",
+		// manager 的去重在发送前记账，会把失败重试当重复吞掉。relay 自己去重
+		// 只在成功后 MarkSent，因此这里给每次请求唯一 key，避免 manager 抢先拦。
+		DedupeKey: "relay:" + token.ID + ":" + strconv.FormatInt(time.Now().UnixNano(), 10),
 	}, notify.Policy{
 		Enabled:      enabled,
 		QuietFrom:    settings.QuietFrom,
@@ -155,11 +160,21 @@ func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
 	})
 
 	if report.Sent > 0 {
+		// 只有真正发出成功才写入去重表；失败重试不能被上一次尝试吞掉。
+		relay.MarkSent(token.ID, event)
 		log.Printf("通知 relay：tokenId=%s event=%q severity=%s sent=%d", token.ID, event, severity, report.Sent)
 		writeNotifyRelay(w, http.StatusOK, notifyRelayResponse{OK: true, Status: "sent"})
 		return
 	}
 	reason := relayFailureReason(report)
+	// 策略跳过（严重度门槛/免打扰/通知关闭）不是投递失败：HTTP 200 + skipped，
+	// 调用方不应把它当 5xx 重试；真正的渠道/网络失败仍返回 502。
+	if isPolicySkipReason(reason) {
+		log.Printf("通知 relay：tokenId=%s event=%q severity=%s skipped=%d reason=%s",
+			token.ID, event, severity, report.Skipped, reason)
+		writeNotifyRelay(w, http.StatusOK, notifyRelayResponse{OK: false, Status: "skipped", Reason: reason})
+		return
+	}
 	log.Printf("通知 relay：tokenId=%s event=%q severity=%s failed=%d skipped=%d reason=%s",
 		token.ID, event, severity, report.Failed, report.Skipped, reason)
 	writeNotifyRelay(w, http.StatusBadGateway, notifyRelayResponse{Status: "failed", Reason: reason})
@@ -200,6 +215,15 @@ func relayFailureReason(report notify.DispatchReport) string {
 		return "send_failed"
 	}
 	return "not_sent"
+}
+
+func isPolicySkipReason(reason string) bool {
+	switch reason {
+	case "severity_filtered", "quiet_hours", "notify_disabled":
+		return true
+	default:
+		return false
+	}
 }
 
 func writeNotifyRelay(w http.ResponseWriter, status int, body notifyRelayResponse) {

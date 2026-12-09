@@ -111,8 +111,13 @@ func TestRelayDedupeWindow(t *testing.T) {
 	if r.ShouldSkip(tok.ID, "evt-1") {
 		t.Fatal("首次事件不应被去重")
 	}
+	t.Log("首次 ShouldSkip 为 false，且不能预先记账")
+	if r.ShouldSkip(tok.ID, "evt-1") {
+		t.Fatal("未 MarkSent 前不应被去重（失败重试场景）")
+	}
+	r.MarkSent(tok.ID, "evt-1")
 	if !r.ShouldSkip(tok.ID, "evt-1") {
-		t.Fatal("窗口内同事件应被去重")
+		t.Fatal("MarkSent 后窗口内同事件应被去重")
 	}
 	if r.ShouldSkip(tok.ID, "evt-2") {
 		t.Fatal("不同 event 不应互相去重")
@@ -120,6 +125,7 @@ func TestRelayDedupeWindow(t *testing.T) {
 	if r.ShouldSkip(tok.ID, "") {
 		t.Fatal("空 event 不做去重")
 	}
+	r.MarkSent(tok.ID, "evt-2")
 	now = now.Add(6 * time.Minute)
 	if r.ShouldSkip(tok.ID, "evt-1") {
 		t.Fatal("窗口过后同事件不应再去重")

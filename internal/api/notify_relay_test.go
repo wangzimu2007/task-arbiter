@@ -107,6 +107,51 @@ func TestNotifyRelayValidationAndRateLimit(t *testing.T) {
 	}
 }
 
+func TestNotifyRelayPolicySkipIs200Skipped(t *testing.T) {
+	s, ep, token := newRelayTestServer(t, 30, 200)
+	// 把唯一 webhook 渠道门槛抬到 critical；relay 默认 severity=warn 应被策略跳过。
+	code, out := doAPI(t, s, http.MethodPost, "/api/notify/channels/ch-events",
+		map[string]any{"minSeverity": "critical"}, true)
+	if code != http.StatusOK {
+		t.Fatalf("改渠道门槛失败：%d %v", code, out)
+	}
+	code, out, raw := doRelay(t, s, token, map[string]any{"title": "t", "body": "b", "severity": "warn", "event": "policy-skip"})
+	if code != http.StatusOK {
+		t.Fatalf("策略跳过应 200，got %d %v", code, out)
+	}
+	if out["status"] != "skipped" || out["reason"] != "severity_filtered" || out["ok"] != false {
+		t.Fatalf("策略跳过响应不对：%v", out)
+	}
+	if strings.Contains(raw, "webhook") || strings.Contains(raw, token) {
+		t.Fatalf("策略跳过响应泄漏渠道/token：%s", raw)
+	}
+	if got := ep.countNow(); got != 0 {
+		t.Fatalf("策略跳过不应发 provider，got %d", got)
+	}
+}
+
+func TestNotifyRelayFailedSendDoesNotDedupe(t *testing.T) {
+	s, ep, token := newRelayTestServer(t, 30, 200)
+	ep.mu.Lock()
+	ep.status = http.StatusInternalServerError
+	ep.mu.Unlock()
+	body := map[string]any{"title": "失败重试", "body": "b", "severity": "warn", "event": "retry-after-fail"}
+	code, out, _ := doRelay(t, s, token, body)
+	if code != http.StatusBadGateway {
+		t.Fatalf("首次失败应 502，got %d %v", code, out)
+	}
+	ep.mu.Lock()
+	ep.status = http.StatusOK
+	ep.mu.Unlock()
+	code, out, _ = doRelay(t, s, token, body)
+	if code != http.StatusOK || out["status"] != "sent" {
+		t.Fatalf("失败后同 event 重试应成功，got %d %v", code, out)
+	}
+	if got := ep.countNow(); got < 2 {
+		t.Fatalf("provider 应至少尝试 2 次，got %d", got)
+	}
+}
+
 func TestNotifyRelayNoChannels(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	store, err := notifyrelay.NewStoreWithOptions(filepath.Join(t.TempDir(), "relay-tokens.json"), notifyrelay.Options{DisableHardening: true})
