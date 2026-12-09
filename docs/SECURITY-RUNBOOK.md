@@ -163,7 +163,8 @@ Invoke-RestMethod 'http://127.0.0.1:8787/api/audit?kind=settings*&limit=100' | C
 
 1. **在第三方平台吊销旧密钥**（ServerChan 重置 SendKey、Telegram revoke token、
    SMTP 改密码），这是**唯一真正止损的动作**——本地删文件不能阻止已泄露的密钥；
-2. 在桌面端「设置 → 通知 → 通知渠道」删除或重建渠道（写审计）；重建时填新密钥；
+2. 在桌面端「设置 → 通知 → 通知渠道」删除或重建渠道（写审计）；重建时用
+   `tools\secret.ps1` 注入新密钥，文档/回执只记 `configured` + `hint`（末 4 位），不贴完整值；
 3. 若怀疑本机被入侵：同 §7 处置；
 4. 检查 `docs/NOTIFICATIONS.md` 的发送原则是否被违反（例如渠道被加到了不该加的事件）。
 

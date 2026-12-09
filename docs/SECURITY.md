@@ -74,6 +74,9 @@
 | B7 | 服务账号 | SCM `TaskArbiterV2` | **LocalSystem**（机器最高权限） | **S3** | 见 `docs/SERVICE-ACCOUNT.md` |
 | B8 | Git 凭据（开发/供应链） | `%LOCALAPPDATA%\arbiter\git-token.dpapi` | GitHub PAT，**DPAPI 当前用户作用域**加密 | **S3**（开发机） | 仅当前 Windows 用户可解；见 `docs/GIT-CREDENTIALS.md` |
 
+> **凭据输出约定（2026-12-09）**：UI/API/文档/回执只回 `configured` + `hint`（末 4 位），
+> 不教复制/粘贴完整值；仅按需一次性 reveal（30 秒隐藏），完整值不进入日志/审计/仓库。
+>
 > `backup-key.bin` 是 T50 备份加密的**机器主密钥**（32 字节随机，首次加密备份时惰性
 > 创建，ACL 按秘密文件基线收紧、Users 不可读）；存在它就能解密本机的机器密钥模式备份。
 > **T67 起文件内容改为 DPAPI 机器作用域封装文本**（`arbiter-secret:v1:dpapim:...`），

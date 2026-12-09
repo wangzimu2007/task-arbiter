@@ -23,8 +23,8 @@
 1. GitHub → Settings → Developer settings → Personal access tokens → **Generate new token (classic)**
    - Name：`task-arbiter-ci-<日期>`
    - Scopes：**`repo`**（私有仓库必需；公开仓库可用 `public_repo`）+ **`workflow`**
-2. 复制 token（只显示一次）。
-3. 在本仓库执行：
+2. **不要**把 token 贴进聊天/卡/文档；用 `tools\secret.ps1 -Set -Name git-github-token -FromClipboard` 存入 DPAPI（脚本会清空剪贴板）。
+3. 需要给 setup 脚本读取时，用 `tools\secret.ps1 -Get -Name git-github-token` 放回剪贴板；在本仓库执行：
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-git-credentials.ps1
    ```

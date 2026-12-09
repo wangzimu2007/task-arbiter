@@ -48,6 +48,8 @@ var secretConfigKeys = map[string]struct{}{
 	"key":         {},
 	"appsecret":   {},
 	"devicetoken": {},
+	"apptoken":    {},
+	"uids":        {},
 	"headers":     {},
 	"topic":       {},
 }

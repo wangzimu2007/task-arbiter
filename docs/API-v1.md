@@ -824,10 +824,10 @@ POST /api/settings
 - 令牌只落盘（`<数据目录>\lan-token.txt` + `%PROGRAMDATA%\arbiter\lan-token.txt` 副本），
   不进日志、不进任何错误信息；`ARBITER_LAN_TOKEN` 环境变量注入时 `rotate` 返回
   409 `env_managed`（避免「轮换成功但重启又被环境变量盖回去」）。
-- 桌面端行为（T36）：令牌默认显示「已配置（末尾 …xxxx）」掩码；点「显示令牌」才
-  调 `App.RevealLANToken()`（桌面绑定 → 本接口）取明文，30 秒后自动隐藏；「复制」
-  与 ICS 订阅地址生成都先按需 reveal。轮换按钮成功后自动重新 reveal 刷新缓存，
-  不再从轮换响应里取令牌。
+- 桌面端行为（T36）：常态只显示 `configured` + `hint`（末尾 …xxxx）；**不把完整令牌
+  贴进文档/聊天/回执**。仅在用户主动点「显示令牌」时调 `App.RevealLANToken()` 一次性
+  reveal（30 秒后自动隐藏）；「复制」与 ICS 订阅地址生成也按需 reveal。轮换按钮成功后
+  自动重新 reveal 刷新缓存，不再从轮换响应里取令牌。
 
 ### 安全档位预设（T52）
 

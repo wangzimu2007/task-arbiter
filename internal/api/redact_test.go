@@ -57,6 +57,53 @@ func TestStateRedactsWechatURL(t *testing.T) {
 	}
 }
 
+// TestStateRedactsWxPusherChannelConfig 钉住新渠道的凭据边界：
+// /api/state 的渠道摘要只回 configured/hint，不能出现 apptoken/uids 原值。
+func TestStateRedactsWxPusherChannelConfig(t *testing.T) {
+	const (
+		appToken = "AT-T36-WXPUSHER-APPTOKEN-9876"
+		uids     = "UID-T36-WXPUSHER-UID-1234"
+	)
+	s := newTestServer(t, nil, core.ProbeResult{})
+	code, out := doAPI(t, s, http.MethodPost, "/api/notify/channels", map[string]any{
+		"type": "wxpusher", "name": "WxPusher 脱敏测试", "enabled": true,
+		"minSeverity": "warn",
+		"config":      map[string]string{"apptoken": appToken, "uids": uids},
+	}, true)
+	if code != http.StatusOK {
+		t.Fatalf("建 WxPusher 渠道应 200：%d %v", code, out)
+	}
+	code, raw := rawLocalGet(t, s, "/api/state")
+	if code != http.StatusOK {
+		t.Fatalf("/api/state 应 200：%d", code)
+	}
+	if strings.Contains(raw, appToken) || strings.Contains(raw, uids) {
+		t.Fatalf("/api/state 泄漏 WxPusher 凭据：%s", raw)
+	}
+	var body struct {
+		NotifyChannels []map[string]any `json:"notifyChannels"`
+	}
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		t.Fatalf("解析 /api/state 失败：%v", err)
+	}
+	found := false
+	for _, ch := range body.NotifyChannels {
+		if ch["type"] != "wxpusher" {
+			continue
+		}
+		found = true
+		if ch["configured"] != true {
+			t.Fatalf("WxPusher 摘要应 configured=true：%v", ch)
+		}
+		if _, has := ch["config"]; has {
+			t.Fatalf("渠道摘要不得包含 config：%v", ch)
+		}
+	}
+	if !found {
+		t.Fatalf("未找到 WxPusher 渠道摘要：%s", raw)
+	}
+}
+
 // TestPostSettingsResponseRedacted：POST /api/settings 的返回同样走脱敏副本。
 func TestPostSettingsResponseRedacted(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})

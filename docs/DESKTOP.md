@@ -561,7 +561,7 @@ $env:Path='E:\Go\bin;E:\Go\go\bin;'+$env:Path   # wails 需要
 | 历史页 | 「历史（实测耗时）」：留存行 + 统计表（样本/中位数/最大/建议/最近）+ 最近记录表（时间/任务/起止/实际分钟/结果），数据来自 `/api/duration-stats` 与 `/api/history` |
 | 历史留存 | `settings.historyRetentionDays`（0=永久，0..3650）；保存时与启动时各裁一次 `logs/durations.csv`（保留表头、原子替换） |
 | 时间表导入 | `POST /api/timetable/import`（base64 文件）追加块；`GET /api/timetable/template?format=csv|xlsx` 下载模板；支持 5 种格式，坏行跳过并报行号 |
-| 局域网访问 | `settings.lanAccess/lanPort` + 令牌 `data\lan-token.txt`；服务 `-addr auto` 时按设置绑 `0.0.0.0`；非本机请求必须带 `X-Arbiter-Token`；防火墙脚本 `scripts\lan-firewall.ps1 -Action add -Port <端口>`（管理员）。**T36 起桌面端默认只显示「已配置（末尾 …xxxx）」**：点「显示令牌」才调 `App.RevealLANToken()` 回读明文（30 秒后自动隐藏），「复制」也先按需 reveal；`/api/lan-info` 只返回 `configured` |
+| 局域网访问 | `settings.lanAccess/lanPort` + 令牌 `data\lan-token.txt`；服务 `-addr auto` 时按设置绑 `0.0.0.0`；非本机请求必须带 `X-Arbiter-Token`；防火墙脚本 `scripts\lan-firewall.ps1 -Action add -Port <端口>`（管理员）。**T36 起桌面端默认只显示 `configured` + `hint`（末尾 …xxxx）**：不教复制/粘贴完整令牌；仅在用户主动点「显示令牌」时调 `App.RevealLANToken()` 一次性 reveal（30 秒后自动隐藏），复制/ICS 也先按需 reveal；`/api/lan-info` 只返回 `configured` |
 | 敏感读回（T36） | 微信推送 URL 等密钥**读回脱敏**：`/api/state` 不再返回 `notifyWechatURL`，只有 `notifyWechatConfigured` / `notifyWechatHint`（主机 + key 末 4 位）。桌面端设置页输入框**留空 + placeholder/状态行提示「已配置（…abcd），输入新值以更换」**；保存时只有用户真的输入新值才提交 `notifyWechatURL`（空输入 = 不传 = 不清除），清除必须点「清除推送地址…」二次确认（**提交 `notifyWechatClear:true`**）。微信实际发送由**本机服务代发** `POST /api/notify/wechat`（桌面端 `App.WechatPush` 只转发；URL 只在服务端），保存成功只提示「已保存（密钥不回显）」。**远程模式（`ARBITER_REMOTE_BASE` 连另一台机器）不支持微信推送**（代发端点仅 loopback），设置页会提示「远程模式不支持微信推送，请在本机桌面端配置/发送」 |
 | AI 访问分级 | `settings.aiAccessMode`：**`readonly`（默认）**/`readwrite`/`off`（仅 health）；带 `X-Arbiter-Client: desktop` 的桌面端豁免。默认只读下调度脚本不受影响（`/api/tasks`、`/api/tasks/delete`、`/api/yield`、`/api/acquire`、`/api/release`、`/api/renew` + GET `/api/state` 照旧放行），审批/改设置/课表/登记表/保护名单/令牌等写操作要显式切 readwrite 或用桌面端 |
 | 端口发现 | 桌面端顺序：`ARBITER_REMOTE_BASE` > `ARBITER_URL` > `ARBITER_ADDR` > `data\addr.txt` > 服务公布 `%LOCALAPPDATA%` > 服务公布 `%PROGRAMDATA%`（两处都 health 验活）> 探测 8787/8788/8790–8850 > 本地库回退 |
@@ -1030,6 +1030,8 @@ owner/ACL/哈希全部受信 → 200。
 - 密钥字段（webhook/Server酱 URL、token、SMTP 密码、Bark key、Telegram bot token 等）
   一律渲染成 `type=password`，保存后**永不回显**；输入框 placeholder 显示
   「已配置（末4位 …）；留空 = 不修改」或「未配置」；
+- **文档/聊天/回执只写 `configured` + `hint`（末 4 位），不教复制/粘贴完整值**；
+  需要核对时仅按需一次性 reveal（30 秒隐藏），完整值不进入日志/审计/仓库；
 - 列表/摘要只有 `configured` + `hint`（服务端 `ChannelSummary`），前端拿不到、也不渲染 config；
 - 编辑时**所有配置字段留空 = 保持原值**：服务端 `PUT` 的 `config` 按键合并、空值删键，
   前端只发送用户真正填了的键；因此改配置 = 重新填该字段，不是「回填后修改」；

@@ -453,9 +453,10 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 
 ## 5. 微信推送配置（Server酱，T36 起服务端代发）
 
-- 打开 <https://sct.ftqq.com> 用微信扫码登录，在「SendKey」页面复制密钥；
-- 推送地址形如 `https://sctapi.ftqq.com/<SendKey>.send`，填进
-  **设置 → 通知 → 微信推送（可选）→ 推送 URL**，点「保存推送地址」；
+- 打开 <https://sct.ftqq.com> 用微信扫码登录获取 SendKey；**不要把完整值贴进聊天/卡/文档**，
+  用 `tools\secret.ps1 -Set -Name serverchan-sendkey -FromClipboard` 存入本机保险箱；
+- 推送地址形如 `https://sctapi.ftqq.com/<SendKey>.send`，由 secret 注入
+  **设置 → 通知 → 微信推送（可选）**；界面只显示 `configured` + `hint`（末 4 位），不回显完整值；
 - **读回脱敏**：保存后输入框清空，状态行显示「已配置（主机…key 末 4 位）；读回不回显」；
   要更换地址直接输入新值再保存；要清除必须点「清除推送地址…」并二次确认
   （提交 `{"notifyWechatClear":true}`，只传空串不会清除）。

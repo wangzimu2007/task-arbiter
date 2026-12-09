@@ -35,7 +35,7 @@ func readChannelFile(t *testing.T, path string) []byte {
 
 // TestSecretConfigKeyClassification 钉住「哪些配置键算秘密」的边界。
 func TestSecretConfigKeyClassification(t *testing.T) {
-	secrets := []string{"url", "token", "bottoken", "PASS", "key", "appsecret", "devicetoken", "headers", "topic", " URL "}
+	secrets := []string{"url", "token", "bottoken", "PASS", "key", "appsecret", "devicetoken", "apptoken", "uids", "headers", "topic", " URL "}
 	for _, k := range secrets {
 		if !IsSecretConfigKey(k) {
 			t.Fatalf("配置键 %q 应算秘密（必须封装）", k)
