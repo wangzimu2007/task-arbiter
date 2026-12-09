@@ -167,6 +167,25 @@ func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
 
 // relayFailureReason 把分发结果映射成脱敏原因码（不含渠道/URL/上游文本）。
 func relayFailureReason(report notify.DispatchReport) string {
+	// 先看投递明细：能区分「严重度门槛过滤 / 免打扰 / 渠道禁用」，比笼统的
+	// no_channels 更利于调用方排查（仍不回传渠道名或上游文本）。
+	// 注意：渠道可能多条（如 Server酱已禁用 + WxPusher 启用但门槛 warn），
+	// 明细顺序不保证，所以按「严重度过滤 > 免打扰 > 渠道禁用」分优先级扫描。
+	for _, status := range []string{notify.DeliverySkippedSeverity, notify.DeliverySkippedQuiet, notify.DeliverySkippedDisabled} {
+		for _, d := range report.Deliveries {
+			if d.Status != status {
+				continue
+			}
+			switch status {
+			case notify.DeliverySkippedSeverity:
+				return "severity_filtered"
+			case notify.DeliverySkippedQuiet:
+				return "quiet_hours"
+			case notify.DeliverySkippedDisabled:
+				return "notify_disabled"
+			}
+		}
+	}
 	switch report.Reason {
 	case notify.SkipNotifyDisabled:
 		return "notify_disabled"
