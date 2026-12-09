@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-09T12:05:00+08:00",
+  "updatedAt": "2026-12-09T18:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
@@ -187,9 +187,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-09T12:05:00+08:00",
-    "summary": "12:05 检查点：canRun=true（至12:45）、lease/pending=0；relay 已上线 248af02，ba93984 未部署（行为已符合，仅文案修复）；无 ready 任务",
-    "next": "18:05 检查点/调研；其他域 token 待发"
+    "at": "2026-12-09T18:05:00+08:00",
+    "summary": "18:05 检查点：canRun=false（保留至24:00）、lease/pending=0；无 ready 任务；ab-run.vbs 800A0046=logs 目录 Users 只读，待用户决定是否改 VBS 回落日志目录；research 逾期",
+    "next": "下一检查点；research 优先；ab-run 修复待确认"
   },
   "waitingUntil": null,
   "blockedReason": null
