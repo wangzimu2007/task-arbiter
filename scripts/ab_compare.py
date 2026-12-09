@@ -259,6 +259,7 @@ def _resolve_v1_root():
     if env:
         return pathlib.Path(env).expanduser()
     candidates = [
+        pathlib.Path(r"D:\AI\task-arbiter-v1-archive-20261203"),  # HARDCODE-OK: v1 归档，可用 ARBITER_V1_DIR 覆盖
         pathlib.Path(r"D:\AI\task-arbiter"),  # HARDCODE-OK: v1 候选目录，可用 ARBITER_V1_DIR 覆盖
         pathlib.Path(r"C:\AI\task-arbiter"),  # HARDCODE-OK: v1 候选目录，可用 ARBITER_V1_DIR 覆盖
         pathlib.Path(os.path.expanduser("~")) / "task-arbiter",
@@ -291,10 +292,13 @@ def free_port():
     return p
 
 
-def call(base, method, path, body=None):
+def call(base, method, path, body=None, headers=None):
     data = json.dumps(body).encode() if body is not None else None
+    request_headers = {"Content-Type": "application/json"}
+    if headers:
+        request_headers.update(headers)
     req = urllib.request.Request(base + path, data=data, method=method,
-                                 headers={"Content-Type": "application/json"})
+                                 headers=request_headers)
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return r.status, json.loads(r.read().decode() or "null")
@@ -403,7 +407,13 @@ def start_v2(tmp, port):
     resp = urllib.request.urlopen(req, timeout=5).read()
     if b'"ok":true' not in resp:
         print(f"警告：v2 settings 初始化返回 {resp[:200]!r}（对拍会偏）")
-    return proc
+    # A/B 的 v2 侧必须带同一套桌面身份头；否则 v2 的 S1 安全规则会忽略
+    # manual:true（v1 无身份层，不会忽略），造成“预期红”。测试实例已设置
+    # ARBITER_ALLOW_UNVERIFIED_DESKTOP=1，cap 仍是真实值。
+    v2_headers = {"X-Arbiter-Client": "desktop"}
+    if cap:
+        v2_headers["X-Arbiter-Desktop-Cap"] = cap
+    return proc, v2_headers
 
 
 def steps():
@@ -611,7 +621,7 @@ def main():
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="ab-"))
     p1, p2 = free_port(), free_port()
     v1 = start_v1(tmp, p1)
-    v2 = start_v2(tmp, p2)
+    v2, v2_headers = start_v2(tmp, p2)
     bases = {"v1": f"http://127.0.0.1:{p1}", "v2": f"http://127.0.0.1:{p2}"}
     ids = {"v1": {}, "v2": {}}
     rows, diffs = [], 0
@@ -621,7 +631,7 @@ def main():
             bodies = {}
             for side, base in bases.items():
                 body = make(ids[side]) if make else None
-                s, b = call(base, method, path, body)
+                s, b = call(base, method, path, body, v2_headers if side == "v2" else None)
                 remember(name, b, ids[side], side)
                 bodies[side] = b
                 res[side] = (s, norm(path, b, method))
@@ -662,10 +672,18 @@ def main():
             with open(logs / "ab-summary.log", "a", encoding="utf-8") as fh:
                 fh.write(line)
         except OSError:
-            fallback = pathlib.Path(tempfile.gettempdir()) / "arbiter-ab-summary.log"
-            with open(fallback, "a", encoding="utf-8") as fh:
-                fh.write(line)
-            print(f"（logs 目录不可写，汇总写入 {fallback}）")
+            # 项目 logs 只读时优先写用户可写目录，避免汇总散落到 %TEMP%。
+            fallback = pathlib.Path(os.environ.get("LOCALAPPDATA", "")) / "arbiter" / "logs" / "ab-summary.log"
+            try:
+                fallback.parent.mkdir(parents=True, exist_ok=True)
+                with open(fallback, "a", encoding="utf-8") as fh:
+                    fh.write(line)
+                print(f"（logs 目录不可写，汇总写入 {fallback}）")
+            except OSError:
+                fallback = pathlib.Path(tempfile.gettempdir()) / "arbiter-ab-summary.log"
+                with open(fallback, "a", encoding="utf-8") as fh:
+                    fh.write(line)
+                print(f"（logs 目录不可写，汇总写入 {fallback}）")
     except Exception as exc:  # 统计写不进去不影响对拍结论
         print(f"（汇总写入失败：{exc}）")
     return 0 if diffs == 0 else 1
