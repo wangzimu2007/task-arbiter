@@ -2234,3 +2234,34 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 | U7 | **204 个提交未 push** | 持续累积 | `git rev-list --count origin/main..main` = 204 | 等用户确认后 push；先确认无密钥/大文件 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-09，谷时结束）· 安静的一夜：两轮检查点空转，挂起项原样未动
+
+12-08 14:00 → 12-09 09:00 只有 **2 个提交**，都是检查点账本（18:05、00:05），**无代码、无部署、无验证动作**。
+服务自 12-08 12:15 起未重启（`uptimeSec` 74,685 ≈ 20.7h）；工作树只有 `deploy-elevated.ps1.bak-*` 未跟踪。
+
+### 检查点记录（原样）
+
+| 时间 | 记录 |
+|---|---|
+| 12-08 18:05 | `canRun=true`（课程块 15:40–18:45、`currentReserved` 空）；lease=0、pending=0；**无 ready 任务**；「18:00 不再按静态保留时段误判」 |
+| 12-09 00:05 | `canRun=true`（夜间窗口至 12:45）、`currentReserved` 空；lease=0、pending=0；**无 ready 任务**；「不空转，等 12:05 检查点；调研仍为 18:05」 |
+
+两轮都按「谷时≠free」的新口径用 `canRun` 判定，这点对了。
+
+### 未验证清单（全部是承接项，本轮没人动）
+
+| # | 未验证项 | 现状（12-09 09:00） | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **检查点「无 ready 任务」与 approved 未执行的任务矛盾** | 检查点说没有 ready 任务就空转，但 `task-15273590`「规则集覆盖率对照」**12-08 12:19:24 批准后 21 小时没被 acquire**，无租约、`lastResult` 空 | `/api/state` 该任务：`status=approved`、`approvedAt=12/08 12:19:24`、`lastResult` 空；当前 tasks 总数 420 | 明确「approved 未执行」算不算 ready；算的话检查点应该 acquire 或记 blocked，不算就把它删掉，别挂着 |
+| U2 | **延期队列仍无消费者（已挂 36 小时）** | `deferred\Wuwa-Probe-TunerProbeTask-20261207-224346.json` 自 12-07 22:43 原封不动，`reason` 仍是空串；`arbiter-client`/`scripts` 下仍无 `*resume*` | 文件 mtime 未变；目录里只有这一条 | ① `wrap-task` 补全拒绝详情；② 加消费端或非空告警。已连续三轮收工记录、仍未动 |
+| U3 | **通知内部分发仍需用户点桌面「测试」** | 直连 WxPusher 已验证；arbiter 自己走分发没跑过；渠道「测试」要桌面身份，模型不能代点 | `.handoff/20261208-125000-notify-channels.md`；服务端校验 `X-Arbiter-Client: desktop` | 用户在桌面渠道页点一次「测试」，并确认 `muteAll=true` 是否符合预期 |
+| U4 | QQ 机器人尚未创建渠道 | 缺 QQ 开放平台 appid/secret + 目标 openid | 摘要 08:12/12:16 | 拿到凭据后建渠道并发一条 |
+| U5 | 每日摘要生成器未实现 | 配额与事件放行就绪，摘要只有占位 | 摘要 12-08 07:50 | 明确要不要 |
+| U6 | soak 自 12-04 后无新一轮 | `deploy-artifacts` 最新仍是 `soak-24h-20261204-084244` | 目录列表 | 定策略：每轮谷时固定起，或只在发布后跑 24h |
+| U7 | **207 个提交未 push** | 又多了 3 个（检查点） | `git rev-list --count origin/main..main` = 207 | 等用户确认后 push；先查密钥/大文件 |
+
+**观察**：当前有 1 个正常租约在跑（`CStation-Post`，09:00:03 起、cpu+network、holderPid 52464），
+说明调度链路本身是通的，问题只在「approved 却没人执行」这一类。
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
