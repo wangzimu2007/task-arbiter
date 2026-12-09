@@ -1181,8 +1181,28 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 延期队列仍无消费者（已挂 36h）**：`deferred\Wuwa-Probe-TunerProbeTask-20261207-224346.json`
   自 12-07 22:43 原封不动、`reason` 空串；`arbiter-client`/`scripts` 下无 `*resume*`。
   ① `wrap-task` 补全拒绝详情；② 加消费端或非空告警。已连续三轮收工记录仍未动。
-- [ ] **P2 通知内部分发仍需用户点桌面「测试」**：直连已验；渠道测试要桌面身份（`desktop_identity_mismatch`）。
+- [x] **P2 通知内部分发仍需用户点桌面「测试」**（**已有替代路径**：notify relay 上线后，`notify.py --test` /
+  `notify-run.ps1` 走 relay 均 exit 0，不再依赖桌面身份；桌面「测试」按钮仍未点，但不再是唯一入口）：
+  直连已验；渠道测试要桌面身份（`desktop_identity_mismatch`）。
 - [ ] **P2 QQ 机器人尚未创建渠道**：缺 QQ 开放平台 appid/secret + openid。
 - [ ] **P3 每日摘要生成器未实现**：配额/事件放行就绪，摘要只有占位。
 - [ ] **P2 soak 自 12-04 后无新一轮**：最新仍是 `soak-24h-20261204-084244`；需定策略。
 - [ ] **P2 207 个提交未 push**：`origin/main..main` = 207。等用户确认；push 前查密钥/大文件。
+
+## 2026-12-09 14:00（谷时收工）
+
+- [ ] **P1 Server酱旧 SendKey 未吊销（安全）**：`serverchan-legacy` 已从 `notify-channels.json` 删除，
+  但后台那条旧 key（`48U1` 结尾）**仍可能有效**。需用户扫码登录 `https://sct.ftqq.com/` 重置/删除；
+  完成前不要把旧 key 当已失效。见 `.handoff/20261209-121800-receipt-notify-relay-defects7.md` §7。
+- [ ] **P2 bgi-scan 调用方仍把 200 `skipped` 当失败**：relay 语义已改对，调用方未跟 → 假失败记录。
+  调度域应把 `200 + status=skipped` 判为成功跳过（严重度过滤/免打扰/渠道禁用三种原因）。
+- [ ] **P2 relay 限流/去重是内存态**：服务重启后去重表清空，同事件可能重发。要么接受，要么落盘
+  （落盘时注意别把「失败可重试」也吞掉，参照 `TestNotifyRelayFailedSendDoesNotDedupe`）。
+- [ ] **P2 ProgramData ACL 按「活动控制台用户」算**：换用户/远程登录后 cap 可能读不到，桌面渠道写操作失效。
+  部署脚本应把「按活动用户重算 ACL」做成幂等步骤。
+- [ ] **P2 其他域 relay token 尚未发放**：relay 已上线但无外部消费方；确认要接的域（bgi-scan / wechat-notify）
+  并按域发 token + 写各自文档。
+- [ ] **P2 `task-15273590` 已挂 26h 仍 approved**：`approvedAt=12-08 12:19:24`、无租约、`lastResult` 空。
+  纳入 ready 判定或删除。
+- [ ] **P2 延期队列已挂 40h**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json` 原封不动、`reason` 空串、无消费端。
+- [ ] **P2 soak 无新一轮 / 214 个提交未 push**：soak 最新仍是 12-04 那轮；push 等用户确认。

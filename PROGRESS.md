@@ -2265,3 +2265,37 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 说明调度链路本身是通的，问题只在「approved 却没人执行」这一类。
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-09，谷时结束）· 通知 relay 上线（凭据不出 arbiter），但旧 SendKey 未吊销
+
+09:00–14:00 共 **6 个提交**，核心是 **notify relay**：让别的域（bgi-scan、wechat-notify 等）通过 arbiter 代发，
+渠道凭据不出服务端；顺带把 `serverchan-legacy` 摘了、ProgramData ACL 从 `BUILTIN\Users` 收紧到具体用户。
+
+### 本窗口完成（按回执核对，不是只看提交）
+
+| 项 | 内容 | 证据 |
+|---|---|---|
+| notify relay | 独立 token + 限流 + 去重；渠道凭据只在 arbiter；`notify-token` CLI 发 token | `248af02` |
+| 三处缺陷修复 | ① 去重只在**发送成功后** `MarkSent`（失败可重试），且 manager 每次用唯一 `DedupeKey`；② 策略跳过（`severity_filtered`/`quiet_hours`/`notify_disabled`）改 **HTTP 200 `skipped`**，真实投递失败仍 502；③ 跳过原因按「严重度过滤 > 免打扰 > 禁用」优先 | `f6bbbd2` `ba93984`；`TestRelayDedupeWindow`、`TestNotifyRelayFailedSendDoesNotDedupe`、`TestNotifyRelayPolicySkipIs200Skipped` |
+| 凭据 ACL | `ProgramData` 从 `SYSTEM/Administrators/BUILTIN\Users(RX)` 收紧为 `SYSTEM/Administrators/wangzimu(RX)`，目录及递归 `BUILTIN\Users` 命中 **0**；cap 当前用户可读；持久化进 `internal/secretfile`，重启不回退 | `3292e0e`；`icacls` 前后对比 |
+| 渠道收敛 | `serverchan-legacy` **已从 `notify-channels.json` 删除**；重启后 `notifyChannels` 只剩 WxPusher `ch-2b81d369`（`warn`、`muteAll=true`）；`serverchan` provider 代码保留 | live `/api/state` 实测 |
+
+**live 验证**：`/api/health` → commit `3292e0e`、pid 5192（12:16 重建）；info 级探测 → **200 `skipped`**；
+无/错 token → **401**；`notify.py --test` → exit 0（`Arbiter relay → 成功`）；`run-report.ps1 -DryRun` → exit 0；
+`notify-run.ps1 … -Status failed` → exit 0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **Server酱旧 SendKey 未吊销（安全）** | 渠道已从配置删除，但**后台那条旧 key 仍可能有效**（`48U1` 结尾） | `.handoff/20261209-121800-receipt-notify-relay-defects7.md` §7「未完成：需要登录 sct.ftqq.com 扫码」 | **需用户**扫码登录后台重置/删除该 key；完成前不要把旧 key 当已失效 |
+| U2 | bgi-scan 调用方仍把 200 `skipped` 当失败 | relay 侧语义已改对，但调用方没跟上 → 会产生假失败记录 | 回执卡 §4「未做项」；12:05 检查点也提 | 调度域改调用方判定：`200 + status=skipped` 视为非失败 |
+| U3 | relay 限流/去重仍是**内存态** | 服务重启后去重表清空 → 同一事件可能重发 | 回执卡 §5 风险提示 | 要么接受（重启少），要么落盘（注意别把失败重试也吞掉） |
+| U4 | ACL 依赖「活动控制台用户」 | ACL 收紧到 `wangzimu` 是按当前活动用户算的；换用户/远程登录后 cap 可能读不到 → 桌面渠道写操作会失败 | 回执卡 §5「active console user 变化时 ACL 可能需重算」 | 部署脚本里把「按活动用户重算 ACL」做成幂等步骤 |
+| U5 | **其他域的 relay token 还没发** | relay 已上线，但除 arbiter 自己外没有消费方在用 | 12:05 检查点「其他域 relay token 尚未发放」 | 确认哪些域要接（bgi-scan/wechat-notify），按域发 token 并写进各自文档 |
+| U6 | **`task-15273590` 已挂 26 小时**（延续 09:00 U1） | 仍 `approved`（`approvedAt=12-08 12:19:24`）、无租约、`lastResult` 空 | `/api/state` 实测 | 纳入 ready 判定或直接删除 |
+| U7 | **延期队列已挂 40 小时**（延续） | `deferred\Wuwa-Probe-TunerProbeTask-20261207-224346.json` 原封不动、`reason` 空串、无消费端 | 文件 mtime 未变；`arbiter-client`/`scripts` 无 `*resume*` | ① 补全拒绝详情；② 加消费端或非空告警 |
+| U8 | soak 无新一轮 / **214 个提交未 push** | soak 最新仍是 12-04 那轮；未 push 数持续增长 | 目录列表；`git rev-list --count origin/main..main` = 214 | soak 定策略；push 等用户确认 |
+
+**本轮未改代码**（只读核查 + 文档，另把三张未入库的 relay 回执卡一并入库）；
+**没有暂停目标**（`get_goal` = null）。

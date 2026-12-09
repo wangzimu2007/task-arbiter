@@ -1,4 +1,4 @@
-﻿# HANDOFF · task-arbiter v2
+# HANDOFF · task-arbiter v2
 
 ## 当前状态（2026-12-09 12:00）
 
@@ -709,3 +709,19 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   ｜ QQ 未建渠道 ｜ 每日摘要生成器未实现 ｜ soak 自 12-04 无新一轮 ｜ **207 个提交未 push**。
 - 观察：当前 1 个正常租约 `CStation-Post`（09:00:03 起、cpu+network）在跑，调度链路本身是通的。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-09 14:00 谷时收工
+
+- 本窗口 6 个提交，核心是 **notify relay**（`248af02`）：别的域通过 arbiter 代发，独立 token/限流/去重，
+  **渠道凭据不出服务端**；顺带修三处缺陷（去重只在发送成功后记账、策略跳过改 200 `skipped`、跳过原因优先级），
+  并把 `ProgramData` ACL 从 `BUILTIN\Users` 收紧到具体用户（`3292e0e`）。
+- 渠道收敛：`serverchan-legacy` **已从配置删除**，`notifyChannels` 只剩 WxPusher `ch-2b81d369`（`warn`、`muteAll`）。
+- live 验证：服务 `3292e0e`、pid 5192；info → **200 skipped**、无/错 token → **401**；
+  `notify.py --test` / `run-report -DryRun` / `notify-run failed` 三条均 exit 0；`icacls` 里 `BUILTIN\Users` 命中 0。
+- **U1 安全未完成**：Server酱旧 SendKey（`48U1` 结尾）**尚未吊销**，要用户扫码登录 `sct.ftqq.com` 重置/删除；
+  完成前不要把旧 key 当已失效。
+- 其他未验证：U2 bgi-scan 调用方仍把 200 `skipped` 当失败 ｜ U3 relay 限流/去重是内存态 ｜
+  U4 ACL 按「活动控制台用户」算，换用户需重算 ｜ U5 其他域 relay token 尚未发放 ｜
+  U6 `task-15273590` 挂 26h 仍 approved ｜ U7 延期队列挂 40h ｜ U8 soak 无新一轮 / **214 个提交未 push**。
+  清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码（另把三张 relay 回执卡入库）；未暂停目标（无活动 goal）。
