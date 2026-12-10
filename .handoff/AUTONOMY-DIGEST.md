@@ -132,3 +132,8 @@
 
 - A/B 收口：ab-run.vbs 项目 logs 只读时回落 %LOCALAPPDATA%\arbiter\logs；ab_compare.py 自动发现 v1 归档、v2 请求带测试 desktop capability、汇总日志回落本地。
 - 实跑 49 项、差异 0、exit=0；直接 python 运行也 exit=0。
+## 2026-12-10 12:06
+
+- 12:05 检查点：canRun=true（至 12:45）、lease/pending=0。
+- relay 失败通知聚合已部署：线上 commit bae6540，health ok，pid 55136；回滚 git revert bae6540。
+- 待验证：Wuwa 真机未毕业分类（下一谷时窗口）；原神周扫 12-17 02:00/03:00。
