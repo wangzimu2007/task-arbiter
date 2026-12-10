@@ -1206,3 +1206,19 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   纳入 ready 判定或删除。
 - [ ] **P2 延期队列已挂 40h**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json` 原封不动、`reason` 空串、无消费端。
 - [ ] **P2 soak 无新一轮 / 214 个提交未 push**：soak 最新仍是 12-04 那轮；push 等用户确认。
+
+## 2026-12-10 09:00（谷时收工；有并发会话在写 relay 聚合，未碰）
+
+- [ ] **P2 A/B 新脚本没被计划任务跑过**：`ab-run.vbs`（日志回退 / `ARBITER_V1_DIR`）与 `ab_compare.py`
+  （v2 capability / 自动发现 v1 归档）都是 12-09 19:29 之后改的，而 `Arbiter-AB-Daily` 上次跑是
+  12-09 13:20（旧脚本，result 0）。看 **12-10 13:20** 的 `LastTaskResult` 与产物再判。
+- [ ] **P2 并发会话 relay 聚合未提交（勿抢）**：`internal/api/notify_relay.go`、`server.go` 改动 +
+  新增 `relay_aggregate.go`/`relay_aggregate_test.go`（08:58 仍在写）；还有一张 08:52 派发卡与 block 文本。
+  等它自己提交；下次收工先检查这几个文件是否还在工作树。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全）**：渠道已删，后台 key（`48U1` 结尾）可能仍有效。
+  需用户扫码 `sct.ftqq.com` 重置/删除；完成前不要当已失效。
+- [ ] **P2 relay token 仍未发放给其他域**：relay 已上线但无外部消费方；确认要接的域后按域发 token。
+- [ ] **P2 `task-15273590` 已挂 45h 仍 approved**：`approvedAt=12-08 12:19:24`、无租约、无结果。
+- [ ] **P2 延期队列已挂 62h**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json` 原封不动、`reason` 空串、无消费端。
+- [ ] **P2 221 个提交未 push**：push 前复查忽略规则（`data/` 已忽略，`data\lan-token.txt` 未被跟踪）。
+- [ ] **P2 soak 无新一轮**：延续；定策略（每轮谷时固定起 / 只在发布后跑 24h）。

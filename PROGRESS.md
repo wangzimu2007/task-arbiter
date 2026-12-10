@@ -2299,3 +2299,41 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 
 **本轮未改代码**（只读核查 + 文档，另把三张未入库的 relay 回执卡一并入库）；
 **没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-10，谷时结束）· A/B 门禁修好但新脚本还没被计划任务跑过
+
+12-09 14:00 → 12-10 09:00 共 **6 个提交**，都在 19:29–21:06，主线是把 A/B 门禁修成能在本机跑通。
+**工作树里另有并发会话正在写的 relay 聚合代码**（08:52 收卡、08:58 仍在写），本轮不碰。
+
+### 本窗口完成
+
+| 提交 | 内容 |
+|---|---|
+| `eb0aa63` / `a650406` | `ab-run.vbs` 修：仓库 `logs/` 只读时回退到本地日志目录；显式设 `ARBITER_V1_DIR` 指向 v1 归档 |
+| `38c64da` | `ab_compare.py` 改用 **v2 桌面 capability**、自动发现 v1 归档、摘要写本地 |
+| `2e7d91c` | 记录 A/B **green**（手动跑） |
+| `947bbff` | 18:05 检查点 |
+| `591fa58` | 发卡请 arbiter 域确认 `data\lan-token.txt` 的归属与跟踪状态 |
+
+### 核过的事实
+
+- **`data\lan-token.txt` 没被跟踪**：`.gitignore:34` 忽略整个 `data/`，`git check-ignore` 命中；
+  `git ls-files` 里没有任何 `lan-token`（只有一张讨论它的卡）。→ 推 221 个提交不会带上这个 token（至少这个文件）。
+- **服务没动**：`/api/health` 仍 `3292e0e`、pid 5192、uptime 74,165s ≈ 20.6h —— 说明夜间没有部署。
+- `Arbiter-AB-Daily`：`LastRunTime=12-09 13:20:01`、`LastTaskResult=0`，但 **AB 脚本是 19:29 之后才改的**，
+  所以那次 0 跑的是旧脚本；新脚本还没被计划任务执行过，下一次 **12-10 13:20**。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **A/B 新脚本没被计划任务跑过** | 三处修正（日志回退、`ARBITER_V1_DIR`、v2 capability）只在手动跑里 green | `Arbiter-AB-Daily` 上次 12-09 13:20（旧脚本）；`2e7d91c` 是手动记录 | 看今天 13:20 的 `LastTaskResult` 与产物；若失败，按 `logs/` 只读/归档路径两条线排 |
+| U2 | **并发会话的 relay 聚合未提交（别抢）** | `internal/api/notify_relay.go`、`server.go` 改动 + 新增 `relay_aggregate.go`/`_test.go`，08:58 仍在写；另有一张 08:52 的派发卡与 block 文本 | `git status`；文件 mtime 08:58；卡片「发往 arbiter 域…评估 relay 通知聚合」 | **本轮不动**；等它自己提交。下次收工先看这几个文件是否还在工作树 |
+| U3 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | 渠道已删，后台 key（`48U1` 结尾）可能仍有效 | `.handoff/20261209-121800-…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` 重置/删除 |
+| U4 | relay token 仍未发放给其他域 | relay 上线后无外部消费方 | 12-09 12:05 检查点；`docs/NOTIFICATIONS.md` 无 token 发放记录 | 确认要接的域，按域发 token |
+| U5 | `task-15273590` 已挂 **45 小时** | 仍 `approved`（`approvedAt=12-08 12:19:24`）、无租约、无结果 | `/api/state` 实测 | 纳入 ready 判定或删除 |
+| U6 | 延期队列已挂 **62 小时** | `Wuwa-Probe-TunerProbeTask-20261207-224346.json` 原封不动、`reason` 空串、无消费端 | 文件 mtime 仍是 12-07 22:43 | ① 补全拒绝详情；② 加消费端或告警 |
+| U7 | **221 个提交未 push** | 持续累积 | `git rev-list --count origin/main..main` = 221 | 等用户确认；push 前按上面的结论复查 `data/` 类忽略规则 |
+| U8 | soak 仍无新一轮 | 最新仍是 12-04 那轮（24.03h / 288 采样 / 13 pid） | 目录列表 | 定策略：每轮谷时固定起，或只在发布后跑 24h |
+
+**本轮未改代码**（只读核查 + 文档；有意跳过并发会话的工作区文件）；**没有暂停目标**（`get_goal` = null）。

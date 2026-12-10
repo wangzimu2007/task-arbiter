@@ -725,3 +725,19 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U6 `task-15273590` 挂 26h 仍 approved ｜ U7 延期队列挂 40h ｜ U8 soak 无新一轮 / **214 个提交未 push**。
   清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码（另把三张 relay 回执卡入库）；未暂停目标（无活动 goal）。
+
+## 2026-12-10 09:00 谷时收工
+
+- 夜间 6 个提交（19:29–21:06），主线是把 **A/B 门禁修成本机可跑**：`ab-run.vbs` 修日志回退、
+  显式 `ARBITER_V1_DIR`；`ab_compare.py` 改用 v2 桌面 capability + 自动发现 v1 归档；记录一次 A/B green。
+- **服务没动**：`/api/health` 仍 `3292e0e`、pid 5192、uptime ≈20.6h（夜间无部署）。
+- **工作树里有并发会话在写 relay 聚合**（08:52 派发卡、08:58 仍在改 `notify_relay.go`、
+  新增 `relay_aggregate.go`/测试）——**本轮有意不动**，等它自己提交。
+- 核实：`data\lan-token.txt` **未被跟踪**（`.gitignore:34` 忽略 `data/`，`git check-ignore` 命中），
+  推 221 个提交不会带上它。
+- **A/B 新脚本还没被计划任务跑过**：`Arbiter-AB-Daily` 上次 12-09 13:20（旧脚本 result 0），
+  修正提交在 19:29 之后；下一次 **12-10 13:20** 才是首次。
+- 其他未验证：U3 Server酱旧 SendKey 仍未吊销（需用户扫码）｜U4 relay token 未发给其他域｜
+  U5 `task-15273590` 挂 **45h** 仍 approved｜U6 延期队列挂 **62h**｜U7 **221 个提交未 push**｜
+  U8 soak 无新一轮。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。
