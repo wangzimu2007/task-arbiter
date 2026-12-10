@@ -142,3 +142,8 @@
 - 检查点：canRun=true（至 18:45）、lease/pending=0；phase=done，无 ready 任务。
 - 通知：legacy 微信 URL 已清且服务重启后未复活；渠道仅 WxPusher。
 - research 仍逾期，下一轮优先补；不空转。
+## 2026-12-11 00:05
+
+- 检查点：canRun=true（至 09:00）、lease/pending=0；无 ready 任务。
+- 通知：legacy 微信 URL 仍为空，仅 WxPusher；方糖未复活。
+- research 仍逾期，下一轮优先补；不空转。
