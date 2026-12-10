@@ -1209,10 +1209,10 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 
 ## 2026-12-10 09:00（谷时收工；有并发会话在写 relay 聚合，未碰）
 
-- [ ] **P2 A/B 新脚本没被计划任务跑过**：`ab-run.vbs`（日志回退 / `ARBITER_V1_DIR`）与 `ab_compare.py`
+- [x] **P2 A/B 新脚本没被计划任务跑过**（**已验**：12-10 13:20:01 `LastTaskResult=0`，新脚本首跑即绿）：`ab-run.vbs`（日志回退 / `ARBITER_V1_DIR`）与 `ab_compare.py`
   （v2 capability / 自动发现 v1 归档）都是 12-09 19:29 之后改的，而 `Arbiter-AB-Daily` 上次跑是
   12-09 13:20（旧脚本，result 0）。看 **12-10 13:20** 的 `LastTaskResult` 与产物再判。
-- [ ] **P2 并发会话 relay 聚合未提交（勿抢）**：`internal/api/notify_relay.go`、`server.go` 改动 +
+- [x] **P2 并发会话 relay 聚合未提交（已落）**（已提交 `bae6540` + 部署 `9bd7761`，回执见 `.handoff/20261210-090500-receipt-arbiter-notify-aggregation.md`）：`internal/api/notify_relay.go`、`server.go` 改动 +
   新增 `relay_aggregate.go`/`relay_aggregate_test.go`（08:58 仍在写）；还有一张 08:52 派发卡与 block 文本。
   等它自己提交；下次收工先检查这几个文件是否还在工作树。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全）**：渠道已删，后台 key（`48U1` 结尾）可能仍有效。
@@ -1222,3 +1222,19 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 延期队列已挂 62h**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json` 原封不动、`reason` 空串、无消费端。
 - [ ] **P2 221 个提交未 push**：push 前复查忽略规则（`data/` 已忽略，`data\lan-token.txt` 未被跟踪）。
 - [ ] **P2 soak 无新一轮**：延续；定策略（每轮谷时固定起 / 只在发布后跑 24h）。
+
+## 2026-12-10 14:00（谷时收工）
+
+- [ ] **P1 13:10 的服务重启 + 数据库清理没有记录**：`deploy-elevated.log` 最后是 12:05:12（pid 55136），
+  但当前 pid **36368**（uptime 从 ~13:10 起算）；同分钟出现 `.handoff\arbiter.db.bak-clear-wechat-20261210-131000`
+  （958 KB）。没有提交、没有操作日志。→ 查清谁执行、清了什么（只删微信渠道行？有无误删任务/租约），补进 HANDOFF。
+- [ ] **P2 生产库备份落在 git 跟踪目录（风险）**：上面那份 `.db.bak` 在 `.handoff/` 下，`.gitignore` 只忽略
+  `data/`，不忽略 `*.db.bak*`。→ 移到 `deploy-artifacts/` 或加忽略规则；**不要 `git add .handoff` 时连带入库**。
+- [ ] **P2 relay 聚合没做真实渠道 E2E**：只有单测 + 集成用例；真实 WxPusher 未验「首条发出 / 后续 folded / 到期摘要」。
+  谷时造 3 条同 taskId 失败验证。
+- [ ] **P2 `notify.py` 未传 `taskId`**：聚合靠标题兜底，同名不同任务可能被合并。给 `notify.py` 补参数并让调用方传。
+- [ ] **P3 聚合状态仅内存**：重启丢 pending、摘要不补发。接受或落盘（落盘别吞失败重试）。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**：渠道已从配置与库中清除，后台 key（`48U1` 结尾）仍可能有效。
+- [ ] **P2 `task-15273590` 挂 ~50h 仍 approved**：无租约、`lastResult` 空。
+- [ ] **P2 延期队列挂 62h+**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json`、`reason` 空串、无消费端。
+- [ ] **P2 224 个提交未 push**：push 前复查忽略规则（`.handoff/*.db.bak*` 也在其中）。

@@ -1,0 +1,7 @@
+````
+【发往】arbiter 域
+【任务】失败通知缺少按任务聚合；请评估 relay 通知聚合
+【卡片】E:\task-arbiter-v2\.handoff\20261210-085500-card-arbiter-notify-aggregation.md
+【边界】只改 internal/notify*/relay 通知策略；不改任务、租约、准入和渠道凭据
+【交付】完成后用 tools\dispatch-block.ps1 -Kind Receipt 生成 5 行回执，写到本卡同目录的 .handoff\
+````

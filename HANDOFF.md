@@ -741,3 +741,19 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U5 `task-15273590` 挂 **45h** 仍 approved｜U6 延期队列挂 **62h**｜U7 **221 个提交未 push**｜
   U8 soak 无新一轮。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-10 14:00 谷时收工
+
+- 上午两件遗留都结了：**A/B 新脚本首跑通过**（`Arbiter-AB-Daily` 12-10 13:20:01、`LastTaskResult=0`）；
+  **relay 聚合已提交并部署**（`bae6540` + `9bd7761`，回执 `.handoff/20261210-090500-receipt-arbiter-notify-aggregation.md`）。
+- 聚合行为：`taskId` 优先/标题兜底、30 分钟窗口内首条发送后续 folded、到期补发摘要、保留 `sent/skipped/failed`。
+- **新问题（P1）：13:10 有一次没记录的重启 + 库清理** —— `deploy-elevated.log` 最后是 12:05:12（pid 55136），
+  当前 pid **36368**；同分钟出现 `.handoff\arbiter.db.bak-clear-wechat-20261210-131000`（958 KB），
+  无提交、无操作日志。需查清谁执行、清了什么。
+- **风险**：那份生产库备份放在 **git 跟踪目录 `.handoff/`** 下（`.gitignore` 只忽略 `data/`）；
+  本轮**没有 add 它**，建议移到 `deploy-artifacts/` 或加 `*.db.bak*` 忽略。
+- 未验证：U3 relay 聚合无真实渠道 E2E｜U4 `notify.py` 未传 `taskId`（标题兜底可能误合并）｜
+  U5 聚合状态仅内存｜U6 回执里线上 state 已过期（以 deploy log/health 为准）｜
+  U7 **Server酱旧 SendKey 仍未吊销（需用户扫码）**｜U8 `task-15273590` 挂 ~50h｜U9 延期队列挂 62h+｜
+  U10 **224 个提交未 push** / soak 无新一轮。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码（提交了三份聚合派发/回执卡）；未暂停目标（无活动 goal）。

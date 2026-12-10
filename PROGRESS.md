@@ -2337,3 +2337,36 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 | U8 | soak 仍无新一轮 | 最新仍是 12-04 那轮（24.03h / 288 采样 / 13 pid） | 目录列表 | 定策略：每轮谷时固定起，或只在发布后跑 24h |
 
 **本轮未改代码**（只读核查 + 文档；有意跳过并发会话的工作区文件）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-10，谷时结束）· A/B 新脚本首跑通过；13:10 有一次没记录的库清理
+
+上午留的两件事都有结果：**A/B 新脚本首跑就是绿的**；**并发会话的 relay 聚合也提交并部署了**。
+但核对时发现 13:10 有一次**服务重启 + 数据库清理**，既不在部署日志里、也没有提交记录。
+
+### 已结的两项
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| A/B 新脚本首跑 | ✅ `Arbiter-AB-Daily` **12-10 13:20:01**、`LastTaskResult=0`；下一次 12-11 13:20 | 计划任务状态；日志回退 + `ARBITER_V1_DIR` 两处修正在真实任务里生效 |
+| relay 聚合（并发会话） | ✅ 已提交 `bae6540`（09:02）+ 部署记录 `9bd7761`（12:05）；回执在 `.handoff/20261210-090500-receipt-arbiter-notify-aggregation.md` | 回执 5 行；`go test ./cmd/... ./internal/...` 全绿 |
+
+聚合的行为（按回执）：`taskId` 优先、标题兜底；**30 分钟窗口内首条发送、后续 folded**；到期补发一次摘要；
+保留 `sent/skipped/failed` 语义；同 `taskId` 第二条返回 `skipped/aggregated`，不同 `taskId` 不误折叠。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **13:10 的服务重启 + 数据库清理没有记录** | deploy 日志最后一次是 **12:05:12（pid 55136）**，但当前 pid **36368**、uptime 从 ~13:10 起算；同一分钟出现 `arbiter.db.bak-clear-wechat-20261210-131000`（958 KB） | `logs/deploy-elevated.log` 尾 = 12:05；`/api/health` pid 36368；`.handoff/` 里的 db 备份 mtime 13:10:30 | 确认 13:10 是谁执行、清了什么（只删微信渠道行？有无误删任务/租约）；把这次操作补进 HANDOFF/PENDING |
+| U2 | **生产库备份落在 git 跟踪目录里（风险）** | `arbiter.db.bak-clear-wechat-20261210-131000` 在 `.handoff/` 下 —— 一旦 `git add .handoff` 就会把 958 KB 生产数据入库 | 文件位置；`.gitignore` 只忽略 `data/`，不忽略 `.handoff/*.db.bak*` | 本轮**没有 add 它**；建议移到 `deploy-artifacts/` 或加 `.gitignore` 规则 `*.db.bak*` |
+| U3 | relay 聚合**没做真实渠道 E2E** | 只有单测 + 集成用例；真实 WxPusher 上没见过「首条发出 / 后续 folded / 到期摘要」 | 回执 §4「未做真实渠道 E2E」 | 谷时造 3 条同 taskId 失败 → 看是否只发 1 条 + 1 条摘要 |
+| U4 | `notify.py` 仍未传 `taskId` | 聚合只能靠**标题兜底** → 同名不同任务可能被合并 | 回执 §4「notify.py 仍未发 taskId」 §5 风险 | 给 `notify.py` 补 `taskId` 参数并让调用方传 |
+| U5 | 聚合状态仅内存 | 重启丢 pending，到期摘要不补发 | 回执 §5 | 接受或落盘；若落盘注意别把失败重试也吞掉 |
+| U6 | 回执里的线上 state 已过期 | 回执（09:05）写「线上仍是 `3292e0e`，未部署」，但 12:05 就部署成 `bae6540` | 回执 §3 vs deploy log 12:05 | 回执不必改，但接手时以 deploy log / health 为准 |
+| U7 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | 渠道已从配置和库里清掉，后台 key（`48U1` 结尾）仍可能有效 | `.handoff/20261209-121800-…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` 重置/删除 |
+| U8 | `task-15273590` 挂 **~50h** 仍 approved | 无租约、`lastResult` 空 | `/api/state` | 纳入 ready 判定或删除 |
+| U9 | 延期队列挂 **62h+** | 仍是 `Wuwa-Probe-TunerProbeTask-20261207-224346.json`（12-07 22:43）、`reason` 空串、无消费端 | 目录只剩这一条 | ① 补全拒绝详情；② 加消费端或告警 |
+| U10 | **224 个提交未 push** / soak 无新一轮 | 未 push 继续增长；soak 最新仍是 12-04 | `git rev-list --count` = 224；目录列表 | push 等用户确认；soak 定策略 |
+
+**本轮未改代码**（只读核查 + 文档；提交了三份 relay 聚合派发/回执卡，**没有** add 生产库备份）；
+**没有暂停目标**（`get_goal` = null）。
