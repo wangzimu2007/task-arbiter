@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-10T12:06:00+08:00",
+  "updatedAt": "2026-12-10T18:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
@@ -187,9 +187,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-10T12:06:00+08:00",
-    "summary": "12:05 检查点：canRun=true、lease/pending=0；已部署 relay 聚合 bae6540（health ok，pid 55136）；卡片 20261210-085500 已实现并回执",
-    "next": "真机谷时窗口验证 Wuwa 未毕业分类；12-17 02:00/03:00 验证原神周扫；research 逾期待补"
+    "at": "2026-12-10T18:05:00+08:00",
+    "summary": "18:05 检查点：canRun=true 至18:45、lease/pending=0；legacy 微信 URL 已清且未复活（仅 WxPusher）；phase=done 无 ready 任务；research 逾期",
+    "next": "下一检查点；research 优先补；真机验证 Wuwa 未毕业分类/原神周扫"
   },
   "waitingUntil": null,
   "blockedReason": null

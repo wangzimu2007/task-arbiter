@@ -137,3 +137,8 @@
 - 12:05 检查点：canRun=true（至 12:45）、lease/pending=0。
 - relay 失败通知聚合已部署：线上 commit bae6540，health ok，pid 55136；回滚 git revert bae6540。
 - 待验证：Wuwa 真机未毕业分类（下一谷时窗口）；原神周扫 12-17 02:00/03:00。
+## 2026-12-10 18:05
+
+- 检查点：canRun=true（至 18:45）、lease/pending=0；phase=done，无 ready 任务。
+- 通知：legacy 微信 URL 已清且服务重启后未复活；渠道仅 WxPusher。
+- research 仍逾期，下一轮优先补；不空转。
