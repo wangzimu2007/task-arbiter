@@ -152,6 +152,51 @@ func TestNotifyRelayFailedSendDoesNotDedupe(t *testing.T) {
 	}
 }
 
+func TestNotifyRelayAggregatesSameTaskFailures(t *testing.T) {
+	s, ep, token := newRelayTestServer(t, 30, 200)
+	body := map[string]any{
+		"title": "失败｜Wuwa-Lily-Reforge-Manual", "body": "面板未达标",
+		"severity": "critical", "taskId": "task-wuwa-1", "event": "fail-1",
+	}
+	code, out, _ := doRelay(t, s, token, body)
+	if code != http.StatusOK || out["status"] != "sent" {
+		t.Fatalf("首条失败通知应发送，got %d %v", code, out)
+	}
+	if got := ep.countNow(); got != 1 {
+		t.Fatalf("首条应发 1 条，got %d", got)
+	}
+	// 同 taskId 的第二条：窗口内应折叠，不再发 provider。
+	body["event"] = "fail-2"
+	code, out, _ = doRelay(t, s, token, body)
+	if code != http.StatusOK || out["status"] != "skipped" || out["reason"] != "aggregated" {
+		t.Fatalf("同任务第二条应 folded，got %d %v", code, out)
+	}
+	if got := ep.countNow(); got != 1 {
+		t.Fatalf("聚合后 provider 不应再收到，got %d", got)
+	}
+	// 不同 taskId 不能被误折叠。
+	body["taskId"] = "task-other"
+	body["event"] = "fail-3"
+	body["title"] = "失败｜Weekly-Artifact-Scan"
+	code, out, _ = doRelay(t, s, token, body)
+	if code != http.StatusOK || out["status"] != "sent" {
+		t.Fatalf("不同 taskId 应各自发送，got %d %v", code, out)
+	}
+	if got := ep.countNow(); got != 2 {
+		t.Fatalf("不同 taskId 应新增 1 条，got %d", got)
+	}
+}
+
+func TestNotifyRelayTaskIDTooLong(t *testing.T) {
+	s, _, token := newRelayTestServer(t, 30, 200)
+	code, out, _ := doRelay(t, s, token, map[string]any{
+		"title": "失败", "body": "b", "taskId": strings.Repeat("x", relayMaxTaskIDRunes+1),
+	})
+	if code != http.StatusBadRequest || out["reason"] != "task_id_too_long" {
+		t.Fatalf("超长 taskId 应 400，got %d %v", code, out)
+	}
+}
+
 func TestNotifyRelayNoChannels(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	store, err := notifyrelay.NewStoreWithOptions(filepath.Join(t.TempDir(), "relay-tokens.json"), notifyrelay.Options{DisableHardening: true})

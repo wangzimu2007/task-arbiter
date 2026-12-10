@@ -54,6 +54,8 @@ type Server struct {
 	// 令牌文件与渠道配置分离，relay 调用方拿不到渠道凭据。
 	relayMu sync.Mutex
 	relay   *notifyrelay.Relay
+	// relayAgg 是 relay 层的失败通知聚合器（按任务/标题，30 分钟窗口）。
+	relayAgg *relayAggregator
 }
 
 // httpMetricsRegistry 返回（必要时初始化）指标注册表。

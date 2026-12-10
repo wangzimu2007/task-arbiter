@@ -25,9 +25,10 @@ const (
 	// relayMaxBodyBytes 是请求体硬上限（与 /api/notify/send 一致）。
 	relayMaxBodyBytes = 64 << 10
 	// 标题/正文/事件上限（按 rune 计，避免中文按字节被误判超长）。
-	relayMaxTitleRunes = 200
-	relayMaxBodyRunes  = 4000
-	relayMaxEventRunes = 120
+	relayMaxTitleRunes  = 200
+	relayMaxBodyRunes   = 4000
+	relayMaxEventRunes  = 120
+	relayMaxTaskIDRunes = 120
 )
 
 type notifyRelayRequest struct {
@@ -35,6 +36,9 @@ type notifyRelayRequest struct {
 	Body     string `json:"body"`
 	Severity string `json:"severity"`
 	Event    string `json:"event"`
+	// TaskID 可选：同一任务的连续失败按它聚合；缺省时用 title 兜底，
+	// 兼容现有 notify.py 调用方（它们暂不发 taskId）。
+	TaskID string `json:"taskId"`
 }
 
 type notifyRelayResponse struct {
@@ -56,6 +60,9 @@ func (s *Server) notifyRelay() (*notifyrelay.Relay, error) {
 	}
 	s.relay = notifyrelay.New(store, s.CurTime,
 		notifyrelay.DefaultPerMinute, notifyrelay.DefaultPerDay, notifyrelay.DefaultDedupeWindow)
+	if s.relayAgg == nil {
+		s.relayAgg = newRelayAggregator(s.CurTime, defaultRelayAggregateWindow, nil, s.sendRelayAggregateSummary)
+	}
 	return s.relay, nil
 }
 
@@ -101,6 +108,7 @@ func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
 	body := strings.TrimSpace(req.Body)
 	event := strings.TrimSpace(req.Event)
 	severity := strings.TrimSpace(req.Severity)
+	taskID := strings.TrimSpace(req.TaskID)
 	if severity == "" {
 		severity = notify.SeverityWarn
 	}
@@ -120,6 +128,9 @@ func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
 	case utf8.RuneCountInString(event) > relayMaxEventRunes:
 		writeNotifyRelay(w, http.StatusBadRequest, notifyRelayResponse{Status: "failed", Reason: "event_too_long"})
 		return
+	case utf8.RuneCountInString(taskID) > relayMaxTaskIDRunes:
+		writeNotifyRelay(w, http.StatusBadRequest, notifyRelayResponse{Status: "failed", Reason: "task_id_too_long"})
+		return
 	}
 
 	// 先扣限流，再去重：重复请求也占额度（防止被当成无成本探测通道）。
@@ -132,6 +143,23 @@ func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
 		// 去重命中按“已送达”返回，调用方不会误判失败。
 		writeNotifyRelay(w, http.StatusOK, notifyRelayResponse{OK: true, Status: "sent"})
 		return
+	}
+
+	// 失败通知按任务聚合：窗口内首条正常发，后续折叠；首条发送成功后才
+	// Confirm，失败/策略跳过要 Forget，保证重试不会被聚合吞掉。
+	agg := s.relayAggregator()
+	aggKey := ""
+	if relayAggregateEligible(severity, title) {
+		aggKey = relayAggregateKey(token.ID, taskID, title)
+		if aggKey != "" {
+			first, count := agg.Note(aggKey, title, severity)
+			if !first {
+				log.Printf("通知 relay：tokenId=%s taskId=%q title=%q aggregated=%d",
+					token.ID, taskID, title, count)
+				writeNotifyRelay(w, http.StatusOK, notifyRelayResponse{Status: "skipped", Reason: "aggregated"})
+				return
+			}
+		}
 	}
 
 	settings, err := s.Store.Settings()
@@ -162,6 +190,7 @@ func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
 	if report.Sent > 0 {
 		// 只有真正发出成功才写入去重表；失败重试不能被上一次尝试吞掉。
 		relay.MarkSent(token.ID, event)
+		agg.Confirm(aggKey)
 		log.Printf("通知 relay：tokenId=%s event=%q severity=%s sent=%d", token.ID, event, severity, report.Sent)
 		writeNotifyRelay(w, http.StatusOK, notifyRelayResponse{OK: true, Status: "sent"})
 		return
@@ -170,11 +199,13 @@ func (s *Server) ServeNotifyRelay(w http.ResponseWriter, r *http.Request) {
 	// 策略跳过（严重度门槛/免打扰/通知关闭）不是投递失败：HTTP 200 + skipped，
 	// 调用方不应把它当 5xx 重试；真正的渠道/网络失败仍返回 502。
 	if isPolicySkipReason(reason) {
+		agg.Forget(aggKey)
 		log.Printf("通知 relay：tokenId=%s event=%q severity=%s skipped=%d reason=%s",
 			token.ID, event, severity, report.Skipped, reason)
 		writeNotifyRelay(w, http.StatusOK, notifyRelayResponse{OK: false, Status: "skipped", Reason: reason})
 		return
 	}
+	agg.Forget(aggKey)
 	log.Printf("通知 relay：tokenId=%s event=%q severity=%s failed=%d skipped=%d reason=%s",
 		token.ID, event, severity, report.Failed, report.Skipped, reason)
 	writeNotifyRelay(w, http.StatusBadGateway, notifyRelayResponse{Status: "failed", Reason: reason})
