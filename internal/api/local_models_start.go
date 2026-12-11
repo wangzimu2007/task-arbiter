@@ -66,6 +66,10 @@ func (s *Server) ServeLocalModelStart(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("model_already_running", "该模型已有 holder/task"))
 		return
 	}
+	if other := s.localModelPortHolder(m.Port, m.ID); other != "" {
+		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("port_in_use_by_model", "同一后端端口已被本地模型 "+other+" 占用"))
+		return
+	}
 
 	body, err := json.Marshal(map[string]any{
 		"title": "本地模型：" + m.DisplayName + "（" + mc.Name + "）",
@@ -209,4 +213,34 @@ func truncateRunes(s string, n int) string {
 		return string(r)
 	}
 	return string(r[:n]) + "…"
+}
+
+// localModelPortHolder 返回同端口上已登记的其他本地模型 id；port=0 不做检查。
+// 8095 上 262K/128K/Inkling 共用一个后端端口，互斥必须在入口说清楚。
+func (s *Server) localModelPortHolder(port int, exceptID string) string {
+	if port <= 0 {
+		return ""
+	}
+	c, err := s.loadModelCatalog()
+	if err != nil {
+		return ""
+	}
+	st, err := s.Store.Load()
+	if err != nil {
+		return ""
+	}
+	for _, t := range st.Tasks {
+		if !strings.HasPrefix(t.BatchID, "local-model:") {
+			continue
+		}
+		id := strings.TrimPrefix(t.BatchID, "local-model:")
+		if id == exceptID {
+			continue
+		}
+		m, ok := c.ByID(id)
+		if ok && m.Port == port {
+			return id
+		}
+	}
+	return ""
 }

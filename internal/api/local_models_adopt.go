@@ -98,6 +98,10 @@ func (s *Server) ServeLocalModelAdopt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if other := s.localModelPortHolder(m.Port, m.ID); other != "" {
+		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("port_in_use_by_model", "同一后端端口已被本地模型 "+other+" 占用"))
+		return
+	}
 	now := s.CurTime()
 	origin := "local-model:" + m.ID
 	taskID := "task-" + core.NewID(8)
