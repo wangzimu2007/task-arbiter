@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T14:16:00+08:00",
+  "updatedAt": "2026-12-11T14:20:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "local-models-phase2",
@@ -204,6 +204,26 @@
         "列表/预检/收养入口可见",
         "文档含验收命令"
       ]
+    },
+    {
+      "id": "LM-6",
+      "title": "最终验收与交付汇报（含原始语意对齐）",
+      "status": "pending",
+      "dependsOn": [
+        "LM-3",
+        "LM-4",
+        "LM-5"
+      ],
+      "writeScope": [
+        ".handoff"
+      ],
+      "acceptance": [
+        "使用 delivery-report skill 结构",
+        "逐条对照最初需求（一致/部分/不一致+原因）",
+        "证据：commit/test/live/handoff",
+        "未完成与风险单列",
+        "用户可复制验收命令"
+      ]
     }
   ],
   "deploy": {
@@ -234,9 +254,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T14:16:00+08:00",
-    "summary": "确认概念：DeepSeek API 谷时（工作日09-12/14-18为峰，其余含周末为谷）只影响云端成本；本地资源看 arbiter canRun。已写入 LM-3/4/5。",
-    "next": "18:05 先查 canRun；本地重测试/部署看 canRun，云端成本才看 DeepSeek 谷时"
+    "at": "2026-12-11T14:20:00+08:00",
+    "summary": "术语已分账：云端看 DeepSeek API 谷时，本地看 arbiter canRun；已新增 delivery-report skill、research-then-local-fit ④.5、long-task-dev solution-first；LM-6 已排入。",
+    "next": "18:05 LM-3；00:05 free 窗做 LM-4；完成后 LM-5/LM-6 出最终汇报"
   },
   "waitingUntil": null,
   "blockedReason": null
