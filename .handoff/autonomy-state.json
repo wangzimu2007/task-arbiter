@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T18:15:00+08:00",
+  "updatedAt": "2026-12-11T18:20:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "local-models-phase2",
-  "nextTaskId": "LM-6",
+  "currentPhase": "done",
+  "nextTaskId": "",
   "tasks": [
     {
       "id": "T0",
@@ -211,7 +211,7 @@
     {
       "id": "LM-6",
       "title": "最终验收与交付汇报（含原始语意对齐）",
-      "status": "pending",
+      "status": "done",
       "dependsOn": [
         "LM-3",
         "LM-4",
@@ -226,7 +226,8 @@
         "证据：commit/test/live/handoff",
         "未完成与风险单列",
         "用户可复制验收命令"
-      ]
+      ],
+      "evidence": ".handoff/20261211-181500-local-models-final.md；delivery-report 结构：原始目标/实现/对齐/偏差/证据/未完成"
     }
   ],
   "deploy": {
@@ -257,9 +258,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T18:15:00+08:00",
-    "summary": "LM-5 完成：CLI list/preflight/adopt/release/start/stop/status 可用，文档补实测表；GUI 未做，已标注。",
-    "next": "LM-6 最终对齐汇报"
+    "at": "2026-12-11T18:20:00+08:00",
+    "summary": "LM-6 完成：最终对齐报告已写；LM-3/4/5/6 全部完成；模型全部停止，leases=0。",
+    "next": ""
   },
   "waitingUntil": null,
   "blockedReason": null
