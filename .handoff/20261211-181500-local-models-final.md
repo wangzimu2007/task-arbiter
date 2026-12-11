@@ -119,3 +119,17 @@ Invoke-RestMethod http://127.0.0.1:8787/api/media-models
 .\scripts\local-models.ps1 -Action preflight -Model qwen4-abliterated-262k -Context 262k
 .\scripts\local-models.ps1 -Action status
 ```
+## 9. 追加完成（2026-12-11 18:30）
+
+- **LM-9 运行时 CRUD**：`POST/DELETE /api/local-models/models`、`POST /api/local-models/reload`；仅桌面身份；支持直接 manifest/包装体、重复 id、id 不一致、Windows 保留名、路径穿越、原子写+权限保留、active 拒绝；测试全绿。
+- **LM-8 Ollama 托管**：`healthKind=ollama` 读 `/api/ps`；32K start/stop 脚本；实测 start→adopt→release→stop，GPU 回 4GB 级。
+- **LM-7 并发边界**：独占拒绝普通 GPU、云游戏 cpu/network 放行、小模型 free 够/不够两边界、双独占互斥；8 个子用例通过。
+- **旧测试修正**：`TestExclusiveGPUAdmission` 的 GPU 槽位从 1 改 2，避免先撞槽位、未真正覆盖独占分支。
+
+## 10. 修订后的未完成（截至 18:30）
+
+1. **GUI/桌面模型管理页未做**：CLI + API 可用；桌面端目前只有通用的“临时授权”表单，没有本地模型列表/预检/收养页。
+2. **真实桌面 grant + Basalt start 未在无头会话完成**：普通 shell 被 `desktop_identity_mismatch` 拒绝，这是安全设计；grant 表单需用户手势，之后可用 CLI `start -GrantId`。
+3. **WDDM 精确 per-process VRAM / sysmem fallback 强制未做**：仍用总空闲+manifest 峰值。
+4. **媒体运行时不接**：按要求独立线。
+5. **全量测试**：本次 modelcatalog/core/api 全绿；历史上 TempDir cleanup flake 仍可能复现（测试基础设施，不是业务断言）。

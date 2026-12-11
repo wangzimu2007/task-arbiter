@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T18:20:00+08:00",
+  "updatedAt": "2026-12-11T18:30:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "local-models-phase3",
-  "nextTaskId": "LM-9",
+  "currentPhase": "done",
+  "nextTaskId": "",
   "tasks": [
     {
       "id": "T0",
@@ -265,7 +265,7 @@
     {
       "id": "LM-9",
       "title": "运行时模型注册/更新/删除 API",
-      "status": "pending",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [
         "internal/api/local_models_admin.go",
@@ -277,12 +277,13 @@
         "新增/更新/删除/路径安全",
         "active 模型拒绝删除",
         "测试通过"
-      ]
+      ],
+      "evidence": "internal/api/local_models_admin.go + test；全绿；桌面身份/路径安全/active 拒绝"
     },
     {
       "id": "LM-10",
       "title": "桌面 grant 边界与最终报告",
-      "status": "pending",
+      "status": "done",
       "dependsOn": [
         "LM-7",
         "LM-8",
@@ -296,7 +297,8 @@
         "grant UI 步骤可复现",
         "桌面身份边界写清",
         "最终对齐报告"
-      ]
+      ],
+      "evidence": ".handoff/20261211-181500-local-models-final.md §9；GUI/grant 手势边界已写清"
     }
   ],
   "deploy": {
@@ -327,9 +329,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T18:20:00+08:00",
-    "summary": "LM-7 并发测试、LM-8 Ollama 托管完成；剩余 LM-9 CRUD、LM-10 报告",
-    "next": "LM-9"
+    "at": "2026-12-11T18:30:00+08:00",
+    "summary": "LM-7/8/9/10 完成：并发边界、Ollama 托管、运行时 CRUD、最终报告；全量 modelcatalog/core/api 测试绿。",
+    "next": ""
   },
   "waitingUntil": null,
   "blockedReason": null
