@@ -168,3 +168,4 @@
 - 下一阶段：CAL-P0（timezone/日期口径/一致性校验/If-Match/legacyWeek/边界测试）；CAL-P1、CAL-P2 已入 autonomy-state。
 - 日历 P0 小步：`legacyWeek` 已加入 `/api/state`（commit `c042317`），测试通过；剩余 timezone/日期口径/一致性校验/If-Match/边界测试。
 - 日历 P0 完成并部署：commit `3bb2da4`；timezone 校验、inclusive 日期口径、term 重叠/teaching 范围/重复 override 校验、PUT If-Match、legacyWeek；全量 internal 测试绿，health 对上。下一项 CAL-P1。
+- 日历 P1 完成并部署：`13fdb1d`；区间查询、`/api/calendar/meta`、临时 free 迁到 `/api/status-overrides`（ovr-6d014199）；全量 internal 测试绿。下一项 CAL-P2（最后评估）。

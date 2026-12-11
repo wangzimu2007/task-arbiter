@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T23:16:00+08:00",
+  "updatedAt": "2026-12-11T23:16:30+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "calendar",
-  "nextTaskId": "CAL-P1",
+  "nextTaskId": "CAL-P2",
   "tasks": [
     {
       "id": "T0",
@@ -326,7 +326,7 @@
     {
       "id": "CAL-P1",
       "title": "校历 P1（availability override、区间查询、meta、临时 free 迁出课表）",
-      "status": "todo",
+      "status": "done",
       "dependsOn": [
         "CAL-P0"
       ],
@@ -342,7 +342,8 @@
         "/api/calendar/meta",
         "临时 free 不再伪装成课表块"
       ],
-      "estimate_minutes": 540
+      "estimate_minutes": 540,
+      "note": "2026-12-11 23:15 完成：/api/calendar?from&to、/api/calendar/meta、临时 free 迁到 status-overrides（生产 ovr-6d014199）；全量 internal 测试绿；部署 13fdb1d"
     },
     {
       "id": "CAL-P2",
@@ -358,7 +359,8 @@
         "仅在 P0/P1 完成后评估；需架构决策",
         "未决策则保持 todo/blocked"
       ],
-      "estimate_minutes": 240
+      "estimate_minutes": 240,
+      "note": "下一轮评估：多 Calendar/工作周期抽象；无第二个日历前可判 deferred"
     }
   ],
   "deploy": {
