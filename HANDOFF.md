@@ -772,3 +772,21 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U6 **SendKey 仍未吊销（需用户扫码）**｜U7 `task-15273590` 挂 ~69h｜U8 延期队列挂 ~82h｜
   U9 **227 个提交未 push** / soak 无新一轮。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-11 14:00 谷时收工
+
+- 本窗口 8 个提交：桌面托盘/双击/toast 打开主窗口修复（`f812e73` `a284fb1`，桌面 12:44 已替换，
+  sha `5aa7dfc9` = pin）+ **本地模型资源管理 Phase01**（`df070cd` `eece0ec` `154a37a`）。
+- 本地模型（LLM）：`internal/modelcatalog` + `config/local-models/` 5 条 + 6 个 API
+  （`GET /api/local-models`、`preflight`/`adopt`/`release`/`start`/`stop`）；**独占 GPU 准入**（headroom 0.5）、
+  同端口互斥。媒体线只有清单与只读 `GET /api/media-models`（18 个模型），不接运行时。
+- 线上：`154a37a`、pid 52532（13:33 起）；`GET /api/local-models` 200（3,344 B）；部署与 HEAD 差 2 个
+  （文档+测试，无代码差异）。
+- **实测（验收文档）**：手动启动 Basalt 262K → `adopt` 写 task/lease → `release` 移除；
+  19.56GB 可用时 262K/128K `fit=false`、小模型 4.2GB `fit=true`；无 grant 调 `start` → **403 `desktop_grant_required`**。
+- 未验证：U1 **`grant+start` 无真实大模型 E2E**（18–22GB 要占满显存）｜U2 `stop --stopProcess=true` 未实测｜
+  U3 `vramPeakGB` 待校准｜U4 托盘/ toast 未真机点（需用户）｜U5 **research 逾期 ~2.2 天（第 4 轮）**｜
+  U6 research 两套真相｜U7 生产库备份在 `.handoff/`｜U8 **SendKey 仍未吊销（需用户）**｜
+  U9 `task-15273590` 挂 ~73h / 延期队列 ~86h｜U10 **236 个提交未 push** / soak 无新一轮。
+  清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

@@ -1256,3 +1256,21 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 `task-15273590` 挂 ~69h 仍 approved**：无租约、`lastResult` 空。
 - [ ] **P2 延期队列挂 ~82h**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json`、`reason` 空串、无消费端。
 - [ ] **P2 227 个提交未 push** / soak 无新一轮。
+
+## 2026-12-11 14:00（谷时收工）
+
+- [ ] **P2 `grant + start` 没有真实大模型 E2E**：有单测（`3336c15`）与「无 grant → 403 `desktop_grant_required`」实测，
+  但真用桌面 grant 启动 18–22GB 模型没跑过。谷时挑 `inkling-2-mini`（18.6GB）或 262K 走全链，
+  记录显存曲线（`start` → health `loaded=true` → `stop`）。
+- [ ] **P2 `stop --stopProcess=true` 未实测**：验收只覆盖 `release`（默认只放租约）。
+- [ ] **P2 `vramPeakGB` 待校准**：`docs/LOCAL-MODELS.md` §5 自述 Inkling/128K/Ollama 峰值待校准、KV 待补；
+  没实测的 manifest 应标「未校准」，别假装准。
+- [ ] **P2 桌面托盘/双击/toast 打开窗口未真机点**：`f812e73` `a284fb1` 已部署（桌面 12:44，sha `5aa7dfc9`），
+  但托盘是系统级、无感覆盖不了 → 需用户点一次托盘图标与 toast。
+- [ ] **P2 research 已逾期 ~2.2 天（第 4 轮）**：账本 `nextAt=12-09T18:05`；四轮检查点只写「下一轮优先补」。
+  下一轮**先跑** topics 3 条（模块 capability/RAR、OAuth RAR 本地适用性、PPT/修图接口模式）。
+- [ ] **P2 research 两套真相未定**：`/api/state.research` = null，只有 `.handoff/autonomy-state.json` 有值。
+- [ ] **P2 生产库备份仍在 git 跟踪目录**：`.handoff/arbiter.db.bak-clear-wechat-20261210-131000`（958 KB）。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+- [ ] **P2 `task-15273590` 挂 ~73h / 延期队列挂 ~86h**：一个仍 approved 无租约，一个 `reason` 空串无消费端。
+- [ ] **P2 236 个提交未 push** / soak 无新一轮。

@@ -2406,3 +2406,37 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 | U9 | **227 个提交未 push** / soak 无新一轮 | 未 push 继续增长；soak 最新仍是 12-04 | `git rev-list --count` = 227；目录列表 | push 等用户确认；soak 定策略 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-11，谷时结束）· 本地模型资源管理 Phase01 落地（adopt 真机验过）
+
+09:00–14:00 共 **8 个提交**：桌面托盘/窗口激活修复 2 条 + **本地模型资源管理 Phase01**（13:31–13:36）+ 12:05 检查点。
+A/B 今天 13:20 **result 0**（新脚本连续第二天绿）。
+
+### 本窗口完成（按验收文档核对）
+
+| 线 | 内容 | 证据 |
+|---|---|---|
+| 桌面 | 托盘图标双击、托盘/toast 点击打开主窗口 | `f812e73` `a284fb1`；桌面 12:44 已替换（sha `5aa7dfc9` = pin） |
+| 本地模型（LLM） | `internal/modelcatalog` + `config/local-models/` 5 条；6 个 API（`GET /api/local-models`、`preflight`/`adopt`/`release`/`start`/`stop`）；**独占 GPU 准入**（ExclusiveGPU + headroom 0.5，普通任务仍 2GB）；同端口模型互斥 | `df070cd` `eece0ec` `154a37a`；`docs/LOCAL-MODELS.md` |
+| 媒体模型 | 704 行清单（18 个模型、来源/置信度）+ `config/media-models-manifests.json` + `GET /api/media-models`（只读，不接运行时） | 同上；`/api/media-models` 已在线上 |
+| 实测（验收文档） | 手动启动 Basalt 262K → `adopt` 写入 task/lease → `release` 移除；19.56GB 可用时 262K/128K `fit=false`、小模型 4.2GB `fit=true`；无 grant 调 `start` → **403 `desktop_grant_required`** | `.handoff/20261211-140000-local-models-phase01.md` |
+
+**线上**：`/api/health` → `154a37a`、pid 52532（13:33 起）；`GET /api/local-models` → **200**（3,344 B）；
+部署与代码差 2 个提交（`bc22161` 文档 + `3336c15` 测试），无代码差异。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **`grant + start` 没有真实大模型 E2E** | 有单测（`3336c15`）与「无 grant → 403」实测；但**真用桌面 grant 启动一个 18–22GB 模型**没跑过（要占满显存，得谷时+用户在场） | 验收文档只列 adopt/preflight/403 三项实测；`start` 只到单测 | 谷时挑 `inkling-2-mini`（18.6GB）或 262K，走「桌面签发 grant → start → health loaded → stop」全链，记录显存曲线 |
+| U2 | `stop --stopProcess=true` 未实测 | 验收只覆盖 `release`（默认只放租约） | `docs/LOCAL-MODELS.md` §2；验收文档 | 同上一次真机里带上，确认能停掉进程且不留租约 |
+| U3 | **`vramPeakGB` 待校准** | manifest 自述「Inkling/128K/Ollama 峰值待校准、KV 待补」；分档按实测峰值，但多数还没实测 | `docs/LOCAL-MODELS.md` §5「待校准」 | 每跑一次真机就回填一次峰值；没实测的 manifest 标注「未校准」而不是假装准 |
+| U4 | 桌面托盘/双击修复未真机点 | 只改了代码与前端，没有「点托盘→窗口出现」的真机记录 | `f812e73` `a284fb1`；桌面 12:44 部署 | 无感覆盖不了（托盘是系统级），需你点一次托盘图标与 toast |
+| U5 | **research 已逾期 ~2.2 天**（第 4 轮） | 账本 `lastAt=12-06T21:45 / nextAt=12-09T18:05`；四轮检查点都只写「下一轮优先补」 | `.handoff/autonomy-state.json`；digest 多处 | 下一轮**先跑** topics 那 3 条，别再只记账 |
+| U6 | research 两套真相未定（延续） | `/api/state.research` = **null**；只有自治账本有值 | 两次实测 | 定真相源并改文档 |
+| U7 | 生产库备份仍在 git 跟踪目录（延续） | `.handoff/arbiter.db.bak-clear-wechat-20261210-131000`（958 KB） | `Test-Path` 真；`.gitignore` 不忽略 `*.db.bak*` | 移走或加忽略 |
+| U8 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `.handoff/20261209-121800-…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U9 | `task-15273590` 挂 **~73h** / 延期队列 **~86h** | 仍 `approved` 无租约；deferred 仍是 12-07 那条、`reason` 空串 | `/api/state`；目录 | 处置或删除；延期加消费端/告警 |
+| U10 | **236 个提交未 push** / soak 无新一轮 | 增长中；soak 最新仍是 12-04 | `git rev-list --count` = 236 | push 等确认；soak 定策略 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
