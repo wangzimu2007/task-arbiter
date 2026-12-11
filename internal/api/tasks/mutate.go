@@ -1367,17 +1367,9 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			return http.StatusConflict, errBody("batch_mismatch", "batchId 与租约不一致")
 		}
 		releaseBatchID = lease.BatchID
-		// P0 安全审计：release 目前保持 v1 幂等语义（无租约也 200），但非 holder 的
-		// 释放必须留痕，避免模型/其他进程悄悄释放用户的 manual 租约再抢前台。
-		callerPID, callerProc := s.CallerInfo(r)
-		if callerPID > 0 && lease.HolderPID > 0 && callerPID != lease.HolderPID {
-			if detail, err := json.Marshal(map[string]any{
-				"taskId": taskID, "leaseId": lease.ID,
-				"holderPid": lease.HolderPID, "callerPid": callerPID,
-				"callerProcess": callerProc, "result": req.Result,
-			}); err == nil {
-				_ = s.Store.InsertEvent("lease_release_by_nonholder", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
-			}
+		// T1 enforce：非 holder 的释放不再放行；桌面身份是已校验的逃生口。
+		if !s.checkLeaseHolder(r, &lease, "lease_release") {
+			return http.StatusForbidden, notLeaseHolderBody()
 		}
 		// 实测耗时：租约从拿到到释放的真实时长，用于校准登记表里的 durationMin
 		started := lease.StartedAt.Std()
@@ -1602,16 +1594,11 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		if b := strings.TrimSpace(req.BatchID); b != "" && l.BatchID != b {
 			return http.StatusConflict, errBody("batch_mismatch", "batchId 与租约不一致")
 		}
-		renewBatchID, renewHeld = l.BatchID, req.Hold
-		// S4 audit 阶段：非 holder renew 只留痕，不改变旧的续租行为。
-		if callerPID, callerProc := s.CallerInfo(r); callerPID > 0 && l.HolderPID > 0 && callerPID != l.HolderPID {
-			if detail, err := json.Marshal(map[string]any{
-				"taskId": l.TaskID, "leaseId": l.ID, "holderPid": l.HolderPID,
-				"callerPid": callerPID, "callerProcess": callerProc,
-			}); err == nil {
-				_ = s.Store.InsertEvent("lease_renew_by_nonholder", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
-			}
+		if !s.checkLeaseHolder(r, l, "lease_renew") {
+			return http.StatusForbidden, notLeaseHolderBody()
 		}
+		renewBatchID, renewHeld = l.BatchID, req.Hold
+		// 非 holder 已在 checkLeaseHolder 前拦截；这里不再重复审计。
 		ttl := 30
 		if req.TTLMin != nil {
 			if *req.TTLMin < 1 || *req.TTLMin > 240 {
@@ -1661,17 +1648,11 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		// 删除前留一份副本：任务从 state 里拿掉后，审计事件还要记标题/原状态。
 		cp := st.Tasks[idx]
 		deleted := &cp
-		// S4 audit 阶段：带 active lease 的任务被非 holder 删除时留痕（行为暂不改变）。
+		// T1 enforce：带 active lease 的任务，非 holder 不得删除；无 lease 的清理保持兼容。
 		for i := range st.Leases {
 			if st.Leases[i].TaskID == req.ID {
-				if callerPID, callerProc := s.CallerInfo(r); callerPID > 0 && st.Leases[i].HolderPID > 0 && callerPID != st.Leases[i].HolderPID {
-					if detail, err := json.Marshal(map[string]any{
-						"taskId": req.ID, "leaseId": st.Leases[i].ID,
-						"holderPid": st.Leases[i].HolderPID, "callerPid": callerPID,
-						"callerProcess": callerProc,
-					}); err == nil {
-						_ = s.Store.InsertEvent("task_delete_by_nonholder", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
-					}
+				if !s.checkLeaseHolder(r, &st.Leases[i], "task_delete") {
+					return http.StatusForbidden, notLeaseHolderBody()
 				}
 				break
 			}

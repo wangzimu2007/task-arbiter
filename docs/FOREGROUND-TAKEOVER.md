@@ -85,7 +85,7 @@ powershell -NoProfile -File .\scripts\arbiter-adopt.ps1 `
 - 桌面端必须运行才能提供真实前台；桌面退出后服务属于 unknown，前台任务 fail-closed。
 - takeover 首版只允许 `manual` 任务；没有独立桌面“批准”弹窗（manual 本身就是用户授权）。
 - handoff 是显式、原子的租约替换；旧进程不会被杀；若旧自动化仍在驱动游戏，用户应先停止它。
-- release 越权目前只写审计 `lease_release_by_nonholder`，尚未强制拦截。
+- release/renew/delete 越权已强制拦截（T1）：能反查 callerPID 且与 holderPid 不同 → 403 `not_lease_holder`；桌面身份豁免；反查不到 PID 时保留旧行为。
 - 没有 per-process GPU VRAM 限额；前台/窗口所有权只覆盖 arbiter 能仲裁的租约。
 ## 实机验证（2026-12-04 08:42，部署后）
 

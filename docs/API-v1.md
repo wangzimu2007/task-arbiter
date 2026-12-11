@@ -358,7 +358,7 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 
 ### `POST /api/tasks/delete`　`{"id":"task-xxx"}`
 
-删除任务并释放其租约。
+删除任务并释放其租约。**T1 enforce**：带 active lease 的任务，非 holder 删除返回 `403 not_lease_holder`；无 lease 的清理保持兼容；桌面身份豁免。
 
 ### `POST /api/approve`　`{"id":"task-xxx"}`
 
@@ -453,6 +453,7 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 
 - `result=signed` 且任务是签到类 → 自动标记该签到窗口已完成
 - 幂等：重复调用不报错
+- **T1 enforce**：能反查到 callerPID 且与 lease.holderPid 不同 → `403 not_lease_holder`；桌面身份豁免；反查不到 PID 时保持旧行为（残留风险见 PENDING-FIXES）。
 
 **T21 让路语义**：`result=yielded`（或等价的 `preempted`）表示「收到让路请求、已到安全点
 让出资源」——这是 v1 `wrap-task.ps1` 收到让路后的标准动作（退出码 4）。此时：
@@ -477,6 +478,7 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 - `ttlMin` 1–240
 - 成功：`{"ok":true,"lease":{"expiresAt":"...","renews":2}}`
 - 已过期：409 `lease_expired`（**不要再重试续租，直接继续跑并在 finally 里 release**）
+- **T1 enforce**：非 holder renew → `403 not_lease_holder`；桌面身份豁免。
 
 ### `GET /api/yield?taskId=task-xxx`
 
