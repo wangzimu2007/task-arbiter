@@ -1000,8 +1000,16 @@ func activateDesktopWindow() {
 		pendingActivate.Store(true)
 		return
 	}
+	logTray("activateDesktopWindow：显示并置前主窗口")
+	runtime.WindowSetAlwaysOnTop(ctx, true)
 	runtime.WindowShow(ctx)
 	runtime.WindowUnminimise(ctx)
+	// 置顶一小段时间再恢复，确保从托盘/通知唤起时真的到前台；
+	// 不在前台时 Wails 的 Show 可能只是取消隐藏，窗口仍被其它窗口挡住。
+	go func() {
+		time.Sleep(250 * time.Millisecond)
+		runtime.WindowSetAlwaysOnTop(ctx, false)
+	}()
 }
 
 // dirWritable 判断目录能否写文件（不存在就先尝试创建）。
@@ -1106,7 +1114,7 @@ func startTray(app *App) {
 			systray.AddSeparator()
 			quit := systray.AddMenuItem("退出", "退出任务仲裁")
 			trayReady.Store(true)
-			logTray("tray ready，图标已注册")
+			logTray("tray ready，图标已注册；左键=显示窗口，右键=菜单")
 
 			safego.Go("tray-menu", func() {
 				for {

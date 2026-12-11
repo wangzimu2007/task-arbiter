@@ -248,12 +248,13 @@ var wt winTray
 // https://msdn.microsoft.com/en-us/library/windows/desktop/ms633573(v=vs.85).aspx
 func (t *winTray) wndProc(hWnd windows.Handle, message uint32, wParam, lParam uintptr) (lResult uintptr) {
 	const (
-		WM_RBUTTONUP  = 0x0205
-		WM_LBUTTONUP  = 0x0202
-		WM_COMMAND    = 0x0111
-		WM_ENDSESSION = 0x0016
-		WM_CLOSE      = 0x0010
-		WM_DESTROY    = 0x0002
+		WM_RBUTTONUP     = 0x0205
+		WM_LBUTTONUP     = 0x0202
+		WM_LBUTTONDBLCLK = 0x0203
+		WM_COMMAND       = 0x0111
+		WM_ENDSESSION    = 0x0016
+		WM_CLOSE         = 0x0010
+		WM_DESTROY       = 0x0002
 	)
 	switch message {
 	case WM_COMMAND:
@@ -280,8 +281,8 @@ func (t *winTray) wndProc(hWnd windows.Handle, message uint32, wParam, lParam ui
 		switch lParam {
 		case WM_RBUTTONUP:
 			t.showMenu()
-		case WM_LBUTTONUP:
-			// 本地 fork：左键优先打开主窗口；未注册回调时保持上游“弹菜单”行为。
+		case WM_LBUTTONUP, WM_LBUTTONDBLCLK:
+			// 本地 fork：左键（含双击）优先打开主窗口；未注册回调时保持上游“弹菜单”行为。
 			if !runOnClick() {
 				t.showMenu()
 			}
