@@ -78,3 +78,14 @@
 ```
 
 GUI 未实现；CLI/API 是当前验收入口。
+## 9. 桌面签发 grant（现有入口）
+
+桌面端「临时授权（grant）」表单可直接用于本地模型：
+
+1. scope = `batch`
+2. batchId = `local-model:<模型 id>`（例：`local-model:inkling-2-mini`）
+3. ttl / maxUses 按需填；foreground 不允许
+4. 点签发，复制 grant id
+5. CLI：`.\scripts\local-models.ps1 -Action start -Model <id> -GrantId <grant-id>`
+
+边界：普通 shell / 无桌面身份的会话签发会被 `desktop_identity_mismatch` 拒绝，这是安全设计；必须由桌面端用户手势签发。真实 Basalt start 因此需要桌面端操作一次，不能由无头会话代替。

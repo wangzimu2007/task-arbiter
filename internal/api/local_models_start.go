@@ -122,7 +122,7 @@ func (s *Server) ServeLocalModelStart(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("启动脚本失败：%v；%s", launchErr, truncateRunes(string(out), 500))))
 		return
 	}
-	if err := localModelHealth(ctx, m.HealthURL, m.HealthModel); err != nil {
+	if err := localModelHealth(ctx, m.HealthURL, m.HealthModel, m.HealthKind); err != nil {
 		cleanup()
 		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("health_failed", err.Error()))
 		return

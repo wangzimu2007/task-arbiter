@@ -65,7 +65,7 @@ func (s *Server) MaintainLocalModelHolders(ctx context.Context, now time.Time) (
 		if !ok {
 			continue
 		}
-		healthErr := localModelHealth(ctx, m.HealthURL, m.HealthModel)
+		healthErr := localModelHealth(ctx, m.HealthURL, m.HealthModel, m.HealthKind)
 		if healthErr != nil && !l.ExpiresAt.Std().After(now) {
 			changes = append(changes, change{leaseID: l.ID})
 			continue

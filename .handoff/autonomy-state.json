@@ -3,8 +3,8 @@
   "updatedAt": "2026-12-11T18:20:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "done",
-  "nextTaskId": "",
+  "currentPhase": "local-models-phase3",
+  "nextTaskId": "LM-9",
   "tasks": [
     {
       "id": "T0",
@@ -228,6 +228,75 @@
         "用户可复制验收命令"
       ],
       "evidence": ".handoff/20261211-181500-local-models-final.md；delivery-report 结构：原始目标/实现/对齐/偏差/证据/未完成"
+    },
+    {
+      "id": "LM-7",
+      "title": "小模型/云游戏/独占并发边界测试",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/api/local_models_concurrency_test.go"
+      ],
+      "evidence": "TestLocalModelConcurrency*/TestLocalModelCoexist* 通过",
+      "acceptance": [
+        "独占拒绝普通 GPU",
+        "云游戏 cpu/network 放行",
+        "小模型 free 够/不够两边界"
+      ]
+    },
+    {
+      "id": "LM-8",
+      "title": "Ollama 托管生命周期",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": [
+        "scripts/ollama-qwen38-*.ps1",
+        "config/local-models/ollama-qwen3.8-27b-abliterated.json",
+        "internal/modelcatalog/catalog.go",
+        "internal/api/local_models_*.go"
+      ],
+      "evidence": "start→adopt→release→stop 实测；healthKind=ollama；GPU 回 4GB",
+      "acceptance": [
+        "/api/ps 健康适配",
+        "32K 启动/卸载脚本",
+        "真实 adopt/stop"
+      ]
+    },
+    {
+      "id": "LM-9",
+      "title": "运行时模型注册/更新/删除 API",
+      "status": "pending",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/api/local_models_admin.go",
+        "internal/api/local_models_admin_test.go",
+        "internal/api/routes.go"
+      ],
+      "acceptance": [
+        "desktop 身份",
+        "新增/更新/删除/路径安全",
+        "active 模型拒绝删除",
+        "测试通过"
+      ]
+    },
+    {
+      "id": "LM-10",
+      "title": "桌面 grant 边界与最终报告",
+      "status": "pending",
+      "dependsOn": [
+        "LM-7",
+        "LM-8",
+        "LM-9"
+      ],
+      "writeScope": [
+        ".handoff",
+        "docs/LOCAL-MODELS.md"
+      ],
+      "acceptance": [
+        "grant UI 步骤可复现",
+        "桌面身份边界写清",
+        "最终对齐报告"
+      ]
     }
   ],
   "deploy": {
@@ -259,8 +328,8 @@
   ],
   "lastRun": {
     "at": "2026-12-11T18:20:00+08:00",
-    "summary": "LM-6 完成：最终对齐报告已写；LM-3/4/5/6 全部完成；模型全部停止，leases=0。",
-    "next": ""
+    "summary": "LM-7 并发测试、LM-8 Ollama 托管完成；剩余 LM-9 CRUD、LM-10 报告",
+    "next": "LM-9"
   },
   "waitingUntil": null,
   "blockedReason": null

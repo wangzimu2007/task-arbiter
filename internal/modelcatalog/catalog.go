@@ -43,18 +43,20 @@ type Context struct {
 
 // Model 是单个本地模型条目。
 type Model struct {
-	ID               string    `json:"id"`
-	DisplayName      string    `json:"displayName"`
-	Backend          string    `json:"backend"`
-	Class            Class     `json:"class"`
-	Managed          bool      `json:"managed"`
-	ExclusiveGPU     bool      `json:"exclusiveGpu"`
-	VramPeakGB       float64   `json:"vramPeakGB"`
-	RamPeakGB        float64   `json:"ramPeakGB"`
-	FileGB           float64   `json:"fileGB"`
-	Port             int       `json:"port"`
-	HealthURL        string    `json:"healthUrl"`
-	HealthModel      string    `json:"healthModel"`
+	ID           string  `json:"id"`
+	DisplayName  string  `json:"displayName"`
+	Backend      string  `json:"backend"`
+	Class        Class   `json:"class"`
+	Managed      bool    `json:"managed"`
+	ExclusiveGPU bool    `json:"exclusiveGpu"`
+	VramPeakGB   float64 `json:"vramPeakGB"`
+	RamPeakGB    float64 `json:"ramPeakGB"`
+	FileGB       float64 `json:"fileGB"`
+	Port         int     `json:"port"`
+	HealthURL    string  `json:"healthUrl"`
+	HealthModel  string  `json:"healthModel"`
+	// HealthKind 为空=Basalt 式 {loaded,model}；"ollama"= /api/ps 的 models[].name。
+	HealthKind       string    `json:"healthKind,omitempty"`
 	StartScript      string    `json:"startScript"`
 	StopScript       string    `json:"stopScript"`
 	LaunchKind       string    `json:"launchKind"`

@@ -24,7 +24,7 @@ type modelSummary struct {
 }
 
 // localModelHealth 验证后端 health（不启动进程）。
-func localModelHealth(ctx context.Context, healthURL, wantModel string) error {
+func localModelHealth(ctx context.Context, healthURL, wantModel, healthKind string) error {
 	if strings.TrimSpace(healthURL) == "" {
 		return fmt.Errorf("模型没有 healthUrl，无法收养")
 	}
@@ -40,6 +40,29 @@ func localModelHealth(ctx context.Context, healthURL, wantModel string) error {
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("health HTTP %d", resp.StatusCode)
+	}
+	if strings.EqualFold(strings.TrimSpace(healthKind), "ollama") {
+		var ps struct {
+			Models []struct {
+				Name string `json:"name"`
+			} `json:"models"`
+		}
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		if err := json.Unmarshal(raw, &ps); err != nil {
+			return fmt.Errorf("ollama /api/ps 解析失败")
+		}
+		if len(ps.Models) == 0 {
+			return fmt.Errorf("ollama 未加载模型")
+		}
+		if wantModel != "" {
+			for _, m := range ps.Models {
+				if m.Name == wantModel || strings.HasPrefix(m.Name, wantModel+":") {
+					return nil
+				}
+			}
+			return fmt.Errorf("ollama 已加载模型列表不含 %s", wantModel)
+		}
+		return nil
 	}
 	var body struct {
 		Loaded bool   `json:"loaded"`
@@ -93,7 +116,7 @@ func (s *Server) ServeLocalModelAdopt(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("context_not_found", "未知上下文档位："+ctxName))
 		return
 	}
-	if err := localModelHealth(r.Context(), m.HealthURL, m.HealthModel); err != nil {
+	if err := localModelHealth(r.Context(), m.HealthURL, m.HealthModel, m.HealthKind); err != nil {
 		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("model_not_ready", err.Error()))
 		return
 	}
