@@ -166,3 +166,4 @@
 - T1 enforce 完成：release/renew/delete 非 holder 返回 403 `not_lease_holder`，桌面身份豁免；commit `21d0e4c`，全量 internal 测试绿，服务已部署 health 对上。
 - 残留：callerPID 反查不到时保持旧行为（fail-open），已在 PENDING-FIXES 记为残余风险。
 - 下一阶段：CAL-P0（timezone/日期口径/一致性校验/If-Match/legacyWeek/边界测试）；CAL-P1、CAL-P2 已入 autonomy-state。
+- 日历 P0 小步：`legacyWeek` 已加入 `/api/state`（commit `c042317`），测试通过；剩余 timezone/日期口径/一致性校验/If-Match/边界测试。

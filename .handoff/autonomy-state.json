@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T23:10:00+08:00",
+  "updatedAt": "2026-12-11T23:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "calendar",
@@ -304,7 +304,7 @@
     {
       "id": "CAL-P0",
       "title": "校历 P0 工程化收口（timezone/日期口径/一致性校验/If-Match/legacyWeek/边界测试）",
-      "status": "todo",
+      "status": "doing",
       "dependsOn": [],
       "writeScope": [
         "internal/schoolcal",
@@ -319,7 +319,9 @@
         "state 增加 legacyWeek",
         "边界测试绿并部署"
       ],
-      "estimate_minutes": 480
+      "estimate_minutes": 480,
+      "note": "2026-12-11 23:10：legacyWeek 已加（commit c042317），next: timezone/日期口径/一致性校验/If-Match/边界测试",
+      "evidence": "legacyWeek commit c042317；T1 enforce 21d0e4c"
     },
     {
       "id": "CAL-P1",
