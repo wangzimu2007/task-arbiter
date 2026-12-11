@@ -20,6 +20,8 @@
 ```
 
 - `date` 省略 = 服务当前时间。
+- `isWeekend` / `isMakeupWorkday` 是**事实字段**：前者表示周六/周日，后者表示命中启用中的 `makeupWorkdays`；不参与结论判定。
+- `isTeachingDay` = 在学期教学期内且非假期，**不排除周末**；判断“当天有没有课”请结合 `isWeekend`、课表 `days` 与各域口径。
 - 未配置或 JSON 损坏：`configured=false`，`currentWeek` 回退旧 `termStart` 线性算法（fail-open）。
 
 ### PUT /api/calendar

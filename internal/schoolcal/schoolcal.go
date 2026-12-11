@@ -47,14 +47,16 @@ type DateOverride struct {
 
 // Info 是 GET /api/calendar 与 /api/state.calendar 的返回形状。
 type Info struct {
-	Date          string `json:"date"`
-	Term          string `json:"term,omitempty"`
-	WeekNo        *int   `json:"weekNo"`
-	IsTeachingDay bool   `json:"isTeachingDay"`
-	InBreak       bool   `json:"inBreak"`
-	Reason        string `json:"reason,omitempty"`
-	Configured    bool   `json:"configured"`
-	HasTerms      bool   `json:"hasTerms,omitempty"`
+	Date            string `json:"date"`
+	Term            string `json:"term,omitempty"`
+	WeekNo          *int   `json:"weekNo"`
+	IsTeachingDay   bool   `json:"isTeachingDay"`
+	IsWeekend       bool   `json:"isWeekend"`
+	IsMakeupWorkday bool   `json:"isMakeupWorkday"`
+	InBreak         bool   `json:"inBreak"`
+	Reason          string `json:"reason,omitempty"`
+	Configured      bool   `json:"configured"`
+	HasTerms        bool   `json:"hasTerms,omitempty"`
 }
 
 // Parse 解析并做底线校验；只校验 JSON、日期、end>=start。
@@ -128,6 +130,14 @@ func (c *Calendar) At(date time.Time) Info {
 	}
 	out.HasTerms = len(c.Terms) > 0
 	date = time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
+	out.IsWeekend = date.Weekday() == time.Saturday || date.Weekday() == time.Sunday
+	for i := range c.MakeupWorkdays {
+		m := &c.MakeupWorkdays[i]
+		if enabled(m.Enabled) && strings.TrimSpace(m.Date) == out.Date {
+			out.IsMakeupWorkday = true
+			break
+		}
+	}
 
 	var term *Term
 	for i := range c.Terms {

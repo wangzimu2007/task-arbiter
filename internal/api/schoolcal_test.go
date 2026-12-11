@@ -40,6 +40,11 @@ func TestSchoolCalendarGetPutBackup(t *testing.T) {
 		t.Fatalf("1/4 学期不对：%v", body)
 	}
 
+	code, body = doAPI(t, s, http.MethodGet, "/api/calendar?date=2026-12-12", nil, false)
+	if code != 200 || body["isWeekend"] != true || body["isMakeupWorkday"] != false || body["isTeachingDay"] != true {
+		t.Fatalf("12/12 周六事实字段不对：%d %v", code, body)
+	}
+
 	code, body = doAPI(t, s, http.MethodGet, "/api/calendar?date=2027-02-22", nil, false)
 	if code != 200 || body["weekNo"] != float64(1) || body["isTeachingDay"] != true || body["inBreak"] != false {
 		t.Fatalf("2/22 应为春季第 1 周/教学日：%d %v", code, body)

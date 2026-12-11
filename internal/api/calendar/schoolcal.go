@@ -36,7 +36,8 @@ func (s *Server) handleSchoolCalendarInfo(w http.ResponseWriter, r *http.Request
 	info := apibase.SchoolCalendarInfo(st, date)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "date": info.Date, "term": info.Term, "weekNo": info.WeekNo,
-		"isTeachingDay": info.IsTeachingDay, "inBreak": info.InBreak,
+		"isTeachingDay": info.IsTeachingDay, "isWeekend": info.IsWeekend,
+		"isMakeupWorkday": info.IsMakeupWorkday, "inBreak": info.InBreak,
 		"reason": info.Reason, "configured": info.Configured,
 	})
 }
@@ -73,6 +74,7 @@ func (s *Server) handleSchoolCalendarPut(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "backup": backup, "date": info.Date, "term": info.Term,
 		"weekNo": info.WeekNo, "isTeachingDay": info.IsTeachingDay,
+		"isWeekend": info.IsWeekend, "isMakeupWorkday": info.IsMakeupWorkday,
 		"inBreak": info.InBreak, "reason": info.Reason,
 	})
 }

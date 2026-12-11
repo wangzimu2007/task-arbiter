@@ -16,7 +16,7 @@ func testCal(t *testing.T) *Calendar {
 	    {"name":"停课考试期","start":"2027-01-04","end":"2027-01-15","enabled":true},
 	    {"name":"寒假","start":"2027-01-16","end":"2027-02-21","enabled":true}
 	  ],
-	  "makeupWorkdays":[],
+	  "makeupWorkdays":[{"date":"2027-01-31","reason":"春节调休","enabled":true}],
 	  "dateOverrides":[]
 	}`)
 	c, err := Parse(raw)
@@ -53,6 +53,18 @@ func TestAtSpringWeekOne(t *testing.T) {
 	}
 	if !got.IsTeachingDay || got.InBreak {
 		t.Fatalf("2/22 应是教学日：%+v", got)
+	}
+}
+
+func TestWeekendAndMakeupFacts(t *testing.T) {
+	c := testCal(t)
+	got := c.At(date(2026, 12, 12))
+	if !got.IsWeekend || got.IsMakeupWorkday || !got.IsTeachingDay {
+		t.Fatalf("12/12 周六：isWeekend=true,isMakeup=false,isTeachingDay=true，实际 %+v", got)
+	}
+	got = c.At(date(2027, 1, 31))
+	if !got.IsWeekend || !got.IsMakeupWorkday {
+		t.Fatalf("1/31 调休周日：isWeekend=true,isMakeup=true，实际 %+v", got)
 	}
 }
 
