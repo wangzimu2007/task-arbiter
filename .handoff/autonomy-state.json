@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T14:24:00+08:00",
+  "updatedAt": "2026-12-11T14:30:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "local-models-phase2",
-  "nextTaskId": "LM-3",
+  "nextTaskId": "LM-4",
   "tasks": [
     {
       "id": "T0",
@@ -161,7 +161,7 @@
     {
       "id": "LM-3",
       "title": "本地模型 holder 租约续期/过期回收",
-      "status": "pending",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [
         "internal/api/local_models_start.go",
@@ -172,7 +172,8 @@
         "托管 start 后按 TTL 续期",
         "进程退出/过期自动释放",
         "测试覆盖续期与释放"
-      ]
+      ],
+      "evidence": "5dcbe04 + local_models_keeper_test.go；单测通过、service 部署 health 200"
     },
     {
       "id": "LM-4",
@@ -254,9 +255,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T14:24:00+08:00",
-    "summary": "用户批准：纯云端 API 对话不占本地资源、不走 free；谷时可直接开工。已写入 AGENTS/skill/AUTONOMY。",
-    "next": "18:05 先查本地 canRun 决定 LM-3/重活；云端对话/API 不受 free 限制"
+    "at": "2026-12-11T14:30:00+08:00",
+    "summary": "LM-3 完成并部署：本地模型 holder 5 分钟巡检，<1h 自动续 4h，health 失联且过期自动回收；下载半静默规则已写入 network-policy/task-arbiter。",
+    "next": "LM-4 profile 校准；需 canRun=true/free 窗口，18:05 先查，必要时等 00:05"
   },
   "waitingUntil": null,
   "blockedReason": null

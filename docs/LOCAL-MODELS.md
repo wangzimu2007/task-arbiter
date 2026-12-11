@@ -46,3 +46,10 @@
 - 已实现：清单加载、预检、exclusive 准入、external holder 收养/释放、managed start/stop、grant 必填。
 - 待校准：Inkling/128K/Ollama 等模型的 `vramPeakGB`；媒体清单只作为独立线资料，不接媒体运行时。
 - WDDM/NVIDIA sysmem fallback：准入按峰值 + headroom，建议关闭 CUDA 系统内存回退；不能把共享内存当显存。
+
+## 6. holder 维护（LM-3）
+
+- 服务每 5 分钟巡检 BatchID 为 local-model:* 的持有者；
+- 租约剩余 <1 小时自动续到 4 小时；
+- health 失联且租约已过期才回收，不杀用户进程；
+- 手动 adopt 的 holder 24 小时，过期同样回收。
