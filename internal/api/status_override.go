@@ -230,6 +230,7 @@ func (s *Server) createStatusOverride(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("internal_error", err.Error()))
 		return
 	}
+	_ = s.Store.InsertEvent("status_override_created", "api", baseID+" "+req.Status+" "+startAt.Format(time.RFC3339)+"~"+endAt.Format(time.RFC3339), s.CurTime().Format("2006-01-02T15:04:05"))
 	apibase.WriteJSON(w, http.StatusOK, map[string]any{
 		"ok": true,
 		"override": statusOverrideView{
@@ -273,5 +274,6 @@ func (s *Server) handleStatusOverrideDelete(w http.ResponseWriter, r *http.Reque
 		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("internal_error", err.Error()))
 		return
 	}
+	_ = s.Store.InsertEvent("status_override_deleted", "api", fmt.Sprintf("%s removed=%d", id, removed), s.CurTime().Format("2006-01-02T15:04:05"))
 	apibase.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": removed})
 }

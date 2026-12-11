@@ -111,3 +111,8 @@ GET  /api/calendar/meta      # version/timezone/source/updatedAt/warnings
 ## P2 决策（2026-12-11）
 
 **暂不做**：当前只有一个学校/一套 Calendar，没有第二个 Calendar 或工作周期使用方。按计划“只在出现第二个学校/团队时做”，现在引入 `periods/workStart/blackoutDays` 抽象会增加迁移成本且没有验收对象。等第二使用方出现，再按 Ed-Fi Session/Calendar/CalendarDate 拆分。
+### P2 defer 证据（2026-12-12）
+
+- 生产 `Settings.SchoolCalendar` 只有一套 terms，没有 `calendars[]` 或第二套 Calendar；
+- 当前唯一使用方是 D-0 单校/单年级，没有第二个学校或工作周期验收对象；
+- 因此不实现 Ed-Fi 式多 Calendar 抽象，避免无验收对象的投机代码。出现第二使用方时按 `Session/Calendar/CalendarDate` 拆分。

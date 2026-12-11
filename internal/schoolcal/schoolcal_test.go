@@ -13,6 +13,7 @@ func testCal(t *testing.T) *Calendar {
 	    {"name":"2026-2027 春季学期","start":"2027-02-22","end":"2027-06-25","teachingStart":"2027-02-22","teachingEnd":"2027-06-25"}
 	  ],
 	  "holidays":[
+	    {"name":"元旦","start":"2027-01-01","end":"2027-01-03","enabled":true},
 	    {"name":"停课考试期","start":"2027-01-04","end":"2027-01-15","enabled":true},
 	    {"name":"寒假","start":"2027-01-16","end":"2027-02-21","enabled":true}
 	  ],
@@ -87,4 +88,28 @@ func TestRejectBadRange(t *testing.T) {
 
 func date(y int, m time.Month, d int) time.Time {
 	return time.Date(y, m, d, 10, 0, 0, 0, time.Local)
+}
+
+func TestBoundaryMatrix(t *testing.T) {
+	c := testCal(t)
+	cases := []struct {
+		date              string
+		teaching, inBreak bool
+		weekZero          bool
+	}{
+		{"2026-09-13", false, true, true},  // 教学期前一天
+		{"2026-09-14", true, false, false}, // 秋季第1周
+		{"2027-01-03", false, true, true},  // 教学期末日（元旦假期）
+		{"2027-01-04", false, true, true},  // 停课考试首日
+		{"2027-01-15", false, true, true},  // 停课考试末日
+		{"2027-02-21", false, true, true},  // 寒假末日
+		{"2027-02-22", true, false, false}, // 春季第1周
+	}
+	for _, tc := range cases {
+		d, _ := time.ParseInLocation("2006-01-02", tc.date, time.Local)
+		got := c.At(d)
+		if got.IsTeachingDay != tc.teaching || got.InBreak != tc.inBreak || (got.WeekNo == nil) != tc.weekZero {
+			t.Errorf("%s: %+v，期望 teaching=%v break=%v weekNil=%v", tc.date, got, tc.teaching, tc.inBreak, tc.weekZero)
+		}
+	}
 }
