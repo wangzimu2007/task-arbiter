@@ -94,3 +94,35 @@ func TestSchoolCalendarIfMatch(t *testing.T) {
 		t.Fatalf("旧 If-Match 应 409，实际 %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSchoolCalendarTimezoneMetaRange(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	s.DataDir = t.TempDir()
+	payload := map[string]any{
+		"timezone": "UTC",
+		"terms":    schoolCalPayload["terms"],
+		"holidays": schoolCalPayload["holidays"],
+	}
+	code, body := doAPI(t, s, http.MethodPut, "/api/calendar", payload, true)
+	if code != 200 {
+		t.Fatalf("PUT: %d %v", code, body)
+	}
+	// 进程本地是 Asia/Shanghai；查询 date 必须按校历 UTC 解释，不能掉到前一天。
+	code, body = doAPI(t, s, http.MethodGet, "/api/calendar?date=2026-12-12", nil, false)
+	if code != 200 || body["date"] != "2026-12-12" {
+		t.Fatalf("timezone 查询日期错：%d %v", code, body)
+	}
+	code, meta := doAPI(t, s, http.MethodGet, "/api/calendar/meta", nil, false)
+	if code != 200 || meta["configured"] != true || meta["timezone"] != "UTC" {
+		t.Fatalf("meta 错：%d %v", code, meta)
+	}
+	code, rng := doAPI(t, s, http.MethodGet, "/api/calendar?from=2027-01-03&to=2027-01-04", nil, false)
+	days, _ := rng["days"].([]any)
+	if code != 200 || len(days) != 2 {
+		t.Fatalf("range 应 2 天：%d %v", code, rng)
+	}
+	d1, _ := days[1].(map[string]any)
+	if d1["date"] != "2027-01-04" || d1["inBreak"] != true {
+		t.Fatalf("1/4 应停课：%v", d1)
+	}
+}

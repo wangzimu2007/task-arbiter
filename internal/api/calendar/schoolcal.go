@@ -18,6 +18,12 @@ import (
 // handleSchoolCalendarInfo GET /api/calendar?date=YYYY-MM-DD
 // 返回某天的学期/周次/教学日；未配置或坏 JSON 时 configured=false（fail-open）。
 func (s *Server) handleSchoolCalendarInfo(w http.ResponseWriter, r *http.Request) {
+	st, err := s.Store.Load()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
+		return
+	}
+	loc := s.schoolCalendarLocation(st)
 	from := strings.TrimSpace(r.URL.Query().Get("from"))
 	to := strings.TrimSpace(r.URL.Query().Get("to"))
 	if from != "" || to != "" {
@@ -27,17 +33,12 @@ func (s *Server) handleSchoolCalendarInfo(w http.ResponseWriter, r *http.Request
 	dateStr := strings.TrimSpace(r.URL.Query().Get("date"))
 	date := s.CurTime()
 	if dateStr != "" {
-		d, err := time.ParseInLocation("2006-01-02", dateStr, time.Local)
+		d, err := time.ParseInLocation("2006-01-02", dateStr, loc)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "date 必须是 YYYY-MM-DD"))
 			return
 		}
 		date = d
-	}
-	st, err := s.Store.Load()
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
-		return
 	}
 	info := apibase.SchoolCalendarInfo(st, date)
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -120,23 +121,24 @@ func (s *Server) backupSchoolCalendar(old []byte) (string, error) {
 }
 
 func (s *Server) handleSchoolCalendarRange(w http.ResponseWriter, r *http.Request, from, to string) {
+	st, err := s.Store.Load()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
+		return
+	}
 	if from == "" || to == "" {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "from/to 必须同时提供"))
 		return
 	}
-	a, err1 := time.ParseInLocation("2006-01-02", from, time.Local)
-	b, err2 := time.ParseInLocation("2006-01-02", to, time.Local)
+	loc := s.schoolCalendarLocation(st)
+	a, err1 := time.ParseInLocation("2006-01-02", from, loc)
+	b, err2 := time.ParseInLocation("2006-01-02", to, loc)
 	if err1 != nil || err2 != nil || b.Before(a) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "from/to 必须合法且 to>=from"))
 		return
 	}
 	if int(b.Sub(a).Hours()/24)+1 > 366 {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "区间最多 366 天"))
-		return
-	}
-	st, err := s.Store.Load()
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
 		return
 	}
 	days := []map[string]any{}
@@ -171,4 +173,13 @@ func (s *Server) handleSchoolCalendarMeta(w http.ResponseWriter, r *http.Request
 		"ok": true, "configured": len(st.Settings.SchoolCalendar) > 0,
 		"version": st.Settings.SchoolCalendarVersion, "timezone": tz,
 	})
+}
+
+func (s *Server) schoolCalendarLocation(st *core.State) *time.Location {
+	if cs, err := schoolcal.Parse(st.Settings.SchoolCalendar); err == nil {
+		if loc, err := time.LoadLocation(cs.Timezone); err == nil && loc != nil {
+			return loc
+		}
+	}
+	return time.Local
 }
