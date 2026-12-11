@@ -53,3 +53,28 @@
 - 租约剩余 <1 小时自动续到 4 小时；
 - health 失联且租约已过期才回收，不杀用户进程；
 - 手动 adopt 的 holder 24 小时，过期同样回收。
+## 7. LM-4 实测（2026-12-11 18:05–18:08）
+
+| 模型 | 上下文 | health 实测 | 全卡 used | 系统基线 | 结论 |
+|---|---|---|---|---|---|
+| qwen4-abliterated-262k | 262K | model=qwen4-abliterated-262k | 22,936 MiB | 4,181 MiB | manifest 22.7 可用，独占 |
+| qwen4-abliterated-128k | 128K | model=qwen4-abliterated | 23,021 MiB | 4,181 MiB | manifest 19.8 可用，独占 |
+| inkling-2-mini | 64K | model=Inkling-2-Mini-Unbound | 22,766 MiB | 4,222 MiB | manifest 18.6 可用，独占 |
+| ollama-qwen3.8-27b-abliterated | 32K | ollama ps 18GB/100% GPU | 22,517 MiB | 3,978 MiB | 32K 实测；默认 98K 在 24GB 卡不可用 |
+| ollama-qwen3.5-4b-memory-v2-q4 | 32K | 未实跑 | — | — | 小模型档，估算 4.2GB |
+
+> “全卡 used”包含 Windows/桌面基线，不等于模型单独占用；准入按 manifest 峰值+headroom。
+
+## 8. CLI（LM-5）
+
+```powershell
+.\scripts\local-models.ps1 -Action list
+.\scripts\local-models.ps1 -Action preflight -Model qwen4-abliterated-262k -Context 262k
+.\scripts\local-models.ps1 -Action adopt -Model qwen4-abliterated-262k -Context 262k
+.\scripts\local-models.ps1 -Action release -Model qwen4-abliterated-262k
+.\scripts\local-models.ps1 -Action start -Model qwen4-abliterated-262k -GrantId <grant-id>
+.\scripts\local-models.ps1 -Action stop -Model qwen4-abliterated-262k -StopProcess
+.\scripts\local-models.ps1 -Action status
+```
+
+GUI 未实现；CLI/API 是当前验收入口。

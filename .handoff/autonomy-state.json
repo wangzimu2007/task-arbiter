@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T18:10:00+08:00",
+  "updatedAt": "2026-12-11T18:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "local-models-phase2",
-  "nextTaskId": "LM-5",
+  "nextTaskId": "LM-6",
   "tasks": [
     {
       "id": "T0",
@@ -194,7 +194,7 @@
     {
       "id": "LM-5",
       "title": "本地模型管理 UI/文档收口",
-      "status": "pending",
+      "status": "done",
       "dependsOn": [
         "LM-3"
       ],
@@ -205,7 +205,8 @@
       "acceptance": [
         "列表/预检/收养入口可见",
         "文档含验收命令"
-      ]
+      ],
+      "evidence": "scripts/local-models.ps1（BOM+Parser 0 错，list/status 实测）；docs/LOCAL-MODELS.md 增实测表/CLI；GUI 明确未做"
     },
     {
       "id": "LM-6",
@@ -256,9 +257,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T18:10:00+08:00",
-    "summary": "LM-4 完成：262K 22936MiB、128K 23021MiB、Inkling 22766MiB、Ollama 27B 32K 22517MiB（18GB/100% GPU）；全部停止，GPU 回 4GB 级。",
-    "next": "LM-5 文档/收口；LM-6 最终对齐汇报"
+    "at": "2026-12-11T18:15:00+08:00",
+    "summary": "LM-5 完成：CLI list/preflight/adopt/release/start/stop/status 可用，文档补实测表；GUI 未做，已标注。",
+    "next": "LM-6 最终对齐汇报"
   },
   "waitingUntil": null,
   "blockedReason": null
