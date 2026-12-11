@@ -44,7 +44,7 @@
 
 - 依赖：T3；
 - 验收：probe/transcribe 真实任务、次数/撤销/过期、审计含 module/action/batchId；
-- 资源：谷时 GPU，按 arbiter 租约。
+- 资源：本地低占用窗/free，按 arbiter 租约；云端 API 成本才看 DeepSeek 谷时。
 
 ## 阶段 3：第二模块
 
