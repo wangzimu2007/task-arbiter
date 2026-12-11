@@ -1984,8 +1984,50 @@
     <button type="button" data-tab-btn="automation" aria-selected="false" data-i18n="tabs.automation">自动化</button>
     <button type="button" data-tab-btn="devices" aria-selected="false" data-i18n="tabs.devices">设备</button>
     <button type="button" data-tab-btn="history" aria-selected="false" data-i18n="tabs.history">历史</button>
+    <button type="button" data-tab-btn="localmodels" aria-selected="false">本地模型</button>
   </nav>
   <main>
+    <section data-tab="localmodels" hidden>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <div class="label">本地模型</div>
+            <div class="sub">清单/预检/收养/grant 一键启动；GPU 进程显存为 WDDM best-effort。</div>
+          </div>
+          <div class="row">
+            <button type="button" id="lmRefresh">刷新</button>
+            <button type="button" id="lmGpu">GPU 进程显存</button>
+          </div>
+        </div>
+        <div id="lmStatus" class="sub" style="margin-top:8px">就绪</div>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>模型</th><th>档位</th><th>独占</th><th>VRAM</th><th>上下文</th><th>操作</th></tr></thead>
+          <tbody id="lmModels"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="row">
+          <select id="lmModel" style="min-width:220px"></select>
+          <input id="lmContext" placeholder="上下文" style="width:100px">
+          <button type="button" id="lmPreflight">预检</button>
+          <button type="button" id="lmAdopt">收养</button>
+          <button type="button" id="lmOneClick" class="primary">一键授权并启动</button>
+          <button type="button" id="lmStop" class="danger">停止/释放</button>
+        </div>
+        <pre id="lmOut" style="margin-top:10px">等待操作</pre>
+      </div>
+      <div class="card">
+        <div class="label">当前持有者</div>
+        <pre id="lmHolders" style="margin-top:8px">无</pre>
+      </div>
+      <div class="card">
+        <div class="label">GPU 进程显存（best-effort）</div>
+        <pre id="lmGpuOut" style="margin-top:8px">点击上方按钮读取</pre>
+        <div class="sub">Windows 性能计数器可能高估；不能替代 nvidia-smi 总账本，也不能强制关闭 sysmem fallback。</div>
+      </div>
+    </section>
     <div class="row" data-tab="overview">
       <div class="card">
         <div data-i18n="stats.vram" class="label">VRAM 真可用</div>
@@ -15348,7 +15390,7 @@ function auditCategoryLabel(cat, tf) {
     }
 
     // ---------- 顶部 Tab 分区（长页面分屏；选择记忆在 localStorage） ----------
-    const MAIN_TAB_KEYS = ["overview", "tasks", "schedule", "automation", "devices", "history"];
+    const MAIN_TAB_KEYS = ["overview", "tasks", "schedule", "automation", "devices", "history", "localmodels"];
     function applyMainTab(name, persist) {
       const tab = MAIN_TAB_KEYS.indexOf(name) >= 0 ? name : "overview";
       document.querySelectorAll("[data-tab]").forEach((el) => {
@@ -20226,6 +20268,114 @@ function auditCategoryLabel(cat, tf) {
       close(); window.location.reload();
     } catch (err) { msg.textContent = "保存失败：" + String(err && err.message || err); }
   });
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const state = { models: [], byId: {} };
+  function app() {
+    if (!window.go || !window.go.main || !window.go.main.App) throw new Error("桌面绑定未就绪");
+    return window.go.main.App;
+  }
+  async function invoke(name, ...args) {
+    const fn = app()[name];
+    if (typeof fn !== "function") throw new Error("缺少桌面绑定：" + name);
+    const raw = await fn(...args);
+    let data; try { data = JSON.parse(raw); } catch (e) { data = { raw: raw }; }
+    return data;
+  }
+  function out(v) { $("lmOut").textContent = typeof v === "string" ? v : JSON.stringify(v, null, 2); }
+  function status(s) { $("lmStatus").textContent = s; }
+  function selectedModel() { return state.byId[$("lmModel").value] || null; }
+  async function refresh() {
+    status("加载清单…");
+    try {
+      const data = await invoke("LocalModelsList");
+      state.models = data.models || [];
+      state.byId = {};
+      $("lmModel").innerHTML = "";
+      $("lmModels").innerHTML = "";
+      state.models.forEach((m) => {
+        state.byId[m.id] = m;
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.id + "（" + m.displayName + "）";
+        $("lmModel").appendChild(opt);
+        const tr = document.createElement("tr");
+        const ctxs = (m.contexts || []).map((c) => c.name).join(" / ");
+        tr.innerHTML = "<td>" + m.id + "</td><td>" + m.class + "</td><td>" + (m.exclusiveGpu ? "是" : "否") + "</td><td>" + m.vramPeakGB + " GB</td><td>" + ctxs + "</td><td></td>";
+        const b = document.createElement("button");
+        b.textContent = "预检";
+        b.onclick = () => { $("lmModel").value = m.id; setContext(); preflight(); };
+        tr.lastElementChild.appendChild(b);
+        $("lmModels").appendChild(tr);
+      });
+      setContext();
+      status("清单 " + state.models.length + " 条");
+      loadHolders();
+    } catch (e) { status("加载失败"); out(String(e)); }
+  }
+  function setContext() {
+    const m = selectedModel();
+    if (m && m.contexts && m.contexts.length) $("lmContext").value = m.contexts[0].name;
+  }
+  async function preflight() {
+    const m = selectedModel(); if (!m) return;
+    try { out(await invoke("LocalModelPreflight", JSON.stringify({ model: m.id, context: $("lmContext").value }))); status("预检完成"); }
+    catch (e) { out(String(e)); status("预检失败"); }
+  }
+  async function adopt() {
+    const m = selectedModel(); if (!m) return;
+    try { out(await invoke("LocalModelAdopt", JSON.stringify({ model: m.id, context: $("lmContext").value }))); status("已收养"); loadHolders(); }
+    catch (e) { out(String(e)); status("收养失败"); }
+  }
+  async function oneClick() {
+    const m = selectedModel(); if (!m) return;
+    const ctx = $("lmContext").value;
+    $("lmOneClick").disabled = true;
+    status("签发桌面 grant…");
+    try {
+      const grant = await invoke("IssueApprovalGrant", JSON.stringify({
+        scope: "batch",
+        batchId: "local-model:" + m.id,
+        ttlMin: 5,
+        maxUses: 1,
+        vramGB: m.vramPeakGB || 0
+      }));
+      if (!grant.ok || !grant.grant || !grant.grant.id) throw new Error("签发 grant 失败：" + JSON.stringify(grant));
+      status("grant 已签发，启动模型…（可能需要数分钟）");
+      out(await invoke("LocalModelStart", JSON.stringify({ model: m.id, context: ctx, grantId: grant.grant.id })));
+      status("启动调用完成"); loadHolders();
+    } catch (e) { out(String(e)); status("一键启动失败"); }
+    finally { $("lmOneClick").disabled = false; }
+  }
+  async function stop() {
+    const m = selectedModel(); if (!m) return;
+    try { out(await invoke("LocalModelStop", JSON.stringify({ model: m.id, stopProcess: true }))); status("已停止/释放"); loadHolders(); }
+    catch (e) { out(String(e)); status("停止失败"); }
+  }
+  async function loadHolders() {
+    try {
+      const st = await invoke("GetState");
+      const tasks = {}; (st.tasks || []).forEach((t) => tasks[t.id] = t);
+      const rows = (st.leases || []).filter((l) => { const t = tasks[l.taskId]; return t && t.batchId && t.batchId.indexOf("local-model:") === 0; })
+        .map((l) => { const t = tasks[l.taskId]; return { model: t.batchId.replace("local-model:", ""), taskId: t.id, leaseId: l.id, status: t.status, expiresAt: l.expiresAt }; });
+      $("lmHolders").textContent = rows.length ? JSON.stringify(rows, null, 2) : "无";
+    } catch (e) { $("lmHolders").textContent = String(e); }
+  }
+  async function gpu() {
+    try { const data = await invoke("LocalModelGPUProcesses"); $("lmGpuOut").textContent = JSON.stringify(data, null, 2); }
+    catch (e) { $("lmGpuOut").textContent = String(e); }
+  }
+  $("lmRefresh").addEventListener("click", refresh);
+  $("lmGpu").addEventListener("click", gpu);
+  $("lmPreflight").addEventListener("click", preflight);
+  $("lmAdopt").addEventListener("click", adopt);
+  $("lmOneClick").addEventListener("click", oneClick);
+  $("lmStop").addEventListener("click", stop);
+  $("lmModel").addEventListener("change", setContext);
+  setTimeout(refresh, 300);
 })();
 </script>
 </body>

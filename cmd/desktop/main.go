@@ -338,6 +338,58 @@ func (a *App) GetState() (string, error) {
 	return string(b), err
 }
 
+// ---- 本地模型管理（桌面 tab）----
+
+func (a *App) LocalModelsList() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/local-models", nil)
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelPreflight(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/local-models/preflight", []byte(body))
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelAdopt(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/local-models/adopt", []byte(body))
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelRelease(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/local-models/release", []byte(body))
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelStart(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/local-models/start", []byte(body))
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelStop(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/local-models/stop", []byte(body))
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelGPUProcesses() (string, error) {
+	out, code := a.srv.HandleJSON("GET", "/api/local-models/gpu-processes", nil)
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelUpsert(body string) (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/local-models/models", []byte(body))
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelDelete(body string) (string, error) {
+	out, code := a.srv.HandleJSON("DELETE", "/api/local-models/models", []byte(body))
+	return a.result(out, code)
+}
+
+func (a *App) LocalModelsReload() (string, error) {
+	out, code := a.srv.HandleJSON("POST", "/api/local-models/reload", nil)
+	return a.result(out, code)
+}
+
 // Version 给前端显示。
 func (a *App) Version() string { return buildinfo.Snapshot().Version }
 

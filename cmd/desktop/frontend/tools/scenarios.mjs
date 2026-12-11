@@ -1419,7 +1419,7 @@ export const scenarios = [
       await page.click('#settingsOpen');
       await page.waitFor(() => document.getElementById('settingsMask').hidden === false, 4000);
       await page.click('#setNavAccess');
-      await page.waitFor(() => document.querySelectorAll('#presetGrid .preset-card').length === 6, 6000);
+      await page.waitFor(() => document.querySelectorAll('#presetGrid .preset-card').length === 7, 6000);
       const cards = await page.evaluate(() => ({
         n: document.querySelectorAll('#presetGrid .preset-card').length,
         order: [...document.querySelectorAll('#presetGrid .preset-card')].map((c) => c.dataset.preset),
@@ -3074,14 +3074,14 @@ export const scenarios = [
 // ---------- 17.4. 顶部 Tab 分区（长页面分屏）----------
 {
   name: 'tabs',
-  title: '顶部 Tab：6 个分区（设备/历史已拆开）、默认总览、切换显隐、日历归排期、跨 Tab 跳转自动切页、选择持久化',
+  title: '顶部 Tab：7 个分区（设备/历史已拆开）、默认总览、切换显隐、日历归排期、跨 Tab 跳转自动切页、选择持久化',
   run: async (page, { check }) => {
     // 固定从「总览」开始（避免上一次运行残留 localStorage）
     await page.evaluate(() => {
       try { localStorage.removeItem('arbiter.mainTab'); } catch (e) { /* ignore */ }
       if (window.__applyMainTab) window.__applyMainTab('overview', false);
     });
-    check('渲染 6 个分区 Tab', await page.evaluate(() => document.querySelectorAll('#mainTabs [data-tab-btn]').length === 6));
+    check('渲染 7 个分区 Tab', await page.evaluate(() => document.querySelectorAll('#mainTabs [data-tab-btn]').length === 7));
     check('默认选中「总览」', await page.evaluate(() => {
       const on = document.querySelector('#mainTabs [data-tab-btn].on');
       return !!on && on.dataset.tabBtn === 'overview' && on.getAttribute('aria-selected') === 'true';
@@ -3119,6 +3119,13 @@ export const scenarios = [
       const hid = (id) => { const el = document.getElementById(id); return !!el && el.hidden === true; };
       return vis('historySection') && hid('cpuCard') && hid('devicesCard');
     }));
+    await page.click('#mainTabs [data-tab-btn="localmodels"]');
+    check('切到「本地模型」：面板显示，其它分区隐藏', await page.evaluate(() => {
+      const vis = (sel) => { const el = document.querySelector(sel); return !!el && el.hidden === false; };
+      const hid = (sel) => { const el = document.querySelector(sel); return !!el && el.hidden === true; };
+      return vis('[data-tab="localmodels"]') && vis('#lmModels') && hid('#historySection') && hid('#trendCard');
+    }));
+    await page.click('#mainTabs [data-tab-btn="history"]');
     check('选择已持久化到 localStorage', await page.evaluate(() => localStorage.getItem('arbiter.mainTab') === 'history'));
     // 跨 Tab 跳转：从排期页对「待批准」（总览）调用 scrollIntoView，应自动切回总览
     await page.click('#mainTabs [data-tab-btn="schedule"]');

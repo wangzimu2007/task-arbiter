@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T18:45:00+08:00",
+  "updatedAt": "2026-12-11T18:50:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
@@ -298,7 +298,7 @@
         "桌面身份边界写清",
         "最终对齐报告"
       ],
-      "evidence": "Web UI /local-models/ui 200；GPU best-effort 端点 45 进程；桌面 grant 表单/边界文档"
+      "evidence": "Wails 原生 tab + 一键 grant/start；桌面构建 7F6E… 已部署；UI headless tabs PASS；GPU best-effort 端点"
     }
   ],
   "deploy": {
@@ -329,8 +329,8 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T18:45:00+08:00",
-    "summary": "三项缺口落地：Web UI、GPU per-process best-effort、桌面 grant 边界；全量 modelcatalog/core/api 测试绿；服务部署。",
+    "at": "2026-12-11T18:50:00+08:00",
+    "summary": "纯开发补齐：Wails 原生本地模型 tab、一键 grant 启动、GPU best-effort；桌面 hash 7F6E 已部署；tabs 场景 PASS。",
     "next": ""
   },
   "waitingUntil": null,

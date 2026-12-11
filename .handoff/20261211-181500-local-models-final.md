@@ -135,6 +135,6 @@ Invoke-RestMethod http://127.0.0.1:8787/api/media-models
 5. **全量测试**：本次 modelcatalog/core/api 全绿；历史上 TempDir cleanup flake 仍可能复现（测试基础设施，不是业务断言）。
 ## 11. 三项缺口的落地结果（2026-12-11 18:45）
 
-1. **GUI**：已实现 `http://127.0.0.1:8787/local-models/ui`（清单/预检/收养/grant 启动/停止/持有者/GPU 进程）；是服务端 Web UI，不是 Wails 内嵌页。
-2. **桌面 grant**：现有桌面“临时授权”表单可签 `batchId=local-model:<id>`；未做一键按钮，真实 Basalt managed start 仍需桌面手势 + CLI `start -GrantId`。
+1. **GUI**：已实现桌面 Wails 原生「本地模型」tab（清单/预检/收养/一键 grant 启动/停止/持有者/GPU 进程）；另保留服务端 Web UI `http://127.0.0.1:8787/local-models/ui`。
+2. **桌面 grant**：Wails tab 的「一键授权并启动」由桌面进程调用 `IssueApprovalGrant` 后调 `/start`，用户只需点一次；普通 shell 仍不能代签（安全边界保留）。真实模型启动仍需要一个桌面点击。
 3. **WDDM per-process**：已实现 `/api/local-models/gpu-processes`，读 Windows GPU Process Memory；实测能列进程但会高估（dwm 25GB），标注 best-effort，不用于准入，也不能强制关闭 sysmem fallback。
