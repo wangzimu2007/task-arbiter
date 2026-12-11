@@ -278,7 +278,9 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 		"now":           core.TimeOf(now),
 		"mode":          string(mode),
 		"currentWeek":   currentWeek,
-		"termStart":     st.Timetable.TermStart,
+		// 只增字段：旧线性周次，给不兼容 null 的消费方做过渡；新代码用 currentWeek。
+		"legacyWeek": core.WeekOf(st.Timetable.TermStart, now),
+		"termStart":  st.Timetable.TermStart,
 		// 只增字段：校历解析结果（含 inBreak/isTeachingDay/reason）。
 		"schoolCalendar": calInfo,
 		// T36：settings 走脱敏副本 —— 敏感字段（notifyWechatURL）不进任何 API 响应，

@@ -29,6 +29,9 @@ func TestStateCurrentWeekUsesSchoolCalendar(t *testing.T) {
 	if body["currentWeek"] != nil {
 		t.Fatalf("1/4 停课 currentWeek 应为 null，实际 %v", body["currentWeek"])
 	}
+	if body["legacyWeek"] == nil || body["legacyWeek"] == float64(0) {
+		t.Fatalf("legacyWeek 应保留旧线性值：%v", body["legacyWeek"])
+	}
 	sc, _ := body["schoolCalendar"].(map[string]any)
 	if sc == nil || sc["inBreak"] != true || sc["isTeachingDay"] != false {
 		t.Fatalf("1/4 schoolCalendar 应 inBreak=true/isTeachingDay=false：%v", sc)

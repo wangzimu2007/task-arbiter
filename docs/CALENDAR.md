@@ -54,6 +54,7 @@
 ## 行为
 
 - `/api/state.currentWeek`：有 `terms` 时按当前学期第 1 周起算；假期/停课/学期外为 `null`，不再线性增长。
+- `/api/state.legacyWeek`：旧 `termStart` 线性周次，只读兼容；新代码不要用。
 - `/api/state.schoolCalendar`：只增字段，返回 `term/weekNo/isTeachingDay/inBreak/reason/configured`。
 - `/api/state.awayWindows`：校历存在且当天非教学日时，不生成课表类 away。
 - `/api/state.currentAway`：同样过滤停课/假期。
