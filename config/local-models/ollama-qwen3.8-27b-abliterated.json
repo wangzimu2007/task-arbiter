@@ -42,6 +42,6 @@
     "gpu",
     "foreground-gpu"
   ],
-  "notes": "fileGB=15.41 权重 +0.87 mmproj；32K 实测 size_vram=16.97GiB、峰值增量约18.5GB；Modelfile num_ctx 98304 在 24GB 卡必爆，必须 pin 32K；managed=false，无独立启停脚本。",
+  "notes": "fileGB=15.41 权重 +0.87 mmproj；32K 实测 size_vram=16.97GiB、峰值增量约18.5GB；Modelfile num_ctx 98304 在 24GB 卡必爆，必须 pin 32K；managed=false，无独立启停脚本；2026-12-11 18:08 实测 ollama ps 18GB/100% GPU, 32K：全卡 used 22517 MiB（系统基线约 3978 MiB），峰值未超 manifest。",
   "class": "heavy"
 }

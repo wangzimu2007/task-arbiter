@@ -30,6 +30,6 @@
     "gpu",
     "foreground-gpu"
   ],
-  "notes": "实测 cuda0 17.3GiB + ram 2.3GiB + kv 1.5GiB + reserve 1.0；health alias 无 -128k 后缀。",
+  "notes": "实测 cuda0 17.3GiB + ram 2.3GiB + kv 1.5GiB + reserve 1.0；health alias 无 -128k 后缀；2026-12-11 18:06 实测 loaded 128K：全卡 used 23021 MiB（系统基线约 4181 MiB），峰值未超 manifest。",
   "class": "heavy"
 }
