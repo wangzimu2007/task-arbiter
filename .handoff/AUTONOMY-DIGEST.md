@@ -159,3 +159,10 @@
 ## 2026-12-11 18:10
 
 - LM-4 实测完成：262K/128K/Inkling/Ollama 27B 32K；全卡 used 约 22.5–23.0GB，manifest notes 已补；模型全部停止。
+
+
+## 2026-12-11 23:10
+
+- T1 enforce 完成：release/renew/delete 非 holder 返回 403 `not_lease_holder`，桌面身份豁免；commit `21d0e4c`，全量 internal 测试绿，服务已部署 health 对上。
+- 残留：callerPID 反查不到时保持旧行为（fail-open），已在 PENDING-FIXES 记为残余风险。
+- 下一阶段：CAL-P0（timezone/日期口径/一致性校验/If-Match/legacyWeek/边界测试）；CAL-P1、CAL-P2 已入 autonomy-state。
