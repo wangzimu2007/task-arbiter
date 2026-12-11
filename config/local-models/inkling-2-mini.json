@@ -2,22 +2,34 @@
   "id": "inkling-2-mini",
   "displayName": "Inkling 2 Mini NVFP4",
   "backend": "basalt",
-  "class": "medium",
-  "managed": false,
+  "managed": true,
   "exclusiveGpu": true,
-  "vramPeakGB": 20.0,
-  "ramPeakGB": 1.0,
+  "vramPeakGB": 18.6,
+  "ramPeakGB": 0.9,
   "fileGB": 18.38,
-  "port": 0,
-  "healthUrl": "",
-  "healthModel": "inkling-2-mini",
-  "startScript": "",
-  "stopScript": "",
+  "port": 8095,
+  "healthUrl": "http://127.0.0.1:8095/health",
+  "healthModel": "Inkling-2-Mini-Unbound",
+  "startScript": "D:\\qwen-image-2.1\\启动Basalt.ps1",
+  "stopScript": "D:\\qwen-image-2.1\\停止Basalt.ps1",
   "launchKind": "powershell",
   "contexts": [
-    {"name": "default", "maxContext": 32768, "kvCacheGB": 1.5, "vramPeakGB": 20.0}
+    {
+      "name": "default",
+      "maxContext": 65536,
+      "kvCacheGB": 1.5,
+      "vramPeakGB": 18.6
+    }
   ],
-  "allowedCoTasks": ["cpu", "network", "cloud-game"],
-  "forbiddenCoTasks": ["gpu"],
-  "notes": "仅按文件 18.38GB 估算，尚未实测；managed=false，不指向不存在的启动脚本。"
+  "allowedCoTasks": [
+    "cpu",
+    "network",
+    "cloud-game"
+  ],
+  "forbiddenCoTasks": [
+    "gpu",
+    "foreground-gpu"
+  ],
+  "notes": "实测 cuda0 16.2GiB + ram 0.9GiB；kv 行缺失，暂用 1.5GiB 估算；启动器为 basalt_config.json（65536）。",
+  "class": "heavy"
 }

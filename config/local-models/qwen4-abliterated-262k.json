@@ -2,12 +2,11 @@
   "id": "qwen4-abliterated-262k",
   "displayName": "Qwen4 35B 262K",
   "backend": "basalt",
-  "class": "heavy",
   "managed": true,
   "exclusiveGpu": true,
   "vramPeakGB": 22.7,
   "ramPeakGB": 0.9,
-  "fileGB": 18.7,
+  "fileGB": 32.02,
   "port": 8095,
   "healthUrl": "http://127.0.0.1:8095/health",
   "healthModel": "qwen4-abliterated-262k",
@@ -15,10 +14,22 @@
   "stopScript": "D:\\qwen-image-2.1\\停止Basalt.ps1",
   "launchKind": "powershell",
   "contexts": [
-    {"name": "262k", "maxContext": 262144, "kvCacheGB": 3.0, "vramPeakGB": 22.7},
-    {"name": "128k", "maxContext": 131072, "kvCacheGB": 1.5, "vramPeakGB": 21.0}
+    {
+      "name": "262k",
+      "maxContext": 262144,
+      "kvCacheGB": 3.0,
+      "vramPeakGB": 22.7
+    }
   ],
-  "allowedCoTasks": ["cpu", "network", "cloud-game"],
-  "forbiddenCoTasks": ["gpu", "foreground-gpu"],
-  "notes": "Basalt 配置 vram-reserve-mib=1024、kv=nvfp4、spec=8；实测权重 18.7GiB CUDA + 0.9GiB RAM，262K KV 上限 3.0GiB；启动后只剩约 1-2GB 显存，必须独占 GPU。128k 档为估算，需要单独启动配置校准。"
+  "allowedCoTasks": [
+    "cpu",
+    "network",
+    "cloud-game"
+  ],
+  "forbiddenCoTasks": [
+    "gpu",
+    "foreground-gpu"
+  ],
+  "notes": "实测 cuda0 18.7GiB + ram 0.9GiB；KV 上限 3.0GiB 来自 kv=int8 旧日志，nvfp4 下待复测；fileGB 为模型文件 32.02GiB，不是 cuda 权重。",
+  "class": "heavy"
 }

@@ -1,0 +1,36 @@
+{
+  "id": "ollama-qwen3.5-4b-memory-v2-q4",
+  "displayName": "Ollama Qwen3.5 4B",
+  "backend": "ollama",
+  "managed": false,
+  "exclusiveGpu": false,
+  "vramPeakGB": 4.2,
+  "ramPeakGB": 0.5,
+  "fileGB": 2.52,
+  "port": 11434,
+  "healthUrl": "",
+  "healthModel": "",
+  "startScript": "",
+  "stopScript": "",
+  "launchKind": "",
+  "contexts": [
+    {
+      "name": "default",
+      "maxContext": 32768,
+      "kvCacheGB": 1.0,
+      "vramPeakGB": 4.2
+    }
+  ],
+  "allowedCoTasks": [
+    "cpu",
+    "network",
+    "cloud-game",
+    "office"
+  ],
+  "forbiddenCoTasks": [
+    "gpu",
+    "foreground-gpu"
+  ],
+  "notes": "llm-policy 记 estVramMiB=4200；小模型可与轻任务共存，但仍需实际 free VRAM 检查。",
+  "class": "small"
+}

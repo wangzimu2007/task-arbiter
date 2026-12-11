@@ -1,0 +1,35 @@
+{
+  "id": "qwen4-abliterated-128k",
+  "displayName": "Qwen4 35B 128K",
+  "backend": "basalt",
+  "managed": true,
+  "exclusiveGpu": true,
+  "vramPeakGB": 19.8,
+  "ramPeakGB": 2.3,
+  "fileGB": 32.02,
+  "port": 8095,
+  "healthUrl": "http://127.0.0.1:8095/health",
+  "healthModel": "qwen4-abliterated",
+  "startScript": "D:\\qwen-image-2.1\\启动BasaltQwen4.ps1",
+  "stopScript": "D:\\qwen-image-2.1\\停止Basalt.ps1",
+  "launchKind": "powershell",
+  "contexts": [
+    {
+      "name": "128k",
+      "maxContext": 131072,
+      "kvCacheGB": 1.5,
+      "vramPeakGB": 19.8
+    }
+  ],
+  "allowedCoTasks": [
+    "cpu",
+    "network",
+    "cloud-game"
+  ],
+  "forbiddenCoTasks": [
+    "gpu",
+    "foreground-gpu"
+  ],
+  "notes": "实测 cuda0 17.3GiB + ram 2.3GiB + kv 1.5GiB + reserve 1.0；health alias 无 -128k 后缀。",
+  "class": "heavy"
+}

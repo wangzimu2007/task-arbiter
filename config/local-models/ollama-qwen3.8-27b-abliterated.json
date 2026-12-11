@@ -1,0 +1,47 @@
+{
+  "id": "ollama-qwen3.8-27b-abliterated",
+  "displayName": "Ollama Qwen3.8 27B",
+  "backend": "ollama",
+  "managed": false,
+  "exclusiveGpu": true,
+  "vramPeakGB": 19.5,
+  "ramPeakGB": 0.5,
+  "fileGB": 17.48,
+  "port": 11434,
+  "healthUrl": "",
+  "healthModel": "",
+  "startScript": "",
+  "stopScript": "",
+  "launchKind": "",
+  "contexts": [
+    {
+      "name": "32k",
+      "maxContext": 32768,
+      "kvCacheGB": 2.0,
+      "vramPeakGB": 19.5
+    },
+    {
+      "name": "16k",
+      "maxContext": 16384,
+      "kvCacheGB": 1.0,
+      "vramPeakGB": 16.0
+    },
+    {
+      "name": "8k",
+      "maxContext": 8192,
+      "kvCacheGB": 0.5,
+      "vramPeakGB": 15.5
+    }
+  ],
+  "allowedCoTasks": [
+    "cpu",
+    "network",
+    "cloud-game"
+  ],
+  "forbiddenCoTasks": [
+    "gpu",
+    "foreground-gpu"
+  ],
+  "notes": "fileGB=15.41 权重 +0.87 mmproj；32K 实测 size_vram=16.97GiB、峰值增量约18.5GB；Modelfile num_ctx 98304 在 24GB 卡必爆，必须 pin 32K；managed=false，无独立启停脚本。",
+  "class": "heavy"
+}

@@ -115,6 +115,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/local-models/release", s.ServeLocalModelRelease)
 	mux.HandleFunc("/api/local-models/start", s.ServeLocalModelStart)
 	mux.HandleFunc("/api/local-models/stop", s.ServeLocalModelStop)
+	// 媒体模型只读清单（独立线；不接媒体运行时）。
+	mux.HandleFunc("/api/media-models", s.ServeMediaModels)
 	mux.HandleFunc("/api/approval/grants", s.handleGrants)
 	mux.HandleFunc("/api/approval/grants/", s.handleGrantByID)
 	// CARD-A：network 权重/速率租约明细（只读，独立于 /api/state）。
