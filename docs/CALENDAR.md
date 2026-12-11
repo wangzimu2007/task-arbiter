@@ -65,3 +65,9 @@
 - `2027-01-04`：`weekNo=null`、`isTeachingDay=false`、`inBreak=true`、`awayWindows=[]`。
 - `2027-02-22`：`weekNo=1`、`isTeachingDay=true`、`inBreak=false`。
 - `2026-12-11`（秋季）：`weekNo=13`。
+
+## 区间查询与 meta
+
+- `GET /api/calendar?from=2027-01-01&to=2027-01-15`：最多 366 天，返回 `days[]` + `version`。
+- `GET /api/calendar/meta`：返回 `configured/version/timezone`。
+- 临时 free/reserved 不再写成课表块，统一走既有 `POST /api/status-overrides`（`date/endDate/start/end/status=free|reserved`，窗口到期自动失效），并保留审计/列表/删除入口。

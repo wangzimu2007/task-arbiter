@@ -23,6 +23,7 @@ type Server struct {
 // Register 把课表/保留段路由挂到 mux 上（路径与拆分前完全一致）。
 func Register(mux *http.ServeMux, base *apibase.Server) {
 	s := &Server{Server: base}
+	mux.HandleFunc("/api/calendar/meta", s.handleSchoolCalendarMeta)
 	mux.HandleFunc("/api/calendar", s.handleCalendar)
 	mux.HandleFunc("/api/calendar/delete", s.handleCalendarDelete)
 	mux.HandleFunc("/api/reserved", s.handleReserved)

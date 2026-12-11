@@ -18,6 +18,12 @@ import (
 // handleSchoolCalendarInfo GET /api/calendar?date=YYYY-MM-DD
 // 返回某天的学期/周次/教学日；未配置或坏 JSON 时 configured=false（fail-open）。
 func (s *Server) handleSchoolCalendarInfo(w http.ResponseWriter, r *http.Request) {
+	from := strings.TrimSpace(r.URL.Query().Get("from"))
+	to := strings.TrimSpace(r.URL.Query().Get("to"))
+	if from != "" || to != "" {
+		s.handleSchoolCalendarRange(w, r, from, to)
+		return
+	}
 	dateStr := strings.TrimSpace(r.URL.Query().Get("date"))
 	date := s.CurTime()
 	if dateStr != "" {
@@ -111,4 +117,58 @@ func (s *Server) backupSchoolCalendar(old []byte) (string, error) {
 		return "", err
 	}
 	return p, nil
+}
+
+func (s *Server) handleSchoolCalendarRange(w http.ResponseWriter, r *http.Request, from, to string) {
+	if from == "" || to == "" {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "from/to 必须同时提供"))
+		return
+	}
+	a, err1 := time.ParseInLocation("2006-01-02", from, time.Local)
+	b, err2 := time.ParseInLocation("2006-01-02", to, time.Local)
+	if err1 != nil || err2 != nil || b.Before(a) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "from/to 必须合法且 to>=from"))
+		return
+	}
+	if int(b.Sub(a).Hours()/24)+1 > 366 {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "区间最多 366 天"))
+		return
+	}
+	st, err := s.Store.Load()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
+		return
+	}
+	days := []map[string]any{}
+	for d := a; !d.After(b); d = d.AddDate(0, 0, 1) {
+		info := apibase.SchoolCalendarInfo(st, d)
+		days = append(days, map[string]any{
+			"date": info.Date, "term": info.Term, "weekNo": info.WeekNo,
+			"isTeachingDay": info.IsTeachingDay, "isWeekend": info.IsWeekend,
+			"isMakeupWorkday": info.IsMakeupWorkday, "inBreak": info.InBreak,
+			"reason": info.Reason,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "from": from, "to": to, "days": days, "version": st.Settings.SchoolCalendarVersion})
+}
+
+// handleSchoolCalendarMeta GET /api/calendar/meta
+func (s *Server) handleSchoolCalendarMeta(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 GET"))
+		return
+	}
+	st, err := s.Store.Load()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody("state_corrupted", err.Error()))
+		return
+	}
+	tz := "Asia/Shanghai"
+	if c, err := schoolcal.Parse(st.Settings.SchoolCalendar); err == nil && c.Timezone != "" {
+		tz = c.Timezone
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "configured": len(st.Settings.SchoolCalendar) > 0,
+		"version": st.Settings.SchoolCalendarVersion, "timezone": tz,
+	})
 }
