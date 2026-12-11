@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-12T00:03:00+08:00",
+  "updatedAt": "2026-12-12T00:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
@@ -360,8 +360,8 @@
         "未决策则保持 todo/blocked"
       ],
       "estimate_minutes": 240,
-      "note": "2026-12-11 23:17 评估后 deferred：当前只有一个学校/一套 Calendar，Ed-Fi 式多 Calendar/工作周期抽象没有第二个使用方；按计划 P2 只在出现第二学校/团队时做，避免过度设计。",
-      "evidence": "决策记录 docs/SCHOOL-CALENDAR-PLAN.md；无第二 Calendar 需求，不写投机代码"
+      "note": "可验收 defer：生产仅一套 Calendar，无第二使用方；证据 docs/SCHOOL-CALENDAR-PLAN.md",
+      "evidence": "P2 defer 证据已写文档，未写投机抽象"
     }
   ],
   "deploy": {
