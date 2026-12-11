@@ -57,7 +57,7 @@ func TestExclusiveGPUAdmission(t *testing.T) {
 	base := func() *core.State {
 		st := freeState()
 		st.Resources = map[string]core.Resource{
-			"gpu": {Capacity: 1}, "cpu": {Capacity: 2},
+			"gpu": {Capacity: 2}, "cpu": {Capacity: 2},
 		}
 		st.Leases = []core.Lease{{
 			ID: "lease-normal", TaskID: "task-normal",

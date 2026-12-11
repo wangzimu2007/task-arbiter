@@ -89,3 +89,12 @@ GUI 未实现；CLI/API 是当前验收入口。
 5. CLI：`.\scripts\local-models.ps1 -Action start -Model <id> -GrantId <grant-id>`
 
 边界：普通 shell / 无桌面身份的会话签发会被 `desktop_identity_mismatch` 拒绝，这是安全设计；必须由桌面端用户手势签发。真实 Basalt start 因此需要桌面端操作一次，不能由无头会话代替。
+## 10. 运行时模型注册/更新/删除（LM-9）
+
+仅桌面身份可用（`RequireDesktopCapability`；普通 shell 调会被桌面身份链拒绝）：
+
+- `POST /api/local-models/models`：body `{"model":{...},"overwrite":true}` 或直接 manifest；`<id>.json` 原子写，保留原权限。
+- `DELETE /api/local-models/models`：body `{"id":"..."}` 或 `{"model":"..."}`；active holder 拒绝（`model_in_use`）。
+- `POST /api/local-models/reload`：重读并校验目录，坏清单 503 `catalog_unavailable`。
+
+错误码：`model_exists` / `duplicate_model_id` / `model_id_mismatch` / `model_in_use` / `invalid_id`。
