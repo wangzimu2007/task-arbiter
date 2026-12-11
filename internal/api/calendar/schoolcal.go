@@ -39,6 +39,7 @@ func (s *Server) handleSchoolCalendarInfo(w http.ResponseWriter, r *http.Request
 		"isTeachingDay": info.IsTeachingDay, "isWeekend": info.IsWeekend,
 		"isMakeupWorkday": info.IsMakeupWorkday, "inBreak": info.InBreak,
 		"reason": info.Reason, "configured": info.Configured,
+		"version": st.Settings.SchoolCalendarVersion,
 	})
 }
 
@@ -54,8 +55,14 @@ func (s *Server) handleSchoolCalendarPut(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_calendar", err.Error()))
 		return
 	}
+	ifMatch := strings.Trim(strings.TrimSpace(r.Header.Get("If-Match")), `"`)
 	var backup string
+	var nextVersion int
+	errVersionMismatch := fmt.Errorf("calendar version mismatch")
 	if err := s.Store.Update(func(st *core.State) error {
+		if ifMatch != "" && ifMatch != fmt.Sprintf("%d", st.Settings.SchoolCalendarVersion) {
+			return errVersionMismatch
+		}
 		old := st.Settings.SchoolCalendar
 		if len(old) > 0 {
 			var bErr error
@@ -65,8 +72,14 @@ func (s *Server) handleSchoolCalendarPut(w http.ResponseWriter, r *http.Request)
 			}
 		}
 		st.Settings.SchoolCalendar = append(json.RawMessage(nil), raw...)
+		st.Settings.SchoolCalendarVersion++
+		nextVersion = st.Settings.SchoolCalendarVersion
 		return nil
 	}); err != nil {
+		if err == errVersionMismatch {
+			writeJSON(w, http.StatusConflict, errBody("calendar_version_mismatch", "If-Match 与当前版本不一致，请重新 GET 后重试"))
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, errBody("internal_error", err.Error()))
 		return
 	}
@@ -75,7 +88,7 @@ func (s *Server) handleSchoolCalendarPut(w http.ResponseWriter, r *http.Request)
 		"ok": true, "backup": backup, "date": info.Date, "term": info.Term,
 		"weekNo": info.WeekNo, "isTeachingDay": info.IsTeachingDay,
 		"isWeekend": info.IsWeekend, "isMakeupWorkday": info.IsMakeupWorkday,
-		"inBreak": info.InBreak, "reason": info.Reason,
+		"inBreak": info.InBreak, "reason": info.Reason, "version": nextVersion,
 	})
 }
 

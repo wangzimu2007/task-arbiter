@@ -613,6 +613,8 @@ type Settings struct {
 	// SchoolCalendar 是 D-0 经 PUT /api/calendar 录入的校历原文（同构
 	// signin-calendar.json，可选 terms）。空/坏 JSON 时 fail-open 回旧 WeekOf。
 	SchoolCalendar json.RawMessage `json:"schoolCalendar,omitempty"`
+	// SchoolCalendarVersion 是 PUT /api/calendar 的乐观锁版本；GET 返回，PUT 可用 If-Match。
+	SchoolCalendarVersion int `json:"schoolCalendarVersion,omitempty"`
 	// HistoryRetentionDays 是「实测耗时历史」的留存天数，可为任意天数：0 = 一直留存。
 	// 合法范围 0..3650（POST /api/settings 校验），由 apibase.PruneDurations 执行裁剪；
 	// 前端下拉里的 30/90/180/365 只是便利档位，不是唯一合法值。

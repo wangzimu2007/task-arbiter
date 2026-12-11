@@ -26,7 +26,7 @@
 
 ### PUT /api/calendar
 
-整份覆盖，写前备份旧版到 `<数据目录>/school-calendar.bak-<yyyyMMdd-HHmmss>.json`。
+整份覆盖，写前备份旧版到 `<数据目录>/school-calendar.bak-<yyyyMMdd-HHmmss>.json`。响应返回 `version`；写入可带 `If-Match: "<version>"`，不一致返回 409 `calendar_version_mismatch`。
 
 数据与 D-0 `tools\signin-calendar.json` 同构，新增可选 `terms`：
 
@@ -49,7 +49,7 @@
 }
 ```
 
-最低校验：JSON 可解析、日期合法、`end >= start`。`enabled=false` 的假期/覆盖忽略。
+最低校验：JSON 可解析、日期合法、`end >= start`、term 不重叠、teaching 范围在 term 内、dateOverrides 不重复、timezone 是合法 IANA 名。**`start`/`end` 均为 inclusive（含当天）**；OneRoster/Aeries 的 exclusive end 导入时要减一天。`enabled=false` 的假期/覆盖忽略。
 
 ## 行为
 

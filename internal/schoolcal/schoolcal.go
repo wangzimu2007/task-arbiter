@@ -10,6 +10,7 @@ import (
 // Calendar 是校历的最小同构扩展：保留 D-0 signin-calendar.json 的
 // holidays/makeupWorkdays/dateOverrides，并新增 terms 学期边界。
 type Calendar struct {
+	Timezone       string          `json:"timezone,omitempty"`
 	Terms          []Term          `json:"terms,omitempty"`
 	Holidays       []Holiday       `json:"holidays,omitempty"`
 	MakeupWorkdays []MakeupWorkday `json:"makeupWorkdays,omitempty"`
@@ -68,15 +69,35 @@ func Parse(raw []byte) (*Calendar, error) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, fmt.Errorf("校历 JSON 解析失败：%w", err)
 	}
-	for _, t := range c.Terms {
-		if err := checkRange(t.Start, t.End); err != nil {
-			return nil, fmt.Errorf("term %q：%w", t.Name, err)
+	if c.Timezone == "" {
+		c.Timezone = "Asia/Shanghai"
+	}
+	if _, err := time.LoadLocation(c.Timezone); err != nil {
+		return nil, fmt.Errorf("timezone 非法：%w", err)
+	}
+	for i := range c.Terms {
+		if err := validateTerm(&c.Terms[i]); err != nil {
+			return nil, err
 		}
-		if t.TeachingStart != "" && t.TeachingEnd != "" {
-			if err := checkRange(t.TeachingStart, t.TeachingEnd); err != nil {
-				return nil, fmt.Errorf("term %q teaching：%w", t.Name, err)
+	}
+	// term 不得重叠（同一时刻只能属于一个学期）。
+	for i := 0; i < len(c.Terms); i++ {
+		a0, _ := day(c.Terms[i].Start)
+		a1, _ := day(c.Terms[i].End)
+		for j := i + 1; j < len(c.Terms); j++ {
+			b0, _ := day(c.Terms[j].Start)
+			b1, _ := day(c.Terms[j].End)
+			if !a1.Before(b0) && !b1.Before(a0) {
+				return nil, fmt.Errorf("term 重叠：%q 与 %q", c.Terms[i].Name, c.Terms[j].Name)
 			}
 		}
+	}
+	seenOverride := map[string]bool{}
+	for _, o := range c.DateOverrides {
+		if seenOverride[o.Date] {
+			return nil, fmt.Errorf("dateOverrides 重复日期：%s", o.Date)
+		}
+		seenOverride[o.Date] = true
 	}
 	for _, h := range c.Holidays {
 		if err := checkRange(h.Start, h.End); err != nil {
@@ -111,6 +132,32 @@ func checkRange(start, end string) error {
 	return nil
 }
 
+func validateTerm(t *Term) error {
+	if err := checkRange(t.Start, t.End); err != nil {
+		return fmt.Errorf("term %q：%w", t.Name, err)
+	}
+	if t.TeachingStart == "" && t.TeachingEnd == "" {
+		return nil
+	}
+	if t.TeachingStart == "" || t.TeachingEnd == "" {
+		return fmt.Errorf("term %q teachingStart/End 必须成对", t.Name)
+	}
+	s, _ := day(t.TeachingStart)
+	e, _ := day(t.TeachingEnd)
+	ts, err := day(t.Start)
+	if err != nil {
+		return err
+	}
+	te, err := day(t.End)
+	if err != nil {
+		return err
+	}
+	if s.Before(ts) || e.After(te) || e.Before(s) {
+		return fmt.Errorf("term %q teaching 范围必须在 term 内且 end>=start", t.Name)
+	}
+	return nil
+}
+
 func day(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -128,6 +175,10 @@ func (c *Calendar) At(date time.Time) Info {
 		out.Configured = false
 		return out
 	}
+	if loc, err := time.LoadLocation(c.Timezone); err == nil && loc != nil {
+		date = date.In(loc)
+	}
+	out.Date = date.Format("2006-01-02")
 	out.HasTerms = len(c.Terms) > 0
 	date = time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
 	out.IsWeekend = date.Weekday() == time.Saturday || date.Weekday() == time.Sunday

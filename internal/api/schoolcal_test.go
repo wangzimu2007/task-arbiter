@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,5 +72,25 @@ func TestSchoolCalendarBadJSONRejected(t *testing.T) {
 	code, body := doAPI(t, s, http.MethodPut, "/api/calendar", map[string]any{"terms": []any{map[string]any{"start": "bad"}}}, true)
 	if code != 400 || body["error"] != "invalid_calendar" {
 		t.Fatalf("坏校历应 400 invalid_calendar：%d %v", code, body)
+	}
+}
+
+func TestSchoolCalendarIfMatch(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	s.DataDir = t.TempDir()
+	code, body := doAPI(t, s, http.MethodPut, "/api/calendar", schoolCalPayload, true)
+	if code != 200 || body["version"] != float64(1) {
+		t.Fatalf("首次 PUT version 应为 1：%d %v", code, body)
+	}
+	// 旧版本 If-Match 必须 409，不能覆盖。
+	req := localReq(httptest.NewRequest(http.MethodPut, "/api/calendar", bytes.NewReader(mustJSON(t, schoolCalPayload))))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(apibase.HeaderClient, apibase.ClientDesktop)
+	req.Header.Set(apibase.HeaderDesktopCap, s.DesktopCapability())
+	req.Header.Set("If-Match", `"0"`)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("旧 If-Match 应 409，实际 %d %s", rec.Code, rec.Body.String())
 	}
 }
