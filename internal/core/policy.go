@@ -103,7 +103,10 @@ type VolumeStat struct {
 // AdmitConfig 是准入阈值，与 v1 的 POLICY 对齐。
 type AdmitConfig struct {
 	VramHeadroomGB float64 // 默认 2
-	RamHeadroomGB  float64 // 默认 2
+	// ExclusiveVramHeadroomGB 是独占 GPU 任务使用的安全余量；默认 0.5。
+	// 只对 Task.ExclusiveGPU 生效，不降低普通任务的 2GB 全局余量。
+	ExclusiveVramHeadroomGB float64
+	RamHeadroomGB           float64 // 默认 2
 
 	GPUExclusiveLinePct int     // 默认 60
 	GPUShareCeilingPct  int     // 默认 85
@@ -156,13 +159,14 @@ func clampNonNegative(v float64) float64 {
 // DefaultAdmitConfig 返回与 v1 一致的缺省阈值。
 func DefaultAdmitConfig() AdmitConfig {
 	return AdmitConfig{
-		VramHeadroomGB:      2,
-		RamHeadroomGB:       2,
-		GPUExclusiveLinePct: 60,
-		GPUShareCeilingPct:  85,
-		SmallTaskMaxVramGB:  6,
-		CPUGatePct:          95,
-		IGPUSharedBudgetGB:  8,
+		VramHeadroomGB:          2,
+		ExclusiveVramHeadroomGB: 0.5,
+		RamHeadroomGB:           2,
+		GPUExclusiveLinePct:     60,
+		GPUShareCeilingPct:      85,
+		SmallTaskMaxVramGB:      6,
+		CPUGatePct:              95,
+		IGPUSharedBudgetGB:      8,
 		NeedDefaults: map[string]Need{
 			"game":    {8, 12},
 			"game-bg": {10, 12},
@@ -296,9 +300,31 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 			return false, "GPU 探针不可用（degraded），拒绝准入"
 		}
 		real := p.VramTotalGB - p.VramUsedGB - reservedAmount(st, "vram")
-		if need.VramGB > 0 && real < need.VramGB+cfg.VramHeadroomGB {
+		headroom := cfg.VramHeadroomGB
+		if t.ExclusiveGPU && cfg.ExclusiveVramHeadroomGB > 0 {
+			headroom = cfg.ExclusiveVramHeadroomGB
+		}
+		if need.VramGB > 0 && real < need.VramGB+headroom {
 			return false, fmt.Sprintf("显存不足：真可用 %.1fGB < 需 %.1f+%.1fGB",
-				real, need.VramGB, cfg.VramHeadroomGB)
+				real, need.VramGB, headroom)
+		}
+		if t.ExclusiveGPU {
+			for _, l := range st.Leases {
+				if l.Resources["gpu"] > 0 {
+					return false, "GPU 已被其他租约占用，独占任务不能启动"
+				}
+			}
+		} else {
+			for _, l := range st.Leases {
+				if l.Resources["gpu"] == 0 {
+					continue
+				}
+				for i := range st.Tasks {
+					if st.Tasks[i].ID == l.TaskID && st.Tasks[i].ExclusiveGPU {
+						return false, "GPU 已被独占任务占用，普通 GPU 任务不能启动"
+					}
+				}
+			}
 		}
 		if p.VramUtilPct >= cfg.GPUShareCeilingPct {
 			return false, fmt.Sprintf("GPU 算力已占 %d%% ≥ %d%%", p.VramUtilPct, cfg.GPUShareCeilingPct)

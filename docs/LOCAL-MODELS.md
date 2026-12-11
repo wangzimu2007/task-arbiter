@@ -1,0 +1,48 @@
+# 本地模型资源管理（Phase 0/1）
+
+> 媒体运行时（ComfyUI/出图/视频/语音引擎）是**独立线**，本文件只定义模型清单与资源准入接口；媒体模型清单见 `config/media-models-manifests.json`，不在本文件接管范围。
+
+## 1. 清单
+
+目录：`config/local-models/*.json`（可用 `ARBITER_LOCAL_MODELS_DIR` 覆盖）。
+每个模型声明：
+
+- `class`：`tiny/small/medium/heavy`（按实测峰值分档，不按参数量）
+- `exclusiveGpu`：是否要求整卡独占
+- `vramPeakGB` / `ramPeakGB`
+- `contexts[]`：上下文档、KV 估算、峰值显存
+- `allowedCoTasks` / `forbiddenCoTasks`：例如 heavy LLM 允许 `cloud-game`（CPU+网络）但不允许其他 GPU 任务
+- `managed`、`startScript`、`stopScript`、`healthUrl`（`managed=false` 只能手动启动后 adopt）
+
+校验规则：id/displayName/backend/class 必填；contexts 至少一档；context 峰值不能超过模型级峰值；tiny 不得声明独占。
+
+## 2. API
+
+- `GET /api/local-models`：清单（只读）
+- `POST /api/local-models/preflight`：`{"model":"...","context":"..."}`，返回 `fit/fitVram/fitRam/required/available/options/nextAction`
+- `POST /api/local-models/adopt`：`{"model":"...","context":"..."}`，登记已经在运行的模型为 **external holder**；只登记资源、不启动进程，要求 health `loaded=true`
+- `POST /api/local-models/release`：`{"model":"..."}`，释放 external holder，**不杀进程**
+- `POST /api/local-models/start`：`{"model":"...","context":"...","grantId":"..."}`；消费桌面 grant，创建任务、acquire 独占租约、执行 startScript、等待 health；失败自动 release/delete
+- `POST /api/local-models/stop`：`{"model":"...","stopProcess":false}`；默认只释放租约，`stopProcess=true` 才执行 stopScript
+
+`preflight/start` 是 POST，受 `aiAccessMode` 写权限约束；`GET` 与 state 同权限。
+
+## 3. 准入
+
+- `ExclusiveGPU` 任务只允许没有其他 GPU 租约时 acquire；
+- 普通 GPU 任务遇到独占持有者时拒绝；
+- 独占任务使用 `ExclusiveVramHeadroomGB=0.5`（全局普通任务仍是 2GB）；
+- 云端游戏/CPU/网络任务不检查 GPU 独占，只按 CPU/RAM/网络预算；
+- 显存不足返回 `vram_short` 类提示（后续 S2 subcode），不静默 OOM。
+
+## 4. 手动 vs 对话
+
+- 手动：用户自己启动脚本，再 `POST /api/local-models/adopt` 登记；不需要桌面批准，但不能绕过 health/资源登记。
+- 对话：必须先由桌面签发 grant（`scope=gpu`、`module=local-llm`、`action=<model>`、`vramGB`、`maxUses`、`ttl`），再 `POST /api/local-models/start`；聊天文本本身不能自批。
+- 没有 grant → `desktop_grant_required`；一次桌面授权可覆盖多次（受 maxUses/ttl 限制）。
+
+## 5. 当前边界（Phase 0/1）
+
+- 已实现：清单加载、预检、exclusive 准入、external holder 收养/释放、managed start/stop、grant 必填。
+- 待校准：Inkling/128K/Ollama 等模型的 `vramPeakGB`；媒体清单只作为独立线资料，不接媒体运行时。
+- WDDM/NVIDIA sysmem fallback：准入按峰值 + headroom，建议关闭 CUDA 系统内存回退；不能把共享内存当显存。

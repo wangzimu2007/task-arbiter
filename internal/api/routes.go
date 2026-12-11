@@ -108,6 +108,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(MobileCalendarPath, mobile.handleMobileCalendar)
 	mux.HandleFunc(MobileActivityPath, mobile.handleMobileActivity)
 	// U1/U2：短时用户授权 grant（仅桌面 capability 签发/查看/撤销）。
+	// 本地模型清单与预检（只读；启动/租约后续阶段接入 task/lease）。
+	mux.HandleFunc("/api/local-models", s.ServeLocalModels)
+	mux.HandleFunc("/api/local-models/preflight", s.ServeLocalModelPreflight)
+	mux.HandleFunc("/api/local-models/adopt", s.ServeLocalModelAdopt)
+	mux.HandleFunc("/api/local-models/release", s.ServeLocalModelRelease)
+	mux.HandleFunc("/api/local-models/start", s.ServeLocalModelStart)
+	mux.HandleFunc("/api/local-models/stop", s.ServeLocalModelStop)
 	mux.HandleFunc("/api/approval/grants", s.handleGrants)
 	mux.HandleFunc("/api/approval/grants/", s.handleGrantByID)
 	// CARD-A：network 权重/速率租约明细（只读，独立于 /api/state）。

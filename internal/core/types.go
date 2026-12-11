@@ -229,6 +229,9 @@ type Task struct {
 	Title    string `json:"title"`
 	Kind     string `json:"kind"`
 	Priority string `json:"priority"`
+	// ExclusiveGPU 表示该任务要求整卡独占（本地 LLM/媒体重任务）。
+	// 由服务端受控入口设置；普通 /api/tasks 也会保留该字段，但只影响资源准入。
+	ExclusiveGPU bool `json:"exclusiveGpu,omitempty"`
 	// runtime batch 元数据：一个 batch 对应一个 task/lease；batchId 幂等。
 	BatchID        string `json:"batchId,omitempty"`
 	OnBehalfOf     string `json:"onBehalfOf,omitempty"`

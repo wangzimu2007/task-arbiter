@@ -1,0 +1,23 @@
+{
+  "id": "inkling-2-mini",
+  "displayName": "Inkling 2 Mini NVFP4",
+  "backend": "basalt",
+  "class": "medium",
+  "managed": false,
+  "exclusiveGpu": true,
+  "vramPeakGB": 20.0,
+  "ramPeakGB": 1.0,
+  "fileGB": 18.38,
+  "port": 0,
+  "healthUrl": "",
+  "healthModel": "inkling-2-mini",
+  "startScript": "",
+  "stopScript": "",
+  "launchKind": "powershell",
+  "contexts": [
+    {"name": "default", "maxContext": 32768, "kvCacheGB": 1.5, "vramPeakGB": 20.0}
+  ],
+  "allowedCoTasks": ["cpu", "network", "cloud-game"],
+  "forbiddenCoTasks": ["gpu"],
+  "notes": "仅按文件 18.38GB 估算，尚未实测；managed=false，不指向不存在的启动脚本。"
+}

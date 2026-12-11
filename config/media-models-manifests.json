@@ -1,0 +1,759 @@
+{
+  "_schema": "media-model-manifest/v1",
+  "_meta": {
+    "generatedAt": "2026-12-11",
+    "machine": "RTX 5090 Laptop 24GB / RAM 63.4GB / driver 617.42",
+    "gpuTotalGB": 23.89,
+    "ambientVramGB": 3.0,
+    "defaultHeadroomGB": 2.0,
+    "defaultExclusiveGroup": "gpu-24g",
+    "mediaRuntimes": [
+      "comfyui:18188",
+      "comfyui-aki:8189",
+      "comfyui-build:8188",
+      "sdcpp:1234",
+      "voicestudio"
+    ],
+    "note": "media 引擎现状 preemptible=false；让路由 chat 侧 _vram.ps1 快照/卸载/恢复完成。本次不实现媒体运行时。"
+  },
+  "coTaskVocabulary": [
+    "office",
+    "browser",
+    "download",
+    "cloud-game",
+    "llm-small:<=5GB",
+    "llm-medium:9GB",
+    "llm-large:17-21GB",
+    "llm-chat",
+    "game-automation",
+    "another-media-engine",
+    "video-gen",
+    "video-upscale"
+  ],
+  "models": [
+    {
+      "id": "qwen-image-2512-q4_k_m",
+      "display": "Qwen-Image-2512 Q4_K_M",
+      "backend": "comfyui",
+      "enginePort": 18188,
+      "class": "image_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "preemptible": false,
+      "weightGB": 12.34,
+      "vramPeakGB": 21.0,
+      "vramPeakBasis": "estimate",
+      "vramPeakRef": "12.34 + TE 8.11 + VAE 0.63 ≈ 21.1；待 nvidia-smi p95 校准",
+      "ramPeakGB": 8.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "idleReleaseSec": 300,
+        "maxConcurrentModels": 1,
+        "requiresForegroundFree": false,
+        "minFreeVramGB": 23.0,
+        "allowedAmbientVramGB": 2.5,
+        "sysmemFallbackSensitive": true
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser",
+        "download"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen",
+        "video-upscale"
+      ],
+      "degradeModes": [
+        "lower-quant:q3_k_m",
+        "lower-resolution",
+        "vae-tiling",
+        "cpu-offload"
+      ],
+      "files": [
+        {
+          "path": "D:\\Comfy-Desktop\\ComfyUI-Shared\\models\\diffusion_models\\qwen-image-2512-Q4_K_M.gguf",
+          "sizeGB": 12.34,
+          "hardlinkGroup": "comfy-shared-20261127"
+        },
+        {
+          "path": "D:\\qwen-image-2.1\\models\\text_encoders\\Qwen-Image-2.1-Turbo-Uncensored-Q8_0.gguf",
+          "sizeGB": 8.11
+        },
+        {
+          "path": "D:\\qwen-image-2.1\\models\\vae\\qwen_image_2.1_vae_bf16.safetensors",
+          "sizeGB": 0.63
+        }
+      ],
+      "license": {
+        "name": "Apache-2.0",
+        "commercialUse": "yes"
+      },
+      "source": {
+        "repo": "unsloth/Qwen-Image-2512-GGUF",
+        "revision": "main",
+        "url": "https://huggingface.co/unsloth/Qwen-Image-2512-GGUF",
+        "verifiedByLfs": false
+      },
+      "workflowRefs": [
+        "画图.ps1",
+        "编辑.ps1"
+      ],
+      "engineMinVersion": "0.42.1",
+      "installedAt": "2026-10-24",
+      "lastVerifiedAt": null,
+      "confidence": "C",
+      "calibration": {
+        "status": "pending",
+        "method": "nvidia-smi dmon 1s p95 + torch.cuda.max_memory_allocated",
+        "measuredAt": null,
+        "rawLog": null
+      }
+    },
+    {
+      "id": "qwen-image-edit-2511-q4_k_m",
+      "backend": "comfyui",
+      "class": "image_edit",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 18.2,
+      "vramPeakGB": 21.5,
+      "vramPeakBasis": "estimate",
+      "vramPeakRef": "官方 bf16 版 min 16GB / rec 24GB；本地 Q4 四件套 18.2GB",
+      "ramPeakGB": 8.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "maxConcurrentModels": 1,
+        "minFreeVramGB": 23.5,
+        "sysmemFallbackSensitive": true
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "vae-tiling",
+        "lower-resolution"
+      ],
+      "confidence": "C",
+      "license": {
+        "name": "Apache-2.0",
+        "commercialUse": "yes"
+      },
+      "source": {
+        "repo": "Qwen/Qwen-Image-Edit-2511",
+        "url": "https://huggingface.co/Qwen/Qwen-Image-Edit-2511"
+      }
+    },
+    {
+      "id": "anima-turbo-v1.1",
+      "backend": "comfyui",
+      "class": "image_gen",
+      "exclusiveGpu": false,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 5.4,
+      "vramPeakGB": 7.0,
+      "vramPeakBasis": "estimate",
+      "ramPeakGB": 4.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "maxConcurrentModels": 1,
+        "minFreeVramGB": 9.0
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser",
+        "download",
+        "cloud-game",
+        "llm-small:<=5GB"
+      ],
+      "forbiddenCoTasks": [
+        "llm-large:17-21GB",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "lower-resolution"
+      ],
+      "confidence": "C",
+      "license": {
+        "name": "CircleStone-Labs-NonCommercial",
+        "commercialUse": "no"
+      }
+    },
+    {
+      "id": "illustrious-sdxl-wai-v170",
+      "backend": "comfyui",
+      "class": "image_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 6.46,
+      "vramPeakGB": 14.0,
+      "vramPeakBasis": "official",
+      "vramPeakRef": "本机出图脚本 Ensure-VramForImage 默认 NeedMiB=14000",
+      "ramPeakGB": 6.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "maxConcurrentModels": 1,
+        "minFreeVramGB": 16.0
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser",
+        "download"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine"
+      ],
+      "degradeModes": [
+        "lower-resolution"
+      ],
+      "confidence": "A",
+      "license": {
+        "name": "CreativeML-OpenRAIL-M",
+        "commercialUse": "varies"
+      }
+    },
+    {
+      "id": "krea2-turbo-nvfp4",
+      "backend": "comfyui",
+      "class": "image_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 12.0,
+      "vramPeakGB": 13.0,
+      "vramPeakBasis": "estimate",
+      "ramPeakGB": 6.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 15.0
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-large:17-21GB",
+        "another-media-engine"
+      ],
+      "degradeModes": [
+        "lower-resolution"
+      ],
+      "confidence": "C"
+    },
+    {
+      "id": "moss-image-sft-int8",
+      "backend": "comfyui",
+      "class": "image_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 14.4,
+      "vramPeakGB": 16.5,
+      "vramPeakBasis": "estimate",
+      "ramPeakGB": 6.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 18.5
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "another-media-engine"
+      ],
+      "degradeModes": [
+        "lower-quant",
+        "lower-resolution"
+      ],
+      "confidence": "C"
+    },
+    {
+      "id": "flux1-kontext-dev-fp8",
+      "backend": "comfyui",
+      "class": "image_edit",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 16.2,
+      "vramPeakGB": 18.0,
+      "vramPeakBasis": "estimate",
+      "ramPeakGB": 8.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 20.0
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "another-media-engine"
+      ],
+      "degradeModes": [
+        "lower-resolution"
+      ],
+      "confidence": "C",
+      "license": {
+        "name": "FLUX.1-[dev]-NonCommercial",
+        "commercialUse": "no"
+      }
+    },
+    {
+      "id": "seedvr2-3b-fp8",
+      "backend": "sdcpp-or-comfyui",
+      "class": "video_upscale",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 3.63,
+      "vramPeakGB": 15.9,
+      "vramPeakBasis": "measured",
+      "vramPeakRef": "本机 2026-10-24 实测：832×480→1248×720 / 121 帧 / 103s / 15.85GB；1080p 不分块 25.2GB 崩，开 tiling 11.6GB",
+      "ramPeakGB": 12.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 18.0,
+        "sysmemFallbackSensitive": true
+      },
+      "allowedCoTasks": [
+        "office"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-small:<=5GB",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "vae-tiling",
+        "lower-target-resolution",
+        "lower-batch(4n+1)"
+      ],
+      "confidence": "A",
+      "license": {
+        "name": "Apache-2.0",
+        "commercialUse": "yes"
+      }
+    },
+    {
+      "id": "flashvsr-plus",
+      "backend": "comfyui",
+      "class": "video_upscale",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 6.92,
+      "vramPeakGB": 23.5,
+      "vramPeakBasis": "measured",
+      "vramPeakRef": "本机 2026-10-24 实测：832×480×2 → 1664×896 / 164s / 23.5GB；1280×720 档 22.8GB、≈16 秒/帧",
+      "ramPeakGB": 16.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 23.8,
+        "sysmemFallbackSensitive": true
+      },
+      "allowedCoTasks": [],
+      "forbiddenCoTasks": [
+        "office",
+        "browser",
+        "download",
+        "cloud-game",
+        "llm-chat",
+        "llm-small:<=5GB",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "lower-scale",
+        "lower-resolution"
+      ],
+      "confidence": "A"
+    },
+    {
+      "id": "wan2.2-ti2v-5b-fp16",
+      "backend": "comfyui",
+      "class": "video_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 16.9,
+      "vramPeakGB": 16.0,
+      "vramPeakBasis": "measured",
+      "vramPeakRef": "本机 2026-10-24 实测：832×480×121 帧 / 20 步 / 125.3s / 约 16GB",
+      "ramPeakGB": 10.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 18.5,
+        "sysmemFallbackSensitive": true
+      },
+      "allowedCoTasks": [
+        "office"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "lower-resolution",
+        "lower-frames",
+        "segment-and-join"
+      ],
+      "confidence": "A",
+      "license": {
+        "name": "Apache-2.0",
+        "commercialUse": "yes"
+      }
+    },
+    {
+      "id": "wan2.2-i2v-14b-q4",
+      "backend": "comfyui",
+      "class": "video_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 18.0,
+      "vramPeakGB": 18.5,
+      "vramPeakBasis": "estimate",
+      "ramPeakGB": 12.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 21.0
+      },
+      "allowedCoTasks": [
+        "office"
+      ],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-small:<=5GB",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "lower-resolution",
+        "segment-and-join"
+      ],
+      "confidence": "C"
+    },
+    {
+      "id": "wan-animate-2-14b-turbo-q5",
+      "backend": "comfyui",
+      "class": "video_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 20.86,
+      "vramPeakGB": 22.5,
+      "vramPeakBasis": "estimate",
+      "ramPeakGB": 14.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 23.9,
+        "sysmemFallbackSensitive": true
+      },
+      "allowedCoTasks": [],
+      "forbiddenCoTasks": [
+        "office",
+        "browser",
+        "download",
+        "cloud-game",
+        "llm-chat",
+        "llm-small:<=5GB",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "lower-frames",
+        "lower-resolution"
+      ],
+      "confidence": "C",
+      "note": "历史反例：Ollama 27B 占 20.8GB 时仅剩 311MB，Wan Animate 卡 10 分钟"
+    },
+    {
+      "id": "hunyuanvideo-1.5-720p-i2v",
+      "backend": "comfyui",
+      "class": "video_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 20.4,
+      "vramPeakGB": 21.0,
+      "vramPeakBasis": "estimate",
+      "vramPeakRef": "官方：8.3B 模型，24GB 消费卡可跑 720p；本机 640×368/49 帧冒烟 90s",
+      "ramPeakGB": 14.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 23.5,
+        "sysmemFallbackSensitive": true
+      },
+      "allowedCoTasks": [],
+      "forbiddenCoTasks": [
+        "llm-chat",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "lower-resolution",
+        "skip-sr",
+        "lower-frames"
+      ],
+      "confidence": "C",
+      "license": {
+        "name": "Tencent-Hunyuan-Community",
+        "commercialUse": "varies"
+      }
+    },
+    {
+      "id": "minimax-h3",
+      "backend": "comfyui",
+      "class": "video_gen",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 38.0,
+      "vramPeakGB": 40.0,
+      "vramPeakBasis": "estimate",
+      "vramPeakRef": "int8 diffusion 20.97 + TE 15.69 + VAEs；24GB 必须重度 offload",
+      "ramPeakGB": 32.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 120,
+        "minFreeVramGB": 999.0,
+        "sysmemFallbackSensitive": true
+      },
+      "allowedCoTasks": [],
+      "forbiddenCoTasks": [
+        "office",
+        "browser",
+        "download",
+        "cloud-game",
+        "llm-chat",
+        "llm-small:<=5GB",
+        "llm-medium:9GB",
+        "llm-large:17-21GB",
+        "game-automation",
+        "another-media-engine",
+        "video-gen"
+      ],
+      "degradeModes": [
+        "nvfp4-components",
+        "short-duration",
+        "not-recommended-on-24gb"
+      ],
+      "confidence": "C",
+      "note": "本机结论：不建议在 24GB 卡上跑；官方自托管建议数据中心 GPU"
+    },
+    {
+      "id": "voicestudio-omnivoice-tts",
+      "backend": "voicestudio",
+      "class": "tts",
+      "exclusiveGpu": true,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 8.38,
+      "vramPeakGB": 5.0,
+      "vramPeakBasis": "official",
+      "vramPeakRef": "VoiceStudio 日志：5.0GB/job，pool cap 4 → 最大 20GB；catalog size_gb 2.4 与缓存 8.38GB 不一致，待校准",
+      "ramPeakGB": 4.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 30,
+        "maxWorkers": 4,
+        "workersVramGB": 5.0,
+        "minFreeVramGB": 7.5,
+        "requiresForegroundFree": false
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser",
+        "cloud-game"
+      ],
+      "forbiddenCoTasks": [
+        "llm-large:17-21GB",
+        "another-media-engine",
+        "video-gen",
+        "video-upscale",
+        "game-automation"
+      ],
+      "degradeModes": [
+        "workers=1",
+        "smaller-tts-engine"
+      ],
+      "confidence": "A",
+      "license": {
+        "name": "check-model-license",
+        "commercialUse": "unknown"
+      }
+    },
+    {
+      "id": "faster-whisper-large-v3",
+      "backend": "voicestudio",
+      "class": "asr",
+      "exclusiveGpu": false,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 3.13,
+      "vramPeakGB": 4.0,
+      "vramPeakBasis": "estimate",
+      "ramPeakGB": 4.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 10,
+        "minFreeVramGB": 6.0
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser",
+        "download",
+        "cloud-game",
+        "llm-small:<=5GB",
+        "llm-medium:9GB"
+      ],
+      "forbiddenCoTasks": [
+        "llm-large:17-21GB",
+        "game-automation",
+        "video-upscale"
+      ],
+      "degradeModes": [
+        "small/medium",
+        "cpu-int8"
+      ],
+      "confidence": "C",
+      "note": "本机 VoiceStudio 未安装（日志：no ASR model installed）"
+    },
+    {
+      "id": "qwen3-vl-8b",
+      "backend": "ollama",
+      "class": "vision",
+      "exclusiveGpu": false,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 5.0,
+      "vramPeakGB": 7.5,
+      "vramPeakBasis": "official",
+      "vramPeakRef": "llm-policy.json estVramMiB=7500；local_vision 默认模型",
+      "ramPeakGB": 2.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 20,
+        "minFreeVramGB": 9.0
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser",
+        "download",
+        "cloud-game",
+        "llm-small:<=5GB",
+        "image_gen:small"
+      ],
+      "forbiddenCoTasks": [
+        "llm-large:17-21GB",
+        "video-gen",
+        "video-upscale",
+        "another-media-engine"
+      ],
+      "degradeModes": [
+        "4B",
+        "cpu"
+      ],
+      "confidence": "A"
+    },
+    {
+      "id": "qwen3-embedding-4b",
+      "backend": "ollama",
+      "class": "embed",
+      "exclusiveGpu": false,
+      "exclusiveGroup": "gpu-24g",
+      "weightGB": 2.52,
+      "vramPeakGB": 3.0,
+      "vramPeakBasis": "official",
+      "vramPeakRef": "llm-policy.json estVramMiB=3000",
+      "ramPeakGB": 2.0,
+      "ramPeakBasis": "estimate",
+      "contexts": {
+        "startMode": "on-demand",
+        "engineStartSec": 20,
+        "minFreeVramGB": 4.5
+      },
+      "allowedCoTasks": [
+        "office",
+        "browser",
+        "download",
+        "cloud-game",
+        "llm-small:<=5GB",
+        "llm-medium:9GB",
+        "image_gen:small"
+      ],
+      "forbiddenCoTasks": [
+        "llm-large:17-21GB",
+        "video-upscale"
+      ],
+      "degradeModes": [
+        "0.6B",
+        "cpu"
+      ],
+      "confidence": "A"
+    }
+  ]
+}

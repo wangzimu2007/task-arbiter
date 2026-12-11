@@ -62,6 +62,8 @@ type taskReq struct {
 	EstimatedItems int      `json:"estimatedItems"`
 	VramGB         *float64 `json:"vramGB"`
 	RamGB          *float64 `json:"ramGB"`
+	// ExclusiveGPU：整卡独占（本地 LLM/媒体重任务）。只影响资源准入，不豁免批准。
+	ExclusiveGPU bool `json:"exclusiveGpu"`
 	// U3：短时用户授权 grant；只有桌面签发的 grant 能免逐条批准。
 	GrantID string `json:"grantId"`
 	// P2：多模块 authorizationDetails[] 消费范围（可选；旧调用不传保持旧行为）。
@@ -290,6 +292,7 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			NetworkKBps:    req.NetworkKBps,
 			VramGB:         req.VramGB,
 			RamGB:          req.RamGB,
+			ExclusiveGPU:   req.ExclusiveGPU,
 			Status:         core.TaskApproved,
 			CreatedAt:      core.TimeOf(now),
 			DependsOn:      dependsOn,

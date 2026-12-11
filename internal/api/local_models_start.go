@@ -1,0 +1,212 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/modelcatalog"
+)
+
+type localModelStartReq struct {
+	Model   string `json:"model"`
+	Context string `json:"context"`
+	GrantID string `json:"grantId"`
+}
+
+type localModelStopReq struct {
+	Model       string `json:"model"`
+	StopProcess bool   `json:"stopProcess"`
+}
+
+// ServeLocalModelStart 消费桌面签发的 grant 启动一个托管模型。
+//
+// 安全边界：本入口必须带 grantId；它不会把任务标成 manual，也不绕过
+// /api/tasks 的 grant 校验与 /api/acquire 的资源闸门。没有 grant 一律拒绝。
+func (s *Server) ServeLocalModelStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 POST"))
+		return
+	}
+	var req localModelStartReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_json", "请求体必须是 JSON"))
+		return
+	}
+	req.GrantID = strings.TrimSpace(req.GrantID)
+	if req.GrantID == "" {
+		apibase.WriteJSON(w, http.StatusForbidden, apibase.ErrBody("desktop_grant_required", "启动本地模型需要桌面签发的一次性 grant"))
+		return
+	}
+	c, err := s.loadModelCatalog()
+	if err != nil {
+		apibase.WriteJSON(w, http.StatusServiceUnavailable, apibase.ErrBody("catalog_unavailable", err.Error()))
+		return
+	}
+	m, ok := c.ByID(req.Model)
+	if !ok {
+		apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("model_not_found", "未知模型："+req.Model))
+		return
+	}
+	mc, ok := m.ContextByName(req.Context)
+	if !ok {
+		apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("context_not_found", "未知上下文档位："+req.Context))
+		return
+	}
+	if !m.Managed || strings.TrimSpace(m.StartScript) == "" {
+		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("model_not_managed", "该模型没有托管启动脚本，只能手动启动后 adopt"))
+		return
+	}
+	if holder := s.findLocalModelTask(m.ID); holder != nil {
+		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("model_already_running", "该模型已有 holder/task"))
+		return
+	}
+
+	body, err := json.Marshal(map[string]any{
+		"title": "本地模型：" + m.DisplayName + "（" + mc.Name + "）",
+		"kind":  "model", "resources": []string{"gpu", "cpu"},
+		"durationMin": 240, "priority": "P1", "exclusiveGpu": true,
+		"vramGB": ctxVram(mc), "ramGB": m.RamPeakGB,
+		"grantId": req.GrantID, "module": "local-llm", "action": m.ID,
+		"batchId": "local-model:" + m.ID,
+	})
+	if err != nil {
+		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("encode_failed", err.Error()))
+		return
+	}
+	taskResp, code := s.HandleJSON(http.MethodPost, "/api/tasks", body)
+	if code != http.StatusOK {
+		apibase.WriteJSON(w, code, taskResp)
+		return
+	}
+	task, _ := taskResp["task"].(map[string]any)
+	taskID, _ := task["id"].(string)
+	if taskID == "" {
+		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("task_create_failed", "创建任务没有返回 id"))
+		return
+	}
+	// 清理辅助：任何失败都 release + delete，避免留下 pending/approved 垃圾。
+	cleanup := func() {
+		_, _ = s.HandleJSON(http.MethodPost, "/api/release", []byte(`{"id":"`+taskID+`"}`))
+		_, _ = s.HandleJSON(http.MethodPost, "/api/tasks/delete", []byte(`{"id":"`+taskID+`"}`))
+	}
+	acqBody, _ := json.Marshal(map[string]any{"id": taskID, "ttlMin": 240})
+	acqResp, acqCode := s.HandleJSON(http.MethodPost, "/api/acquire", acqBody)
+	if acqCode != http.StatusOK || acqResp["ok"] != true {
+		cleanup()
+		apibase.WriteJSON(w, acqCode, acqResp)
+		return
+	}
+	leaseID := ""
+	if lease, ok := acqResp["lease"].(map[string]any); ok {
+		leaseID, _ = lease["id"].(string)
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "powershell.exe",
+		"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", m.StartScript)
+	out, launchErr := cmd.CombinedOutput()
+	if launchErr != nil {
+		cleanup()
+		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("start_failed",
+			fmt.Sprintf("启动脚本失败：%v；%s", launchErr, truncateRunes(string(out), 500))))
+		return
+	}
+	if err := localModelHealth(ctx, m.HealthURL, m.HealthModel); err != nil {
+		cleanup()
+		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("health_failed", err.Error()))
+		return
+	}
+	apibase.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "model": m.ID, "context": mc.Name,
+		"taskId": taskID, "leaseId": leaseID,
+		"vramGB": ctxVram(mc), "ramGB": m.RamPeakGB,
+		"exclusiveGpu": true, "mode": "managed",
+	})
+}
+
+// ServeLocalModelStop 停止/释放本地模型 holder。
+// stopProcess=true 时才调用模型的停止脚本；adopt 只释放记账，不杀用户进程。
+func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 POST"))
+		return
+	}
+	var req localModelStopReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_json", "请求体必须是 JSON"))
+		return
+	}
+	c, err := s.loadModelCatalog()
+	if err != nil {
+		apibase.WriteJSON(w, http.StatusServiceUnavailable, apibase.ErrBody("catalog_unavailable", err.Error()))
+		return
+	}
+	m, ok := c.ByID(req.Model)
+	if !ok {
+		apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("model_not_found", "未知模型："+req.Model))
+		return
+	}
+	holder := s.findLocalModelTask(m.ID)
+	if holder == nil {
+		apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("holder_not_found", "没有登记该模型"))
+		return
+	}
+	// 释放租约/删除任务；失败也继续，避免任务永远卡住。
+	_, _ = s.HandleJSON(http.MethodPost, "/api/release", []byte(`{"id":"`+holder.ID+`"}`))
+	_, _ = s.HandleJSON(http.MethodPost, "/api/tasks/delete", []byte(`{"id":"`+holder.ID+`"}`))
+	if req.StopProcess && m.Managed && strings.TrimSpace(m.StopScript) != "" {
+		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "powershell.exe",
+			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", m.StopScript)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+				fmt.Sprintf("停止脚本失败：%v；%s", err, truncateRunes(string(out), 300))))
+			return
+		}
+	}
+	apibase.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "model": m.ID, "released": true, "stopped": req.StopProcess,
+	})
+}
+
+func (s *Server) findLocalModelTask(modelID string) *localModelTaskRef {
+	st, err := s.Store.Load()
+	if err != nil {
+		return nil
+	}
+	batchID := "local-model:" + modelID
+	for i := range st.Tasks {
+		if st.Tasks[i].BatchID == batchID {
+			return &localModelTaskRef{ID: st.Tasks[i].ID, Status: st.Tasks[i].Status}
+		}
+	}
+	return nil
+}
+
+type localModelTaskRef struct {
+	ID     string
+	Status interface{}
+}
+
+func ctxVram(c modelcatalog.Context) float64 {
+	if c.VramPeakGB > 0 {
+		return c.VramPeakGB
+	}
+	return 0
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= n {
+		return string(r)
+	}
+	return string(r[:n]) + "…"
+}
