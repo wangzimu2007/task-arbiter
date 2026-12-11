@@ -170,3 +170,4 @@
 - 日历 P0 完成并部署：commit `3bb2da4`；timezone 校验、inclusive 日期口径、term 重叠/teaching 范围/重复 override 校验、PUT If-Match、legacyWeek；全量 internal 测试绿，health 对上。下一项 CAL-P1。
 - 日历 P1 完成并部署：`13fdb1d`；区间查询、`/api/calendar/meta`、临时 free 迁到 `/api/status-overrides`（ovr-6d014199）；全量 internal 测试绿。下一项 CAL-P2（最后评估）。
 - CAL-P2 评估：deferred（无第二 Calendar/工作周期使用方，避免过度设计）；本轮目标全部收口。
+- T1 token 兜底完成：未知 callerPID 无 reportToken → 403，有效 token/桌面身份放行；全量 internal 测试绿，部署 773ab55，health 对上。通知模块 23:59 边界 flake 已过零点复跑确认。
