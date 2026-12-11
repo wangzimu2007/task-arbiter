@@ -84,6 +84,9 @@ function Open-Arbiter { try { Start-Process -FilePath $exe } catch {} }
 try {
   [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
   $template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+  # 点击 toast 由 Windows 直接拉起当前 exe；不依赖这个 PowerShell 子进程是否还活着，
+  # 所以通知中心里晚点再点也能进入主界面。进程内 single-instance 会唤醒已有窗口。
+  $template.DocumentElement.SetAttribute('launch', $exe)
   $texts = $template.GetElementsByTagName('text')
   $texts.Item(0).AppendChild($template.CreateTextNode($title)) | Out-Null
   $texts.Item(1).AppendChild($template.CreateTextNode($body)) | Out-Null

@@ -64,6 +64,7 @@ func TestBuildToastScript(t *testing.T) {
 		"Open-Arbiter",                 // 点击打开仲裁器
 		"add_Activated",                // toast 点击事件
 		"add_BalloonTipClicked",        // 气泡点击事件
+		"SetAttribute('launch'",        // 持久点击目标：不依赖子进程存活
 		"ShowBalloonTip(5000",
 		"'有新任务待批准'",
 		"'「渲染夜景」在保留时段，需要你批准'",

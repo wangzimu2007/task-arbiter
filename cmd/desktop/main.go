@@ -1096,6 +1096,8 @@ func trayTooltip(base, src string) string {
 // 一次 panic 会带走整个窗口进程）。
 func startTray(app *App) {
 	safego.Go("tray-run", func() {
+		// 本地 fork：左键直接调出主窗口；右键仍弹“显示窗口/退出”菜单。
+		systray.SetOnClick(activateDesktopWindow)
 		systray.Run(func() {
 			systray.SetIcon(iconBusy)
 			systray.SetTitle("任务仲裁")
