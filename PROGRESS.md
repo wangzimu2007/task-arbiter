@@ -2370,3 +2370,39 @@ T66 关闭（用户定 LocalSystem，`71ad363`）、通知闭环 A/B/C（`2b4202
 
 **本轮未改代码**（只读核查 + 文档；提交了三份 relay 聚合派发/回执卡，**没有** add 生产库备份）；
 **没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-11，谷时结束）· 安静一夜：上次的 P1 略有澄清，research 出现两套真相
+
+12-10 14:00 → 12-11 09:00 只有 **2 个检查点提交**（18:05、00:05），无代码、无部署。
+服务仍是 `bae6540`、pid **36368**、uptime 71,379s ≈ 19.8h（自 12-10 13:12 起）；工作树只有两份**不该入库**的备份。
+
+### 上次 P1 的澄清与仍缺的部分
+
+| 项 | 现状 |
+|---|---|
+| 13:10 那次重启 + 库清理**做了什么** | 已可间接确认：**清 legacy 微信渠道 URL**。18:05 检查点写「legacy 微信 URL 已清且服务重启后未复活」；00:05 再确认「仍为空，仅 WxPusher；方糖未复活」 |
+| 仍缺 | **没有任何一条记录写明「13:10 谁重启、改了哪个库的哪几行」**；而且 digest 里仍写 `pid 55136`，与当前 `36368` 不符（部署日志停在 12:05 也是 55136） |
+| 仍未做 | 那份 `arbiter.db.bak-clear-wechat-*` 还在 `.handoff/`（git 跟踪目录）里，**没被移走也没被忽略**；本轮继续不 add |
+
+### 新发现：research 逾期，但两套真相
+
+- 两轮检查点都写「research 仍逾期，下一轮优先补」，已连续 **3 轮**（12-10 12:05 起）没补。
+- `.handoff/autonomy-state.json`：`lastAt=2026-12-06T21:45`、`nextAt=2026-12-09T18:05` → 逾期约 **1.6 天**，topics 3 条还在。
+- 但 `/api/state.research` 是 **null** —— 与 12-07 记录的「T7 调研循环：topics 已入 state」不一致。
+  → 要么 arbiter 的 `research` 字段在某次 state 迁移里丢了，要么这套配置只剩自治账本一份。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **13:10 清理无正式记录 + digest pid 过期** | 只能从检查点反推「清了 legacy 微信 URL」；没有操作日志/提交；digest 与 deploy log 都还是 `pid 55136` | 18:05/00:05 检查点文本；`deploy-elevated.log` 停在 12:05；`/api/health` pid 36368 | 在 HANDOFF 里补一条「12-10 13:10 清 legacy 微信 URL、重启一次」；以后动库前先写卡 |
+| U2 | **research 逾期且两套真相** | `/api/state.research` = **null**；只有 `.handoff/autonomy-state.json` 有 `lastAt/nextAt/topics`；检查点按后者判逾期 | `Invoke-RestMethod /api/state` 的 `research` 为 null；autonomy-state.json 有值 | 先定真相源：要么把 research 写回 arbiter state，要么明确「以 autonomy-state 为准」并改文档 |
+| U3 | **research 逾期未补（3 轮）** | 12-10 12:05 / 18:05、12-11 00:05 都说「下一轮优先补」，实际没跑 | `AUTONOMY-DIGEST.md` 三处 | 下一轮先跑一次调研（topics 3 条在账本里），别继续只写「逾期」 |
+| U4 | **Wuwa 真机未毕业分类**待下个谷时 | 12-10 记录「待验证：Wuwa 真机未毕业分类（下一谷时窗口）」 | digest L139 | 谷时跑一次真机分类，记录结论 |
+| U5 | 生产库备份仍在 git 跟踪目录（延续） | `arbiter.db.bak-clear-wechat-20261210-131000`（958 KB）仍在 `.handoff/` | `Test-Path` 为真；`.gitignore` 不忽略 `*.db.bak*` | 移出 `.handoff/` 或加忽略规则 |
+| U6 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `.handoff/20261209-121800-…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` 重置/删除 |
+| U7 | `task-15273590` 挂 **~69h** 仍 approved | `approvedAt=12-08 12:19:24`、无租约、`lastResult` 空 | `/api/state` | 纳入 ready 判定或删除 |
+| U8 | 延期队列挂 **~82h** | `Wuwa-Probe-TunerProbeTask-20261207-224346.json`（12-07 22:43）、`reason` 空串、无消费端 | 目录只剩这一条 | ① 补全拒绝详情；② 加消费端或告警 |
+| U9 | **227 个提交未 push** / soak 无新一轮 | 未 push 继续增长；soak 最新仍是 12-04 | `git rev-list --count` = 227；目录列表 | push 等用户确认；soak 定策略 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

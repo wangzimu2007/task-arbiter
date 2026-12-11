@@ -1238,3 +1238,21 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 `task-15273590` 挂 ~50h 仍 approved**：无租约、`lastResult` 空。
 - [ ] **P2 延期队列挂 62h+**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json`、`reason` 空串、无消费端。
 - [ ] **P2 224 个提交未 push**：push 前复查忽略规则（`.handoff/*.db.bak*` 也在其中）。
+
+## 2026-12-11 09:00（谷时收工；安静一夜，两处判断依据待修正）
+
+- [ ] **P1 12-10 13:10 的库清理仍无正式记录**：只能从检查点反推「清了 legacy 微信渠道 URL、重启后未复活」；
+  没有操作日志/提交，digest 与 deploy log 都还写 `pid 55136`（当前 36368）。→ 在 HANDOFF 补一条明确记录，
+  以后动库前先落卡。
+- [ ] **P2 research 出现两套真相**：`/api/state.research` = **null**，但 `.handoff/autonomy-state.json` 有
+  `lastAt=12-06T21:45 / nextAt=12-09T18:05` 与 3 条 topics；检查点按后者判「逾期」。
+  → 定真相源：写回 arbiter state，或明确以 autonomy-state 为准并改文档。
+- [ ] **P2 research 已逾期 1.6 天、3 轮检查点未补**（12-10 12:05/18:05、12-11 00:05 都写「下一轮优先补」）。
+  下一轮先跑 topics 里那 3 条（模块 capability/RAR、OAuth RAR 本地适用性、PPT/修图接口模式）。
+- [ ] **P2 Wuwa 真机未毕业分类**待下个谷时窗口（digest 12-10 记录）。
+- [ ] **P2 生产库备份仍在 git 跟踪目录**：`arbiter.db.bak-clear-wechat-20261210-131000` 在 `.handoff/`；
+  移走或加 `*.db.bak*` 忽略。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**：`48U1` 结尾的 key 仍可能有效。
+- [ ] **P2 `task-15273590` 挂 ~69h 仍 approved**：无租约、`lastResult` 空。
+- [ ] **P2 延期队列挂 ~82h**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json`、`reason` 空串、无消费端。
+- [ ] **P2 227 个提交未 push** / soak 无新一轮。
