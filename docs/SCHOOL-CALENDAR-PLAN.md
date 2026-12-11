@@ -107,3 +107,7 @@ GET  /api/calendar/meta      # version/timezone/source/updatedAt/warnings
 你要的“学生优化 + 可推广到工作周期 + 可写入/可调用”，当前实现完成了**单学校的学生场景 MVP**和读取/写入接口；可推广性在概念上成立，但代码字段仍是学校语义。
 
 **最合适的下一步不是重写，而是先把 P0 的语义/校验/并发补齐，再决定是否做 P2 抽象。** 这样既不损失旧日历，也不会让一个校历 JSON 在半年后变成新的技术债。
+
+## P2 决策（2026-12-11）
+
+**暂不做**：当前只有一个学校/一套 Calendar，没有第二个 Calendar 或工作周期使用方。按计划“只在出现第二个学校/团队时做”，现在引入 `periods/workStart/blackoutDays` 抽象会增加迁移成本且没有验收对象。等第二使用方出现，再按 Ed-Fi Session/Calendar/CalendarDate 拆分。
