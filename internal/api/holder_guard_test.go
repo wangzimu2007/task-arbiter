@@ -2,10 +2,12 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
-func createHeldTask(t *testing.T, s *Server) string {
+func createHeldTask(t *testing.T, s *Server) (string, string) {
 	t.Helper()
 	code, body := doAPI(t, s, http.MethodPost, "/api/tasks", map[string]any{
 		"title": "holder-guard", "kind": "file", "resources": []string{"cpu"}, "durationMin": 5,
@@ -22,7 +24,8 @@ func createHeldTask(t *testing.T, s *Server) string {
 	if code != 200 {
 		t.Fatalf("acquire 失败：%d %v", code, body)
 	}
-	return id
+	token, _ := body["reportToken"].(string)
+	return id, token
 }
 
 func assertHeld(t *testing.T, s *Server, taskID string) {
@@ -43,7 +46,7 @@ func assertHeld(t *testing.T, s *Server, taskID string) {
 
 func TestNonHolderReleaseRenewDeleteRejected(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
-	taskID := createHeldTask(t, s)
+	taskID, _ := createHeldTask(t, s)
 	// acquire 时 HolderPIDLookup=4000；换成 5000 模拟非 holder 进程。
 	s.HolderPIDLookup = func(string) int { return 5000 }
 
@@ -74,11 +77,29 @@ func TestNonHolderReleaseRenewDeleteRejected(t *testing.T) {
 
 func TestUnknownCallerKeepsLegacyRelease(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
-	taskID := createHeldTask(t, s)
-	// 反查不到 PID：保持旧行为（fail-open），不把未知调用方误判为攻击。
+	taskID, _ := createHeldTask(t, s)
+	// 反查不到 PID 时，不再 fail-open：没有 reportToken 必须拒绝。
 	s.HolderPIDLookup = func(string) int { return 0 }
 	code, body := doAPI(t, s, http.MethodPost, "/api/release", map[string]any{"id": taskID}, false)
-	if code != 200 {
-		t.Fatalf("未知 callerPID 应保持旧释放行为：%d %v", code, body)
+	if code != http.StatusForbidden || body["error"] != "not_lease_holder" {
+		t.Fatalf("未知 callerPID 且无 token 应 403：%d %v", code, body)
+	}
+	assertHeld(t, s, taskID)
+}
+
+func TestUnknownCallerWithReportTokenAllowed(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	taskID, token := createHeldTask(t, s)
+	if token == "" {
+		t.Fatal("acquire 应返回 reportToken")
+	}
+	s.HolderPIDLookup = func(string) int { return 0 }
+	req := localReq(httptest.NewRequest(http.MethodPost, "/api/release", strings.NewReader(`{"id":"`+taskID+`"}`)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Arbiter-Report-Token", token)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("带有效 reportToken 的未知 PID 应允许释放：%d %s", rec.Code, rec.Body.String())
 	}
 }

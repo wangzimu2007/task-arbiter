@@ -453,7 +453,7 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 
 - `result=signed` 且任务是签到类 → 自动标记该签到窗口已完成
 - 幂等：重复调用不报错
-- **T1 enforce**：能反查到 callerPID 且与 lease.holderPid 不同 → `403 not_lease_holder`；桌面身份豁免；反查不到 PID 时保持旧行为（残留风险见 PENDING-FIXES）。
+- **T1 enforce**：能反查到 callerPID 且与 lease.holderPid 不同 → `403 not_lease_holder`；桌面身份豁免；反查不到 PID 时必须带 per-lease `reportToken`（`X-Arbiter-Report-Token` 头或 acquire 返回的 token）；有效则放行，否则 403。
 
 **T21 让路语义**：`result=yielded`（或等价的 `preempted`）表示「收到让路请求、已到安全点
 让出资源」——这是 v1 `wrap-task.ps1` 收到让路后的标准动作（退出码 4）。此时：

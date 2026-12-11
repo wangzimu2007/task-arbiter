@@ -19,8 +19,19 @@ func (s *Server) checkLeaseHolder(r *http.Request, lease *core.Lease, action str
 	if lease == nil || apibase.IsDesktopRequest(r) {
 		return true
 	}
+	// per-lease reportToken 是比 PID 更强的持有者证明；未知 PID 时用它兜底。
+	token := r.Header.Get("X-Arbiter-Report-Token")
+	if token == "" {
+		token = r.Header.Get("X-Arbiter-Lease-Token")
+	}
+	if s.ValidateLeaseReportToken(lease.ID, token) {
+		return true
+	}
 	callerPID, callerProc := s.CallerInfo(r)
-	if callerPID <= 0 || lease.HolderPID <= 0 || callerPID == lease.HolderPID {
+	if lease.HolderPID <= 0 {
+		return true // 旧租约没有持有者 PID，无法比对
+	}
+	if callerPID > 0 && callerPID == lease.HolderPID {
 		return true
 	}
 	detail, _ := json.Marshal(map[string]any{

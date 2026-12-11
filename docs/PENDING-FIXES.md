@@ -1080,7 +1080,7 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   需用户确认游戏画面后落成执行器，先单任务小步；细则 `docs/LUMINE2-MANAGED.md`。
 - [ ] **P2 过期租约 overrun 180 分钟强制回收只有单测**（`99c02d8`）：没有真实 3 小时过期租约的触发记录；
   需造一条验证 `failed/needsManual` + 审计通知。
-- [x] **P3 `release` 越权已 enforce（2026-12-11）**：release/renew/delete 在能反查 callerPID 且与 holderPid 不同时返回 403 `not_lease_holder`，写 `*_by_nonholder_rejected` 审计；桌面身份豁免；反查不到 PID 时保留旧行为（残余风险）。
+- [x] **P3 `release` 越权已 enforce（2026-12-11）**：release/renew/delete 在能反查 callerPID 且与 holderPid 不同时返回 403 `not_lease_holder`，写 `*_by_nonholder_rejected` 审计；桌面身份豁免；反查不到 PID 时要求 per-lease `reportToken`，不再 fail-open。
 - 待用户：T65 代码签名（无采购计划）；Lumine2 实机需用户确认可操作画面。
 
 ## 2026-12-04 14:00（谷时收工，只记录不动手）
