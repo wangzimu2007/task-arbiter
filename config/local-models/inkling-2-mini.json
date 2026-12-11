@@ -31,5 +31,7 @@
     "foreground-gpu"
   ],
   "notes": "实测 cuda0 16.2GiB + ram 0.9GiB；kv 行缺失，暂用 1.5GiB 估算；启动器为 basalt_config.json（65536）；2026-12-11 18:07 实测 loaded 64K：全卡 used 22766 MiB（系统基线约 4222 MiB），峰值未超 manifest。",
-  "class": "heavy"
+  "class": "heavy",
+  "ownerDomain": "llm",
+  "preemptible": false
 }

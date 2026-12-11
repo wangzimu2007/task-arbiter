@@ -109,3 +109,19 @@ GUI 未实现；CLI/API 是当前验收入口。
 - `GET /api/local-models/gpu-processes` 读 Windows `GPU Process Memory` 的 Dedicated/Shared 计数器。
 - 实测能列出 45 个进程，但 `dwm` 等实例会报出超过整卡容量的值；这是计数器语义/WDDM 共享造成的**高估**。
 - 结论：只能用于观测/告警/辅助排查，不能替代 `nvidia-smi` 总空闲账本，也不能强制关闭 NVIDIA sysmem fallback。
+## 13. Generic holder（manual-engine）
+
+接口：
+
+- `POST /api/holders`：登记 manual-engine holder（必须声明 `gpu`、`vramGB > 0`）；返回 holderId/leaseId/expiresAt。
+- `GET /api/holders`：返回 queue-batch / local-model / manual-engine 三类 holder；local-model 带 `preemptible`/`ownerDomain`。
+- `POST /api/holders/{id}/release`：幂等；只释放 manual-engine holder，不杀进程。
+
+冲突码：
+
+- `engine_owned_by_manual`：队列批 acquire 时存在 manual-engine holder；
+- `queue_active`：登记 manual-engine 时存在活跃 queue-batch lease；
+- `external_model_holder`：队列批遇到 local-model holder；
+- `resource_busy` / `blocked_by_arbiter_approval` / `signin_window` 继续沿用。
+
+本轮不做自动抢占/yield；manual-engine TTL 到期只回收账本，不杀进程。

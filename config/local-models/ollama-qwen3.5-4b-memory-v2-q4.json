@@ -32,5 +32,7 @@
     "foreground-gpu"
   ],
   "notes": "llm-policy 记 estVramMiB=4200；小模型可与轻任务共存，但仍需实际 free VRAM 检查。",
-  "class": "small"
+  "class": "small",
+  "ownerDomain": "llm",
+  "preemptible": true
 }

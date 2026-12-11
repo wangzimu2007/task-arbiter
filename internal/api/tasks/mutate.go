@@ -770,6 +770,16 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		// 运行时队列批与 manual/local holder 的稳定冲突码：必须在 slot/preempt
+		// 逻辑之前判定，否则会先返回 yield_requested/blocked_by_non_yieldable。
+		if core.IsQueueBatchTask(t) {
+			if core.HasManualEngineHolder(st) {
+				return http.StatusConflict, errBody("engine_owned_by_manual", "manual-engine holder 正持有 GPU；队列保持 pending，不自动抢占")
+			}
+			if core.HasLocalModelHolder(st) {
+				return http.StatusConflict, errBody("external_model_holder", "local-model holder 正持有 GPU；需由 LLM 域释放后再 acquire")
+			}
+		}
 		cardModel := s.GPUCardModelWithProbe(probe)
 		declaredCards := gpucards.SplitCardKeys(t.Resources)
 		effective := t.Resources
@@ -1032,6 +1042,9 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !signin {
+			// 运行时队列批与 manual/local holder 的稳定冲突码；这里只读判定，
+			// 不做自动 yield/抢占（本卡最小版）。
+			// （真正的早停点在 slot/preempt 之前，见上方 core.IsQueueBatchTask。）
 			if ok, why := core.Admit(st, admitTask, probe, s.Policy); !ok {
 				return http.StatusConflict, errBody("resource_busy", why)
 			}

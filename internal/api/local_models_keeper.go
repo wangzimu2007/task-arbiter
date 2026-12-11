@@ -20,6 +20,7 @@ const (
 // 避免加载中/短暂卡顿被误判。
 func (s *Server) RunLocalModelMaintenance(ctx context.Context) {
 	s.MaintainLocalModelHolders(ctx, s.CurTime())
+	s.MaintainGenericHolders(s.CurTime())
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
 	for {
@@ -28,6 +29,7 @@ func (s *Server) RunLocalModelMaintenance(ctx context.Context) {
 			return
 		case now := <-t.C:
 			s.MaintainLocalModelHolders(ctx, now)
+			s.MaintainGenericHolders(now)
 		}
 	}
 }

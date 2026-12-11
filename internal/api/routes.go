@@ -119,6 +119,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/local-models/models", s.ServeLocalModelsAdmin)
 	mux.HandleFunc("/api/local-models/reload", s.ServeLocalModelsReload)
 	mux.HandleFunc("/api/local-models/gpu-processes", s.ServeLocalModelGPUProcesses)
+	// generic holder（manual-engine）登记/列出/释放；不启动/停止引擎。
+	mux.HandleFunc("/api/holders", s.ServeHolders)
+	mux.HandleFunc("/api/holders/", s.ServeHolderByID)
 	// 本地模型 Web UI（只读页面 + 调本机 API；桌面壳可直接指向）。
 	mux.HandleFunc("/local-models/ui", s.ServeLocalModelsUI)
 	// 媒体模型只读清单（独立线；不接媒体运行时）。

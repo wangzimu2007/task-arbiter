@@ -31,5 +31,7 @@
     "foreground-gpu"
   ],
   "notes": "实测 cuda0 18.7GiB + ram 0.9GiB；KV 上限 3.0GiB 来自 kv=int8 旧日志，nvfp4 下待复测；fileGB 为模型文件 32.02GiB，不是 cuda 权重；2026-12-11 18:05 实测 loaded 262K：全卡 used 22936 MiB（系统基线约 4181 MiB），峰值未超 manifest。",
-  "class": "heavy"
+  "class": "heavy",
+  "ownerDomain": "llm",
+  "preemptible": false
 }

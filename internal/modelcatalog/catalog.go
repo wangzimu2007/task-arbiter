@@ -56,7 +56,10 @@ type Model struct {
 	HealthURL    string  `json:"healthUrl"`
 	HealthModel  string  `json:"healthModel"`
 	// HealthKind 为空=Basalt 式 {loaded,model}；"ollama"= /api/ps 的 models[].name。
-	HealthKind       string    `json:"healthKind,omitempty"`
+	HealthKind string `json:"healthKind,omitempty"`
+	// OwnerDomain / Preemptible 只读展示；本轮不做自动让路。
+	OwnerDomain      string    `json:"ownerDomain,omitempty"`
+	Preemptible      bool      `json:"preemptible,omitempty"`
 	StartScript      string    `json:"startScript"`
 	StopScript       string    `json:"stopScript"`
 	LaunchKind       string    `json:"launchKind"`
