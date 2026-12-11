@@ -407,6 +407,8 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	// T58：过期租约/让路超时/服务降级事件都从这个 60s 循环里产生并投通知；
 	// 放在 DataDir 设好之后启动（通知渠道文件在数据目录）。
 	safego.Go("expiry-loop", func() { startExpiryLoop(db, probes, srv) })
+	// 本地模型 holder 租约续期/失联回收；不杀进程，只维护资源账本。
+	safego.Go("local-model-keeper", func() { srv.RunLocalModelMaintenance(context.Background()) })
 	// 访问控制里的 Host 校验要知道服务端口（localhost 主机名必须与服务端口一致）；
 	// 传 listener 的真实地址，-addr auto 挑出来的端口才算数。
 	// T52：开了 TLS 时局域网监听是 HTTPS，本机客户端走另一条明文回环监听 ——
