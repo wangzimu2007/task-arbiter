@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T12:05:00+08:00",
+  "updatedAt": "2026-12-11T14:12:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "done",
-  "nextTaskId": null,
+  "currentPhase": "local-models-phase2",
+  "nextTaskId": "LM-3",
   "tasks": [
     {
       "id": "T0",
@@ -157,6 +157,53 @@
       ],
       "note": "2026-12-07 01:00 完成并部署 ff1a521 pid 14724；Office 接线卡已发",
       "evidence": "ff1a521"
+    },
+    {
+      "id": "LM-3",
+      "title": "本地模型 holder 租约续期/过期回收",
+      "status": "pending",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/api/local_models_start.go",
+        "internal/api/local_models_start_test.go",
+        "docs/LOCAL-MODELS.md"
+      ],
+      "acceptance": [
+        "托管 start 后按 TTL 续期",
+        "进程退出/过期自动释放",
+        "测试覆盖续期与释放"
+      ]
+    },
+    {
+      "id": "LM-4",
+      "title": "本地模型 profile 校准（128K/Inkling/Ollama）",
+      "status": "pending",
+      "dependsOn": [],
+      "writeScope": [
+        "config/local-models",
+        "docs/LOCAL-MODELS.md"
+      ],
+      "acceptance": [
+        "实测峰值写回 manifest",
+        "标记 estimate/measured",
+        "preflight 与实测一致"
+      ]
+    },
+    {
+      "id": "LM-5",
+      "title": "本地模型管理 UI/文档收口",
+      "status": "pending",
+      "dependsOn": [
+        "LM-3"
+      ],
+      "writeScope": [
+        "docs/LOCAL-MODELS.md",
+        "cmd/desktop"
+      ],
+      "acceptance": [
+        "列表/预检/收养入口可见",
+        "文档含验收命令"
+      ]
     }
   ],
   "deploy": {
@@ -187,9 +234,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T12:05:00+08:00",
-    "summary": "12:05 检查点：reserved canRun=false、lease/pending=0；最近任务均 done，kuwa API 验活为 approved 未执行（非 pending）；research 逾期",
-    "next": "下一检查点；研究优先补；保持不擅自批准/不启动占用任务"
+    "at": "2026-12-11T14:12:00+08:00",
+    "summary": "14:00 阶段交付：本地模型清单/预检/独占/收养/start-stop、媒体 18 条清单；已写入 LM-3/LM-4/LM-5 供 18:05 自动续跑",
+    "next": "18:05 从 LM-3 开始；周末仅 00:00-09:00 free，09:00-24:00 reserved"
   },
   "waitingUntil": null,
   "blockedReason": null

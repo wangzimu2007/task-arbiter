@@ -73,3 +73,10 @@
 ## 自动部署门禁
 
 见 `AUTONOMY.md` §2：测试全绿、无 lease/pending、有回滚、health 复验；不做 schema/ACL/矩阵 enforce。
+
+## 阶段 6：本地模型资源管理（2026-12-11）
+
+- LM-3：holder 租约续期/过期回收（ready）
+- LM-4：128K/Inkling/Ollama profile 实测校准（ready）
+- LM-5：UI/文档收口（依赖 LM-3）
+- 18:05 检查点从 state.nextTaskId=LM-3 继续；周末 00:00–09:00 free，09:00–24:00 reserved，实际仍看 canRun。

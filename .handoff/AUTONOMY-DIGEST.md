@@ -152,3 +152,7 @@
 - 检查点：reserved，canRun=false；lease=0、pending=0。
 - 最近任务均 done；kuwa API 验活为 approved 未执行，不是 pending，不需要批准。
 - research 仍逾期；本时段不启动占用任务。
+## 2026-12-11 14:12
+
+- 本地模型资源管理 Phase 0/1 交付并部署：清单/预检/独占/收养/start-stop、媒体 18 条只读清单。
+- 已写回 LM-3/LM-4/LM-5，18:05 检查点从 LM-3 继续；周末仅 00:00–09:00 free，09:00–24:00 reserved。
