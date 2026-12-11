@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T14:14:00+08:00",
+  "updatedAt": "2026-12-11T14:16:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "local-models-phase2",
@@ -234,9 +234,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T14:14:00+08:00",
-    "summary": "14:00 阶段交付；已写回 LM-3/LM-4/LM-5",
-    "next": "18:05 检查点先查 canRun；true 才跑重测试/部署，reserved 只做代码/文档/轻测试；谷时≠free"
+    "at": "2026-12-11T14:16:00+08:00",
+    "summary": "确认概念：DeepSeek API 谷时（工作日09-12/14-18为峰，其余含周末为谷）只影响云端成本；本地资源看 arbiter canRun。已写入 LM-3/4/5。",
+    "next": "18:05 先查 canRun；本地重测试/部署看 canRun，云端成本才看 DeepSeek 谷时"
   },
   "waitingUntil": null,
   "blockedReason": null
