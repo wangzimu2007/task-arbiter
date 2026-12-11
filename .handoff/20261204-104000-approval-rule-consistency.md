@@ -11,7 +11,8 @@
 
 | 概念 | 归属 | 作用 |
 |---|---|---|
-| **谷时** | DSH 模型 / AGENTS.md | 对话里任务的默认开工排期（到点自动开工，除非用户指定立即或指定时刻） |
+| **DeepSeek API 谷时** | DeepSeek 官方定价 | 只影响云端 API 成本；工作日 09:00–12:00、14:00–18:00 为峰，其余含周末/法定节假日为谷 |
+| **free/reserved** | arbiter `/api/access` | 本地任务准入；只看 `canRun`/`freeUntil`/`currentReserved`，与 DeepSeek API 谷时无关 |
 | **arbiter free** | 自动化 | 计划任务默认能跑的时间段；保留段内前台/重占用需批准 |
 
 **用户期望的 arbiter 语义**：
