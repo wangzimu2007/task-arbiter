@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T14:20:00+08:00",
+  "updatedAt": "2026-12-11T14:24:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "local-models-phase2",
@@ -254,9 +254,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T14:20:00+08:00",
-    "summary": "术语已分账：云端看 DeepSeek API 谷时，本地看 arbiter canRun；已新增 delivery-report skill、research-then-local-fit ④.5、long-task-dev solution-first；LM-6 已排入。",
-    "next": "18:05 LM-3；00:05 free 窗做 LM-4；完成后 LM-5/LM-6 出最终汇报"
+    "at": "2026-12-11T14:24:00+08:00",
+    "summary": "用户批准：纯云端 API 对话不占本地资源、不走 free；谷时可直接开工。已写入 AGENTS/skill/AUTONOMY。",
+    "next": "18:05 先查本地 canRun 决定 LM-3/重活；云端对话/API 不受 free 限制"
   },
   "waitingUntil": null,
   "blockedReason": null
