@@ -98,3 +98,14 @@ GUI 未实现；CLI/API 是当前验收入口。
 - `POST /api/local-models/reload`：重读并校验目录，坏清单 503 `catalog_unavailable`。
 
 错误码：`model_exists` / `duplicate_model_id` / `model_id_mismatch` / `model_in_use` / `invalid_id`。
+## 11. Web UI（LM-10，桌面可指向）
+
+- `http://127.0.0.1:8787/local-models/ui`
+- 功能：模型清单、预检、收养、grant 启动、停止/释放、持有者、GPU 进程显存。
+- 它不是 Wails 主界面的一部分；桌面端可把它作为内嵌/外部入口。grant 仍需桌面端“临时授权”表单签发，或由桌面一键入口签。
+
+## 12. GPU per-process best-effort
+
+- `GET /api/local-models/gpu-processes` 读 Windows `GPU Process Memory` 的 Dedicated/Shared 计数器。
+- 实测能列出 45 个进程，但 `dwm` 等实例会报出超过整卡容量的值；这是计数器语义/WDDM 共享造成的**高估**。
+- 结论：只能用于观测/告警/辅助排查，不能替代 `nvidia-smi` 总空闲账本，也不能强制关闭 NVIDIA sysmem fallback。

@@ -133,3 +133,8 @@ Invoke-RestMethod http://127.0.0.1:8787/api/media-models
 3. **WDDM 精确 per-process VRAM / sysmem fallback 强制未做**：仍用总空闲+manifest 峰值。
 4. **媒体运行时不接**：按要求独立线。
 5. **全量测试**：本次 modelcatalog/core/api 全绿；历史上 TempDir cleanup flake 仍可能复现（测试基础设施，不是业务断言）。
+## 11. 三项缺口的落地结果（2026-12-11 18:45）
+
+1. **GUI**：已实现 `http://127.0.0.1:8787/local-models/ui`（清单/预检/收养/grant 启动/停止/持有者/GPU 进程）；是服务端 Web UI，不是 Wails 内嵌页。
+2. **桌面 grant**：现有桌面“临时授权”表单可签 `batchId=local-model:<id>`；未做一键按钮，真实 Basalt managed start 仍需桌面手势 + CLI `start -GrantId`。
+3. **WDDM per-process**：已实现 `/api/local-models/gpu-processes`，读 Windows GPU Process Memory；实测能列进程但会高估（dwm 25GB），标注 best-effort，不用于准入，也不能强制关闭 sysmem fallback。
