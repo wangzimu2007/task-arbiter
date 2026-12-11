@@ -10,6 +10,7 @@ import (
 
 func TestStateCurrentWeekUsesSchoolCalendar(t *testing.T) {
 	st := freeState()
+	st.Timetable.TermStart = "2026-08-24"
 	st.Timetable.Blocks = []core.Block{{
 		ID: "mon-class", Days: []int{1}, Start: "08:00", End: "10:00",
 		Policy: core.PolicyFree, Label: "课", Weeks: core.WeekSpec("1-20"),
