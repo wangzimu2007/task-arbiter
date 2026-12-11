@@ -79,4 +79,4 @@
 - LM-3：holder 租约续期/过期回收（ready）
 - LM-4：128K/Inkling/Ollama profile 实测校准（ready）
 - LM-5：UI/文档收口（依赖 LM-3）
-- 18:05 检查点从 state.nextTaskId=LM-3 继续；周末 00:00–09:00 free，09:00–24:00 reserved，实际仍看 canRun。
+- 18:05 检查点从 state.nextTaskId=LM-3 开始前先查 canRun；谷时≠free：canRun=true 才跑重测试/部署，reserved 只做代码/文档/轻测试；周末仅 00:00–09:00 free，09:00–24:00 reserved。
