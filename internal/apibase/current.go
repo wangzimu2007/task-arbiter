@@ -8,6 +8,10 @@ import (
 
 // CurrentBlockInfo 返回当前生效的某类时间块（给 /api/state 的 currentAway / currentReserved）。
 func CurrentBlockInfo(st *core.State, now time.Time, policy core.Policy) map[string]any {
+	cal := SchoolCalendarInfo(st, now)
+	if cal.HasTerms && !cal.IsTeachingDay {
+		return nil
+	}
 	for i := range st.Timetable.Blocks {
 		b := &st.Timetable.Blocks[i]
 		if b.Policy != policy {
@@ -40,8 +44,12 @@ func CurrentBlockInfo(st *core.State, now time.Time, policy core.Policy) map[str
 // 答案（例如将来只改了一处），所以实现只留一份在基座。
 func AwayWindows(st *core.State, now time.Time) []map[string]any {
 	out := []map[string]any{}
+	cal := SchoolCalendarInfo(st, now)
 	for offset := 0; offset < 8; offset++ {
 		day := now.AddDate(0, 0, offset)
+		if cal.HasTerms && !SchoolCalendarAt(st, day).IsTeachingDay {
+			continue
+		}
 		for _, b := range st.Timetable.Blocks {
 			if b.Policy != core.PolicyFree || !b.ActiveOnDay(&st.Timetable, day) {
 				continue

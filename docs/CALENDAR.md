@@ -1,0 +1,64 @@
+# 校历（school calendar）
+
+状态：2026-12-11 接入。**只读/只做接口，不做编辑 UI。**
+
+## 接口
+
+### GET /api/calendar?date=YYYY-MM-DD
+
+```json
+{
+  "ok": true,
+  "date": "2027-01-04",
+  "term": "2026-2027 秋季学期",
+  "weekNo": null,
+  "isTeachingDay": false,
+  "inBreak": true,
+  "reason": "学期内停课/假期",
+  "configured": true
+}
+```
+
+- `date` 省略 = 服务当前时间。
+- 未配置或 JSON 损坏：`configured=false`，`currentWeek` 回退旧 `termStart` 线性算法（fail-open）。
+
+### PUT /api/calendar
+
+整份覆盖，写前备份旧版到 `<数据目录>/school-calendar.bak-<yyyyMMdd-HHmmss>.json`。
+
+数据与 D-0 `tools\signin-calendar.json` 同构，新增可选 `terms`：
+
+```json
+{
+  "terms": [
+    {
+      "name": "2026-2027 秋季学期",
+      "start": "2026-09-14",
+      "end": "2027-01-15",
+      "teachingStart": "2026-09-14",
+      "teachingEnd": "2027-01-03"
+    }
+  ],
+  "holidays": [
+    {"name": "停课考试期", "start": "2027-01-04", "end": "2027-01-15", "enabled": true}
+  ],
+  "makeupWorkdays": [],
+  "dateOverrides": []
+}
+```
+
+最低校验：JSON 可解析、日期合法、`end >= start`。`enabled=false` 的假期/覆盖忽略。
+
+## 行为
+
+- `/api/state.currentWeek`：有 `terms` 时按当前学期第 1 周起算；假期/停课/学期外为 `null`，不再线性增长。
+- `/api/state.schoolCalendar`：只增字段，返回 `term/weekNo/isTeachingDay/inBreak/reason/configured`。
+- `/api/state.awayWindows`：校历存在且当天非教学日时，不生成课表类 away。
+- `/api/state.currentAway`：同样过滤停课/假期。
+- 旧 `/api/state.calendar` 仍是课表块数组，未改名；校历走 `schoolCalendar`。
+
+## 验收样例（2027 春季校历）
+
+- `2027-01-04`：`weekNo=null`、`isTeachingDay=false`、`inBreak=true`、`awayWindows=[]`。
+- `2027-02-22`：`weekNo=1`、`isTeachingDay=true`、`inBreak=false`。
+- `2026-12-11`（秋季）：`weekNo=13`。

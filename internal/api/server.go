@@ -266,12 +266,21 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 	cardModel := s.GPUCardModelWithProbe(p)
 	gpuCards := gpucards.CardsState(cardModel, st.Leases)
 
+	calInfo := apibase.SchoolCalendarInfo(st, now)
+	var currentWeek any = core.WeekOf(st.Timetable.TermStart, now)
+	if calInfo.HasTerms {
+		// 有学期边界时用校历；假期/停课返回 null，而不是继续线性增长。
+		currentWeek = calInfo.WeekNo
+	}
+
 	return map[string]any{
 		"schemaVersion": st.SchemaVersion,
 		"now":           core.TimeOf(now),
 		"mode":          string(mode),
-		"currentWeek":   core.WeekOf(st.Timetable.TermStart, now),
+		"currentWeek":   currentWeek,
 		"termStart":     st.Timetable.TermStart,
+		// 只增字段：校历解析结果（含 inBreak/isTeachingDay/reason）。
+		"schoolCalendar": calInfo,
 		// T36：settings 走脱敏副本 —— 敏感字段（notifyWechatURL）不进任何 API 响应，
 		// 只留 notifyWechatConfigured / notifyWechatHint。规则与实现见 core/redact.go。
 		"settings": core.RedactSettings(st.Settings),

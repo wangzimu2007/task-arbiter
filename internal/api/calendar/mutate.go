@@ -11,6 +11,14 @@ import (
 // ---------- 日历（课表块） ----------
 
 func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		s.handleSchoolCalendarInfo(w, r)
+		return
+	case http.MethodPut:
+		s.handleSchoolCalendarPut(w, r)
+		return
+	}
 	var req BlockReq
 	if !s.Decode(w, r, &req) {
 		return
