@@ -147,3 +147,8 @@
 - 检查点：canRun=true（至 09:00）、lease/pending=0；无 ready 任务。
 - 通知：legacy 微信 URL 仍为空，仅 WxPusher；方糖未复活。
 - research 仍逾期，下一轮优先补；不空转。
+## 2026-12-11 12:05
+
+- 检查点：reserved，canRun=false；lease=0、pending=0。
+- 最近任务均 done；kuwa API 验活为 approved 未执行，不是 pending，不需要批准。
+- research 仍逾期；本时段不启动占用任务。
