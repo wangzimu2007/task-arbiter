@@ -1,5 +1,4 @@
 # Autonomy Digest
-- P7：T8 done（desktop flake 修复）；T9 doing
-- 首批降债：备份/数据目录 0750，532→523（gosec 480→471）
-- 新增门禁：0
-- 下一步：继续 ≤5 文件批次，跑测试/复扫
+- P7：T8 done；T9 部分降债 532→507；T10 doing（repeat-test 工具，skill v1.1）
+- main CI 队列积压，本地全量测试通过
+- 未推送 baef573/state，等 CI 队列清

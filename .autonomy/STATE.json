@@ -174,7 +174,7 @@
     {
       "id": "T10",
       "title": "new-project skill dogfood",
-      "status": "pending",
+      "status": "doing",
       "dependsOn": [
         "T9"
       ],
@@ -186,7 +186,7 @@
         "真实小任务",
         "skill修订"
       ],
-      "note": ""
+      "note": "repeat-test.ps1 走通；skill v1.1"
     },
     {
       "id": "T11",
