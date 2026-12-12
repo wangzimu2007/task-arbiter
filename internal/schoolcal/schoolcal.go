@@ -197,6 +197,7 @@ func (c *Calendar) At(date time.Time) Info {
 		if err1 != nil || err2 != nil {
 			continue
 		}
+		s, e = s.In(date.Location()), e.In(date.Location())
 		if !date.Before(s) && !date.After(e) {
 			term = &c.Terms[i]
 			break
@@ -266,6 +267,9 @@ func (c *Calendar) At(date time.Time) Info {
 		}
 		s, err1 := day(ts)
 		e, err2 := day(te)
+		if err1 == nil && err2 == nil {
+			s, e = s.In(date.Location()), e.In(date.Location())
+		}
 		if err1 == nil && err2 == nil && !date.Before(s) && !date.After(e) {
 			out.IsTeachingDay = true
 			out.WeekNo = weekNo(*term, date)
@@ -290,6 +294,7 @@ func weekNo(t Term, date time.Time) *int {
 	if err != nil {
 		return nil
 	}
+	start = start.In(date.Location())
 	// 对齐到第 1 周周一
 	offset := int(start.Weekday()+6) % 7
 	start = start.AddDate(0, 0, -offset)
