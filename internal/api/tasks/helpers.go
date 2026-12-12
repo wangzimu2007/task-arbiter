@@ -179,11 +179,8 @@ func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDec
 	if st != nil {
 		presence, automation = st.Timetable.AdmissionAt(now)
 	}
-	fresh := false
-	if t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour &&
-		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st)) {
-		fresh = true
-	}
+	fresh := t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour &&
+		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st))
 	d := resolveMatrixV3(presence, automation, taskImpactV3(t), taskSourceV3(t), t.Priority, fresh)
 	d.Presence = legacyPresence(st, now)
 	d.Automation = string(automation)
