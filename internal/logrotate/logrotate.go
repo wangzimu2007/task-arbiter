@@ -105,7 +105,7 @@ type Writer struct {
 
 // openAppendFile 以追加模式打开（不存在则创建）日志文件。
 func openAppendFile(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	return os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 }
 
 // New 打开（不存在则创建）+ 追加模式的日志文件，并按当前文件大小初始化计数。
