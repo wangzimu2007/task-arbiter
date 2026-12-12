@@ -1402,7 +1402,7 @@ func writeAddrFile(addr string) error {
 	if err := os.MkdirAll(filepath.Dir(addrFile()), 0o750); err != nil {
 		return err
 	}
-	return os.WriteFile(addrFile(), []byte(addrForFile(addr)+"\n"), 0o644)
+	return os.WriteFile(addrFile(), []byte(addrForFile(addr)+"\n"), 0o600)
 }
 
 // addrCmd 打印当前记录的监听地址（脚本/桌面壳用它，避免硬编码端口）。
