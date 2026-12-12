@@ -4113,6 +4113,10 @@ const I18N = {
       "common.collapse": "收起",
       "common.expand": "展开",
     "common.release": "释放",
+    "lease.renew": "续租",
+    "lease.remaining": "剩余 {time}",
+    "lease.renewFailed": "续租失败：{detail}",
+    "lease.renewed": "已续租 {n} 小时",
     "common.rotating": "轮换",
     "common.save": "保存",
     "common.unknown": "未知",
@@ -6067,6 +6071,10 @@ const I18N = {
       "common.collapse": "Collapse",
       "common.expand": "Expand",
     "common.release": "Release",
+    "lease.renew": "Renew",
+    "lease.remaining": "{time} left",
+    "lease.renewFailed": "Renew failed: {detail}",
+    "lease.renewed": "Renewed by {n}h",
     "common.rotating": "Rotate",
     "common.save": "Save",
     "common.unknown": "Unknown",
@@ -9514,8 +9522,13 @@ function watchSystemLang() {
       const leases = st.leases || [];
       $("leases").innerHTML = leases.length ? leases.map((l) => {
         const res = Object.entries(l.resources || {}).map(([k, n]) => `${k}×${n}`).join(" ");
-        const exp = hhmm(l.expiresAt);
+        const exp = String(l.expiresAt || "").replace("T", " ").slice(0, 16);
+        const remMin = l.expiresAt ? Math.max(0, Math.round((new Date(l.expiresAt).getTime() - new Date(st.now || Date.now()).getTime()) / 60000)) : 0;
+        const remText = remMin >= 60 ? (Math.floor(remMin / 60) + "h" + String(remMin % 60).padStart(2, "0") + "m") : (remMin + "m");
         const tid = escHtml(l.taskId || "");
+        const tidRaw = String(l.taskId || "");
+        const taskForLease = taskById[l.taskId] || {};
+        const canLong = taskForLease.priority === "P-1" || taskForLease.kind === "model";
         // T22：让路超时的租约显示「让路超时」徽标；只有 P-1 请求方 + 宽限期已过 +
         // 已上报进程树时才出现「强制终止」入口（服务端会再独立校验一遍）。
         const yieldTimedOut = !!(l.yieldRequested && l.yieldRequested.timedOut);
@@ -9531,9 +9544,12 @@ function watchSystemLang() {
             ? ` <button data-forcekill="${tid}" data-lease="${escHtml(l.id || "")}" class="danger">${escHtml(t("preempt.forceKill"))}</button>`
             : ` <button data-forcekill="${tid}" data-lease="${escHtml(l.id || "")}" class="danger" disabled title="${escHtml(t("forcekill.disabledHint"))}">${escHtml(t("preempt.forceKill"))}</button>`)
           : "";
-        return `<tr><td>${escHtml(l.title || l.taskId)}</td><td>${prioCellHTML(taskById[l.taskId] || {})}</td><td>${escHtml(res)}</td><td>${escHtml(exp)}</td>
+        const renewBtns = `<button data-renew="${tid}" data-ttl="60" title="${escHtml(t("lease.renew"))} +1h">+1h</button>`+
+          ` <button data-renew="${tid}" data-ttl="240" title="${escHtml(t("lease.renew"))} +4h">+4h</button>`+
+          (canLong ? ` <button data-renew="${tid}" data-ttl="720" title="${escHtml(t("lease.renew"))} +12h">+12h</button>` : "");
+        return `<tr><td>${escHtml(l.title || l.taskId)}</td><td>${prioCellHTML(taskById[l.taskId] || {})}</td><td>${escHtml(res)}</td><td>${escHtml(exp)}<div class="muted">${escHtml(t("lease.remaining", { time: remText }))}</div></td>
           <td>${l.expired ? '<span class="pill pending">' + escHtml(t("status.expired")) + '</span>' : '<span class="pill">' + escHtml(t("status.running")) + '</span>'}${yieldTag}</td>
-          <td><button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button>${fkBtn}</td></tr>`;
+          <td>${renewBtns} <button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button>${fkBtn}</td></tr>`;
       }).join("") : '<tr><td colspan="6" class="empty">' + escHtml(t("fold.emptyLeases")) + '</td></tr>';
 
       // 待批准列表按服务端给的 tasksByPriority 排（优先级是下游排期的事实源）；
@@ -10842,7 +10858,8 @@ function renderDeviceAdb(dev) {
       const fk = e.target.closest("[data-forcekill]");
       const rt = e.target.closest("[data-retry]");
       const fg = e.target.closest("[data-fg-grant]");
-      if (!a && !r && !d && !rv && !fk && !rt && !fg) return;
+      const rn = e.target.closest("[data-renew]");
+      if (!a && !r && !d && !rv && !fk && !rt && !fg && !rn) return;
       try {
         if (fg) {
           const name = taskTitle(fg.dataset.fgGrant);
@@ -10856,6 +10873,11 @@ function renderDeviceAdb(dev) {
           const ttl = ttlSel ? (parseInt(ttlSel.value, 10) || 60) : 60;
           const res = await window.go.main.App.ApproveTaskWithTTL(a.dataset.approve, ttl);
           if (res && res.indexOf('"ok":true') < 0) showToast(t("task.approveFailed", { detail: res }));
+        } else if (rn) {
+          const n = parseInt(rn.dataset.ttl, 10) || 60;
+          const res = await window.go.main.App.RenewLease(rn.dataset.renew, n);
+          if (res && res.indexOf('"ok":true') < 0) showToast(t("lease.renewFailed", { detail: res }));
+          else showToast(t("lease.renewed", { n: n / 60 }));
         } else if (r) {
           const name = taskTitle(r.dataset.release);
           const yes = await askConfirm(t("lease.releaseConfirmTitle", { name: name }), t("lease.releaseConfirmBody"), t("common.release"));

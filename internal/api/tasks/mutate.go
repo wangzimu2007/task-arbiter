@@ -1599,10 +1599,15 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		}
 		renewBatchID, renewHeld = l.BatchID, req.Hold
 		// 非 holder 已在 checkLeaseHolder 前拦截；这里不再重复审计。
+		// 普通任务 TTL 上限 240；P-1/model 长持有租约允许到 12h，给桌面续租用。
+		maxTTL := 240
+		if t := FindTask(st, req.ID); t != nil && (t.Priority == "P-1" || t.Kind == "model") {
+			maxTTL = 720
+		}
 		ttl := 30
 		if req.TTLMin != nil {
-			if *req.TTLMin < 1 || *req.TTLMin > 240 {
-				return http.StatusBadRequest, errBody("invalid_param", "ttlMin 必须在 1..240")
+			if *req.TTLMin < 1 || *req.TTLMin > maxTTL {
+				return http.StatusBadRequest, errBody("invalid_param", fmt.Sprintf("ttlMin 必须在 1..%d", maxTTL))
 			}
 			ttl = *req.TTLMin
 		}

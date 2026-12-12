@@ -755,6 +755,16 @@ func (a *App) ReleaseTask(id string) (string, error) {
 	return a.result(body, code)
 }
 
+// RenewLease 续租现有任务租约（POST /api/renew）；P-1/model 最多 12h。
+func (a *App) RenewLease(id string, ttlMin int) (string, error) {
+	body, err := json.Marshal(map[string]any{"id": id, "ttlMin": ttlMin})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/renew", body)
+	return a.result(out, code)
+}
+
 // SetTaskPriority 钉住/清除任务优先级（转发 POST /api/tasks/priority，T20）。
 //
 // pinned 为空串 = 清除钉住、回到机器评分；P-1 / P0 / P1 / P2 / P3 = 钉住到该档
