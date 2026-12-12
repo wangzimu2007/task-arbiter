@@ -253,6 +253,8 @@ type Task struct {
 	// TargetPID 是本次要驱动的已存在进程（可选；用于 takeover 身份校验）。
 	TargetPID   int  `json:"targetPid,omitempty"`
 	Preapproved bool `json:"preapproved"`
+	// PreapprovedSource 是服务端派生的来源（registry/desktop/grant）；空=不可信。
+	PreapprovedSource string `json:"preapprovedSource,omitempty"`
 	// GrantID 是 U3 短时授权来源（可选；仅审计/追踪，不替代 approvalScope）。
 	GrantID     string         `json:"grantId,omitempty"`
 	Resources   map[string]int `json:"resources"`

@@ -54,3 +54,9 @@
 - 至少覆盖一次工作日保留段、周末自由段、校历假期；
 - 差异样本有逐条原因，P-1/预批准无误伤；
 - 明确回滚开关（改回 `shadow`/`off` 并重启）。
+
+## 缺口补全（2026-12-12）
+
+- `core.Task.preapprovedSource`：服务端派生 `registry:*` / `desktop` / `grant`；v3 只把这些视为 trusted-preapproved，历史无来源任务按 self-report。
+- acquire 侧新增 `approval_matrix_acquire_shadow` 审计：每次 acquire 记录 would-be effect/code/impact/source/priority，不改裁决。
+- 观察时同时看 `task_created` 与 `approval_matrix_acquire_shadow`，按 `policyRevision=approval-v3`/`effect` 统计。
