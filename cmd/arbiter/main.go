@@ -472,7 +472,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 				"要让局域网访问生效，请用 -addr auto 重启或重装服务", addr)
 		}
 	}
-	var handler http.Handler = srv.Handler()
+	handler := srv.Handler()
 	if shadow {
 		handler = api.ShadowHandler(handler, filepath.Join(logDir(), "shadow-writes.log"))
 		log.Printf("影子模式：写请求只记录到 logs/shadow-writes.log，不生效")
