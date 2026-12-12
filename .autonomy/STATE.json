@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "最新批 420→413（累计 483→413）；cmd/desktop G304 路径候选逐条审计 7 处，全部行内具体理由 nolint、不改逻辑：capability.go:69 固定候选+排障记录、:163 desktopCapabilityPaths；discover.go:122 exe/cwd 固定候选；main.go:597 本机导出临时文件、:602 原生另存为对话框；ui_prefs.go:362 文件对话框选择、:484 固定目录+净化 basename；G302/G304 uniq-by-line 抖动以总量为准（shadow.go:75 G304→G302）；only-new 0（HEAD/origin/main）；全量测试 cmd+internal 38 包通过；ac064e9"
+      "note": "最新批 413→405（累计 483→405）；metrics/supportbundle/store G304 路径候选逐条审计 8 处，全部受控路径行内具体理由 nolint、不改逻辑：metrics.go:212/242/330（Sampler.Path=metrics.Path(数据目录)，固定 logs/metrics.csv）、schema.go:189（包内 helper 同受控路径）、bundle.go:143（CLI -out/默认时间戳名）、:233（dataDir+常量日志名）、store/import.go:64（CLI import -from/serve -import）、store/lock.go:198（LockPath(dbPath) 固定 .lock 后缀）；剩余非测试生产 G304 稳定集 5（cmd/arbiter 1、apibase 2、api durationstats 1、logrotate 1），api/shadow.go:75 仍为 G302/G304 抖动、以总量为准；only-new 0（HEAD/origin/main）；全量测试 cmd+internal 38 包通过；ad72d30"
     }
   ],
   "deploy": {
