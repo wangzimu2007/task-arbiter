@@ -133,7 +133,7 @@ func workingSetMB(h windows.Handle) float64 {
 	c.Cb = uint32(unsafe.Sizeof(c))
 	ret, _, _ := procGetProcessMemoryInfo.Call(
 		uintptr(h),
-		uintptr(unsafe.Pointer(&c)),
+		uintptr(unsafe.Pointer(&c)), //nolint:gosec // Windows 扫描 API 固定签名，调用经过封装
 		uintptr(c.Cb),
 	)
 	if ret == 0 {
