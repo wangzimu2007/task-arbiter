@@ -70,7 +70,7 @@ func main() {
 // 返回 (令牌, 来源说明)。来源说明只用于 -debug 日志，不打印令牌内容。
 func loadToken(flagPath string) (token string, source string) {
 	if p := strings.TrimSpace(flagPath); p != "" {
-		raw, err := os.ReadFile(p)
+		raw, err := os.ReadFile(p) //nolint:gosec // 受控路径：-token-file 显式参数（操作者本机 CLI 输入），非请求输入
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "arbiter-mcp: 读取令牌文件失败，将不带令牌：%s：%v\n", p, err)
 			return "", "显式路径读取失败：" + p
@@ -90,7 +90,7 @@ func loadToken(flagPath string) (token string, source string) {
 	if p == "" {
 		return "", "未使用（PROGRAMDATA 不可用）"
 	}
-	raw, err := os.ReadFile(p)
+	raw, err := os.ReadFile(p) //nolint:gosec // 受控路径：PROGRAMDATA + 常量 lan-token.txt，非请求输入
 	if err != nil {
 		return "", "未使用（没有令牌文件：" + p + "）"
 	}

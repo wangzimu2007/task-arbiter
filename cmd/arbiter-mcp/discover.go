@@ -147,7 +147,7 @@ func readPublishedBase(path string) string {
 	if strings.TrimSpace(path) == "" {
 		return ""
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：publishedAddrPaths() 固定候选（PROGRAMDATA/LOCALAPPDATA + 常量 service-addr.json），非请求输入
 	if err != nil {
 		return ""
 	}
@@ -165,7 +165,7 @@ func readPublishedBase(path string) string {
 // 文件内容取第一个非空行（容忍末尾换行/空白）；都不存在当没配。
 func readAddrFile() string {
 	for _, dir := range addrFileDirs() {
-		raw, err := os.ReadFile(filepath.Join(dir, "data", "addr.txt"))
+		raw, err := os.ReadFile(filepath.Join(dir, "data", "addr.txt")) //nolint:gosec // 受控路径：addrFileDirs() 固定候选（exe 同目录/cwd + 常量 data/addr.txt），非请求输入
 		if err != nil {
 			continue
 		}
