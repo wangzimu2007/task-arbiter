@@ -223,7 +223,7 @@
     {
       "id": "T13",
       "title": "P2/P3 债务维护",
-      "status": "done",
+      "status": "doing",
       "dependsOn": [
         "T9"
       ],
@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "486；最终测试/部署 560f01e"
+      "note": "483→470；生产G104清零；余 G304/G103/G115/static"
     }
   ],
   "deploy": {

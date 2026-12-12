@@ -1,1 +1,1 @@
-# Autonomy Digest`n- P7 完成：486 条；新增 0；全量测试通过；部署 560f01e；报告 docs/QUALITY-DELIVERY-P7-FINAL.md`n
+# Autonomy Digest`n- 历史债 483→470；生产 G104 清零`n- 下一批：按模块审计 G103/G115/G304；禁止批量 nolint`n
