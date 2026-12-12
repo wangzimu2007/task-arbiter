@@ -209,7 +209,7 @@ func Append(path string, s Sample) error {
 			return err
 		}
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // 受控路径：Append 的生产调用方只有 metrics.Sampler（Path 由 metrics.Path(数据目录) 固定生成 <数据目录>/logs/metrics.csv），非请求输入
 	if err != nil {
 		return err
 	}
@@ -239,7 +239,7 @@ func Append(path string, s Sample) error {
 
 // Read 读取整份 CSV，坏行 / 表头跳过；文件不存在返回空切片（还没采过样属正常）。
 func Read(path string) ([]Sample, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 受控路径：Read 只由 ReadAll 调用，path 来自 apibase.MetricsLogPath（数据目录约定 <数据目录>/logs/metrics.csv），非请求输入
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return []Sample{}, nil
@@ -327,7 +327,7 @@ func Prune(path string, now time.Time, retentionDays int) (int, error) {
 	if retentionDays <= 0 {
 		return 0, nil
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：Prune 只由 Sampler.prune 调用，path 同 Append（数据目录固定 metrics.csv），非请求输入
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return 0, nil

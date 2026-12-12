@@ -61,7 +61,7 @@ func StateFromLegacy(raw []byte) (*core.State, error) {
 
 // ImportLegacyFile 读文件并转换。
 func ImportLegacyFile(path string) (*core.State, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：ImportLegacyFile 只由 cmd/arbiter import -from / serve -import 的本机 CLI 参数调用，非请求输入
 	if err != nil {
 		return nil, fmt.Errorf("读 v1 state 失败：%w", err)
 	}

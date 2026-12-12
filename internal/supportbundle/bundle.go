@@ -140,7 +140,7 @@ func Build(opts Options) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(out), 0o750); err != nil {
 		return "", fmt.Errorf("创建输出目录失败：%w", err)
 	}
-	f, err := os.Create(out)
+	f, err := os.Create(out) //nolint:gosec // 受控路径：Build 只由本机 CLI（arbiter support bundle -out）调用，out 为 CLI 参数或默认带时间戳文件名，非请求输入
 	if err != nil {
 		return "", fmt.Errorf("创建诊断包失败：%w", err)
 	}
@@ -230,7 +230,7 @@ func readme() string {
 }
 
 func tailFile(path string, lines int) ([]byte, bool) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 受控路径：tailFile 的 path 由 dataDir（CLI -data-dir / DB 父目录）+ 常量日志文件名拼成，非请求输入
 	if err != nil {
 		return nil, false
 	}

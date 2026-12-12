@@ -195,7 +195,7 @@ func (l *Lock) Release() error {
 
 // readLockInfo 读锁文件里的诊断元数据（只用于报错，不参与锁裁决）。
 func readLockInfo(path string) (LockInfo, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：readLockInfo 的 path 来自 LockPath(dbPath)（库路径 + 固定 .lock 后缀）或已打开的锁路径，非请求输入
 	if err != nil {
 		return LockInfo{}, err
 	}

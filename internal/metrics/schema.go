@@ -186,7 +186,7 @@ func legacyPath(path string) string {
 
 // firstLine 读取文件第一行（判定表头版本用）；文件不存在/空返回 ""。
 func firstLine(path string) string {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 受控路径：包内 helper，path 来自 Append 的受控 metrics.csv 路径（数据目录固定），非请求输入
 	if err != nil {
 		return ""
 	}
