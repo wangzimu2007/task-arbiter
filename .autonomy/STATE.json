@@ -137,7 +137,7 @@
       "acceptance": [
         "债务只降不升"
       ],
-      "note": "AppendEvent 32处 + P3 3条；全量614"
+      "note": "AppendEvent+unused+errorlint；全量586；全量cmd/internal测试通过"
     }
   ],
   "deploy": {
