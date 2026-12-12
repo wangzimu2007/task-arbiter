@@ -103,24 +103,6 @@ func unsealChannelSecrets(ch Channel) (Channel, error) {
 	return out, nil
 }
 
-// channelHasPlaintextSecrets 判断是否有「尚未封装的秘密字段」。
-//
-// 只用于迁移判定：返回 true 表示这份配置是旧明文写法，需要一次性封装回写。
-func channelHasPlaintextSecrets(ch Channel) bool {
-	for key, value := range ch.Config {
-		if !IsSecretConfigKey(key) {
-			continue
-		}
-		if strings.TrimSpace(value) == "" {
-			continue
-		}
-		if !secretfile.IsSealed(value) {
-			return true
-		}
-	}
-	return false
-}
-
 // countPlaintextSecretFields 统计「磁盘视图」里待迁移的字段数。
 //
 // 必须传**从文件里读出来的原始渠道**（封装值还是原始字符串），不能传内存视图
