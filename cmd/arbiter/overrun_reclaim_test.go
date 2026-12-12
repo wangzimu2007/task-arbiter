@@ -19,7 +19,7 @@ func TestExpiryTickReclaimsOverrun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("打开库失败：%v", err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { db.Close() }) //nolint:gosec // 测试清理错误可忽略
 
 	now := time.Now()
 	lease := core.Lease{

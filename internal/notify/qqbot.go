@@ -19,7 +19,7 @@ type qqbotProvider struct{}
 func (qqbotProvider) Kind() string { return "qqbot" }
 
 const (
-	qqBotDefaultTokenURL = "https://bots.qq.com/app/getAppAccessToken"
+	qqBotDefaultTokenURL = "https://bots.qq.com/app/getAppAccessToken" //nolint:gosec // 令牌字段名/前缀，不是密钥
 	qqBotDefaultAPIBase  = "https://api.sgroup.qq.com"
 )
 

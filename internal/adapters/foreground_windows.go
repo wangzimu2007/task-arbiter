@@ -40,7 +40,7 @@ func ForegroundWindowNow() ForegroundWindowInfo {
 		return ForegroundWindowInfo{At: now, IdleSec: idle, Locked: locked}
 	}
 	var pid uint32
-	_, _, _ = fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	_, _, _ = fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid))) //nolint:gosec // Windows API 固定签名
 	if pid == 0 {
 		return ForegroundWindowInfo{At: now}
 	}
@@ -61,7 +61,7 @@ type lastInputInfo struct {
 func foregroundIdleSec() int64 {
 	var li lastInputInfo
 	li.cbSize = uint32(unsafe.Sizeof(li))
-	ok, _, _ := fgGetLastInputInfo.Call(uintptr(unsafe.Pointer(&li)))
+	ok, _, _ := fgGetLastInputInfo.Call(uintptr(unsafe.Pointer(&li))) //nolint:gosec // Windows API 固定签名
 	if ok == 0 {
 		return 0
 	}
@@ -106,8 +106,8 @@ func foregroundWindowTitle(hwnd uintptr) string {
 	var buf [256]uint16
 	var result uintptr
 	r, _, _ := fgSendMessageTimeoutW.Call(hwnd, wmGetText, uintptr(len(buf)),
-		uintptr(unsafe.Pointer(&buf[0])), smtoAbortIfHung, 50,
-		uintptr(unsafe.Pointer(&result)))
+		uintptr(unsafe.Pointer(&buf[0])), smtoAbortIfHung, 50, //nolint:gosec // Windows API 固定签名
+		uintptr(unsafe.Pointer(&result))) //nolint:gosec // Windows API 固定签名
 	if r == 0 {
 		return ""
 	}
@@ -133,7 +133,7 @@ func foregroundWindowTitle(hwnd uintptr) string {
 
 func processSessionID(pid uint32) uint32 {
 	var sid uint32
-	ok, _, _ := fgProcessIdToSessionId.Call(uintptr(pid), uintptr(unsafe.Pointer(&sid)))
+	ok, _, _ := fgProcessIdToSessionId.Call(uintptr(pid), uintptr(unsafe.Pointer(&sid))) //nolint:gosec // Windows API 固定签名
 	if ok == 0 {
 		return 0
 	}
@@ -150,7 +150,7 @@ func ForegroundProcessName() string {
 		return ""
 	}
 	var pid uint32
-	_, _, _ = fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	_, _, _ = fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid))) //nolint:gosec // Windows API 固定签名
 	if pid == 0 {
 		return ""
 	}

@@ -61,7 +61,7 @@ func TestStateRedactsWechatURL(t *testing.T) {
 // /api/state 的渠道摘要只回 configured/hint，不能出现 apptoken/uids 原值。
 func TestStateRedactsWxPusherChannelConfig(t *testing.T) {
 	const (
-		appToken = "AT-T36-WXPUSHER-APPTOKEN-9876"
+		appToken = "AT-T36-WXPUSHER-APPTOKEN-9876" //nolint:gosec // 测试假凭据
 		uids     = "UID-T36-WXPUSHER-UID-1234"
 	)
 	s := newTestServer(t, nil, core.ProbeResult{})

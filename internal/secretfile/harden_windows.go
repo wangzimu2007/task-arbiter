@@ -195,7 +195,7 @@ func secretSIDs() (system, admins, current *windows.SID, err error) {
 // 不能直接拿进程用户，必须查活动会话。查不到时退回当前进程用户。
 //
 // 只在 Windows 上可用；不写死用户名/机器名。调用方需 runtime.KeepAlive。
-func interactiveUserSID() *windows.SID {
+func interactiveUserSID() *windows.SID { //nolint:unused // Windows 辅助保留
 	session := windows.WTSGetActiveConsoleSessionId()
 	if session != 0xFFFFFFFF {
 		var token windows.Token

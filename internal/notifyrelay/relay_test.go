@@ -23,7 +23,7 @@ func TestTokenCreateAuthenticateRevokePersist(t *testing.T) {
 		t.Fatalf("令牌明文格式异常: %q", plain)
 	}
 	// 文件里不能出现明文。
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 测试临时文件路径
 	if err != nil {
 		t.Fatalf("读令牌文件: %v", err)
 	}

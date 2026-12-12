@@ -177,7 +177,7 @@ func TestLocalModelsAdminCreateUpdateDelete(t *testing.T) {
 	if _, ok := c.ByID("m-1"); !ok {
 		t.Fatalf("LoadDir 里找不到新模型：%v", c.IDs())
 	}
-	raw, err := os.ReadFile(wantPath)
+	raw, err := os.ReadFile(wantPath) //nolint:gosec // t.TempDir 固定测试路径
 	if err != nil {
 		t.Fatalf("读回新清单失败：%v", err)
 	}
@@ -203,7 +203,7 @@ func TestLocalModelsAdminCreateUpdateDelete(t *testing.T) {
 	if code != http.StatusOK || body["replaced"] != true {
 		t.Fatalf("覆盖更新应 200 且 replaced=true，实际 %d %v", code, body)
 	}
-	raw, err = os.ReadFile(wantPath)
+	raw, err = os.ReadFile(wantPath) //nolint:gosec // t.TempDir 固定测试路径
 	if err != nil {
 		t.Fatalf("读回更新后的清单失败：%v", err)
 	}
@@ -221,7 +221,7 @@ func TestLocalModelsAdminCreateUpdateDelete(t *testing.T) {
 	if code != http.StatusConflict || body["error"] != "model_id_mismatch" {
 		t.Fatalf("更新 id 不一致应 409 model_id_mismatch，实际 %d %v", code, body)
 	}
-	if raw, err := os.ReadFile(filepath.Join(dir, "mismatch.json")); err != nil || !strings.Contains(string(raw), `"other"`) {
+	if raw, err := os.ReadFile(filepath.Join(dir, "mismatch.json")); err != nil || !strings.Contains(string(raw), `"other"`) { //nolint:gosec // t.TempDir 固定测试路径
 		t.Fatalf("id 不一致的更新不应改写原文件：%v %q", err, string(raw))
 	}
 

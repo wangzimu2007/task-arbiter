@@ -283,7 +283,7 @@ func TestRestoreFromThenMigrateTo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(`UPDATE meta SET value='1' WHERE key='schemaVersion'`); err != nil {
-		conn.Close()
+		conn.Close() //nolint:gosec // 测试清理错误可忽略
 		t.Fatal(err)
 	}
 	if err := conn.Close(); err != nil {

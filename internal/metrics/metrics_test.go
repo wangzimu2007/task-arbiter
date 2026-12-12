@@ -280,7 +280,7 @@ func TestSamplerStartSamplesImmediately(t *testing.T) {
 func TestSamplerRetriesInitialFailure(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "metrics.csv")
-	if err := os.Mkdir(path, 0o755); err != nil {
+	if err := os.Mkdir(path, 0o755); err != nil { //nolint:gosec // 测试目录权限
 		t.Fatal(err)
 	}
 	s := NewSampler(path, fakeProbes{r: core.ProbeResult{CPUUtilPct: 7, CPUOK: true}})

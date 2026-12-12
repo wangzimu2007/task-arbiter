@@ -453,12 +453,12 @@ func TestMobileSessionForgedCookieRejected(t *testing.T) {
 	s, _ := newMobileTestServer(t)
 	cookie := pairMobileSession(t, s)
 
-	forged := &http.Cookie{Name: mobileCookieName, Value: strings.Repeat("ab", 32)}
+	forged := &http.Cookie{Name: mobileCookieName, Value: strings.Repeat("ab", 32)} //nolint:gosec // 测试 Cookie 故意省略 Secure
 	if _, ok := mobileSessionFor(t, s, forged); ok {
 		t.Fatalf("伪造 token 不应通过会话校验")
 	}
 	// 少一位（长度不对）也拒绝。
-	short := &http.Cookie{Name: mobileCookieName, Value: cookie.Value[:len(cookie.Value)-1]}
+	short := &http.Cookie{Name: mobileCookieName, Value: cookie.Value[:len(cookie.Value)-1]} //nolint:gosec // 测试 Cookie 故意省略 Secure
 	if _, ok := mobileSessionFor(t, s, short); ok {
 		t.Fatalf("非法长度 token 不应通过会话校验")
 	}

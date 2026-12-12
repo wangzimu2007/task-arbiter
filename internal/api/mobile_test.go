@@ -222,7 +222,7 @@ func TestMobileStateRequiresSession(t *testing.T) {
 	}
 
 	// 伪造 cookie 同样 401。
-	forged := &http.Cookie{Name: mobileCookieName, Value: strings.Repeat("ab", 32)}
+	forged := &http.Cookie{Name: mobileCookieName, Value: strings.Repeat("ab", 32)} //nolint:gosec // 测试 Cookie 故意省略 Secure
 	rec = mobileJSONReq(t, s, http.MethodGet, MobileStatePath, forged, nil, nil)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("伪造会话访问 state 应 401，实际 %d", rec.Code)

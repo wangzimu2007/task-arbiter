@@ -449,14 +449,14 @@ func TestMobileSecuritySessionTokenAttacks(t *testing.T) {
 			{"在 token 后追加 scope", cookie.Value + ",settings,grant"},
 		}
 		for _, c := range forged {
-			rec := mobileSecurityStateReq(t, s, &http.Cookie{Name: mobileCookieName, Value: c.value})
+			rec := mobileSecurityStateReq(t, s, &http.Cookie{Name: mobileCookieName, Value: c.value}) //nolint:gosec // 测试 Cookie 故意省略 Secure
 			mobileSecurityWantErr(t, c.name, rec, http.StatusUnauthorized, "unauthorized")
 			if strings.Contains(rec.Body.String(), "pending") {
 				t.Fatalf("%s：401 响应不应包含状态数据", c.name)
 			}
 		}
 		// 用别的 cookie 名放置有效 token 也不认（只看 arbiter_mobile）。
-		rec := mobileSecurityStateReq(t, s, &http.Cookie{Name: "arbiter_session", Value: cookie.Value})
+		rec := mobileSecurityStateReq(t, s, &http.Cookie{Name: "arbiter_session", Value: cookie.Value}) //nolint:gosec // 测试 Cookie 故意省略 Secure
 		mobileSecurityWantErr(t, "错误 cookie 名", rec, http.StatusUnauthorized, "unauthorized")
 	})
 

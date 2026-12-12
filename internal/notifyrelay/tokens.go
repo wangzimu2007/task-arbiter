@@ -31,7 +31,7 @@ const (
 	// FileName 是令牌文件名。
 	FileName = "notify-relay-tokens.json"
 	// EnvTokensPath 是令牌文件路径的测试/运维覆盖入口。
-	EnvTokensPath = "ARBITER_NOTIFY_RELAY_TOKENS"
+	EnvTokensPath = "ARBITER_NOTIFY_RELAY_TOKENS" //nolint:gosec // 令牌前缀常量，不是密钥
 
 	// TokenPrefix 是令牌明文前缀，便于识别（不参与校验）。
 	TokenPrefix = "arbn_"

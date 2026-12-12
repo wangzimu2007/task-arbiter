@@ -19,7 +19,7 @@ import (
 //
 // 刻意不复用桌面 capability / 局域网令牌：relay 只给「发一条通知」的最小权限，
 // 持有 relay token 的进程读不到渠道配置、改不了渠道、也看不到发送历史。
-const HeaderNotifyRelayToken = "X-Arbiter-Notify-Token"
+const HeaderNotifyRelayToken = "X-Arbiter-Notify-Token" //nolint:gosec // 令牌前缀常量，不是密钥
 
 const (
 	// relayMaxBodyBytes 是请求体硬上限（与 /api/notify/send 一致）。
