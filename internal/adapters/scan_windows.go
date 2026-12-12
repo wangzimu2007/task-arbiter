@@ -65,7 +65,7 @@ func ScanProcesses() ([]ProcInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer windows.CloseHandle(snap)
+	defer func() { _ = windows.CloseHandle(snap) }()
 
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
@@ -95,7 +95,7 @@ func fillProcDetails(p *ProcInfo) {
 	if err != nil {
 		return
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 
 	var buf [windows.MAX_PATH]uint16
 	size := uint32(len(buf))

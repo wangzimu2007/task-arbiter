@@ -342,7 +342,7 @@ func queryServiceStatusReadOnly(name string) (serviceStatusInfo, error) {
 	if err != nil {
 		return info, fmt.Errorf("打开服务管理器失败：%w", err)
 	}
-	defer windows.CloseHandle(scm)
+	defer func() { _ = windows.CloseHandle(scm) }()
 
 	namePtr, err := windows.UTF16PtrFromString(name)
 	if err != nil {
@@ -355,7 +355,7 @@ func queryServiceStatusReadOnly(name string) (serviceStatusInfo, error) {
 		}
 		return info, err
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	info.Installed = true
 
 	var st windows.SERVICE_STATUS

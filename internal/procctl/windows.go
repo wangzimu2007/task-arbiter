@@ -55,7 +55,7 @@ func (winController) Processes() ([]preempt.ProcInfo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("创建进程快照失败：%w", err)
 	}
-	defer windows.CloseHandle(snap)
+	defer func() { _ = windows.CloseHandle(snap) }()
 
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
@@ -97,7 +97,7 @@ func (winController) Terminate(pid int) error {
 	if err != nil {
 		return fmt.Errorf("打开进程失败：%w", err)
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	if err := windows.TerminateProcess(h, 1); err != nil {
 		return fmt.Errorf("TerminateProcess 失败：%w", err)
 	}
@@ -117,7 +117,7 @@ func processStartedAt(pid int) (time.Time, bool) {
 	if err != nil {
 		return time.Time{}, false
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var creation, exit, kernel, user windows.Filetime
 	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
 		return time.Time{}, false
@@ -326,7 +326,7 @@ func ProcessImagePath(pid int) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("打开进程 %d 失败：%w", pid, err)
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	buf := make([]uint16, windows.MAX_PATH)
 	size := uint32(len(buf))
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err != nil {

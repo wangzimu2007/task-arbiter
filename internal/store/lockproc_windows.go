@@ -53,7 +53,7 @@ func currentProcessStart() string {
 	if err != nil {
 		return ""
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 
 	var creation, exitTime, kernelTime, userTime windows.Filetime
 	if err := windows.GetProcessTimes(h, &creation, &exitTime, &kernelTime, &userTime); err != nil {

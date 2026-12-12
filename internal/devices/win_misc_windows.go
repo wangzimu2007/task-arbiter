@@ -44,7 +44,7 @@ func snapshotProcesses() (map[string][]uint32, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer windows.CloseHandle(snap)
+	defer func() { _ = windows.CloseHandle(snap) }()
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	out := map[string][]uint32{}
@@ -64,7 +64,7 @@ func processCPUSeconds(pid uint32) (float64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var creation, exit, kernel, user windows.Filetime
 	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
 		return 0, false

@@ -136,7 +136,7 @@ func SetProcessAffinity(pid int, mask uint64) error {
 	if err != nil {
 		return fmt.Errorf("打开进程 %d 失败：%w", pid, err)
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	ret, _, callErr := procSetProcessAffinityMask.Call(uintptr(h), uintptr(mask))
 	if ret == 0 {
 		return fmt.Errorf("SetProcessAffinityMask(pid=%d, mask=0x%x) 失败：%w", pid, mask, callErr)
