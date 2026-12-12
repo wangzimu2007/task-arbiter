@@ -2,8 +2,8 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P5",
-  "nextTaskId": "T6",
+  "currentPhase": "P6",
+  "nextTaskId": "T7",
   "tasks": [
     {
       "id": "T0",
@@ -127,7 +127,7 @@
     {
       "id": "T7",
       "title": "可选 P2/P3 下降",
-      "status": "pending",
+      "status": "ready",
       "dependsOn": [
         "T2"
       ],
@@ -137,7 +137,7 @@
       "acceptance": [
         "债务只降不升"
       ],
-      "note": ""
+      "note": "AppendEvent 批量替换失败：签名/方法不符，已回滚；下一轮查 store API"
     }
   ],
   "deploy": {
