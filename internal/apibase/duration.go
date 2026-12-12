@@ -54,7 +54,7 @@ type RunResultFields struct {
 
 func (s *Server) RecordDuration(title, taskID string, started, ended time.Time, actualMin float64, result string, extra ...RunResultFields) {
 	path := s.durationLogPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return
 	}
 	_, statErr := os.Stat(path)

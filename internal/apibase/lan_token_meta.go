@@ -101,7 +101,7 @@ func (s *Server) writeLANTokenMetaLocked(rotatedAt, expiresAt time.Time) error {
 	if err != nil {
 		return fmt.Errorf("序列化令牌元数据失败：%w", err)
 	}
-	if err := os.MkdirAll(s.dataDir(), 0o755); err != nil {
+	if err := os.MkdirAll(s.dataDir(), 0o750); err != nil {
 		return fmt.Errorf("建数据目录失败：%w", err)
 	}
 	path := s.LANTokenMetaPath()

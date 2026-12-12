@@ -235,7 +235,7 @@ func (s *Server) SetForceKillPassword(password string) error {
 		return &GuardError{Code: GuardCodeInternal, Detail: "序列化凭据失败：" + err.Error()}
 	}
 	path := s.ForceKillCredentialPath()
-	if err := os.MkdirAll(s.dataDir(), 0o755); err != nil {
+	if err := os.MkdirAll(s.dataDir(), 0o750); err != nil {
 		return &GuardError{Code: GuardCodeInternal, Detail: "建数据目录失败：" + err.Error()}
 	}
 	if err := WriteFileAtomic(path, append(raw, '\n')); err != nil {

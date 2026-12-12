@@ -117,7 +117,7 @@ func New(path string, cfg Config) (*Writer, error) {
 		return nil, errors.New("logrotate: 日志路径为空")
 	}
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, fmt.Errorf("logrotate: 建日志目录失败：%w", err)
 		}
 	}

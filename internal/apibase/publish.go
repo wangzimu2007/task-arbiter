@@ -271,7 +271,7 @@ func UnpublishServiceAddr() error {
 // 不会读到写了一半的 JSON。目录不存在会先建（0755）。
 func WriteFileAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, ".tmp-*")
