@@ -2,20 +2,152 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P0",
-  "nextTaskId": "T0",
+  "currentPhase": "P1",
+  "nextTaskId": "T1",
   "tasks": [
-    {"id":"T0","title":"基线与 skill draft 标记","status":"ready","dependsOn":[],"writeScope":[".handoff/","docs/","C:/Users/wangzimu/.dsh/skills/"],"acceptance":["记录 HEAD/build/test 基线","三个新 skill 标 draft"],"note":""},
-    {"id":"T1","title":"全量 699 triage 分类","status":"pending","dependsOn":["T0"],"writeScope":["docs/"],"acceptance":["699 无未分类","P0/P1 清单","P2/P3 台账"],"note":""},
-    {"id":"T2","title":"P0/P1 清零","status":"pending","dependsOn":["T1"],"writeScope":["internal/","cmd/"],"acceptance":["P0/P1 开放 0","全量测试通过","复扫"],"note":""},
-    {"id":"T3","title":"门禁真实验证","status":"pending","dependsOn":["T2"],"writeScope":[".github/","docs/"],"acceptance":["本地 only-new 红/绿样例","CI 分支准备；push 需授权"],"note":"外部 push 需用户授权"},
-    {"id":"T4","title":"legacy skill dogfood 2-3 模块","status":"pending","dependsOn":["T2"],"writeScope":["internal/","docs/"],"acceptance":["完整流程记录","skill 修订"],"note":""},
-    {"id":"T5","title":"new-project skill 真实小任务","status":"pending","dependsOn":["T3"],"writeScope":["docs/","C:/Users/wangzimu/.dsh/skills/"],"acceptance":["走通一次","skill v1"],"note":""},
-    {"id":"T6","title":"最终报告/交接","status":"pending","dependsOn":["T4","T5"],"writeScope":[".handoff/","docs/"],"acceptance":["指标+报告+剩余债"],"note":""},
-    {"id":"T7","title":"可选 P2/P3 下降","status":"pending","dependsOn":["T2"],"writeScope":["internal/"],"acceptance":["债务只降不升"],"note":""}
+    {
+      "id": "T0",
+      "title": "基线与 skill draft 标记",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": [
+        ".handoff/",
+        "docs/",
+        "C:/Users/wangzimu/.dsh/skills/"
+      ],
+      "acceptance": [
+        "记录 HEAD/build/test 基线",
+        "三个新 skill 标 draft"
+      ],
+      "note": "基线/ skill draft 完成"
+    },
+    {
+      "id": "T1",
+      "title": "全量 699 triage 分类",
+      "status": "doing",
+      "dependsOn": [
+        "T0"
+      ],
+      "writeScope": [
+        "docs/"
+      ],
+      "acceptance": [
+        "699 无未分类",
+        "P0/P1 清单",
+        "P2/P3 台账"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T2",
+      "title": "P0/P1 清零",
+      "status": "pending",
+      "dependsOn": [
+        "T1"
+      ],
+      "writeScope": [
+        "internal/",
+        "cmd/"
+      ],
+      "acceptance": [
+        "P0/P1 开放 0",
+        "全量测试通过",
+        "复扫"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T3",
+      "title": "门禁真实验证",
+      "status": "pending",
+      "dependsOn": [
+        "T2"
+      ],
+      "writeScope": [
+        ".github/",
+        "docs/"
+      ],
+      "acceptance": [
+        "本地 only-new 红/绿样例",
+        "CI 分支准备；push 需授权"
+      ],
+      "note": "外部 push 需用户授权"
+    },
+    {
+      "id": "T4",
+      "title": "legacy skill dogfood 2-3 模块",
+      "status": "pending",
+      "dependsOn": [
+        "T2"
+      ],
+      "writeScope": [
+        "internal/",
+        "docs/"
+      ],
+      "acceptance": [
+        "完整流程记录",
+        "skill 修订"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T5",
+      "title": "new-project skill 真实小任务",
+      "status": "pending",
+      "dependsOn": [
+        "T3"
+      ],
+      "writeScope": [
+        "docs/",
+        "C:/Users/wangzimu/.dsh/skills/"
+      ],
+      "acceptance": [
+        "走通一次",
+        "skill v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T6",
+      "title": "最终报告/交接",
+      "status": "pending",
+      "dependsOn": [
+        "T4",
+        "T5"
+      ],
+      "writeScope": [
+        ".handoff/",
+        "docs/"
+      ],
+      "acceptance": [
+        "指标+报告+剩余债"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T7",
+      "title": "可选 P2/P3 下降",
+      "status": "pending",
+      "dependsOn": [
+        "T2"
+      ],
+      "writeScope": [
+        "internal/"
+      ],
+      "acceptance": [
+        "债务只降不升"
+      ],
+      "note": ""
+    }
   ],
-  "deploy": {"policy":"auto_after_gates","lastDeployCommit":"505a83b"},
-  "reporting": {"mode":"milestone_or_blocked_only","digestPath":".autonomy/DIGEST.md"},
+  "deploy": {
+    "policy": "auto_after_gates",
+    "lastDeployCommit": "505a83b"
+  },
+  "reporting": {
+    "mode": "milestone_or_blocked_only",
+    "digestPath": ".autonomy/DIGEST.md"
+  },
   "waitingUntil": null,
   "blockedReason": null,
   "lastRun": {}
