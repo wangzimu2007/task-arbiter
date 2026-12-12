@@ -141,7 +141,7 @@ func (s *Server) WriteShutdownAudit() {
 	if s.Now != nil {
 		at = s.CurTime()
 	}
-	if err := s.Store.InsertEvent(auditServiceStopping, "arbiter", string(raw),
+	if err := s.Store.AppendEvent(auditServiceStopping, "arbiter", string(raw),
 		at.Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("优雅停止：写审计失败（不影响停止）：%v", err)
 		return

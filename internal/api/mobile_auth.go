@@ -229,7 +229,7 @@ func (ma *mobileAuth) audit(kind, actor string, detail map[string]any) {
 		log.Printf("警告：手机端审计事件 %s 序列化失败：%v", kind, err)
 		return
 	}
-	if err := ma.srv.Store.InsertEvent(kind, actor, string(raw), ma.srv.CurTime().Format(mobileTimeLayout)); err != nil {
+	if err := ma.srv.Store.AppendEvent(kind, actor, string(raw), ma.srv.CurTime().Format(mobileTimeLayout)); err != nil {
 		log.Printf("警告：手机端审计事件 %s 写入失败：%v", kind, err)
 	}
 }

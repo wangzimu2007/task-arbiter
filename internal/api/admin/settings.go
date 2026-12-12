@@ -493,7 +493,7 @@ func (s *Server) recordSettingsEvent(r *http.Request, changes []map[string]any) 
 		log.Printf("警告：设置审计事件序列化失败：%v", err)
 		return
 	}
-	if err := s.Store.InsertEvent("settings_updated", actorOfRequest(r), string(detail),
+	if err := s.Store.AppendEvent("settings_updated", actorOfRequest(r), string(detail),
 		s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：设置审计事件写入失败（设置已生效）：%v", err)
 	}

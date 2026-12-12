@@ -94,5 +94,5 @@ func (s *Server) recordPriorityEvent(id, from, to string, now time.Time) {
 	if err != nil {
 		return
 	}
-	_ = s.Store.InsertEvent("task_priority_pinned", "desktop", string(detail), core.TimeOf(now).Format())
+	_ = s.Store.AppendEvent("task_priority_pinned", "desktop", string(detail), core.TimeOf(now).Format())
 }

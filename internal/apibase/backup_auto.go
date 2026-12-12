@@ -177,7 +177,7 @@ func (s *Server) insertBackupEvent(kind string, detail map[string]any) {
 		log.Printf("警告：备份调度审计事件 %s 序列化失败：%v", kind, err)
 		return
 	}
-	if err := s.Store.InsertEvent(kind, "arbiter", string(raw), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+	if err := s.Store.AppendEvent(kind, "arbiter", string(raw), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：写备份调度审计事件 %s 失败（备份动作已执行）：%v", kind, err)
 	}
 }

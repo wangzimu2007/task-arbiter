@@ -39,7 +39,7 @@ func (s *Server) checkLeaseHolder(r *http.Request, lease *core.Lease, action str
 		"holderPid": lease.HolderPID, "callerPid": callerPID, "callerProcess": callerProc,
 		"result": "denied",
 	})
-	_ = s.Store.InsertEvent(action+"_by_nonholder_rejected", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
+	_ = s.Store.AppendEvent(action+"_by_nonholder_rejected", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
 	return false
 }
 

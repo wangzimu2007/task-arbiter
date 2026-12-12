@@ -806,7 +806,7 @@ func (s *Server) ServeLANTokenRotate(w http.ResponseWriter, r *http.Request) {
 	})
 	if merr != nil {
 		log.Printf("警告：令牌轮换审计事件序列化失败：%v", merr)
-	} else if err := s.Store.InsertEvent("lan_token_rotated", actor, string(detail),
+	} else if err := s.Store.AppendEvent("lan_token_rotated", actor, string(detail),
 		s.CurTime().Format(lanTokenTimeLayout)); err != nil {
 		log.Printf("警告：令牌轮换审计事件写入失败（轮换已生效）：%v", err)
 	}

@@ -79,7 +79,7 @@ func (s *Server) recordBackupEvent(kind, actor string, detail map[string]any, re
 	if b, err := json.Marshal(detail); err == nil {
 		raw = string(b)
 	}
-	if err := s.Store.InsertEvent(kind, actor, raw, s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+	if err := s.Store.AppendEvent(kind, actor, raw, s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：写备份审计事件 %s 失败：%v", kind, err)
 	}
 }

@@ -295,7 +295,7 @@ func (s *Server) recordRuleEvent(kind string, detail map[string]any) {
 	if err != nil {
 		return
 	}
-	_ = s.Store.InsertEvent(kind, "api", string(raw), s.CurTime().Format("2006-01-02T15:04:05"))
+	_ = s.Store.AppendEvent(kind, "api", string(raw), s.CurTime().Format("2006-01-02T15:04:05"))
 }
 
 // parseConditions 解析 condition / conditions 两种写法（对象或对象数组，只能给一个）。

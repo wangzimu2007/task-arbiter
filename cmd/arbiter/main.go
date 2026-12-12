@@ -825,7 +825,7 @@ func writeOverrunReclaimEvent(db *store.DB, l core.Lease, now time.Time) {
 	if err != nil {
 		return
 	}
-	if err := db.InsertEvent("lease_overrun_reclaimed", "arbiter", string(detail), core.NowRFC3339(now)); err != nil {
+	if err := db.AppendEvent("lease_overrun_reclaimed", "arbiter", string(detail), core.NowRFC3339(now)); err != nil {
 		log.Printf("警告：overrun 强制回收审计写入失败（租约已释放）：%v", err)
 	}
 	log.Printf("租约 overrun 强制回收：task=%s lease=%s holderPid=%d（超过到期 180 分钟）", l.TaskID, l.ID, l.HolderPID)
@@ -840,7 +840,7 @@ func writeOrphanTaskEvent(db *store.DB, rec core.OrphanTaskRecord, now time.Time
 	if err != nil {
 		return
 	}
-	if err := db.InsertEvent("task_orphaned", "arbiter", string(detail), core.NowRFC3339(now)); err != nil {
+	if err := db.AppendEvent("task_orphaned", "arbiter", string(detail), core.NowRFC3339(now)); err != nil {
 		log.Printf("警告：孤儿任务清理审计写入失败（状态已生效）：%v", err)
 	}
 	log.Printf("孤儿任务清理：task=%s lease=%s 已标记 failed（租约过期且持有进程不在）", rec.TaskID, rec.LeaseID)
@@ -874,7 +874,7 @@ func writeClockJumpEvent(db *store.DB, jump clockguard.Jump, rebased bool, now t
 		log.Printf("警告：系统时钟跳变事件序列化失败：%v", err)
 		return
 	}
-	if err := db.InsertEvent("clock_jump", "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
+	if err := db.AppendEvent("clock_jump", "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
 		log.Printf("警告：系统时钟跳变审计写入失败（状态已生效）：%v", err)
 	}
 	log.Printf("检测到系统时钟跳变：%s %s（delta=%s）；租约截止时间已按真实流逝时间平移=%v；"+
@@ -924,7 +924,7 @@ func writeArbiterEvent(db *store.DB, ev preempt.Event, now time.Time) {
 		log.Printf("警告：抢占事件 %s 序列化失败：%v", ev.Kind, err)
 		return
 	}
-	if err := db.InsertEvent(ev.Kind, "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
+	if err := db.AppendEvent(ev.Kind, "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
 		log.Printf("警告：抢占事件 %s 写入失败（状态已生效）：%v", ev.Kind, err)
 	}
 }
@@ -937,7 +937,7 @@ func writeRuleEvent(db *store.DB, ev ruleengine.AuditEvent, now time.Time) {
 		log.Printf("警告：规则事件 %s 序列化失败：%v", ev.Kind, err)
 		return
 	}
-	if err := db.InsertEvent(ev.Kind, "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
+	if err := db.AppendEvent(ev.Kind, "arbiter", string(raw), core.TimeOf(now).Format()); err != nil {
 		log.Printf("警告：规则事件 %s 写入失败（状态已生效）：%v", ev.Kind, err)
 	}
 }

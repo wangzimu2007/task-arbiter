@@ -79,7 +79,7 @@ func (s *Server) recordHTTPPanic(r *http.Request, rec any, stack string) {
 		log.Printf("警告：panic 审计序列化失败（已忽略）：%v", err)
 		return
 	}
-	if err := s.Store.InsertEvent(panicAuditKind, actor, string(detail), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+	if err := s.Store.AppendEvent(panicAuditKind, actor, string(detail), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：panic 审计写入失败（已忽略）：%v", err)
 	}
 }

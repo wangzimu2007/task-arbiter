@@ -512,7 +512,7 @@ func (s *Server) recordNotifyFailureEvent(title, event, severity string, report 
 	if err != nil {
 		return
 	}
-	if err := s.Store.InsertEvent(auditRuleNotify, "notify", string(detail),
+	if err := s.Store.AppendEvent(auditRuleNotify, "notify", string(detail),
 		s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：通知失败事件写入失败：%v", err)
 	}
@@ -551,7 +551,7 @@ func (s *Server) recordChannelHealthAlerts(alerts []notify.HealthAlert) {
 		if err != nil {
 			continue
 		}
-		if err := s.Store.InsertEvent(auditRuleNotify, "notify", string(detail),
+		if err := s.Store.AppendEvent(auditRuleNotify, "notify", string(detail),
 			s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 			log.Printf("警告：渠道健康事件写入失败：%v", err)
 		}
@@ -598,7 +598,7 @@ func (s *Server) insertNotifyAudit(r *http.Request, kind string, ch notify.Chann
 		log.Printf("警告：通知渠道审计序列化失败：%v", err)
 		return
 	}
-	if err := s.Store.InsertEvent(kind, actor, string(detail),
+	if err := s.Store.AppendEvent(kind, actor, string(detail),
 		s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：通知渠道审计写入失败：%v", err)
 	}

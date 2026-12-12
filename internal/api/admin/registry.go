@@ -101,7 +101,7 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 			if detail, err := json.Marshal(map[string]any{
 				"name": name, "kind": entry.Kind, "resources": res, "warnings": shapeWarnings,
 			}); err == nil {
-				_ = s.Store.InsertEvent("registry_shape_warning", "registry", string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
+				_ = s.Store.AppendEvent("registry_shape_warning", "registry", string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
 			}
 		}
 		kept := st.Registry[:0]

@@ -314,7 +314,7 @@ func (s *Server) applySpeedTestResult(aggregate, single, latency, jitter float64
 	}
 	detail := fmt.Sprintf(`{"aggregateKBps":%.1f,"singleKBps":%.1f,"latencyMs":%.2f,"jitterMs":%.2f,"source":%q,"budgetKBps":%.1f}`,
 		aggregate, single, latency, jitter, source, aggregate*speedTestBudget)
-	_ = s.Store.InsertEvent("network_speedtest", "system", detail, s.CurTime().Format("2006-01-02T15:04:05"))
+	_ = s.Store.AppendEvent("network_speedtest", "system", detail, s.CurTime().Format("2006-01-02T15:04:05"))
 	return nil
 }
 

@@ -149,7 +149,7 @@ func (s *Server) RecordNotification(r *http.Request, rec notifylog.Record) {
 	}
 	b, _ := json.Marshal(detail)
 	if s.Store != nil {
-		if err := s.Store.InsertEvent(kind, notifyActor(r), string(b), rec.At); err != nil {
+		if err := s.Store.AppendEvent(kind, notifyActor(r), string(b), rec.At); err != nil {
 			log.Printf("通知审计：写审计事件失败（不影响通知）：%v", err)
 		}
 	}

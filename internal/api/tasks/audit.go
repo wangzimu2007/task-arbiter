@@ -70,7 +70,7 @@ func RecordEvent(base *apibase.Server, kind, actor string, detail map[string]any
 		log.Printf("警告：任务审计事件 %s 序列化失败：%v", kind, err)
 		return
 	}
-	if err := base.Store.InsertEvent(kind, actor, string(raw), base.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+	if err := base.Store.AppendEvent(kind, actor, string(raw), base.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：任务审计事件 %s 写入失败（业务已生效）：%v", kind, err)
 	}
 }

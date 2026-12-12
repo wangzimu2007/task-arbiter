@@ -42,7 +42,7 @@ func (s *Server) handleTaskForegroundGrant(w http.ResponseWriter, r *http.Reques
 		t.Reason = "桌面授权前台接管"
 		t.ApprovedAt = &approved
 		t.ApprovalScope = scheduleRevision(st)
-		_ = s.Store.InsertEvent("task_foreground_grant", "desktop", `{"taskId":"`+t.ID+`"}`, now.Format("2006-01-02T15:04:05"))
+		_ = s.Store.AppendEvent("task_foreground_grant", "desktop", `{"taskId":"`+t.ID+`"}`, now.Format("2006-01-02T15:04:05"))
 		return http.StatusOK, map[string]any{"ok": true, "task": t}
 	})
 }

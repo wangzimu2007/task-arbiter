@@ -334,7 +334,7 @@ func (s *Server) ApplyCPUAutoAffinity(st *core.State, task core.Task, lease core
 		"strategy":  placement.Strategy,
 		"taskClass": string(cpuplace.Classify(TaskPlacementRequest(task))),
 	})
-	if err := s.Store.InsertEvent("cpu_affinity_applied", actor, string(detail),
+	if err := s.Store.AppendEvent("cpu_affinity_applied", actor, string(detail),
 		s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		// 审计写失败不影响绑定结果（绑定已经生效）。
 		log.Printf("警告：cpu_affinity_applied 审计写入失败（绑定已生效）：%v", err)

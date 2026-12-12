@@ -366,7 +366,7 @@ func (s *Server) handleApplyPreset(w http.ResponseWriter, r *http.Request) {
 		"source":  actor,
 	}); err != nil {
 		log.Printf("警告：安全档位审计事件序列化失败：%v", err)
-	} else if err := s.Store.InsertEvent(presetAppliedKind, actor, string(detail), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+	} else if err := s.Store.AppendEvent(presetAppliedKind, actor, string(detail), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 		log.Printf("警告：安全档位审计事件写入失败（设置已生效）：%v", err)
 	}
 

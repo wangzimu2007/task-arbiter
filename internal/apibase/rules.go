@@ -54,7 +54,7 @@ func (s *Server) RecordRuleEvents(events []ruleengine.AuditEvent, actor string) 
 			log.Printf("警告：规则审计事件 %s 序列化失败：%v", ev.Kind, err)
 			continue
 		}
-		if err := s.Store.InsertEvent(ev.Kind, actor, string(raw), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
+		if err := s.Store.AppendEvent(ev.Kind, actor, string(raw), s.CurTime().Format("2006-01-02T15:04:05")); err != nil {
 			log.Printf("警告：规则审计事件 %s 写入失败（业务已生效）：%v", ev.Kind, err)
 		}
 	}

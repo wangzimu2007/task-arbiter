@@ -356,7 +356,7 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			"claimedManual":      req.Manual,
 			"claimedPreapproved": req.Preapproved, "warnings": t.Warnings, "grantId": t.GrantID,
 		}); err == nil {
-			_ = s.Store.InsertEvent("task_created", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
+			_ = s.Store.AppendEvent("task_created", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
 		}
 		if grantUsed {
 			RecordEvent(s.Server, "runtime_batch_grant_used", ActorOfRequest(r), map[string]any{
@@ -465,7 +465,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					"code": d.MatrixCode, "impact": d.Impact, "presence": d.Presence,
 					"automation": d.Automation, "priority": d.Priority, "sourceClass": d.SourceClass,
 				}); e == nil {
-					_ = s.Store.InsertEvent("approval_matrix_acquire_shadow", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
+					_ = s.Store.AppendEvent("approval_matrix_acquire_shadow", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
 				}
 			}
 		}
@@ -765,7 +765,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 						"fromTaskId": oldTask.ID, "fromLeaseId": oldLease.ID,
 						"toTaskId": t.ID, "targetPid": req.TargetPID,
 					}); err == nil {
-						_ = s.Store.InsertEvent("foreground_handoff", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
+						_ = s.Store.AppendEvent("foreground_handoff", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
 					}
 				}
 				// 显式 takeover：只在服务端内存里放行本次前台闸门，不伪造进程存在事实。
@@ -1258,7 +1258,7 @@ func (s *Server) requestNetworkYield(st *core.State, t *core.Task, now time.Time
 		"byTaskId": t.ID, "byTitle": t.Title,
 		"holderTaskId": l.TaskID, "holderTitle": l.Title, "leaseId": l.ID,
 	})
-	_ = s.Store.InsertEvent("network_yield_requested", ActorOfRequest(nil), string(detail), now.Format("2006-01-02T15:04:05"))
+	_ = s.Store.AppendEvent("network_yield_requested", ActorOfRequest(nil), string(detail), now.Format("2006-01-02T15:04:05"))
 	body := errBody("yield_requested", "已请求低优先级任务让出 network，等待其退出后重试")
 	body["code"] = "yield_requested"
 	body["holders"] = holders
