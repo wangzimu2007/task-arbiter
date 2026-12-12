@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -83,7 +84,7 @@ func (s *Server) handleSchoolCalendarPut(w http.ResponseWriter, r *http.Request)
 		nextVersion = st.Settings.SchoolCalendarVersion
 		return nil
 	}); err != nil {
-		if err == errVersionMismatch {
+		if errors.Is(err, errVersionMismatch) {
 			writeJSON(w, http.StatusConflict, errBody("calendar_version_mismatch", "If-Match 与当前版本不一致，请重新 GET 后重试"))
 			return
 		}
@@ -109,12 +110,12 @@ func (s *Server) backupSchoolCalendar(old []byte) (string, error) {
 	if dir == "" {
 		dir = "data"
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
 	name := "school-calendar.bak-" + s.CurTime().Format("20060102-150405") + ".json"
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, old, 0o644); err != nil {
+	if err := os.WriteFile(p, old, 0o600); err != nil {
 		return "", err
 	}
 	return p, nil

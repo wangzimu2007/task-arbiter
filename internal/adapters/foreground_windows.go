@@ -40,7 +40,7 @@ func ForegroundWindowNow() ForegroundWindowInfo {
 		return ForegroundWindowInfo{At: now, IdleSec: idle, Locked: locked}
 	}
 	var pid uint32
-	fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	_, _, _ = fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	if pid == 0 {
 		return ForegroundWindowInfo{At: now}
 	}
@@ -79,7 +79,7 @@ func inputDesktopLocked() bool {
 	if h == 0 {
 		return true
 	}
-	fgCloseDesktop.Call(h)
+	_, _, _ = fgCloseDesktop.Call(h)
 	return false
 }
 
@@ -88,7 +88,7 @@ func foregroundProcessName(pid uint32) string {
 	if err != nil {
 		return ""
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var buf [windows.MAX_PATH]uint16
 	size := uint32(len(buf))
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err != nil {
@@ -150,7 +150,7 @@ func ForegroundProcessName() string {
 		return ""
 	}
 	var pid uint32
-	fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	_, _, _ = fgGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	if pid == 0 {
 		return ""
 	}
@@ -158,7 +158,7 @@ func ForegroundProcessName() string {
 	if err != nil {
 		return ""
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var buf [windows.MAX_PATH]uint16
 	size := uint32(len(buf))
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err != nil {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -73,10 +74,10 @@ func (s *Server) ServeLeaseKeep(w http.ResponseWriter, r *http.Request) {
 		out = *task
 		return nil
 	}); err != nil {
-		switch err {
-		case errTaskNotFound:
+		switch {
+		case errors.Is(err, errTaskNotFound):
 			apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("task_not_found", "任务不存在"))
-		case errKeepNotAllowed:
+		case errors.Is(err, errKeepNotAllowed):
 			apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("keep_not_allowed", "只有 P-1/model 任务可保留"))
 		default:
 			apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("internal_error", err.Error()))
