@@ -267,14 +267,14 @@ func OpenWithOptions(path string, opt OpenOptions) (*DB, error) {
 	}
 	db.SetMaxOpenConns(1) // SQLite 写并发有限，单连接最省心
 	if _, err := db.Exec(schemaPragmas); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("设置 PRAGMA 失败：%w", err)
 	}
 	d := &DB{sql: db, path: path}
 
 	stored, err := d.bootstrapSchema()
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 
@@ -285,7 +285,7 @@ func OpenWithOptions(path string, opt OpenOptions) (*DB, error) {
 		}
 		rep, merr := d.MigrateTo(target)
 		if merr != nil {
-			db.Close()
+			_ = db.Close()
 			if rep != nil && rep.Backup != "" {
 				return nil, fmt.Errorf("库结构迁移失败（库仍停在 v%d，变更前备份：%s）：%w",
 					rep.From, rep.Backup, merr)
@@ -303,7 +303,7 @@ func OpenWithOptions(path string, opt OpenOptions) (*DB, error) {
 	// T51：旧库补 prev_hash/event_hash 两列，并按 id 顺序把无哈希的历史事件接上链。
 	// 放在结构迁移之后：必要时它依赖 events 表存在。
 	if err := d.migrateAuditChain(); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("审计链迁移失败：%w", err)
 	}
 	return d, nil

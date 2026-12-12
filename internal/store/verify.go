@@ -84,7 +84,7 @@ func OpenReadOnly(path string) (*DB, error) {
 	db.SetMaxOpenConns(1)
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master`).Scan(&n); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("只读打开失败：%w", err)
 	}
 	return &DB{sql: db, path: abs, readonly: true}, nil
