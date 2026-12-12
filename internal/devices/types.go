@@ -277,6 +277,5 @@ func round1(v float64) float64 {
 }
 
 // boolPtr / intPtr / float64Ptr 是构造指针的小工具（JSON 里区分「0」与「未知」）。
-func boolPtr(v bool) *bool          { return &v }
 func intPtr(v int) *int             { return &v }
 func float64Ptr(v float64) *float64 { return &v }

@@ -13,12 +13,6 @@ import (
 
 // ---------- 任务域专用辅助 ----------
 
-// apiError 是旧设计的错误载体，当前无人使用；保留以缩小本次改动面。
-type apiError struct {
-	status int
-	body   map[string]any
-}
-
 // decisionView 是给 API/审计用的稳定决策摘要（不持久化任务本身）。
 func decisionView(d approvalDecision) map[string]any {
 	effect := "defer"

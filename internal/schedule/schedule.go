@@ -561,10 +561,6 @@ func containsDay(days []int, day int) bool {
 }
 
 // dayStart 返回 t 所在自然日的 0 点（保留给按天拆窗/测试使用）。
-func dayStart(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
-}
-
 // round2 与 /api/duration-stats 的数值精度一致（两位小数，前端不用再格式化）。
 func round2(v float64) float64 {
 	return math.Round(v*100) / 100
