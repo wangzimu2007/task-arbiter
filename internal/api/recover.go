@@ -40,7 +40,9 @@ func (s *Server) RecoverMiddleware(next http.Handler) http.Handler {
 				return
 			}
 			stack := safego.StackSummary()
-			log.Printf("panic 已兜底（http %s %s）：%v；堆栈摘要：%s", r.Method, r.URL.Path, rec, stack)
+			// r.URL.Path 是解码后的请求路径，可含 %0A 等控制字符：用 %q 转义后再写日志，
+			// 防止换行/伪造日志行（G706）。method 由 net/http 解析为 token，无控制字符。
+			log.Printf("panic 已兜底（http %s %q）：%v；堆栈摘要：%s", r.Method, r.URL.Path, rec, stack) //nolint:gosec // 已用 %q 转义路径（换行/控制字符不可注入），gosec 不建模 %q 才保留理由；method 由 net/http 解析为 token
 			s.recordHTTPPanic(r, rec, stack)
 			// 不把 panic 文本回给客户端（可能含内部路径/SQL 细节），只给固定文案；
 			// 现场在服务日志与审计事件里。

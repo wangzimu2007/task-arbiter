@@ -305,7 +305,7 @@ func shutdownTimeoutFromEnv() time.Duration {
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n <= 0 {
-		log.Printf("警告：%s=%q 不是正整数，优雅停止超时按默认 %s", EnvStopTimeoutSec, raw, defaultStopTimeout)
+		log.Printf("警告：%s=%q 不是正整数，优雅停止超时按默认 %s", EnvStopTimeoutSec, raw, defaultStopTimeout) //nolint:gosec // 值已用 %q 转义（换行/控制字符不可注入），且来自环境变量而非 HTTP 入参，无法伪造日志行
 		return defaultStopTimeout
 	}
 	return time.Duration(n) * time.Second

@@ -96,7 +96,7 @@ func TestRecoverMiddlewareCatchesHandlerPanic(t *testing.T) {
 	}
 
 	logText := logs.String()
-	for _, want := range []string{"panic 已兜底（http POST /api/tasks）", "注入的 handler panic", "堆栈摘要"} {
+	for _, want := range []string{`panic 已兜底（http POST "/api/tasks"）`, "注入的 handler panic", "堆栈摘要"} {
 		if !strings.Contains(logText, want) {
 			t.Fatalf("服务日志缺少 %q：%q", want, logText)
 		}
@@ -118,6 +118,33 @@ func TestRecoverMiddlewareCatchesHandlerPanic(t *testing.T) {
 	}
 	if !strings.Contains(detail["panic"], "注入的 handler panic") {
 		t.Fatalf("审计应记录 panic 值：%+v", detail)
+	}
+}
+
+// TestRecoverMiddlewareEscapesPathNewlines 是 G706 的回归：URL 路径可含 %0A 解码后的
+// 真实换行，日志必须用 %q 转义成字面量 \n，否则攻击者可伪造日志行。
+func TestRecoverMiddlewareEscapesPathNewlines(t *testing.T) {
+	logs := capturePanicLog(t)
+	s := newTestServer(t, nil, core.ProbeResult{})
+	h := s.RecoverMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		panic("注入的 handler panic")
+	}))
+
+	// %0A 会被 net/url 解码成路径里的真实换行，模拟「路径带换行」的攻击面。
+	req := httptest.NewRequest(http.MethodPost, "/api/tasks%0Afake-log-line", strings.NewReader(`{}`))
+	req.RemoteAddr = "127.0.0.1:43210"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("状态码应为 500，得到 %d", rec.Code)
+	}
+
+	logText := logs.String()
+	if strings.Contains(logText, "/api/tasks\nfake-log-line") {
+		t.Fatalf("日志里出现真实换行，路径未转义，可伪造日志行：%q", logText)
+	}
+	if !strings.Contains(logText, `\nfake-log-line`) {
+		t.Fatalf("日志应包含转义后的字面量 \\n：%q", logText)
 	}
 }
 

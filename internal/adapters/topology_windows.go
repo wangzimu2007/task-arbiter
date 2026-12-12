@@ -208,7 +208,7 @@ func parseCoreRelations(buf []byte) ([]cpuplace.CoreRelation, error) {
 		if relationship == relationProcessorCore && size >= 8+processorRelationshipHeader {
 			data := buf[off+8 : off+size]
 			eff := int(data[1])
-			groupCount := int(binary.LittleEndian.Uint16(data[22:]))
+			groupCount := int(binary.LittleEndian.Uint16(data[22:])) //nolint:gosec // len(data)=size-8，进入本分支前已校验 size>=8+processorRelationshipHeader(24)，故 data[22:] 至少 2 字节，Uint16 读取在界内
 			for gi := 0; gi < groupCount; gi++ {
 				base := processorRelationshipHeader + gi*stride
 				if base+stride > len(data) {

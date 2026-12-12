@@ -87,7 +87,7 @@ func rateLimitConfigFromEnv() rateLimitConfig {
 		if n, err := strconv.Atoi(rawPer); err == nil && n > 0 {
 			perMin = n
 		} else {
-			log.Printf("警告：%s=%q 不是正整数，按默认 %d 次/分钟处理", EnvRateLimitPerMin, rawPer, defaultRateLimitPerMin)
+			log.Printf("警告：%s=%q 不是正整数，按默认 %d 次/分钟处理", EnvRateLimitPerMin, rawPer, defaultRateLimitPerMin) //nolint:gosec // 值已用 %q 转义（换行/控制字符不可注入），且来自环境变量而非 HTTP 入参，无法伪造日志行
 		}
 	}
 
@@ -96,7 +96,7 @@ func rateLimitConfigFromEnv() rateLimitConfig {
 		if n, err := strconv.Atoi(rawBurst); err == nil && n > 0 {
 			burst = n
 		} else {
-			log.Printf("警告：%s=%q 不是正整数，按默认 %d 处理", EnvRateLimitBurst, rawBurst, defaultRateLimitBurst)
+			log.Printf("警告：%s=%q 不是正整数，按默认 %d 处理", EnvRateLimitBurst, rawBurst, defaultRateLimitBurst) //nolint:gosec // 值已用 %q 转义（换行/控制字符不可注入），且来自环境变量而非 HTTP 入参，无法伪造日志行
 		}
 	}
 	return rateLimitConfig{perMin: perMin, burst: burst}
