@@ -335,9 +335,9 @@ func maxPct(xs []int) int {
 func readCPUTimes() (cpuSampleRaw, bool) {
 	var idle, kern, user filetime
 	ret, _, _ := procGetSystemTimes.Call(
-		uintptr(unsafe.Pointer(&idle)),
-		uintptr(unsafe.Pointer(&kern)),
-		uintptr(unsafe.Pointer(&user)),
+		uintptr(unsafe.Pointer(&idle)), //nolint:gosec // Windows 探针 API 固定签名，调用经过封装
+		uintptr(unsafe.Pointer(&kern)), //nolint:gosec // Windows 探针 API 固定签名，调用经过封装
+		uintptr(unsafe.Pointer(&user)), //nolint:gosec // Windows 探针 API 固定签名，调用经过封装
 	)
 	if ret == 0 {
 		return cpuSampleRaw{}, false
@@ -360,9 +360,9 @@ func queryPerCoreTimes() ([]cpuTimes, bool) {
 		var retLen uint32
 		status, _, _ := procNtQuerySystemInformation.Call(
 			uintptr(systemProcessorPerformanceInformation),
-			uintptr(unsafe.Pointer(&buf[0])),
+			uintptr(unsafe.Pointer(&buf[0])), //nolint:gosec // Windows 探针 API 固定签名，调用经过封装
 			uintptr(n*structSize),
-			uintptr(unsafe.Pointer(&retLen)),
+			uintptr(unsafe.Pointer(&retLen)), //nolint:gosec // Windows 探针 API 固定签名，调用经过封装
 		)
 		if status == 0 {
 			count := int(retLen) / structSize
