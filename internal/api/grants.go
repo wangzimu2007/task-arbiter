@@ -268,23 +268,6 @@ func (s *Server) validateGrantLocked(g *approvalGrant, scope, batchID string, re
 	return http.StatusOK, ""
 }
 
-// consumeGrant 原子消费一次 grant 并返回错误码/错误码字符串。
-func (s *Server) consumeGrant(id, scope, batchID string, resources map[string]int, vramGB *float64) (string, int) {
-	if strings.TrimSpace(id) == "" {
-		return "", 0
-	}
-	s.ensureGrants()
-	s.grantMu.Lock()
-	defer s.grantMu.Unlock()
-	g := s.grants[id]
-	code, errCode := s.validateGrantLocked(g, scope, batchID, resources, vramGB)
-	if code != http.StatusOK {
-		return errCode, code
-	}
-	g.Uses++
-	return "", 0
-}
-
 // consumeGrantForTask 按 grant 自身 scope 校验并消费；旧调用无 module/action。
 func (s *Server) consumeGrantForTask(id, batchID string, resources map[string]int, vramGB *float64) (string, int) {
 	return s.consumeGrantForTaskScoped(id, batchID, "", "", resources, vramGB)
