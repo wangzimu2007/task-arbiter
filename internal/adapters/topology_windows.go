@@ -149,7 +149,7 @@ func queryCoreRelations() ([]cpuplace.CoreRelation, int, error) {
 	// 第一次调用只取所需缓冲区大小（返回 0 + ERROR_INSUFFICIENT_BUFFER 是预期行为）。
 	var size uint32
 	_, _, _ = procGetLogicalProcessorInformationEx.Call(
-		relationProcessorCore, 0, uintptr(unsafe.Pointer(&size)))
+		relationProcessorCore, 0, uintptr(unsafe.Pointer(&size))) //nolint:gosec // Windows CPU 拓扑 API 固定签名，调用经过封装
 	if size == 0 {
 		size = 64 * 1024 // 兜底：正常 Win10+ 至少会回一个正数
 	}
@@ -161,8 +161,8 @@ func queryCoreRelations() ([]cpuplace.CoreRelation, int, error) {
 		got := uint32(size)
 		ret, _, errno := procGetLogicalProcessorInformationEx.Call(
 			relationProcessorCore,
-			uintptr(unsafe.Pointer(&buf[0])),
-			uintptr(unsafe.Pointer(&got)),
+			uintptr(unsafe.Pointer(&buf[0])), //nolint:gosec // Windows CPU 拓扑 API 固定签名，调用经过封装
+			uintptr(unsafe.Pointer(&got)),    //nolint:gosec // Windows CPU 拓扑 API 固定签名，调用经过封装
 		)
 		if ret != 0 {
 			if int(got) > len(buf) || got == 0 {
@@ -255,8 +255,8 @@ func processPrimaryGroup() int {
 	count := uint16(len(groups))
 	ret, _, _ := procGetProcessGroupAffinity.Call(
 		uintptr(windows.CurrentProcess()),
-		uintptr(unsafe.Pointer(&count)),
-		uintptr(unsafe.Pointer(&groups[0])),
+		uintptr(unsafe.Pointer(&count)),     //nolint:gosec // Windows CPU 拓扑 API 固定签名，调用经过封装
+		uintptr(unsafe.Pointer(&groups[0])), //nolint:gosec // Windows CPU 拓扑 API 固定签名，调用经过封装
 	)
 	if ret == 0 || count == 0 {
 		return 0
