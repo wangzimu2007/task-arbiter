@@ -148,7 +148,7 @@ func SetProcessAffinity(pid int, mask uint64) error {
 func queryCoreRelations() ([]cpuplace.CoreRelation, int, error) {
 	// 第一次调用只取所需缓冲区大小（返回 0 + ERROR_INSUFFICIENT_BUFFER 是预期行为）。
 	var size uint32
-	procGetLogicalProcessorInformationEx.Call(
+	_, _, _ = procGetLogicalProcessorInformationEx.Call(
 		relationProcessorCore, 0, uintptr(unsafe.Pointer(&size)))
 	if size == 0 {
 		size = 64 * 1024 // 兜底：正常 Win10+ 至少会回一个正数

@@ -111,7 +111,7 @@ func enumDXGI() ([]GPU, error) {
 	// RPC_E_CHANGED_MODE 表示线程已用其它套间初始化（进程里别处初始化过）：
 	// 仍然可以创建/使用对象，只是不该由我们反初始化。
 	if hr == 0 || hr == 1 {
-		defer procCoUninitialize.Call()
+		defer func() { _, _, _ = procCoUninitialize.Call() }()
 	} else if uint32(hr) != 0x80010106 {
 		return nil, fmt.Errorf("CoInitializeEx 失败（%s）", hresultString(hr))
 	}

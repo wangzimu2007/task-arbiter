@@ -1290,7 +1290,7 @@ func main() {
 		app, db = local.app, local.db
 		// 可写模式的库写锁持有到进程退出；只读模式 lock 为 nil。
 		if local.lock != nil {
-			defer local.lock.Release()
+			defer func() { _ = local.lock.Release() }()
 		}
 		if local.readOnly {
 			source = "数据源=本地库（只读回退，写操作被拒绝） " + local.dbPath

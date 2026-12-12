@@ -112,7 +112,7 @@ func fillProcDetails(p *ProcInfo) {
 		// 仍失败就留 0 —— 检测只做提示，不值当为此报错。
 		if h2, err2 := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION, false, uint32(p.PID)); err2 == nil {
 			p.WorkingSetMB = workingSetMB(h2)
-			windows.CloseHandle(h2)
+			_ = windows.CloseHandle(h2)
 		}
 	}
 }
@@ -149,6 +149,6 @@ func foregroundPID() int {
 		return 0
 	}
 	var pid uint32
-	procGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	_, _, _ = procGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	return int(pid)
 }
