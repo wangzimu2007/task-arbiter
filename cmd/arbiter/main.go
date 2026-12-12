@@ -1399,7 +1399,7 @@ func addrForFile(addr string) string {
 }
 
 func writeAddrFile(addr string) error {
-	if err := os.MkdirAll(filepath.Dir(addrFile()), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(addrFile()), 0o750); err != nil {
 		return err
 	}
 	return os.WriteFile(addrFile(), []byte(addrForFile(addr)+"\n"), 0o644)

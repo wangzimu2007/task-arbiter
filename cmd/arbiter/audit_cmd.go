@@ -185,7 +185,7 @@ func auditAnchorCmd(args []string) int {
 
 // appendAnchorLine 追加一行到锚文件（自动建父目录；O_APPEND 单次写入 + fsync）。
 func appendAnchorLine(path string, line []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)

@@ -543,7 +543,7 @@ func listenHint(origAddr, resolved string) string {
 // 是合法 JSON）；text 时保持旧行为（LstdFlags 前缀、原有落点）。
 func initServiceLog(format string) error {
 	dir := logDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	cfg := logrotate.FromEnv()

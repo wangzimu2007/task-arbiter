@@ -1087,7 +1087,7 @@ func activateDesktopWindow() {
 // dirWritable 判断目录能否写文件（不存在就先尝试创建）。
 // 装在 Program Files 下时，exe 目录对普通用户是只读的，不能只看 os.Stat。
 func dirWritable(dir string) bool {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return false
 	}
 	f, err := os.CreateTemp(dir, ".w-*")

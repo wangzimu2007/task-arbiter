@@ -374,7 +374,7 @@ func copyBackgroundImage(srcPath string) (string, error) {
 	}
 
 	dir := backgroundImageDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", fmt.Errorf("创建背景目录失败：%w", err)
 	}
 	// 扩展名归一：jpeg → jpg（给前端一个确定的可渲染后缀）。
