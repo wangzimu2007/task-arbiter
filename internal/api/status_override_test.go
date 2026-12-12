@@ -1,6 +1,9 @@
 package api
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestStatusOverrideCrossDayAndDelete(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
@@ -29,7 +32,11 @@ func TestStatusOverrideCrossDayAndDelete(t *testing.T) {
 		t.Fatalf("should list one override: %v", body)
 	}
 	item := items[0].(map[string]any)
-	if item["startAt"] != "2026-12-01T22:00:00+08:00" || item["endAt"] != "2026-12-02T02:00:00+08:00" {
+	wantStart, _ := time.Parse(time.RFC3339, "2026-12-01T22:00:00+08:00")
+	wantEnd, _ := time.Parse(time.RFC3339, "2026-12-02T02:00:00+08:00")
+	gotStart, err1 := time.Parse(time.RFC3339, item["startAt"].(string))
+	gotEnd, err2 := time.Parse(time.RFC3339, item["endAt"].(string))
+	if err1 != nil || err2 != nil || !gotStart.Equal(wantStart) || !gotEnd.Equal(wantEnd) {
 		t.Fatalf("window wrong: %v", item)
 	}
 
