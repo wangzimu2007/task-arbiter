@@ -1,0 +1,26 @@
+# golangci-lint 基线配置（2026-12-12）
+# 用途：Go 仓库统一门禁，重点是「未检查的错误返回值」这类静默失效
+# 用法：golangci-lint run --config <本文件> ./...
+version: "2"
+
+linters:
+  # standard = errcheck + govet + ineffassign + staticcheck + unused（v2 默认集）
+  default: standard
+  enable:
+    - gosec        # 安全问题（命令注入、弱随机等）
+    - bodyclose    # HTTP body 未关闭 → 连接泄漏
+    - errorlint    # error wrapping 误用（errors.Is/As 失效）
+    - nilerr       # 判断了 err 却返回 nil
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - std-error-handling
+
+run:
+  timeout: 5m
+  tests: true
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
