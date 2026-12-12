@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "本批 441→431（累计 483→431）；G304 路径来源审计 10 处收口（backup：crypto6/keyfile2/backup2，行内具体理由）；only-new 0；724353f"
+      "note": "本批 431→424（累计 483→424）；G304 路径来源审计 7 处收口（apibase：access1/publish2/desktop_identity2/duration1/guard1，行内具体理由）；G302/G304 uniq-by-line 抖动以总量为准；only-new 0；92b2270"
     }
   ],
   "deploy": {
