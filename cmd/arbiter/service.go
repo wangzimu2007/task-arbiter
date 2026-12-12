@@ -149,7 +149,7 @@ func serviceInstall(args []string) {
 		if derr := s.Delete(); derr != nil {
 			log.Printf("警告：删除旧服务失败（可能仍在停止）：%v", derr)
 		}
-		s.Close()
+		_ = s.Close()
 		time.Sleep(500 * time.Millisecond)
 	}
 

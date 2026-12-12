@@ -278,7 +278,7 @@ func runServeShadow(addr, dbPath string, probes core.Probes, devProber devices.S
 	}
 	stop, err := runServeWithDB(db, addr, probes, devProber, shadow, netOpts)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	return stop, nil
@@ -528,7 +528,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 		stopBackup()
 		// 服务已经不再监听：删掉公布文件，桌面端不用等 /api/health 超时才发现是陈旧地址。
 		unpublishServiceAddr()
-		db.Close()
+		_ = db.Close()
 	}, nil
 }
 

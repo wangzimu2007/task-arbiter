@@ -112,7 +112,7 @@ func runMigrate(dbPath string, to int, asJSON, list, dryRun bool, out io.Writer)
 		return 1
 	}
 	if _, verr := db.StoredSchemaVersion(); verr != nil {
-		db.Close()
+		_ = db.Close()
 		fmt.Fprintf(out, "FAIL 读取库结构版本失败：%v\n", verr)
 		return 1
 	}
