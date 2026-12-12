@@ -242,7 +242,7 @@ func MatchNvidiaToGPUs(gpus []GPU, nv []NvidiaGPU) []GPU {
 		leftGPU = i
 	}
 	if leftNV >= 0 && leftGPU >= 0 {
-		cp := nv[leftNV]
+		cp := nv[leftNV] //nolint:gosec // leftNV 只在 leftNV>=0 分支内使用，值域是 [0,len(nv)) 的循环索引或 -1/-2，越界不可达
 		out[leftGPU].NVIDIA = &cp
 	}
 	return out
@@ -361,7 +361,7 @@ func formatMAC(b []byte) string {
 	}
 	parts := make([]string, 0, 6)
 	for i := 0; i < 6; i++ {
-		parts = append(parts, strings.ToUpper(fmt.Sprintf("%02x", b[i])))
+		parts = append(parts, strings.ToUpper(fmt.Sprintf("%02x", b[i]))) //nolint:gosec // 函数开头已对 len(b)<6 提前返回，i 固定循环 0..5，索引必在界内
 	}
 	return strings.Join(parts, "-")
 }

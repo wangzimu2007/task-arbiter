@@ -189,7 +189,7 @@ func (p *Probes) Snapshot() core.ProbeResult {
 // SysProcAttr 只在 Windows 可用，所以 helper 放在本文件（带 windows build tag）。
 // 注意：exec.Cmd.Output() 与 SysProcAttr 可共存，这里不接管 stdout，只改进程创建参数。
 func runHidden(ctx context.Context, name string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // 通用 helper，name/args 均来自本仓库调用方的固定字面量（nvidia-smi×2/tasklist），无外部输入
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
 		CreationFlags: windows.CREATE_NO_WINDOW,

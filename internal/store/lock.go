@@ -150,7 +150,7 @@ func AcquireLock(dbPath string) (*Lock, error) {
 	}
 	lockPath := LockPath(dbPath)
 	if dir := filepath.Dir(lockPath); dir != "" {
-		if err := os.MkdirAll(dir, 0o750); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil { //nolint:gosec // dir 由 LockPath(dbPath) 推导；dbPath 来自本机 CLI -db/defaultDB 或 dbPathSource() 固定候选，非 HTTP 入参
 			return nil, fmt.Errorf("创建库锁目录失败（%s）：%w", dir, err)
 		}
 	}

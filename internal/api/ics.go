@@ -96,7 +96,7 @@ func (s *Server) handleICS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(text))
+	_, _ = w.Write([]byte(text)) //nolint:gosec // 响应固定 text/calendar + attachment + nosniff，text 是 ical.Build 生成的 iCalendar 文本，非 HTML
 }
 
 // icsTimezone 返回订阅提示用的时区名：优先设置里的 timezone，其次服务器本地时区。

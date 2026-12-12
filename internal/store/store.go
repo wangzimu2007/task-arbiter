@@ -149,7 +149,7 @@ func (d *DB) Save(st *core.State) error {
 	defer func() { _ = tx.Rollback() }()
 
 	for _, t := range []string{"settings", "resources", "blocks", "registry", "protected", "windows", "tasks", "leases", "debts", "signin_log", "rules"} {
-		if _, err := tx.Exec("DELETE FROM " + t); err != nil {
+		if _, err := tx.Exec("DELETE FROM " + t); err != nil { //nolint:gosec // 表名取自本函数内固定 11 张库表的字面量切片，DELETE 的表名不支持绑定参数，无外部输入
 			return err
 		}
 	}
