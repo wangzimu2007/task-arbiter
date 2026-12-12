@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "最新批 413→405（累计 483→405）；metrics/supportbundle/store G304 路径候选逐条审计 8 处，全部受控路径行内具体理由 nolint、不改逻辑：metrics.go:212/242/330（Sampler.Path=metrics.Path(数据目录)，固定 logs/metrics.csv）、schema.go:189（包内 helper 同受控路径）、bundle.go:143（CLI -out/默认时间戳名）、:233（dataDir+常量日志名）、store/import.go:64（CLI import -from/serve -import）、store/lock.go:198（LockPath(dbPath) 固定 .lock 后缀）；剩余非测试生产 G304 稳定集 5（cmd/arbiter 1、apibase 2、api durationstats 1、logrotate 1），api/shadow.go:75 仍为 G302/G304 抖动、以总量为准；only-new 0（HEAD/origin/main）；全量测试 cmd+internal 38 包通过；ad72d30"
+      "note": "最新批 405→400（累计 483→400）；G304 主题收口：非测试生产 G304 = 0（过滤 _test.go 后全量输出无 G304，剩余 G304 全在测试文件）。本批 5 处受控路径逐条确认来源后行内具体理由 nolint、零逻辑改动：cmd/arbiter/audit_cmd.go:191（audit anchor -out，本机 CLI 必填）、internal/apibase/desktop_acl_windows.go:201（pin.Path，提权部署写入的 pin 文件；该函数本身即校验此路径）、internal/apibase/duration.go:61（Server.DurationLog/ARBITER_LOG_DIR/logs + 常量 durations.csv）、internal/api/durationstats.go:84（调用方只传 Server.DurationLogPath()）、internal/logrotate/logrotate.go:108（New 生产调用方只传 logDir()/desktopLog + 常量 service.log/desktop.log）；同主题抖动行 internal/api/shadow.go:75 改 #nosec G703,G304 后 G304 归零、G302（0644 权限）保留可见；上批 metrics/supportbundle/store 8 处同口径（累计审计 14 行）；only-new 0（HEAD/origin/main）；全量测试 cmd+internal 38 包通过；465513a"
     }
   ],
   "deploy": {
