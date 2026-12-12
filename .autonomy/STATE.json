@@ -2,8 +2,8 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P4",
-  "nextTaskId": "T5",
+  "currentPhase": "P5",
+  "nextTaskId": "T6",
   "tasks": [
     {
       "id": "T0",
@@ -93,7 +93,7 @@
     {
       "id": "T5",
       "title": "new-project skill 真实小任务",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [
         "T3"
       ],
@@ -105,12 +105,12 @@
         "走通一次",
         "skill v1"
       ],
-      "note": ""
+      "note": "lint-triage 小工具走通；三 skill v1.0"
     },
     {
       "id": "T6",
       "title": "最终报告/交接",
-      "status": "pending",
+      "status": "doing",
       "dependsOn": [
         "T4",
         "T5"
