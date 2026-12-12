@@ -35,7 +35,7 @@ const (
 )
 
 // headerLANToken 是局域网令牌头（与 apibase.HeaderLANToken 一致；不 import 是为了精简依赖）。
-const headerLANToken = "X-Arbiter-Token"
+const headerLANToken = "X-Arbiter-Token" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 
 // Client 是 arbiter HTTP 客户端。
 type Client struct {

@@ -36,7 +36,7 @@ import (
 )
 
 // EnvSecretPrefix 是渠道密钥环境变量的公共前缀。
-const EnvSecretPrefix = "ARBITER_NOTIFY_SECRET_"
+const EnvSecretPrefix = "ARBITER_NOTIFY_SECRET_" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 
 // envSecretPrefixForChannel 返回某个渠道的环境变量前缀（末尾带下划线）。
 //

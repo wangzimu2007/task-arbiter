@@ -42,7 +42,7 @@ import (
 
 const (
 	// huaweiPushTokenURLDefault 是华为 OAuth2 token 端点（官方）。
-	huaweiPushTokenURLDefault = "https://oauth-login.cloud.huawei.com/oauth2/v3/token"
+	huaweiPushTokenURLDefault = "https://oauth-login.cloud.huawei.com/oauth2/v3/token" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 	// huaweiPushSendURLDefault 是华为 Push Kit 发消息端点；{appId} 会在发送前替换。
 	huaweiPushSendURLDefault = "https://push-api.cloud.huawei.com/v1/{appId}/messages:send"
 	// huaweiPushNotConfigured 是「未配置」的固定中文错误（需求原文）。

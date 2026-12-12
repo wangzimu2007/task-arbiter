@@ -33,7 +33,7 @@ const (
 	// serviceAddrFileName 是服务公布地址的文件名（与 apibase.ServiceAddrFileName 一致）。
 	serviceAddrFileName = "service-addr.json"
 	// lanTokenFileName 是局域网令牌副本文件名（与 apibase 的 lanTokenFileName 一致）。
-	lanTokenFileName = "lan-token.txt"
+	lanTokenFileName = "lan-token.txt" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 
 	// healthProbeTimeout 是复核公布地址时单次 GET /api/health 的超时。
 	// 本机回环健康检查正常是毫秒级，800ms 只会在「端口有人监听但不回话」时用满。

@@ -50,9 +50,9 @@ const maxKillReasonLen = 512
 // 令牌放头的目的是让脚本/桌面端不必把秘密拼进 JSON 日志；两者等价、都只用于本次请求。
 const (
 	// HeaderReportToken 是 per-lease 进程树上报令牌。
-	HeaderReportToken = "X-Arbiter-Report-Token"
+	HeaderReportToken = "X-Arbiter-Report-Token" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 	// HeaderPreemptToken 是密码换来的短时强杀授权令牌。
-	HeaderPreemptToken = "X-Arbiter-Preempt-Token"
+	HeaderPreemptToken = "X-Arbiter-Preempt-Token" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 )
 
 // processRefReq 是旧上报脚本里的一个进程引用（服务端不再信任，仅作兼容解析）。

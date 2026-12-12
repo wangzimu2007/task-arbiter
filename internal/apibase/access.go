@@ -51,7 +51,7 @@ const (
 	AccessModeOff = "off"
 
 	// HeaderLANToken 是局域网请求必须携带的令牌头。
-	HeaderLANToken = "X-Arbiter-Token"
+	HeaderLANToken = "X-Arbiter-Token" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 	// HeaderClient 标记请求来源；桌面端不受 AI 访问模式限制。
 	HeaderClient = "X-Arbiter-Client"
 	// ClientDesktop 是 HeaderClient 表示"桌面端"的取值。
@@ -81,10 +81,10 @@ const (
 	// 恢复入口只能是它**，而桌面端手里那份副本此时恰好是过期的 —— 若照旧先过令牌
 	// 闸门，用户会被彻底锁在门外。例外只给「本机 + 桌面标记」的请求，且随后仍要过
 	// 完整桌面身份链（cap + 进程镜像 pin），非桌面/非本机请求照旧先过令牌闸门。
-	LANTokenRotatePath = "/api/lan-token/rotate"
+	LANTokenRotatePath = "/api/lan-token/rotate" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 
 	// lanTokenFileName 是令牌文件名（相对数据目录）。
-	lanTokenFileName = "lan-token.txt"
+	lanTokenFileName = "lan-token.txt" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 	// lanTokenBytes 是令牌随机字节数：32 字节 → 64 个 hex 字符。
 	lanTokenBytes = 32
 
@@ -93,7 +93,7 @@ const (
 	// 为什么单独一个文件：老版本读 lan-token.txt 只认「64 个 hex」，往里混写 JSON
 	// 会被判「内容不合法」而**重新生成令牌**（升级即把所有局域网客户端踢下线）。
 	// 元数据不是秘密，但同样按秘密文件收紧 ACL（轮换/过期时间是主机安全信息）。
-	lanTokenMetaFileName = "lan-token-meta.json"
+	lanTokenMetaFileName = "lan-token-meta.json" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 	// lanTokenTimeLayout 是元数据与响应里的时间格式（本地时间，与审计事件一致）。
 	lanTokenTimeLayout = "2006-01-02T15:04:05"
 	// maxLANTokenTTL 是轮换时允许的最长有效期（10 年）。
@@ -112,7 +112,7 @@ const (
 	//     的隔离，只是换了一条注入通道；真正保护靠文件 ACL（T37/T60）与最小权限账号（T66）；
 	//   - 环境变量存在时 `/api/lan-token/rotate` 会明确拒绝（409 env_managed），
 	//     避免「轮换成功但重启又被环境变量盖回去」的错位。
-	EnvLANToken = "ARBITER_LAN_TOKEN"
+	EnvLANToken = "ARBITER_LAN_TOKEN" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 
 	// desktopCapabilityRequiredError 是「声称桌面端但没带对 capability」的错误码。
 	desktopCapabilityRequiredError = "desktop_capability_required"
