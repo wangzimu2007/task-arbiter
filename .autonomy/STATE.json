@@ -110,7 +110,7 @@
     {
       "id": "T6",
       "title": "最终报告/交接",
-      "status": "waiting",
+      "status": "done",
       "dependsOn": [
         "T4",
         "T5"
@@ -122,7 +122,7 @@
       "acceptance": [
         "指标+报告+剩余债"
       ],
-      "note": "等截止；PR#1 CI 证据已记录"
+      "note": "最终报告已完成；等PR合并决策/截止"
     },
     {
       "id": "T7",
