@@ -15,6 +15,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -24,6 +26,12 @@ jobs:
       - name: Install mingw (race detector 需要 cgo/gcc)
         run: choco install mingw -y --no-progress
         shell: pwsh
+
+      - name: golangci-lint (new issues only)
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.16.0
+          args: --config .golangci.yml --new-from-rev origin/main ./cmd/... ./internal/...
 
       - name: build
         run: go build -p 2 ./...
@@ -64,19 +72,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.x'
           cache: true
 
-      - name: gosec
-        run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@latest
-          $env:PATH = "$env:USERPROFILE\go\bin;" + $env:PATH
-          gosec -quiet -severity high -confidence high ./...
-        shell: pwsh
-
+      # gosec 的唯一 owner 是 .golangci.yml（增量、只卡新增）；不要在这里重复全量跑。
       - name: govulncheck
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
