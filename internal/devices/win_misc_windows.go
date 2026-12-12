@@ -329,7 +329,7 @@ func regDWORD(path, name string) (value uint32, exists, known bool) {
 		}
 		return 0, false, false
 	}
-	if v < 0 || v > int64(^uint32(0)) {
+	if v > uint64(^uint32(0)) {
 		return 0, false, false
 	}
 	return uint32(v), true, true
