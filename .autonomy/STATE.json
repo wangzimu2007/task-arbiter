@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "483→451；G103 审计收口；新增0"
+      "note": "本批 451→441（累计 483→441）；G103 Windows unsafe 审计 10 处收口（adapters×2/apibase/cmd，行内理由）；only-new 0；881a6d4"
     }
   ],
   "deploy": {
