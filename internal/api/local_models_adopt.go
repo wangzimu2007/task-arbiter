@@ -13,16 +13,6 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
-// localModelHolderTitle 是 external holder 的标题前缀；只用于识别/清理。
-func localModelHolderTitle(m modelSummary) string {
-	return "本地模型：" + m.DisplayName
-}
-
-type modelSummary struct {
-	ID          string
-	DisplayName string
-}
-
 // localModelHealth 验证后端 health（不启动进程）。
 func localModelHealth(ctx context.Context, healthURL, wantModel, healthKind string) error {
 	if strings.TrimSpace(healthURL) == "" {
