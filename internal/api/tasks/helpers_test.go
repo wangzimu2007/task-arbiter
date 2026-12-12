@@ -113,7 +113,43 @@ func TestMatrixShadowModeKeepsLegacyDecision(t *testing.T) {
 	if !d.Allow {
 		t.Fatalf("shadow 模式旧规则应仍 allow，got %+v", d)
 	}
-	if d.MatrixEffect != "defer" || d.MatrixCode == "" {
-		t.Fatalf("shadow 应记录矩阵 would-be 结果，got %+v", d)
+	if d.MatrixEffect != "allow" || d.MatrixCode == "" {
+		t.Fatalf("trusted-preapproved 在 v3 shadow 应记录 allow，got %+v", d)
+	}
+
+	// 非预批准的同类任务，v3 shadow 应记录 would-defer，但旧规则仍裁决。
+	task2 := &core.Task{Kind: "game-bg", Resources: map[string]int{"gpu": 1}}
+	d2 := decideApproval(st, task2, now)
+	if d2.Allow {
+		t.Fatalf("旧规则应 pending（返回 allow=false），got %+v", d2)
+	}
+	if d2.MatrixEffect != "defer" || d2.MatrixCode == "" {
+		t.Fatalf("非预批准 gpu 任务应记录 v3 defer，got %+v", d2)
+	}
+}
+
+func TestMatrixV3Rules(t *testing.T) {
+	cases := []struct {
+		name                     string
+		presence                 core.Policy
+		automation               core.Automation
+		impact, source, priority string
+		fresh, want              bool
+	}{
+		{"P-1 always", core.PolicyBusy, core.AutomationClosed, "gpu-exclusive", "api/self-report", "P-1", false, true},
+		{"manual always", core.PolicyBusy, core.AutomationClosed, "foreground", "desktop/manual", "", false, true},
+		{"trusted preapproved", core.PolicyBusy, core.AutomationInherit, "io", "trusted-preapproved", "", false, true},
+		{"background shared gpu", core.PolicyBusy, core.AutomationBackground, "gpu-shared", "api/self-report", "", false, true},
+		{"background exclusive gpu", core.PolicyBusy, core.AutomationBackground, "gpu-exclusive", "api/self-report", "", false, false},
+		{"background stream", core.PolicyBusy, core.AutomationBackground, "network-stream", "api/self-report", "", false, false},
+		{"busy light", core.PolicyBusy, core.AutomationInherit, "light", "api/self-report", "", false, true},
+		{"busy gpu fresh", core.PolicyBusy, core.AutomationInherit, "gpu-shared", "api/self-report", "", true, true},
+		{"free gpu", core.PolicyFree, core.AutomationInherit, "gpu-exclusive", "api/self-report", "", false, true},
+	}
+	for _, tc := range cases {
+		d := resolveMatrixV3(tc.presence, tc.automation, tc.impact, tc.source, tc.priority, tc.fresh)
+		if d.Allow != tc.want {
+			t.Errorf("%s: got allow=%v code=%s want %v", tc.name, d.Allow, d.Code, tc.want)
+		}
 	}
 }
