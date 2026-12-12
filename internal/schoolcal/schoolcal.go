@@ -192,13 +192,7 @@ func (c *Calendar) At(date time.Time) Info {
 
 	var term *Term
 	for i := range c.Terms {
-		s, err1 := day(c.Terms[i].Start)
-		e, err2 := day(c.Terms[i].End)
-		if err1 != nil || err2 != nil {
-			continue
-		}
-		s, e = s.In(date.Location()), e.In(date.Location())
-		if !date.Before(s) && !date.After(e) {
+		if out.Date >= c.Terms[i].Start && out.Date <= c.Terms[i].End {
 			term = &c.Terms[i]
 			break
 		}
@@ -241,12 +235,7 @@ func (c *Calendar) At(date time.Time) Info {
 		if !enabled(h.Enabled) {
 			continue
 		}
-		s, err1 := day(h.Start)
-		e, err2 := day(h.End)
-		if err1 != nil || err2 != nil {
-			continue
-		}
-		if !date.Before(s) && !date.After(e) {
+		if out.Date >= h.Start && out.Date <= h.End {
 			out.InBreak = true
 			out.Reason = "假期：" + h.Name
 			if h.Name == "" {
@@ -265,12 +254,7 @@ func (c *Calendar) At(date time.Time) Info {
 		if te == "" {
 			te = term.End
 		}
-		s, err1 := day(ts)
-		e, err2 := day(te)
-		if err1 == nil && err2 == nil {
-			s, e = s.In(date.Location()), e.In(date.Location())
-		}
-		if err1 == nil && err2 == nil && !date.Before(s) && !date.After(e) {
+		if ts <= te && out.Date >= ts && out.Date <= te {
 			out.IsTeachingDay = true
 			out.WeekNo = weekNo(*term, date)
 			out.Reason = "教学日"
