@@ -3,7 +3,7 @@
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
   "currentPhase": "P7",
-  "nextTaskId": "T11",
+  "nextTaskId": "T12",
   "tasks": [
     {
       "id": "T0",
@@ -191,7 +191,7 @@
     {
       "id": "T11",
       "title": "最终报告/交接",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [
         "T10"
       ],
@@ -202,7 +202,23 @@
       "acceptance": [
         "CI证据+债务变化"
       ],
-      "note": ""
+      "note": "报告完成；b04ba6f CI 全绿"
+    },
+    {
+      "id": "T12",
+      "title": "债务维护/收尾观察",
+      "status": "pending",
+      "dependsOn": [
+        "T9"
+      ],
+      "writeScope": [
+        "docs/"
+      ],
+      "acceptance": [
+        "只降不升",
+        "CI绿"
+      ],
+      "note": "长目标保留"
     }
   ],
   "deploy": {
