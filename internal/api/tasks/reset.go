@@ -60,7 +60,7 @@ func (s *Server) handleTaskReset(w http.ResponseWriter, r *http.Request) {
 		//      但用户/发起方需要把这次“报告失败”重新排队）。
 		// 普通 done（没有报告失败事实）仍拒绝，避免把已完成任务误重跑。
 		reported := strings.TrimSpace(t.ReportedFailure) != ""
-		if t.Status != core.TaskFailed && !(t.Status == core.TaskDone && reported) {
+		if t.Status != core.TaskFailed && (t.Status != core.TaskDone || !reported) {
 			code, body = http.StatusBadRequest, errBody("invalid_param",
 				"只有 failed 或「done 但报告失败」的任务可以重置，当前状态 "+string(t.Status))
 			return apibase.ErrSkipSave

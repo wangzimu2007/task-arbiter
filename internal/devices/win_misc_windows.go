@@ -446,7 +446,7 @@ func querySecurity() (Security, error) {
 		`SOFTWARE\Microsoft\Windows Defender\Real-Time Protection`, "DisableRealtimeMonitoring")
 	disableAV, _, avKnown := regDWORD(`SOFTWARE\Policies\Microsoft\Windows Defender`, "DisableAntiSpyware")
 	if rtKnown || avKnown {
-		sec.DefenderRealtime = !(disableRT == 1 || disableAV == 1)
+		sec.DefenderRealtime = disableRT != 1 && disableAV != 1
 		sec.DefenderRealtimeKnown = true
 	}
 
