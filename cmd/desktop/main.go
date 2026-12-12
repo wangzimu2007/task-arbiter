@@ -749,6 +749,16 @@ func (a *App) GetTimetableTemplate(format string) (string, error) {
 	return out, nil
 }
 
+// KeepLease 设置/清除“保留到指定时间”（桌面专属，最长 7 天）。
+func (a *App) KeepLease(id string, until string) (string, error) {
+	body, err := json.Marshal(map[string]string{"taskId": id, "until": until})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/leases/keep", body)
+	return a.result(out, code)
+}
+
 // ReleaseTask 释放任务租约。
 func (a *App) ReleaseTask(id string) (string, error) {
 	body, code := a.srv.ReleaseTask(id)

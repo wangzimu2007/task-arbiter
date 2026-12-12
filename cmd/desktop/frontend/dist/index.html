@@ -4117,6 +4117,11 @@ const I18N = {
     "lease.remaining": "剩余 {time}",
     "lease.renewFailed": "续租失败：{detail}",
     "lease.renewed": "已续租 {n} 小时",
+    "lease.keep": "保留到",
+    "lease.keepUntil": "选择保留到的日期时间",
+    "lease.keepNeedTime": "请先选择保留到的日期时间",
+    "lease.keepSet": "已保留到 {until}",
+    "lease.keepFailed": "设置保留失败：{detail}",
     "common.rotating": "轮换",
     "common.save": "保存",
     "common.unknown": "未知",
@@ -6075,6 +6080,11 @@ const I18N = {
     "lease.remaining": "{time} left",
     "lease.renewFailed": "Renew failed: {detail}",
     "lease.renewed": "Renewed by {n}h",
+    "lease.keep": "Keep until",
+    "lease.keepUntil": "Choose keep-until date/time",
+    "lease.keepNeedTime": "Choose a keep-until date/time first",
+    "lease.keepSet": "Kept until {until}",
+    "lease.keepFailed": "Keep failed: {detail}",
     "common.rotating": "Rotate",
     "common.save": "Save",
     "common.unknown": "Unknown",
@@ -9547,9 +9557,11 @@ function watchSystemLang() {
         const renewBtns = `<button data-renew="${tid}" data-ttl="60" title="${escHtml(t("lease.renew"))} +1h">+1h</button>`+
           ` <button data-renew="${tid}" data-ttl="240" title="${escHtml(t("lease.renew"))} +4h">+4h</button>`+
           (canLong ? ` <button data-renew="${tid}" data-ttl="720" title="${escHtml(t("lease.renew"))} +12h">+12h</button>` : "");
+        const keepVal = taskForLease.keepUntil ? String(taskForLease.keepUntil).replace("T", " ").slice(0, 16) : "";
+        const keepCtl = `<input type="datetime-local" data-keep-until="${tid}" value="${escHtml(keepVal)}" title="${escHtml(t("lease.keepUntil"))}"><button data-keep="${tid}">${escHtml(t("lease.keep"))}</button>`;
         return `<tr><td>${escHtml(l.title || l.taskId)}</td><td>${prioCellHTML(taskById[l.taskId] || {})}</td><td>${escHtml(res)}</td><td>${escHtml(exp)}<div class="muted">${escHtml(t("lease.remaining", { time: remText }))}</div></td>
           <td>${l.expired ? '<span class="pill pending">' + escHtml(t("status.expired")) + '</span>' : '<span class="pill">' + escHtml(t("status.running")) + '</span>'}${yieldTag}</td>
-          <td>${renewBtns} <button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button>${fkBtn}</td></tr>`;
+          <td>${renewBtns} ${keepCtl} <button data-release="${tid}" class="danger">${escHtml(t("common.release"))}</button>${fkBtn}</td></tr>`;
       }).join("") : '<tr><td colspan="6" class="empty">' + escHtml(t("fold.emptyLeases")) + '</td></tr>';
 
       // 待批准列表按服务端给的 tasksByPriority 排（优先级是下游排期的事实源）；
@@ -10859,7 +10871,8 @@ function renderDeviceAdb(dev) {
       const rt = e.target.closest("[data-retry]");
       const fg = e.target.closest("[data-fg-grant]");
       const rn = e.target.closest("[data-renew]");
-      if (!a && !r && !d && !rv && !fk && !rt && !fg && !rn) return;
+      const kp = e.target.closest("[data-keep]");
+      if (!a && !r && !d && !rv && !fk && !rt && !fg && !rn && !kp) return;
       try {
         if (fg) {
           const name = taskTitle(fg.dataset.fgGrant);
@@ -10873,6 +10886,13 @@ function renderDeviceAdb(dev) {
           const ttl = ttlSel ? (parseInt(ttlSel.value, 10) || 60) : 60;
           const res = await window.go.main.App.ApproveTaskWithTTL(a.dataset.approve, ttl);
           if (res && res.indexOf('"ok":true') < 0) showToast(t("task.approveFailed", { detail: res }));
+        } else if (kp) {
+          const input = kp.parentElement ? kp.parentElement.querySelector("[data-keep-until]") : null;
+          if (!input || !input.value) { showToast(t("lease.keepNeedTime")); return; }
+          const until = new Date(input.value).toISOString();
+          const res = await window.go.main.App.KeepLease(kp.dataset.keep, until);
+          if (res && res.indexOf('"ok":true') < 0) showToast(t("lease.keepFailed", { detail: res }));
+          else showToast(t("lease.keepSet", { until: input.value.replace("T", " ") }));
         } else if (rn) {
           const n = parseInt(rn.dataset.ttl, 10) || 60;
           const res = await window.go.main.App.RenewLease(rn.dataset.renew, n);

@@ -16,6 +16,9 @@ type Time struct{ time.Time }
 // TimeOf 把标准 time.Time 包成 Time。
 func TimeOf(t time.Time) Time { return Time{t} }
 
+// TimePtr 返回 Time 指针（keepUntil 等可选时间字段用）。
+func TimePtr(t time.Time) *Time { x := Time{t}; return &x }
+
 // Std 取出标准 time.Time（给 time 包函数用）。
 func (t Time) Std() time.Time { return t.Time }
 
@@ -233,7 +236,9 @@ type Task struct {
 	// 由服务端受控入口设置；普通 /api/tasks 也会保留该字段，但只影响资源准入。
 	ExclusiveGPU bool `json:"exclusiveGpu,omitempty"`
 	// ---- generic holder 元数据（manual-engine / queue-batch / local-model）----
-	HolderKind  string `json:"holderKind,omitempty"`
+	HolderKind string `json:"holderKind,omitempty"`
+	// KeepUntil 是桌面设定的“保留到”时间；到期前保持 lease 不早于该时间。
+	KeepUntil   *Time  `json:"keepUntil,omitempty"`
 	Engine      string `json:"engine,omitempty"`
 	OwnerDomain string `json:"ownerDomain,omitempty"`
 	Port        int    `json:"port,omitempty"`
