@@ -1,7 +1,8 @@
 # Autonomy Digest
-- 本批债务 405→400（累计 483→400）；gosec 360→355；only-new 0（对 HEAD 与 origin/main）
-- T13 G304 主题收口：非测试生产 G304 = 0（全量输出过滤 _test.go 后无 G304；剩余 G304 全在测试文件）。本批 5 处受控路径逐条确认来源后行内 nolint（仅注释、零逻辑改动）：cmd/arbiter/audit_cmd.go:191（audit anchor -out，本机 CLI 必填）、internal/apibase/desktop_acl_windows.go:201（pin.Path，提权部署写入的 pin 文件；该函数本身即校验此路径）、internal/apibase/duration.go:61（Server.DurationLog/ARBITER_LOG_DIR/logs + 常量 durations.csv）、internal/api/durationstats.go:84（调用方只传 Server.DurationLogPath()）、internal/logrotate/logrotate.go:108（New 生产调用方只传 logDir()/desktopLog + 常量 service.log/desktop.log）
-- 同主题唯一残留抖动行 internal/api/shadow.go:75：改 `#nosec G703,G304` 后 G304 归零；同行的 G302（0644 权限）保留可见、不计入本批
-- 上批已审计 metrics/supportbundle/store 8 处（metrics.go:212/242/330、schema.go:189、bundle.go:143/233、import.go:64、lock.go:198）；累计 G304 受控路径审计 14 行；测试文件内 G304 不属生产路径，仍留债
-- 注：全量口径为 `golangci-lint run --config .golangci.yml ./cmd/... ./internal/...`（`./...` 会因 data 目录 ACL 触发 typechecking error）；golangci-lint 二进制本机缺失时用 `GOPROXY=https://goproxy.cn,direct go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0` 重装（v2.16.0）
-- 测试：cmd/... ./internal/... 38 包全过；最近提交 465513a
+- 本批债务 400→398（累计 483→398）；staticcheck 28→26；other 四类不变（gosec 355 / nilerr 10 / errcheck 5 / unused 2）；only-new 0（对 HEAD 与 origin/main）
+- 第八批 staticcheck 生产项：非测试仅 8 条（QF1003 x2 + ST1005 x6）。修 internal/apibase/notify_channels.go:642/648（同一 d.Status 的 if/else-if 等值链改 tagged switch，语义等价、零行为变化，专属测试 notify_health_test.go 覆盖）；ST1005 x6 保留不改（internal/notify/providers_extra.go 首词为产品专有名词 Server酱/Gotify/Bark/Telegram，小写化反而错，且为用户可见配置校验文案）
+- staticcheck 剩余 20 条全在 *_test.go（SA1019 弃用 InsertEvent x9、QF1001 x5、QF1012 x2、QF1008 x1、SA4000 x1）；非测试已无 QF/SA 可安全改写项
+- G304 主题已收口（上批）：非测试生产 G304 = 0，剩余全在测试文件；受控路径审计累计 14 行；internal/api/shadow.go:75 G302 权限债保留可见
+- 注意：gosec 对同一行多适用规则（如 os.OpenFile 的 G302/G304）偶发择一报告抖动，按 linter 总数看不变即可，勿当新增
+- 注：全量口径为 `golangci-lint run --config .golangci.yml ./cmd/... ./internal/...`（`./...` 会因 data 目录 ACL 触发 typechecking error）；golangci-lint v2.16.0
+- 测试：cmd/... ./internal/... 38 包全过；最近提交 c4a22b9
