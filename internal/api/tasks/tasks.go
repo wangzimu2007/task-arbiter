@@ -11,6 +11,7 @@ package tasks
 
 import (
 	"net/http"
+	"sync"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 )
@@ -18,6 +19,9 @@ import (
 // Server = 任务领域的处理器 + 共享基座（依赖容器与 WithState/Decode 等事务设施）。
 type Server struct {
 	*apibase.Server
+
+	approveMu     sync.Mutex
+	approveTokens map[string]userApproveToken
 }
 
 // Register 把任务/租约路由挂到 mux 上（路径与拆分前完全一致）。
@@ -36,6 +40,7 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	// C（2026-12-03）：任务失败/通知反馈（只读，供自动化发起方查询）。
 	mux.HandleFunc("/api/tasks/{id}/notify-feedback", s.handleTaskNotifyFeedback)
 	mux.HandleFunc("/api/approve", s.handleApprove)
+	mux.HandleFunc("/api/approve/token", s.handleIssueUserApproveToken)
 	mux.HandleFunc("/api/acquire", s.handleAcquire)
 	mux.HandleFunc("/api/release", s.handleRelease)
 	mux.HandleFunc("/api/renew", s.handleRenew)

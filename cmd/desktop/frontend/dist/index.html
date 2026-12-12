@@ -4117,6 +4117,11 @@ const I18N = {
     "lease.remaining": "剩余 {time}",
     "lease.renewFailed": "续租失败：{detail}",
     "lease.renewed": "已续租 {n} 小时",
+    "lease.catchupToken": "补跑令牌",
+    "lease.catchupTokenHint": "生成 5 分钟单次授权 token，供脚本 approve 补跑",
+    "lease.catchupReason": "填写用户授权原话（会写审计）",
+    "lease.catchupIssued": "已生成并复制 token（5 分钟/单次）：{token}",
+    "lease.catchupFailed": "签发补跑 token 失败：{detail}",
     "lease.keep": "保留到",
     "lease.keepUntil": "选择保留到的日期时间",
     "lease.keepNeedTime": "请先选择保留到的日期时间",
@@ -6080,6 +6085,11 @@ const I18N = {
     "lease.remaining": "{time} left",
     "lease.renewFailed": "Renew failed: {detail}",
     "lease.renewed": "Renewed by {n}h",
+    "lease.catchupToken": "Catch-up token",
+    "lease.catchupTokenHint": "Issue a 5-minute single-use token for scripted catch-up approve",
+    "lease.catchupReason": "Enter the user authorization reason (audited)",
+    "lease.catchupIssued": "Token issued and copied (5 min, single use): {token}",
+    "lease.catchupFailed": "Issue catch-up token failed: {detail}",
     "lease.keep": "Keep until",
     "lease.keepUntil": "Choose keep-until date/time",
     "lease.keepNeedTime": "Choose a keep-until date/time first",
@@ -9577,7 +9587,7 @@ function watchSystemLang() {
           ? `<button data-fg-grant="${id}" title="${escHtml(t("task.foregroundGrantTitle"))}">${escHtml(t("task.foregroundGrant"))}</button>`
           : "";
         return `<tr><td>${escHtml(it.title)}</td><td>${prioCellHTML(it)}</td><td>${escHtml(it.reason || "")}</td><td>${escHtml(res)}</td>
-          <td>${ttl}${fgBtn}<button data-approve="${id}">${escHtml(t("common.approve"))}</button>
+          <td>${ttl}${fgBtn}<button data-user-token="${id}" title="${escHtml(t("lease.catchupTokenHint"))}">${escHtml(t("lease.catchupToken"))}</button><button data-approve="${id}">${escHtml(t("common.approve"))}</button>
               <button data-delete="${id}" class="danger">${escHtml(t("common.delete"))}</button></td></tr>`;
       }).join("") : '<tr><td colspan="5" class="empty">' + escHtml(t("fold.emptyPending")) + '</td></tr>';
 
@@ -10863,6 +10873,18 @@ function renderDeviceAdb(dev) {
     });
 
     document.addEventListener("click", async (e) => {
+      const ut = e.target.closest("[data-user-token]");
+      if (ut) {
+        const reason = window.prompt(t("lease.catchupReason"), "");
+        if (reason === null) return;
+        const res = await window.go.main.App.IssueUserApproveToken(reason);
+        let out = null;
+        try { out = JSON.parse(res); } catch (e2) { out = null; }
+        if (!out || !out.ok) { showToast(t("lease.catchupFailed", { detail: errText(out || res) })); return; }
+        try { await navigator.clipboard.writeText(out.token); } catch (e3) {}
+        showToast(t("lease.catchupIssued", { token: out.token }));
+        return;
+      }
       const a = e.target.closest("[data-approve]");
       const r = e.target.closest("[data-release]");
       const d = e.target.closest("[data-delete]");

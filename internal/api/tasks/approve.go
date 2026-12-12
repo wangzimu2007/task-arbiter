@@ -28,6 +28,11 @@ func ApproveTaskAs(base *apibase.Server, id, actor string, requestID ...string) 
 
 // ApproveTaskAsTTL 是带有效期的批准：ttlMin=0 表示旧语义 60 分钟。
 func ApproveTaskAsTTL(base *apibase.Server, id string, ttlMin int, actor string, requestID ...string) (map[string]any, int) {
+	return ApproveTaskAsTTLWithReason(base, id, ttlMin, actor, "", requestID...)
+}
+
+// ApproveTaskAsTTLWithReason 额外把「用户授权原话」写进 task_approved 审计。
+func ApproveTaskAsTTLWithReason(base *apibase.Server, id string, ttlMin int, actor, reason string, requestID ...string) (map[string]any, int) {
 	if ttlMin <= 0 {
 		ttlMin = 60
 	}
@@ -65,6 +70,9 @@ func ApproveTaskAsTTL(base *apibase.Server, id string, ttlMin int, actor string,
 			"title": approved.Title,
 			"from":  string(core.TaskPending),
 			"to":    string(core.TaskApproved),
+		}
+		if reason != "" {
+			detail["reason"] = reason
 		}
 		addRequestID(detail, requestID...)
 		RecordEvent(base, KindTaskApproved, actor, detail)

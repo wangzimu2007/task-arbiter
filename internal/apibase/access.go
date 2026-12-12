@@ -52,6 +52,8 @@ const (
 
 	// HeaderLANToken 是局域网请求必须携带的令牌头。
 	HeaderLANToken = "X-Arbiter-Token" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
+	// HeaderUserApproveToken 是桌面端签发的一次性用户授权 token（/api/approve 用）。
+	HeaderUserApproveToken = "X-Arbiter-User-Approve"
 	// HeaderClient 标记请求来源；桌面端不受 AI 访问模式限制。
 	HeaderClient = "X-Arbiter-Client"
 	// ClientDesktop 是 HeaderClient 表示"桌面端"的取值。
@@ -1232,7 +1234,7 @@ func allowedWhenReadOnly(r *http.Request) bool {
 	if isReadRequest(r) {
 		return true
 	}
-	return r.Method == http.MethodPost && readonlyPostPaths[r.URL.Path]
+	return r.Method == http.MethodPost && (readonlyPostPaths[r.URL.Path] || (r.URL.Path == "/api/approve" && strings.TrimSpace(r.Header.Get(HeaderUserApproveToken)) != ""))
 }
 
 // allowedWhenOff 判定 off 模式下是否放行：只留 /api/health（探活/桌面端发现端口要用）。

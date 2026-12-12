@@ -379,8 +379,19 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
-	// S1：批准是用户授权，不允许模型/普通本机脚本直接批准。
-	if !s.RequireDesktopCapability(w, r) {
+	actor := ActorOfRequest(r)
+	approveReason := ""
+	// S1：默认只允许桌面 capability；用户明确授权后由桌面签发一次性 token，
+	// 脚本凭 token 批准，actor=user-explicit；模型/普通本机进程拿不到 token。
+	if tok := strings.TrimSpace(r.Header.Get(HeaderUserApproveToken)); tok != "" {
+		reason, ok := s.consumeUserApproveToken(tok, s.CurTime())
+		if !ok {
+			writeJSON(w, http.StatusForbidden, errBody("user_approve_token_invalid", "补跑授权 token 无效/过期/已使用"))
+			return
+		}
+		actor = "user-explicit"
+		approveReason = reason
+	} else if !s.RequireDesktopCapability(w, r) {
 		return
 	}
 	var req struct {
@@ -401,7 +412,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	// 实现与 Wails 桌面壳共用（api.Server.ApproveTask 只做转发），避免两套逻辑漂移。
 	// actor 用来区分「用户点批准」与「本机 AI 代理调接口」——审计日志要能看出来。
 	// T70：requestId 同时写进审计 detail 与结构化日志，便于把请求/日志/审计串起来。
-	body, code := ApproveTaskAsTTL(s.Server, req.ID, ttl, ActorOfRequest(r), obslog.RequestID(r))
+	body, code := ApproveTaskAsTTLWithReason(s.Server, req.ID, ttl, actor, approveReason, obslog.RequestID(r))
 	writeJSON(w, code, body)
 	if code == http.StatusOK {
 		logTaskEvent(r, "task approved", req.ID, "")

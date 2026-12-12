@@ -422,6 +422,16 @@ func (a *App) ListApprovalGrants() (string, error) {
 }
 
 // IssueApprovalGrant 由桌面用户手势签发临时授权；payload 与 POST /api/approval/grants 一致。
+// IssueUserApproveToken 由桌面用户手势签发一次性补跑授权 token（5 分钟、单次）。
+func (a *App) IssueUserApproveToken(reason string) (string, error) {
+	body, err := json.Marshal(map[string]any{"reason": reason})
+	if err != nil {
+		return "", err
+	}
+	out, code := a.srv.HandleJSON("POST", "/api/approve/token", body)
+	return a.result(out, code)
+}
+
 func (a *App) IssueApprovalGrant(payload string) (string, error) {
 	out, code := a.srv.HandleJSON("POST", "/api/approval/grants", []byte(payload))
 	return a.result(out, code)
