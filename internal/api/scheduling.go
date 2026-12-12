@@ -113,14 +113,14 @@ func parseScheduleOptions(r *http.Request) (schedule.Options, error) {
 	if raw := strings.TrimSpace(q.Get("hourFrom")); raw != "" {
 		mins, err := core.ParseClock(raw)
 		if err != nil {
-			return opts, fmt.Errorf("hourFrom 必须是 HH:MM（%v）", err)
+			return opts, fmt.Errorf("hourFrom 必须是 HH:MM（%w）", err)
 		}
 		fromMin = mins
 	}
 	if raw := strings.TrimSpace(q.Get("hourTo")); raw != "" {
 		mins, err := core.ParseClock(raw)
 		if err != nil {
-			return opts, fmt.Errorf("hourTo 必须是 HH:MM（%v）", err)
+			return opts, fmt.Errorf("hourTo 必须是 HH:MM（%w）", err)
 		}
 		toMin = mins
 	}

@@ -38,7 +38,7 @@ func lockFileExclusive(path string) (*os.File, error) {
 	)
 	if err != nil {
 		if errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
-			return nil, fmt.Errorf("%w：%v", errLockHeld, err)
+			return nil, fmt.Errorf("%w：%w", errLockHeld, err)
 		}
 		return nil, err
 	}

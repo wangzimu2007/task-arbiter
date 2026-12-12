@@ -95,7 +95,7 @@ func Seal(plaintext []byte) (string, error) {
 	framed = append(framed, plaintext...)
 	blob, err := protect(framed)
 	if err != nil {
-		return "", fmt.Errorf("%w：%v", ErrSealFailed, err)
+		return "", fmt.Errorf("%w：%w", ErrSealFailed, err)
 	}
 	payload := base64.RawURLEncoding.EncodeToString(blob)
 	return EnvelopePrefix + EnvelopeVersion + ":" + platformAlgorithm + ":" + payload, nil
@@ -116,7 +116,7 @@ func Open(envelope string) ([]byte, error) {
 	}
 	framed, err := unprotect(blob)
 	if err != nil {
-		return nil, fmt.Errorf("%w：%v", ErrOpenFailed, err)
+		return nil, fmt.Errorf("%w：%w", ErrOpenFailed, err)
 	}
 	if len(framed) == 0 || framed[0] != sealedFrameMarker {
 		return nil, fmt.Errorf("%w：内层帧标记不匹配（不是本程序封的值）", ErrOpenFailed)

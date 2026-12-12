@@ -151,7 +151,7 @@ func (s *Server) loadDesktopPinLocked() (*desktopExePin, error) {
 	}
 	s.desktopID.pin = nil
 	s.desktopID.pinPath = ""
-	s.desktopID.err = fmt.Errorf("桌面端身份 pin 不存在（%v）", firstErr)
+	s.desktopID.err = fmt.Errorf("桌面端身份 pin 不存在（%w）", firstErr)
 	return nil, s.desktopID.err
 }
 

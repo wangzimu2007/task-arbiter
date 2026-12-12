@@ -146,7 +146,7 @@ func jsonCellString(f field, raw json.RawMessage) (string, error) {
 			for _, item := range arr {
 				s, err := jsonScalar(item)
 				if err != nil {
-					return "", fmt.Errorf("%s 数组里有非法值：%v", cellName(f), err)
+					return "", fmt.Errorf("%s 数组里有非法值：%w", cellName(f), err)
 				}
 				parts = append(parts, s)
 			}

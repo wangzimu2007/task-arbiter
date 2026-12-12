@@ -4,6 +4,7 @@ package adapters
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"runtime"
 	"sort"
@@ -138,7 +139,7 @@ func SetProcessAffinity(pid int, mask uint64) error {
 	defer windows.CloseHandle(h)
 	ret, _, callErr := procSetProcessAffinityMask.Call(uintptr(h), uintptr(mask))
 	if ret == 0 {
-		return fmt.Errorf("SetProcessAffinityMask(pid=%d, mask=0x%x) 失败：%v", pid, mask, callErr)
+		return fmt.Errorf("SetProcessAffinityMask(pid=%d, mask=0x%x) 失败：%w", pid, mask, callErr)
 	}
 	return nil
 }
@@ -173,8 +174,8 @@ func queryCoreRelations() ([]cpuplace.CoreRelation, int, error) {
 			}
 			return rels, queryGroupCount(), nil
 		}
-		if errno != windows.ERROR_INSUFFICIENT_BUFFER {
-			return nil, 0, fmt.Errorf("GetLogicalProcessorInformationEx 调用失败：%v", errno)
+		if !errors.Is(errno, windows.ERROR_INSUFFICIENT_BUFFER) {
+			return nil, 0, fmt.Errorf("GetLogicalProcessorInformationEx 调用失败：%w", errno)
 		}
 		if int(got) <= int(size) {
 			// 没有给出更大的所需长度，再放大一档重试，避免原地打转。
