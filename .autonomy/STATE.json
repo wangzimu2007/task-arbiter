@@ -71,7 +71,7 @@
         "本地 only-new 红/绿样例",
         "CI 分支准备；push 需授权"
       ],
-      "note": "PR #1 CI 全绿（quality/security/secret）；未合并"
+      "note": "PR #1 已合并 c562270；main 已推送 d320b05；备份 branch/tag/bundle 已保留"
     },
     {
       "id": "T4",
@@ -148,7 +148,7 @@
     "mode": "milestone_or_blocked_only",
     "digestPath": ".autonomy/DIGEST.md"
   },
-  "waitingUntil": "2026-12-15T09:00:00+08:00",
+  "waitingUntil": null,
   "blockedReason": null,
   "lastRun": {}
 }
