@@ -150,7 +150,7 @@ func (s *Server) writeDesktopCapability(cap string) string {
 	var firstErr error
 	for _, path := range s.DesktopCapabilityPaths() {
 		dir := filepath.Dir(path)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}

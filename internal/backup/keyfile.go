@@ -157,7 +157,7 @@ func migrateLegacyMachineKeyFile(path string, key []byte) {
 // writeFileAtomicMode 原子写文件：同目录临时文件 → fsync → rename，并设置权限。
 func writeFileAtomicMode(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, ".backup-key-*.tmp")
@@ -208,7 +208,7 @@ func (m *Manager) machineKey(create bool) ([]byte, error) {
 // 也解不开（DPAPI 机器作用域）。封装失败直接放弃创建（绝不退回明文落盘）。
 func createMachineKeyFile(path string) ([]byte, error) {
 	if dir := filepath.Dir(path); dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, fmt.Errorf("创建数据目录失败：%w", err)
 		}
 	}

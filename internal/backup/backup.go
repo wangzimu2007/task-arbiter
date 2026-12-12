@@ -210,7 +210,7 @@ func (m *Manager) SnapshotWith(opts EncryptOptions) (Info, error) {
 // 文件名不以 arbiter-/pre-restore- 开头，列表与滚动保留都看不到它。
 func (m *Manager) snapshotWithPrefix(prefix string, opts EncryptOptions) (Info, error) {
 	dir := m.BackupDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return Info{}, fmt.Errorf("创建备份目录失败：%w", err)
 	}
 	choice, err := m.encryptionChoice(opts)
@@ -469,7 +469,7 @@ func (m *Manager) Export() (ExportInfo, error) {
 // ExportWith 同 Export，opts.Passphrase 非空时强制口令加密（T50，跨机恢复用）。
 func (m *Manager) ExportWith(opts EncryptOptions) (ExportInfo, error) {
 	dir := m.ExportDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return ExportInfo{}, fmt.Errorf("创建导出目录失败：%w", err)
 	}
 	tmpDir, err := m.tempDir()

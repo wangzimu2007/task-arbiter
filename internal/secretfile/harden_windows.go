@@ -121,7 +121,7 @@ func HardenSharedFile(path string) error {
 // 目录必须先存在才能设 DACL；调用方一般先写文件再收紧目录（否则目录只读后
 // 非管理员进程没法在里面建临时文件做原子写）。
 func HardenSharedDir(dir string) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	systemSID, adminSID, usersSID, err := sharedSIDs()

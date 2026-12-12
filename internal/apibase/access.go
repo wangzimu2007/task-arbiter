@@ -523,7 +523,7 @@ func (s *Server) lanTokenLocked() string {
 	}
 
 	tok := newLANToken()
-	if err := os.MkdirAll(s.dataDir(), 0o755); err != nil {
+	if err := os.MkdirAll(s.dataDir(), 0o750); err != nil {
 		log.Printf("警告：建数据目录 %s 失败（令牌仅本次运行有效）：%v", s.dataDir(), err)
 	} else if err := os.WriteFile(path, []byte(tok+"\n"), 0o600); err != nil {
 		// 写不进去不拦服务：本次运行内令牌仍然可用，只是重启后会换。
@@ -568,7 +568,7 @@ func (s *Server) syncSharedLANToken(tok string) {
 // 只读，非管理员进程就没法在里面建临时文件，原子写直接失败。
 func writeSharedTokenFile(path, tok string) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	if err := WriteFileAtomic(path, []byte(tok+"\n")); err != nil {
@@ -676,7 +676,7 @@ func (s *Server) RotateLANTokenWithTTL(ttl time.Duration) (rotatedAt, expiresAt 
 
 	tok := newLANToken()
 	path := s.LANTokenPath()
-	if err := os.MkdirAll(s.dataDir(), 0o755); err != nil {
+	if err := os.MkdirAll(s.dataDir(), 0o750); err != nil {
 		return time.Time{}, time.Time{}, fmt.Errorf("建数据目录失败：%w", err)
 	}
 	if err := WriteFileAtomic(path, []byte(tok+"\n")); err != nil {
