@@ -304,7 +304,7 @@ func TestAppReservedDisableKeepsEntry(t *testing.T) {
 
 func TestAppDeleteReserved(t *testing.T) {
 	a, _ := newTestApp(t)
-	a.SaveReserved(`{"id":"resv-del","title":"删掉","days":[3],"start":"13:00","end":"14:00"}`)
+	_, _ = a.SaveReserved(`{"id":"resv-del","title":"删掉","days":[3],"start":"13:00","end":"14:00"}`)
 	if res, err := a.DeleteReserved(`{"id":"resv-del"}`); err != nil || !strings.Contains(res, `"ok":true`) {
 		t.Fatalf("删除保留段失败：%v %s", err, res)
 	}
