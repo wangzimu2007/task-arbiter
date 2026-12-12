@@ -639,15 +639,17 @@ func notifyChannelHealth(deliveries []notify.Delivery) []map[string]any {
 		if !a.seenFirst {
 			a.seenFirst, a.lastAt, a.lastStatus, a.lastLatency = true, d.At, d.Status, d.LatencyMS
 		}
-		if d.Status == notify.DeliverySent {
+		switch d.Status {
+		case notify.DeliverySent:
 			a.sent++
-		} else if d.Status == notify.DeliveryFailed || d.Status == notify.DeliveryAuthFailed || d.Status == notify.DeliveryInvalidConfig {
+		case notify.DeliveryFailed, notify.DeliveryAuthFailed, notify.DeliveryInvalidConfig:
 			a.failed++
 		}
 		if !a.streakBroken {
-			if d.Status == notify.DeliverySent {
+			switch d.Status {
+			case notify.DeliverySent:
 				a.streakBroken = true
-			} else if d.Status == notify.DeliveryFailed || d.Status == notify.DeliveryAuthFailed || d.Status == notify.DeliveryInvalidConfig {
+			case notify.DeliveryFailed, notify.DeliveryAuthFailed, notify.DeliveryInvalidConfig:
 				a.streak++
 			}
 		}
