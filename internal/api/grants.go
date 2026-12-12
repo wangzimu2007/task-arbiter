@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -367,23 +366,4 @@ func grantResourcesWithin(requested, allowed map[string]int) bool {
 		}
 	}
 	return true
-}
-
-// grantError 把 consumeGrant 的错误码转成统一响应体。
-func grantError(w http.ResponseWriter, code int, errCode string) {
-	msg := map[string]string{
-		"grant_not_found":            "grant 不存在",
-		"grant_revoked":              "grant 已撤销",
-		"grant_expired":              "grant 已过期",
-		"grant_exhausted":            "grant 使用次数已耗尽",
-		"grant_scope_mismatch":       "grant 范围不匹配",
-		"grant_batch_mismatch":       "batchId 与 grant 不匹配",
-		"grant_resource_mismatch":    "资源超出 grant 允许范围",
-		"grant_foreground_forbidden": "grant 不允许 foreground",
-		"grant_scope_required":       "多模块 grant 需要 module/action",
-	}[errCode]
-	if msg == "" {
-		msg = errCode
-	}
-	apibase.WriteJSON(w, code, apibase.ErrBody(errCode, fmt.Sprintf("%s（%s）", msg, errCode)))
 }
