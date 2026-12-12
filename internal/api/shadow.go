@@ -43,7 +43,7 @@ func ShadowHandler(next http.Handler, logPath string) http.Handler {
 		logPath = filepath.Join(base, "shadow-writes.log")
 	}
 	// #nosec G703 -- logPath 由运维通过配置/环境变量指定（非 HTTP 入参），且已 Clean；见 docs/SHADOW-MODE.md
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o750); err != nil {
 		log.Printf("shadow: 建日志目录失败：%v", err)
 	}
 	// 注意：**不要**长期持有文件句柄。

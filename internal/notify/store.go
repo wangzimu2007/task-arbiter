@@ -326,7 +326,7 @@ func (s *ChannelStore) saveLocked(channels []Channel) error {
 // 所以这里保留一份等价实现（只多一个显式权限参数）。
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, ".notify-*.tmp")

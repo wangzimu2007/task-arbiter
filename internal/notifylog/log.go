@@ -98,7 +98,7 @@ func (l *Log) Append(r Record) error {
 		return err
 	}
 	b = append(b, '\n')
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(l.path), 0o750); err != nil {
 		return err
 	}
 	if info, err := os.Stat(l.path); err == nil && info.Size() > l.maxBytes {

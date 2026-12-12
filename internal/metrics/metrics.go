@@ -199,7 +199,7 @@ func (s Sample) Row() string {
 // 所以重复启动不会重复表头。并发写同一文件的极端情况（两个进程同时采样）不在
 // 设计范围内——生产上只有服务进程或桌面本地库模式其中之一会采样。
 func Append(path string, s Sample) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
 	// v1 → v2 迁移：已有文件如果是旧表头，先轮转成 metrics-v1*.csv（读取时仍会合并聚合），

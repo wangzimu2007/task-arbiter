@@ -167,7 +167,7 @@ func dirWritable(dir string) bool {
 	if dir == "" {
 		return true // 没有可检查的目录（嵌入式/单测）：不因未知信息误报未就绪
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return false
 	}
 	f, err := os.CreateTemp(dir, ".arbiter-ready-*")
