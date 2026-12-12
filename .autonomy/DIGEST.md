@@ -1,1 +1,1 @@
-# Autonomy Digest`n- 债务 483→463；全量测试通过；新增0`n- 最新 G103 审计提交 e107897`n
+# Autonomy Digest`n- 债务 483→458；gosec 413；新增0`n- G103 已审计 metrics/probes；全量测试上次通过`n
