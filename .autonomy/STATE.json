@@ -2,8 +2,8 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P3",
-  "nextTaskId": "T3",
+  "currentPhase": "P4",
+  "nextTaskId": "T4",
   "tasks": [
     {
       "id": "T0",
@@ -59,7 +59,7 @@
     {
       "id": "T3",
       "title": "门禁真实验证",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [
         "T2"
       ],
@@ -71,12 +71,12 @@
         "本地 only-new 红/绿样例",
         "CI 分支准备；push 需授权"
       ],
-      "note": "外部 push 需用户授权"
+      "note": "本地红=1/绿=0；CI已配置，push待授权"
     },
     {
       "id": "T4",
       "title": "legacy skill dogfood 2-3 模块",
-      "status": "pending",
+      "status": "doing",
       "dependsOn": [
         "T2"
       ],
