@@ -35,6 +35,20 @@ type statusOverrideView struct {
 	EndAt   string `json:"endAt"`
 }
 
+// statusOverrideLocation 返回临时覆盖使用的排期时区；默认 Asia/Shanghai。
+func statusOverrideLocation(s *Server) *time.Location {
+	if s != nil && s.Store != nil {
+		if st, err := s.Store.Load(); err == nil && st != nil {
+			if tz := strings.TrimSpace(st.Settings.Timezone); tz != "" {
+				if loc, err := time.LoadLocation(tz); err == nil {
+					return loc
+				}
+			}
+		}
+	}
+	return time.FixedZone("Asia/Shanghai", 8*3600)
+}
+
 func parseClockAllow24(s string) (int, bool) {
 	s = strings.TrimSpace(s)
 	if s == "24:00" {
@@ -95,7 +109,7 @@ func (s *Server) listStatusOverrides(w http.ResponseWriter, _ *http.Request) {
 			if part.ID != base && !strings.HasPrefix(part.ID, base+"__") {
 				continue
 			}
-			d, err := time.ParseInLocation("2006-01-02", part.Date, time.Local)
+			d, err := time.ParseInLocation("2006-01-02", part.Date, statusOverrideLocation(s))
 			if err != nil {
 				continue
 			}
@@ -151,7 +165,7 @@ func (s *Server) createStatusOverride(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "status 只能是 free/reserved"))
 		return
 	}
-	startDate, err := time.ParseInLocation("2006-01-02", req.Date, time.Local)
+	startDate, err := time.ParseInLocation("2006-01-02", req.Date, statusOverrideLocation(s))
 	if err != nil {
 		apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "date 必须是 YYYY-MM-DD"))
 		return
@@ -164,7 +178,7 @@ func (s *Server) createStatusOverride(w http.ResponseWriter, r *http.Request) {
 	}
 	endDate := startDate
 	if req.EndDate != "" {
-		endDate, err = time.ParseInLocation("2006-01-02", req.EndDate, time.Local)
+		endDate, err = time.ParseInLocation("2006-01-02", req.EndDate, statusOverrideLocation(s))
 		if err != nil {
 			apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("invalid_param", "endDate 必须是 YYYY-MM-DD"))
 			return
