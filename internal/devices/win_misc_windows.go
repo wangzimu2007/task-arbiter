@@ -300,7 +300,7 @@ func parseSystemProcessCPU(buf []byte) map[string]float64 {
 func regKeyExists(path string) (exists, known bool) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE)
 	if err == nil {
-		k.Close()
+		_ = k.Close()
 		return true, true
 	}
 	if errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) || errors.Is(err, registry.ErrNotExist) {
@@ -472,7 +472,7 @@ func querySecurity() (Security, error) {
 		} else if errors.Is(verr, syscall.ERROR_FILE_NOT_FOUND) || errors.Is(verr, registry.ErrNotExist) {
 			known = true
 		}
-		k.Close()
+		_ = k.Close()
 	}
 	sec.PendingReboot, sec.PendingRebootKnown = pending, known
 

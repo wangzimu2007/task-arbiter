@@ -182,13 +182,13 @@ func (d *DB) ensureAuditChainColumns() error {
 			pk      int
 		)
 		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return fmt.Errorf("解析 events 表结构失败：%w", err)
 		}
 		have[name] = true
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
+		_ = rows.Close()
 		return err
 	}
 	// 必须先关闭游标再做 Exec：sql.DB 只开了一条连接（SetMaxOpenConns(1)），
@@ -458,7 +458,7 @@ func OpenAuditReadOnly(path string) (*DB, error) {
 	// 校验所需的最小结构：events 表 + 两列哈希。只读打开**不迁移**，缺结构时给出
 	// 可操作的错误，而不是让后面的 SELECT 报一句 "no such column: prev_hash"。
 	if err := d.checkAuditChainReadable(); err != nil {
-		d.Close()
+		_ = d.Close()
 		return nil, err
 	}
 	return d, nil
@@ -486,13 +486,13 @@ func (d *DB) checkAuditChainReadable() error {
 			pk      int
 		)
 		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return fmt.Errorf("解析 events 表结构失败：%w", err)
 		}
 		have[name] = true
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
+		_ = rows.Close()
 		return err
 	}
 	// 单连接（SetMaxOpenConns(1)）：先关游标再做后续查询，否则会等同一个连接。
