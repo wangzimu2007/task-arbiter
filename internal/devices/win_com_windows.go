@@ -73,10 +73,16 @@ const (
 	vtblUnknownRelease = 2
 )
 
-// hresultFailed 判断 HRESULT 是否失败（最高位为 1）。
-func hresultFailed(hr uintptr) bool { return uint32(hr)&0x80000000 != 0 }
+// hresultCode 取 HRESULT 的低 32 位。
+//
+// HRESULT 是 32 位 LONG；COM 方法经 SyscallN 返回时值在 RAX，高位不属于 HRESULT，
+// 判断成败与格式化前必须先截到低 32 位（G115 审计：截断即文档语义）。
+func hresultCode(hr uintptr) uint32 { return uint32(hr & 0xffffffff) }
 
-func hresultString(hr uintptr) string { return fmt.Sprintf("0x%08X", uint32(hr)) }
+// hresultFailed 判断 HRESULT 是否失败（最高位为 1）。
+func hresultFailed(hr uintptr) bool { return hresultCode(hr)&0x80000000 != 0 }
+
+func hresultString(hr uintptr) string { return fmt.Sprintf("0x%08X", hresultCode(hr)) }
 
 // comCall 调用 COM 接口 vtable 的第 index 个方法。
 func comCall(obj unsafe.Pointer, index uintptr, args ...uintptr) uintptr {
@@ -112,7 +118,7 @@ func enumDXGI() ([]GPU, error) {
 	// 仍然可以创建/使用对象，只是不该由我们反初始化。
 	if hr == 0 || hr == 1 {
 		defer func() { _, _, _ = procCoUninitialize.Call() }()
-	} else if uint32(hr) != 0x80010106 {
+	} else if hresultCode(hr) != 0x80010106 {
 		return nil, fmt.Errorf("CoInitializeEx 失败（%s）", hresultString(hr))
 	}
 
@@ -154,6 +160,9 @@ func gpuFromAdapter(adapter unsafe.Pointer, index int) GPU {
 	vendor := VendorOf(desc.VendorID)
 	software := desc.Flags&dxgiAdapterFlagSoftware != 0
 	kind, integrated := gpuKind(vendor, software, uint64(desc.DedicatedVideoMemory))
+	// LUID 高 32 位是 int32 的位模式：按无符号位模式格式化（不是数值转换）。G115 审计：
+	// int32 与 uint32 位宽相同，这里只保留原始位、不改变 LUID 取值。
+	luidHigh := uint32(int64(desc.LuidHigh) & 0xffffffff)
 	return GPU{
 		Index:           index,
 		Name:            name,
@@ -165,7 +174,7 @@ func gpuFromAdapter(adapter unsafe.Pointer, index int) GPU {
 		Software:        software,
 		DedicatedVRAMGB: bytesToGB(uint64(desc.DedicatedVideoMemory)),
 		SharedVRAMGB:    bytesToGB(uint64(desc.SharedSystemMemory)),
-		LUID:            fmt.Sprintf("0x%08x%08x", uint32(desc.LuidHigh), desc.LuidLow),
+		LUID:            fmt.Sprintf("0x%08x%08x", luidHigh, desc.LuidLow),
 		Available:       true,
 	}
 }

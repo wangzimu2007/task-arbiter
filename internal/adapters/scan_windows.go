@@ -3,6 +3,7 @@
 package adapters
 
 import (
+	"math"
 	"os"
 	"syscall"
 	"time"
@@ -91,6 +92,9 @@ func ScanProcesses() ([]ProcInfo, error) {
 
 // fillProcDetails 补路径/启动时间/内存。打不开句柄时保持零值。
 func fillProcDetails(p *ProcInfo) {
+	if p.PID <= 0 || p.PID > math.MaxUint32 {
+		return // G115 守卫：PID 是 DWORD，越界值截断后会打开别的进程
+	}
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(p.PID))
 	if err != nil {
 		return

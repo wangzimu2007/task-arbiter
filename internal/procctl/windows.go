@@ -14,6 +14,7 @@ package procctl
 
 import (
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"strconv"
@@ -89,6 +90,9 @@ func (winController) Terminate(pid int) error {
 	if pid <= 4 {
 		return fmt.Errorf("拒绝终止系统进程 pid=%d", pid)
 	}
+	if pid > math.MaxUint32 {
+		return fmt.Errorf("拒绝终止越界 PID：%d", pid) // G115 守卫：Windows PID 是 DWORD，越界值截断后会指向别的进程
+	}
 	if pid == os.Getpid() {
 		return fmt.Errorf("拒绝终止 arbiter 自身进程 pid=%d", pid)
 	}
@@ -113,6 +117,9 @@ func (winController) Terminate(pid int) error {
 
 // processStartedAt 读进程创建时间；读不到时 ok=false。
 func processStartedAt(pid int) (time.Time, bool) {
+	if pid <= 0 || pid > math.MaxUint32 {
+		return time.Time{}, false // G115 守卫：PID 是 DWORD，越界值截断后会查到别的进程
+	}
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {
 		return time.Time{}, false
@@ -319,7 +326,7 @@ func callerPIDFromTCP6(clientPort, serverPort uint16) int {
 // 身份层拿它与 pin 里的安装路径比对；打不开进程 / 查询失败一律返回 error，
 // 调用方按身份不可信 fail-closed 处理（不回显 PID/路径细节给客户端）。
 func ProcessImagePath(pid int) (string, error) {
-	if pid <= 0 {
+	if pid <= 0 || pid > math.MaxUint32 {
 		return "", fmt.Errorf("非法 PID：%d", pid)
 	}
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
@@ -328,12 +335,12 @@ func ProcessImagePath(pid int) (string, error) {
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
 	buf := make([]uint16, windows.MAX_PATH)
-	size := uint32(len(buf))
+	size := uint32(windows.MAX_PATH) // G115：长度即常量 MAX_PATH，不经过 len() 转换
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err != nil {
 		// 路径可能超过 MAX_PATH：放宽到 32767 再试一次（QueryFullProcessImageNameW
 		// 的 size 参数是「字符数」；缓冲区按 2 倍 MAX_PATH 起再放大）。
 		buf = make([]uint16, 32767)
-		size = uint32(len(buf))
+		size = 32767 // 同上：长度即上文的常量
 		if err2 := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err2 != nil {
 			return "", fmt.Errorf("查询进程 %d 镜像路径失败：%w", pid, err)
 		}

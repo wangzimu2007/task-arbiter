@@ -4,6 +4,7 @@ package adapters
 
 import (
 	"context"
+	"math"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -376,7 +377,8 @@ func queryPerCoreTimes() ([]cpuTimes, bool) {
 			}
 			return out, true
 		}
-		if uint32(status) != statusInfoLengthMismatch {
+		// G115：NtQuerySystemInformation 返回 NTSTATUS（32 位），显式取低 32 位比较。
+		if uint32(status&0xffffffff) != statusInfoLengthMismatch {
 			return nil, false
 		}
 		need := (int(retLen) + structSize - 1) / structSize
@@ -461,8 +463,8 @@ func listProcesses() []string {
 
 // PIDAlive 判断进程是否还活着（只查询，不终止）。
 func PIDAlive(pid int) bool {
-	if pid <= 0 {
-		return false
+	if pid <= 0 || pid > math.MaxUint32 {
+		return false // G115 守卫：PID 是 DWORD，越界值截断后会查到别的进程
 	}
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {

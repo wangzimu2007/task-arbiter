@@ -4,6 +4,7 @@ package devices
 
 import (
 	"fmt"
+	"math"
 	"syscall"
 	"unsafe"
 
@@ -56,11 +57,13 @@ func enumDisks() ([]Disk, error) {
 		if err != nil {
 			continue
 		}
-		driveType, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(rootPtr))) //nolint:gosec // G103: GetDriveTypeW 固定签名接收 LPCWSTR；rootPtr 由 UTF16PtrFromString 分配，调用期间保活
-		if uint32(driveType) == 0 || uint32(driveType) == 1 {
+		driveTypeRaw, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(rootPtr))) //nolint:gosec // G103: GetDriveTypeW 固定签名接收 LPCWSTR；rootPtr 由 UTF16PtrFromString 分配，调用期间保活
+		// G115：GetDriveTypeW 的返回值是 UINT（32 位），显式取低 32 位即文档定义的取值。
+		driveType := uint32(driveTypeRaw & 0xffffffff)
+		if driveType == 0 || driveType == 1 {
 			continue // unknown / no root dir
 		}
-		d := Disk{Path: root, Letter: letter + ":", DriveType: diskTypeName(uint32(driveType))}
+		d := Disk{Path: root, Letter: letter + ":", DriveType: diskTypeName(driveType)}
 
 		var freeAvail, total, totalFree uint64
 		ret, _, _ := procGetDiskFreeSpaceExW.Call(
@@ -70,7 +73,7 @@ func enumDisks() ([]Disk, error) {
 			uintptr(unsafe.Pointer(&totalFree)), //nolint:gosec // G103: GetDiskFreeSpaceExW 栈上出参 &totalFree，调用期间有效
 		)
 		if ret == 0 {
-			if uint32(driveType) == 5 { // CD-ROM 无介质：跳过，不制造噪音
+			if driveType == 5 { // CD-ROM 无介质：跳过，不制造噪音
 				continue
 			}
 			d.Error = "读取容量失败"
@@ -242,8 +245,10 @@ func enumNetAdapters() ([]NetAdapter, error) {
 	var size uint32
 	ret, _, _ := procGetAdaptersAddresses.Call(
 		uintptr(afUnspec), uintptr(gaaFlagsSkip), 0, 0, uintptr(unsafe.Pointer(&size))) //nolint:gosec // G103: GetAdaptersAddresses 首查栈上出参 &size，调用期间有效
-	if uint32(ret) != errorBufferOverflow && ret != 0 {
-		return nil, fmt.Errorf("GetAdaptersAddresses 取长度失败（%d）", uint32(ret))
+	// G115：GetAdaptersAddresses 返回 ULONG（32 位错误码），显式取低 32 位。
+	code := uint32(ret & 0xffffffff)
+	if code != errorBufferOverflow && ret != 0 {
+		return nil, fmt.Errorf("GetAdaptersAddresses 取长度失败（%d）", code)
 	}
 	if size == 0 {
 		return nil, fmt.Errorf("GetAdaptersAddresses 返回空长度")
@@ -254,11 +259,11 @@ func enumNetAdapters() ([]NetAdapter, error) {
 		ret, _, _ = procGetAdaptersAddresses.Call(
 			uintptr(afUnspec), uintptr(gaaFlagsSkip), 0,
 			uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size))) //nolint:gosec // G103: 内核出参缓冲 buf 在函数内保活；&size 为其栈上 in/out 参数
-		if uint32(ret) == errorBufferOverflow {
+		if uint32(ret&0xffffffff) == errorBufferOverflow {
 			continue // 期间适配器变化，按新 size 重试
 		}
 		if ret != 0 {
-			return nil, fmt.Errorf("GetAdaptersAddresses 失败（%d）", uint32(ret))
+			return nil, fmt.Errorf("GetAdaptersAddresses 失败（%d）", uint32(ret&0xffffffff))
 		}
 		break
 	}
@@ -328,6 +333,9 @@ func readDefaultMediaCost() (map[string]uint32, bool) {
 	for _, name := range []string{"Default", "Ethernet", "WiFi", "3G", "4G"} {
 		v, _, err := k.GetIntegerValue(name)
 		if err == nil {
+			if v > math.MaxUint32 {
+				continue // G115 守卫：媒体成本只有 0/1/2，超出 uint32 说明注册表被改坏，跳过
+			}
 			out[name] = uint32(v)
 		}
 	}
@@ -379,12 +387,14 @@ func currentProcessSessionID() uint32 {
 // 用于「可安全跑前台任务 / 远程会话中」提示）。
 func querySession() (Session, error) {
 	sid, _, _ := procWTSGetActiveConsoleSessionID.Call()
-	if uint32(sid) == wtsCurrentSessionID {
+	// G115：WTSGetActiveConsoleSessionId 返回 DWORD（32 位会话 ID），显式取低 32 位。
+	sessionID := uint32(sid & 0xffffffff)
+	if sessionID == wtsCurrentSessionID {
 		return Session{}, fmt.Errorf("没有活动控制台会话")
 	}
 	s := Session{Available: true, DisplayOff: false, DisplayOffKnown: false}
 
-	if data, err := wtsQuery(uint32(sid), wtsConnectState); err == nil {
+	if data, err := wtsQuery(sessionID, wtsConnectState); err == nil {
 		raw := make([]byte, 4)
 		copy(raw, data)
 		state := int(uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24)
@@ -399,7 +409,7 @@ func querySession() (Session, error) {
 		return s, err
 	}
 
-	if data, err := wtsQuery(uint32(sid), wtsClientProtocolType); err == nil {
+	if data, err := wtsQuery(sessionID, wtsClientProtocolType); err == nil {
 		raw := make([]byte, 4)
 		copy(raw, data)
 		proto := uint32(raw[0]) | uint32(raw[1])<<8 | uint32(raw[2])<<16 | uint32(raw[3])<<24
@@ -412,7 +422,7 @@ func querySession() (Session, error) {
 	}
 
 	// 空闲秒数只在「本进程就在该会话里」时有意义（服务在 Session 0 时取不到用户桌面输入）。
-	if currentProcessSessionID() == uint32(sid) {
+	if currentProcessSessionID() == sessionID {
 		if idle, ok := idleSeconds(); ok {
 			s.IdleSeconds = &idle
 		}
@@ -436,6 +446,6 @@ func idleSeconds() (int64, bool) {
 	}
 	now, _, _ := procGetTickCount64.Call()
 	// dwTime 是 32 位 tick，按 2^32 取模求差（跨 49.7 天回绕也正确）。
-	delta := uint32(uint64(now)) - li.DwTime
+	delta := uint32(now&0xffffffff) - li.DwTime
 	return int64(delta / 1000), true
 }
