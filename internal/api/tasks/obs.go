@@ -33,6 +33,3 @@ func logTaskEvent(r *http.Request, msg, taskID, leaseID string, extra ...any) {
 }
 
 // logTaskWarn 写一条 warn 级任务日志（业务已生效但值得排障的场景，如审计写失败）。
-func logTaskWarn(r *http.Request, msg string, extra ...any) {
-	obslog.Logger(r.Context()).Warn(msg, extra...)
-}
