@@ -594,12 +594,12 @@ func (a *App) ExportData() (string, error) {
 
 // copyFile 把源文件复制到目标路径（先读后写；导出 zip 只有几 MB，不值得上流式优化）。
 func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) //nolint:gosec // 受控路径：src 由本机服务导出接口返回的临时文件，非外部请求输入
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dst)
+	out, err := os.Create(dst) //nolint:gosec // 受控路径：dst 为 Wails 原生「另存为」对话框的用户选择，非外部请求输入
 	if err != nil {
 		return err
 	}

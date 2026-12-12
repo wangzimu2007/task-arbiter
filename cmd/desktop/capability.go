@@ -66,7 +66,7 @@ func desktopCapabilityPaths() []string {
 func readDesktopCapabilityFrom(paths []string) (string, error) {
 	var firstErr error
 	for _, path := range paths {
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：readDesktopCapabilityFrom 生产调用方只传 desktopCapabilityPaths() 固定候选（PROGRAMDATA/LOCALAPPDATA + 常量文件名），非请求输入
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -160,7 +160,7 @@ func (d *desktopCapability) loadLocked() {
 	d.err = nil
 	// 记录实际读到的文件路径（只用于本进程排障，不写日志也不给前端）。
 	for _, p := range desktopCapabilityPaths() {
-		raw, rerr := os.ReadFile(p)
+		raw, rerr := os.ReadFile(p) //nolint:gosec // 受控路径：同 desktopCapabilityPaths() 固定候选，仅用于本进程排障记录，非请求输入
 		if rerr == nil && strings.TrimSpace(string(raw)) == cap {
 			d.path = p
 			break

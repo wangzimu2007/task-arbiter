@@ -359,7 +359,7 @@ func copyBackgroundImage(srcPath string) (string, error) {
 	if st.Size() > maxBackgroundBytes {
 		return "", fmt.Errorf("图片太大（%.1f MB），上限 20 MB", float64(st.Size())/(1<<20))
 	}
-	in, err := os.Open(srcPath)
+	in, err := os.Open(srcPath) //nolint:gosec // 受控路径：srcPath 来自系统文件对话框的用户显式选择，非外部请求输入
 	if err != nil {
 		return "", fmt.Errorf("打开图片失败：%w", err)
 	}
@@ -481,7 +481,7 @@ func (a *App) GetBackgroundImageDataURL() (string, error) {
 	if st.Size() > maxBackgroundBytes {
 		return "", errors.New("背景图片超过 20 MB，请重新导入")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：backgroundImageDir() 固定目录 + safeBackgroundBasename 净化后的纯文件名（挡穿越），非请求输入
 	if err != nil {
 		return "", fmt.Errorf("读取背景图片失败：%w", err)
 	}

@@ -119,7 +119,7 @@ func normalizeBase(s string) string {
 // 文件不存在或全是空白就当没配，继续看下一个目录。
 func readAddrFile() string {
 	for _, dir := range discoverAddrDirs() {
-		raw, err := os.ReadFile(filepath.Join(dir, "data", "addr.txt"))
+		raw, err := os.ReadFile(filepath.Join(dir, "data", "addr.txt")) //nolint:gosec // 受控路径：discoverAddrDirs() 固定候选（exe 同目录/cwd + 常量 data/addr.txt），非请求输入
 		if err != nil {
 			continue
 		}
