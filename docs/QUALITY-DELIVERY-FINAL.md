@@ -37,3 +37,8 @@
 - docs/LINT-TRIAGE-FULL-20261212.md
 - docs/QUALITY-DEBT-OWNER.md
 - docs/GO-LINT.md
+## main CI 实跑（2026-12-12 17:22）
+
+- main 推送 `869a4b8`；CI run 48956356153 全绿
+- 修复：schoolcal 学期边界按 ISO 日期比较；status override 用配置时区（不再 time.Local）
+- 备份回滚点：refs backup/pre-full-merge-20261212（branch+tag）；bundle E:\task-arbiter-backups\backup-pre-merge-20261212.bundle
