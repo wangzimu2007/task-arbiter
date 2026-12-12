@@ -140,7 +140,7 @@ func serviceInstall(args []string) {
 	if err != nil {
 		log.Fatalf("连接服务管理器失败（需要管理员权限）：%v", err)
 	}
-	defer m.Disconnect()
+	defer func() { _ = m.Disconnect() }()
 
 	// 已存在就先停掉再删，避免"配置没更新却以为装好了"
 	if s, err := m.OpenService(serviceName); err == nil {
@@ -192,7 +192,7 @@ func serviceUninstall(args []string) {
 	if err != nil {
 		log.Fatalf("连接服务管理器失败（需要管理员权限）：%v", err)
 	}
-	defer m.Disconnect()
+	defer func() { _ = m.Disconnect() }()
 
 	s, err := m.OpenService(serviceName)
 	if err != nil {
