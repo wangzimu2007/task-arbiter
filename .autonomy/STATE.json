@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "当前全量 296（gosec 253 / staticcheck 26 / nilerr 10 / errcheck 5 / unused 2），累计 483→296；生产 17 = gosec 0 + nilerr 10 + staticcheck 6 + unused 1。本批（第十四批）生产 gosec A3 收尾：6 条归零——api/recover.go G706 用 %q 转义 r.URL.Path 硬化并加行内理由（gosec 不建模 %q），新增 %0A 路径换行回归（反例实测失败）；apibase/ratelimit.go G706 x2、cmd/arbiter/main.go G706 为环境变量且已 %q，补行内理由；adapters/topology_windows.go G602 补边界证明理由（len(data)=size-8 且已校验 size>=8+processorRelationshipHeader(24)）；api/shadow.go G302 0644→0600 真修复（日志文件惯例 + T78 已脱敏）。api/access.go G706 x2 复核为批十二已带理由（GuardSourceForAudit 归一 host/unknown、reason 固定码），无需再改。only-new 0（对 HEAD 与 origin/main）；38 包测试通过；6053f4a。"
+      "note": "当前全量 295（gosec 253/staticcheck 26/nilerr 10/errcheck 5/unused 1）；生产 16 = nilerr 10 + staticcheck 6；测试 279 已归档 accepted-risk；生产死函数已删；only-new 0；38 包通过"
     }
   ],
   "deploy": {
