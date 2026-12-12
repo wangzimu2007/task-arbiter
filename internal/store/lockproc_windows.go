@@ -5,6 +5,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"time"
 
@@ -49,7 +50,12 @@ func lockFileExclusive(path string) (*os.File, error) {
 //
 // 元数据不参与锁裁决（排他由句柄保证），读不到时返回空串即可。
 func currentProcessStart() string {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(os.Getpid()))
+	pid := os.Getpid()
+	if pid <= 0 || pid > math.MaxUint32 {
+		// 元数据不参与锁裁决：PID 不落在 Windows PID（DWORD）范围就留空。
+		return ""
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {
 		return ""
 	}

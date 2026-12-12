@@ -51,6 +51,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -275,7 +276,11 @@ func parseHeader(raw []byte) (Header, error) {
 func marshalHeader(mode KeyMode, salt, noncePrefix []byte, chunkSize uint32) []byte {
 	raw := make([]byte, 0, cryptHeaderLen)
 	raw = append(raw, cryptMagic...)
-	raw = append(raw, cryptVersion, byte(mode), byte(len(salt)), byte(len(noncePrefix)))
+	// v1 头部里 saltLen/nonceLen 是定长字段（16/8）：用格式常量写入。
+	// 写侧唯一调用方 EncryptFile 按 make([]byte, cryptSaltLen/cryptNoncePrefixLen)
+	// 构造；若长度不符，头部字节数与常量不一致，读侧 parseHeader 会判文件损坏，
+	// 不会静默解出错误明文。
+	raw = append(raw, cryptVersion, byte(mode), byte(cryptSaltLen), byte(cryptNoncePrefixLen))
 	var chunk [4]byte
 	binary.BigEndian.PutUint32(chunk[:], chunkSize)
 	raw = append(raw, chunk[:]...)
@@ -388,8 +393,13 @@ func EncryptFile(dst, src string, mode KeyMode, material []byte) (Header, error)
 // plaintext 为 nil 时写「结束标记」：明文长度 0、sealedLen = 16（只有 GCM tag）。
 func writeRecord(w io.Writer, aead cipher.AEAD, nonce, aad []byte, idx uint32, plaintext, buf []byte) error {
 	sealed := aead.Seal(buf[:0], nonce, plaintext, chunkAAD(aad, idx))
+	sealedLen := len(sealed)
+	if sealedLen > math.MaxUint32 {
+		// 记录长度字段是 uint32：超界说明分块明文大小失控，明确报错而不是截断长度写入。
+		return fmt.Errorf("加密记录长度 %d 超出 uint32 上限", sealedLen)
+	}
 	var lenBuf [4]byte
-	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(sealed)))
+	binary.BigEndian.PutUint32(lenBuf[:], uint32(sealedLen))
 	if _, err := w.Write(lenBuf[:]); err != nil {
 		return fmt.Errorf("写入加密备份失败：%w", err)
 	}

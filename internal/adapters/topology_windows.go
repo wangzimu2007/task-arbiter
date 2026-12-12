@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"sort"
 	"unsafe"
@@ -125,7 +126,9 @@ func (p *Probes) CPUTopology() cpuplace.Topology {
 // 「目标核可用、非用户预留、单处理器组、mask 非空」等安全闸门。
 // 失败只返回 error：自动绑定失败由调用方记日志，绝不阻断任务。
 func SetProcessAffinity(pid int, mask uint64) error {
-	if pid <= 0 {
+	if pid <= 0 || pid > math.MaxUint32 {
+		// Windows PID 是 DWORD（32 位）：超界值不可能对应真实进程，直接拒绝，
+		// 避免 uint32(pid) 截断后去操作另一个合法 PID。
 		return fmt.Errorf("holderPID 无效：%d", pid)
 	}
 	if mask == 0 {
@@ -166,7 +169,9 @@ func queryCoreRelations() ([]cpuplace.CoreRelation, int, error) {
 		)
 		if ret != 0 {
 			if int(got) > len(buf) || got == 0 {
-				got = uint32(len(buf))
+				// buf 由 size 分配（len(buf) == int(size)）；回退直接用 size，
+				// 与 uint32(len(buf)) 等价，且不需要窄化转换。
+				got = size
 			}
 			rels, err := parseCoreRelations(buf[:got])
 			if err != nil {

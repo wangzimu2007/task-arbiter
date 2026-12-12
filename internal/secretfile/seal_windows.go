@@ -18,6 +18,7 @@ package secretfile
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"unsafe"
 
@@ -111,7 +112,14 @@ func dataBlobOf(b []byte) windows.DataBlob {
 	if len(b) == 0 {
 		return windows.DataBlob{}
 	}
-	return windows.DataBlob{Size: uint32(len(b)), Data: &b[0]}
+	n := len(b)
+	if n > math.MaxUint32 {
+		// DATA_BLOB.Size 是 ULONG（32 位）：超过 4 GiB 的输入无法表达。
+		// 不把截断后的长度交给系统（会按错误长度读内存），返回空 blob 让 DPAPI
+		// 以参数错误失败，错误由调用方包装后返回。
+		return windows.DataBlob{}
+	}
+	return windows.DataBlob{Size: uint32(n), Data: &b[0]}
 }
 
 // copyDataBlob 把系统分配的 DATA_BLOB 拷回 Go 字节切片（调用方随后负责 LocalFree）。

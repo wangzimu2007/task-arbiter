@@ -225,7 +225,8 @@ func readProcCPUByPID(names []string, now time.Time) (map[string]procCPUReading,
 func readAllProcessCPUSeconds() (map[string]float64, error) {
 	size := uint32(1 << 20) // 1 MiB 起步；进程多时按 ReturnLength 扩
 	for attempt := 0; attempt < 8; attempt++ {
-		buf := make([]byte, size)
+		bufLen := size // 本次缓冲区长度的 uint32 快照（&size 会被内核回写成 ReturnLength）
+		buf := make([]byte, bufLen)
 		ret, _, _ := procNtQuerySystemInformation.Call(
 			uintptr(systemProcessInformation),
 			uintptr(unsafe.Pointer(&buf[0])), //nolint:gosec // G103: NtQuerySystemInformation 内核出参缓冲，调用于解析阶段均保活
@@ -245,7 +246,8 @@ func readAllProcessCPUSeconds() (map[string]float64, error) {
 			return nil, fmt.Errorf("NtQuerySystemInformation(5) 失败（0x%08X）", status)
 		}
 		if size == 0 || int(size) > len(buf) {
-			size = uint32(len(buf))
+			// 越界/清零就按本次实际缓冲区长度收窄；bufLen 即 len(buf)（同为 uint32）。
+			size = bufLen
 		}
 		return parseSystemProcessCPU(buf[:size]), nil
 	}
