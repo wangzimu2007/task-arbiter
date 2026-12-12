@@ -1,9 +1,9 @@
 # 质量门禁交付报告（DRAFT）
 
 ## 已验证
-- 全量 lint：699 → 581；P1 清零；errorlint 归零；ineffassign 归零；
+- 全量 lint：699 → 578；P1 清零；errorlint 归零；ineffassign 归零；
 - only-new 红/绿样例通过；
-- checkpoint 后全量 cmd/internal 测试通过并部署（c36e245）；
+- 最新全量 cmd/internal 测试通过并部署（4a5f733）；
 - 三个 skill v1.0；legacy/new-project 各一次 dogfood；
 - 证据：docs/QUALITY-METRICS-20261212.md、docs/LINT-TRIAGE-FULL-20261212.md、.autonomy/DOGFOOD.md、docs/GO-LINT.md。
 
