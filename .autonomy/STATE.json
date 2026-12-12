@@ -71,7 +71,7 @@
         "本地 only-new 红/绿样例",
         "CI 分支准备；push 需授权"
       ],
-      "note": "本地红=1/绿=0；CI已配置，push待授权"
+      "note": "PR #1 CI 全绿：quality pass（lint 0 issues）、security pass（Go 1.27.5）、secret-scan pass；PR 未合并，等待授权"
     },
     {
       "id": "T4",
@@ -122,7 +122,7 @@
       "acceptance": [
         "指标+报告+剩余债"
       ],
-      "note": "等截止/最终报告；P6 已收口"
+      "note": "等截止/最终报告；CI 已实跑"
     },
     {
       "id": "T7",
