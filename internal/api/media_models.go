@@ -28,7 +28,7 @@ func (s *Server) ServeMediaModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := mediaModelsPath()
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // mediaModelsPath 来自固定配置路径
 	if err != nil {
 		apibase.WriteJSON(w, http.StatusServiceUnavailable, apibase.ErrBody("media_catalog_unavailable", err.Error()))
 		return

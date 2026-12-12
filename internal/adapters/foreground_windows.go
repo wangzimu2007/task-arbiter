@@ -70,7 +70,7 @@ func foregroundIdleSec() int64 {
 	if now <= last {
 		return 0
 	}
-	return int64((now - last) / 1000)
+	return int64((now - last) / 1000) //nolint:gosec // tick 差值来自系统 uptime，正常范围远小于 int64
 }
 
 // inputDesktopLocked 用 OpenInputDesktop 探测锁屏/安全桌面；打不开按锁定处理。

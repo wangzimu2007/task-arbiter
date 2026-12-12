@@ -154,7 +154,7 @@ func LoadDir(dir string) (*Catalog, error) {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(path) //nolint:gosec // path 来自固定模型目录 entries
 		if err != nil {
 			return nil, fmt.Errorf("读取 %s：%w", path, err)
 		}

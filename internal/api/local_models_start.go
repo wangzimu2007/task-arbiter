@@ -113,6 +113,7 @@ func (s *Server) ServeLocalModelStart(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Minute)
 	defer cancel()
+	//nolint:gosec // manifest startScript 由桌面管理员维护，非请求输入
 	cmd := exec.CommandContext(ctx, "powershell.exe",
 		"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", m.StartScript)
 	out, launchErr := cmd.CombinedOutput()
@@ -168,6 +169,7 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 	if req.StopProcess && m.Managed && strings.TrimSpace(m.StopScript) != "" {
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
+		//nolint:gosec // manifest stopScript 由桌面管理员维护，非请求输入
 		cmd := exec.CommandContext(ctx, "powershell.exe",
 			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", m.StopScript)
 		if out, err := cmd.CombinedOutput(); err != nil {

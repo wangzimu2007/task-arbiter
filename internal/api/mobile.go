@@ -72,5 +72,5 @@ func (s *Server) handleMobileUI(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) //nolint:gosec // data 是编译进二进制的静态 PWA 资源，非请求输入
 }

@@ -8,7 +8,7 @@
 - `internal/api/calendar/schoolcal.go:86` errorlint：`errors.Is` 比较版本冲突
 - `internal/api/lease_keep.go:77` errorlint：`errors.Is` 分支
 - `internal/api/calendar/schoolcal.go:112/117` 权限：目录 0750、文件 0600
-- 复扫：新增 **60 → 55**
+- 复扫：新增 **60 → 55 → 45**（本轮再处理 10 条 P1 候选：G304 固定/校验路径、G204 固定脚本、G705 静态资源、G115 uptime 转换，均带理由 nolint；未批量压掉）
 
 ## P0
 
@@ -25,7 +25,7 @@
 
 ## P2/P3（债）
 
-- gosec 32：G103 unsafe（Windows syscall，审计项）、G115 转换、G101 常量候选、G104 测试未处理错误、G124 测试 Cookie
+- gosec 22：G103 unsafe（Windows syscall，审计项）、G115 转换、G101 常量候选、G104 测试未处理错误、G124 测试 Cookie
 - staticcheck 15：`InsertEvent` deprecated → `AppendEvent`（P2，跨模块单独改）
 - errorlint 2：`notifyrelay/relay_test.go`（测试，P2）
 - unused 5 / ineffassign 1 / QF 风格（P3）

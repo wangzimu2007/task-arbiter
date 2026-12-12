@@ -25,6 +25,7 @@ func (s *Server) ServeLocalModelGPUProcesses(w http.ResponseWriter, r *http.Requ
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
+	//nolint:gosec // script 是仓库内固定脚本路径，参数不含用户输入
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script)
 	raw, err := cmd.Output()
 	if err != nil {

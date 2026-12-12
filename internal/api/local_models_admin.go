@@ -94,7 +94,7 @@ func (s *Server) ServeLocalModelsAdmin(w http.ResponseWriter, r *http.Request) {
 		if info, statErr := os.Stat(path); statErr == nil {
 			targetExists = true
 			perm = info.Mode().Perm()
-			if b, readErr := os.ReadFile(path); readErr == nil {
+			if b, readErr := os.ReadFile(path); readErr == nil { //nolint:gosec // path 由已校验 model ID + 固定 localModelsDir 组成
 				var existing struct {
 					ID string `json:"id"`
 				}
@@ -116,7 +116,7 @@ func (s *Server) ServeLocalModelsAdmin(w http.ResponseWriter, r *http.Request) {
 			apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("model_in_use", "模型正在运行，先 stop 再更新"))
 			return
 		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("write_failed", err.Error()))
 			return
 		}
@@ -212,7 +212,7 @@ func otherManifestWithID(dir, id, target string) string {
 		if filepath.Clean(p) == filepath.Clean(target) {
 			continue
 		}
-		raw, err := os.ReadFile(p)
+		raw, err := os.ReadFile(p) //nolint:gosec // p 来自固定目录 entries，非用户输入
 		if err != nil {
 			continue
 		}
