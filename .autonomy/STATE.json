@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "本批 451→441（累计 483→441）；G103 Windows unsafe 审计 10 处收口（adapters×2/apibase/cmd，行内理由）；only-new 0；881a6d4"
+      "note": "本批 441→431（累计 483→431）；G304 路径来源审计 10 处收口（backup：crypto6/keyfile2/backup2，行内具体理由）；only-new 0；724353f"
     }
   ],
   "deploy": {
