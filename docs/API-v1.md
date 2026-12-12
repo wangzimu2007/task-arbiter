@@ -478,7 +478,7 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 - `ttlMin` 1–240
 - 成功：`{"ok":true,"lease":{"expiresAt":"...","renews":2}}`
 - 已过期：409 `lease_expired`（**不要再重试续租，直接继续跑并在 finally 里 release**）
-- **T1 enforce**：非 holder renew → `403 not_lease_holder`；桌面身份豁免。
+- **T1 enforce**：非 holder renew → `403 not_lease_holder`；桌面身份豁免。\n- **桌面续租**：UI 显示完整 `expiresAt`+剩余时间，提供 `+1h/+4h/+12h`；普通任务 TTL 上限 240 分钟，P-1/model 上限 720 分钟。
 
 ### `GET /api/yield?taskId=task-xxx`
 
