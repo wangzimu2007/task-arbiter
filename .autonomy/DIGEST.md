@@ -1,5 +1,6 @@
 # Autonomy Digest
-- 本批债务 317→308（累计 483→308）；gosec 274→265；其余四类不变（nilerr 10 / errcheck 5 / staticcheck 26 / unused 2）；only-new 0（对 HEAD 与 origin/main）
+- 本批债务 308→302（累计 483→302）；gosec 265→259；其余四类不变（nilerr 10 / errcheck 5 / staticcheck 26 / unused 2）；only-new 0（对 HEAD 与 origin/main）
+- 第十三批 生产 gosec A2 收口：5 文件 6 处逐条读上下文确认后加行内具体理由 nolint、零逻辑改动——internal/store/store.go G202（本函数固定 11 张库表字面量切片，DELETE 表名不支持绑定参数）、internal/adapters/probes_windows.go G204（通用 helper，仓库内调用方均传固定字面量 nvidia-smi×2/tasklist）、internal/devices/parse.go G602 x2（leftNV 只在 >=0 分支使用且值域为循环索引或 -1/-2；formatMAC 开头 len(b)<6 提前返回）、internal/store/lock.go G703（dir 由 LockPath(dbPath) 推导，dbPath 来自 CLI -db/defaultDB 或 dbPathSource() 固定候选，非 HTTP 入参）、internal/api/ics.go G705（固定 text/calendar + attachment + nosniff，text 是 ical.Build 生成的 iCalendar 文本，非 HTML）；相关 4 包与全量 38 包测试通过；8fb4eec
 - 第十二批 生产 gosec A1 收口：3 文件 9 处逐条确认后行内具体理由 nolint、零逻辑改动——internal/apibase/access.go G101 请求头名 + G706 x2（来源经 GuardSourceForAudit 归一为 IP/unknown，reason 是 VerifyDesktopIdentity 固定原因码）；internal/store/backup.go G202 x5（VACUUM INTO 文件名不支持绑定参数、path 由 internal/backup 生成经 quoteSQLString；表名 backupTables 固定白名单、列名 SQLite Columns() 元数据，均 quoteIdent）；cmd/desktop/notify.go G204（固定字面量 powershell.exe + psQuote 单引号翻倍，无裸拼接）；38 包测试通过；73da44c
 - 第十一批 生产 G115 主题收口：5 文件 7 处零行为变化（topology 2 / backup-crypto 2 / win_misc 1 / secretfile 1 / lockproc 1）；真实越界点补范围守卫、冗余窄化改用等价常量/已快照值；非测试 G115 7→0，剩余 6 条全在 *_test.go（topology_windows_test 2、api/gpucards_test 1、backup/keyfile_sealed_test 1、gpucards/cards_test 1、secretfile/seal_windows_test 1）；38 包测试通过；bb37fe1
 - 本批债务 350→324（累计 483→324）；gosec 307→281；其余四类不变（nilerr 10 / errcheck 5 / staticcheck 26 / unused 2）；only-new 0（对 HEAD 与 origin/main）
@@ -9,4 +10,4 @@
 - G304 主题已收口：非测试生产 G304 = 0，剩余全在测试文件；受控路径审计累计 14 行；internal/api/shadow.go:75 G302 权限债保留可见
 - 注意：gosec 对同一行多适用规则（如 os.OpenFile 的 G302/G304）偶发择一报告抖动，按 linter 总数看不变即可，勿当新增
 - 注：全量口径为 `golangci-lint run --config .golangci.yml ./cmd/... ./internal/...`（`./...` 会因 data 目录 ACL 触发 typechecking error）；golangci-lint v2.16.0
-- 测试：cmd/... ./internal/... 38 包全过；最近提交 73da44c（第十二批 生产 gosec A1）
+- 测试：cmd/... ./internal/... 38 包全过；最近提交 8fb4eec（第十三批 生产 gosec A2）
