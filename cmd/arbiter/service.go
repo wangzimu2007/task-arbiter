@@ -396,7 +396,7 @@ func queryServiceConfigReadOnly(h windows.Handle) (serviceConfigInfo, error) {
 		needed = uint32(unsafe.Sizeof(windows.QUERY_SERVICE_CONFIG{})) + 4096
 	}
 	buf := make([]byte, needed)
-	cfg := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0]))
+	cfg := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0])) //nolint:gosec // buf 按 QueryServiceConfig 返回的 needed 分配（≥ sizeof(QUERY_SERVICE_CONFIG)），结构指针只在 buf 存活期内使用
 	if err := windows.QueryServiceConfig(h, cfg, needed, &needed); err != nil {
 		return serviceConfigInfo{}, err
 	}

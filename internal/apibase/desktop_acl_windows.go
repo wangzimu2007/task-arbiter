@@ -183,7 +183,7 @@ func pathLevelUntrusted(path string, isLeaf bool) (bool, error) {
 		if uint32(ace.Mask)&mask == 0 {
 			continue
 		}
-		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart)) //nolint:gosec // GetAce 返回的 ACCESS_ALLOWED_ACE 内嵌变长 SID：&SidStart 即 SID 首地址（x/sys 公开用法）
 		if sid == nil {
 			continue
 		}
@@ -235,7 +235,7 @@ func desktopFileIdentity(f *os.File) (string, error) {
 		_              [4]byte
 	}
 	if err := windows.GetFileInformationByHandleEx(windows.Handle(f.Fd()), windows.FileBasicInfo,
-		(*byte)(unsafe.Pointer(&basic)), uint32(unsafe.Sizeof(basic))); err != nil {
+		(*byte)(unsafe.Pointer(&basic)), uint32(unsafe.Sizeof(basic))); err != nil { //nolint:gosec // FILE_BASIC_INFO 出参：basic 为栈上定长结构（40 字节含保留位），Sizeof 与 API 布局一致
 		return "", err
 	}
 	size := int64(bh.FileSizeHigh)<<32 | int64(bh.FileSizeLow)

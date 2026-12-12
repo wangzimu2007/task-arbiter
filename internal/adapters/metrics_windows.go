@@ -136,7 +136,7 @@ func readPDHSum(counter uintptr) (float64, bool) {
 	if r != 0 {
 		return 0, false
 	}
-	items := unsafe.Slice((*pdhFmtItem)(unsafe.Pointer(&buf[0])), int(count))
+	items := unsafe.Slice((*pdhFmtItem)(unsafe.Pointer(&buf[0])), int(count)) //nolint:gosec // pdhFmtItem 视图：buf 由 PDH API 填充并按返回 size 分配，count 为 API 返回元素数
 	sum := 0.0
 	ok := false
 	for _, it := range items {
@@ -235,12 +235,12 @@ func queryVolumes() []core.VolumeStat {
 		if err != nil {
 			continue
 		}
-		if t, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(root))); t != driveFixed {
+		if t, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(root))); t != driveFixed { //nolint:gosec // root 由 UTF16PtrFromString 分配的宽字符串，Go 指针调用期间保活
 			continue
 		}
 		var freeAvail, total, totalFree uint64
-		r, _, _ := procGetDiskFreeSpaceExW.Call(uintptr(unsafe.Pointer(root)),
-			uintptr(unsafe.Pointer(&freeAvail)), uintptr(unsafe.Pointer(&total)), uintptr(unsafe.Pointer(&totalFree)))
+		r, _, _ := procGetDiskFreeSpaceExW.Call(uintptr(unsafe.Pointer(root)), //nolint:gosec // GetDiskFreeSpaceEx 出参为栈上局部变量，调用期间存活
+			uintptr(unsafe.Pointer(&freeAvail)), uintptr(unsafe.Pointer(&total)), uintptr(unsafe.Pointer(&totalFree))) //nolint:gosec // GetDiskFreeSpaceEx 出参为栈上局部变量，调用期间存活
 		if r == 0 || total == 0 {
 			continue
 		}
@@ -260,7 +260,7 @@ func queryCommit() (usedMB, limitMB float64, ok bool) {
 	}
 	var ms memoryStatusEx
 	ms.Length = uint32(unsafe.Sizeof(ms))
-	r, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&ms)))
+	r, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&ms))) //nolint:gosec // 入参为栈上 MEMORYSTATUSEX，Length 已按结构大小设置，调用期间存活
 	if r == 0 || ms.TotalPageFile == 0 || ms.AvailPageFile > ms.TotalPageFile {
 		return 0, 0, false
 	}

@@ -272,8 +272,8 @@ func processAffinityMask(group int) (map[int]bool, bool) {
 	var procMask, sysMask uintptr
 	ret, _, _ := procGetProcessAffinityMask.Call(
 		uintptr(windows.CurrentProcess()),
-		uintptr(unsafe.Pointer(&procMask)),
-		uintptr(unsafe.Pointer(&sysMask)),
+		uintptr(unsafe.Pointer(&procMask)), //nolint:gosec // GetProcessAffinityMask 掩码出参：&procMask 为栈上变量，调用期间存活
+		uintptr(unsafe.Pointer(&sysMask)),  //nolint:gosec // GetProcessAffinityMask 掩码出参：&sysMask 为栈上变量，调用期间存活
 	)
 	if ret == 0 {
 		return nil, false
