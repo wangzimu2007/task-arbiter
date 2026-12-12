@@ -314,7 +314,7 @@ func (d *DB) appendEventLocked(kind, actor, detail, at string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	var prev string
 	err = tx.QueryRow(`SELECT COALESCE(event_hash,'') FROM events ORDER BY id DESC LIMIT 1`).Scan(&prev)

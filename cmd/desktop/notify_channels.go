@@ -32,7 +32,7 @@ func (a *App) SaveNotifyChannel(body string) (string, error) {
 		ID string `json:"id"`
 	}
 	if err := json.Unmarshal([]byte(body), &req); err != nil {
-		return "", fmt.Errorf("渠道配置不是合法 JSON：%v", err)
+		return "", fmt.Errorf("渠道配置不是合法 JSON：%w", err)
 	}
 	method := "POST"
 	path := "/api/notify/channels"

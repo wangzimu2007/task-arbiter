@@ -156,11 +156,11 @@ func (a *App) loadNotifySettings() (core.Settings, error) {
 	}
 	b, err := json.Marshal(raw)
 	if err != nil {
-		return core.Settings{}, fmt.Errorf("序列化设置失败：%v", err)
+		return core.Settings{}, fmt.Errorf("序列化设置失败：%w", err)
 	}
 	var s core.Settings
 	if err := json.Unmarshal(b, &s); err != nil {
-		return core.Settings{}, fmt.Errorf("解析设置失败：%v", err)
+		return core.Settings{}, fmt.Errorf("解析设置失败：%w", err)
 	}
 	return s, nil
 }
@@ -209,7 +209,7 @@ func (a *App) Notify(title, body string) error {
 func (a *App) WechatPush(title, body string) (string, error) {
 	payload, err := json.Marshal(map[string]string{"title": title, "desp": body})
 	if err != nil {
-		return "", fmt.Errorf("微信推送失败：构造请求体失败：%v", err)
+		return "", fmt.Errorf("微信推送失败：构造请求体失败：%w", err)
 	}
 	out, code := a.srv.HandleJSON("POST", "/api/notify/wechat", payload)
 	raw := jsonString(out)

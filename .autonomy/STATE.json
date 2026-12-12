@@ -3,7 +3,7 @@
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
   "currentPhase": "P4",
-  "nextTaskId": "T4",
+  "nextTaskId": "T5",
   "tasks": [
     {
       "id": "T0",
@@ -76,7 +76,7 @@
     {
       "id": "T4",
       "title": "legacy skill dogfood 2-3 模块",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [
         "T2"
       ],
@@ -88,12 +88,12 @@
         "完整流程记录",
         "skill 修订"
       ],
-      "note": ""
+      "note": "store+desktop dogfood; P2 下降；卡点已记"
     },
     {
       "id": "T5",
       "title": "new-project skill 真实小任务",
-      "status": "pending",
+      "status": "doing",
       "dependsOn": [
         "T3"
       ],

@@ -342,7 +342,7 @@ func (d *DB) bootstrapSchema() (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("开启建表事务失败：%w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(baselineSchema); err != nil {
 		return 0, fmt.Errorf("建表失败：%w", err)
@@ -474,7 +474,7 @@ func (d *DB) applyMigrationStep(m *Migration, direction string) error {
 	if err != nil {
 		return fmt.Errorf("开启迁移事务失败：%w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if direction == "up" {
 		if err := m.Up(tx); err != nil {

@@ -247,7 +247,7 @@ func validateUIPrefs(p *uiPrefs) error {
 		p.UpdateManifestURL = ""
 	case "custom":
 		if err := validateUpdateURL(p.UpdateManifestURL); err != nil {
-			return fmt.Errorf("自定义更新源 URL 不合法：%v", err)
+			return fmt.Errorf("自定义更新源 URL 不合法：%w", err)
 		}
 		p.GithubOwner, p.GithubRepo = "", ""
 	default:
@@ -266,7 +266,7 @@ func (a *App) SaveUIPrefs(raw string) error {
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&p); err != nil {
-		return fmt.Errorf("偏好 JSON 解析失败：%v", err)
+		return fmt.Errorf("偏好 JSON 解析失败：%w", err)
 	}
 	if err := validateUIPrefs(&p); err != nil {
 		return err
@@ -348,7 +348,7 @@ func copyBackgroundImage(srcPath string) (string, error) {
 	}
 	st, err := os.Stat(srcPath)
 	if err != nil {
-		return "", fmt.Errorf("读取图片失败：%v", err)
+		return "", fmt.Errorf("读取图片失败：%w", err)
 	}
 	if st.IsDir() {
 		return "", errors.New("选中的是一个文件夹，请选择图片文件")
@@ -361,7 +361,7 @@ func copyBackgroundImage(srcPath string) (string, error) {
 	}
 	in, err := os.Open(srcPath)
 	if err != nil {
-		return "", fmt.Errorf("打开图片失败：%v", err)
+		return "", fmt.Errorf("打开图片失败：%w", err)
 	}
 	defer in.Close()
 	head := make([]byte, 12)
@@ -370,12 +370,12 @@ func copyBackgroundImage(srcPath string) (string, error) {
 		return "", errors.New("文件内容不像 png / jpg / webp / bmp 图片（扩展名与实际格式不符）")
 	}
 	if _, err := in.Seek(0, io.SeekStart); err != nil {
-		return "", fmt.Errorf("读取图片失败：%v", err)
+		return "", fmt.Errorf("读取图片失败：%w", err)
 	}
 
 	dir := backgroundImageDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("创建背景目录失败：%v", err)
+		return "", fmt.Errorf("创建背景目录失败：%w", err)
 	}
 	// 扩展名归一：jpeg → jpg（给前端一个确定的可渲染后缀）。
 	if ext == ".jpeg" {
@@ -388,19 +388,19 @@ func copyBackgroundImage(srcPath string) (string, error) {
 	dst := filepath.Join(dir, name)
 	tmp, err := os.CreateTemp(dir, ".bg-*.tmp")
 	if err != nil {
-		return "", fmt.Errorf("创建临时文件失败：%v", err)
+		return "", fmt.Errorf("创建临时文件失败：%w", err)
 	}
 	tmpName := tmp.Name()
 	defer func() { _ = os.Remove(tmpName) }()
 	if _, err := io.Copy(tmp, in); err != nil {
 		_ = tmp.Close()
-		return "", fmt.Errorf("拷贝图片失败：%v", err)
+		return "", fmt.Errorf("拷贝图片失败：%w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return "", fmt.Errorf("写入图片失败：%v", err)
+		return "", fmt.Errorf("写入图片失败：%w", err)
 	}
 	if err := os.Rename(tmpName, dst); err != nil {
-		return "", fmt.Errorf("保存背景图片失败：%v", err)
+		return "", fmt.Errorf("保存背景图片失败：%w", err)
 	}
 	return name, nil
 }
@@ -434,7 +434,7 @@ func (a *App) ImportBackgroundImage() (string, error) {
 		},
 	})
 	if err != nil {
-		return "", fmt.Errorf("打开文件对话框失败：%v", err)
+		return "", fmt.Errorf("打开文件对话框失败：%w", err)
 	}
 	if strings.TrimSpace(path) == "" {
 		return "", nil // 用户取消
@@ -456,7 +456,7 @@ func (a *App) ClearBackgroundImage() error {
 	}
 	path := filepath.Join(backgroundImageDir(), name)
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("删除背景图片失败：%v", err)
+		return fmt.Errorf("删除背景图片失败：%w", err)
 	}
 	cfg.BackgroundImage = ""
 	return writeDesktopConfigFile(cfg)
@@ -476,14 +476,14 @@ func (a *App) GetBackgroundImageDataURL() (string, error) {
 	path := filepath.Join(backgroundImageDir(), name)
 	st, err := os.Stat(path)
 	if err != nil {
-		return "", fmt.Errorf("读取背景图片失败：%v", err)
+		return "", fmt.Errorf("读取背景图片失败：%w", err)
 	}
 	if st.Size() > maxBackgroundBytes {
 		return "", errors.New("背景图片超过 20 MB，请重新导入")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("读取背景图片失败：%v", err)
+		return "", fmt.Errorf("读取背景图片失败：%w", err)
 	}
 	mime := "image/png"
 	switch imageExtOf(name) {
@@ -566,7 +566,7 @@ func fetchGithubLatest(owner, repo string) (version, link, notes string, err err
 	api := strings.TrimRight(githubAPIBase, "/") + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/releases/latest"
 	req, err := http.NewRequest(http.MethodGet, api, nil)
 	if err != nil {
-		return "", "", "", fmt.Errorf("构造 GitHub 请求失败：%v", err)
+		return "", "", "", fmt.Errorf("构造 GitHub 请求失败：%w", err)
 	}
 	req.Header.Set("User-Agent", "task-arbiter-desktop/"+core.Version)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -580,7 +580,7 @@ func fetchGithubLatest(owner, repo string) (version, link, notes string, err err
 		Body    string `json:"body"`
 	}
 	if err := json.Unmarshal(body, &rel); err != nil {
-		return "", "", "", fmt.Errorf("GitHub 返回的内容不是合法 JSON：%v", err)
+		return "", "", "", fmt.Errorf("GitHub 返回的内容不是合法 JSON：%w", err)
 	}
 	tag := strings.TrimSpace(rel.TagName)
 	if tag == "" {
@@ -598,11 +598,11 @@ func fetchGithubLatest(owner, repo string) (version, link, notes string, err err
 // fetchCustomManifest 请求自定义 manifest URL，期望 JSON {version,url,notes}。
 func fetchCustomManifest(manifestURL string) (version, link, notes string, err error) {
 	if err := validateUpdateURL(manifestURL); err != nil {
-		return "", "", "", fmt.Errorf("自定义更新源 URL 不合法：%v", err)
+		return "", "", "", fmt.Errorf("自定义更新源 URL 不合法：%w", err)
 	}
 	req, err := http.NewRequest(http.MethodGet, manifestURL, nil)
 	if err != nil {
-		return "", "", "", fmt.Errorf("构造更新请求失败：%v", err)
+		return "", "", "", fmt.Errorf("构造更新请求失败：%w", err)
 	}
 	req.Header.Set("User-Agent", "task-arbiter-desktop/"+core.Version)
 	body, err := doUpdateRequest(req)
@@ -615,7 +615,7 @@ func fetchCustomManifest(manifestURL string) (version, link, notes string, err e
 		Notes   string `json:"notes"`
 	}
 	if err := json.Unmarshal(body, &m); err != nil {
-		return "", "", "", fmt.Errorf("更新 manifest 不是合法 JSON：%v", err)
+		return "", "", "", fmt.Errorf("更新 manifest 不是合法 JSON：%w", err)
 	}
 	ver := strings.TrimSpace(m.Version)
 	if ver == "" {
@@ -624,7 +624,7 @@ func fetchCustomManifest(manifestURL string) (version, link, notes string, err e
 	link = strings.TrimSpace(m.URL)
 	if link != "" {
 		if err := validateUpdateURL(link); err != nil {
-			return "", "", "", fmt.Errorf("更新 manifest 的 url 不合法：%v", err)
+			return "", "", "", fmt.Errorf("更新 manifest 的 url 不合法：%w", err)
 		}
 	}
 	return normalizeVersionTag(ver), link, strings.TrimSpace(m.Notes), nil
@@ -639,7 +639,7 @@ func doUpdateRequest(req *http.Request) ([]byte, error) {
 	defer resp.Body.Close()
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxUpdateResponseBytes+1))
 	if readErr != nil {
-		return nil, fmt.Errorf("读取更新响应失败：%v", readErr)
+		return nil, fmt.Errorf("读取更新响应失败：%w", readErr)
 	}
 	if len(body) > maxUpdateResponseBytes {
 		return nil, errors.New("更新响应超过 1 MB，已拒绝解析")
@@ -665,7 +665,7 @@ func validateUpdateURL(raw string) error {
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("格式不正确：%v", err)
+		return fmt.Errorf("格式不正确：%w", err)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return fmt.Errorf("只支持 http:// 或 https://，收到 %q", u.Scheme)

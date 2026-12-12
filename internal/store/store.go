@@ -146,7 +146,7 @@ func (d *DB) Save(st *core.State) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	for _, t := range []string{"settings", "resources", "blocks", "registry", "protected", "windows", "tasks", "leases", "debts", "signin_log", "rules"} {
 		if _, err := tx.Exec("DELETE FROM " + t); err != nil {
