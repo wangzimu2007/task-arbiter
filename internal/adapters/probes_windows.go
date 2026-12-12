@@ -441,7 +441,7 @@ func (p *Probes) queryCPU() (total int, perCore []int, maxCore int, ok bool) {
 func queryRAM() (totalGB, freeGB float64, loadPct int, ok bool) {
 	var ms memoryStatusEx
 	ms.Length = uint32(unsafe.Sizeof(ms))
-	ret, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&ms)))
+	ret, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&ms))) //nolint:gosec // Windows 探针 API 固定签名，调用经过封装
 	if ret == 0 {
 		return 0, 0, 0, false
 	}
