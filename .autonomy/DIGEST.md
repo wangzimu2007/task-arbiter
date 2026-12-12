@@ -1,1 +1,1 @@
-# Autonomy Digest`n- 历史债 483→470；生产 G104 清零`n- 下一批：按模块审计 G103/G115/G304；禁止批量 nolint`n
+# Autonomy Digest`n- 历史债 483→468；生产 G104 清零；G115 两处守卫`n- 全量 cmd/internal 测试通过；HEAD a34e9dc`n- 下一批：G103/G304/staticcheck 按模块`n
