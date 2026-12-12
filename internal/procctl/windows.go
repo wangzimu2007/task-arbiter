@@ -353,15 +353,15 @@ func getTCP4Table() ([]mibTCPRowOwnerPID, error) {
 	if len(buf) < 4 {
 		return nil, nil
 	}
-	n := *(*uint32)(unsafe.Pointer(&buf[0]))
+	n := *(*uint32)(unsafe.Pointer(&buf[0])) //nolint:gosec // G103: GetExtendedTcpTable 返回缓冲前 4 字节为行数，len(buf)>=4 已校验
 	if n == 0 {
 		return nil, nil
 	}
 	if uint64(4)+uint64(n)*uint64(unsafe.Sizeof(mibTCPRowOwnerPID{})) > uint64(len(buf)) {
 		return nil, fmt.Errorf("TCP 表长度不合法：%d 行 / %d 字节", n, len(buf))
 	}
-	start := unsafe.Pointer(&buf[4])
-	return unsafe.Slice((*mibTCPRowOwnerPID)(start), int(n)), nil
+	start := unsafe.Pointer(&buf[4])                              //nolint:gosec // G103: 行数组起点紧跟 4 字节计数，长度已按 n*行大小校验
+	return unsafe.Slice((*mibTCPRowOwnerPID)(start), int(n)), nil //nolint:gosec // G103: 按 MIB_TCPROW_OWNER_PID 布局重解释同一缓冲，行数/长度已校验
 }
 
 // getTCP6Table 拉取 TCP_TABLE_OWNER_PID_ALL（IPv6）。
@@ -373,15 +373,15 @@ func getTCP6Table() ([]mibTCP6RowOwnerPID, error) {
 	if len(buf) < 4 {
 		return nil, nil
 	}
-	n := *(*uint32)(unsafe.Pointer(&buf[0]))
+	n := *(*uint32)(unsafe.Pointer(&buf[0])) //nolint:gosec // G103: GetExtendedTcpTable 返回缓冲前 4 字节为行数，len(buf)>=4 已校验
 	if n == 0 {
 		return nil, nil
 	}
 	if uint64(4)+uint64(n)*uint64(unsafe.Sizeof(mibTCP6RowOwnerPID{})) > uint64(len(buf)) {
 		return nil, fmt.Errorf("TCP 表长度不合法：%d 行 / %d 字节", n, len(buf))
 	}
-	start := unsafe.Pointer(&buf[4])
-	return unsafe.Slice((*mibTCP6RowOwnerPID)(start), int(n)), nil
+	start := unsafe.Pointer(&buf[4])                               //nolint:gosec // G103: 行数组起点紧跟 4 字节计数，长度已按 n*行大小校验
+	return unsafe.Slice((*mibTCP6RowOwnerPID)(start), int(n)), nil //nolint:gosec // G103: 按 MIB_TCP6ROW_OWNER_PID 布局重解释同一缓冲，行数/长度已校验
 }
 
 // getExtendedTCPTable 调用 GetExtendedTcpTable 拿原始表（先查所需大小再分配）。
@@ -392,7 +392,7 @@ func getExtendedTCPTable(buf *[]byte, af uint32) error {
 	var size uint32
 	r0, _, _ := procGetExtendedTcpTable.Call(
 		0,
-		uintptr(unsafe.Pointer(&size)),
+		uintptr(unsafe.Pointer(&size)), //nolint:gosec // G103: GetExtendedTcpTable 首查栈上出参 &size，调用期间有效
 		0,
 		uintptr(af),
 		uintptr(tcpTableOwnerPIDAll),
@@ -409,8 +409,8 @@ func getExtendedTCPTable(buf *[]byte, af uint32) error {
 	}
 	raw := make([]byte, size)
 	r0, _, _ = procGetExtendedTcpTable.Call(
-		uintptr(unsafe.Pointer(&raw[0])),
-		uintptr(unsafe.Pointer(&size)),
+		uintptr(unsafe.Pointer(&raw[0])), //nolint:gosec // G103: 内核出参缓冲 raw，调用后仍以 raw[:size] 使用、保活有效
+		uintptr(unsafe.Pointer(&size)),   //nolint:gosec // G103: GetExtendedTcpTable 栈上 in/out 出参 &size（实际长度），调用期间有效
 		0,
 		uintptr(af),
 		uintptr(tcpTableOwnerPIDAll),

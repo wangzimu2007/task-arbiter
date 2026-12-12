@@ -67,7 +67,7 @@ func dpapiProtect(plaintext []byte) ([]byte, error) {
 	// 字段泄漏一块内存（notify 每次保存都会重封全部字段，泄漏会累积）。
 	defer func() {
 		if out.Data != nil {
-			_, _ = windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
+			_, _ = windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data))) //nolint:gosec // G103: out.Data 由 CryptProtectData 经 LocalAlloc 分配，转 Handle 交给 LocalFree
 		}
 	}()
 	return copyDataBlob(&out), nil
@@ -100,7 +100,7 @@ func dpapiUnprotect(blob []byte) ([]byte, error) {
 	}
 	defer func() {
 		if out.Data != nil {
-			_, _ = windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
+			_, _ = windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data))) //nolint:gosec // G103: out.Data 由 CryptUnprotectData 经 LocalAlloc 分配，转 Handle 交给 LocalFree
 		}
 	}()
 	return copyDataBlob(&out), nil
@@ -120,6 +120,6 @@ func copyDataBlob(blob *windows.DataBlob) []byte {
 		return nil
 	}
 	out := make([]byte, int(blob.Size))
-	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(blob.Data)), int(blob.Size)))
+	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(blob.Data)), int(blob.Size))) //nolint:gosec // G103: blob.Data 由 DPAPI 经 LocalAlloc 分配，拷贝在调用方 LocalFree 前完成
 	return out
 }

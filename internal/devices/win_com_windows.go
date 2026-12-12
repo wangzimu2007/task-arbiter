@@ -81,7 +81,7 @@ func hresultString(hr uintptr) string { return fmt.Sprintf("0x%08X", uint32(hr))
 // comCall 调用 COM 接口 vtable 的第 index 个方法。
 func comCall(obj unsafe.Pointer, index uintptr, args ...uintptr) uintptr {
 	vtbl := *(*unsafe.Pointer)(obj)
-	fn := *(*uintptr)(unsafe.Pointer(uintptr(vtbl) + index*unsafe.Sizeof(uintptr(0))))
+	fn := *(*uintptr)(unsafe.Pointer(uintptr(vtbl) + index*unsafe.Sizeof(uintptr(0)))) //nolint:gosec // G103: COM vtable 固定布局取函数指针；obj 由调用方保活、index 为写死下标
 	callArgs := make([]uintptr, 0, len(args)+1)
 	callArgs = append(callArgs, uintptr(obj))
 	callArgs = append(callArgs, args...)
@@ -118,8 +118,8 @@ func enumDXGI() ([]GPU, error) {
 
 	var factory unsafe.Pointer
 	hr, _, _ = procCreateDXGIFactory.Call(
-		uintptr(unsafe.Pointer(&iidIDXGIFactory)),
-		uintptr(unsafe.Pointer(&factory)),
+		uintptr(unsafe.Pointer(&iidIDXGIFactory)), //nolint:gosec // G103: 包级 GUID 变量，进程生命周期内地址稳定
+		uintptr(unsafe.Pointer(&factory)),         //nolint:gosec // G103: CreateDXGIFactory 栈上出参 &factory（COM 接口指针），调用期间有效
 	)
 	if hresultFailed(hr) || factory == nil {
 		return nil, fmt.Errorf("CreateDXGIFactory 失败（%s）", hresultString(hr))
@@ -129,7 +129,7 @@ func enumDXGI() ([]GPU, error) {
 	gpus := make([]GPU, 0, 2)
 	for i := 0; i < 32; i++ { // 上限保护：不会真有 32 张卡，防异常驱动死循环
 		var adapter unsafe.Pointer
-		hr = comCall(factory, vtblIDXGIFactoryEnumAdapters, uintptr(i), uintptr(unsafe.Pointer(&adapter)))
+		hr = comCall(factory, vtblIDXGIFactoryEnumAdapters, uintptr(i), uintptr(unsafe.Pointer(&adapter))) //nolint:gosec // G103: IDXGIFactory::EnumAdapters 栈上出参 &adapter，COM 调用期间有效
 		if hresultFailed(hr) || adapter == nil {
 			break
 		}
@@ -146,7 +146,7 @@ func enumDXGI() ([]GPU, error) {
 // gpuFromAdapter 读一张适配器的 DXGI_ADAPTER_DESC 并归一成 GPU。
 func gpuFromAdapter(adapter unsafe.Pointer, index int) GPU {
 	var desc dxgiAdapterDesc
-	hr := comCall(adapter, vtblIDXGIAdapterGetDesc, uintptr(unsafe.Pointer(&desc)))
+	hr := comCall(adapter, vtblIDXGIAdapterGetDesc, uintptr(unsafe.Pointer(&desc))) //nolint:gosec // G103: IDXGIAdapter::GetDesc 栈上出参 &desc（DXGI_ADAPTER_DESC），调用期间有效
 	if hresultFailed(hr) {
 		return GPU{Index: index, Available: false, Error: "GetDesc 失败（" + hresultString(hr) + "）"}
 	}

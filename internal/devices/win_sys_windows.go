@@ -56,7 +56,7 @@ func enumDisks() ([]Disk, error) {
 		if err != nil {
 			continue
 		}
-		driveType, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(rootPtr)))
+		driveType, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(rootPtr))) //nolint:gosec // G103: GetDriveTypeW 固定签名接收 LPCWSTR；rootPtr 由 UTF16PtrFromString 分配，调用期间保活
 		if uint32(driveType) == 0 || uint32(driveType) == 1 {
 			continue // unknown / no root dir
 		}
@@ -64,10 +64,10 @@ func enumDisks() ([]Disk, error) {
 
 		var freeAvail, total, totalFree uint64
 		ret, _, _ := procGetDiskFreeSpaceExW.Call(
-			uintptr(unsafe.Pointer(rootPtr)),
-			uintptr(unsafe.Pointer(&freeAvail)),
-			uintptr(unsafe.Pointer(&total)),
-			uintptr(unsafe.Pointer(&totalFree)),
+			uintptr(unsafe.Pointer(rootPtr)),    //nolint:gosec // G103: GetDiskFreeSpaceExW 固定签名接收 LPCWSTR；rootPtr 调用期间保活
+			uintptr(unsafe.Pointer(&freeAvail)), //nolint:gosec // G103: GetDiskFreeSpaceExW 栈上出参 &freeAvail，调用期间有效
+			uintptr(unsafe.Pointer(&total)),     //nolint:gosec // G103: GetDiskFreeSpaceExW 栈上出参 &total，调用期间有效
+			uintptr(unsafe.Pointer(&totalFree)), //nolint:gosec // G103: GetDiskFreeSpaceExW 栈上出参 &totalFree，调用期间有效
 		)
 		if ret == 0 {
 			if uint32(driveType) == 5 { // CD-ROM 无介质：跳过，不制造噪音
@@ -87,13 +87,13 @@ func enumDisks() ([]Disk, error) {
 		var fsBuf [64]uint16
 		var serial, maxComponent, fsFlags uint32
 		ok, _, _ := procGetVolumeInformationW.Call(
-			uintptr(unsafe.Pointer(rootPtr)),
-			uintptr(unsafe.Pointer(&labelBuf[0])),
+			uintptr(unsafe.Pointer(rootPtr)),      //nolint:gosec // G103: GetVolumeInformationW 固定签名接收 LPCWSTR；rootPtr 调用期间保活
+			uintptr(unsafe.Pointer(&labelBuf[0])), //nolint:gosec // G103: GetVolumeInformationW 栈上定长缓冲 labelBuf 出参，调用期间有效
 			uintptr(len(labelBuf)),
-			uintptr(unsafe.Pointer(&serial)),
-			uintptr(unsafe.Pointer(&maxComponent)),
-			uintptr(unsafe.Pointer(&fsFlags)),
-			uintptr(unsafe.Pointer(&fsBuf[0])),
+			uintptr(unsafe.Pointer(&serial)),       //nolint:gosec // G103: GetVolumeInformationW 栈上出参 &serial，调用期间有效
+			uintptr(unsafe.Pointer(&maxComponent)), //nolint:gosec // G103: GetVolumeInformationW 栈上出参 &maxComponent，调用期间有效
+			uintptr(unsafe.Pointer(&fsFlags)),      //nolint:gosec // G103: GetVolumeInformationW 栈上出参 &fsFlags，调用期间有效
+			uintptr(unsafe.Pointer(&fsBuf[0])),     //nolint:gosec // G103: GetVolumeInformationW 栈上定长缓冲 fsBuf 出参，调用期间有效
 			uintptr(len(fsBuf)),
 		)
 		if ok != 0 {
@@ -130,7 +130,7 @@ const (
 // queryPower 读 GetSystemPowerStatus。拿不到/字段未知时用指针/known 标记，不伪造 0。
 func queryPower() (Power, error) {
 	var st systemPowerStatus
-	ret, _, _ := procGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&st)))
+	ret, _, _ := procGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&st))) //nolint:gosec // G103: GetSystemPowerStatus 栈上出参 &st（SYSTEM_POWER_STATUS），调用期间有效
 	if ret == 0 {
 		return Power{}, fmt.Errorf("GetSystemPowerStatus 失败")
 	}
@@ -241,7 +241,7 @@ func enumNetNetwork() (Network, error) {
 func enumNetAdapters() ([]NetAdapter, error) {
 	var size uint32
 	ret, _, _ := procGetAdaptersAddresses.Call(
-		uintptr(afUnspec), uintptr(gaaFlagsSkip), 0, 0, uintptr(unsafe.Pointer(&size)))
+		uintptr(afUnspec), uintptr(gaaFlagsSkip), 0, 0, uintptr(unsafe.Pointer(&size))) //nolint:gosec // G103: GetAdaptersAddresses 首查栈上出参 &size，调用期间有效
 	if uint32(ret) != errorBufferOverflow && ret != 0 {
 		return nil, fmt.Errorf("GetAdaptersAddresses 取长度失败（%d）", uint32(ret))
 	}
@@ -253,7 +253,7 @@ func enumNetAdapters() ([]NetAdapter, error) {
 		buf = make([]byte, size)
 		ret, _, _ = procGetAdaptersAddresses.Call(
 			uintptr(afUnspec), uintptr(gaaFlagsSkip), 0,
-			uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
+			uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size))) //nolint:gosec // G103: 内核出参缓冲 buf 在函数内保活；&size 为其栈上 in/out 参数
 		if uint32(ret) == errorBufferOverflow {
 			continue // 期间适配器变化，按新 size 重试
 		}
@@ -267,19 +267,19 @@ func enumNetAdapters() ([]NetAdapter, error) {
 	}
 
 	out := make([]NetAdapter, 0, 8)
-	for p := unsafe.Pointer(&buf[0]); p != nil; {
+	for p := unsafe.Pointer(&buf[0]); p != nil; { //nolint:gosec // G103: 遍历 GetAdaptersAddresses 内核缓冲，buf 在函数内保活
 		a := (*ipAdapterAddresses)(p)
-		p = unsafe.Pointer(a.Next)
+		p = unsafe.Pointer(a.Next) //nolint:gosec // G103: Next 指向同一内核缓冲内的下一条，buf 保活期间有效
 		if a.IfType == ifTypeLoopback {
 			continue
 		}
 		name := ""
 		if a.FriendlyName != nil {
-			name = windows.UTF16ToString(unsafe.Slice(a.FriendlyName, 128))
+			name = windows.UTF16ToString(unsafe.Slice(a.FriendlyName, 128)) //nolint:gosec // G103: FriendlyName 指向内核缓冲且 NUL 结尾；缓冲区在函数内保活
 		}
 		desc := ""
 		if a.Description != nil {
-			desc = windows.UTF16ToString(unsafe.Slice(a.Description, 256))
+			desc = windows.UTF16ToString(unsafe.Slice(a.Description, 256)) //nolint:gosec // G103: Description 指向内核缓冲且 NUL 结尾；缓冲区在函数内保活
 		}
 		typ, vpn, virtual := classifyNetAdapter(a.IfType, name, desc)
 		speed := a.TransmitLinkSpeed
@@ -353,20 +353,20 @@ func wtsQuery(sessionID uint32, class uint32) ([]byte, error) {
 	var n uint32
 	ret, _, _ := procWTSQuerySessionInformationW.Call(
 		0, uintptr(sessionID), uintptr(class),
-		uintptr(unsafe.Pointer(&buf)), uintptr(unsafe.Pointer(&n)))
+		uintptr(unsafe.Pointer(&buf)), uintptr(unsafe.Pointer(&n))) //nolint:gosec // G103: WTSQuerySessionInformationW 栈上出参 &buf/&n，调用期间有效
 	if ret == 0 || buf == nil || n == 0 {
 		return nil, fmt.Errorf("WTSQuerySessionInformation(%d) 失败", class)
 	}
 	defer func() { _, _, _ = procWTSFreeMemory.Call(uintptr(unsafe.Pointer(buf))) }() //nolint:gosec // WTSFreeMemory 释放固定缓冲区，参数由系统 API 返回
 	out := make([]byte, n)
-	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(buf)), n))
+	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(buf)), n)) //nolint:gosec // G103: buf 由 WTS 分配、n 为返回字节数，WTSFreeMemory 前完成拷贝
 	return out, nil
 }
 
 // currentProcessSessionID 返回本进程所在会话（服务模式通常是 0）。
 func currentProcessSessionID() uint32 {
 	var sid uint32
-	ret, _, _ := procProcessIDToSessionID.Call(uintptr(windows.GetCurrentProcessId()), uintptr(unsafe.Pointer(&sid)))
+	ret, _, _ := procProcessIDToSessionID.Call(uintptr(windows.GetCurrentProcessId()), uintptr(unsafe.Pointer(&sid))) //nolint:gosec // G103: ProcessIdToSessionId 栈上出参 &sid，调用期间有效
 	if ret == 0 {
 		return 0xFFFFFFFF
 	}
@@ -430,7 +430,7 @@ type lastInputInfo struct {
 func idleSeconds() (int64, bool) {
 	var li lastInputInfo
 	li.CbSize = uint32(unsafe.Sizeof(li))
-	ret, _, _ := procGetLastInputInfo.Call(uintptr(unsafe.Pointer(&li)))
+	ret, _, _ := procGetLastInputInfo.Call(uintptr(unsafe.Pointer(&li))) //nolint:gosec // G103: GetLastInputInfo 栈上出参 &li（LASTINPUTINFO），调用期间有效
 	if ret == 0 {
 		return 0, false
 	}

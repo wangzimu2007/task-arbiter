@@ -228,9 +228,9 @@ func readAllProcessCPUSeconds() (map[string]float64, error) {
 		buf := make([]byte, size)
 		ret, _, _ := procNtQuerySystemInformation.Call(
 			uintptr(systemProcessInformation),
-			uintptr(unsafe.Pointer(&buf[0])),
+			uintptr(unsafe.Pointer(&buf[0])), //nolint:gosec // G103: NtQuerySystemInformation 内核出参缓冲，调用于解析阶段均保活
 			uintptr(len(buf)),
-			uintptr(unsafe.Pointer(&size)),
+			uintptr(unsafe.Pointer(&size)), //nolint:gosec // G103: NtQuerySystemInformation 栈上 in/out 出参 &size（ReturnLength），调用期间有效
 		)
 		if ret > uintptr(^uint32(0)) {
 			return nil, fmt.Errorf("NtQuerySystemInformation 状态码溢出")
@@ -268,20 +268,20 @@ func parseSystemProcessCPU(buf []byte) map[string]float64 {
 	if len(buf) == 0 {
 		return out
 	}
-	base := uintptr(unsafe.Pointer(&buf[0]))
+	base := uintptr(unsafe.Pointer(&buf[0])) //nolint:gosec // G103: 内核返回缓冲起点，buf 在解析函数内保活
 	end := base + uintptr(len(buf))
 	off := 0
 	for off >= 0 && off+0x50 <= len(buf) {
-		next := int(*(*uint32)(unsafe.Pointer(&buf[off])))
-		user := *(*int64)(unsafe.Pointer(&buf[off+0x28]))
-		kernel := *(*int64)(unsafe.Pointer(&buf[off+0x30]))
-		nameLen := int(*(*uint16)(unsafe.Pointer(&buf[off+0x38])))
-		nameBuf := *(*uintptr)(unsafe.Pointer(&buf[off+0x40]))
+		next := int(*(*uint32)(unsafe.Pointer(&buf[off])))         //nolint:gosec // G103: 按 x64 固定布局读 ULONG 偏移 0；off+0x50<=len(buf) 已校验
+		user := *(*int64)(unsafe.Pointer(&buf[off+0x28]))          //nolint:gosec // G103: 按 x64 固定布局读 LARGE_INTEGER 偏移 0x28；循环上界已校验
+		kernel := *(*int64)(unsafe.Pointer(&buf[off+0x30]))        //nolint:gosec // G103: 按 x64 固定布局读 LARGE_INTEGER 偏移 0x30；循环上界已校验
+		nameLen := int(*(*uint16)(unsafe.Pointer(&buf[off+0x38]))) //nolint:gosec // G103: 按 x64 固定布局读 USHORT 偏移 0x38；循环上界已校验
+		nameBuf := *(*uintptr)(unsafe.Pointer(&buf[off+0x40]))     //nolint:gosec // G103: 按 x64 固定布局读 PWSTR 偏移 0x40；循环上界已校验
 		// 名字缓冲区由内核写在同一个返回缓冲里：按「相对 buf 起点的偏移」读取，
 		// 避免 uintptr→unsafe.Pointer 的 vet 告警与悬垂指针风险；越界则跳过该名字。
 		if nameLen > 0 && nameLen <= 520 && nameBuf >= base && nameBuf+uintptr(nameLen) <= end {
 			rel := int(nameBuf - base)
-			name := strings.ToLower(windows.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(&buf[rel])), nameLen/2)))
+			name := strings.ToLower(windows.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(&buf[rel])), nameLen/2))) //nolint:gosec // G103: nameBuf 经 base/end 校验折算成 buf 内偏移，nameLen 已校验不越界
 			if name != "" {
 				out[name] += float64(user+kernel) / 1e7 // 100ns → 秒
 			}
