@@ -26,8 +26,6 @@ func metricsServer(t *testing.T, readonly bool) (*Server, string) {
 	return s, path
 }
 
-func fp(v float64) *float64 { return &v }
-
 // GET /api/metrics/history：没有数据时 200 + 空数组（不是 null、不是 404）。
 func TestMetricsHistoryEmpty(t *testing.T) {
 	s, _ := metricsServer(t, false)

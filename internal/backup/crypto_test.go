@@ -38,9 +38,6 @@ func stateWithDefaultEncryption(title string) *core.State {
 	return st
 }
 
-// boolPtr 返回 bool 指针（设置三态字段用）。
-func boolPtr(v bool) *bool { return &v }
-
 // machineKeyForTest 读取机器密钥的**逻辑 32 字节**。
 //
 // T67 起 backup-key.bin 落盘是 `arbiter-secret:v1:dpapim:...` 封装文本（长度不等于

@@ -39,8 +39,6 @@ const (
 	metricHTTPRequestsTotal = "arbiter_http_requests_total"
 	// metricHTTPRequestDuration 是请求时延直方图（秒）。
 	metricHTTPRequestDuration = "arbiter_http_request_duration_seconds"
-	// metricHTTPInFlight 是在途请求数。
-	metricHTTPInFlight = "arbiter_http_requests_in_flight"
 
 	// EnvHTTPLogAll=1 时连 GET 轮询也逐条写日志（排障用；默认关，防刷爆日志）。
 	EnvHTTPLogAll = "ARBITER_HTTP_LOG_ALL"

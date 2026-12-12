@@ -116,16 +116,6 @@ func currentProcessUserSIDForTest() (*windows.SID, error) {
 	return tu.User.Sid, nil
 }
 
-// mustCurrentUserSID 返回当前进程用户 SID 字符串。
-func mustCurrentUserSID(t *testing.T) string {
-	t.Helper()
-	userSID, err := currentProcessUserSIDForTest()
-	if err != nil {
-		t.Fatalf("取当前进程用户 SID 失败：%v", err)
-	}
-	return userSID.String()
-}
-
 // assertHardenedACL 断言 ACL 形如「无继承 + 恰好 want 里那几条 ACE」。
 //
 // 当前进程以 LocalSystem 运行时，"当前用户"和 SYSTEM 是同一个 SID 会被去重，
