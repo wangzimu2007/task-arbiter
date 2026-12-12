@@ -137,7 +137,7 @@
       "acceptance": [
         "债务只降不升"
       ],
-      "note": "578；P0/P1清零；债务owner映射完成"
+      "note": "全量565；errcheck 14；P1 0"
     }
   ],
   "deploy": {
