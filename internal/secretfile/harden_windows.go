@@ -99,7 +99,7 @@ func HardenSecretFile(path string) error {
 // HardenSharedFile 把机器级共享文件收紧为「无继承 + 最多 3 条 ACE」：
 // SYSTEM(F) / BUILTIN\Administrators(F) / 当前登录用户(R)。
 func HardenSharedFile(path string) error {
-	systemSID, adminSID, _, err := sharedSIDs()
+	systemSID, adminSID, usersSID, err := sharedSIDs()
 	if err != nil {
 		return err
 	}
@@ -107,10 +107,8 @@ func HardenSharedFile(path string) error {
 		{systemSID, windows.TRUSTEE_IS_USER, fileAllAccess},
 		{adminSID, windows.TRUSTEE_IS_GROUP, fileAllAccess},
 	}
-	if reader := interactiveUserSID(); reader != nil && !reader.Equals(systemSID) && !reader.Equals(adminSID) {
-		grants = append(grants, aclGrant{reader, windows.TRUSTEE_IS_USER, windows.FILE_GENERIC_READ})
-		runtime.KeepAlive(reader)
-	}
+	grants = append(grants, aclGrant{usersSID, windows.TRUSTEE_IS_GROUP, windows.FILE_GENERIC_READ})
+	runtime.KeepAlive(usersSID)
 	err = applyProtectedDACL(path, grants)
 	runtime.KeepAlive(systemSID)
 	runtime.KeepAlive(adminSID)
@@ -126,7 +124,7 @@ func HardenSharedDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	systemSID, adminSID, _, err := sharedSIDs()
+	systemSID, adminSID, usersSID, err := sharedSIDs()
 	if err != nil {
 		return err
 	}
@@ -134,10 +132,8 @@ func HardenSharedDir(dir string) error {
 		{systemSID, windows.TRUSTEE_IS_USER, fileAllAccess},
 		{adminSID, windows.TRUSTEE_IS_GROUP, fileAllAccess},
 	}
-	if reader := interactiveUserSID(); reader != nil && !reader.Equals(systemSID) && !reader.Equals(adminSID) {
-		grants = append(grants, aclGrant{reader, windows.TRUSTEE_IS_USER, dirReadExec})
-		runtime.KeepAlive(reader)
-	}
+	grants = append(grants, aclGrant{usersSID, windows.TRUSTEE_IS_GROUP, dirReadExec})
+	runtime.KeepAlive(usersSID)
 	err = applyProtectedDACL(dir, grants)
 	runtime.KeepAlive(systemSID)
 	runtime.KeepAlive(adminSID)

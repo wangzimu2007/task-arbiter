@@ -91,11 +91,13 @@ func wantSecretSIDs(t *testing.T) map[string]bool {
 }
 
 // wantSharedSIDs 返回机器级共享副本（ProgramData 下）的期望 SID 集合：
-// SYSTEM / Administrators / 当前登录用户（不再给 BUILTIN\Users）。
-// 测试进程是普通交互用户时，交互用户 SID 与当前进程用户相同，故复用 wantSecretSIDs。
+// SYSTEM / Administrators / BUILTIN\Users（共享副本必须对交互用户可读）。
 func wantSharedSIDs(t *testing.T) map[string]bool {
 	t.Helper()
-	return wantSecretSIDs(t)
+	system, _ := windows.CreateWellKnownSid(windows.WinLocalSystemSid)
+	admin, _ := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	users, _ := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
+	return map[string]bool{system.String(): true, admin.String(): true, users.String(): true}
 }
 
 // currentProcessUserSIDForTest 返回当前进程运行身份 SID。
