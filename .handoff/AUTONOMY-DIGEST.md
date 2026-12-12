@@ -175,3 +175,9 @@
 
 - 完整版收口：T1 token 兜底、校历 P0/P1 测试补齐、override 审计、P2 可验收 defer。
 - 全量 internal 测试绿；部署 2a0339b；最终报告 `.handoff/20261212-0015-calendar-t1-final.md`。
+## 2026-12-12 12:05
+
+- 自主检查点：计划 phase=done、无 ready 任务；未空转。
+- 当前外部占用：1 个 local-model lease（Qwen4 35B 262K，expires 12-13 00:04，不在本计划内）；2 个 pending（原神方案刷新、SC117 Qwen4 下载），均等用户批准，模型不自批。
+- 分发 ACL 缺陷已修复并部署 `bc635a9`：ProgramData 共享副本始终给 BUILTIN\Users R/RX；桌面重启后 0 个 403，cap 可读。
+- 遗留：T7 调研仍逾期（last 12-06 / next 12-09）；当前计划已收口，未自动补。
