@@ -1,7 +1,5 @@
 # Autonomy Digest
-- 新长目标：P7，2026-12-15 09:00 / 200 轮
-- T8 doing：CI flake 稳定性
-- T9：P2/P3 分批降债（全量532起）
-- T10：new-project skill 二次 dogfood
-- T11：最终报告
-- main CI 上次成功 869a4b8；41c886b 文档提交 CI 运行中
+- P7：T8 done（desktop flake 修复）；T9 doing
+- 首批降债：备份/数据目录 0750，532→523（gosec 480→471）
+- 新增门禁：0
+- 下一步：继续 ≤5 文件批次，跑测试/复扫

@@ -142,7 +142,7 @@
     {
       "id": "T8",
       "title": "CI flake 稳定性",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [
         "cmd/desktop/"
@@ -151,12 +151,12 @@
         "重复跑测试",
         "复现则修"
       ],
-      "note": "desktop TempDir 清理竞态"
+      "note": "desktop flake 修复：NotifyLogPath=NUL；10轮通过"
     },
     {
       "id": "T9",
       "title": "P2/P3 分批降债",
-      "status": "pending",
+      "status": "doing",
       "dependsOn": [
         "T8"
       ],
@@ -169,7 +169,7 @@
         "每批测试",
         "债务下降"
       ],
-      "note": "全量532起"
+      "note": "首批权限 0750：532→523"
     },
     {
       "id": "T10",
