@@ -83,13 +83,13 @@ func (huaweiPushProvider) Validate(cfg map[string]string) error {
 	}
 	if tokenURL := strings.TrimSpace(cfg["tokenurl"]); tokenURL != "" {
 		if err := ValidateHTTPSEndpoint(tokenURL); err != nil {
-			return fmt.Errorf("华为 Push Kit tokenURL 不合法：%v", err)
+			return fmt.Errorf("华为 Push Kit tokenURL 不合法：%w", err)
 		}
 	}
 	if pushURL := strings.TrimSpace(cfg["pushurl"]); pushURL != "" {
 		// 默认地址带 {appId} 占位符，先替换再校验。
 		if err := ValidateHTTPSEndpoint(strings.ReplaceAll(pushURL, "{appId}", appID)); err != nil {
-			return fmt.Errorf("华为 Push Kit pushURL 不合法：%v", err)
+			return fmt.Errorf("华为 Push Kit pushURL 不合法：%w", err)
 		}
 	}
 	return nil

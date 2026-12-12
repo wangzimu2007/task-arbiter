@@ -121,7 +121,7 @@ func ValidateWechatURL(raw string) error {
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("推送 URL 格式不正确：%v", err)
+		return fmt.Errorf("推送 URL 格式不正确：%w", err)
 	}
 	if u.Scheme != "https" {
 		return errors.New("推送 URL 必须是 https:// 开头")

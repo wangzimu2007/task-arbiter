@@ -260,7 +260,7 @@ func (s *ChannelStore) loadLocked() error {
 			s.loaded = true
 			return nil
 		}
-		return fmt.Errorf("读取渠道配置文件失败：%v", err)
+		return fmt.Errorf("读取渠道配置文件失败：%w", err)
 	}
 	var f channelsFile
 	if err := json.Unmarshal(raw, &f); err != nil {
@@ -304,11 +304,11 @@ func (s *ChannelStore) saveLocked(channels []Channel) error {
 	f := channelsFile{Version: channelsSchemaVersion, Channels: sealed}
 	raw, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
-		return fmt.Errorf("序列化渠道配置失败：%v", err)
+		return fmt.Errorf("序列化渠道配置失败：%w", err)
 	}
 	raw = append(raw, '\n')
 	if err := writeFileAtomic(s.path, raw, 0o600); err != nil {
-		return fmt.Errorf("写入渠道配置文件失败：%v", err)
+		return fmt.Errorf("写入渠道配置文件失败：%w", err)
 	}
 	// T60/T67 纵深防御：ACL 是外层（挡住普通交互用户），DPAPI/本机加密是内层
 	// （挡住同身份进程与整盘拷贝）。ACL 收紧失败不改写盘结果，只记日志。
