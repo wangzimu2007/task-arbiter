@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/wangzimu2007/task-arbiter/internal/api/tasks"
@@ -68,6 +69,21 @@ func TestUserExplicitApproveToken(t *testing.T) {
 	}
 	if code, body := do("/api/acquire", `{"id":"task-catchup-1","ttlMin":5}`, nil); code != http.StatusOK {
 		t.Fatalf("token 批准后 acquire 应 200：%d %v", code, body)
+	}
+
+	// 审计必须能区分 actor 并带用户理由
+	events, err := s.Store.RecentEvents(20)
+	if err != nil {
+		t.Fatalf("读审计失败：%v", err)
+	}
+	found := false
+	for _, ev := range events {
+		if ev.Kind == "task_approved" && ev.Actor == "user-explicit" && strings.Contains(ev.Detail, "今天补跑原神") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("缺少 actor=user-explicit 且带理由的 task_approved 审计")
 	}
 
 	// 单次 token 复用失败
