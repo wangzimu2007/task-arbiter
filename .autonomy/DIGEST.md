@@ -1,1 +1,1 @@
-# Autonomy Digest`n- 历史债 483→468；生产 G104 清零；G115 两处守卫`n- 全量 cmd/internal 测试通过；HEAD a34e9dc`n- 下一批：G103/G304/staticcheck 按模块`n
+# Autonomy Digest`n- 债务 483→463；全量测试通过；新增0`n- 最新 G103 审计提交 e107897`n
