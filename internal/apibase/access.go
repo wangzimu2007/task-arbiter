@@ -508,7 +508,7 @@ func (s *Server) lanTokenLocked() string {
 	}
 
 	path := s.LANTokenPath()
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := os.ReadFile(path); err == nil { //nolint:gosec // 受控路径：服务数据目录（--data-dir/数据库目录派生）+ 常量 lan-token.txt，非请求输入
 		if tok := strings.TrimSpace(string(b)); isLANToken(tok) {
 			s.lanToken = tok
 			// T52：连同 TTL 元数据一起加载（没有元数据 = 永不过期，见 lan_token_meta.go）。

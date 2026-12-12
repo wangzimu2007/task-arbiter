@@ -186,7 +186,7 @@ func hashForceKillPassword(password string, salt []byte, iter int) []byte {
 // loadForceKillCredential 读取并解析凭据文件；不存在/损坏返回 error。
 func (s *Server) loadForceKillCredential() (*forceKillCredential, error) {
 	path := s.ForceKillCredentialPath()
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：ForceKillCredentialPath() = 服务数据目录 + 常量 force-kill-auth.json，非请求输入
 	if err != nil {
 		return nil, err
 	}

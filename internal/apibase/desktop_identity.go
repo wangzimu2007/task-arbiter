@@ -157,7 +157,7 @@ func (s *Server) loadDesktopPinLocked() (*desktopExePin, error) {
 
 // readDesktopPinFile 读取并校验 pin 文件格式。
 func readDesktopPinFile(path string) (*desktopExePin, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：desktopPinPaths() = ProgramData/LOCALAPPDATA + 常量文件名（或运维配置覆盖），非请求输入
 	if err != nil {
 		return nil, err
 	}
@@ -388,7 +388,7 @@ func normalizeExePath(p string) string {
 
 // sha256File 计算文件 SHA-256（测试/工具用；身份校验走 hashDesktopImage 的同句柄实现）。
 func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 测试辅助：sha256File 仅 _test.go 调用，路径来自 t.TempDir()，不进生产路径
 	if err != nil {
 		return "", err
 	}

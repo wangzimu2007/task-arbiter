@@ -205,7 +205,7 @@ func LoadServiceAddrFrom(path string) (ServiceAddr, error) {
 	if strings.TrimSpace(path) == "" {
 		return rec, os.ErrNotExist
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控调用方：本包与 cmd/desktop 只传 ServiceAddrPaths()/ProgramData/AppData 固定候选，非请求输入
 	if err != nil {
 		return rec, err
 	}
@@ -307,7 +307,7 @@ func LoadSharedLANToken() string {
 	if path == "" {
 		return ""
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：%PROGRAMDATA%\arbiter + 常量 lan-token.txt（服务写、桌面端读），非请求输入
 	if err != nil {
 		return ""
 	}

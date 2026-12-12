@@ -254,7 +254,7 @@ func (s *Server) PruneDurations(retentionDays int, now time.Time) (int, error) {
 	}
 	path := s.durationLogPath()
 
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 受控路径：ARBITER_LOG_DIR 或默认 logs 目录 + 常量 durations.csv，非请求输入
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, nil
