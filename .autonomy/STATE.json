@@ -3,7 +3,7 @@
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
   "currentPhase": "P7",
-  "nextTaskId": "T12",
+  "nextTaskId": "T13",
   "tasks": [
     {
       "id": "T0",
@@ -207,7 +207,7 @@
     {
       "id": "T12",
       "title": "债务维护/收尾观察",
-      "status": "pending",
+      "status": "done",
       "dependsOn": [
         "T9"
       ],
@@ -218,7 +218,24 @@
         "只降不升",
         "CI绿"
       ],
-      "note": "长目标保留"
+      "note": "CI 8a9e0e1绿；pending 2 → 部署跳过；线上61b4be9"
+    },
+    {
+      "id": "T13",
+      "title": "P2/P3 债务维护",
+      "status": "pending",
+      "dependsOn": [
+        "T9"
+      ],
+      "writeScope": [
+        "internal/",
+        "cmd/"
+      ],
+      "acceptance": [
+        "新增0",
+        "只降不升"
+      ],
+      "note": "等 pending 清后再考虑部署"
     }
   ],
   "deploy": {
