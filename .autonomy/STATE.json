@@ -2,8 +2,8 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P5",
-  "nextTaskId": "T6",
+  "currentPhase": "P7",
+  "nextTaskId": "T8",
   "tasks": [
     {
       "id": "T0",
@@ -138,6 +138,71 @@
         "债务只降不升"
       ],
       "note": "新增门禁0；全量532；全量测试通过"
+    },
+    {
+      "id": "T8",
+      "title": "CI flake 稳定性",
+      "status": "doing",
+      "dependsOn": [],
+      "writeScope": [
+        "cmd/desktop/"
+      ],
+      "acceptance": [
+        "重复跑测试",
+        "复现则修"
+      ],
+      "note": "desktop TempDir 清理竞态"
+    },
+    {
+      "id": "T9",
+      "title": "P2/P3 分批降债",
+      "status": "pending",
+      "dependsOn": [
+        "T8"
+      ],
+      "writeScope": [
+        "internal/",
+        "cmd/"
+      ],
+      "acceptance": [
+        "新增0",
+        "每批测试",
+        "债务下降"
+      ],
+      "note": "全量532起"
+    },
+    {
+      "id": "T10",
+      "title": "new-project skill dogfood",
+      "status": "pending",
+      "dependsOn": [
+        "T9"
+      ],
+      "writeScope": [
+        "docs/",
+        "scripts/"
+      ],
+      "acceptance": [
+        "真实小任务",
+        "skill修订"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T11",
+      "title": "最终报告/交接",
+      "status": "pending",
+      "dependsOn": [
+        "T10"
+      ],
+      "writeScope": [
+        ".handoff/",
+        "docs/"
+      ],
+      "acceptance": [
+        "CI证据+债务变化"
+      ],
+      "note": ""
     }
   ],
   "deploy": {
