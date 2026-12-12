@@ -545,7 +545,7 @@ func (m *Manager) ExportWith(opts EncryptOptions) (ExportInfo, error) {
 // 敏感字段原值，历史审计事件里的 from/to 也会被文本级清洗）；arbiter.db 本身仍含
 // 密钥（不改库结构就无法脱敏），导出物必须按机密数据保护 —— 见 docs/BACKUP.md。
 func writeExportZip(zipPath, snapshotPath string, st *core.State, events []store.Event) error {
-	f, err := os.Create(zipPath)
+	f, err := os.Create(zipPath) //nolint:gosec // 审计：zipPath 由 uniquePath 在 ExportDir（数据目录/exports）下生成，非请求输入
 	if err != nil {
 		return fmt.Errorf("创建导出文件失败：%w", err)
 	}
@@ -601,7 +601,7 @@ func redactEvents(events []store.Event, secretValues ...string) []store.Event {
 
 // addFileToZip 把磁盘文件流式写进 zip。
 func addFileToZip(zw *zip.Writer, name, src string) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) //nolint:gosec // 审计：src 仅 writeExportZip 传入本进程 VACUUM INTO 的临时快照路径（tempDir 下生成），非请求输入
 	if err != nil {
 		return fmt.Errorf("打开 %s 失败：%w", filepath.Base(src), err)
 	}

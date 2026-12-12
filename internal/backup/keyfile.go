@@ -98,7 +98,7 @@ func LoadMachineKey(dataDir string) ([]byte, error) {
 // 裸密钥**不做 TrimSpace 判定**：32 字节随机密钥有可能以空格/换行/tab 开头或结尾
 // （约 3% 概率），trim 会把密钥改坏；只按「原始长度恰好 32」识别。
 func readMachineKeyFile(path string) ([]byte, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 审计：path 由 MachineKeyPath() 拼出（数据目录/backup-key.bin 固定名）或来自 LoadMachineKey 的 -data-dir，非请求输入
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, fmt.Errorf("%w：%s", ErrMachineKeyMissing, path)
@@ -222,7 +222,7 @@ func createMachineKeyFile(path string) ([]byte, error) {
 	}
 	payload := []byte(sealed + "\n")
 	// O_EXCL：并发/重复调用不会覆盖已有密钥（覆盖 = 旧加密备份全部报废）。
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // 审计：path 仅由 MachineKeyPath() 给出（数据目录/backup-key.bin 固定名），O_EXCL 创建，非请求输入
 	if err != nil {
 		if os.IsExist(err) {
 			// 防御性分支：调用方持 keyMu 时不会走到；读到别人刚建好的那份即可。

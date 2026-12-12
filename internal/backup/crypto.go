@@ -192,7 +192,7 @@ type Header struct {
 // 读不到/太短/不是 magic 一律返回 false：列表展示用，不因单个坏文件打断整张列表；
 // 真正恢复时用 ReadHeader 做严格校验并给出明确错误。
 func IsEncryptedFile(path string) bool {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 审计：path 仅由 infoFromFile 传入（List 遍历 BackupDir 且 backupNameRe 过滤后的文件），只读 4 字节 magic，非请求输入
 	if err != nil {
 		return false
 	}
@@ -209,7 +209,7 @@ func IsEncryptedFile(path string) bool {
 // 返回 ErrNotEncrypted（明文旧备份）或 ErrCorruptEncryptedBackup（头损坏/截断）
 // 或其它 IO 错误；成功时返回的 Header 不含密钥，可安全记录。
 func ReadHeader(path string) (Header, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 审计：path=BackupDir/name（name 经 ValidName 正则且无分隔符、Base 复核）或 CLI backup info/decrypt 的 -in，非网络输入
 	if err != nil {
 		return Header{}, fmt.Errorf("打开备份文件失败：%w", err)
 	}
@@ -324,13 +324,13 @@ func EncryptFile(dst, src string, mode KeyMode, material []byte) (Header, error)
 		return Header{}, err
 	}
 
-	in, err := os.Open(src)
+	in, err := os.Open(src) //nolint:gosec // 审计：src 为本进程生成的临时快照（uniquePath 在 tempDir 下）或导出临时 zip，非请求输入
 	if err != nil {
 		return Header{}, fmt.Errorf("打开待加密文件失败：%w", err)
 	}
 	defer in.Close()
 
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // 审计：dst 为 uniquePath 在 backups/exports 目录生成的最终文件名，非请求输入
 	if err != nil {
 		return Header{}, fmt.Errorf("创建加密备份文件失败：%w", err)
 	}
@@ -413,7 +413,7 @@ func DecryptFile(dst, src string, machineMaster, passphrase []byte) (Header, err
 	if err := rejectSameFile(dst, src); err != nil {
 		return Header{}, err
 	}
-	f, err := os.Open(src)
+	f, err := os.Open(src) //nolint:gosec // 审计：src 同上——RestoreWith 经 ValidName 校验的备份名或 CLI decrypt 的 -in，非网络输入
 	if err != nil {
 		return Header{}, fmt.Errorf("打开备份文件失败：%w", err)
 	}
@@ -448,7 +448,7 @@ func DecryptFile(dst, src string, machineMaster, passphrase []byte) (Header, err
 		return Header{}, err
 	}
 
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // 审计：dst 为 RestoreWith 的 tempDir 临时文件或 CLI decrypt 的 -out（操作者本机参数），非网络输入
 	if err != nil {
 		return Header{}, fmt.Errorf("创建解密临时文件失败：%w", err)
 	}
