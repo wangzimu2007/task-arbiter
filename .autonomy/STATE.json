@@ -2,8 +2,8 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P2",
-  "nextTaskId": "T2",
+  "currentPhase": "P3",
+  "nextTaskId": "T3",
   "tasks": [
     {
       "id": "T0",
@@ -41,7 +41,7 @@
     {
       "id": "T2",
       "title": "P0/P1 清零",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [
         "T1"
       ],
@@ -54,12 +54,12 @@
         "全量测试通过",
         "复扫"
       ],
-      "note": ""
+      "note": "P1 0；安全组降P2；测试-p1通过"
     },
     {
       "id": "T3",
       "title": "门禁真实验证",
-      "status": "pending",
+      "status": "doing",
       "dependsOn": [
         "T2"
       ],

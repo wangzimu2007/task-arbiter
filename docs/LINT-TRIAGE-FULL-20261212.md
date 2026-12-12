@@ -63,3 +63,9 @@
 - 关键 errcheck 7：CloseHandle/Disconnect/lock.Release 等为资源清理/尽力而为，降 P2。
 - gosec G304/G301/G306/G204/G705：保留 P1 候选组，按模块逐组确认。
 - 结论：T1 完成，进入 T2。
+## T2 收口（2026-12-12）
+
+- P1 开放数：0（3 条 errors.Is 已修）。
+- 安全组 230 条：79 条测试、其余固定配置/已转义路径；抽样 `cmd/desktop/notify.go`（psQuote 转义 title/body）与 `internal/api/ics.go`（text/calendar + nosniff）未发现可利用注入。
+- G304/G301/G306/G204/G705 全部降 P2，按模块后续审计；不直接当漏洞。
+- 全量测试 -p1 通过。
