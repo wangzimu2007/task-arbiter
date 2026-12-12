@@ -1,6 +1,7 @@
 package notifyrelay
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,7 +80,7 @@ func TestRelayRateLimitMinuteAndDay(t *testing.T) {
 	if err := r.Allow(tok); err != nil {
 		t.Fatalf("第 2 次应允许: %v", err)
 	}
-	if err := r.Allow(tok); err != ErrRateLimited {
+	if err := r.Allow(tok); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("第 3 次应限流，got %v", err)
 	}
 	// 分钟窗滑过后恢复（但当天总量 3 还会限制）。
@@ -87,7 +88,7 @@ func TestRelayRateLimitMinuteAndDay(t *testing.T) {
 	if err := r.Allow(tok); err != nil {
 		t.Fatalf("分钟窗过后应允许（当天第 3 次）: %v", err)
 	}
-	if err := r.Allow(tok); err != ErrRateLimited {
+	if err := r.Allow(tok); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("当天第 4 次应限流，got %v", err)
 	}
 	// 次日重置。

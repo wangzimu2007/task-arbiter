@@ -14,6 +14,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -109,7 +110,8 @@ func TestBuildInfoLdflagsInjection(t *testing.T) {
 		t.Fatalf("指向不可达端口时 status 应以非 0 退出（输出：%s）", raw)
 	}
 	// 退出码必须是 1（不可达），而不是 flag 解析失败(2) 之类。
-	if exitErr, ok := runErr.(*exec.ExitError); !ok || exitErr.ExitCode() != 1 {
+	var exitErr *exec.ExitError
+	if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 		t.Fatalf("status 退出码应为 1：%v（输出：%s）", runErr, raw)
 	}
 

@@ -12,6 +12,7 @@ package apibase
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -102,11 +103,7 @@ func asGuardError(err error, target **GuardError) bool {
 	if err == nil {
 		return false
 	}
-	ge, ok := err.(*GuardError)
-	if ok {
-		*target = ge
-	}
-	return ok
+	return errors.As(err, target)
 }
 
 // TestForceKillPasswordRateLimit：连续 8 次错误 → 锁 90 秒（429 口径，只对 auth 计数）；
@@ -303,7 +300,8 @@ func TestManagementVerifyNotCountedAndNotLocked(t *testing.T) {
 	// 管理端点连刷 2 倍阈值：不锁定、不计数。
 	for i := 0; i < GuardMaxFailures*2; i++ {
 		err := s.VerifyForceKillPasswordForManagement(source, "nope")
-		if _, ok := err.(*GuardError); !ok {
+		var ge *GuardError
+		if !errors.As(err, &ge) {
 			t.Fatalf("管理端点错密码也应返回 GuardError：%v", err)
 		}
 	}
