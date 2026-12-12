@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "本批 431→424（累计 483→424）；G304 路径来源审计 7 处收口（apibase：access1/publish2/desktop_identity2/duration1/guard1，行内具体理由）；G302/G304 uniq-by-line 抖动以总量为准；only-new 0；92b2270"
+      "note": "本批 424→420（累计 483→420）；cmd/arbiter-mcp G304 路径来源审计 4 处（discover.go:150 publishedAddrPaths 固定候选、:168 addrFileDirs 固定候选；main.go:73 -token-file 显式参数、:93 PROGRAMDATA+常量）；apibase 上批 431→424 已收；G302/G304 uniq-by-line 抖动以总量为准；only-new 0；c12eba8"
     }
   ],
   "deploy": {
