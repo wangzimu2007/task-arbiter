@@ -232,7 +232,10 @@ func readAllProcessCPUSeconds() (map[string]float64, error) {
 			uintptr(len(buf)),
 			uintptr(unsafe.Pointer(&size)),
 		)
-		status := uint32(ret)
+		if ret > uintptr(^uint32(0)) {
+			return nil, fmt.Errorf("NtQuerySystemInformation 状态码溢出")
+		}
+		status := uint32(ret) //nolint:gosec // 上一行已检查 <= MaxUint32
 		if status == statusInfoLengthMismatch {
 			// ReturnLength 已更新为需要的字节数；留一点余量防进程数又涨。
 			size = size + size/4 + 4096
@@ -324,6 +327,9 @@ func regDWORD(path, name string) (value uint32, exists, known bool) {
 		if errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) || errors.Is(err, registry.ErrNotExist) {
 			return 0, false, true
 		}
+		return 0, false, false
+	}
+	if v < 0 || v > int64(^uint32(0)) {
 		return 0, false, false
 	}
 	return uint32(v), true, true
