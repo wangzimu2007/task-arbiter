@@ -20,3 +20,4 @@
 - 全量台账：docs/LINT-TRIAGE-FULL-20261212.md
 - 指标：docs/QUALITY-METRICS-20261212.md
 - 门禁：docs/GO-LINT.md
+> 2026-12-13 起以 .autonomy/STATE.json / DIGEST.md 为权威进度；本文是 2026-12-12 快照。
