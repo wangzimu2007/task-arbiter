@@ -2,8 +2,8 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P1",
-  "nextTaskId": "T1",
+  "currentPhase": "P2",
+  "nextTaskId": "T2",
   "tasks": [
     {
       "id": "T0",
@@ -24,7 +24,7 @@
     {
       "id": "T1",
       "title": "全量 699 triage 分类",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [
         "T0"
       ],
@@ -36,12 +36,12 @@
         "P0/P1 清单",
         "P2/P3 台账"
       ],
-      "note": "聚合分类完成；P1约23条+安全组待逐条确认"
+      "note": "682聚合+逐条确认；P1 3条已修"
     },
     {
       "id": "T2",
       "title": "P0/P1 清零",
-      "status": "pending",
+      "status": "doing",
       "dependsOn": [
         "T1"
       ],

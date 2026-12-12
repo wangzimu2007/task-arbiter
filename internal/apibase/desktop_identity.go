@@ -297,7 +297,7 @@ func (s *Server) desktopIdentityDeps() DesktopIdentity {
 // size/mtime 变化说明读取期间被原地改写 → 重试一次，仍不稳定则 fail-closed。
 func hashDesktopImage(openFile func(string) (*os.File, error), path string) (string, error) {
 	hash, err := hashDesktopImageOnce(openFile, path)
-	if err == errDesktopImageUnstable {
+	if errors.Is(err, errDesktopImageUnstable) {
 		hash, err = hashDesktopImageOnce(openFile, path)
 	}
 	return hash, err

@@ -16,6 +16,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -317,7 +318,7 @@ func (d *DB) appendEventLocked(kind, actor, detail, at string) (int64, error) {
 
 	var prev string
 	err = tx.QueryRow(`SELECT COALESCE(event_hash,'') FROM events ORDER BY id DESC LIMIT 1`).Scan(&prev)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		prev = core.AuditGenesisPrevHash
 		err = nil
 	}

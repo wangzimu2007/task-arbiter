@@ -56,3 +56,10 @@
 - P0：无已确认；
 - P1：约 23 条已列短名单 + G304/G301/G306/G204/G705 组待按模块确认；
 - 下一步：逐组确认 P1，随后进 T2 修复；P2/P3 不阻断。
+## T1 逐条确认（2026-12-12）
+
+- nilerr 10：均为有注释的故意降级/兜底，降 P2，不修。
+- errorlint 5：3 条真 P1 已修（desktop_identity 用 errors.Is；store audit_chain/migrations 的 sql.ErrNoRows 用 errors.Is）；topology syscall errno 与测试断言降 P2。
+- 关键 errcheck 7：CloseHandle/Disconnect/lock.Release 等为资源清理/尽力而为，降 P2。
+- gosec G304/G301/G306/G204/G705：保留 P1 候选组，按模块逐组确认。
+- 结论：T1 完成，进入 T2。

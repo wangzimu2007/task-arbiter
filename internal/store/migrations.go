@@ -23,6 +23,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -349,7 +350,7 @@ func (d *DB) bootstrapSchema() (int, error) {
 	var raw string
 	err = tx.QueryRow(`SELECT value FROM meta WHERE key='schemaVersion'`).Scan(&raw)
 	switch {
-	case err == sql.ErrNoRows:
+	case errors.Is(err, sql.ErrNoRows):
 		raw = ""
 	case err != nil:
 		return 0, fmt.Errorf("读取 schemaVersion 失败：%w", err)
