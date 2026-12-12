@@ -51,7 +51,8 @@ func TestNotifyRelayAuthAndSend(t *testing.T) {
 	s, ep, token := newRelayTestServer(t, 30, 200)
 	body := map[string]any{"title": "任务失败", "body": "测试正文", "severity": "warn", "event": "task_failed"}
 
-	code, out, raw := doRelay(t, s, "", body)
+	var raw string
+	code, out, _ := doRelay(t, s, "", body)
 	if code != http.StatusUnauthorized || out["status"] != "failed" {
 		t.Fatalf("缺 token 应 401，got %d %v", code, out)
 	}

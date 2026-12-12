@@ -89,7 +89,7 @@ func TestSigninReleaseSignedMarksDone(t *testing.T) {
 	_, b2 := post(t, s2, "/api/tasks", map[string]any{
 		"title": "普通", "resources": map[string]int{"cpu": 1}, "manual": true,
 	})
-	code, b2 = post(t, s2, "/api/acquire", map[string]any{"id": b2["task"].(map[string]any)["id"]})
+	_, b2 = post(t, s2, "/api/acquire", map[string]any{"id": b2["task"].(map[string]any)["id"]})
 	lease2 := b2["lease"].(map[string]any)["id"].(string)
 	post(t, s2, "/api/release", map[string]any{"leaseId": lease2, "result": "signed"})
 	_, st2 := get(t, s2, "/api/state")
