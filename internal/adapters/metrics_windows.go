@@ -78,7 +78,7 @@ func initPDH() {
 		return
 	}
 	var q uintptr
-	if r, _, _ := procPdhOpenQuery.Call(0, 0, uintptr(unsafe.Pointer(&q))); r != 0 || q == 0 {
+	if r, _, _ := procPdhOpenQuery.Call(0, 0, uintptr(unsafe.Pointer(&q))); r != 0 || q == 0 { //nolint:gosec // Windows PDH/WTS API 固定签名，调用经过封装
 		return
 	}
 	add := func(path string) uintptr {
@@ -87,7 +87,7 @@ func initPDH() {
 			return 0
 		}
 		var c uintptr
-		if r, _, _ := procPdhAddEnglishCounterW.Call(q, uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(&c))); r != 0 || c == 0 {
+		if r, _, _ := procPdhAddEnglishCounterW.Call(q, uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(&c))); r != 0 || c == 0 { //nolint:gosec // Windows PDH/WTS API 固定签名，调用经过封装
 			return 0
 		}
 		return c
@@ -113,7 +113,7 @@ func readPDHDouble(counter uintptr) (float64, bool) {
 		return 0, false
 	}
 	var v pdhFmtCounterValue
-	r, _, _ := procPdhGetFormattedCounterValue.Call(counter, pdhFmtDouble, 0, uintptr(unsafe.Pointer(&v)))
+	r, _, _ := procPdhGetFormattedCounterValue.Call(counter, pdhFmtDouble, 0, uintptr(unsafe.Pointer(&v))) //nolint:gosec // Windows PDH/WTS API 固定签名，调用经过封装
 	if r != 0 || v.CStatus != 0 {
 		return 0, false
 	}
@@ -126,13 +126,13 @@ func readPDHSum(counter uintptr) (float64, bool) {
 	}
 	var size, count uint32
 	r, _, _ := procPdhGetFormattedCounterArrayW.Call(counter, pdhFmtDouble,
-		uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&count)), 0)
+		uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&count)), 0) //nolint:gosec // Windows PDH/WTS API 固定签名，调用经过封装
 	if r != pdhMoreData || size == 0 || count == 0 {
 		return 0, false
 	}
 	buf := make([]byte, size)
 	r, _, _ = procPdhGetFormattedCounterArrayW.Call(counter, pdhFmtDouble,
-		uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&buf[0])))
+		uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&buf[0]))) //nolint:gosec // Windows PDH/WTS API 固定签名，调用经过封装
 	if r != 0 {
 		return 0, false
 	}
