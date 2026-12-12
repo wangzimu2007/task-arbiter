@@ -294,7 +294,7 @@ func writeStatusText(out io.Writer, rep statusReport) {
 	}
 	fmt.Fprintln(out)
 
-	lockLine := "未知"
+	var lockLine string
 	switch {
 	case rep.WriterLock.Held:
 		lockLine = fmt.Sprintf("被进程 pid=%d 持有（版本 %s）", rep.WriterLock.HolderPID, rep.WriterLock.HolderVersion)

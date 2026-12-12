@@ -82,9 +82,6 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		if mode == "foreground" && !containsResource(res, "foreground") {
-			// 可能是漏标：保留旧行为，只告警，不拒绝。
-		}
 		if (mode == "cloud" || mode == "background" || mode == "headless") && containsResource(res, "foreground") {
 			return http.StatusBadRequest, errBody("invalid_param", "mode="+mode+" 不应包含 foreground 资源")
 		}

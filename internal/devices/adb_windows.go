@@ -215,7 +215,7 @@ func probeAdbForeground(ctx context.Context, opts AdbOptions) *AdbForeground {
 	if path == "" {
 		path = "adb"
 	}
-	serials := []string{}
+	var serials []string
 	if s := strings.TrimSpace(opts.Serial); s != "" {
 		serials = []string{s}
 	} else {
