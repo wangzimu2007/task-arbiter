@@ -76,7 +76,7 @@ func (d *DB) vacuumInto(path string) error {
 	if path == "" {
 		return fmt.Errorf("快照路径为空")
 	}
-	if _, err := d.sql.Exec(`VACUUM INTO ` + quoteSQLString(path)); err != nil {
+	if _, err := d.sql.Exec(`VACUUM INTO ` + quoteSQLString(path)); err != nil { //nolint:gosec // VACUUM INTO 的文件名位置不支持绑定参数；path 由 internal/backup 生成（备份/临时目录+时间戳文件名），单引号已由 quoteSQLString 翻倍转义
 		return fmt.Errorf("生成快照失败：%w", err)
 	}
 	return nil
@@ -158,7 +158,7 @@ func (d *DB) RestoreFrom(path string) (err error) {
 
 	// 旧快照缺可选表：把主库那张表清空（旧快照代表的世界里没有这些数据）。
 	for _, tbl := range missingOptional {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+quoteIdent(tbl)); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+quoteIdent(tbl)); err != nil { //nolint:gosec // 表名来自 backupTables 固定白名单（missingOptional 是其子集），走 quoteIdent 双引号转义，无外部输入
 			return fmt.Errorf("清空可选表 %s 失败（已回滚）：%w", tbl, err)
 		}
 	}
@@ -242,11 +242,11 @@ func restoreTable(ctx context.Context, tx *sql.Tx, table string) error {
 		quoted[i] = quoteIdent(c)
 	}
 	colList := strings.Join(quoted, ", ")
-	if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+quoteIdent(table)); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+quoteIdent(table)); err != nil { //nolint:gosec // 表名来自 backupTables 固定白名单，走 quoteIdent 双引号转义，无外部输入
 		return err
 	}
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO main.`+quoteIdent(table)+` (`+colList+`) SELECT `+colList+` FROM backup_src.`+quoteIdent(table))
+		`INSERT INTO main.`+quoteIdent(table)+` (`+colList+`) SELECT `+colList+` FROM backup_src.`+quoteIdent(table)) //nolint:gosec // 表名来自 backupTables 固定白名单、列名来自 SQLite Columns() 元数据，均经 quoteIdent 转义
 	return err
 }
 
@@ -255,7 +255,7 @@ func restoreTable(ctx context.Context, tx *sql.Tx, table string) error {
 // 不用 pragma_table_info：它在不同 SQLite 版本/驱动下对 schema 参数的支持有差异，
 // 而 "SELECT * FROM <schema>.<table> LIMIT 0" 是标准 SQL、还顺带验证了表可读。
 func tableColumns(ctx context.Context, tx *sql.Tx, qualified string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT * FROM `+qualified+` LIMIT 0`)
+	rows, err := tx.QueryContext(ctx, `SELECT * FROM `+qualified+` LIMIT 0`) //nolint:gosec // qualified 只有两个调用点，均为 "main."/"backup_src." + backupTables 白名单表名的 quoteIdent 结果
 	if err != nil {
 		return nil, err
 	}

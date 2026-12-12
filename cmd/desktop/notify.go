@@ -119,7 +119,7 @@ try {
 // runPowerShellToast 起一个隐藏窗口的 PowerShell 跑 toast 脚本；失败返回错误（由调用方记日志）。
 func runPowerShellToast(script string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), toastRunTimeout)
-	cmd := exec.CommandContext(ctx, "powershell.exe",
+	cmd := exec.CommandContext(ctx, "powershell.exe", //nolint:gosec // 可执行文件是固定字面量 powershell.exe；脚本由 buildToastScript 生成，title/body/exePath 全部经 psQuote 单引号翻倍转义（TestBuildToastScriptQuotesAndClips），无裸拼接
 		"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
 		"-WindowStyle", "Hidden", "-Command", script)
 	// 不创建控制台窗口：从 GUI 进程 fork 的 PowerShell 默认会闪一下黑框。

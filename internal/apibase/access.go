@@ -53,7 +53,7 @@ const (
 	// HeaderLANToken 是局域网请求必须携带的令牌头。
 	HeaderLANToken = "X-Arbiter-Token" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 	// HeaderUserApproveToken 是桌面端签发的一次性用户授权 token（/api/approve 用）。
-	HeaderUserApproveToken = "X-Arbiter-User-Approve"
+	HeaderUserApproveToken = "X-Arbiter-User-Approve" //nolint:gosec // 请求头/文件名/公开端点/环境变量前缀，不是凭据
 	// HeaderClient 标记请求来源；桌面端不受 AI 访问模式限制。
 	HeaderClient = "X-Arbiter-Client"
 	// ClientDesktop 是 HeaderClient 表示"桌面端"的取值。
@@ -308,7 +308,7 @@ func (s *Server) RequireDesktopIdentity(w http.ResponseWriter, r *http.Request) 
 		return false
 	}
 	if trusted, reason := s.VerifyDesktopIdentity(r); !trusted {
-		log.Printf("桌面身份校验失败（敏感操作）：来源 %s，原因 %s", GuardSourceForAudit(r.RemoteAddr), reason)
+		log.Printf("桌面身份校验失败（敏感操作）：来源 %s，原因 %s", GuardSourceForAudit(r.RemoteAddr), reason) //nolint:gosec // 来源为 net/http RemoteAddr（TCP 对端地址，经 GuardSourceForAudit 归一为 IP/unknown），reason 是 VerifyDesktopIdentity 的固定原因码，均非用户可控文本
 		switch reason {
 		case "image_writable", "image_acl_unavailable":
 			WriteJSON(w, http.StatusForbidden, desktopImageUntrustedBody())
@@ -940,7 +940,7 @@ func (s *Server) AccessMiddleware(next http.Handler) http.Handler {
 			}
 			if trusted, reason := s.VerifyDesktopIdentity(r); !trusted {
 				// 日志只记原因码（不含路径/哈希/PID），既能排障又不泄露身份细节。
-				log.Printf("桌面身份校验失败：来源 %s，原因 %s", GuardSourceForAudit(r.RemoteAddr), reason)
+				log.Printf("桌面身份校验失败：来源 %s，原因 %s", GuardSourceForAudit(r.RemoteAddr), reason) //nolint:gosec // 来源为 net/http RemoteAddr（TCP 对端地址，经 GuardSourceForAudit 归一为 IP/unknown），reason 是 VerifyDesktopIdentity 的固定原因码，均非用户可控文本
 				switch reason {
 				case "image_writable", "image_acl_unavailable":
 					// 部署 ACL 没收紧 / 无法确认：属于部署失败态，返回专属错误码。
