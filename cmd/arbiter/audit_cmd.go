@@ -188,7 +188,7 @@ func appendAnchorLine(path string, line []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // 受控路径：audit anchor 的 -out 是操作者本机 CLI 显式参数（必填），非 HTTP 请求输入
 	if err != nil {
 		return err
 	}

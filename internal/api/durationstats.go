@@ -81,7 +81,7 @@ func (s *Server) handleDurationStats(w http.ResponseWriter, r *http.Request) {
 
 // readDurationStats 解析 CSV 并聚合。坏行跳过、不中断；持久读错误立即停（否则会死循环）。
 func readDurationStats(path string) (items []durationStatsItem, rows int, skipped int, err error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 受控路径：调用方只传 Server.DurationLogPath()（Server.DurationLog / ARBITER_LOG_DIR / logs + 常量 durations.csv），非请求输入
 	if err != nil {
 		return nil, 0, 0, err
 	}

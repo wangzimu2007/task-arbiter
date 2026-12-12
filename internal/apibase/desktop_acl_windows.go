@@ -198,7 +198,7 @@ func pathLevelUntrusted(path string, isLeaf bool) (bool, error) {
 
 // hardLinkedOrNotFile 判定叶子是否不是普通文件或存在硬链接（NumberOfLinks>1）。
 func hardLinkedOrNotFile(path string) (bool, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 受控路径：path 来自 pin 文件的 pin.Path（pin 在 PROGRAMDATA/LOCALAPPDATA，提权部署写入），本函数正是为校验该路径 ACL/硬链接而打开它，非 HTTP 请求输入
 	if err != nil {
 		return false, err
 	}

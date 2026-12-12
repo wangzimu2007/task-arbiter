@@ -105,7 +105,7 @@ type Writer struct {
 
 // openAppendFile 以追加模式打开（不存在则创建）日志文件。
 func openAppendFile(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	return os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // 受控路径：New(path) 的生产调用方只传 logDir()/desktopLog 目录 + 常量 service.log/desktop.log（ARBITER_LOG_DIR 或固定 logs 目录），非请求输入
 }
 
 // New 打开（不存在则创建）+ 追加模式的日志文件，并按当前文件大小初始化计数。

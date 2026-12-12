@@ -58,7 +58,7 @@ func (s *Server) RecordDuration(title, taskID string, started, ended time.Time, 
 		return
 	}
 	_, statErr := os.Stat(path)
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644) //nolint:gosec // 受控路径：durationLogPath() = Server.DurationLog（部署配置）/ ARBITER_LOG_DIR / 默认 logs 目录 + 常量 durations.csv，非请求输入
 	if err != nil {
 		return
 	}

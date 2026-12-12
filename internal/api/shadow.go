@@ -71,7 +71,7 @@ func ShadowHandler(next http.Handler, logPath string) http.Handler {
 		}
 		appendShadowBody(rec, body)
 		if line, err := json.Marshal(rec); err == nil {
-			// #nosec G703 -- 同上：logPath 为运维配置的日志文件路径，不是请求可控路径
+			// #nosec G703,G304 -- 同上：logPath 为运维配置的日志文件路径（ShadowHandler 生产调用方只传 logDir() + 常量 shadow-writes.log），不是请求可控路径；G302 权限债不在此抑制
 			f, ferr := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 			if ferr != nil {
 				log.Printf("shadow-write %s", line) // 落盘失败退回标准日志，不影响请求
