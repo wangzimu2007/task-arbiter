@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -40,6 +41,8 @@ func newTestServer(t *testing.T, st *core.State, p core.ProbeResult) *Server {
 	// T22 身份层：httptest 没有真实 TCP 连接，进程身份反查必然失败。测试统一跳过
 	// 「进程身份」这一层（cap 仍然必须正确）；身份层本身有注入式专项测试。
 	s.AllowUnverifiedDesktop = true
+	// 通知审计是异步写 DataDir/logs；测试里指到 NUL，避免 TempDir 清理竞态。
+	s.NotifyLogPath = os.DevNull
 	return s
 }
 
