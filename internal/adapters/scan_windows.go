@@ -149,6 +149,6 @@ func foregroundPID() int {
 		return 0
 	}
 	var pid uint32
-	_, _, _ = procGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	_, _, _ = procGetWindowThreadProcessID.Call(hwnd, uintptr(unsafe.Pointer(&pid))) //nolint:gosec // Windows syscall 输出为固定结构，调用本身无可检查错误
 	return int(pid)
 }

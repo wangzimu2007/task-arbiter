@@ -357,7 +357,7 @@ func wtsQuery(sessionID uint32, class uint32) ([]byte, error) {
 	if ret == 0 || buf == nil || n == 0 {
 		return nil, fmt.Errorf("WTSQuerySessionInformation(%d) 失败", class)
 	}
-	defer func() { _, _, _ = procWTSFreeMemory.Call(uintptr(unsafe.Pointer(buf))) }()
+	defer func() { _, _, _ = procWTSFreeMemory.Call(uintptr(unsafe.Pointer(buf))) }() //nolint:gosec // WTSFreeMemory 释放固定缓冲区，参数由系统 API 返回
 	out := make([]byte, n)
 	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(buf)), n))
 	return out, nil
