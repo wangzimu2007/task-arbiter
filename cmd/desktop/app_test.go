@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,6 +52,8 @@ func newTestApp(t *testing.T) (*App, *api.Server) {
 	// T22 身份层：测试用 httptest 没有真实 TCP 连接，跳过「进程身份」这一层（cap 仍校验）。
 	srv.AllowUnverifiedDesktop = true
 	srv.Now = func() time.Time { return time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local) }
+	// 通知审计是异步写 DataDir/logs；测试里指到 NUL，避免 TempDir 清理竞态。
+	srv.NotifyLogPath = os.DevNull
 	return &App{srv: srv, db: db, dbPath: dbFile}, srv
 }
 
