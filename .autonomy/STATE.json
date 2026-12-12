@@ -218,7 +218,7 @@
         "只降不升",
         "CI绿"
       ],
-      "note": "CI 8a9e0e1绿；pending 2 → 部署跳过；线上61b4be9"
+      "note": "pending 已清空；部署 7006546；health ok"
     },
     {
       "id": "T13",
