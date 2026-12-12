@@ -2,8 +2,8 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P6",
-  "nextTaskId": "T7",
+  "currentPhase": "P5",
+  "nextTaskId": "T6",
   "tasks": [
     {
       "id": "T0",
@@ -110,7 +110,7 @@
     {
       "id": "T6",
       "title": "最终报告/交接",
-      "status": "doing",
+      "status": "waiting",
       "dependsOn": [
         "T4",
         "T5"
@@ -122,7 +122,7 @@
       "acceptance": [
         "指标+报告+剩余债"
       ],
-      "note": "报告骨架完成；全量测试通过并部署c36e245"
+      "note": "等截止/最终报告；P6 已收口"
     },
     {
       "id": "T7",
@@ -148,7 +148,7 @@
     "mode": "milestone_or_blocked_only",
     "digestPath": ".autonomy/DIGEST.md"
   },
-  "waitingUntil": null,
+  "waitingUntil": "2026-12-15T09:00:00+08:00",
   "blockedReason": null,
   "lastRun": {}
 }
