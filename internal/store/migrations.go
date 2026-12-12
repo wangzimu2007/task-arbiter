@@ -257,7 +257,7 @@ var migrationFailHook func(version int, direction string) error
 // 任何一步失败都会关闭连接并返回错误（服务宁可起不来，也不带着坏结构跑）。
 func OpenWithOptions(path string, opt OpenOptions) (*DB, error) {
 	if dir := filepath.Dir(path); dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, fmt.Errorf("创建目录失败：%w", err)
 		}
 	}

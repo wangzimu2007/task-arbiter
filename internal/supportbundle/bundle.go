@@ -137,7 +137,7 @@ func Build(opts Options) (string, error) {
 	}
 	files["README.txt"] = []byte(readme())
 
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(out), 0o750); err != nil {
 		return "", fmt.Errorf("创建输出目录失败：%w", err)
 	}
 	f, err := os.Create(out)

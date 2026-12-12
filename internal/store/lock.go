@@ -150,7 +150,7 @@ func AcquireLock(dbPath string) (*Lock, error) {
 	}
 	lockPath := LockPath(dbPath)
 	if dir := filepath.Dir(lockPath); dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, fmt.Errorf("创建库锁目录失败（%s）：%w", dir, err)
 		}
 	}
