@@ -235,7 +235,7 @@
         "新增0",
         "只降不升"
       ],
-      "note": "当前全量 295（gosec 253/staticcheck 26/nilerr 10/errcheck 5/unused 1）；生产 16 = nilerr 10 + staticcheck 6；测试 279 已归档 accepted-risk；生产死函数已删；only-new 0；38 包通过"
+      "note": "全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 归档；前台锁屏修复已部署 8f81a5c（保留 Locked/IdleSec）；B 域云游戏登记卡已发"
     }
   ],
   "deploy": {

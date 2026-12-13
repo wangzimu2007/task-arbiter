@@ -1,1 +1,1 @@
-# Autonomy Digest`n- 历史债 483→295；生产 gosec/G103/G304/G115/G104 = 0`n- 生产剩余 16（nilerr 10 + ST1005 6），测试 279 已归档`n- 死函数 channelHasPlaintextSecrets 已删除`n
+# Autonomy Digest`n- 全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 accepted-risk`n- 前台修复：ApplyForegroundReport 在 OK=false 时保留 Locked/IdleSec；单测通过；only-new 0；已部署 8f81a5c`n- B 域卡：云游戏 HSR duration 120→230 + 不占前台可验证化`n
