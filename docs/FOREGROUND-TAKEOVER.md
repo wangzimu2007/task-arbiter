@@ -9,7 +9,7 @@ P0 起：
 - **桌面端**每秒采集用户会话真实前台（PID/进程/标题/会话），上报 `/api/foreground/report`；
 - 服务保存 5s TTL 内存快照，不写 SQLite；
 - 准入区分“游戏进程在跑（detected）”与“真实前台被用户占用”；
-- 真实前台/未知前台默认 fail-closed，返回 `code`；
+- 真实前台/未知前台默认 fail-closed，返回 `code`；例外：`Locked=true` 或 `IdleSec>=300`（userAway）时计划任务可放行；
 - 显式 `foregroundIntent=takeover` 接管已存在窗口；
 - `handoffFromTaskId` 可把旧 manual 租约原子移交给新任务。
 
@@ -64,7 +64,7 @@ powershell -NoProfile -File .\scripts\arbiter-adopt.ps1 `
 
 - `foreground_user_playing`：真实前台是用户在玩的游戏；
 - `foreground_user_other`：真实前台是用户其他窗口；
-- `foreground_probe_unavailable`：provider 缺失/过期且检测到游戏进程；
+- `foreground_probe_unavailable`：provider 缺失/过期且检测到游戏进程；若同时 `Locked=true` 或空闲 ≥300s，走 userAway 放行；
 - `takeover_approval_required`：takeover 但任务不是 manual；
 - `target_identity_mismatch`：targetPid 与真实前台不一致；
 - `foreground_other_task`：handoff 来源不存在/非 manual。
@@ -77,7 +77,7 @@ powershell -NoProfile -File .\scripts\arbiter-adopt.ps1 `
 - 游戏真实前台、无 lease、普通 acquire：409 `foreground_user_playing`；
 - manual + takeover + 正确 targetPid：200，无游戏/服务重启；
 - 旧 manual lease + handoff：只保留一条 foreground lease，旧任务 done；
-- provider 缺失且游戏进程存在：409 `foreground_probe_unavailable`，不静默放行；
+- provider 缺失且游戏进程存在、且未锁屏/未空闲：409 `foreground_probe_unavailable`，不静默放行；锁屏/空闲时按 userAway 放行；
 - `wrap-task` 收到新 code 立即拒绝。
 
 ## 已知限制
@@ -87,6 +87,7 @@ powershell -NoProfile -File .\scripts\arbiter-adopt.ps1 `
 - handoff 是显式、原子的租约替换；旧进程不会被杀；若旧自动化仍在驱动游戏，用户应先停止它。
 - release/renew/delete 越权已强制拦截（T1）：能反查 callerPID 且与 holderPid 不同 → 403 `not_lease_holder`；桌面身份豁免；反查不到 PID 时要求 per-lease `reportToken`，否则 403。
 - 没有 per-process GPU VRAM 限额；前台/窗口所有权只覆盖 arbiter 能仲裁的租约。
+- `inputDesktopLocked()` 打不开输入桌面即按锁定处理，UAC 安全桌面/权限降级可能被误判为“用户离开”；当前无可见用户窗口，风险低，后续可用 WTS 锁屏标志区分。
 ## 实机验证（2026-12-04 08:42，部署后）
 
 - 服务 pid 42336；桌面安装 sha `996C898C3735AF9F`；provider 状态：

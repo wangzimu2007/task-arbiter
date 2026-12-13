@@ -135,3 +135,33 @@ func TestForegroundProbeUnavailableFailClosed(t *testing.T) {
 		t.Fatalf("provider 缺失应 fail-closed：%d %v", code, body)
 	}
 }
+
+// 锁屏 + 无可见前台窗口（provider OK=false）+ 游戏进程存在：
+// 必须保留 Locked 事实并走 userAway 放行，而不是被进程列表兜底拒绝。
+func TestForegroundLockedBypassWhenProbeUnavailable(t *testing.T) {
+	p := goodProbe()
+	p.Foreground = []string{"starrail.exe"} // 非空才触发 foreground_probe_unavailable 分支
+	s := newTestServer(t, freeState(), p)
+	idle := int64(3600)
+	s.SetForegroundReport(apibase.ForegroundReport{OK: false, Locked: true, IdleSec: &idle})
+
+	id := createForegroundTask(t, s, "锁屏未知前台", false)
+	code, body := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5})
+	if code != 200 {
+		t.Fatalf("锁屏应放行：%d %v", code, body)
+	}
+}
+
+// 反例：有报告但未锁屏，仍须 fail-closed。
+func TestForegroundUnavailableUnlockedStillFailsClosed(t *testing.T) {
+	p := goodProbe()
+	p.Foreground = []string{"starrail.exe"}
+	s := newTestServer(t, freeState(), p)
+	s.SetForegroundReport(apibase.ForegroundReport{OK: false, Locked: false})
+
+	id := createForegroundTask(t, s, "未知前台未锁屏", true)
+	code, body := post(t, s, "/api/acquire", map[string]any{"id": id})
+	if code != 409 || body["code"] != "foreground_probe_unavailable" {
+		t.Fatalf("未锁屏应 fail-closed：%d %v", code, body)
+	}
+}

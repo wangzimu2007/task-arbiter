@@ -2,6 +2,7 @@ package apibase
 
 import (
 	"testing"
+	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
@@ -24,5 +25,21 @@ func TestApplyForegroundReportKeepsLockedWhenUnavailable(t *testing.T) {
 	}
 	if p.ForegroundIdleSec != idle {
 		t.Fatalf("空闲秒数应保留：got %d want %d", p.ForegroundIdleSec, idle)
+	}
+}
+
+// 报告 TTL 过期后不得沿用旧事实（包括 Locked/IdleSec），必须 fail-closed。
+func TestApplyForegroundReportExpiredIsFailClosed(t *testing.T) {
+	s := &Server{}
+	idle := int64(3600)
+	s.SetForegroundReport(ForegroundReport{OK: false, Locked: true, IdleSec: &idle})
+	s.foregroundMu.Lock()
+	s.foregroundRecv = time.Now().Add(-ForegroundTTL - time.Second)
+	s.foregroundMu.Unlock()
+
+	p := core.ProbeResult{}
+	s.ApplyForegroundReport(&p)
+	if p.ForegroundKnown || p.ForegroundLocked || p.ForegroundIdleSec != 0 {
+		t.Fatalf("过期报告不得沿用事实：%+v", p)
 	}
 }
