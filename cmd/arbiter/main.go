@@ -312,6 +312,11 @@ func shutdownTimeoutFromEnv() time.Duration {
 }
 
 func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber devices.Snapshotter, shadow bool, netOpts serveNetOptions) (func(), error) {
+	// 历史/新环境：runtime-batch 登记项可能缺 mode（registry-truth 告警）。
+	// 启动时幂等补 background，只改字段，不参与准入/调度。
+	if err := backfillRegistryModes(db); err != nil {
+		return nil, err
+	}
 	// T74：启动即记录生效时区。Go 的 time.Local 在进程首次使用时缓存，运行中修改
 	// 系统时区不会热更新到本进程；所以这里把「本进程按哪个时区解释时间」写进日志，
 	// 并在文档里明确：改时区后需重启服务（否则时间表/签到窗口按旧时区生效）。
