@@ -1,1 +1,1 @@
-# Autonomy Digest`n- 全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 accepted-risk`n- 前台修复：ApplyForegroundReport 在 OK=false 时保留 Locked/IdleSec；单测通过；only-new 0；已部署 8f81a5c`n- B 域卡：云游戏 HSR duration 120→230 + 不占前台可验证化`n
+# Autonomy Digest`n- 全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 accepted-risk`n- 前台修复：ApplyForegroundReport 在 OK=false 时保留 Locked/IdleSec；单测通过；only-new 0；已部署 8f81a5c`n- B 域 registry 已核验：HSR 230/Salvage 10/Weekly 45/ZZZ 2；M7A 22/40 保留`n- 待 12-14 04:05 HSR 动态验收“不占前台”；若 M7A 窗口置前，需给 HSR 加 foreground`n
