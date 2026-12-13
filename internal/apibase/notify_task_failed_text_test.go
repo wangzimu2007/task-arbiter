@@ -6,7 +6,8 @@ import (
 )
 
 func TestTaskReportedFailureText(t *testing.T) {
-	title, body := taskReportedFailureText("task-1", "每日审计", "failed")
+	exit := 1
+	title, body := taskReportedFailureText("task-1", "每日审计", "failed", &exit, `C:\logs\run.json`)
 	if title != "任务结果失败：每日审计" {
 		t.Fatalf("标题不对：%q", title)
 	}
@@ -15,6 +16,9 @@ func TestTaskReportedFailureText(t *testing.T) {
 	}
 	if strings.Contains(body, "上报失败（result=") {
 		t.Fatalf("旧措辞仍在：%q", body)
+	}
+	if !strings.Contains(body, "退出码：1") || !strings.Contains(body, "运行记录：run.json") {
+		t.Fatalf("正文缺退出码/运行记录：%q", body)
 	}
 	if !strings.Contains(body, "task-1") || !strings.Contains(body, "每日审计") {
 		t.Fatalf("正文缺任务信息：%q", body)

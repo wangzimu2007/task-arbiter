@@ -129,7 +129,7 @@ func TestNotifyEventTaskDepFailed(t *testing.T) {
 	if code != 200 || out["exhausted"] != true {
 		t.Fatalf("上游应重试用尽：%d %v", code, out)
 	}
-	assertDelivery(t, s, "task_dep_failed", "warn", "sent")
+	assertDelivery(t, s, "task_dep_failed", "warn", "skipped_severity")
 	// 下游任务应真的被标 failed（通知不是凭空发的）。
 	if got := stateTaskT21(t, s, downstream)["status"]; got != "failed" {
 		t.Fatalf("依赖失败的下游任务应标记 failed，got %v", got)
@@ -268,7 +268,7 @@ func TestNotifyEventTaskFinalFailure(t *testing.T) {
 	if code != 200 || out["exhausted"] != true {
 		t.Fatalf("第二次失败应 exhausted：%d %v", code, out)
 	}
-	assertDelivery(t, s, "task_failed", "warn", "sent")
+	assertDelivery(t, s, "task_failed", "warn", "skipped_severity")
 }
 
 // TestNotifyEventPreemptFlow：让路请求与 preempted 两个事件都分发。

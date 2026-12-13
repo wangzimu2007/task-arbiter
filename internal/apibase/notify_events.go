@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -156,6 +157,22 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), notify.DefaultDispatchTimeout)
 	defer cancel()
+	pol := notify.Policy{
+		Enabled:             settings.EffectiveNotifyEnabled(),
+		QuietFrom:           settings.QuietFrom,
+		QuietTo:             settings.QuietTo,
+		QuietMuteAll:        settings.QuietMuteAll,
+		CriticalBypassQuiet: true,
+	}
+	switch ev.Event {
+	case NotifyEventTaskReportedFailed:
+		// 普通任务失败：手机只收 critical；同标题+结果 24h 只外发一次。
+		pol.MinSeverity = notify.SeverityCritical
+		pol.DedupeWindow = 24 * time.Hour
+	case NotifyEventTaskFailed, NotifyEventTaskDepFailed:
+		// 失败/过期类只到 critical 通道；待批准/让路仍按原级别。
+		pol.MinSeverity = notify.SeverityCritical
+	}
 	report := s.notifyManager().Dispatch(ctx, notify.Message{
 		Severity:  ev.Severity,
 		Title:     ev.Title,
@@ -165,12 +182,7 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 		Source:    "rule",
 		TaskID:    ev.TaskID,
 		RuleID:    ev.RuleID,
-	}, notify.Policy{
-		Enabled:      settings.EffectiveNotifyEnabled(),
-		QuietFrom:    settings.QuietFrom,
-		QuietTo:      settings.QuietTo,
-		QuietMuteAll: settings.QuietMuteAll,
-	})
+	}, pol)
 	if report.Reason == notify.SkipLoadFailed {
 		log.Printf("通知事件 %s 未发送：渠道配置不可读", ev.Event)
 		return
@@ -279,25 +291,31 @@ func ruleIDFromOrigin(origin string) string {
 
 // taskReportedFailureText 生成任务结果失败通知的标题/正文。
 // 措辞要区分“任务上报的结果是 failed”和“arbiter 上报失败”；后者是误解。
-func taskReportedFailureText(taskID, title, result string) (string, string) {
+func taskReportedFailureText(taskID, title, result string, exitCode *int, runStatusPath string) (string, string) {
 	body := fmt.Sprintf("任务 %s（%s）上报的结果为 %s。普通任务未配置重试，状态仍按 v1 记为 done；请检查任务输出。", taskID, title, result)
+	if exitCode != nil {
+		body += fmt.Sprintf(" 退出码：%d。", *exitCode)
+	}
+	if name := strings.TrimSpace(filepath.Base(runStatusPath)); name != "" && name != "." {
+		body += " 运行记录：" + name + "。"
+	}
 	return "任务结果失败：" + title, body
 }
 
 // NotifyTaskReportedFailure 通知「普通任务上报 result=failed（未启用重试）」。
 // 状态按 v1 契约仍为 done；taskId/result 会进入通知记录，供发起方反馈接口查询。
-func (s *Server) NotifyTaskReportedFailure(taskID, title, result, ruleID string) {
+func (s *Server) NotifyTaskReportedFailure(taskID, title, result, ruleID string, exitCode *int, runStatusPath string) {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
 		return
 	}
 	result = strings.TrimSpace(result)
-	eventTitle, body := taskReportedFailureText(taskID, title, result)
+	eventTitle, body := taskReportedFailureText(taskID, title, result, exitCode, runStatusPath)
 	s.NotifyEvent(NotifyEvent{
 		Event:     NotifyEventTaskReportedFailed,
 		Title:     eventTitle,
 		Body:      body,
-		DedupeKey: "task_reported_failed:" + taskID + ":" + result,
+		DedupeKey: "task_reported_failed:" + strings.ToLower(strings.TrimSpace(title)) + ":" + result,
 		TaskID:    taskID,
 		RuleID:    strings.TrimSpace(ruleID),
 	})

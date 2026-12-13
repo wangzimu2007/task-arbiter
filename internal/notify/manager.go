@@ -65,8 +65,15 @@ type Policy struct {
 	// QuietFrom / QuietTo 是全局免打扰时段（"HH:MM"，空=不启用）。
 	QuietFrom string
 	QuietTo   string
-	// QuietMuteAll 保留给「应用内轻提示」语义；外部渠道在免打扰时段一律不发。
+	// QuietMuteAll 保留给「应用内轻提示」语义。
 	QuietMuteAll bool
+	// CriticalBypassQuiet=true 时，critical 消息可穿透全局/渠道免打扰。
+	CriticalBypassQuiet bool
+	// MinSeverity 是本次分发的策略级最低严重度（空=不额外限制）；
+	// 与渠道自带 minSeverity 取更严者，用于「失败类只外发 critical」。
+	MinSeverity string
+	// DedupeWindow>0 时覆盖 Manager 的默认去重窗口（用于 24h 同类失败聚合）。
+	DedupeWindow time.Duration
 }
 
 // Delivery 是一条发送记录（API 的 /api/notify/deliveries 直接返回这个形状）。
@@ -350,7 +357,8 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	defer m.dispatchMu.Unlock()
 
 	now := m.now()
-	if InQuietHours(pol.QuietFrom, pol.QuietTo, now) {
+	criticalBypass := pol.CriticalBypassQuiet && SeverityRank(msg.Severity) >= SeverityRank(SeverityCritical)
+	if InQuietHours(pol.QuietFrom, pol.QuietTo, now) && !criticalBypass {
 		report.Reason = SkipQuietHours
 		m.countSkipReason(report.Reason)
 		return report
@@ -386,9 +394,9 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 			t.skipStatus = DeliveryInvalidConfig
 		} else if !ch.Enabled {
 			t.skipStatus = DeliverySkippedDisabled
-		} else if SeverityRank(msg.Severity) < SeverityRank(NormalizeSeverity(ch.MinSeverity)) {
+		} else if SeverityRank(msg.Severity) < SeverityRank(effectiveMinSeverity(ch.MinSeverity, pol.MinSeverity)) {
 			t.skipStatus = DeliverySkippedSeverity
-		} else if ch.QuietHours.Active(now) {
+		} else if ch.QuietHours.Active(now) && !criticalBypass {
 			t.skipStatus = DeliverySkippedQuiet
 		} else if canonicalType(ch.Type) == "serverchan" && !wechatEventAllowed(msg) {
 			t.skipStatus = DeliverySkippedPolicy
@@ -412,7 +420,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 			if !ok || provider.Validate(normalizeConfig(ch.Config)) != nil {
 				continue
 			}
-			if !ch.Enabled || SeverityRank(msg.Severity) < SeverityRank(NormalizeSeverity(ch.MinSeverity)) || ch.QuietHours.Active(now) {
+			if !ch.Enabled || SeverityRank(msg.Severity) < SeverityRank(effectiveMinSeverity(ch.MinSeverity, pol.MinSeverity)) || (ch.QuietHours.Active(now) && !criticalBypass) {
 				continue
 			}
 			targets = append(targets, target{ch: ch, provider: provider})
@@ -437,7 +445,11 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 	if key == "" {
 		key = dedupeKeyOf(msg)
 	}
-	if m.checkAndMarkDedupe(key, now) {
+	window := m.dedupeWindow
+	if pol.DedupeWindow > 0 {
+		window = pol.DedupeWindow
+	}
+	if m.checkAndMarkDedupeWithWindow(key, now, window) {
 		report.Reason = SkipDuplicate
 		m.countSkipReason(report.Reason)
 		return report
@@ -602,23 +614,37 @@ func (m *Manager) recordDelivery(d Delivery) {
 //
 // 检查与标记在同一把锁里完成，避免两个并发分发同时判定「没发过」。
 func (m *Manager) checkAndMarkDedupe(key string, now time.Time) bool {
+	return m.checkAndMarkDedupeWithWindow(key, now, m.dedupeWindow)
+}
+
+func (m *Manager) checkAndMarkDedupeWithWindow(key string, now time.Time, window time.Duration) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.pruneDedupeLocked(now)
-	if at, ok := m.dedupe[key]; ok && now.Sub(at) < m.dedupeWindow {
+	m.pruneDedupeLocked(now, window)
+	if at, ok := m.dedupe[key]; ok && now.Sub(at) < window {
 		return true
 	}
 	m.dedupe[key] = now
 	return false
 }
 
+// effectiveMinSeverity 把渠道级 minSeverity 与策略级下限合并，取更严者。
+func effectiveMinSeverity(channelMin, policyMin string) string {
+	c := NormalizeSeverity(channelMin)
+	p := NormalizeSeverity(policyMin)
+	if SeverityRank(p) > SeverityRank(c) {
+		return p
+	}
+	return c
+}
+
 // pruneDedupeLocked 清掉窗口外/超量的去重键（调用方已持 m.mu）。
-func (m *Manager) pruneDedupeLocked(now time.Time) {
+func (m *Manager) pruneDedupeLocked(now time.Time, window time.Duration) {
 	if len(m.dedupe) < 256 {
 		return
 	}
 	for k, at := range m.dedupe {
-		if now.Sub(at) >= m.dedupeWindow {
+		if now.Sub(at) >= window {
 			delete(m.dedupe, k)
 		}
 	}

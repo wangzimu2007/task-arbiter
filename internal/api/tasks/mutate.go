@@ -1574,7 +1574,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if releaseSaved && reportedFailure {
-		s.NotifyTaskReportedFailure(logTaskID, reportedTitle, reportedResult, reportedRuleID)
+		s.NotifyTaskReportedFailure(logTaskID, reportedTitle, reportedResult, reportedRuleID, req.ExitCode, req.RunStatusPath)
 	}
 }
 

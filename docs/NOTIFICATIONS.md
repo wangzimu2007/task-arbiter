@@ -780,3 +780,12 @@ curl http://127.0.0.1:8787/api/notify/deliveries?limit=20
   `summary`（count/statuses/lastAt）；未知任务 404，非法 limit 400；
 - MCP 工具 `arbiter_task_feedback` 可查询同一端点；
 - 自动化发起方拿到 taskId 后即可查询「任务是否失败、通知发没发、失败原因」，不需要读桌面。
+
+## 12. 通知策略补充（2026-12-14）
+
+- **critical 穿透免打扰**：全局/渠道免打扰只静音 `warn/info`；`critical` 仍外发。
+- **失败类只外发 critical**：`task_failed` / `task_reported_failed` / `task_dep_failed` / `lease_expired` / `lease_overrun` 的外部渠道下限为 critical；`warn` 只进应用内/发送记录，不推手机。
+- **同类失败 24h 聚合**：`task_reported_failed` 以「标题 + result」为键，24 小时内只外发一次；应用内/审计仍保留。
+- **失败正文**：补充退出码与运行记录文件名（不含完整路径）；标题为「任务结果失败：<标题>」。
+- 待批准仍有桌面 legacy `wechat_compat` 与 server 事件双源（#1182/#1183 实测）；属桌面兼容层，需单独收口。
+

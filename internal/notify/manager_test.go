@@ -282,3 +282,60 @@ func TestTestChannelBypassesFilters(t *testing.T) {
 		t.Fatal("不存在的渠道应报错")
 	}
 }
+func TestDispatchPolicyMinSeverity(t *testing.T) {
+	h := newDispatchHarness(t, nil)
+	h.addWebhook("ch-info", nil)
+
+	report := h.mgr.Dispatch(t.Context(), h.message(), Policy{Enabled: true, MinSeverity: SeverityCritical})
+	if report.Sent != 0 || h.hits.Load() != 0 {
+		t.Fatalf("策略级 critical 下限应拦掉 warn：sent=%d hits=%d", report.Sent, h.hits.Load())
+	}
+	if len(report.Deliveries) != 1 || report.Deliveries[0].Status != DeliverySkippedSeverity {
+		t.Fatalf("应记录 skipped_severity：%+v", report.Deliveries)
+	}
+}
+
+func TestDispatchCriticalBypassesQuiet(t *testing.T) {
+	h := newDispatchHarness(t, nil)
+	h.addWebhook("ch-a", nil)
+	quiet := Policy{Enabled: true, QuietFrom: "09:00", QuietTo: "11:00", CriticalBypassQuiet: true}
+
+	warn := h.message()
+	if report := h.mgr.Dispatch(t.Context(), warn, quiet); report.Reason != SkipQuietHours {
+		t.Fatalf("warn 在免打扰应整体跳过：%v", report)
+	}
+	crit := h.message()
+	crit.Severity = SeverityCritical
+	if report := h.mgr.Dispatch(t.Context(), crit, quiet); report.Sent != 1 {
+		t.Fatalf("critical 应穿透全局免打扰：%v", report)
+	}
+
+	// 渠道级免打扰也应被 critical 穿透。
+	h2 := newDispatchHarness(t, nil)
+	h2.addWebhook("ch-q", func(c *Channel) { c.QuietHours = QuietHours{From: "09:00", To: "11:00"} })
+	crit2 := h2.message()
+	crit2.Severity = SeverityCritical
+	if report := h2.mgr.Dispatch(t.Context(), crit2, Policy{Enabled: true, CriticalBypassQuiet: true}); report.Sent != 1 {
+		t.Fatalf("critical 应穿透渠道免打扰：%v", report)
+	}
+}
+
+func TestDispatchPolicyDedupeWindow(t *testing.T) {
+	h := newDispatchHarness(t, nil)
+	h.addWebhook("ch-a", nil)
+	msg := h.message()
+	msg.DedupeKey = "same-failure"
+	pol := Policy{Enabled: true, DedupeWindow: 24 * time.Hour}
+
+	if report := h.mgr.Dispatch(t.Context(), msg, pol); report.Sent != 1 {
+		t.Fatalf("首次应发送：%v", report)
+	}
+	h.now = h.now.Add(DefaultDedupeWindow + time.Minute)
+	if report := h.mgr.Dispatch(t.Context(), msg, pol); report.Reason != SkipDuplicate {
+		t.Fatalf("策略 24h 窗口内应去重：%v", report)
+	}
+	h.now = h.now.Add(24 * time.Hour)
+	if report := h.mgr.Dispatch(t.Context(), msg, pol); report.Sent != 1 {
+		t.Fatalf("24h 后应重新发送：%v", report)
+	}
+}
