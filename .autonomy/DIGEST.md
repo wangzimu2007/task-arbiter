@@ -1,1 +1,1 @@
-# Autonomy Digest`n- 18:05：T13 收口 done（全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 accepted-risk）`n- 前台锁屏修复 8f81a5c 独立复查通过；补测/文档提交 b7fb890`n- 下一项 T14：claims 模型 P1/P2，设计稿 docs/CLAIMS-MODEL.md；待批准实现 + canRun 窗口`n- 当前 canRun=false，leases=1（非本任务），不跑重测试、不部署`n
+# Autonomy Digest`n- T13 done；全量 295；生产 gosec/G103/G304/G115/G104=0`n- T14 claims 模型 pending（SPEC docs/CLAIMS-MODEL.md）`n- T15 acquire 409 审计：代码+目标测试通过；按用户要求 00:00 后再跑全量门禁/部署`n- 当前 canRun=false（保留时段），不跑重测试`n

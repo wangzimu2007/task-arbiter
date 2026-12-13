@@ -3,7 +3,7 @@
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
   "currentPhase": "P8",
-  "nextTaskId": "T14",
+  "nextTaskId": "T15",
   "tasks": [
     {
       "id": "T0",
@@ -257,6 +257,22 @@
         "全量测试+only-new 0+独立复查"
       ],
       "note": "设计稿 docs/CLAIMS-MODEL.md；待用户批准实现 + canRun 窗口"
+    },
+    {
+      "id": "T15",
+      "title": "acquire 409 审计补强",
+      "status": "pending",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/api/tasks/"
+      ],
+      "acceptance": [
+        "409 写 acquire_rejected（code/decision/canRun）",
+        "200 不写事件",
+        "全量测试/only-new 通过",
+        "部署 health 匹配"
+      ],
+      "note": "代码+目标测试已完成；等 00:00 后 canRun 再跑全量门禁/部署"
     }
   ],
   "deploy": {
@@ -267,7 +283,7 @@
     "mode": "milestone_or_blocked_only",
     "digestPath": ".autonomy/DIGEST.md"
   },
-  "waitingUntil": "待用户批准 claims P1/P2 实现",
+  "waitingUntil": "2026-12-14T00:05:00+08:00",
   "blockedReason": null,
   "lastRun": {}
 }
