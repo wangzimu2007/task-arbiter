@@ -2,8 +2,8 @@
   "version": 1,
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
-  "currentPhase": "P7",
-  "nextTaskId": "T13",
+  "currentPhase": "P8",
+  "nextTaskId": "T14",
   "tasks": [
     {
       "id": "T0",
@@ -223,7 +223,7 @@
     {
       "id": "T13",
       "title": "P2/P3 债务维护",
-      "status": "doing",
+      "status": "done",
       "dependsOn": [
         "T9"
       ],
@@ -235,7 +235,28 @@
         "新增0",
         "只降不升"
       ],
-      "note": "全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 归档；前台锁屏修复已部署 8f81a5c（保留 Locked/IdleSec）；B 域云游戏登记卡已发"
+      "note": "全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 已归档；前台锁屏修复+独立复查收口 b7fb890"
+    },
+    {
+      "id": "T14",
+      "title": "Claims 模型 P1/P2（声明 vs 实测）",
+      "status": "pending",
+      "dependsOn": [
+        "T13"
+      ],
+      "writeScope": [
+        "internal/apibase/",
+        "internal/core/",
+        "internal/api/",
+        "docs/"
+      ],
+      "acceptance": [
+        "holder 死亡快速释放",
+        "foreground revocable idle 后放行",
+        "unknown 仍保守",
+        "全量测试+only-new 0+独立复查"
+      ],
+      "note": "设计稿 docs/CLAIMS-MODEL.md；待用户批准实现 + canRun 窗口"
     }
   ],
   "deploy": {
@@ -246,7 +267,7 @@
     "mode": "milestone_or_blocked_only",
     "digestPath": ".autonomy/DIGEST.md"
   },
-  "waitingUntil": null,
+  "waitingUntil": "待用户批准 claims P1/P2 实现",
   "blockedReason": null,
   "lastRun": {}
 }
