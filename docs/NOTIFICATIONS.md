@@ -769,7 +769,7 @@ curl http://127.0.0.1:8787/api/notify/deliveries?limit=20
   结构化 ID；规则来源任务从 `origin=rule:<id>` 解析 ruleId；
 - 普通任务 `release result=failed`（未启用重试）保持 v1 `status=done`，但任务新增只增字段
   `lastResult`、`reportedFailure`，并发 `task_reported_failed` 通知（带 taskId/result）；
-  手机/外部渠道会收到“任务报告失败：<任务标题>”，通知记录可按 taskId 查；
+  手机/外部渠道会收到“任务结果失败：<任务标题>”（正文说明“上报的结果为 failed”，避免误解为 arbiter 上报失败），通知记录可按 taskId 查；
 - retry 耗尽仍走 `task_failed`（failed 状态），并补 taskId/ruleId；
 - 通知正文不落明文，记录只有标题/hash/长度。
 

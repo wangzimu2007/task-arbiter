@@ -277,6 +277,13 @@ func ruleIDFromOrigin(origin string) string {
 	return ""
 }
 
+// taskReportedFailureText 生成任务结果失败通知的标题/正文。
+// 措辞要区分“任务上报的结果是 failed”和“arbiter 上报失败”；后者是误解。
+func taskReportedFailureText(taskID, title, result string) (string, string) {
+	body := fmt.Sprintf("任务 %s（%s）上报的结果为 %s。普通任务未配置重试，状态仍按 v1 记为 done；请检查任务输出。", taskID, title, result)
+	return "任务结果失败：" + title, body
+}
+
 // NotifyTaskReportedFailure 通知「普通任务上报 result=failed（未启用重试）」。
 // 状态按 v1 契约仍为 done；taskId/result 会进入通知记录，供发起方反馈接口查询。
 func (s *Server) NotifyTaskReportedFailure(taskID, title, result, ruleID string) {
@@ -285,10 +292,10 @@ func (s *Server) NotifyTaskReportedFailure(taskID, title, result, ruleID string)
 		return
 	}
 	result = strings.TrimSpace(result)
-	body := fmt.Sprintf("任务 %s（%s）上报失败（result=%s）。普通任务未配置重试，状态仍按 v1 记为 done；请检查任务输出。", taskID, title, result)
+	eventTitle, body := taskReportedFailureText(taskID, title, result)
 	s.NotifyEvent(NotifyEvent{
 		Event:     NotifyEventTaskReportedFailed,
-		Title:     "任务报告失败：" + title,
+		Title:     eventTitle,
 		Body:      body,
 		DedupeKey: "task_reported_failed:" + taskID + ":" + result,
 		TaskID:    taskID,
