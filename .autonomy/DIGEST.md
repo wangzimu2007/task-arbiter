@@ -1,1 +1,1 @@
-# Autonomy Digest`n- T15 acquire 409 审计已完成并部署：cb4bfe6；live 审计 #1590（dependency_blocked，含 code/decision/canRun/resources）`n- 全量 test 通过；lint 295；only-new 0；health commit cb4bfe6`n- T14 claims 模型仍 pending（docs/CLAIMS-MODEL.md）`n
+# Autonomy Digest`n- T16 Runtime-Batch mode 回填完成：d793740；Manual/Auto=background；check-foreground-truth exit0`n- T15 acquire 409 审计已部署 cb4bfe6`n- T14 claims 模型仍 pending（docs/CLAIMS-MODEL.md）`n

@@ -273,6 +273,22 @@
         "部署 health 匹配"
       ],
       "note": "已部署 cb4bfe6：acquire 409 写 acquire_rejected（code/decision/canRun/resources）；live 样例 #1590；全量测试/only-new0"
+    },
+    {
+      "id": "T16",
+      "title": "Runtime-Batch mode 回填",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/core/",
+        "cmd/arbiter/"
+      ],
+      "acceptance": [
+        "Runtime-Batch-Manual/Auto mode=background",
+        "启动幂等回填",
+        "check-foreground-truth exit0"
+      ],
+      "note": "d793740 已部署；两条 live mode=background；checker 一致"
     }
   ],
   "deploy": {
