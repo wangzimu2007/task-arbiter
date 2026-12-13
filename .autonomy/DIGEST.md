@@ -1,1 +1,1 @@
-# Autonomy Digest`n- T13 done；全量 295；生产 gosec/G103/G304/G115/G104=0`n- T14 claims 模型 pending（SPEC docs/CLAIMS-MODEL.md）`n- T15 acquire 409 审计：代码+目标测试通过；按用户要求 00:00 后再跑全量门禁/部署`n- 当前 canRun=false（保留时段），不跑重测试`n
+# Autonomy Digest`n- T15 acquire 409 审计已完成并部署：cb4bfe6；live 审计 #1590（dependency_blocked，含 code/decision/canRun/resources）`n- 全量 test 通过；lint 295；only-new 0；health commit cb4bfe6`n- T14 claims 模型仍 pending（docs/CLAIMS-MODEL.md）`n

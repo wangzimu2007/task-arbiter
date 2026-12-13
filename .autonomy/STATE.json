@@ -3,7 +3,7 @@
   "mode": "autonomous",
   "deadline": "2026-12-15T09:00:00+08:00",
   "currentPhase": "P8",
-  "nextTaskId": "T15",
+  "nextTaskId": "T14",
   "tasks": [
     {
       "id": "T0",
@@ -261,7 +261,7 @@
     {
       "id": "T15",
       "title": "acquire 409 审计补强",
-      "status": "pending",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [
         "internal/api/tasks/"
@@ -272,7 +272,7 @@
         "全量测试/only-new 通过",
         "部署 health 匹配"
       ],
-      "note": "代码+目标测试已完成；等 00:00 后 canRun 再跑全量门禁/部署"
+      "note": "已部署 cb4bfe6：acquire 409 写 acquire_rejected（code/decision/canRun/resources）；live 样例 #1590；全量测试/only-new0"
     }
   ],
   "deploy": {
@@ -283,7 +283,7 @@
     "mode": "milestone_or_blocked_only",
     "digestPath": ".autonomy/DIGEST.md"
   },
-  "waitingUntil": "2026-12-14T00:05:00+08:00",
+  "waitingUntil": "",
   "blockedReason": null,
   "lastRun": {}
 }
