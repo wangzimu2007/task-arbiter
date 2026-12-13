@@ -419,6 +419,12 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
+	// OBS：透明记录 409 响应并在 handler 返回后写 acquire_rejected 审计；
+	// 不改变任何 return 分支/状态码/响应字节。
+	aw := &acquireAuditWriter{ResponseWriter: w}
+	w = aw
+	auditTaskID := ""
+	defer func() { s.auditAcquireRejected(r, aw, auditTaskID) }()
 	// T53 优雅停止：停止流程开始后不再签发新租约（已运行任务的 release/renew 不受影响）。
 	// 放在 Decode 之前：停止期间连请求体都不必读，客户端能立刻拿到 503 + Retry-After。
 	if s.RejectIfStopping(w) {
@@ -450,6 +456,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	if !s.Decode(w, r, &req) {
 		return
 	}
+	auditTaskID = req.ID
 	if req.PID < 0 {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "pid 必须是非负整数"))
 		return
