@@ -1,1 +1,1 @@
-# Autonomy Digest`n- 全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 accepted-risk`n- 前台锁屏修复已部署 8f81a5c`n- B 域 registry 已修正（HSR 230/Salvage 10/Weekly 45/ZZZ 2）`n- 新增 docs/CLAIMS-MODEL.md：声明 vs 实测（hard/revocable、liveness、foreground idle、CPU mCPU）设计稿；未实现，待批准`n- 待 12-14 04:05 HSR 动态验收“不占前台”`n
+# Autonomy Digest`n- 全量 295；生产 gosec/G103/G304/G115/G104=0；测试 279 accepted-risk`n- 前台锁屏修复 8f81a5c 独立复查通过（无 P0/P1）；补 acquire 级回归 + 文档；提交 b7fb890`n- 全量 cmd/internal 测试通过；only-new 0`n- claims 模型 SPEC docs/CLAIMS-MODEL.md 待实现（general/approve-plan）`n
