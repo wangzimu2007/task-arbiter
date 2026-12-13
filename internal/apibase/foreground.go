@@ -154,7 +154,18 @@ func (s *Server) ApplyForegroundReport(p *core.ProbeResult) {
 		return
 	}
 	rep, ok := s.ForegroundReport()
-	if !ok || !rep.OK || rep.PID <= 0 {
+	if !ok {
+		p.ForegroundKnown = false
+		return
+	}
+	// 即使拿不到可见前台窗口（锁屏/安全桌面/provider 降级为 OK=false），
+	// Locked/IdleSec 仍是有效事实：不能因为 PID=0 就丢掉它们，否则 acquire
+	// 会把“用户锁屏离开”误判成“有前台窗口”，进而被进程列表兜底拒绝。
+	if rep.IdleSec != nil {
+		p.ForegroundIdleSec = *rep.IdleSec
+	}
+	p.ForegroundLocked = rep.Locked
+	if !rep.OK || rep.PID <= 0 {
 		p.ForegroundKnown = false
 		return
 	}
@@ -163,10 +174,6 @@ func (s *Server) ApplyForegroundReport(p *core.ProbeResult) {
 	p.ForegroundProcess = strings.ToLower(strings.TrimSpace(rep.Process))
 	p.ForegroundTitle = strings.TrimSpace(rep.Title)
 	p.ForegroundSessionID = rep.SessionID
-	if rep.IdleSec != nil {
-		p.ForegroundIdleSec = *rep.IdleSec
-	}
-	p.ForegroundLocked = rep.Locked
 	proc := strings.TrimSuffix(strings.ToLower(p.ForegroundProcess), ".exe")
 	patterns := s.ForegroundPatterns
 	if len(patterns) == 0 {
