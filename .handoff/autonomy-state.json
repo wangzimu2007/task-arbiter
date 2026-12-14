@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-14T12:05:00+08:00",
+  "updatedAt": "2026-12-14T12:10:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
-  "nextTaskId": "T7",
+  "nextTaskId": "",
   "tasks": [
     {
       "id": "T0",
@@ -128,7 +128,7 @@
     {
       "id": "T7",
       "title": "调研与优化复盘",
-      "status": "todo",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [
         ".handoff"
@@ -138,7 +138,8 @@
         "结论写入 AUTONOMY.md 或新卡",
         "每 3 天一次，不重复"
       ],
-      "note": "2026-12-11 检查发现逾期：lastAt=2026-12-06，nextAt=2026-12-09；需补一次调研后更新"
+      "note": "2026-12-14 12:05 完成逾期调研：RAR/capability 适配；采用 authorization_details 形状，不引入 OAuth AS/AAT",
+      "evidence": ".handoff/20261214-1205-调研-模块授权RAR.md"
     },
     {
       "id": "T8",
@@ -415,12 +416,11 @@
     "notes": "仅无 lease/pending、测试全绿、有回滚时自动部署；不自动做 schema/ACL/矩阵 enforce"
   },
   "research": {
-    "lastAt": "2026-12-06T21:45:00+08:00",
-    "nextAt": "2026-12-09T18:05:00+08:00",
+    "lastAt": "2026-12-14T12:05:00+08:00",
+    "nextAt": "2026-12-17T12:05:00+08:00",
     "topics": [
-      "模块 capability/batch 授权与 RAR 最新实践",
-      "OAuth RAR / capability token 在本地多模块的适用性",
-      "PPT/修图模块的接口与资源声明模式"
+      "RAR/capability 本地多模块适配（已完成）",
+      "PPT/修图模块接口与资源声明模式（待做）"
     ]
   },
   "reporting": {
@@ -436,9 +436,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-14T12:05:00+08:00",
-    "summary": "通知策略/每日摘要 + 过期租约死进程快速释放；全量测试、only-new、CI 均通过；live b012287",
-    "next": "T7 逾期调研（RAR/capability 本地多模块适配）"
+    "at": "2026-12-14T12:10:00+08:00",
+    "summary": "通知策略/每日摘要 + 死进程租约快速释放；CI b012287 success；补做 T7 RAR/capability 调研",
+    "next": ""
   },
   "waitingUntil": null,
   "blockedReason": null
