@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-14T13:00:00+08:00",
+  "updatedAt": "2026-12-14T18:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lifecycle-cleanup",
@@ -463,9 +463,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-14T13:00:00+08:00",
-    "summary": "实现死 holder release、模型 cleanup 端点、动态宽限、lease_expired 应用内；定向测试通过，等待 free 窗全量/部署",
-    "next": "00:00 后全量测试 + only-new + 部署 4285c72"
+    "at": "2026-12-14T18:05:00+08:00",
+    "summary": "代码 CI 0155954 success；live 仍 b012287；当前 reserved canRun=false，LEASE-2 等 00:00 全量/部署",
+    "next": "00:00 后跑全量+only-new，部署 0155954/05044c3 前确认 HEAD 与回滚"
   },
   "waitingUntil": "2026-12-15T00:00:00+08:00",
   "blockedReason": null
