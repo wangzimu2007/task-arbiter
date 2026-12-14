@@ -815,6 +815,7 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 			})
 		}
 		srv.CheckServiceHealth(probe, probes != nil)
+		srv.MaybeSendDailyDigest(now)
 	}
 }
 

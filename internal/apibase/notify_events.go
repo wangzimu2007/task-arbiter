@@ -154,6 +154,9 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 		log.Printf("通知事件 %s 已按来源 rule 静音", ev.Event)
 		return
 	}
+	// 失败类事件即使即时外发被策略压下，也进入每日摘要；应用内/审计不受影响。
+	s.recordDailyDigestItem(ev, s.CurTime())
+
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), notify.DefaultDispatchTimeout)
 	defer cancel()
