@@ -29,6 +29,7 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	s := &Server{Server: base}
 	mux.HandleFunc("/api/tasks", s.handleTasks)
 	mux.HandleFunc("/api/tasks/delete", s.handleTaskDelete)
+	mux.HandleFunc("/api/tasks/cleanup", s.handleTaskCleanup)
 	mux.HandleFunc("/api/tasks/priority", s.handleTaskPriority)
 	// T24：修改任务依赖（DAG 防环校验的入口；建任务时新节点不可能成环）。
 	mux.HandleFunc("/api/tasks/deps", s.handleTaskDeps)

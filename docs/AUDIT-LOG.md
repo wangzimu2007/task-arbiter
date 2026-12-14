@@ -41,6 +41,8 @@
 | `task_priority_pinned` | 钉住 / 清除任务优先级（含钉住为空串=清除） | `{"id","from","pinned"}` | `internal/api/tasks/priority.go` |
 | `task_approved` | 批准 pending 任务成功后 | `{"id","title","from":"pending","to":"approved"}` | `internal/api/tasks/approve.go` |
 | `task_reset` | failed 任务被人工重置回队列（T63；重新过批准规则、清失败痕迹） | `{"id","title","from":"failed","to":"<approved\|pending>","attempts","failureReason"}` | `internal/api/tasks/reset.go` |
+| `task_cleanup` | 批量清理未运行/已停任务（仅 approved/failed/expired/preempted，无 active lease） | `{"status","dryRun":false,"count","ids":[]}` | `internal/api/tasks/cleanup.go` |
+| `lease_release_by_dead_holder` | 过期且 holder 已死的租约由普通调用方释放 | `{"action","taskId","leaseId","holderPid","callerPid","result":"allowed_dead_holder"}` | `internal/api/tasks/holder_guard.go` |
 | `task_deleted` | 删除任务成功后（HTTP 端点与桌面端 typed 方法都会写） | `{"id","title","from":"<原状态>","to":"deleted"}` | `internal/api/tasks/mutate.go`、`internal/api/mutations.go` |
 | `task_yield_requested` | 高优先级任务首次在租约上登记让路请求（T21） | `{"taskId","title","by","byTitle","graceSec","deadline"}` | `internal/api/tasks/mutate.go` |
 | `task_yield_timeout` | 让路宽限期已过、持有者仍未让路（阶段 1 不杀进程，转人工；T21） | `{"taskId","title","by","byTitle","at","detail"}` | `internal/api/tasks/mutate.go`（acquire 顺手 sweep）、`cmd/arbiter/main.go`（ticker） |

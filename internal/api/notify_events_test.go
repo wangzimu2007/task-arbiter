@@ -343,7 +343,7 @@ func TestNotifyEventLeaseTransitions(t *testing.T) {
 	s, _, _ := newNotifyEventServer(t, freeState(), goodProbe())
 	lease := core.Lease{ID: "lease-x", TaskID: "task-x", Title: "长任务", HolderPID: 1234}
 	s.NotifyLeaseTransitions([]core.LeaseTransition{{Kind: core.LeaseExpiredEvent, Lease: lease}})
-	assertDelivery(t, s, "lease_expired", "warn", "sent")
+	assertDelivery(t, s, "lease_expired", "warn", "skipped_severity")
 	s.NotifyLeaseTransitions([]core.LeaseTransition{{Kind: core.LeaseOverrunEvent, Lease: lease}})
 	assertDelivery(t, s, "lease_overrun", "warn", "sent")
 }

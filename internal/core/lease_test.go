@@ -229,3 +229,37 @@ func TestReclaimOverrun(t *testing.T) {
 		t.Fatalf("回收结果不对：kept=%v reclaimed=%v", kept, reclaimed)
 	}
 }
+func TestLeaseGraceByTTL(t *testing.T) {
+	now := d(2026, 12, 14, 12, 0)
+	cases := []struct {
+		ttl  time.Duration
+		want time.Duration
+	}{
+		{5 * time.Minute, 10 * time.Minute},
+		{15 * time.Minute, 30 * time.Minute},
+		{45 * time.Minute, 60 * time.Minute},
+		{2 * time.Minute, 5 * time.Minute},
+	}
+	for _, tc := range cases {
+		l := Lease{StartedAt: TimeOf(now), ExpiresAt: TimeOf(now.Add(tc.ttl))}
+		if got := LeaseGrace(l); got != tc.want {
+			t.Fatalf("ttl=%v grace=%v want=%v", tc.ttl, got, tc.want)
+		}
+	}
+}
+
+func TestMarkExpiredWithGraceUsesPerLeaseGrace(t *testing.T) {
+	now := d(2026, 12, 14, 12, 0)
+	expiredAt := TimeOf(now.Add(-10 * time.Minute))
+	l := Lease{ID: "l", TaskID: "t", HolderPID: 1234,
+		StartedAt: TimeOf(now.Add(-15 * time.Minute)), ExpiresAt: TimeOf(now),
+		Expired: true, ExpiredAt: &expiredAt}
+	alive := func(pid int) bool { return pid == 1234 }
+	graceFor := func(Lease) time.Duration { return 30 * time.Minute }
+	if kept, changed := MarkExpiredWithGrace([]Lease{l}, now, graceFor, alive); changed || len(kept) != 1 {
+		t.Fatalf("30min 宽限内应保留：%+v", kept)
+	}
+	if kept, changed := MarkExpiredWithGrace([]Lease{l}, now.Add(31*time.Minute), graceFor, alive); !changed || len(kept) != 1 || !kept[0].Overrun {
+		t.Fatalf("超宽限且活进程应 overrun：%+v", kept)
+	}
+}

@@ -360,6 +360,20 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 
 删除任务并释放其租约。**T1 enforce**：带 active lease 的任务，非 holder 删除返回 `403 not_lease_holder`；无 lease 的清理保持兼容；桌面身份豁免。
 
+### `POST /api/tasks/cleanup`　批量清理未运行/已停任务
+
+面向模型/自动化的便捷清理：只处理**无 active lease** 的 `approved / failed / expired / preempted` 任务。
+
+```json
+{"status":"approved","olderThanMin":60,"dryRun":true,"limit":50}
+{"ids":["task-a","task-b"],"dryRun":false}
+```
+
+- 默认 `dryRun=true` 语义由调用方显式给；建议先预览；
+- 最多 200 条；带 active lease 的任务跳过；
+- 删除写 `task_cleanup` 审计（dry-run 不写删除事件）；
+- `running / done` 不允许，历史保留。
+
 ### `POST /api/approve`　`{"id":"task-xxx"}`
 
 把 pending 改成 approved，同时记录 `approvedAt`。
@@ -446,6 +460,8 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 `manualRequired=true` 时需人工 `POST /api/tasks/resume`（自动重排队已停止）。
 
 ### `POST /api/release`
+
+> 持有进程已死且租约已过期时，普通本机调用方也可 release（写 `lease_release_by_dead_holder` 审计），不再要求桌面 token/同 PID；活 holder 仍只允许同 PID/reportToken/桌面。
 
 ```json
 {"taskId":"task-xxx","leaseId":"lease-xxx","result":"ok|signed|failed"}

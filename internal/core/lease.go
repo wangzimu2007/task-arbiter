@@ -98,6 +98,28 @@ func Allocate(leases []Lease, need map[string]int, capacity map[string]int) (boo
 //
 // alive 为 nil 时视为"无法判断"，按已死处理（保守释放，避免永久卡槽）。
 func MarkExpired(leases []Lease, now time.Time, grace time.Duration, alive func(pid int) bool) (kept []Lease, changed bool) {
+	return MarkExpiredWithGrace(leases, now, func(Lease) time.Duration { return grace }, alive)
+}
+
+// LeaseGrace 按租约时长给宽限期：短任务短等，长任务封顶 60min。
+// dead holder 在 MarkExpired 里会先被释放，不走这里。
+func LeaseGrace(l Lease) time.Duration {
+	ttl := l.ExpiresAt.Std().Sub(l.StartedAt.Std())
+	if ttl <= 0 {
+		return 60 * time.Minute
+	}
+	grace := 2 * ttl
+	if grace < 5*time.Minute {
+		return 5 * time.Minute
+	}
+	if grace > 60*time.Minute {
+		return 60 * time.Minute
+	}
+	return grace
+}
+
+// MarkExpiredWithGrace 是 MarkExpired 的可变宽限版本；graceFor 按单条租约计算。
+func MarkExpiredWithGrace(leases []Lease, now time.Time, graceFor func(Lease) time.Duration, alive func(pid int) bool) (kept []Lease, changed bool) {
 	kept = make([]Lease, 0, len(leases))
 	for _, l := range leases {
 		if now.Before(l.ExpiresAt.Std()) {
@@ -121,6 +143,10 @@ func MarkExpired(leases []Lease, now time.Time, grace time.Duration, alive func(
 		base := l.ExpiresAt.Std()
 		if l.ExpiredAt != nil {
 			base = l.ExpiredAt.Std()
+		}
+		grace := 60 * time.Minute
+		if graceFor != nil {
+			grace = graceFor(l)
 		}
 		if now.Sub(base) < grace {
 			kept = append(kept, l)

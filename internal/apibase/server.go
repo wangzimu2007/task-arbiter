@@ -98,6 +98,10 @@ type Server struct {
 	// 0 = 未知 → 后续上报/强杀一律 fail-closed 拒绝（错误码 holder_unknown）。
 	HolderPIDLookup func(remoteAddr string) int
 
+	// HolderPIDAlive 判断租约 holder 是否还活着。生产由 cmd/arbiter 注入
+	// adapters.PIDAlive；nil 时不允许“死 holder release”，保持 fail-closed。
+	HolderPIDAlive func(pid int) bool
+
 	mu sync.Mutex // 串行化写操作（SQLite 单连接，简单可靠）
 
 	// 局域网令牌：首次需要时生成/读取一次后缓存；tokenMu 只保护这段初始化。

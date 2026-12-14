@@ -34,6 +34,17 @@ func (s *Server) checkLeaseHolder(r *http.Request, lease *core.Lease, action str
 	if callerPID > 0 && callerPID == lease.HolderPID {
 		return true
 	}
+	// 模型/自动化便捷通道：已过期且 holder 进程明确已死时，普通本机调用方
+	// 也可 release，不再要求桌面 token 或同 PID。只对 release 开放，renew/delete 不放。
+	if action == "lease_release" && lease.Expired && s.HolderPIDAlive != nil && !s.HolderPIDAlive(lease.HolderPID) {
+		detail, _ := json.Marshal(map[string]any{
+			"action": action, "taskId": lease.TaskID, "leaseId": lease.ID,
+			"holderPid": lease.HolderPID, "callerPid": callerPID, "callerProcess": callerProc,
+			"result": "allowed_dead_holder",
+		})
+		_ = s.Store.AppendEvent("lease_release_by_dead_holder", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
+		return true
+	}
 	detail, _ := json.Marshal(map[string]any{
 		"action": action, "taskId": lease.TaskID, "leaseId": lease.ID,
 		"holderPid": lease.HolderPID, "callerPid": callerPID, "callerProcess": callerProc,

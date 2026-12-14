@@ -370,6 +370,7 @@ func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber dev
 	// T58/T59 起过期循环还要投通知/健康事件，需要 srv，所以改为创建 srv 之后再启动。
 
 	srv := api.New(db, probes)
+	srv.HolderPIDAlive = adapters.PIDAlive
 	// T48：设备事实探针（展示 + 告警，不参与准入；-probe fake 时用禁用结构）。
 	srv.Devices = devProber
 
@@ -710,7 +711,7 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 				rebased = true
 			}
 		}
-		kept, changed := core.MarkExpired(st.Leases, now, grace, adapters.PIDAlive)
+		kept, changed := core.MarkExpiredWithGrace(st.Leases, now, core.LeaseGrace, adapters.PIDAlive)
 		// MarkExpired 对「宽限期已过但 holder 仍活着」的租约只标记 overrun 并保留；
 		// 这里再加一道硬上限：超过 maxOverrun 后即使 holder 活着也回收，避免永久卡槽。
 		kept, reclaimed := core.ReclaimOverrun(kept, now, maxOverrun)

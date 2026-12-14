@@ -52,6 +52,7 @@
 | 60min TTL 租约，睡 30min 后 tick | 未到期、不变化 | `MarkExpired` 无变化 | ✅ |
 | 再睡 2h（累计越过 TTL） | 标过期（仍占槽；下一 tick 若进程已死则释放） | 标过期且写 `expiredAt` | ✅ |
 | 宽限期内、持有进程还活着/未知 | 保留 | 保留 | ✅ |
+| 宽限期按 TTL 分级 | `clamp(2×TTL, 5m, 60m)`，死 holder 仍下一 tick 释放 | `LeaseGrace` 测试 | ✅ |
 | 宽限期内、持有进程已死 | 释放槽位，不等宽限 | 下一 tick 从列表移除 | ✅（`TestMarkExpired` 3b） |
 | 宽限期后持有进程还活着 | 转 `overrun`、保留（不杀） | 转 overrun | ✅ |
 | 宽限期后进程已死 | 释放槽位 | 从列表移除 | ✅ |

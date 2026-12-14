@@ -173,6 +173,9 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) (report notify.DispatchRepo
 	case NotifyEventDailyDigest:
 		// 每日摘要是独立汇总，不受渠道 warn/info 下限影响；仍尊重总开关/免打扰。
 		pol.IgnoreChannelMinSeverity = true
+	case NotifyEventLeaseExpired:
+		// 首超时只进应用内；真正需要手机的是宽限后仍 alive 的 lease_overrun。
+		pol.MinSeverity = notify.SeverityCritical
 	case NotifyEventTaskReportedFailed:
 		// 普通任务失败：手机只收 critical；同标题+结果 24h 只外发一次。
 		pol.MinSeverity = notify.SeverityCritical

@@ -629,8 +629,8 @@ go test ./cmd/desktop -run "NotifyChannel"
 | `task_yield_timeout` | critical | `task_yield_timeout:<taskId>` | 宽限期已过仍未让路（请求路径 sweep 或 60s tick） |
 | `task_preempted` | warn | `task_preempted:<taskId>` | 持有者到安全点让路（`release result=yielded` / `POST /api/yield`） |
 | `task_preempt_needs_manual` | critical | `task_preempt_needs_manual:<taskId>` | 连续让路超限 / 让路超时，停止自动重排队 |
-| `lease_expired` | warn | `lease_expired:<leaseId>` | 60s tick 首次把租约标记过期（仍占槽等宽限期） |
-| `lease_overrun` | warn | `lease_overrun:<leaseId>` | 过期宽限已过、持有进程仍活着（保留不杀停） |
+| `lease_expired` | warn | `lease_expired:<leaseId>` | 60s tick 首次把租约标记过期（仍占槽等宽限期）；**只进应用内，不推手机** |
+| `lease_overrun` | warn | `lease_overrun:<leaseId>` | 过期宽限已过、持有进程仍活着（保留不杀停）；可外发 |
 | `backup_failed` | critical | `backup_failed:<动作>` | 自动备份 / 手动备份 / 恢复 / 导出失败 |
 | `service_degraded` | critical | `service_degraded:<信号>` | 探针不可用（`gpu_probe`/`ram_probe`）或库不可读（`state_db`），**状态迁移时发一次** |
 | `service_recovered` | info | `service_recovered:<信号>` | 上述信号恢复正常 |
@@ -784,7 +784,7 @@ curl http://127.0.0.1:8787/api/notify/deliveries?limit=20
 ## 12. 通知策略补充（2026-12-14）
 
 - **critical 穿透免打扰**：全局/渠道免打扰只静音 `warn/info`；`critical` 仍外发。
-- **失败类只外发 critical**：`task_failed` / `task_reported_failed` / `task_dep_failed` / `lease_expired` / `lease_overrun` 的外部渠道下限为 critical；`warn` 只进应用内/发送记录，不推手机。
+- **失败类只外发 critical**：`task_failed` / `task_reported_failed` / `task_dep_failed` / `lease_expired` 的外部渠道下限为 critical；`lease_expired` 只进应用内，`lease_overrun` 可外发；其它 `warn` 只进应用内/发送记录。
 - **同类失败 24h 聚合**：`task_reported_failed` 以「标题 + result」为键，24 小时内只外发一次；应用内/审计仍保留。
 - **失败正文**：补充退出码与运行记录文件名（不含完整路径）；标题为「任务结果失败：<标题>」。
 
