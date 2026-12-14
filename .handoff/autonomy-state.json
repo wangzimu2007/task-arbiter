@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-12T00:15:00+08:00",
+  "updatedAt": "2026-12-14T12:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "done",
-  "nextTaskId": "",
+  "nextTaskId": "T7",
   "tasks": [
     {
       "id": "T0",
@@ -362,12 +362,56 @@
       "estimate_minutes": 240,
       "note": "可验收 defer：生产仅一套 Calendar，无第二使用方；证据 docs/SCHOOL-CALENDAR-PLAN.md",
       "evidence": "P2 defer 证据已写文档，未写投机抽象"
+    },
+    {
+      "id": "NOTIFY-1",
+      "title": "通知策略与每日摘要",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/notify/",
+        "internal/apibase/",
+        "internal/api/tasks/",
+        "cmd/arbiter/",
+        "docs/NOTIFICATIONS.md"
+      ],
+      "acceptance": [
+        "critical 穿透免打扰",
+        "失败类不逐条推手机",
+        "24h 聚合",
+        "08:30 摘要落盘且发送成功才消费",
+        "全量测试/only-new/CI 通过"
+      ],
+      "note": "通知失败类不再逐条推手机；每日摘要落盘 daily-digest.jsonl/state；P1 修复为至少一个渠道成功才消费；CI 失败 d7a42a6 已修",
+      "evidence": "0c29d07..4e856ea；d7a42a6 success"
+    },
+    {
+      "id": "LEASE-1",
+      "title": "过期租约死进程快速释放",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/core/lease.go",
+        "internal/core/lease_test.go",
+        "internal/boundary/sleep_test.go",
+        "docs/API-v1.md",
+        "docs/BOUNDARIES.md"
+      ],
+      "acceptance": [
+        "死进程标记过期后下一 tick 释放",
+        "活进程仍保留 60min 宽限",
+        "边界矩阵/API 状态图同步",
+        "全量测试/only-new/CI 通过",
+        "live 租约释放验证"
+      ],
+      "note": "MarkExpired 在已过期且 holder 已死时立即释放；当前 lease-9975f237 于 09:55:14 由 task_orphaned 清理，task-30d6a888 转 failed",
+      "evidence": "b012287；CI run 49194763397 success"
     }
   ],
   "deploy": {
     "policy": "auto_after_gates",
-    "lastDeployCommit": "4228277",
-    "lastDeployAt": "2026-12-07T00:15:00+08:00",
+    "lastDeployCommit": "b012287",
+    "lastDeployAt": "2026-12-14T12:05:00+08:00",
     "notes": "仅无 lease/pending、测试全绿、有回滚时自动部署；不自动做 schema/ACL/矩阵 enforce"
   },
   "research": {
@@ -392,9 +436,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-11T18:50:00+08:00",
-    "summary": "纯开发补齐：Wails 原生本地模型 tab、一键 grant 启动、GPU best-effort；桌面 hash 7F6E 已部署；tabs 场景 PASS。",
-    "next": ""
+    "at": "2026-12-14T12:05:00+08:00",
+    "summary": "通知策略/每日摘要 + 过期租约死进程快速释放；全量测试、only-new、CI 均通过；live b012287",
+    "next": "T7 逾期调研（RAR/capability 本地多模块适配）"
   },
   "waitingUntil": null,
   "blockedReason": null
