@@ -1,1 +1,1 @@
-# Autonomy Digest`n- T17 通知策略完成并部署 b800301：critical 穿透、失败类只外发 critical、24h 聚合、08:30 每日摘要`n- 全量测试通过；only-new 0；health ok`n- T18 待观察：桌面 legacy wechat_compat 与 server 待批准双源（历史）；每日审计状态变化 B 卡已发`n
+# Autonomy Digest`n- T17 通知策略/每日摘要：3542d56；失败类不逐条推手机，08:30 摘要落盘（daily-digest.jsonl/state），重启不丢`n- 全量测试通过；only-new 0；health ok`n
