@@ -692,12 +692,13 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 		probe = probes.Snapshot()
 	}
 	var (
-		events         []preempt.Event
-		ruleEvents     []ruleengine.AuditEvent
-		transitions    []core.LeaseTransition
-		rebased        bool
-		orphanRecords  []core.OrphanTaskRecord
-		forceReclaimed []core.Lease
+		events           []preempt.Event
+		ruleEvents       []ruleengine.AuditEvent
+		transitions      []core.LeaseTransition
+		rebased          bool
+		orphanRecords    []core.OrphanTaskRecord
+		forceReclaimed   []core.Lease
+		deadReapedLeases []core.Lease
 	)
 	// 走 UpdateIf：与 API 写共用同一把锁，避免丢更新；没变化就不写盘
 	err := db.UpdateIf(func(st *core.State) bool {
@@ -711,7 +712,16 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 				rebased = true
 			}
 		}
+		// 未到期但 holder 已死的租约：提前回收，不等 ExpiresAt（进程树 root 仍活着则保留）。
+		keptAlive, deadReaped := core.ReapDeadHolders(st.Leases, adapters.PIDAlive)
+		if len(deadReaped) > 0 {
+			st.Leases = keptAlive
+			deadReapedLeases = append(deadReapedLeases, deadReaped...)
+		}
 		kept, changed := core.MarkExpiredWithGrace(st.Leases, now, core.LeaseGrace, adapters.PIDAlive)
+		if len(deadReaped) > 0 {
+			changed = true
+		}
 		// MarkExpired 对「宽限期已过但 holder 仍活着」的租约只标记 overrun 并保留；
 		// 这里再加一道硬上限：超过 maxOverrun 后即使 holder 活着也回收，避免永久卡槽。
 		kept, reclaimed := core.ReclaimOverrun(kept, now, maxOverrun)
@@ -737,6 +747,21 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 			}
 			if fixed := core.ReconcileOrphanTasks(st, released); fixed > 0 {
 				orphanRecords = append(orphanRecords, core.OrphanTaskRecords(normalReleased)...)
+			}
+			// 提前回收造成的孤儿任务，用更准确的“持有进程已不在”原因覆盖旧 T6 文案。
+			if len(deadReapedLeases) > 0 {
+				byTask := make(map[string]bool, len(deadReapedLeases))
+				for _, l := range deadReapedLeases {
+					if strings.TrimSpace(l.TaskID) != "" {
+						byTask[l.TaskID] = true
+					}
+				}
+				for i := range st.Tasks {
+					t := &st.Tasks[i]
+					if t.Status == core.TaskFailed && byTask[t.ID] && t.FailureReason == core.OrphanTaskReason {
+						t.FailureReason = core.DeadHolderReapReason
+					}
+				}
 			}
 			// overrun 强制回收与「holder 已死」不同：进程可能还在跑，标 needsManual
 			// 并给出可操作的原因，提醒人工确认/清理。
@@ -798,6 +823,9 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 	for _, rec := range orphanRecords {
 		writeOrphanTaskEvent(db, rec, now)
 	}
+	for _, l := range deadReapedLeases {
+		writeDeadHolderReapEvent(db, l, now)
+	}
 	for _, l := range forceReclaimed {
 		writeOverrunReclaimEvent(db, l, now)
 	}
@@ -836,6 +864,21 @@ func writeOverrunReclaimEvent(db *store.DB, l core.Lease, now time.Time) {
 		log.Printf("警告：overrun 强制回收审计写入失败（租约已释放）：%v", err)
 	}
 	log.Printf("租约 overrun 强制回收：task=%s lease=%s holderPid=%d（超过到期 180 分钟）", l.TaskID, l.ID, l.HolderPID)
+}
+
+// writeDeadHolderReapEvent 记录“未到期但持有进程已死”的提前回收审计。
+func writeDeadHolderReapEvent(db *store.DB, l core.Lease, now time.Time) {
+	detail, err := json.Marshal(map[string]any{
+		"taskId": l.TaskID, "leaseId": l.ID, "title": l.Title,
+		"holderPid": l.HolderPID, "expiresAt": l.ExpiresAt, "reason": core.DeadHolderReapReason,
+	})
+	if err != nil {
+		return
+	}
+	if err := db.AppendEvent("lease_reaped_dead_holder", "arbiter", string(detail), core.NowRFC3339(now)); err != nil {
+		log.Printf("警告：死持有者租约回收审计写入失败（租约已释放）：%v", err)
+	}
+	log.Printf("死持有者租约提前回收：task=%s lease=%s holderPid=%d（未到期）", l.TaskID, l.ID, l.HolderPID)
 }
 
 // writeOrphanTaskEvent 记录一条任务因租约过期释放而自动转为 failed 的审计（T6）。

@@ -263,3 +263,23 @@ func TestMarkExpiredWithGraceUsesPerLeaseGrace(t *testing.T) {
 		t.Fatalf("超宽限且活进程应 overrun：%+v", kept)
 	}
 }
+func TestReapDeadHoldersBeforeExpiry(t *testing.T) {
+	now := d(2026, 12, 15, 2, 30)
+	alive := func(pid int) bool { return pid == 1234 }
+	lease := func(id string, holder int) Lease {
+		return Lease{ID: id, TaskID: "t-" + id, HolderPID: holder,
+			ExpiresAt: TimeOf(now.Add(2 * time.Hour))}
+	}
+	dead := lease("dead", 9999)
+	aliveL := lease("alive", 1234)
+	rootAlive := lease("rootalive", 9999)
+	rootAlive.ProcessReport = &ProcessReport{Root: ProcessRef{PID: 1234}}
+	noPID := lease("nopid", 0)
+	kept, reaped := ReapDeadHolders([]Lease{dead, aliveL, rootAlive, noPID}, alive)
+	if len(reaped) != 1 || reaped[0].ID != "dead" {
+		t.Fatalf("只应回收 dead 租约：%+v", reaped)
+	}
+	if len(kept) != 3 {
+		t.Fatalf("alive/rootAlive/noPID 应保留：%+v", kept)
+	}
+}

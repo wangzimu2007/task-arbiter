@@ -118,6 +118,32 @@ func LeaseGrace(l Lease) time.Duration {
 	return grace
 }
 
+// DeadHolderReapReason 是持有者进程已死、租约被提前回收时写入任务的原因。
+const DeadHolderReapReason = "持有进程已不在，租约已提前回收（可重新提交任务）"
+
+// ReapDeadHolders 扫描死持有者的租约（不等 ExpiresAt）。
+//
+// 只回收 HolderPID>0 且 PID 明确已死的租约；持有者活着、PID 未知的旧租约、
+// 以及 ProcessReport.root 仍活着的租约都保留，避免误伤仍在运行的任务。
+func ReapDeadHolders(leases []Lease, alive func(pid int) bool) (kept, reaped []Lease) {
+	if alive == nil {
+		return leases, nil
+	}
+	kept = make([]Lease, 0, len(leases))
+	for _, l := range leases {
+		if l.HolderPID <= 0 || alive(l.HolderPID) {
+			kept = append(kept, l)
+			continue
+		}
+		if l.ProcessReport != nil && l.ProcessReport.Root.PID > 0 && alive(l.ProcessReport.Root.PID) {
+			kept = append(kept, l)
+			continue
+		}
+		reaped = append(reaped, l)
+	}
+	return kept, reaped
+}
+
 // MarkExpiredWithGrace 是 MarkExpired 的可变宽限版本；graceFor 按单条租约计算。
 func MarkExpiredWithGrace(leases []Lease, now time.Time, graceFor func(Lease) time.Duration, alive func(pid int) bool) (kept []Lease, changed bool) {
 	kept = make([]Lease, 0, len(leases))

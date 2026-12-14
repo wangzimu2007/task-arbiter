@@ -20,13 +20,20 @@ func TestCheckLeaseHolderAllowsDeadHolderRelease(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	s := &Server{Server: &apibase.Server{Store: db, HolderPIDAlive: func(int) bool { return false }}}
-	lease := &core.Lease{ID: "lease-dead", TaskID: "task-dead", HolderPID: 9999, Expired: true}
+	lease := &core.Lease{ID: "lease-dead", TaskID: "task-dead", HolderPID: 9999}
 	req := httptest.NewRequest(http.MethodPost, "/api/release", nil)
 	if !s.checkLeaseHolder(req, lease, "lease_release") {
 		t.Fatal("死 holder 的 release 应放行")
 	}
 	if s.checkLeaseHolder(req, lease, "lease_renew") {
 		t.Fatal("死 holder 只应允许 release，不允许 renew")
+	}
+	// root 仍活：不能只凭 holder 已死放行。
+	rootAlive := *lease
+	rootAlive.ProcessReport = &core.ProcessReport{Root: core.ProcessRef{PID: 1234}}
+	s.HolderPIDAlive = func(pid int) bool { return pid == 1234 }
+	if s.checkLeaseHolder(req, &rootAlive, "lease_release") {
+		t.Fatal("ProcessReport.root 仍活着时不应放行")
 	}
 }
 

@@ -461,7 +461,7 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 
 ### `POST /api/release`
 
-> 持有进程已死且租约已过期时，普通本机调用方也可 release（写 `lease_release_by_dead_holder` 审计），不再要求桌面 token/同 PID；活 holder 仍只允许同 PID/reportToken/桌面。
+> 持有进程已死时（含未到期，提前收尾），普通本机调用方也可 release（写 `lease_release_by_dead_holder` 审计），不再要求桌面 token/同 PID；活 holder 或 `ProcessReport.root` 仍活着时仍只允许同 PID/reportToken/桌面。
 
 ```json
 {"taskId":"task-xxx","leaseId":"lease-xxx","result":"ok|signed|failed"}

@@ -497,6 +497,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		// 让本次 acquire 看到最新状态（测试里也不必等定时器）。事件属于旁路记录。
 		sweepEvents, _ := preempt.Sweep(st, now)
 		s.recordPreemptEvents(sweepEvents, "arbiter")
+		// 未到期但 holder 已死的租约先回收：否则会让 acquire 误报 blocked_by_non_yieldable。
+		s.reapDeadLeases(st, now)
 
 		t := FindTask(st, req.ID)
 		if t == nil {
@@ -956,12 +958,6 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		if !signin {
 			if ok, why := core.Allocate(st.Leases, admitNeed, admitCapacity); !ok {
-				// 卡模式下把笼统的「gpu:1 槽位不足」换成含卡名的文案（同卡容量 1）。
-				if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
-					if reason := cardSlotReason(st.Leases, cardModel, cardDecision.Key); reason != "" {
-						why = reason
-					}
-				}
 				blockers := core.Blockers(st.Leases, admitNeed)
 				prioCtx := apibase.PriorityContext(st, now)
 				cfg := preempt.DefaultConfig()
@@ -1041,9 +1037,13 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if len(blockers) > 0 {
-					detail := "占用的任务不可让路（签到/游戏/手动/P-1）：" + why
+					whyWithCard := why
+					if name := blockedCardName(cardModel, blockers); name != "" && !strings.Contains(whyWithCard, name) {
+						whyWithCard += "（" + name + "）"
+					}
+					detail := "占用的任务不可让路（签到/游戏/手动/P-1）：" + blockedDetail(whyWithCard, holders)
 					if blockedByManual {
-						detail = "持有者让路超时/需人工处理（阶段 1 不杀进程）：" + why
+						detail = "持有者让路超时/需人工处理（阶段 1 不杀进程）：" + blockedDetail(whyWithCard, holders)
 					}
 					body := errBody("blocked_by_non_yieldable", detail)
 					body["holders"] = holders
@@ -1310,21 +1310,52 @@ func withoutCardKeys(res map[string]int) map[string]int {
 	return out
 }
 
-// cardSlotReason 生成卡模式下的槽位不足文案（含卡键与卡名，capacity 恒为 1）。
-func cardSlotReason(leases []core.Lease, model gpucards.Model, key string) string {
-	card, ok := model.CardByKey(key)
-	if !ok {
-		return ""
+// blockedCardName 从真正挡路的租约资源里找卡名；不猜 cardDecision.Key。
+func blockedCardName(model gpucards.Model, blockers []core.Lease) string {
+	for _, b := range blockers {
+		for key := range b.Resources {
+			if !gpucards.IsCardKey(key) {
+				continue
+			}
+			if card, ok := model.CardByKey(key); ok {
+				return card.Name
+			}
+		}
 	}
-	used := 0
-	for i := range leases {
-		used += leases[i].Resources[key]
+	return ""
+}
+
+// blockedDetail 生成 blocked_by_non_yieldable 的可读说明：真实资源不足 + 占用任务/租约/解锁时间。
+// 不再用 cardDecision.Key 猜卡，也不输出「槽位不足：可用 1/1」这类自相矛盾文案。
+func blockedDetail(why string, holders []map[string]any) string {
+	parts := make([]string, 0, len(holders))
+	for _, h := range holders {
+		title := strings.TrimSpace(fmt.Sprint(h["title"]))
+		taskID := strings.TrimSpace(fmt.Sprint(h["taskId"]))
+		leaseID := strings.TrimSpace(fmt.Sprint(h["leaseId"]))
+		expires := strings.TrimSpace(fmt.Sprint(h["expiresAt"]))
+		if title == "" || title == "<nil>" {
+			title = taskID
+		}
+		if title == "" {
+			continue
+		}
+		part := title
+		if taskID != "" && taskID != "<nil>" {
+			part += "（" + taskID + "）"
+		}
+		if leaseID != "" && leaseID != "<nil>" {
+			part += " 租约 " + leaseID
+		}
+		if expires != "" && expires != "<nil>" {
+			part += "，至 " + expires
+		}
+		parts = append(parts, part)
 	}
-	free := 1 - used
-	if free < 0 {
-		free = 0
+	if len(parts) == 0 {
+		return why
 	}
-	return fmt.Sprintf("%s（%s）槽位不足：可用 %d/1", card.Key, card.Name, free)
+	return why + "；占用任务：" + strings.Join(parts, "、")
 }
 
 // isBlockingLease 判断租约 id 是否在冲突列表里（让路请求只发给真正挡路的租约）。
