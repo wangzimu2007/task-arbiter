@@ -1,1 +1,1 @@
-# Autonomy Digest`n- T16 Runtime-Batch mode 回填完成：d793740；Manual/Auto=background；check-foreground-truth exit0`n- T15 acquire 409 审计已部署 cb4bfe6`n- T14 claims 模型仍 pending（docs/CLAIMS-MODEL.md）`n
+# Autonomy Digest`n- T17 通知策略完成并部署 b800301：critical 穿透、失败类只外发 critical、24h 聚合、08:30 每日摘要`n- 全量测试通过；only-new 0；health ok`n- T18 待观察：桌面 legacy wechat_compat 与 server 待批准双源（历史）；每日审计状态变化 B 卡已发`n

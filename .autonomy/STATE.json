@@ -289,6 +289,27 @@
         "check-foreground-truth exit0"
       ],
       "note": "d793740 已部署；两条 live mode=background；checker 一致"
+    },
+    {
+      "id": "T17",
+      "title": "通知策略与每日摘要",
+      "status": "done",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/notify/",
+        "internal/apibase/",
+        "internal/api/tasks/",
+        "cmd/arbiter/",
+        "docs/"
+      ],
+      "acceptance": [
+        "critical 穿透免打扰",
+        "失败类只外发 critical",
+        "24h 聚合",
+        "08:30 每日摘要",
+        "全量测试/only-new 通过"
+      ],
+      "note": "b800301 已部署；摘要每天 08:30；失败类不再即时推手机"
     }
   ],
   "deploy": {
