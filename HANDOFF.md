@@ -810,3 +810,19 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U8 延期队列挂 ~6.4 天｜U9 `task-15273590` 挂 ~141h｜U10 **SendKey 仍未吊销（需用户）**｜U11 soak 无新一轮。
   清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-14 14:00 谷时收工
+
+- 本窗口 8 个提交：**T7 RAR 调研完成**（`e779f4e`，账本 `nextAt` 推到 12-17 12:05；上一轮的 research 逾期已解）+
+  lease 生命周期清理（`b012287` 过期租约持有者已死即释放，09:54 已部署；
+  `4285c72`/`51208bb` model-safe cleanup + **默认 dry-run**、`0155954` `lease_expired` 只进应用内，**未部署**）。
+- **服务落后 7 个提交**：`/api/health` 是 `b012287`（pid 32172，09:54 起），HEAD 是 `0155954`（13:08）；
+  `b012287..HEAD` 18 文件 +497/−210。谷时部署后要验 dry-run 不真删、死持有者释放、通知分层。
+- **digest 实测**：`daily-digest.state.json` → `lastDigestAt=2026-12-14T14:00:14`（真跑过）；`jsonl` 0 字节
+  （无失败事件）→ 聚合/去重/重启不丢**还没有样本可验**。
+- 未 push = **0**。
+- 未验证：U1 **服务落后 7 提交**（含安全向 dry-run 默认）｜U2 cleanup/dead-holder 只有单测｜
+  U3 digest 聚合/去重/重启不丢未验｜U4 research 两套真相（`/api/state.research` 仍 null）｜
+  U5 45 条 lint 债｜U6 真实大模型 `grant+start` 未跑｜U7 延期队列 ~7 天 / `task-15273590` ~148h｜
+  U8 **SendKey 仍未吊销（需用户）**｜U9 soak 无新一轮。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

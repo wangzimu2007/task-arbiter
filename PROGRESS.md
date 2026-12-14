@@ -2489,3 +2489,37 @@ reviewer 用 `go test -overlay` 做了四组正反例（锁屏+探针不可用 �
 | U11 | soak 无新一轮 | 最新仍是 12-04（24.03h/288 采样/13 pid） | 目录列表 | 定策略：每轮谷时固定起，或只在发布后跑 24h |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-14，谷时结束）· research 逾期已解，但服务落后 7 个提交
+
+09:00–14:00 共 **8 个提交**，两件事：**T7 RAR 调研做完**（上一轮的逾期项清了）、
+lease 生命周期清理（过期租约持有者已死就释放、cleanup 默认 dry-run）。
+
+### 本窗口完成
+
+| 提交 | 内容 |
+|---|---|
+| `e779f4e` 12:05 | `docs(autonomy): complete T7 RAR research` —— 账本 `lastAt=12-14 12:05`、**`nextAt` 推到 12-17 12:05**；topics 剩「PPT/修图模块接口与资源声明模式（待做）」 |
+| `b012287` 09:54 | `fix(lease): release expired lease once holder is dead` —— 已部署（pid 32172，09:54 起） |
+| `4285c72` `51208bb` `997669e` `473cbf5` `0155954` 12:57–13:08 | `feat(tasks): model-safe cleanup + dead-holder release`、**`cleanup` 默认 dry-run**、单测 `cleanup_holder_test`/`lease_test`、`lease_expired stays in-app` 通知分层测试（18 文件 +497/−210） |
+
+**digest 实测**：`data\logs\daily-digest.state.json` → `lastDigestAt=2026-12-14T14:00:14`（14:00 真跑了一次）；
+`daily-digest.jsonl` **0 字节**（当前没有失败事件）。说明新代码下 digest 能跑起来，但**没有失败样本可验聚合/去重**。
+
+**仓库/线上**：未 push = **0**；服务 `/api/health` → `b012287`、pid 32172（09:54 起，uptime ≈4.1h）。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **服务落后 7 个提交** | 部署是 `b012287`（09:54），HEAD 是 `0155954`（13:08）；`b012287..HEAD` 有 7 个提交、18 文件 +497/−210，**含 `cleanup` 默认 dry-run 这个安全向改动** | `git log b012287..HEAD`；`/api/health` commit | 谷时部署一次，部署后验：`cleanup` 默认 dry-run（不真删）、dead-holder 释放、`lease_expired` 只进应用内 |
+| U2 | cleanup / dead-holder 只在单测层 | `cleanup_holder_test.go` +90、`lease_test.go` +34，但线上还是旧行为（未部署） | 同上 | 随 U1 部署后补一次真机冒烟（造一条过期租约 → 持有者 PID 不存在 → 看是否释放且审计） |
+| U3 | **digest 的聚合/去重/重启不丢仍未验** | 14:00 跑过，但 `jsonl` 是 0 字节——**没有失败事件样本**；08:30 的正常调度也还没在新代码下跑过 | `daily-digest.state.json` = 14:00:14；`jsonl` 0 B | 造 3 条失败事件（不同 taskId + 同 taskId）看摘要是否一条；再重启服务看未发送项是否还在；明早 08:30 复核 |
+| U4 | research 两套真相仍未定 | 账本已推进（`nextAt=12-17 12:05`），但 `/api/state.research` 仍是 **null** | 两次实测 | 定真相源（写回 state 或明确以账本为准）；**逾期本身已解** |
+| U5 | 45 条 lint 债未 triage | 台账 `docs/LINT-TRIAGE-20261212.md` | — | 分批 triage：真修 / 带理由 `//nolint` / 关闭 |
+| U6 | 真实大模型 `grant+start` 仍未跑 | 小模型 Ollama 32K 已验全链；262K/128K/Inkling（19–23GB）没用桌面 grant 跑过 | `.handoff/20261211-181500-local-models-final.md` | 谷时**在桌面点一次**「一键授权并启动」跑 `inkling-2-mini`，回填 `vramPeakGB` |
+| U7 | 延期队列挂 **~7 天** / `task-15273590` 挂 **~148h** | 仍是 12-07 那条、`reason` 空串、无消费端；任务仍 `approved` 无租约无结果 | 目录；`/api/state` | 补 reason + 加消费端/告警；任务处置或删除 |
+| U8 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U9 | soak 无新一轮 | 最新仍是 12-04 | 目录列表 | 定策略 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

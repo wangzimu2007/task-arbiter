@@ -1297,3 +1297,20 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 `task-15273590` 挂 ~141h 仍 approved**：处置或删除。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
 - [ ] **P2 soak 无新一轮**：最新仍是 12-04；定策略。
+
+## 2026-12-14 14:00（谷时收工）
+
+- [ ] **P1 服务落后 7 个提交**：部署 `b012287`（09:54），HEAD `0155954`（13:08）；`b012287..HEAD` 18 文件
+  +497/−210，含 **`cleanup` 默认 dry-run** 这个安全向改动与 dead-holder release。谷时部署后验：
+  dry-run 不真删、死持有者租约能释放、`lease_expired` 只进应用内。
+- [ ] **P2 cleanup / dead-holder 只有单测**：`cleanup_holder_test.go` +90、`lease_test.go` +34；
+  线上旧行为。部署后补一次真机冒烟（造过期租约 → 持有者 PID 不存在 → 释放 + 审计）。
+- [ ] **P2 digest 聚合/去重/重启不丢未验**：14:00 跑过（`lastDigestAt=14:00:14`）但 `daily-digest.jsonl`
+  **0 字节**，没有失败样本；08:30 正常调度也未在新代码下跑。造 3 条失败（不同+相同 taskId）验摘要只一条，
+  重启后再看未发送项是否保留。
+- [ ] **P2 research 两套真相仍未定**：账本已推进（`nextAt=12-17 12:05`），`/api/state.research` 仍 null。
+  （**逾期本身已解**：T7 RAR 12-14 12:05 完成。）
+- [ ] **P2 45 条 lint 债未 triage**：`docs/LINT-TRIAGE-20261212.md`。
+- [ ] **P2 真实大模型 `grant+start` 未跑**：谷时在桌面点「一键授权并启动」跑 `inkling-2-mini`。
+- [ ] **P2 延期队列挂 ~7 天 / `task-15273590` 挂 ~148h**。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
