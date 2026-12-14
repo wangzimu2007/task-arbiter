@@ -20,7 +20,7 @@ func TestDailyDigestText(t *testing.T) {
 	if title != "每日摘要：2026-12-14" {
 		t.Fatalf("标题不对：%q", title)
 	}
-	if !strings.Contains(body, "2 条失败任务") || !strings.Contains(body, "每日审计") || !strings.Contains(body, "Civitai 每日Buzz") {
+	if !strings.Contains(body, "2 个任务失败") || !strings.Contains(body, "每日审计") || !strings.Contains(body, "Civitai 每日Buzz") {
 		t.Fatalf("摘要内容不对：%q", body)
 	}
 }
@@ -70,10 +70,11 @@ func TestDailyDigestScheduledAt0830(t *testing.T) {
 	t0830 := time.Date(2026, 12, 14, 8, 30, 0, 0, time.Local)
 	s.MaybeSendDailyDigest(t0830)
 	logPath, statePath := s.dailyDigestPaths()
-	if _, err := os.Stat(statePath); err != nil {
-		t.Fatalf("08:30 应写摘要状态：%v", err)
+	// 没有可用渠道时摘要不能被消费，必须留到下次重试。
+	if _, err := os.Stat(statePath); err == nil {
+		t.Fatal("无渠道发送失败时不应写已消费状态")
 	}
-	if got, _ := os.ReadFile(logPath); len(got) != 0 { //nolint:gosec // t.TempDir 夹具路径
-		t.Fatalf("发送后日志应清空：%q", got)
+	if got, _ := os.ReadFile(logPath); len(got) == 0 { //nolint:gosec // t.TempDir 夹具路径
+		t.Fatal("无渠道发送失败时应保留摘要日志")
 	}
 }

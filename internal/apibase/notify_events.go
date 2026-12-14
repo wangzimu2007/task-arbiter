@@ -59,6 +59,8 @@ const (
 	NotifyEventServiceDegraded = "service_degraded"
 	// NotifyEventServiceRecovered：服务从降级恢复。
 	NotifyEventServiceRecovered = "service_recovered"
+	// NotifyEventDailyDigest：每日失败摘要（汇总事件，不是失败本身）。
+	NotifyEventDailyDigest = "task_daily_digest"
 )
 
 // NotifyEventSeverity 返回业务事件的默认严重度。
@@ -139,7 +141,7 @@ func normalizeNotifyEvent(ev NotifyEvent) NotifyEvent {
 // dispatchNotifyEvent 同步分发一条事件（异步外壳见 NotifyEvent）。
 //
 // 全局策略每次现读设置：用户在设置页改完开关/免打扰立刻生效，与 /api/notify/send 一致。
-func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
+func (s *Server) dispatchNotifyEvent(ev NotifyEvent) (report notify.DispatchReport) {
 	settings, err := s.Store.Settings()
 	if err != nil {
 		// 读设置失败属于旁路故障：事件丢弃，主流程早已完成。
@@ -168,6 +170,9 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 		CriticalBypassQuiet: true,
 	}
 	switch ev.Event {
+	case NotifyEventDailyDigest:
+		// 每日摘要是独立汇总，不受渠道 warn/info 下限影响；仍尊重总开关/免打扰。
+		pol.IgnoreChannelMinSeverity = true
 	case NotifyEventTaskReportedFailed:
 		// 普通任务失败：手机只收 critical；同标题+结果 24h 只外发一次。
 		pol.MinSeverity = notify.SeverityCritical
@@ -176,7 +181,7 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 		// 失败/过期类只到 critical 通道；待批准/让路仍按原级别。
 		pol.MinSeverity = notify.SeverityCritical
 	}
-	report := s.notifyManager().Dispatch(ctx, notify.Message{
+	report = s.notifyManager().Dispatch(ctx, notify.Message{
 		Severity:  ev.Severity,
 		Title:     ev.Title,
 		Body:      ev.Body,
@@ -207,6 +212,7 @@ func (s *Server) dispatchNotifyEvent(ev NotifyEvent) {
 		BodyHash: notifylog.HashBody(ev.Title, ev.Body), BodyLen: len([]rune(ev.Body)),
 		LatencyMS: time.Since(started).Milliseconds(),
 	})
+	return report
 }
 
 // ---- 业务事件便捷构造（severity/去重键集中在这里，业务代码不重复拼）----

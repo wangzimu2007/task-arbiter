@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/wangzimu2007/task-arbiter/internal/notify"
 	"time"
 )
 
@@ -70,7 +72,7 @@ func (s *Server) recordDailyDigestItem(ev NotifyEvent, now time.Time) {
 }
 
 // MaybeSendDailyDigest 每天 08:30 发一条摘要；无失败不发。
-// 只由 60s tick 调用；文件锁 + state 保证重启后不重复发。
+// 只由 60s tick 调用；发送成功后才会消费日志，发送失败/无渠道时留到下次重试。
 func (s *Server) MaybeSendDailyDigest(now time.Time) {
 	if s == nil || s.Store == nil {
 		return
@@ -78,32 +80,45 @@ func (s *Server) MaybeSendDailyDigest(now time.Time) {
 	if now.Hour() < dailyDigestHour || (now.Hour() == dailyDigestHour && now.Minute() < dailyDigestMinute) {
 		return
 	}
+	settings, err := s.Store.Settings()
+	if err != nil {
+		return
+	}
+	if !settings.EffectiveNotifyEnabled() || notify.InQuietHours(settings.QuietFrom, settings.QuietTo, now) {
+		return
+	}
 	logPath, statePath := s.dailyDigestPaths()
 	s.dailyDigestMu.Lock()
 	items, err := readDigestItems(logPath, readDigestLastAt(statePath), now.Add(-24*time.Hour))
+	s.dailyDigestMu.Unlock()
 	if err != nil {
-		s.dailyDigestMu.Unlock()
 		log.Printf("每日摘要：读取失败：%v", err)
 		return
 	}
-	if err := writeDigestState(statePath, now); err != nil {
-		log.Printf("每日摘要：写状态失败：%v", err)
-	}
-	if err := trimDigestLog(logPath, now); err != nil {
-		log.Printf("每日摘要：裁剪日志失败：%v", err)
-	}
-	s.dailyDigestMu.Unlock()
 	if len(items) == 0 {
+		s.dailyDigestMu.Lock()
+		_ = writeDigestState(statePath, now)
+		_ = trimDigestLog(logPath, now)
+		s.dailyDigestMu.Unlock()
 		return
 	}
 	title, body := dailyDigestText(now.Format("2006-01-02"), items)
-	s.NotifyEvent(NotifyEvent{
-		Event:     "task_daily_digest",
+	report := s.dispatchNotifyEvent(NotifyEvent{
+		Event:     NotifyEventDailyDigest,
 		Severity:  "warn",
 		Title:     title,
 		Body:      body,
 		DedupeKey: "daily_digest:" + now.Format("2006-01-02"),
 	})
+	if report.Sent == 0 {
+		// 没发到任何渠道：不消费日志，下个 tick 继续重试（总开关/免打扰已在上方挡掉）。
+		log.Printf("每日摘要：没有可发送渠道，保留 %d 条失败项待重试", len(items))
+		return
+	}
+	s.dailyDigestMu.Lock()
+	_ = writeDigestState(statePath, now)
+	_ = trimDigestLog(logPath, now)
+	s.dailyDigestMu.Unlock()
 }
 
 func readDigestLastAt(path string) time.Time {
@@ -209,7 +224,7 @@ func dailyDigestText(date string, items []digestItem) (string, string) {
 	if len(shown) > max {
 		shown = shown[:max]
 	}
-	body := fmt.Sprintf("每日摘要（%s 08:30）：期间 %d 条失败任务", date, len(names))
+	body := fmt.Sprintf("每日摘要（%s 08:30）：期间 %d 个任务失败", date, len(names))
 	if len(names) > len(shown) {
 		body += fmt.Sprintf("（显示前 %d 条）", len(shown))
 	}

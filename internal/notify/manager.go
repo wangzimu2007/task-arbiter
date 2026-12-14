@@ -74,6 +74,8 @@ type Policy struct {
 	MinSeverity string
 	// DedupeWindow>0 时覆盖 Manager 的默认去重窗口（用于 24h 同类失败聚合）。
 	DedupeWindow time.Duration
+	// IgnoreChannelMinSeverity=true 时忽略渠道自带 minSeverity（每日摘要专用）。
+	IgnoreChannelMinSeverity bool
 }
 
 // Delivery 是一条发送记录（API 的 /api/notify/deliveries 直接返回这个形状）。
@@ -394,7 +396,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 			t.skipStatus = DeliveryInvalidConfig
 		} else if !ch.Enabled {
 			t.skipStatus = DeliverySkippedDisabled
-		} else if SeverityRank(msg.Severity) < SeverityRank(effectiveMinSeverity(ch.MinSeverity, pol.MinSeverity)) {
+		} else if !pol.IgnoreChannelMinSeverity && SeverityRank(msg.Severity) < SeverityRank(effectiveMinSeverity(ch.MinSeverity, pol.MinSeverity)) {
 			t.skipStatus = DeliverySkippedSeverity
 		} else if ch.QuietHours.Active(now) && !criticalBypass {
 			t.skipStatus = DeliverySkippedQuiet
@@ -420,7 +422,7 @@ func (m *Manager) Dispatch(ctx context.Context, msg Message, pol Policy) Dispatc
 			if !ok || provider.Validate(normalizeConfig(ch.Config)) != nil {
 				continue
 			}
-			if !ch.Enabled || SeverityRank(msg.Severity) < SeverityRank(effectiveMinSeverity(ch.MinSeverity, pol.MinSeverity)) || (ch.QuietHours.Active(now) && !criticalBypass) {
+			if !ch.Enabled || (!pol.IgnoreChannelMinSeverity && SeverityRank(msg.Severity) < SeverityRank(effectiveMinSeverity(ch.MinSeverity, pol.MinSeverity))) || (ch.QuietHours.Active(now) && !criticalBypass) {
 				continue
 			}
 			targets = append(targets, target{ch: ch, provider: provider})

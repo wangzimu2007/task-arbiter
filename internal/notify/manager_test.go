@@ -339,3 +339,11 @@ func TestDispatchPolicyDedupeWindow(t *testing.T) {
 		t.Fatalf("24h 后应重新发送：%v", report)
 	}
 }
+func TestDispatchIgnoreChannelMinSeverity(t *testing.T) {
+	h := newDispatchHarness(t, nil)
+	h.addWebhook("ch-critical", func(c *Channel) { c.MinSeverity = SeverityCritical })
+	report := h.mgr.Dispatch(t.Context(), h.message(), Policy{Enabled: true, IgnoreChannelMinSeverity: true})
+	if report.Sent != 1 {
+		t.Fatalf("摘要应忽略渠道 minSeverity：%+v", report)
+	}
+}

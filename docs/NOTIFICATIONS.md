@@ -787,5 +787,8 @@ curl http://127.0.0.1:8787/api/notify/deliveries?limit=20
 - **失败类只外发 critical**：`task_failed` / `task_reported_failed` / `task_dep_failed` / `lease_expired` / `lease_overrun` 的外部渠道下限为 critical；`warn` 只进应用内/发送记录，不推手机。
 - **同类失败 24h 聚合**：`task_reported_failed` 以「标题 + result」为键，24 小时内只外发一次；应用内/审计仍保留。
 - **失败正文**：补充退出码与运行记录文件名（不含完整路径）；标题为「任务结果失败：<标题>」。
+
+- **摘要可靠性**：只有至少一个渠道发送成功才裁剪日志/写已消费状态；无渠道、发送失败或通知关闭/免打扰时保留待重试。摘要事件忽略渠道 `minSeverity`（仍尊重总开关/免打扰）。
+
 - 待批准仍有桌面 legacy `wechat_compat` 与 server 事件双源（#1182/#1183 实测）；属桌面兼容层，需单独收口。
 
