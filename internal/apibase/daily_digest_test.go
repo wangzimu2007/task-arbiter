@@ -64,7 +64,7 @@ func TestDailyDigestScheduledAt0830(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	s := &Server{Store: db, DataDir: dir}
+	s := &Server{Store: db, DataDir: dir, NotifyEventsSync: true}
 	s.recordDailyDigestItem(NotifyEvent{Event: NotifyEventTaskReportedFailed, Title: "昨日失败"}, time.Date(2026, 12, 14, 3, 40, 0, 0, time.Local))
 
 	t0830 := time.Date(2026, 12, 14, 8, 30, 0, 0, time.Local)
