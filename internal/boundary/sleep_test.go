@@ -16,7 +16,7 @@ import (
 // 因此这里直接给纯函数传入跳变后的 now，不依赖真实时间流逝。
 
 // 睡眠 30 分钟：60 分钟 TTL 的租约不应过期；再睡 2 小时（累计远超 TTL）→ 标过期；
-// 宽限期过后持有进程还活着 → overrun（仍保留）；进程已死 → 释放。
+// 宽限期过后持有进程还活着 → overrun（仍保留）；进程已死在标记过期后下一 tick 即释放。
 func TestSleepLeaseTTLStillCountsAsElapsed(t *testing.T) {
 	const grace = 60 * time.Minute
 	alive := func(pid int) bool { return pid == 1234 }

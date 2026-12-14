@@ -70,6 +70,25 @@ func TestMarkExpired(t *testing.T) {
 		t.Fatalf("宽限内应保留：kept=%d changed=%v", len(kept), changed)
 	}
 
+	// 3b) 过期、持有进程已死、仍在宽限内：立即释放，不等 grace
+	l3b := base("c2", now.Add(-10*time.Minute))
+	exp3b := TimeOf(now.Add(-10 * time.Minute))
+	l3b.Expired = true
+	l3b.ExpiredAt = &exp3b
+	l3b.HolderPID = 9999
+	kept, changed = MarkExpired([]Lease{l3b}, now, grace, alive)
+	if len(kept) != 0 || !changed {
+		t.Fatalf("死进程在宽限内也应释放：kept=%d changed=%v", len(kept), changed)
+	}
+
+	// 3c) 过期、持有进程活着、仍在宽限内：保留
+	l3c := l3b
+	l3c.HolderPID = 1234
+	kept, changed = MarkExpired([]Lease{l3c}, now, grace, alive)
+	if len(kept) != 1 || changed {
+		t.Fatalf("活进程在宽限内应保留：kept=%d changed=%v", len(kept), changed)
+	}
+
 	// 4) 超过宽限但持有进程活着：保留 + overrun
 	l4 := base("d", now.Add(-2*time.Hour))
 	exp4 := TimeOf(now.Add(-2 * time.Hour))

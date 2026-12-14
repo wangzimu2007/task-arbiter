@@ -54,7 +54,7 @@
 ### 客户端必须遵守的三条
 
 1. **`fail-open` 只用于「连不上」**，不能用于「明确拒绝」——`not approved` / `reserved_now` / `blocked_by_non_yieldable` 是确定性拒绝，等多久都不会变。
-2. **释放前必须 release**，用 `try/finally`；否则槽位要等 `TTL + expiredGraceMin` 才回收。
+2. **释放前必须 release**，用 `try/finally`；否则槽位要等 `TTL + expiredGraceMin` 才回收；持有进程已死的租约在标记过期的下一轮 tick 立即释放，不再等满宽限。
 3. **长任务用 `renew` 心跳**，不要靠拉长 TTL。
 
 ---
@@ -95,7 +95,7 @@ running ──P-1 请求方显式确认 + 让路宽限期已过──▶ 强制�
 ### 租约（lease）
 
 ```
-active ──超过 expiresAt──▶ expired（仍占槽）──超过宽限 60min 且进程已死──▶ 释放
+active ──超过 expiresAt──▶ expired（仍占槽；下一 tick 进程已死则释放，活进程等宽限）
                               │
                               └──持有进程仍存活──▶ overrun=true，继续占槽，最长 180min
 

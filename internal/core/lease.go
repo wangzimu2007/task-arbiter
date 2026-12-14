@@ -92,8 +92,9 @@ func Allocate(leases []Lease, need map[string]int, capacity map[string]int) (boo
 // MarkExpired 处理过期与回收：
 //
 //	now > ExpiresAt          → 标 Expired（仍占槽）
-//	超过 grace 且持有进程已死 → 释放（从返回结果中去掉）
-//	超过 grace 但进程还活着   → 保留并标 Overrun（用户要求：不强制杀停）
+//	过期且 holder 仍活着 → 标记 Expired；等 grace
+//	holder 已死           → 标记过期的下一轮 tick 立即释放，不等 grace
+//	超过 grace 但进程还活着 → 保留并标 Overrun（用户要求：不强制杀停）
 //
 // alive 为 nil 时视为"无法判断"，按已死处理（保守释放，避免永久卡槽）。
 func MarkExpired(leases []Lease, now time.Time, grace time.Duration, alive func(pid int) bool) (kept []Lease, changed bool) {
@@ -109,6 +110,12 @@ func MarkExpired(leases []Lease, now time.Time, grace time.Duration, alive func(
 			l.ExpiredAt = &t
 			changed = true
 			kept = append(kept, l)
+			continue
+		}
+		// 死进程没有“到安全点”的概念：标记过期的下一轮 tick 直接释放。
+		// 活进程/无法判断的持有者仍等完 grace，避免误伤正常收尾。
+		if l.HolderPID > 0 && alive != nil && !alive(l.HolderPID) {
+			changed = true
 			continue
 		}
 		base := l.ExpiresAt.Std()
