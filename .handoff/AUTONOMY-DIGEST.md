@@ -6,3 +6,4 @@
 - 下一项：T7 调研（RAR/capability 本地多模块适配）；当前有他人活跃租约，不动。
 
 - 2026-12-14 12:10：T7 逾期调研完成（RAR/capability 本地适配），结论 `.handoff/20261214-1205-调研-模块授权RAR.md`；nextAt=2026-12-17。
+- 2026-12-14 13:00：生命周期收尾 `4285c72`：死 holder release、模型 cleanup 端点、宽限按 TTL、lease_expired 只进应用内；定向测试过，reserved 窗口不跑全量/不部署，等 00:00。

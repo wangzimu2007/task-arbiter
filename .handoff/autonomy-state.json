@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-14T12:10:00+08:00",
+  "updatedAt": "2026-12-14T13:00:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "done",
-  "nextTaskId": "",
+  "currentPhase": "lifecycle-cleanup",
+  "nextTaskId": "LEASE-2",
   "tasks": [
     {
       "id": "T0",
@@ -407,6 +407,33 @@
       ],
       "note": "MarkExpired 在已过期且 holder 已死时立即释放；当前 lease-9975f237 于 09:55:14 由 task_orphaned 清理，task-30d6a888 转 failed",
       "evidence": "b012287；CI run 49194763397 success"
+    },
+    {
+      "id": "LEASE-2",
+      "title": "租约/任务生命周期主动收尾（死holder release、模型清理、动态宽限、通知分档）",
+      "status": "in_progress",
+      "dependsOn": [],
+      "writeScope": [
+        "internal/core/lease.go",
+        "internal/api/tasks/holder_guard.go",
+        "internal/api/tasks/cleanup.go",
+        "internal/apibase/notify_events.go",
+        "cmd/arbiter/main.go",
+        "docs/API-v1.md",
+        "docs/AUDIT-LOG.md",
+        "docs/NOTIFICATIONS.md",
+        "docs/BOUNDARIES.md"
+      ],
+      "acceptance": [
+        "死 holder release 不要求桌面/同 PID",
+        "POST /api/tasks/cleanup 支持 dryRun/批量/审计且跳过 active lease",
+        "宽限按 TTL 分级",
+        "lease_expired 只进应用内",
+        "全量测试/only-new/CI 通过",
+        "部署后 health 复验"
+      ],
+      "note": "代码+定向测试完成，commit 4285c72；当前 reserved 只做轻测，00:00 后补全量测试/部署",
+      "evidence": "4285c72；targeted tests pass"
     }
   ],
   "deploy": {
@@ -436,10 +463,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-14T12:10:00+08:00",
-    "summary": "通知策略/每日摘要 + 死进程租约快速释放；CI b012287 success；补做 T7 RAR/capability 调研",
-    "next": ""
+    "at": "2026-12-14T13:00:00+08:00",
+    "summary": "实现死 holder release、模型 cleanup 端点、动态宽限、lease_expired 应用内；定向测试通过，等待 free 窗全量/部署",
+    "next": "00:00 后全量测试 + only-new + 部署 4285c72"
   },
-  "waitingUntil": null,
+  "waitingUntil": "2026-12-15T00:00:00+08:00",
   "blockedReason": null
 }
