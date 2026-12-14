@@ -369,7 +369,7 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 {"ids":["task-a","task-b"],"dryRun":false}
 ```
 
-- 默认 `dryRun=true` 语义由调用方显式给；建议先预览；
+- **省略 `dryRun` = 预览**；必须显式 `"dryRun":false` 才删除；建议先预览；
 - 最多 200 条；带 active lease 的任务跳过；
 - 删除写 `task_cleanup` 审计（dry-run 不写删除事件）；
 - `running / done` 不允许，历史保留。

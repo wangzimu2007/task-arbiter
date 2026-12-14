@@ -21,8 +21,9 @@ type cleanupRequest struct {
 	IDs          []string `json:"ids"`
 	Status       string   `json:"status"`
 	OlderThanMin int      `json:"olderThanMin"`
-	DryRun       bool     `json:"dryRun"`
-	Limit        int      `json:"limit"`
+	// DryRun 用指针区分「未传=默认预览」与「显式 false=确认删除」。
+	DryRun *bool `json:"dryRun"`
+	Limit  int   `json:"limit"`
 }
 
 type cleanupSkip struct {
@@ -42,6 +43,10 @@ func (s *Server) handleTaskCleanup(w http.ResponseWriter, r *http.Request) {
 	var req cleanupRequest
 	if !s.Decode(w, r, &req) {
 		return
+	}
+	dryRun := true
+	if req.DryRun != nil {
+		dryRun = *req.DryRun
 	}
 	if req.Limit <= 0 {
 		req.Limit = 50
@@ -108,16 +113,16 @@ func (s *Server) handleTaskCleanup(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			matched = append(matched, t.ID)
-			if req.DryRun {
+			if dryRun {
 				kept = append(kept, t)
 				continue
 			}
 			deleted = append(deleted, t.ID)
 		}
 		st.Tasks = kept
-		if req.DryRun || len(deleted) == 0 {
+		if dryRun || len(deleted) == 0 {
 			return http.StatusOK, map[string]any{
-				"ok": true, "dryRun": req.DryRun, "matched": matched,
+				"ok": true, "dryRun": dryRun, "matched": matched,
 				"deleted": []string{}, "skipped": skipped,
 			}
 		}
@@ -131,7 +136,7 @@ func (s *Server) handleTaskCleanup(w http.ResponseWriter, r *http.Request) {
 			"deleted": deleted, "skipped": skipped,
 		}
 	})
-	if !req.DryRun {
+	if !dryRun {
 		for _, id := range deleted {
 			s.RevokeExecutionTokensForTask(id)
 		}

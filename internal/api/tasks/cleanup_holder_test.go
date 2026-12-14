@@ -68,7 +68,7 @@ func TestTaskCleanupDryRunAndActiveLease(t *testing.T) {
 		t.Fatalf("dry-run 不应删任务：%d", len(got.Tasks))
 	}
 
-	rec := post(`{"status":"approved"}`)
+	rec := post(`{"status":"approved","dryRun":false}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("cleanup code=%d body=%s", rec.Code, rec.Body.String())
 	}
