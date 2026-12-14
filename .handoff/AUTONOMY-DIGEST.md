@@ -8,3 +8,4 @@
 - 2026-12-14 12:10：T7 逾期调研完成（RAR/capability 本地适配），结论 `.handoff/20261214-1205-调研-模块授权RAR.md`；nextAt=2026-12-17。
 - 2026-12-14 13:00：生命周期收尾 `4285c72`：死 holder release、模型 cleanup 端点、宽限按 TTL、lease_expired 只进应用内；定向测试过，reserved 窗口不跑全量/不部署，等 00:00。
 - 2026-12-14 18:05：CI `0155954` success；live `b012287` 未部署；reserved 到 00:00，LEASE-2 等全量/部署。HEAD 含他人 14:00 wrapup `05044c3`，部署前核对。
+- 2026-12-15 00:15：LEASE-2 收口：全量测试/only-new 通过，部署 5b67016；cleanup 预览 matched 5，37 个 approved 未删；health ok。

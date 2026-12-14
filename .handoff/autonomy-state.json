@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-14T18:05:00+08:00",
+  "updatedAt": "2026-12-15T00:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "lifecycle-cleanup",
-  "nextTaskId": "LEASE-2",
+  "currentPhase": "done",
+  "nextTaskId": "",
   "tasks": [
     {
       "id": "T0",
@@ -411,7 +411,7 @@
     {
       "id": "LEASE-2",
       "title": "租约/任务生命周期主动收尾（死holder release、模型清理、动态宽限、通知分档）",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [],
       "writeScope": [
         "internal/core/lease.go",
@@ -432,15 +432,15 @@
         "全量测试/only-new/CI 通过",
         "部署后 health 复验"
       ],
-      "note": "代码+定向测试完成，commit 4285c72/HEAD；cleanup 默认 dry-run；00:00 后全量/部署",
-      "evidence": "4285c72；targeted tests pass"
+      "note": "00:05 后全量/only-new 通过，部署 5b67016；cleanup dry-run 实测 matched 5 条、未删除；37 个 approved 保留待用户决定",
+      "evidence": "live 5b67016；full tests 0；only-new 0；POST /api/tasks/cleanup dryRun"
     }
   ],
   "deploy": {
     "policy": "auto_after_gates",
-    "lastDeployCommit": "b012287",
-    "lastDeployAt": "2026-12-14T12:05:00+08:00",
-    "notes": "仅无 lease/pending、测试全绿、有回滚时自动部署；不自动做 schema/ACL/矩阵 enforce"
+    "lastDeployCommit": "5b67016",
+    "lastDeployAt": "2026-12-15T00:12:00+08:00",
+    "notes": "全量测试/only-new 通过、无 lease/pending；健康复验通过"
   },
   "research": {
     "lastAt": "2026-12-14T12:05:00+08:00",
@@ -463,10 +463,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-14T18:05:00+08:00",
-    "summary": "代码 CI 0155954 success；live 仍 b012287；当前 reserved canRun=false，LEASE-2 等 00:00 全量/部署",
-    "next": "00:00 后跑全量+only-new，部署 0155954/05044c3 前确认 HEAD 与回滚"
+    "at": "2026-12-15T00:15:00+08:00",
+    "summary": "生命周期收尾已部署 5b67016：死 holder release、cleanup 默认 dry-run、动态宽限、lease_expired 应用内；cleanup 预览 matched 5、37 个 approved 未删",
+    "next": ""
   },
-  "waitingUntil": "2026-12-15T00:00:00+08:00",
+  "waitingUntil": null,
   "blockedReason": null
 }
