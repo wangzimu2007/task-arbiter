@@ -432,7 +432,7 @@
         "全量测试/only-new/CI 通过",
         "部署后 health 复验"
       ],
-      "note": "代码+定向测试完成，commit 4285c72；当前 reserved 只做轻测，00:00 后补全量测试/部署",
+      "note": "代码+定向测试完成，commit 4285c72/HEAD；cleanup 默认 dry-run；00:00 后全量/部署",
       "evidence": "4285c72；targeted tests pass"
     }
   ],
