@@ -127,8 +127,8 @@ func TestExpiryTickNotifiesLeaseOverrunAndDegraded(t *testing.T) {
 	}
 }
 
-// TestExpiryTickNotifiesLeaseExpired：tick 首次把租约标过期 → lease_expired（warn），
-// 同一状态后续 tick 不重复通知。
+// TestExpiryTickNotifiesLeaseExpired：tick 首次把租约标过期 → lease_expired（warn）
+// 只进应用内、不外发；同一状态后续 tick 不重复通知。
 func TestExpiryTickNotifiesLeaseExpired(t *testing.T) {
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "arbiter.db"))
@@ -177,16 +177,24 @@ func TestExpiryTickNotifiesLeaseExpired(t *testing.T) {
 	srv.AllowUnverifiedDesktop = true
 
 	expiryTick(db, tickProbe{p: core.ProbeResult{VramOK: true, RamOK: true}}, srv)
-	if got := hitCount(); got != 1 {
-		t.Fatalf("首次标记过期应发 1 条，got %d；记录：%v", got, readDeliveries(t, srv))
+	if got := hitCount(); got != 0 {
+		t.Fatalf("lease_expired 不应外发，got %d；记录：%v", got, readDeliveries(t, srv))
 	}
-	if !deliveryExists(readDeliveries(t, srv), "lease_expired", "warn") {
-		t.Fatalf("应有 lease_expired 发送记录：%v", readDeliveries(t, srv))
+	deliveries := readDeliveries(t, srv)
+	skipped := false
+	for _, d := range deliveries {
+		if d["event"] == "lease_expired" && d["severity"] == "warn" && d["status"] == "skipped_severity" {
+			skipped = true
+			break
+		}
+	}
+	if !skipped {
+		t.Fatalf("应有 lease_expired skipped_severity 记录：%v", deliveries)
 	}
 	// 已过期状态再 tick：不重复通知（状态未再次迁移）。
 	expiryTick(db, tickProbe{p: core.ProbeResult{VramOK: true, RamOK: true}}, srv)
-	if got := hitCount(); got != 1 {
-		t.Fatalf("同一过期状态不应重复通知，got %d", got)
+	if got := hitCount(); got != 0 {
+		t.Fatalf("同一过期状态不应重复外发，got %d", got)
 	}
 }
 
