@@ -2440,3 +2440,52 @@ A/B 今天 13:20 **result 0**（新脚本连续第二天绿）。
 | U10 | **236 个提交未 push** / soak 无新一轮 | 增长中；soak 最新仍是 12-04 | `git rev-list --count` = 236 | push 等确认；soak 定策略 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-14，周末窗口结束）· 197 个提交：质量门禁 + 老项目修复，文档却落后三天
+
+12-11 14:00 → 12-14 09:00 共 **197 个提交**（12-11:33 / 12-12:**114** / 12-13:38 / 12-14:12），221 个文件、+7,604/−847。
+**只核了样本**（部署态、推送态、挂起项、两张关键回执），没有逐个验证 197 个提交——这一点先说清。
+
+### 这三天的主线（按提交主题统计）
+
+| 线 | 数量 | 内容 |
+|---|---|---|
+| `chore(autonomy)` | 49 | 自治检查点与账本 |
+| lint / 质量整改 | 45（chore 21 + fix 14 + refactor 10） | golangci-lint 全量 699、相对 origin 新增 60 → **triage 后剩 45 条 P2/P3**；P1 修复（errcheck 3、errorlint 2、目录/文件权限 0750/0600、若干 `//nolint:gosec` 带理由） |
+| `docs(quality)` | 18 | 质量门禁与 triage 规范、baseline、债务台账 `docs/LINT-TRIAGE-20261212.md` |
+| `fix(security)` | 8 | 安全修复（含前台锁屏 `8f81a5c`） |
+| `feat(local-models)` | 6 | 本地模型线继续 |
+| `feat(calendar)` | 5 | 日历线 |
+
+**交付报告**（`.handoff/20261212-143000-quality-gate-delivery.md`）：
+新增 3 个共享 skill（`quality-gate-triage`、`legacy-project-remediation`、`new-project-delivery`），
+`check-skill` 三个全 PASS；CI 去重（gosec 只由 `.golangci.yml` 增量持有，`c31c3ac`）；部署 `63c1362` / `505a83b`。
+
+**前台锁屏修复**（`.handoff/20261213-1445-复查-前台锁屏修复.md`）：`8f81a5c` 经 fresh 只读复查**通过、无 P0/P1**；
+reviewer 用 `go test -overlay` 做了四组正反例（锁屏+探针不可用 → 200；未锁屏 → 409 `foreground_probe_unavailable`；
+用户窗口前台 → 409；报告 TTL 过期 → 409），并补了 2 条 acquire 级测试。
+
+### 线上与仓库状态
+
+- 服务：`/api/health` → **`4e856ea`**、pid 3408（08:58 刚重启）；`bin\arbiter.exe` 08:58:39
+- 桌面端：`C:\Program Files\arbiter\arbiter.exe` 12-12 20:48、sha `6398f4c6` = pin
+- **未 push = 0**（HEAD == `origin/main`）——连续多轮记的「两百多提交未推」**已解决**
+- **`.handoff/` 里的生产库备份已被移走**（`arbiter.db.bak-clear-wechat-*` 不存在了）——上一轮的 U7 **已解决**
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **HANDOFF / PROGRESS 落后三天** | 197 个提交、多个交付卡都没进 HANDOFF；我这次收工前 HANDOFF 尾部仍是 12-11 14:00 段 | `HANDOFF.md` 尾；`git log` 197 条 | 已在 HANDOFF 补 12-14 段（本轮）；**以后每完成一条线就写一段**，别攒到收工 |
+| U2 | **45 条 lint 债（P2/P3）未修** | 有意留债，台账在 `docs/LINT-TRIAGE-20261212.md` | 交付报告 §1「历史 P2/P3 债保留」 | 逐条 triage：真修 / 标 `//nolint` 带理由 / 关闭；别让它慢慢变成「没人看」 |
+| U3 | **3 个新 skill 只过了格式闸** | `check-skill` PASS 不等于好用；`quality-gate-triage` 只在 arbiter 这一个仓库试点过 | 交付报告 §3 | 下一个项目按 skill 实跑一轮，把「跑不通的地方」回写 skill |
+| U4 | **daily digest 修复未验** | `4e856ea fix(notify): make daily digest delivery reliable` 08:58 才部署，今天 08:30 的摘要已过点 | 部署时间 vs 08:30 定时 | 明早 08:30 看摘要是否只发一条、失败项聚合去重、重启后不丢 |
+| U5 | **真实大模型的 `grant+start` 全链仍未跑**（小模型已验） | 已验：Ollama **32K 真机 `start→adopt→release→stop`**（GPU 回 4GB 级）、手动启动→自动 adopt（`task-1b5c7b0e/lease-7228fd1e`）、无 grant → 403、**带 grant 的 fake E2E 通过**。未验：真实 262K/128K/Inkling（19–23GB）的 grant→start 全链；GUI 一键授权也需用户点一次 | `.handoff/20261211-181500-local-models-final.md` §7 偏差 2、§8 行 132；同文件 LM-4/LM-8 实测段 | 谷时挑 `inkling-2-mini`（18.6GB）在桌面点一次「一键授权并启动」，走 `start→loaded→stop`，回填 `vramPeakGB` |
+| U6 | 前台锁屏两处 P2 未改 | 复查卡 P2-4（`ForegroundWindowNow` 的 `pid==0` 分支丢 `IdleSec/Locked`）、P2-5（锁屏时显式 takeover 仍 409） | `.handoff/20261213-1445-复查-前台锁屏修复.md` 发现表 | 评估是否补；至少把「夜间默认不带 takeover」写进文档 |
+| U7 | **research 逾期 ~4.6 天 + 两套真相** | 账本 `nextAt=12-09T18:05`；`/api/state.research` 仍 null | 账本 vs API 实测 | 先跑 topics 3 条，再定真相源 |
+| U8 | 延期队列挂 **~6.4 天** | 仍是 `Wuwa-Probe-TunerProbeTask-20261207-224346.json`、`reason` 空串、无消费端 | 目录只剩这一条 | 补全 reason + 加消费端/告警 |
+| U9 | `task-15273590` 挂 **~141h（5.9 天）** | 仍 `approved`、无租约、无结果 | `/api/state` | 处置或删除 |
+| U10 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U11 | soak 无新一轮 | 最新仍是 12-04（24.03h/288 采样/13 pid） | 目录列表 | 定策略：每轮谷时固定起，或只在发布后跑 24h |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

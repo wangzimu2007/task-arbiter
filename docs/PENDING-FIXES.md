@@ -1269,7 +1269,31 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 research 已逾期 ~2.2 天（第 4 轮）**：账本 `nextAt=12-09T18:05`；四轮检查点只写「下一轮优先补」。
   下一轮**先跑** topics 3 条（模块 capability/RAR、OAuth RAR 本地适用性、PPT/修图接口模式）。
 - [ ] **P2 research 两套真相未定**：`/api/state.research` = null，只有 `.handoff/autonomy-state.json` 有值。
-- [ ] **P2 生产库备份仍在 git 跟踪目录**：`.handoff/arbiter.db.bak-clear-wechat-20261210-131000`（958 KB）。
+- [x] **P2 生产库备份仍在 git 跟踪目录**（**已解决**：`.handoff/arbiter.db.bak-clear-wechat-20261210-131000` 已不在）：
+  `.handoff/arbiter.db.bak-clear-wechat-20261210-131000`（958 KB）。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
 - [ ] **P2 `task-15273590` 挂 ~73h / 延期队列挂 ~86h**：一个仍 approved 无租约，一个 `reason` 空串无消费端。
-- [ ] **P2 236 个提交未 push** / soak 无新一轮。
+- [x] **P2 236 个提交未 push**（**已解决**：HEAD == `origin/main`，未 push = 0）：持续增长；
+  12-11 14:00 时为 236（周末已全部推送）。
+
+## 2026-12-14 09:00（周末收工；197 个提交，文档落后三天）
+
+- [ ] **P2 HANDOFF / PROGRESS 落后三天**：197 个提交、多张交付卡没进 HANDOFF（收工前尾部仍是 12-11 14:00 段）。
+  已在本轮补 12-14 段；**以后每完成一条线就写一段**，不要攒到收工。
+- [ ] **P2 45 条 lint 债（P2/P3）未修**：台账 `docs/LINT-TRIAGE-20261212.md`；逐条 triage
+  （真修 / 带理由 `//nolint` / 关闭），别让它变成没人看的清单。
+- [ ] **P2 3 个新 skill 只过了格式闸**：`quality-gate-triage` / `legacy-project-remediation` /
+  `new-project-delivery` 只在 arbiter 单仓库试点；下一个项目实跑一轮，把跑不通的地方回写 skill。
+- [ ] **P2 daily digest 修复未验**：`4e856ea` 08:58 才部署，今天 08:30 摘要已过点。
+  明早 08:30 看：只发一条、失败项聚合去重、重启不丢未发送项。
+- [ ] **P2 真实大模型 `grant+start` 全链未跑（小模型已验）**：Ollama 32K 真机 `start→adopt→release→stop`、
+  手动启动→自动 adopt、无 grant→403、**带 grant 的 fake E2E** 都已验（`.handoff/20261211-181500-local-models-final.md`）；
+  未验的是真实 262K/128K/Inkling（19–23GB）与 GUI「一键授权并启动」。
+  谷时挑 `inkling-2-mini`（18.6GB）**在桌面点一次**跑 `start→loaded→stop`，回填 `vramPeakGB`。
+- [ ] **P3 前台锁屏两处 P2 未改**：`ForegroundWindowNow` 的 `pid==0` 分支丢 `IdleSec/Locked`；
+  锁屏时显式 takeover 仍 409（既有语义）。至少要写进文档。
+- [ ] **P2 research 逾期 ~4.6 天 + 两套真相**：先跑 topics 3 条，再定真相源（`/api/state.research` = null）。
+- [ ] **P2 延期队列挂 ~6.4 天**：`Wuwa-Probe-TunerProbeTask-20261207-224346.json`、`reason` 空串、无消费端。
+- [ ] **P2 `task-15273590` 挂 ~141h 仍 approved**：处置或删除。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+- [ ] **P2 soak 无新一轮**：最新仍是 12-04；定策略。

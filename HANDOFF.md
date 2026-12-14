@@ -790,3 +790,23 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U9 `task-15273590` 挂 ~73h / 延期队列 ~86h｜U10 **236 个提交未 push** / soak 无新一轮。
   清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-14 09:00 周末收工（197 个提交）
+
+- 12-11 14:00 → 12-14 09:00 共 **197 个提交**（12-12 单日 114），221 文件 +7,604/−847。
+  主线：自治检查点 49、lint/质量整改 45、质量文档 18、安全修复 8、本地模型 6、日历 5。
+- **质量门禁交付**（`.handoff/20261212-143000-quality-gate-delivery.md`）：golangci-lint 全量 699、
+  相对 origin 新增 60 → triage 后 **45 条 P2/P3 进台账** `docs/LINT-TRIAGE-20261212.md`；P1 修
+  （errcheck 3、errorlint 2、权限 0750/0600、带理由 `//nolint:gosec`）；新增 3 个共享 skill
+  （`quality-gate-triage` / `legacy-project-remediation` / `new-project-delivery`，check-skill 全 PASS）；
+  CI 去重 gosec（`c31c3ac`）；部署 `63c1362` / `505a83b`。
+- **前台锁屏修复**（`8f81a5c`）经 fresh 只读复查**通过无 P0/P1**，reviewer 用 `go test -overlay` 做了
+  四组正反例并补 2 条 acquire 级测试（`.handoff/20261213-1445-复查-前台锁屏修复.md`）。
+- 线上：`/api/health` → **`4e856ea`**、pid 3408（08:58 重启）；桌面 12-12 20:48、sha `6398f4c6` = pin。
+- **两笔旧账已结**：① **未 push = 0**（HEAD == origin/main，之前累计 236）；② `.handoff/` 里的生产库备份已移走。
+- 未验证：U1 **HANDOFF/PROGRESS 落后三天**（本轮已补）｜U2 45 条 lint 债未 triage｜
+  U3 3 个新 skill 只在 arbiter 试点、未在别的项目实跑｜U4 **daily digest 修复（`4e856ea`）明早 08:30 才验**｜
+  U5 `grant+start` 大模型 E2E 仍未做｜U6 前台锁屏 P2-4/P2-5 未改｜U7 research 逾期 ~4.6 天 + 两套真相｜
+  U8 延期队列挂 ~6.4 天｜U9 `task-15273590` 挂 ~141h｜U10 **SendKey 仍未吊销（需用户）**｜U11 soak 无新一轮。
+  清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。
