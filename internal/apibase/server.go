@@ -76,10 +76,8 @@ type Server struct {
 	notifySendMu   sync.Mutex
 	notifyDedupeMu sync.Mutex
 	notifyDedupe   map[string]time.Time
-	// 每日摘要：失败类事件被即时策略压后，08:30 聚合成一条。
-	dailyDigestMu       sync.Mutex
-	dailyDigestItems    []digestItem
-	dailyDigestLastDate string
+	// 每日摘要：失败类事件落盘，08:30 聚合成一条。
+	dailyDigestMu sync.Mutex
 
 	// ListenAddr 是服务实际监听地址（host:port），启动成功后由 cmd/arbiter 的
 	// runServeWithDB 注入（ln.Addr().String()）。只用于访问控制里的 Host 校验：

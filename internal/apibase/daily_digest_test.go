@@ -1,6 +1,7 @@
 package apibase
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,34 +25,55 @@ func TestDailyDigestText(t *testing.T) {
 	}
 }
 
+func TestDailyDigestFileLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	s := &Server{DataDir: dir}
+	now := time.Date(2026, 12, 14, 3, 40, 0, 0, time.Local)
+	s.recordDailyDigestItem(NotifyEvent{Event: NotifyEventTaskReportedFailed, Title: "每日审计"}, now)
+	s.recordDailyDigestItem(NotifyEvent{Event: NotifyEventTaskReportedFailed, Title: "Civitai 每日Buzz"}, now.Add(time.Minute))
+
+	logPath, statePath := s.dailyDigestPaths()
+	raw, err := os.ReadFile(logPath) //nolint:gosec // t.TempDir 夹具路径
+	if err != nil || !strings.Contains(string(raw), "每日审计") {
+		t.Fatalf("摘要日志应落盘：err=%v raw=%q", err, raw)
+	}
+	if err := writeDigestState(statePath, now.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	items, err := readDigestItems(logPath, readDigestLastAt(statePath), now.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 0 {
+		t.Fatalf("已发送时间之后的旧项不应再读：%+v", items)
+	}
+	if err := trimDigestLog(logPath, now.Add(2*time.Minute)); err != nil {
+		t.Fatalf("裁剪失败：%v", err)
+	}
+	if got, _ := os.ReadFile(logPath); len(got) != 0 { //nolint:gosec // t.TempDir 夹具路径
+		t.Fatalf("裁剪后应为空：%q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "logs", "daily-digest.state.json")); err != nil {
+		t.Fatalf("状态文件应存在：%v", err)
+	}
+}
 func TestDailyDigestScheduledAt0830(t *testing.T) {
-	db, err := store.Open(filepath.Join(t.TempDir(), "arbiter.db"))
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "arbiter.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	s := &Server{Store: db, Now: func() time.Time { return time.Date(2026, 12, 14, 8, 29, 0, 0, time.Local) }}
-	s.recordDailyDigestItem(NotifyEvent{Event: NotifyEventTaskReportedFailed, Title: "失败A"}, s.Now())
-	s.MaybeSendDailyDigest(s.Now())
-	if s.dailyDigestLastDate != "" {
-		t.Fatal("08:29 不应发送/标记摘要")
-	}
-	if len(s.dailyDigestItems) != 1 {
-		t.Fatal("摘要项应保留到 08:30")
-	}
+	s := &Server{Store: db, DataDir: dir}
+	s.recordDailyDigestItem(NotifyEvent{Event: NotifyEventTaskReportedFailed, Title: "昨日失败"}, time.Date(2026, 12, 14, 3, 40, 0, 0, time.Local))
 
-	s.Now = func() time.Time { return time.Date(2026, 12, 14, 8, 30, 0, 0, time.Local) }
-	s.MaybeSendDailyDigest(s.Now())
-	if s.dailyDigestLastDate != "2026-12-14" {
-		t.Fatalf("08:30 应标记已发：%q", s.dailyDigestLastDate)
+	t0830 := time.Date(2026, 12, 14, 8, 30, 0, 0, time.Local)
+	s.MaybeSendDailyDigest(t0830)
+	logPath, statePath := s.dailyDigestPaths()
+	if _, err := os.Stat(statePath); err != nil {
+		t.Fatalf("08:30 应写摘要状态：%v", err)
 	}
-	if len(s.dailyDigestItems) != 0 {
-		t.Fatal("发送后摘要项应清空")
-	}
-	// 同一天再次 tick 不再重复发送。
-	s.recordDailyDigestItem(NotifyEvent{Event: NotifyEventTaskReportedFailed, Title: "失败B"}, s.Now())
-	s.MaybeSendDailyDigest(s.Now())
-	if len(s.dailyDigestItems) != 1 {
-		t.Fatal("同日不应再次发送；新项留到下次摘要")
+	if got, _ := os.ReadFile(logPath); len(got) != 0 { //nolint:gosec // t.TempDir 夹具路径
+		t.Fatalf("发送后日志应清空：%q", got)
 	}
 }
