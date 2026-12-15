@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os/exec"
@@ -160,7 +161,10 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 	}
 	holder := s.findLocalModelTask(m.ID)
 	if holder == nil {
-		apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("holder_not_found", "没有登记该模型"))
+		// 幂等：重复 stop / 并发 stop 时 holder 已被清掉，视为成功，不再 404/502。
+		apibase.WriteJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "model": m.ID, "released": false, "stopped": false, "alreadyGone": true,
+		})
 		return
 	}
 	// R1-11：先确认停止，再释放租约/删除任务；失败保留登记，不能把账本先当空闲。
@@ -182,20 +186,44 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 				fmt.Sprintf("停止脚本失败：%v；%s；租约/登记保留", err, truncateRunes(string(out), 300))))
 			return
 		}
-		// 脚本成功不等于模型已退出：health 仍报告 loaded 时保留租约，交给人工/重试。
-		if err := localModelHealth(r.Context(), m.HealthURL, m.HealthModel, m.HealthKind); err == nil {
+		// 脚本成功不等于模型已退出：只有 health 明确“未 loaded”才算确认停止；
+		// loaded=true/模型不匹配/超时/5xx/无 healthUrl 都保留租约，有限重试后报错。
+		var herr error
+		for attempt := 0; attempt < 3; attempt++ {
+			herr = localModelHealth(r.Context(), m.HealthURL, m.HealthModel, m.HealthKind)
+			if herr == nil || errors.Is(herr, errModelNotLoaded) {
+				break
+			}
+			if r.Context().Err() != nil {
+				break
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		if herr == nil {
 			apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
 				"停止脚本已执行，但健康检查仍显示模型 loaded；租约/登记保留，请确认后重试"))
+			return
+		}
+		if !errors.Is(herr, errModelNotLoaded) {
+			apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+				fmt.Sprintf("无法确认模型已停止（health：%v）；租约/登记保留，请人工确认后重试或用 stopProcess:false 仅解除登记", herr)))
 			return
 		}
 		stopped = true
 	}
 	// 只有确认停止（或仅解除登记）后才释放租约/删除任务；结果失败要如实返回。
+	// 先 release：release 失败时绝不删任务（否则可能留下无租约的 done 任务挡队列）。
 	relResp, relCode := s.HandleJSON(http.MethodPost, "/api/release", []byte(`{"id":"`+holder.ID+`"}`))
-	delResp, delCode := s.HandleJSON(http.MethodPost, "/api/tasks/delete", []byte(`{"id":"`+holder.ID+`"}`))
-	if relCode != http.StatusOK || delCode != http.StatusOK {
+	if relCode != http.StatusOK {
 		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
-			fmt.Sprintf("停止已确认，但释放/删除登记失败：release=%d %v；delete=%d %v", relCode, relResp, delCode, delResp)))
+			fmt.Sprintf("释放租约失败（已停止=%v）：release=%d %v；任务/登记保留，请重试", stopped, relCode, relResp)))
+		return
+	}
+	delResp, delCode := s.HandleJSON(http.MethodPost, "/api/tasks/delete", []byte(`{"id":"`+holder.ID+`"}`))
+	// 404 表示并发/重复 stop 已把任务删掉，视为幂等成功；其它失败如实返回。
+	if delCode != http.StatusOK && delCode != http.StatusNotFound {
+		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+			fmt.Sprintf("已释放租约，但删除任务登记失败：delete=%d %v；可用 stopProcess:false 重试收尾", delCode, delResp)))
 		return
 	}
 	apibase.WriteJSON(w, http.StatusOK, map[string]any{

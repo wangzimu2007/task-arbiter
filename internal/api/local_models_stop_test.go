@@ -159,4 +159,52 @@ func TestR1_11_ReleaseOnlyDoesNotRunStopScript(t *testing.T) {
 	if tasks, leases := countHolderTasks(cur); tasks != 0 || leases != 0 {
 		t.Fatalf("仅解除登记应释放/删除：tasks=%d leases=%d", tasks, leases)
 	}
+	// 幂等：holder 已不存在时重复 stop 返回 200 alreadyGone=true，不 404/502。
+	code, out = doAPI(t, s, http.MethodPost, "/api/local-models/stop",
+		map[string]any{"model": "fake-model", "stopProcess": false}, true)
+	if code != http.StatusOK || out["ok"] != true || out["alreadyGone"] != true {
+		t.Fatalf("重复 stop 应幂等 200 alreadyGone=true：%d %v", code, out)
+	}
+}
+
+// health 返回 500（无法确认）时不得释放租约/登记；返回 502 stop_failed。
+func TestR1_11_StopUncertainHealthKeepsLease(t *testing.T) {
+	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer health.Close()
+	dir := t.TempDir()
+	stopScript := filepath.Join(dir, "fake-stop.ps1")
+	if err := os.WriteFile(stopScript, []byte("exit 0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf(`{
+		"id":"fake-model","displayName":"Fake Model","backend":"fake",
+		"class":"small","managed":true,"exclusiveGpu":true,
+		"vramPeakGB":1,"ramPeakGB":0.1,"fileGB":0.1,
+		"port":0,"healthUrl":%q,"healthModel":"fake-model",
+		"startScript":"","stopScript":%q,"launchKind":"powershell",
+		"contexts":[{"name":"default","maxContext":1024,"kvCacheGB":0.1,"vramPeakGB":1}],
+		"allowedCoTasks":["cpu"],"forbiddenCoTasks":["gpu"]
+	}`, health.URL, stopScript)
+	if err := os.WriteFile(filepath.Join(dir, "fake.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARBITER_LOCAL_MODELS_DIR", dir)
+
+	st := freeState()
+	seedLocalModelHolder(st)
+	s := newTestServer(t, st, goodProbe())
+	code, out := doAPI(t, s, http.MethodPost, "/api/local-models/stop",
+		map[string]any{"model": "fake-model", "stopProcess": true}, true)
+	if code != http.StatusBadGateway || out["error"] != "stop_failed" {
+		t.Fatalf("health 无法确认应 502 stop_failed：%d %v", code, out)
+	}
+	cur, err := s.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tasks, leases := countHolderTasks(cur); tasks != 1 || leases != 1 {
+		t.Fatalf("无法确认停止时租约/任务应保留：tasks=%d leases=%d", tasks, leases)
+	}
 }

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,10 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
+
+// errModelNotLoaded 是 localModelHealth 的“确认未加载”哨兵：stop 只在该错误下才可释放租约；
+// 其它错误（超时/5xx/解析失败/模型不匹配/无 healthUrl）都表示“无法确认已停止”。
+var errModelNotLoaded = errors.New("后端未 loaded")
 
 // localModelHealth 验证后端 health（不启动进程）。
 func localModelHealth(ctx context.Context, healthURL, wantModel, healthKind string) error {
@@ -42,7 +47,7 @@ func localModelHealth(ctx context.Context, healthURL, wantModel, healthKind stri
 			return fmt.Errorf("ollama /api/ps 解析失败")
 		}
 		if len(ps.Models) == 0 {
-			return fmt.Errorf("ollama 未加载模型")
+			return errModelNotLoaded
 		}
 		if wantModel != "" {
 			for _, m := range ps.Models {
@@ -63,7 +68,7 @@ func localModelHealth(ctx context.Context, healthURL, wantModel, healthKind stri
 		return fmt.Errorf("health JSON 解析失败")
 	}
 	if !body.Loaded {
-		return fmt.Errorf("后端未 loaded")
+		return errModelNotLoaded
 	}
 	if wantModel != "" && body.Model != "" && body.Model != wantModel {
 		return fmt.Errorf("health 模型不匹配：want %s got %s", wantModel, body.Model)
