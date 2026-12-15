@@ -93,8 +93,9 @@ func Allocate(leases []Lease, need map[string]int, capacity map[string]int) (boo
 //
 //	now > ExpiresAt          → 标 Expired（仍占槽）
 //	过期且 holder 仍活着 → 标记 Expired；等 grace
-//	holder 已死           → 标记过期的下一轮 tick 立即释放，不等 grace
-//	超过 grace 但进程还活着 → 保留并标 Overrun（用户要求：不强制杀停）
+//	holder 已死且 root 也死 → 标记过期的下一轮 tick 立即释放，不等 grace
+//	holder 已死但 ProcessReport.root 仍活 → 按仍有工作负载保留（R1-08）
+//	超过 grace 但 holder 或 root 还活着 → 保留并标 Overrun（用户要求：不强制杀停）
 //
 // alive 为 nil 时视为"无法判断"，按已死处理（保守释放，避免永久卡槽）。
 func MarkExpired(leases []Lease, now time.Time, grace time.Duration, alive func(pid int) bool) (kept []Lease, changed bool) {
@@ -118,24 +119,40 @@ func LeaseGrace(l Lease) time.Duration {
 	return grace
 }
 
+// leaseWorkAlive 判断租约是否仍有工作负载存活：holder 活，或已上报的
+// ProcessReport.root 仍活。R1-08：提前回收（ReapDeadHolders）与过期回收
+// （MarkExpiredWithGrace）必须共用同一规则，否则会出现“提前保留、到期秒放”的
+// 保护空档，误伤 wrapper 已退出但工作根仍在跑的任务。
+// alive 为 nil 时保持旧语义（无法判断，按死处理）。
+func leaseWorkAlive(l Lease, alive func(pid int) bool) bool {
+	if alive == nil {
+		return false
+	}
+	if l.HolderPID > 0 && alive(l.HolderPID) {
+		return true
+	}
+	if l.ProcessReport != nil && l.ProcessReport.Root.PID > 0 && alive(l.ProcessReport.Root.PID) {
+		return true
+	}
+	return false
+}
+
 // DeadHolderReapReason 是持有者进程已死、租约被提前回收时写入任务的原因。
 const DeadHolderReapReason = "持有进程已不在，租约已提前回收（可重新提交任务）"
 
 // ReapDeadHolders 扫描死持有者的租约（不等 ExpiresAt）。
 //
-// 只回收 HolderPID>0 且 PID 明确已死的租约；持有者活着、PID 未知的旧租约、
-// 以及 ProcessReport.root 仍活着的租约都保留，避免误伤仍在运行的任务。
+// 只回收 HolderPID>0 且 holder 与 ProcessReport.root 都明确已死的租约；持有者活着、
+// PID 未知的旧租约、以及 ProcessReport.root 仍活着的租约都保留，避免误伤仍在运行的任务。
+// R1-07：生产注入的 adapters.PIDAlive 对查询失败返回 true（未知按存活），因此这里
+// 只在“明确死亡”时回收。
 func ReapDeadHolders(leases []Lease, alive func(pid int) bool) (kept, reaped []Lease) {
 	if alive == nil {
 		return leases, nil
 	}
 	kept = make([]Lease, 0, len(leases))
 	for _, l := range leases {
-		if l.HolderPID <= 0 || alive(l.HolderPID) {
-			kept = append(kept, l)
-			continue
-		}
-		if l.ProcessReport != nil && l.ProcessReport.Root.PID > 0 && alive(l.ProcessReport.Root.PID) {
+		if l.HolderPID <= 0 || leaseWorkAlive(l, alive) {
 			kept = append(kept, l)
 			continue
 		}
@@ -162,7 +179,10 @@ func MarkExpiredWithGrace(leases []Lease, now time.Time, graceFor func(Lease) ti
 		}
 		// 死进程没有“到安全点”的概念：标记过期的下一轮 tick 直接释放。
 		// 活进程/无法判断的持有者仍等完 grace，避免误伤正常收尾。
-		if l.HolderPID > 0 && alive != nil && !alive(l.HolderPID) {
+		// R1-08：holder 已死但 ProcessReport.root 仍活的，按仍有工作负载保留，
+		// 与 ReapDeadHolders 保持一致；直到宽限结束按 Overrun 处理。
+		// alive==nil 保持旧语义：不提前释放，宽限结束后释放。
+		if l.HolderPID > 0 && alive != nil && !leaseWorkAlive(l, alive) {
 			changed = true
 			continue
 		}
@@ -178,7 +198,7 @@ func MarkExpiredWithGrace(leases []Lease, now time.Time, graceFor func(Lease) ti
 			kept = append(kept, l)
 			continue
 		}
-		if l.HolderPID > 0 && alive != nil && alive(l.HolderPID) {
+		if leaseWorkAlive(l, alive) {
 			if !l.Overrun {
 				l.Overrun = true
 				changed = true
@@ -196,9 +216,9 @@ func MarkExpiredWithGrace(leases []Lease, now time.Time, graceFor func(Lease) ti
 
 // ReclaimOverrun 回收超过 maxOverrun 仍未释放的过期租约。
 //
-// MarkExpired 在宽限期后若持有进程仍活着，会标记 Overrun 并保留（不强制杀进程）；
+// MarkExpired 在宽限期后若持有进程或已上报工作根仍活着，会标记 Overrun 并保留（不强制杀进程）；
 // 但长命持有者（例如 MCP 进程）忘记 release 时会永久占槽。本函数按「到期后总超期」
-// 设硬上限，超过后即使 holder 还活着也回收，交给调用方把任务标 failed/需人工。
+// 设硬上限，超过后即使 holder/root 还活着也回收，交给调用方把任务标 failed/需人工。
 // 只处理已标记 Expired 的租约；maxOverrun<=0 表示禁用。
 func ReclaimOverrun(leases []Lease, now time.Time, maxOverrun time.Duration) (kept, reclaimed []Lease) {
 	if maxOverrun <= 0 {
@@ -219,7 +239,7 @@ func ReclaimOverrun(leases []Lease, now time.Time, maxOverrun time.Duration) (ke
 const (
 	// LeaseExpiredEvent 是租约刚被标记过期（仍占槽，等宽限期内的持有者到安全点）。
 	LeaseExpiredEvent = "lease_expired"
-	// LeaseOverrunEvent 是过期宽限已过、但持有进程仍活着（保留不杀，等它自己结束）。
+	// LeaseOverrunEvent 是过期宽限已过、但持有进程或已上报工作根仍活着（保留不杀，等它自己结束）。
 	LeaseOverrunEvent = "lease_overrun"
 )
 

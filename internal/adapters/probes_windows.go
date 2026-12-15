@@ -4,6 +4,7 @@ package adapters
 
 import (
 	"context"
+	"errors"
 	"math"
 	"os/exec"
 	"sync"
@@ -461,20 +462,84 @@ func listProcesses() []string {
 	return ParseTasklistNames(string(out))
 }
 
-// PIDAlive 判断进程是否还活着（只查询，不终止）。
-func PIDAlive(pid int) bool {
-	if pid <= 0 || pid > math.MaxUint32 {
-		return false // G115 守卫：PID 是 DWORD，越界值截断后会查到别的进程
+// ProcessState 是进程存活判断的三态结果。R1-07：查询失败/拒绝访问不等于
+// “明确死亡”；只有 ProcessDead 才允许调用方按死进程处理。
+type ProcessState int
+
+const (
+	// ProcessUnknown 表示无法确认（例如 OpenProcess 拒绝访问、GetExitCodeProcess 失败）。
+	// 调用方必须按“仍可能存活”保守处理，不能据此回收租约或放行 dead-holder release。
+	ProcessUnknown ProcessState = iota
+	// ProcessAlive 表示进程明确仍在运行。
+	ProcessAlive
+	// ProcessDead 表示进程明确不存在/已退出（含 PID 越界、OpenProcess 报参数无效）。
+	ProcessDead
+)
+
+// classifyOpenProcessError 把 OpenProcess 的错误分成“明确不存在”与“未知”：
+// Windows 对不存在的 PID 返回 ERROR_INVALID_PARAMETER；拒绝访问/其他错误不能证明进程已死。
+func classifyOpenProcessError(err error) ProcessState {
+	if err == nil {
+		return ProcessUnknown
 	}
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+		return ProcessDead
+	}
+	return ProcessUnknown
+}
+
+// classifyWaitResult 把 WaitForSingleObject 的结果分成三态：
+// WAIT_OBJECT_0（已 signaled，进程已退出）→ Dead；WAIT_TIMEOUT（仍运行）→ Alive；
+// WAIT_FAILED/其他/带错误 → Unknown。不再用退出码 259 判“仍在运行”——句柄被保留时
+// 真实退出码可能正好是 259（STILL_ACTIVE），单看 GetExitCodeProcess 会误判为活。
+func classifyWaitResult(event uint32, err error) ProcessState {
 	if err != nil {
-		return false
+		return ProcessUnknown
+	}
+	switch event {
+	case waitObject0:
+		return ProcessDead
+	case waitTimeout:
+		return ProcessAlive
+	default:
+		return ProcessUnknown
+	}
+}
+
+const (
+	waitObject0 = 0x00000000
+	waitTimeout = 258
+)
+
+// pidStateFn 是 PIDState 的测试 seam：单测可替换为返回 Unknown/Dead/Alive 的假探针，
+// 验证 PIDAlive 对 Unknown 的保守映射；生产保持默认 PIDState。
+var pidStateFn = PIDState
+
+// PIDState 查询单个 PID 的三态（只查询，不终止）。
+//
+// R1-07：旧实现把 OpenProcess/GetExitCodeProcess 的所有失败都当作 false（死亡），
+// 会在进程仍活但暂时查不到时提前回收租约、放行 dead-holder release，甚至误伤仍
+// 在运行的任务。现在只有明确证据（PID 越界、ERROR_INVALID_PARAMETER、WaitForSingleObject
+// 已 signaled）才判 Dead；其余查询失败判 Unknown，由 PIDAlive 保守映射为“存活”。
+func PIDState(pid int) ProcessState {
+	if pid <= 0 || pid > math.MaxUint32 {
+		return ProcessDead // G115 守卫：PID 是 DWORD，越界值截断后会查到别的进程
+	}
+	// SYNCHRONIZE 才能 WaitForSingleObject；若受保护进程拒绝该权限，按 Unknown 处理。
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return classifyOpenProcessError(err)
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
-	var code uint32
-	if err := windows.GetExitCodeProcess(h, &code); err != nil {
-		return false
-	}
-	const stillActive = 259
-	return code == stillActive
+	event, waitErr := windows.WaitForSingleObject(h, 0)
+	return classifyWaitResult(event, waitErr)
+}
+
+// PIDAlive 判断进程是否“可以按存活对待”（只查询，不终止）。
+//
+// 兼容既有 bool 调用方：只有 PIDState 明确为 ProcessDead 才返回 false；Unknown 返回 true。
+// 因此 R1-07 的未知/拒绝访问不会触发 ReapDeadHolders、MarkExpired 的提前释放或
+// holder_guard 的 dead-holder 放行；需要区分三态的调用方直接使用 PIDState。
+func PIDAlive(pid int) bool {
+	return pidStateFn(pid) != ProcessDead
 }

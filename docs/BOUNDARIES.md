@@ -53,9 +53,11 @@
 | 再睡 2h（累计越过 TTL） | 标过期（仍占槽；下一 tick 若进程已死则释放） | 标过期且写 `expiredAt` | ✅ |
 | 宽限期内、持有进程还活着/未知 | 保留 | 保留 | ✅ |
 | 未到期但 holder 已死 | acquire 前/60s tick 提前回收；root 活着则保留 | `ReapDeadHolders` 测试 | ✅ |
+| 过期后 holder 死、root 活 | 按仍有工作负载保留到宽限结束；之后转 `overrun`（180min 硬上限不变）；root 也死才释放 | `TestMarkExpiredRootAliveProtection` | ✅ |
+| PID 查询失败/拒绝访问 | 视为**未知→按存活**，不提前回收、不标死、不放行 dead-holder release；只有明确不存在才 Dead | `TestClassifyOpenProcessError` / `PIDState` | ✅ |
 | 宽限期按 TTL 分级 | `clamp(2×TTL, 5m, 60m)`，死 holder 仍下一 tick 释放 | `LeaseGrace` 测试 | ✅ |
-| 宽限期内、持有进程已死 | 释放槽位，不等宽限 | 下一 tick 从列表移除 | ✅（`TestMarkExpired` 3b） |
-| 宽限期后持有进程还活着 | 转 `overrun`、保留（不杀） | 转 overrun | ✅ |
+| 宽限期内、持有进程已死且 root 也死 | 释放槽位，不等宽限 | 下一 tick 从列表移除 | ✅（`TestMarkExpired` 3b） |
+| 宽限期后 holder 或 root 还活着 | 转 `overrun`、保留（不杀） | 转 overrun | ✅ |
 | 宽限期后进程已死 | 释放槽位 | 从列表移除 | ✅ |
 | 睡醒后对已过期租约续租 | `lease_expired` 拒绝 | `Renew` 返回错误 | ✅ |
 | 窗口 07:20–07:40，10:00 睡到 12:00 醒来 | 窗口已过；不得凭空补签 | `CurrentSignin=nil`；超 30min 宽限的 `MarkSigninDone` 返回 nil | ✅ |
