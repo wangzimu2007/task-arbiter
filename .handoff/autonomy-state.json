@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15T16:00:00+08:00",
+  "updatedAt": "2026-12-15T16:10:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "merged-awaiting-deploy",
+  "currentPhase": "deployed-r1-01-02-04",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,9 +463,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-15T16:00:00+08:00",
-    "summary": "R1-02/04/01 已 cherry-pick 合入 main 0977592（R1-09 跳过）；全量测试 exit0、go vet exit0、CI 49490141297 success；独立 verifier/reviewer 复核通过；未部署，live 仍 c9ffba1",
-    "next": "等用户决定部署 3 项；下一批 R1-07/08 另起分支/计划（PID 三态+活根保护）；R1-09 待旧记录决策"
+    "at": "2026-12-15T16:10:00+08:00",
+    "summary": "R1-02/04/01 已部署：live 2bb9310（代码 0977592），pid 40456，health ok；leases=0/pending=0；旧二进制已备份；未替换桌面端",
+    "next": "下一批 R1-07/08（PID 三态+活根保护）另起；R1-09 待旧记录决策"
   },
   "waitingUntil": null,
   "blockedReason": null
