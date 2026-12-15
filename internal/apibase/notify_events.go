@@ -51,7 +51,7 @@ const (
 	NotifyEventPreemptManual = "task_preempt_needs_manual"
 	// NotifyEventLeaseExpired：租约超时（仍占槽，等宽限期）。
 	NotifyEventLeaseExpired = "lease_expired"
-	// NotifyEventLeaseOverrun：租约超时后持有进程或已上报工作根仍活着（overrun，不强制杀停）。
+	// NotifyEventLeaseOverrun：租约超时后尚未确认相关进程均已退出（overrun，按占用保留；不强制杀停）。
 	NotifyEventLeaseOverrun = "lease_overrun"
 	// NotifyEventBackupFailed：备份创建/恢复/导出失败。
 	NotifyEventBackupFailed = "backup_failed"
@@ -395,6 +395,23 @@ func preemptNotifyTitle(event, title string) string {
 	}
 }
 
+// leaseExpiredBody / leaseOverrunBody 是租约通知的正文（独立成函数便于正文断言）。
+//
+// M1/M2（Codex R1-07/08 复审）：
+//   - overrun 可能是 holder/root 明确存活，也可能是查询未知（按占用保守保留）；
+//     不能写“仍在运行”，只说“尚未确认相关进程均已退出”。
+//   - 宽限期结束不等于一定释放：holder/root 仍活会转 overrun 保留到 180min 上限；
+//     不能承诺“宽限期后会自动回收”。
+func leaseExpiredBody(l core.Lease) string {
+	return fmt.Sprintf("任务 %s（%s）的租约 %s 已到期，当前仍占用资源。系统会继续检查相关进程，宽限期结束后仍可能保留租约。",
+		l.TaskID, l.Title, l.ID)
+}
+
+func leaseOverrunBody(l core.Lease) string {
+	return fmt.Sprintf("任务 %s（%s）的租约 %s 宽限期已结束，尚未确认相关进程均已退出，租约仍占用资源。达到超期上限后将回收租约，不会终止进程。",
+		l.TaskID, l.Title, l.ID)
+}
+
 // NotifyLeaseTransitions 把租约「刚过期 / 刚 overrun」的迁移通知出去（每类每租约只发一次）。
 func (s *Server) NotifyLeaseTransitions(transitions []core.LeaseTransition) {
 	for _, tr := range transitions {
@@ -402,31 +419,16 @@ func (s *Server) NotifyLeaseTransitions(transitions []core.LeaseTransition) {
 		switch tr.Kind {
 		case core.LeaseExpiredEvent:
 			s.NotifyEvent(NotifyEvent{
-				Event: NotifyEventLeaseExpired,
-				Title: "租约超时：" + lease.Title,
-				Body: fmt.Sprintf("任务 %s（%s）的租约 %s 已超过到期时间，进入宽限期；持有进程或已上报工作根结束、或宽限期后会自动回收。",
-					lease.TaskID, lease.Title, lease.ID),
+				Event:     NotifyEventLeaseExpired,
+				Title:     "租约超时：" + lease.Title,
+				Body:      leaseExpiredBody(lease),
 				DedupeKey: "lease_expired:" + lease.ID,
 			})
 		case core.LeaseOverrunEvent:
-			// R1-08：overrun 可能是 holder 活，也可能是 holder 已死但 ProcessReport.root 仍活；
-			// 文案不能再写死“持有进程（pid=HolderPID）仍在运行”。
-			aliveParts := make([]string, 0, 2)
-			if lease.HolderPID > 0 {
-				aliveParts = append(aliveParts, fmt.Sprintf("持有进程（pid=%d）", lease.HolderPID))
-			}
-			if lease.ProcessReport != nil && lease.ProcessReport.Root.PID > 0 {
-				aliveParts = append(aliveParts, fmt.Sprintf("已上报工作根（pid=%d）", lease.ProcessReport.Root.PID))
-			}
-			aliveDesc := strings.Join(aliveParts, "或")
-			if aliveDesc == "" {
-				aliveDesc = "持有进程或已上报工作根"
-			}
 			s.NotifyEvent(NotifyEvent{
-				Event: NotifyEventLeaseOverrun,
-				Title: "租约 overrun：" + lease.Title,
-				Body: fmt.Sprintf("任务 %s（%s）的租约 %s 已过期且宽限期已过，但%s仍在运行；按策略保留不强制杀停。",
-					lease.TaskID, lease.Title, lease.ID, aliveDesc),
+				Event:     NotifyEventLeaseOverrun,
+				Title:     "租约 overrun：" + lease.Title,
+				Body:      leaseOverrunBody(lease),
 				DedupeKey: "lease_overrun:" + lease.ID,
 			})
 		}
