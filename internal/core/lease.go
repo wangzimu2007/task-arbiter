@@ -216,9 +216,9 @@ func MarkExpiredWithGrace(leases []Lease, now time.Time, graceFor func(Lease) ti
 
 // ReclaimOverrun 回收超过 maxOverrun 仍未释放的过期租约。
 //
-// MarkExpired 在宽限期后若持有进程仍活着，会标记 Overrun 并保留（不强制杀进程）；
+// MarkExpired 在宽限期后若持有进程或已上报工作根仍活着，会标记 Overrun 并保留（不强制杀进程）；
 // 但长命持有者（例如 MCP 进程）忘记 release 时会永久占槽。本函数按「到期后总超期」
-// 设硬上限，超过后即使 holder 还活着也回收，交给调用方把任务标 failed/需人工。
+// 设硬上限，超过后即使 holder/root 还活着也回收，交给调用方把任务标 failed/需人工。
 // 只处理已标记 Expired 的租约；maxOverrun<=0 表示禁用。
 func ReclaimOverrun(leases []Lease, now time.Time, maxOverrun time.Duration) (kept, reclaimed []Lease) {
 	if maxOverrun <= 0 {
@@ -239,7 +239,7 @@ func ReclaimOverrun(leases []Lease, now time.Time, maxOverrun time.Duration) (ke
 const (
 	// LeaseExpiredEvent 是租约刚被标记过期（仍占槽，等宽限期内的持有者到安全点）。
 	LeaseExpiredEvent = "lease_expired"
-	// LeaseOverrunEvent 是过期宽限已过、但持有进程仍活着（保留不杀，等它自己结束）。
+	// LeaseOverrunEvent 是过期宽限已过、但持有进程或已上报工作根仍活着（保留不杀，等它自己结束）。
 	LeaseOverrunEvent = "lease_overrun"
 )
 

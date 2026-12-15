@@ -97,7 +97,7 @@ running ──P-1 请求方显式确认 + 让路宽限期已过──▶ 强制�
 ```
 active ──超过 expiresAt──▶ expired（仍占槽；下一 tick 明确已死则释放，活/未知等宽限）
                               │
-                              └──持有进程仍存活──▶ overrun=true，继续占槽，最长 180min
+                              └──持有进程或已上报工作根仍存活──▶ overrun=true，继续占槽，最长 180min
 
 yield 请求（宽限期 180s）──▶ 持有者到安全点释放 ──▶ 任务进 preempted
                          └─宽限期过仍未让路 ──▶ yieldRequested.timedOut=true + 任务 needsManual（不杀进程）
@@ -108,7 +108,7 @@ yield 请求（宽限期 180s）──▶ 持有者到安全点释放 ──▶ 
 `ACCESS_DENIED`、`WaitForSingleObject` 失败等**未知**一律按存活保守处理，因此不会触发提前回收或 dead-holder
 release。提前回收（`ReapDeadHolders`）和过期回收（`MarkExpiredWithGrace`）共用同一规则：
 `holder` 或 `ProcessReport.root` 任一仍活都保留；root 活到期后按 `overrun` 处理（180min 硬上限
-不变），二者都明确死亡才释放。`lease_expired`/`lease_overrun` 都只进应用内，不改变上述状态。
+不变），二者都明确死亡才释放。`lease_expired` 只进应用内；`lease_overrun` 可外发；均不改变上述状态。
 
 ### 恢复令牌（debt）
 

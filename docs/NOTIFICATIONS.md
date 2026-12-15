@@ -630,7 +630,7 @@ go test ./cmd/desktop -run "NotifyChannel"
 | `task_preempted` | warn | `task_preempted:<taskId>` | 持有者到安全点让路（`release result=yielded` / `POST /api/yield`） |
 | `task_preempt_needs_manual` | critical | `task_preempt_needs_manual:<taskId>` | 连续让路超限 / 让路超时，停止自动重排队 |
 | `lease_expired` | warn | `lease_expired:<leaseId>` | 60s tick 首次把租约标记过期（仍占槽等宽限期）；**只进应用内，不推手机** |
-| `lease_overrun` | warn | `lease_overrun:<leaseId>` | 过期宽限已过、持有进程仍活着（保留不杀停）；可外发 |
+| `lease_overrun` | warn | `lease_overrun:<leaseId>` | 过期宽限已过、持有进程或已上报工作根仍活着（保留不杀停）；可外发 |
 | `backup_failed` | critical | `backup_failed:<动作>` | 自动备份 / 手动备份 / 恢复 / 导出失败 |
 | `service_degraded` | critical | `service_degraded:<信号>` | 探针不可用（`gpu_probe`/`ram_probe`）或库不可读（`state_db`），**状态迁移时发一次** |
 | `service_recovered` | info | `service_recovered:<信号>` | 上述信号恢复正常 |

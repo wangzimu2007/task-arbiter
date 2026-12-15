@@ -51,7 +51,7 @@ const (
 	NotifyEventPreemptManual = "task_preempt_needs_manual"
 	// NotifyEventLeaseExpired：租约超时（仍占槽，等宽限期）。
 	NotifyEventLeaseExpired = "lease_expired"
-	// NotifyEventLeaseOverrun：租约超时后持有进程仍活着（overrun，不强制杀停）。
+	// NotifyEventLeaseOverrun：租约超时后持有进程或已上报工作根仍活着（overrun，不强制杀停）。
 	NotifyEventLeaseOverrun = "lease_overrun"
 	// NotifyEventBackupFailed：备份创建/恢复/导出失败。
 	NotifyEventBackupFailed = "backup_failed"
@@ -404,16 +404,29 @@ func (s *Server) NotifyLeaseTransitions(transitions []core.LeaseTransition) {
 			s.NotifyEvent(NotifyEvent{
 				Event: NotifyEventLeaseExpired,
 				Title: "租约超时：" + lease.Title,
-				Body: fmt.Sprintf("任务 %s（%s）的租约 %s 已超过到期时间，进入宽限期；持有进程结束或宽限期后会自动回收。",
+				Body: fmt.Sprintf("任务 %s（%s）的租约 %s 已超过到期时间，进入宽限期；持有进程或已上报工作根结束、或宽限期后会自动回收。",
 					lease.TaskID, lease.Title, lease.ID),
 				DedupeKey: "lease_expired:" + lease.ID,
 			})
 		case core.LeaseOverrunEvent:
+			// R1-08：overrun 可能是 holder 活，也可能是 holder 已死但 ProcessReport.root 仍活；
+			// 文案不能再写死“持有进程（pid=HolderPID）仍在运行”。
+			aliveParts := make([]string, 0, 2)
+			if lease.HolderPID > 0 {
+				aliveParts = append(aliveParts, fmt.Sprintf("持有进程（pid=%d）", lease.HolderPID))
+			}
+			if lease.ProcessReport != nil && lease.ProcessReport.Root.PID > 0 {
+				aliveParts = append(aliveParts, fmt.Sprintf("已上报工作根（pid=%d）", lease.ProcessReport.Root.PID))
+			}
+			aliveDesc := strings.Join(aliveParts, "或")
+			if aliveDesc == "" {
+				aliveDesc = "持有进程或已上报工作根"
+			}
 			s.NotifyEvent(NotifyEvent{
 				Event: NotifyEventLeaseOverrun,
 				Title: "租约 overrun：" + lease.Title,
-				Body: fmt.Sprintf("任务 %s（%s）的租约 %s 已过期且宽限期已过，但持有进程（pid=%d）仍在运行；按策略保留不强制杀停。",
-					lease.TaskID, lease.Title, lease.ID, lease.HolderPID),
+				Body: fmt.Sprintf("任务 %s（%s）的租约 %s 已过期且宽限期已过，但%s仍在运行；按策略保留不强制杀停。",
+					lease.TaskID, lease.Title, lease.ID, aliveDesc),
 				DedupeKey: "lease_overrun:" + lease.ID,
 			})
 		}

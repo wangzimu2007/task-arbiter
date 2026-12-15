@@ -288,7 +288,7 @@ func TestReapDeadHoldersRootDead(t *testing.T) {
 	now := d(2026, 12, 15, 2, 30)
 	alive := func(pid int) bool { return pid == 1234 }
 	l := Lease{ID: "rootdead", TaskID: "t-rootdead", HolderPID: 9999,
-		ExpiresAt: TimeOf(now.Add(2 * time.Hour)),
+		ExpiresAt:     TimeOf(now.Add(2 * time.Hour)),
 		ProcessReport: &ProcessReport{Root: ProcessRef{PID: 8888}}}
 	kept, reaped := ReapDeadHolders([]Lease{l}, alive)
 	if len(kept) != 0 || len(reaped) != 1 || reaped[0].ID != "rootdead" {
