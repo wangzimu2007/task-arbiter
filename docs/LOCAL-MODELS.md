@@ -23,7 +23,7 @@
 - `POST /api/local-models/adopt`：`{"model":"...","context":"..."}`，登记已经在运行的模型为 **external holder**；只登记资源、不启动进程，要求 health `loaded=true`
 - `POST /api/local-models/release`：`{"model":"..."}`，释放 external holder，**不杀进程**
 - `POST /api/local-models/start`：`{"model":"...","context":"...","grantId":"..."}`；消费桌面 grant，创建任务、acquire 独占租约、执行 startScript、等待 health；失败自动 release/delete
-- `POST /api/local-models/stop`：`{"model":"...","stopProcess":false}`；默认只释放租约，`stopProcess=true` 才执行 stopScript
+- `POST /api/local-models/stop`：`{"model":"...","stopProcess":false}`；默认只释放租约（`stopped=false`）；`stopProcess=true` 先执行 stopScript，再查 health：脚本失败或 health 仍 loaded 都返回 `stop_failed` 并保留租约/任务，确认停止后才 release/delete（`stopped=true`）；无托管脚本返回 `stop_not_supported`，不释放。
 
 `preflight/start` 是 POST，受 `aiAccessMode` 写权限约束；`GET` 与 state 同权限。
 
@@ -126,3 +126,4 @@ GUI 未实现；CLI/API 是当前验收入口。
 - `resource_busy` / `blocked_by_arbiter_approval` / `signin_window` 继续沿用。
 
 本轮不做自动抢占/yield；manual-engine TTL 到期只回收账本，不杀进程。
+

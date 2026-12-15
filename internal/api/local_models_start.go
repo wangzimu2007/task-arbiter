@@ -163,10 +163,15 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("holder_not_found", "没有登记该模型"))
 		return
 	}
-	// 释放租约/删除任务；失败也继续，避免任务永远卡住。
-	_, _ = s.HandleJSON(http.MethodPost, "/api/release", []byte(`{"id":"`+holder.ID+`"}`))
-	_, _ = s.HandleJSON(http.MethodPost, "/api/tasks/delete", []byte(`{"id":"`+holder.ID+`"}`))
-	if req.StopProcess && m.Managed && strings.TrimSpace(m.StopScript) != "" {
+	// R1-11：先确认停止，再释放租约/删除任务；失败保留登记，不能把账本先当空闲。
+	// stopProcess=true 才尝试实际停止；仅解除登记（stopProcess=false）不碰进程。
+	stopped := false
+	if req.StopProcess {
+		if !m.Managed || strings.TrimSpace(m.StopScript) == "" {
+			apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("stop_not_supported",
+				"该模型不是托管模型或未配置 stopScript，无法确认停止；租约/登记保留"))
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
 		//nolint:gosec // manifest stopScript 由桌面管理员维护，非请求输入
@@ -174,12 +179,27 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", m.StopScript)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
-				fmt.Sprintf("停止脚本失败：%v；%s", err, truncateRunes(string(out), 300))))
+				fmt.Sprintf("停止脚本失败：%v；%s；租约/登记保留", err, truncateRunes(string(out), 300))))
 			return
 		}
+		// 脚本成功不等于模型已退出：health 仍报告 loaded 时保留租约，交给人工/重试。
+		if err := localModelHealth(r.Context(), m.HealthURL, m.HealthModel, m.HealthKind); err == nil {
+			apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+				"停止脚本已执行，但健康检查仍显示模型 loaded；租约/登记保留，请确认后重试"))
+			return
+		}
+		stopped = true
+	}
+	// 只有确认停止（或仅解除登记）后才释放租约/删除任务；结果失败要如实返回。
+	relResp, relCode := s.HandleJSON(http.MethodPost, "/api/release", []byte(`{"id":"`+holder.ID+`"}`))
+	delResp, delCode := s.HandleJSON(http.MethodPost, "/api/tasks/delete", []byte(`{"id":"`+holder.ID+`"}`))
+	if relCode != http.StatusOK || delCode != http.StatusOK {
+		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+			fmt.Sprintf("停止已确认，但释放/删除登记失败：release=%d %v；delete=%d %v", relCode, relResp, delCode, delResp)))
+		return
 	}
 	apibase.WriteJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "model": m.ID, "released": true, "stopped": req.StopProcess,
+		"ok": true, "model": m.ID, "released": true, "stopped": stopped,
 	})
 }
 
