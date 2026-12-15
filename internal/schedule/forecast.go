@@ -333,19 +333,23 @@ func newForecastBuilder(st *core.State, probes core.ProbeResult, stats map[strin
 		if le > b.total {
 			le = b.total
 		}
-		b.sim = append(b.sim, simLease{start: ls, end: le, res: b.effectiveResources(l.Resources)})
+		// 已发租约只认发放时的标记，旧租约不按剩余时间反推。
+		b.sim = append(b.sim, simLease{start: ls, end: le, res: b.effectiveResources(l.Resources, l.CPUSlotExempt)})
 	}
 	return b
 }
 
 // effectiveResources 把按卡资源键折叠成聚合键：预测不模拟「落哪张卡」，
 // 只比较聚合容量；精确落卡属于 acquire/设备层，见 docs/SCHEDULE-FORECAST.md。
-func (b *forecastBuilder) effectiveResources(in map[string]int) map[string]int {
+func (b *forecastBuilder) effectiveResources(in map[string]int, cpuSlotExempt bool) map[string]int {
 	if len(in) == 0 {
 		return nil
 	}
 	out := make(map[string]int, len(in))
 	for k, v := range in {
+		if k == "cpu" && cpuSlotExempt {
+			continue
+		}
 		out[b.capacityKey(k)] += v
 	}
 	return out
@@ -1114,8 +1118,8 @@ func (b *forecastBuilder) projectOne(c forecastCandidate, outcome map[string]Pro
 		}
 	}
 
-	// 4) 资源需求（按卡键折叠成聚合键）。
-	need := b.effectiveResources(c.task.Resources)
+	// 4) 与 acquire 相同，短任务按声明时长判定，历史估时仅影响预测区间。
+	need := b.effectiveResources(c.task.Resources, !c.signin && c.task.CPUSlotExempt())
 
 	// 5) 找「窗口 + 资源」都可用的最早起点。
 	startIdx, ok, blockedByResource := b.firstResourceSlot(cursor, c.durMin, need, c.signin)
@@ -1138,7 +1142,7 @@ func (b *forecastBuilder) projectOne(c forecastCandidate, outcome map[string]Pro
 		return pt
 	}
 
-	// 6) 排上了：占用模拟租约。
+	// 6) 复用刚才检查的槽位需求。即使免掉了唯一的 CPU 槽位，仍计一份并发。
 	start := b.start.Add(time.Duration(startIdx) * time.Minute)
 	end := start.Add(time.Duration(c.durMin) * time.Minute)
 	b.sim = append(b.sim, simLease{start: startIdx, end: startIdx + c.durMin, res: need})

@@ -225,6 +225,101 @@ func TestForecastDependencyBlocked(t *testing.T) {
 	}
 }
 
+// 已有租约只能用发租时的标记；候选用声明时长，历史估时只决定占用多久。
+func TestR1_03_ForecastCPUSlots(t *testing.T) {
+	now := fcNow()
+	for _, tc := range []struct {
+		name     string
+		minutes  int
+		exempt   bool
+		mixed    string
+		gpuHeld  bool
+		limit    int
+		history  float64
+		wantWait int
+	}{
+		{name: "short_under_full_cpu", minutes: 15},
+		{name: "old_lease_still_charged", minutes: 16, wantWait: 30},
+		{name: "active_exemption", minutes: 16, exempt: true},
+		{name: "exempt_still_counts_for_limit", minutes: 15, exempt: true, limit: 1, wantWait: 30},
+		{name: "foreground_charged", minutes: 15, mixed: "foreground", wantWait: 30},
+		{name: "gpu_free", minutes: 15, mixed: "gpu"},
+		{name: "gpu_busy", minutes: 15, mixed: "gpu", exempt: true, gpuHeld: true, wantWait: 30},
+		{name: "declared_short_estimated_long", minutes: 15, history: 25},
+		{name: "declared_long_estimated_short", minutes: 16, history: 5, wantWait: 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := fcState()
+			st.Resources["cpu"] = core.Resource{Capacity: 1}
+			st.Resources["foreground"] = core.Resource{Capacity: 1}
+			st.Settings.MaxConcurrentTasks = tc.limit
+			held, requested := map[string]int{"cpu": 1}, map[string]int{"cpu": 1}
+			if tc.mixed != "" {
+				requested[tc.mixed] = 1
+			}
+			if tc.gpuHeld {
+				held["gpu"] = 1
+			}
+			st.Leases = []core.Lease{{ID: "active", TaskID: "old", Resources: held, CPUSlotExempt: tc.exempt,
+				StartedAt: core.TimeOf(now.Add(-time.Minute)), ExpiresAt: core.TimeOf(now.Add(30 * time.Minute))}}
+			st.Tasks = []core.Task{fcTask("next", "next", core.TaskApproved, tc.minutes, requested)}
+			var stats map[string]Stat
+			if tc.history > 0 {
+				stats = map[string]Stat{"next": {Samples: 3, MaxMin: tc.history}}
+			}
+			p := findProjected(t, BuildForecast(st, core.ProbeResult{}, stats, now, 1), "next")
+			want := now.Add(time.Duration(tc.wantWait) * time.Minute)
+			if p.EstimatedStart == nil || !p.EstimatedStart.Std().Equal(want) ||
+				hasCode(p.BlockedBy, BlockReasonResourceConflict) != (tc.wantWait > 0) {
+				t.Fatalf("want start %v, got %v (%v)", want, p.EstimatedStart, p.BlockedBy)
+			}
+			if tc.history > 0 && p.DurationMin != EstimateMinutes(tc.history) {
+				t.Fatalf("history not applied: %d", p.DurationMin)
+			}
+			if held["cpu"] != 1 || requested["cpu"] != 1 {
+				t.Fatal("forecast changed CPU declarations")
+			}
+		})
+	}
+}
+
+// 一个候选排入后，后续任务看到的槽位占用也必须遵守同一规则。
+func TestR1_03_ForecastProjectedLease(t *testing.T) {
+	now := fcNow()
+	for _, tc := range []struct {
+		name     string
+		first    int
+		kind     string
+		limit    int
+		wantWait int
+	}{
+		{"short_then_long", 15, "file", 0, 0},
+		{"long_then_long", 16, "file", 0, 16},
+		{"short_still_counts_for_limit", 15, "file", 1, 15},
+		{"signin_is_not_light_cpu", 15, "signin", 0, 15},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := fcState()
+			st.Resources["cpu"] = core.Resource{Capacity: 1}
+			st.Settings.MaxConcurrentTasks = tc.limit
+			first := fcTask("first", "first", core.TaskApproved, tc.first, map[string]int{"cpu": 1})
+			second := fcTask("second", "second", core.TaskApproved, 30, map[string]int{"cpu": 1})
+			first.Priority, first.Kind, second.Priority = "P0", tc.kind, "P2"
+			st.Tasks = []core.Task{first, second}
+			f := BuildForecast(st, core.ProbeResult{}, nil, now, 1)
+			a, b := findProjected(t, f, "first"), findProjected(t, f, "second")
+			if f.Projected[0].TaskID != "first" || a.EstimatedStart == nil || !a.EstimatedStart.Std().Equal(now) {
+				t.Fatal("first task did not start first")
+			}
+			want := now.Add(time.Duration(tc.wantWait) * time.Minute)
+			if b.EstimatedStart == nil || !b.EstimatedStart.Std().Equal(want) ||
+				hasCode(b.BlockedBy, BlockReasonResourceConflict) != (tc.wantWait > 0) {
+				t.Fatalf("want second start %v, got %v (%v)", want, b.EstimatedStart, b.BlockedBy)
+			}
+		})
+	}
+}
+
 // 资源争用：GPU 槽位满 → 后一个等待；容量为 0 → 直接资源阻塞。
 func TestForecastResourceContention(t *testing.T) {
 	now := fcNow()
