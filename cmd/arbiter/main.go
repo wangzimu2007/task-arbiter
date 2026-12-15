@@ -784,6 +784,12 @@ func expiryTickAdv(db *store.DB, probes core.Probes, srv *api.Server, jump clock
 				}
 			}
 		}
+		// R1-09：旧 manual-engine 记录（LeaseID 为空）若已无活跃租约，直接标 failed；
+		// 不再等 released 租约来匹配（租约早已丢失的旧孤儿也要能恢复队列）。
+		if legacyRecords := core.ReconcileLegacyManualHolders(st); len(legacyRecords) > 0 {
+			changed = true
+			orphanRecords = append(orphanRecords, legacyRecords...)
+		}
 		changed = changed || rebased
 		sweepEvents, sweepChanged := preempt.Sweep(st, now)
 		if sweepChanged {
@@ -881,11 +887,15 @@ func writeDeadHolderReapEvent(db *store.DB, l core.Lease, now time.Time) {
 	log.Printf("死持有者租约提前回收：task=%s lease=%s holderPid=%d（未到期）", l.TaskID, l.ID, l.HolderPID)
 }
 
-// writeOrphanTaskEvent 记录一条任务因租约过期释放而自动转为 failed 的审计（T6）。
+// writeOrphanTaskEvent 记录一条任务因租约释放/旧 manual-engine 无租约而自动转为 failed 的审计（T6/R1-09）。
 func writeOrphanTaskEvent(db *store.DB, rec core.OrphanTaskRecord, now time.Time) {
+	reason := rec.Reason
+	if reason == "" {
+		reason = core.OrphanTaskReason
+	}
 	detail, err := json.Marshal(map[string]any{
 		"taskId": rec.TaskID, "leaseId": rec.LeaseID,
-		"reason": core.OrphanTaskReason,
+		"reason": reason,
 	})
 	if err != nil {
 		return
@@ -893,7 +903,7 @@ func writeOrphanTaskEvent(db *store.DB, rec core.OrphanTaskRecord, now time.Time
 	if err := db.AppendEvent("task_orphaned", "arbiter", string(detail), core.NowRFC3339(now)); err != nil {
 		log.Printf("警告：孤儿任务清理审计写入失败（状态已生效）：%v", err)
 	}
-	log.Printf("孤儿任务清理：task=%s lease=%s 已标记 failed（租约过期且持有进程不在）", rec.TaskID, rec.LeaseID)
+	log.Printf("孤儿任务清理：task=%s lease=%s 已标记 failed（%s）", rec.TaskID, rec.LeaseID, reason)
 }
 
 // writeClockJumpEvent 把一次墙钟跳变写进审计（T74），并打一行日志。
