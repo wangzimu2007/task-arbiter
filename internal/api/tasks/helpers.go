@@ -179,8 +179,7 @@ func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDec
 	if st != nil {
 		presence, automation = st.Timetable.AdmissionAt(now)
 	}
-	fresh := t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour &&
-		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st))
+	fresh := approvalFresh(st, t, now)
 	d := resolveMatrixV3(presence, automation, taskImpactV3(t), taskSourceV3(t), t.Priority, fresh)
 	d.Presence = legacyPresence(st, now)
 	d.Automation = string(automation)
@@ -198,9 +197,8 @@ func decideApprovalLegacy(st *core.State, t *core.Task, now time.Time) approvalD
 	if st != nil && st.Timetable.ModeAt(now) == core.ModeAvailable {
 		return approvalDecision{Allow: true, Code: "approved_available", Reason: "非保留时段，可自动使用", Source: "timetable"}
 	}
-	if t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= time.Hour &&
-		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st)) {
-		return approvalDecision{Allow: true, Code: "approved_fresh", Reason: "保留时段内已获批准（60 分钟内）", Source: "approval"}
+	if approvalFresh(st, t, now) {
+		return approvalDecision{Allow: true, Code: "approved_fresh", Reason: "保留时段内已获批准", Source: "approval"}
 	}
 	if t.Preapproved && !requiresForeground(t) {
 		return approvalDecision{Allow: true, Code: "approved_preapproved_background", Reason: "预批准（后台任务）", Source: "preapproved"}

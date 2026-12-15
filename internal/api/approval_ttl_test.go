@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
@@ -41,5 +42,76 @@ func TestApproveWithTTL(t *testing.T) {
 	code, body = post(t, s, "/api/approve", map[string]any{"id": id, "ttlMin": 999})
 	if code != http.StatusBadRequest {
 		t.Fatalf("超范围 TTL 应 400：%d %v", code, body)
+	}
+}
+
+func TestR1_04_ApprovalLifetime(t *testing.T) {
+	for _, mode := range []string{"off", "shadow", "on"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("ARBITER_APPROVAL_MATRIX", mode)
+			for _, tc := range []struct {
+				name     string
+				ttl, age int
+				allow    bool
+			}{
+				{"short_boundary", 5, 5, true}, {"short_expired", 5, 6, false},
+				{"extended", 120, 61, true}, {"extended_boundary", 120, 120, true}, {"extended_expired", 120, 121, false},
+				{"default_boundary", 0, 60, true}, {"default_expired", 0, 61, false},
+				{"legacy_boundary", 0, 60, true}, {"legacy_expired", 0, 61, false},
+				{"changed_schedule", 120, 1, false}, {"now_free", 5, 6, true},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					s := newTestServer(t, reservedState(), goodProbe())
+					s.NotifyEventsSync = true
+					id := createForegroundTask(t, s, "scheduled foreground", false)
+					if FindTaskForTest(t, s, id).Status != "pending" {
+						t.Fatal("expected pending before approval")
+					}
+					req := map[string]any{"id": id}
+					if tc.ttl > 0 {
+						req["ttlMin"] = tc.ttl
+					}
+					code, out := post(t, s, "/api/approve", req)
+					if code != 200 {
+						t.Fatalf("approve HTTP %d", code)
+					}
+					ttl := tc.ttl
+					if ttl == 0 {
+						ttl = 60
+					}
+					if out["task"].(map[string]any)["approvalTtlMin"] != float64(ttl) {
+						t.Fatal("unexpected stored TTL")
+					}
+					if err := s.Store.Update(func(st *core.State) error {
+						a := &st.Tasks[0]
+						if a.ID != id || a.ApprovedAt == nil || a.Manual || a.Preapproved || a.ApprovalScope == "" || a.ApprovalTTLMin != ttl {
+							t.Fatal("invalid approval fixture")
+						}
+						switch tc.name {
+						case "changed_schedule":
+							st.Timetable.Blocks[0].Start = "08:30"
+						case "now_free":
+							st.Timetable = freeState().Timetable
+						case "legacy_boundary", "legacy_expired":
+							a.ApprovalTTLMin = 0
+						}
+						return nil
+					}); err != nil {
+						t.Fatal(err)
+					}
+					then := s.Now()
+					s.Now = func() time.Time { return then.Add(time.Duration(tc.age) * time.Minute) }
+					code, out = post(t, s, "/api/acquire", map[string]any{"id": id})
+					t.Logf("ttl=%d age=%d HTTP=%d code=%v", tc.ttl, tc.age, code, out["code"])
+					if tc.allow {
+						if code != 200 || FindTaskForTest(t, s, id).Status != "running" {
+							t.Fatalf("valid approval rejected: %d %v", code, out["error"])
+						}
+					} else if code != 409 || out["error"] != "reserved_now" || out["code"] != "pending_reserved" || FindTaskForTest(t, s, id).LeaseID != "" {
+						t.Fatalf("expected reserved_now without lease, got %d %v", code, out["error"])
+					}
+				})
+			}
+		})
 	}
 }
