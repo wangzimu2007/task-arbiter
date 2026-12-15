@@ -41,6 +41,7 @@
 | `task_priority_pinned` | 钉住 / 清除任务优先级（含钉住为空串=清除） | `{"id","from","pinned"}` | `internal/api/tasks/priority.go` |
 | `task_approved` | 批准 pending 任务成功后 | `{"id","title","from":"pending","to":"approved"}` | `internal/api/tasks/approve.go` |
 | `task_reset` | failed 任务被人工重置回队列（T63；重新过批准规则、清失败痕迹） | `{"id","title","from":"failed","to":"<approved\|pending>","attempts","failureReason"}` | `internal/api/tasks/reset.go` |
+| `task_orphaned` | 租约释放后仍 running 的孤儿任务被标 failed；或旧 manual-engine 记录（空 LeaseID）已无活跃租约被自动清理（R1-09） | `{"taskId","leaseId","reason"}`（旧 manual 清理时 leaseId 为空，reason 为 `LegacyManualHolderReason`） | `cmd/arbiter/main.go`、`internal/core/orphan.go` |
 | `task_cleanup` | 批量清理未运行/已停任务（仅 approved/failed/expired/preempted，无 active lease） | `{"status","dryRun":false,"count","ids":[]}` | `internal/api/tasks/cleanup.go` |
 | `lease_reaped_dead_holder` | 未到期但 holder 已死的租约被提前回收（acquire 前/60s tick） | `{"taskId","leaseId","title","holderPid","expiresAt","reason"}` | `internal/api/tasks/reap.go`、`cmd/arbiter/main.go` |
 | `lease_release_by_dead_holder` | 过期且 holder 已死的租约由普通调用方释放 | `{"action","taskId","leaseId","holderPid","callerPid","result":"allowed_dead_holder"}` | `internal/api/tasks/holder_guard.go` |

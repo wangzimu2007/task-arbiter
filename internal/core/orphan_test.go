@@ -39,14 +39,21 @@ func TestReconcileOrphanTasks(t *testing.T) {
 // released 中有同 TaskID 租约也能按 TaskID 兜底；活跃/无关/非 manual 任务不动。
 func TestReconcileOrphanTasksLegacyFallback(t *testing.T) {
 	now := time.Date(2026, 12, 15, 23, 10, 0, 0, time.Local)
-	released := []Lease{orphanLease("lease-old", "task-manual-old", now.Add(-time.Hour))}
+	released := []Lease{
+		orphanLease("lease-old", "task-manual-old", now.Add(-time.Hour)),
+		orphanLease("lease-old-round", "task-manual-newround", now.Add(-time.Hour)),
+	}
 	st := &State{
 		Tasks: []Task{
 			{ID: "task-manual-old", Kind: "manual-engine", HolderKind: "manual-engine", Status: TaskRunning, LeaseID: ""},
 			{ID: "task-manual-live", Kind: "manual-engine", Status: TaskRunning, LeaseID: ""},
+			{ID: "task-manual-newround", Kind: "manual-engine", Status: TaskRunning, LeaseID: ""},
 			{ID: "task-normal-empty", Kind: "image", Status: TaskRunning, LeaseID: ""},
 		},
-		Leases: []Lease{orphanLease("lease-live", "task-manual-live", now.Add(time.Hour))},
+		Leases: []Lease{
+			orphanLease("lease-live", "task-manual-live", now.Add(time.Hour)),
+			orphanLease("lease-newround", "task-manual-newround", now.Add(time.Hour)),
+		},
 	}
 	if fixed := ReconcileOrphanTasks(st, released); fixed != 1 {
 		t.Fatalf("旧 manual 记录应按 TaskID 兜底修正 1 个，实际 %d：%+v", fixed, st.Tasks)
@@ -54,8 +61,8 @@ func TestReconcileOrphanTasksLegacyFallback(t *testing.T) {
 	if st.Tasks[0].Status != TaskFailed || st.Tasks[0].FailureReason != OrphanTaskReason || st.Tasks[0].LeaseID != "" {
 		t.Fatalf("旧 manual 记录应 failed：%+v", st.Tasks[0])
 	}
-	if st.Tasks[1].Status != TaskRunning || st.Tasks[2].Status != TaskRunning {
-		t.Fatalf("活跃 manual/无关普通任务不应被误改：%+v", st.Tasks)
+	if st.Tasks[1].Status != TaskRunning || st.Tasks[2].Status != TaskRunning || st.Tasks[3].Status != TaskRunning {
+		t.Fatalf("活跃 manual/同任务新轮/无关普通任务不应被误改：%+v", st.Tasks)
 	}
 }
 

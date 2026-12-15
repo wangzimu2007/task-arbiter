@@ -62,7 +62,11 @@ func ReconcileOrphanTasks(st *State, released []Lease) int {
 		if t.LeaseID != "" {
 			_, matched = byID[t.LeaseID]
 		} else if isManualEngineTask(t) {
-			_, matched = byTask[t.ID]
+			// 旧 manual 记录：released 含同 TaskID 才兜底；若同任务另有活跃租约
+			// （例如旧轮与新轮并存），不能因旧轮释放把仍有保护的新轮标 failed。
+			if _, ok := byTask[t.ID]; ok && !hasActiveLeaseForTask(st, t.ID) {
+				matched = true
+			}
 		}
 		if !matched {
 			continue
