@@ -1391,7 +1391,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	if !s.Decode(w, r, &req) {
 		return
 	}
-	// CARD-2：兼容卡片的 taskId 键；老调用方仍用 id，二者都缺省才按 leaseId 匹配。
+	// 兼容 taskId 和旧版 id。若同时给出 leaseId，必须匹配同一轮执行。
 	if strings.TrimSpace(req.ID) == "" {
 		req.ID = strings.TrimSpace(req.TaskID)
 	}
@@ -1419,10 +1419,17 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		now := s.CurTime()
 		idx := -1
 		for i := range st.Leases {
-			if (req.ID != "" && st.Leases[i].TaskID == req.ID) || (req.LeaseID != "" && st.Leases[i].ID == req.LeaseID) {
-				idx = i
-				break
+			l := &st.Leases[i]
+			if req.LeaseID != "" {
+				// 旧轮次迟到的 release 不能回退到按任务释放新租约。
+				if l.ID != req.LeaseID || (req.ID != "" && l.TaskID != req.ID) {
+					continue
+				}
+			} else if req.ID == "" || l.TaskID != req.ID {
+				continue
 			}
+			idx = i
+			break
 		}
 		if idx < 0 {
 			// v1 的 release 是幂等的：没有匹配的租约也返回 ok

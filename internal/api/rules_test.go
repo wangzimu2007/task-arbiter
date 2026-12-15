@@ -1,6 +1,8 @@
 package api
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -843,5 +845,113 @@ func TestRuleRunLegacyP1NeverCreatesP1(t *testing.T) {
 	detail, _ := fired[0].(map[string]any)["detail"].(map[string]any)
 	if detail["priorityDowngraded"] != true {
 		t.Fatalf("fired detail 应标记 priorityDowngraded：%v", fired[0])
+	}
+}
+
+func TestR1_02_ReleaseRound(t *testing.T) {
+	for _, which := range []string{"stale_pair", "conflicting_pair", "old_only", "current_pair", "task_only", "lease_only", "other_holder", "neither"} {
+		t.Run(which, func(t *testing.T) {
+			s, clock := newRuleClock(t)
+			s.NotifyEventsSync = true
+			s.DurationLog = filepath.Join(t.TempDir(), "durations.csv")
+			s.HolderPIDLookup = func(string) int { return os.Getpid() }
+			id := createTaskT24(t, s, map[string]any{"title": "retry", "resources": []string{"cpu"}, "durationMin": 5, "maxAttempts": 2, "retryDelaySec": 60})
+			dep := createTaskT24(t, s, map[string]any{"title": "dependent", "resources": []string{"cpu"}, "dependsOn": []string{id}})
+			acquire := func(task string) string {
+				t.Helper()
+				code, b := postAgent(t, s, "/api/acquire", map[string]any{"id": task})
+				if code != 200 {
+					t.Fatalf("acquire: %d %v", code, b["error"])
+				}
+				return b["lease"].(map[string]any)["id"].(string)
+			}
+			release := func(req map[string]any, want int) any {
+				t.Helper()
+				code, b := postAgent(t, s, "/api/release", req)
+				if code != want {
+					t.Fatalf("release: %d %v", code, b["error"])
+				}
+				return b["released"]
+			}
+			first := acquire(id)
+			if release(map[string]any{"taskId": id, "leaseId": first, "result": "failed"}, 200) != id {
+				t.Fatal("first failure not recorded")
+			}
+			advanceClock(clock, 61*time.Second)
+			if which == "other_holder" {
+				s.HolderPIDLookup = func(string) int { return os.Getpid() + 1 }
+			}
+			current := acquire(id)
+			s.HolderPIDLookup = func(string) int { return os.Getpid() }
+			task := findTaskByID(t, s, id)
+			if current == "" || first == current || task.Status != core.TaskRunning || task.LeaseID != current || task.Attempts != 1 {
+				t.Fatal("retry not active")
+			}
+			req := map[string]any{"taskId": id, "leaseId": current, "result": "failed"}
+			want := 200
+			var other, otherLease string
+			switch which {
+			case "stale_pair":
+				req["leaseId"] = first
+			case "old_only":
+				delete(req, "taskId")
+				req["leaseId"] = first
+			case "conflicting_pair":
+				other = createTaskT24(t, s, map[string]any{"title": "unrelated", "resources": []string{"cpu"}})
+				otherLease = acquire(other)
+				req["leaseId"] = otherLease
+			case "neither":
+				req = map[string]any{}
+			case "other_holder":
+				want = 403
+			case "task_only":
+				req = map[string]any{"id": id}
+			case "lease_only":
+				req = map[string]any{"leaseId": current}
+			case "current_pair":
+				req["result"] = "success"
+			}
+			effects := func() (int64, int) {
+				f, err := os.Stat(s.DurationLog)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ev, err := s.Store.RecentEvents(100)
+				if err != nil {
+					t.Fatal(err)
+				}
+				n := 0
+				for _, e := range ev {
+					if e.Kind == "task_failed" || e.Kind == "task_dep_failed" {
+						n++
+					}
+				}
+				return f.Size(), n
+			}
+			size, events := effects()
+			released := release(req, want)
+			task = findTaskByID(t, s, id)
+			if which == "current_pair" || which == "task_only" || which == "lease_only" {
+				if released != id || task.Status != core.TaskDone || task.LeaseID != "" || release(req, 200) != nil {
+					t.Fatal("expected one release")
+				}
+				return
+			}
+			st, err := s.Store.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			next, n := effects()
+			l := core.HolderLease(st.Leases, id)
+			t.Logf("released=%t running=%t attempts=%d durationDelta=%d failures=%d", released != nil, task.Status == core.TaskRunning, task.Attempts, next-size, n-events)
+			if released != nil || l == nil || l.ID != current || task.Status != core.TaskRunning || task.LeaseID != current || task.Attempts != 1 || findTaskByID(t, s, dep).Status == core.TaskFailed || next != size || n != events {
+				t.Error("release affected the next round")
+			}
+			if other != "" {
+				if u := core.HolderLease(st.Leases, other); u == nil || u.ID != otherLease {
+					t.Error("other lease lost")
+				}
+			}
+		})
 	}
 }
