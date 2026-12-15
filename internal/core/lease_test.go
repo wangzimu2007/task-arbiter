@@ -283,3 +283,57 @@ func TestReapDeadHoldersBeforeExpiry(t *testing.T) {
 		t.Fatalf("alive/rootAlive/noPID 应保留：%+v", kept)
 	}
 }
+
+func TestReapDeadHoldersRootDead(t *testing.T) {
+	now := d(2026, 12, 15, 2, 30)
+	alive := func(pid int) bool { return pid == 1234 }
+	l := Lease{ID: "rootdead", TaskID: "t-rootdead", HolderPID: 9999,
+		ExpiresAt: TimeOf(now.Add(2 * time.Hour)),
+		ProcessReport: &ProcessReport{Root: ProcessRef{PID: 8888}}}
+	kept, reaped := ReapDeadHolders([]Lease{l}, alive)
+	if len(kept) != 0 || len(reaped) != 1 || reaped[0].ID != "rootdead" {
+		t.Fatalf("holder 与 root 都明确死亡应回收：kept=%+v reaped=%+v", kept, reaped)
+	}
+}
+
+// R1-08：holder 已死但 ProcessReport.root 仍活着时，过期回收应和提前回收一样保留，
+// 宽限结束按 Overrun 处理；root 也死才释放。
+func TestMarkExpiredRootAliveProtection(t *testing.T) {
+	now := d(2026, 12, 15, 3, 0)
+	alive := func(pid int) bool { return pid == 1234 }
+	exp := TimeOf(now.Add(-10 * time.Minute))
+	base := Lease{ID: "root", TaskID: "t-root", HolderPID: 9999,
+		ExpiresAt: TimeOf(now.Add(-10 * time.Minute)), Expired: true, ExpiredAt: &exp,
+		ProcessReport: &ProcessReport{Root: ProcessRef{PID: 1234}}}
+	graceFor := func(Lease) time.Duration { return 30 * time.Minute }
+
+	kept, changed := MarkExpiredWithGrace([]Lease{base}, now, graceFor, alive)
+	if len(kept) != 1 || changed || kept[0].Overrun {
+		t.Fatalf("root 仍活、宽限内应保留：kept=%+v changed=%v", kept, changed)
+	}
+	kept, changed = MarkExpiredWithGrace([]Lease{base}, now.Add(31*time.Minute), graceFor, alive)
+	if len(kept) != 1 || !changed || !kept[0].Overrun {
+		t.Fatalf("root 仍活、超宽限应保留并 overrun：kept=%+v changed=%v", kept, changed)
+	}
+
+	rootDead := base
+	rootDead.ProcessReport = &ProcessReport{Root: ProcessRef{PID: 8888}}
+	kept, changed = MarkExpiredWithGrace([]Lease{rootDead}, now, graceFor, alive)
+	if len(kept) != 0 || !changed {
+		t.Fatalf("holder 与 root 都死应释放：kept=%+v changed=%v", kept, changed)
+	}
+}
+
+// alive==nil 保持旧语义：宽限内不提前释放，宽限结束后释放（不因 R1-08 改变旧行为）。
+func TestMarkExpiredNilKeepsWithinGrace(t *testing.T) {
+	now := d(2026, 12, 15, 3, 0)
+	exp := TimeOf(now.Add(-10 * time.Minute))
+	l := Lease{ID: "nil", TaskID: "t-nil", HolderPID: 9999,
+		ExpiresAt: TimeOf(now.Add(-10 * time.Minute)), Expired: true, ExpiredAt: &exp}
+	if kept, changed := MarkExpiredWithGrace([]Lease{l}, now, func(Lease) time.Duration { return 30 * time.Minute }, nil); len(kept) != 1 || changed {
+		t.Fatalf("alive nil 宽限内应保留：kept=%+v changed=%v", kept, changed)
+	}
+	if kept, changed := MarkExpiredWithGrace([]Lease{l}, now.Add(31*time.Minute), func(Lease) time.Duration { return 30 * time.Minute }, nil); len(kept) != 0 || !changed {
+		t.Fatalf("alive nil 超宽限应释放：kept=%+v changed=%v", kept, changed)
+	}
+}
