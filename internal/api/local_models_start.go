@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os/exec"
@@ -70,6 +71,9 @@ func (s *Server) ServeLocalModelStart(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("port_in_use_by_model", "同一后端端口已被本地模型 "+other+" 占用"))
 		return
 	}
+	// R1-11：标记“启动中”，stop 在启动完成/失败前不释放租约（防 stop-during-start 误释放）。
+	s.markLocalModelStarting(m.ID, true)
+	defer s.markLocalModelStarting(m.ID, false)
 
 	body, err := json.Marshal(map[string]any{
 		"title": "本地模型：" + m.DisplayName + "（" + mc.Name + "）",
@@ -160,13 +164,27 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 	}
 	holder := s.findLocalModelTask(m.ID)
 	if holder == nil {
-		apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("holder_not_found", "没有登记该模型"))
+		// 幂等：重复 stop / 并发 stop 时 holder 已被清掉，视为成功，不再 404/502。
+		apibase.WriteJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "model": m.ID, "released": false, "stopped": false, "alreadyGone": true,
+		})
 		return
 	}
-	// 释放租约/删除任务；失败也继续，避免任务永远卡住。
-	_, _ = s.HandleJSON(http.MethodPost, "/api/release", []byte(`{"id":"`+holder.ID+`"}`))
-	_, _ = s.HandleJSON(http.MethodPost, "/api/tasks/delete", []byte(`{"id":"`+holder.ID+`"}`))
-	if req.StopProcess && m.Managed && strings.TrimSpace(m.StopScript) != "" {
+	if s.isLocalModelStarting(m.ID) {
+		// 启动脚本仍在跑：此时释放会把仍在拉起的模型变成账本外占用。
+		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("model_starting",
+			"模型正在启动，暂不能停止；请等启动完成/失败后重试；租约/登记保留"))
+		return
+	}
+	// R1-11：先确认停止，再释放租约/删除任务；失败保留登记，不能把账本先当空闲。
+	// stopProcess=true 才尝试实际停止；仅解除登记（stopProcess=false）不碰进程。
+	stopped := false
+	if req.StopProcess {
+		if !m.Managed || strings.TrimSpace(m.StopScript) == "" {
+			apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("stop_not_supported",
+				"该模型不是托管模型或未配置 stopScript，无法确认停止；租约/登记保留"))
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
 		//nolint:gosec // manifest stopScript 由桌面管理员维护，非请求输入
@@ -174,13 +192,75 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 			"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", m.StopScript)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
-				fmt.Sprintf("停止脚本失败：%v；%s", err, truncateRunes(string(out), 300))))
+				fmt.Sprintf("停止脚本失败：%v；%s；租约/登记保留", err, truncateRunes(string(out), 300))))
 			return
 		}
+		// 脚本成功不等于模型已退出：只有 health 明确“未 loaded”才算确认停止；
+		// loaded=true/模型不匹配/超时/5xx/无 healthUrl 都保留租约，有限重试后报错。
+		var herr error
+		for attempt := 0; attempt < 3; attempt++ {
+			herr = localModelHealth(r.Context(), m.HealthURL, m.HealthModel, m.HealthKind)
+			if herr == nil || errors.Is(herr, errModelNotLoaded) {
+				break
+			}
+			if r.Context().Err() != nil {
+				break
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		if herr == nil {
+			apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+				"停止脚本已执行，但健康检查仍显示模型 loaded；租约/登记保留，请确认后重试"))
+			return
+		}
+		if !errors.Is(herr, errModelNotLoaded) {
+			// 真实 Basalt 停止脚本会关闭服务：连接拒绝（且非启动中）视为已停。
+			// 超时/5xx/模型不匹配/无 healthUrl 仍无法确认，保留租约。
+			if !(errors.Is(herr, errModelHealthUnreachable) && !s.isLocalModelStarting(m.ID)) {
+				apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+					fmt.Sprintf("无法确认模型已停止（health：%v）；租约/登记保留，请人工确认后重试或用 stopProcess:false 仅解除登记", herr)))
+				return
+			}
+		}
+		stopped = true
+	}
+	// 只有确认停止（或仅解除登记）后才释放租约/删除任务；结果失败要如实返回。
+	// 先 release：release 失败时绝不删任务（否则可能留下无租约的 done 任务挡队列）。
+	relResp, relCode := s.HandleJSON(http.MethodPost, "/api/release", []byte(`{"id":"`+holder.ID+`"}`))
+	if relCode != http.StatusOK {
+		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+			fmt.Sprintf("释放租约失败（已停止=%v）：release=%d %v；任务/登记保留，请重试", stopped, relCode, relResp)))
+		return
+	}
+	delResp, delCode := s.HandleJSON(http.MethodPost, "/api/tasks/delete", []byte(`{"id":"`+holder.ID+`"}`))
+	// 404 表示并发/重复 stop 已把任务删掉，视为幂等成功；其它失败如实返回。
+	if delCode != http.StatusOK && delCode != http.StatusNotFound {
+		apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+			fmt.Sprintf("已释放租约，但删除任务登记失败：delete=%d %v；可用 stopProcess:false 重试收尾", delCode, delResp)))
+		return
 	}
 	apibase.WriteJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "model": m.ID, "released": true, "stopped": req.StopProcess,
+		"ok": true, "model": m.ID, "released": true, "stopped": stopped,
 	})
+}
+
+func (s *Server) markLocalModelStarting(modelID string, on bool) {
+	s.localModelStartMu.Lock()
+	defer s.localModelStartMu.Unlock()
+	if s.localModelStarting == nil {
+		s.localModelStarting = map[string]bool{}
+	}
+	if on {
+		s.localModelStarting[modelID] = true
+	} else {
+		delete(s.localModelStarting, modelID)
+	}
+}
+
+func (s *Server) isLocalModelStarting(modelID string) bool {
+	s.localModelStartMu.Lock()
+	defer s.localModelStartMu.Unlock()
+	return s.localModelStarting[modelID]
 }
 
 func (s *Server) findLocalModelTask(modelID string) *localModelTaskRef {

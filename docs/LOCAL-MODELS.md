@@ -23,7 +23,7 @@
 - `POST /api/local-models/adopt`：`{"model":"...","context":"..."}`，登记已经在运行的模型为 **external holder**；只登记资源、不启动进程，要求 health `loaded=true`
 - `POST /api/local-models/release`：`{"model":"..."}`，释放 external holder，**不杀进程**
 - `POST /api/local-models/start`：`{"model":"...","context":"...","grantId":"..."}`；消费桌面 grant，创建任务、acquire 独占租约、执行 startScript、等待 health；失败自动 release/delete
-- `POST /api/local-models/stop`：`{"model":"...","stopProcess":false}`；默认只释放租约，`stopProcess=true` 才执行 stopScript
+- `POST /api/local-models/stop`：`{"model":"...","stopProcess":false}`；默认只释放租约（`stopped=false`）；`stopProcess=true` 先执行 stopScript，再查 health：脚本失败、health 仍 loaded/不匹配/超时/5xx/无 healthUrl（有限重试后）都返回 `stop_failed` 并保留租约/任务；只有 health **明确未 loaded** 或**连接拒绝（脚本成功且非启动中，真实 Basalt 已关服务）**才确认停止并 release/delete（`stopped=true`）。启动中调用返回 409 `model_starting`；无托管脚本返回 409 `stop_not_supported`，不释放；holder 已不存在时幂等 200 `alreadyGone=true`；release 失败不删任务，delete 404 视为已清。
 
 `preflight/start` 是 POST，受 `aiAccessMode` 写权限约束；`GET` 与 state 同权限。
 
@@ -126,3 +126,4 @@ GUI 未实现；CLI/API 是当前验收入口。
 - `resource_busy` / `blocked_by_arbiter_approval` / `signin_window` 继续沿用。
 
 本轮不做自动抢占/yield；manual-engine TTL 到期只回收账本，不杀进程。
+
