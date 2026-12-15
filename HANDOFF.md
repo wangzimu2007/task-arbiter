@@ -844,3 +844,20 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U5 A-1 报告待 Codex 回｜U6 research 两套真相｜U7 45 条 lint 债 / `grant+start` 未跑｜
   U8 **SendKey 仍未吊销（需用户）**｜U9 soak 无新一轮。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-15 14:00 谷时收工
+
+- 本窗口只有 1 个提交（12:05 检查点），服务没重启（仍 `c9ffba1`、pid 18988、uptime ≈10.8h）、未 push = 0。
+- **卡在等用户批准**：A-1 报告已交；GPT/Codex R1 审查到 OUTBOX（**25 项，P0=0 / P1=14 / P2=11**）；
+  **验证计划 `awaiting_user_approval`（未授权实现）**；当前 reserved/canRun=false，未改码未部署；
+  建议先 **R1-02 / R1-01**。按约定「双方报告齐前不改 Arbiter 代码」。
+- digest 13:59 再跑，`daily-digest.jsonl` 被清空 → 早上 `CStation-Post` 失败事件已被消费并裁剪
+  （「发送成功后才消费」路径通）；仍只有 1 条样本。
+- 延期队列 **2 → 1**：`Wuwa-Weekly-Garden`（02:26 被拒）已于 **09:57 成功**（exit 0、2815.9s）并清掉记录；
+  老 12-07 那条还在。
+- **approved 任务 38 个**仍挂着（早上 37）；leases=1（正常任务）。
+- 未验证：U1 **验证计划等用户批准（阻塞）**｜U2 digest 多事件聚合未验｜U3 `CStation-Post` exit 1 仍未查
+  （事件已被清，只剩 wrap 日志）｜U4 38 个 approved｜U5 延期 1 条无消费端｜U6 research 两套真相｜
+  U7 45 条 lint 债 / `grant+start`｜U8 **SendKey 仍未吊销（需用户）**｜U9 soak 无新一轮。
+  清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

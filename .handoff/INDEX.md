@@ -7,3 +7,5 @@
 - **2026-12-14 14:00**：谷时收工卡（20261214-1400-wrapup）：T7 RAR 调研完成/research 逾期解；digest 14:00 真跑（0 失败事件）；服务落后 7 提交（含 cleanup 默认 dry-run 未上线）。
 
 - **2026-12-15 09:00**：谷时收工卡（20261215-0900-wrapup）：7 提交已部署（cleanup 预览 5/37 approved 未删、dead-holder 回收实测）；37 个 approved 未清理；digest 1 条样本；CStation-Post exit 1 待查；A-1 报告待 Codex。
+
+- **2026-12-15 14:00**：谷时收工卡（20261215-1400-wrapup）：等用户批准 R1 验证计划（25 项 P0=0/P1=14/P2=11，先 R1-02/R1-01）；digest 已消费并清空；Wuwa-Weekly-Garden 09:57 成功；approved 38；未改码。

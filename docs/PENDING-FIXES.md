@@ -1330,8 +1330,24 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   去 `D:\qwen-image-2.1\C站发图.ps1` 侧查输出（登录态/网络/参数）。
 - [ ] **P2 延期队列 2 条仍无消费端**：新增 `Wuwa-Weekly-Garden-20261215-022621.json`（02:26，旧文案「可用 1/1」）；
   老的 12-07 那条还在。加消费端或告警；新延期可手工 `rerun`。
-- [ ] **P2 A-1 架构报告待 Codex 独立审查**（468 行，`.handoff/20261215-a1-arbiter-arch-report.md`）；
+- [x] **P2 A-1 架构报告待 Codex 独立审查**（**已到**：GPT/Codex R1 审查 25 项，P0=0 / P1=14 / P2=11；
+  **验证计划 awaiting_user_approval**，建议先 R1-02/R1-01）：468 行，`.handoff/20261215-a1-arbiter-arch-report.md`；
   按约定双方报告齐前不改 Arbiter 代码。
 - [ ] **P2 research 两套真相仍未定**（`/api/state.research` 仍 null）。
 - [ ] **P2 45 条 lint 债未 triage / 真实大模型 `grant+start` 未跑**。
 - [ ] **P2 soak 无新一轮**。
+
+## 2026-12-15 14:00（谷时收工；等用户批准验证计划）
+
+- [ ] **P1 验证计划等用户批准（阻塞项）**：R1 审查 25 项（P0=0 / P1=14 / P2=11），验证计划 `awaiting_user_approval`；
+  按跨系统约定「双方报告齐前不改 Arbiter 代码」，未授权不动码。建议先 **R1-02 / R1-01**。
+  → **需用户**看完验证计划决定批准。
+- [ ] **P2 digest 多事件聚合仍未验**：只出现过 1 条 `CStation-Post` 失败，且 13:59 已被摘要消费清空
+  （`daily-digest.jsonl` 现为空，说明「发送成功后才消费」路径通）。造 3 条（同 taskId×2 + 另 taskId×1）验摘要只发一条。
+- [ ] **P2 `CStation-Post` exit 1 仍未查**：12-15 09:00 起跑、40.4s 后 exit 1；digest 事件已被清，只剩 `wrap-20261215.log`。
+  看 `D:\qwen-image-2.1\C站发图.ps1` 输出（登录态/网络/参数）。
+- [ ] **P2 38 个 approved 任务仍挂着**（早上 37 → 38）：定「多久没动的 approved 自动转 failed/归档」规则。
+- [ ] **P2 延期队列 1 条仍无消费端**：新延期 `Wuwa-Weekly-Garden` 已 09:57 成功（exit 0、2815.9s）并清掉记录，
+  但那是后续/手工跑成功，不是自动重试；老 12-07 那条还在。加消费端或非空告警。
+- [ ] **P2 research 两套真相仍未定**（`/api/state.research` 仍 null）。
+- [ ] **P2 45 条 lint 债 / 真实大模型 `grant+start` / soak 无新一轮**：延续。
