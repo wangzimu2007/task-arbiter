@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
@@ -17,6 +18,10 @@ import (
 // errModelNotLoaded 是 localModelHealth 的“确认未加载”哨兵：stop 只在该错误下才可释放租约；
 // 其它错误（超时/5xx/解析失败/模型不匹配/无 healthUrl）都表示“无法确认已停止”。
 var errModelNotLoaded = errors.New("后端未 loaded")
+
+// errModelHealthUnreachable 是“连接被拒绝/端口已关”的哨兵：stop 脚本成功后出现它表示
+// 服务已随进程关闭（真实 Basalt 停止脚本会杀掉 8095）；超时/5xx 等仍按“无法确认”保留。
+var errModelHealthUnreachable = errors.New("health 连接被拒绝")
 
 // localModelHealth 验证后端 health（不启动进程）。
 func localModelHealth(ctx context.Context, healthURL, wantModel, healthKind string) error {
@@ -30,6 +35,10 @@ func localModelHealth(ctx context.Context, healthURL, wantModel, healthKind stri
 	client := &http.Client{Timeout: 3 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
+		low := strings.ToLower(err.Error())
+		if errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(low, "actively refused") || strings.Contains(low, "connection refused") {
+			return fmt.Errorf("%w: %v", errModelHealthUnreachable, err)
+		}
 		return err
 	}
 	defer resp.Body.Close()

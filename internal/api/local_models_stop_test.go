@@ -118,6 +118,89 @@ func TestR1_11_StopKeepsLeaseUntilConfirmed(t *testing.T) {
 	}
 }
 
+// 真实 Basalt 停止脚本会关闭服务：脚本成功 + health 连接拒绝（且非启动中）应视为已停、释放。
+func TestR1_11_StopHealthRefusedAfterScript(t *testing.T) {
+	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"loaded": true, "model": "fake-model"})
+	}))
+	healthURL := health.URL
+	health.Close()
+	dir := t.TempDir()
+	stopScript := filepath.Join(dir, "fake-stop.ps1")
+	if err := os.WriteFile(stopScript, []byte("exit 0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf(`{
+		"id":"fake-model","displayName":"Fake Model","backend":"fake",
+		"class":"small","managed":true,"exclusiveGpu":true,
+		"vramPeakGB":1,"ramPeakGB":0.1,"fileGB":0.1,
+		"port":0,"healthUrl":%q,"healthModel":"fake-model",
+		"startScript":"","stopScript":%q,"launchKind":"powershell",
+		"contexts":[{"name":"default","maxContext":1024,"kvCacheGB":0.1,"vramPeakGB":1}],
+		"allowedCoTasks":["cpu"],"forbiddenCoTasks":["gpu"]
+	}`, healthURL, stopScript)
+	if err := os.WriteFile(filepath.Join(dir, "fake.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARBITER_LOCAL_MODELS_DIR", dir)
+
+	st := freeState()
+	seedLocalModelHolder(st)
+	s := newTestServer(t, st, goodProbe())
+	code, out := doAPI(t, s, http.MethodPost, "/api/local-models/stop",
+		map[string]any{"model": "fake-model", "stopProcess": true}, true)
+	if code != http.StatusOK || out["ok"] != true || out["stopped"] != true {
+		t.Fatalf("health 连接拒绝（脚本成功/非启动中）应视为已停：%d %v", code, out)
+	}
+	cur, err := s.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tasks, leases := countHolderTasks(cur); tasks != 0 || leases != 0 {
+		t.Fatalf("健康服务已关后应释放/删除：tasks=%d leases=%d", tasks, leases)
+	}
+}
+
+// 启动中 stop 应 409 model_starting，不能释放仍在拉起的模型。
+func TestR1_11_StopDuringStartIsRejected(t *testing.T) {
+	dir := t.TempDir()
+	stopScript := filepath.Join(dir, "fake-stop.ps1")
+	if err := os.WriteFile(stopScript, []byte("exit 0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf(`{
+		"id":"fake-model","displayName":"Fake Model","backend":"fake",
+		"class":"small","managed":true,"exclusiveGpu":true,
+		"vramPeakGB":1,"ramPeakGB":0.1,"fileGB":0.1,
+		"port":0,"healthUrl":"http://127.0.0.1:1/unused","healthModel":"fake-model",
+		"startScript":"","stopScript":%q,"launchKind":"powershell",
+		"contexts":[{"name":"default","maxContext":1024,"kvCacheGB":0.1,"vramPeakGB":1}],
+		"allowedCoTasks":["cpu"],"forbiddenCoTasks":["gpu"]
+	}`, stopScript)
+	if err := os.WriteFile(filepath.Join(dir, "fake.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARBITER_LOCAL_MODELS_DIR", dir)
+
+	st := freeState()
+	seedLocalModelHolder(st)
+	s := newTestServer(t, st, goodProbe())
+	s.markLocalModelStarting("fake-model", true)
+	defer s.markLocalModelStarting("fake-model", false)
+	code, out := doAPI(t, s, http.MethodPost, "/api/local-models/stop",
+		map[string]any{"model": "fake-model", "stopProcess": true}, true)
+	if code != http.StatusConflict || out["error"] != "model_starting" {
+		t.Fatalf("启动中应 409 model_starting：%d %v", code, out)
+	}
+	cur, err := s.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tasks, leases := countHolderTasks(cur); tasks != 1 || leases != 1 {
+		t.Fatalf("启动中不应释放/删除：tasks=%d leases=%d", tasks, leases)
+	}
+}
+
 // 仅解除登记（stopProcess=false）：不运行 stopScript，直接释放/删除，stopped=false。
 func TestR1_11_ReleaseOnlyDoesNotRunStopScript(t *testing.T) {
 	dir := t.TempDir()

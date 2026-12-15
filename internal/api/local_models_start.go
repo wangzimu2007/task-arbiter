@@ -71,6 +71,9 @@ func (s *Server) ServeLocalModelStart(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("port_in_use_by_model", "同一后端端口已被本地模型 "+other+" 占用"))
 		return
 	}
+	// R1-11：标记“启动中”，stop 在启动完成/失败前不释放租约（防 stop-during-start 误释放）。
+	s.markLocalModelStarting(m.ID, true)
+	defer s.markLocalModelStarting(m.ID, false)
 
 	body, err := json.Marshal(map[string]any{
 		"title": "本地模型：" + m.DisplayName + "（" + mc.Name + "）",
@@ -167,6 +170,12 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if s.isLocalModelStarting(m.ID) {
+		// 启动脚本仍在跑：此时释放会把仍在拉起的模型变成账本外占用。
+		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("model_starting",
+			"模型正在启动，暂不能停止；请等启动完成/失败后重试；租约/登记保留"))
+		return
+	}
 	// R1-11：先确认停止，再释放租约/删除任务；失败保留登记，不能把账本先当空闲。
 	// stopProcess=true 才尝试实际停止；仅解除登记（stopProcess=false）不碰进程。
 	stopped := false
@@ -205,9 +214,13 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !errors.Is(herr, errModelNotLoaded) {
-			apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
-				fmt.Sprintf("无法确认模型已停止（health：%v）；租约/登记保留，请人工确认后重试或用 stopProcess:false 仅解除登记", herr)))
-			return
+			// 真实 Basalt 停止脚本会关闭服务：连接拒绝（且非启动中）视为已停。
+			// 超时/5xx/模型不匹配/无 healthUrl 仍无法确认，保留租约。
+			if !(errors.Is(herr, errModelHealthUnreachable) && !s.isLocalModelStarting(m.ID)) {
+				apibase.WriteJSON(w, http.StatusBadGateway, apibase.ErrBody("stop_failed",
+					fmt.Sprintf("无法确认模型已停止（health：%v）；租约/登记保留，请人工确认后重试或用 stopProcess:false 仅解除登记", herr)))
+				return
+			}
 		}
 		stopped = true
 	}
@@ -229,6 +242,25 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 	apibase.WriteJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "model": m.ID, "released": true, "stopped": stopped,
 	})
+}
+
+func (s *Server) markLocalModelStarting(modelID string, on bool) {
+	s.localModelStartMu.Lock()
+	defer s.localModelStartMu.Unlock()
+	if s.localModelStarting == nil {
+		s.localModelStarting = map[string]bool{}
+	}
+	if on {
+		s.localModelStarting[modelID] = true
+	} else {
+		delete(s.localModelStarting, modelID)
+	}
+}
+
+func (s *Server) isLocalModelStarting(modelID string) bool {
+	s.localModelStartMu.Lock()
+	defer s.localModelStartMu.Unlock()
+	return s.localModelStarting[modelID]
 }
 
 func (s *Server) findLocalModelTask(modelID string) *localModelTaskRef {
