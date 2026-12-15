@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15T23:25:00+08:00",
+  "updatedAt": "2026-12-15T23:45:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "merged-r1-09-awaiting-deploy",
+  "currentPhase": "merged-r1-0708-r1-09-awaiting-deploy",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,9 +463,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-15T23:25:00+08:00",
-    "summary": "R1-09 已合入 main d527fc4（新登记补 LeaseID；旧 manual 记录 released TaskID 兜底；每 tick 清无租约旧孤儿 + task_orphaned 审计）；全量 exit0、vet exit0、CI 49572928707 success；独立 verifier 可合并；未部署，live 2bb9310",
-    "next": "等 Codex 对 31b1c9b 的复审结论/用户部署授权；R1-07/08 未部署；R1-11/10/03 待排"
+    "at": "2026-12-15T23:45:00+08:00",
+    "summary": "R1-07/08 Codex 复审 ACCEPT_WITH_CHANGES；M1/M2 文案已修并合入 main 8fe7673（后续 62c3316）；全量 exit0、vet exit0、CI 49576634797 success；R1-09 已在 main d527fc4；两批均未部署，live 2bb9310",
+    "next": "等 Codex 对 M1/M2 快速确认/用户部署授权；R1-11/10/03 待排；非阻断 N1/N2/N3 待议"
   },
   "waitingUntil": null,
   "blockedReason": null
