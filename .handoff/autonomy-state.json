@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15T12:05:00+08:00",
+  "updatedAt": "2026-12-15T16:00:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "review-awaiting-user",
+  "currentPhase": "merged-awaiting-deploy",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,9 +463,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-15T12:05:00+08:00",
-    "summary": "A-1 架构报告已交付（E手写/.handoff/20261215-a1-arbiter-arch-report.md）；收到 GPT/Codex R1 审查（25项：P0=0/P1=14/P2=11）与验证计划（awaiting_user_approval，implementation_authorized=false）；当前 reserved、无 active lease/pending，未改码未部署",
-    "next": "等用户决定是否批准 Codex 验证计划（建议先 R1-02/R1-01）；未批准前不改 Arbiter 代码"
+    "at": "2026-12-15T16:00:00+08:00",
+    "summary": "R1-02/04/01 已 cherry-pick 合入 main 0977592（R1-09 跳过）；全量测试 exit0、go vet exit0、CI 49490141297 success；独立 verifier/reviewer 复核通过；未部署，live 仍 c9ffba1",
+    "next": "等用户决定部署 3 项；下一批 R1-07/08 另起分支/计划（PID 三态+活根保护）；R1-09 待旧记录决策"
   },
   "waitingUntil": null,
   "blockedReason": null
