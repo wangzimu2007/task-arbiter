@@ -13,3 +13,4 @@
 - 2026-12-15 16:00：R1-02/04/01 合入 main `0977592`（R1-09 跳过）；全量测试 exit0、go vet exit0、CI 49490141297 success；独立 diff/test 复核通过；未部署（live c9ffba1），R1-07/08 下一批。
 - 2026-12-15 16:10：R1-02/04/01 已部署 live `2bb9310`（代码 `0977592`，pid 40456，health ok）；leases=0/pending=0；旧二进制备份 deploy-artifacts；未动桌面端；下一批 R1-07/08。
 - 2026-12-15 18:32：R1-07/08 完成并合入 main `31b1c9b`（PID 三态+活根保护；记录/CI `49517628542` success；独立 verifier 可合并）；未部署（live `2bb9310`）；R1-09 未含；下一步等用户定 Codex 复审/部署，R1-11/10/03。
+- 2026-12-15 23:25：R1-09 合入 main `d527fc4`（新登记 LeaseID + 旧 manual 兜底 + 无租约孤儿清理/审计；CI `49572928707` success；verifier 可合并）；未部署（live `2bb9310`）；R1-07/08 待 Codex 复审/部署授权。
