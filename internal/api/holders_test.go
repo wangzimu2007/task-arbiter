@@ -52,6 +52,36 @@ func TestGenericHolderRegisterListRelease(t *testing.T) {
 	}
 }
 
+func TestManualEngineTaskHasLeaseID(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	code, body := doAPI(t, s, http.MethodPost, "/api/holders", holderPayload("manual-engine", "comfyui", 21), true)
+	if code != 200 || body["ok"] != true {
+		t.Fatalf("登记应 200：%d %v", code, body)
+	}
+	id, _ := body["holderId"].(string)
+	leaseID, _ := body["leaseId"].(string)
+	if id == "" || leaseID == "" {
+		t.Fatalf("登记响应缺 holderId/leaseId：%v", body)
+	}
+	st, err := s.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var task *core.Task
+	for i := range st.Tasks {
+		if st.Tasks[i].ID == id {
+			task = &st.Tasks[i]
+			break
+		}
+	}
+	if task == nil {
+		t.Fatalf("找不到 holder 任务 %s", id)
+	}
+	if task.Kind != "manual-engine" || task.LeaseID != leaseID {
+		t.Fatalf("新登记任务应关联 LeaseID=%s：%+v", leaseID, task)
+	}
+}
+
 func TestGenericHolderQueueActive(t *testing.T) {
 	st := freeState()
 	st.Tasks = append(st.Tasks, core.Task{

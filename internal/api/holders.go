@@ -175,7 +175,7 @@ func (s *Server) ServeHolders(w http.ResponseWriter, r *http.Request) {
 				ram = *req.RamGB
 			}
 			st.Tasks = append(st.Tasks, core.Task{
-				ID: holderID, Title: "manual-engine:" + req.Engine, Kind: "manual-engine",
+				ID: holderID, LeaseID: leaseID, Title: "manual-engine:" + req.Engine, Kind: "manual-engine",
 				HolderKind: "manual-engine", Engine: req.Engine, OwnerDomain: req.OwnerDomain,
 				Port: req.Port, TargetPID: req.PID, ExclusiveGPU: true,
 				Resources: res, VramGB: req.VramGB, RamGB: &ram,

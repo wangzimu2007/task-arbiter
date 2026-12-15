@@ -116,6 +116,7 @@ GUI 未实现；CLI/API 是当前验收入口。
 - `POST /api/holders`：登记 manual-engine holder（必须声明 `gpu`、`vramGB > 0`）；返回 holderId/leaseId/expiresAt。
 - `GET /api/holders`：返回 queue-batch / local-model / manual-engine 三类 holder；local-model 带 `preemptible`/`ownerDomain`。
 - `POST /api/holders/{id}/release`：幂等；只释放 manual-engine holder，不杀进程。
+- 任务关联（R1-09）：`POST /api/holders` 创建任务时写 `LeaseID`；旧记录缺 `LeaseID` 的，tick 按 released 租约的 `TaskID` 兜底；已无活跃租约的旧 manual 孤儿由 `ReconcileLegacyManualHolders` 标 failed 并写 `task_orphaned`（reason 为 `LegacyManualHolderReason`），不再永久阻塞 `engine_owned_by_manual`；只清账本，不杀进程。
 
 冲突码：
 
