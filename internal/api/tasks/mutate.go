@@ -490,6 +490,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	}
 	// T70：成功签发租约后补一条结构化日志（taskId/leaseId/requestId 可关联审计与排障）。
 	var acquiredTaskID, acquiredLeaseID string
+	var handoffEvent map[string]any
 	s.WithStatePersist(w, func(st *core.State) (int, map[string]any) {
 		now := s.CurTime()
 		// T21：先把抢占状态机推进一步 —— 让路宽限期已过 → 持有者转「需人工处理」；
@@ -702,6 +703,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if req.TargetPID < 0 {
 			return http.StatusBadRequest, errBody("invalid_param", "targetPid 不能为负")
 		}
+		admission := st
+		var handoffFrom *core.Task
 		if !signin && requiresForeground(t) {
 			// B：用户明确空闲/锁屏时，真实前台不算“用户正在使用”；允许计划任务自行接管。
 			// 阈值 5 分钟，避免用户短暂停顿就被抢前台。provider 未上报 idle 时按 0 处理。
@@ -776,22 +779,23 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					if req.TargetPID == 0 {
 						req.TargetPID = oldLease.TargetPID
 					}
-					st.Leases = append(st.Leases[:oldIdx], st.Leases[oldIdx+1:]...)
-					oldTask.Status = core.TaskDone
-					oldTask.LeaseID = ""
-					oldTask.LastResult = "handoff"
-					oldTask.Reason = "前台已移交给 " + t.ID
-					if detail, err := json.Marshal(map[string]any{
+					// 拒绝也会保存让路等状态。用独立切片预演移交，让路仍写原租约。
+					view := *st
+					view.Leases = make([]core.Lease, 0, len(st.Leases))
+					view.Leases = append(view.Leases, st.Leases[:oldIdx]...)
+					view.Leases = append(view.Leases, st.Leases[oldIdx+1:]...)
+					admission = &view
+					handoffFrom = oldTask
+					handoffEvent = map[string]any{
 						"fromTaskId": oldTask.ID, "fromLeaseId": oldLease.ID,
 						"toTaskId": t.ID, "targetPid": req.TargetPID,
-					}); err == nil {
-						_ = s.Store.AppendEvent("foreground_handoff", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
 					}
+				} else {
+					t.ForegroundIntent = "takeover"
+					t.TargetPID = req.TargetPID
 				}
 				// 显式 takeover：只在服务端内存里放行本次前台闸门，不伪造进程存在事实。
 				probe.ForegroundBypass = true
-				t.ForegroundIntent = "takeover"
-				t.TargetPID = req.TargetPID
 			} else if probe.ForegroundKnown && probe.ForegroundPID > 0 && !userAway {
 				code := "foreground_user_other"
 				if probe.ForegroundIsGame {
@@ -813,10 +817,10 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		// 运行时队列批与 manual/local holder 的稳定冲突码：必须在 slot/preempt
 		// 逻辑之前判定，否则会先返回 yield_requested/blocked_by_non_yieldable。
 		if core.IsQueueBatchTask(t) {
-			if core.HasManualEngineHolder(st) {
+			if core.HasManualEngineHolder(admission) {
 				return http.StatusConflict, errBody("engine_owned_by_manual", "manual-engine holder 正持有 GPU；队列保持 pending，不自动抢占")
 			}
-			if core.HasLocalModelHolder(st) {
+			if core.HasLocalModelHolder(admission) {
 				return http.StatusConflict, errBody("external_model_holder", "local-model holder 正持有 GPU；需由 LLM 域释放后再 acquire")
 			}
 		}
@@ -826,7 +830,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		cardDecision := gpucards.Decision{}
 		if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
 			need := s.Policy.NeedFor(t.Kind, t.VramGB, t.RamGB)
-			cardDecision = gpucards.Resolve(cardModel, t.Resources, need.VramGB, st.Leases, probe,
+			cardDecision = gpucards.Resolve(cardModel, t.Resources, need.VramGB, admission.Leases, probe,
 				core.ReservedAmount(st, "vram"), gpucards.ConfigOf(s.Policy))
 			if cardDecision.Key == "" {
 				// 声明的卡不存在（规则/旧库里可能残留）：直接给中文原因，不排进假槽位。
@@ -845,7 +849,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if networkCap <= 0 {
 			networkCap = 1
 		}
-		networkUsed := core.NetworkUsed(st.Leases)
+		networkUsed := core.NetworkUsed(admission.Leases)
 		// Phase2：budget>0 时进入速率模式；此时 network 由速率预算判定，不再被权重容量挡。
 		// budget=0 保持权重模式，完全兼容未配置的用户。
 		rateBudget := st.Settings.NetworkBudgetKBps
@@ -857,7 +861,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 			holders := make([]map[string]any, 0, 4)
 			retryAfterSec := 0
-			for _, l := range st.Leases {
+			for _, l := range admission.Leases {
 				if l.Resources["network"] <= 0 {
 					continue
 				}
@@ -888,7 +892,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		// Phase2：可选速率预算（KB/s）。light 任务保留 burst 通道，不受速率预留限制；
 		// budget=0 时关闭速率层，完全兼容旧行为。
-		rateUsed := core.NetworkRateUsedKBps(st.Leases)
+		rateUsed := core.NetworkRateUsedKBps(admission.Leases)
 		if !signin && rateMode && networkKBps > 0 && networkClass != core.NetworkClassLight &&
 			rateUsed+networkKBps > rateBudget+1e-9 {
 			if ok, body := s.requestNetworkYield(st, t, now); ok {
@@ -896,7 +900,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 			holders := make([]map[string]any, 0, 4)
 			retryAfterSec := 0
-			for _, l := range st.Leases {
+			for _, l := range admission.Leases {
 				if l.Resources["network"] <= 0 {
 					continue
 				}
@@ -957,8 +961,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !signin {
-			if ok, why := core.Allocate(st.Leases, admitNeed, admitCapacity); !ok {
-				blockers := core.Blockers(st.Leases, admitNeed)
+			if ok, why := core.Allocate(admission.Leases, admitNeed, admitCapacity); !ok {
+				blockers := core.Blockers(admission.Leases, admitNeed)
 				prioCtx := apibase.PriorityContext(st, now)
 				cfg := preempt.DefaultConfig()
 				holders := make([]map[string]any, 0, len(blockers))
@@ -1083,11 +1087,20 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			// 运行时队列批与 manual/local holder 的稳定冲突码；这里只读判定，
 			// 不做自动 yield/抢占（本卡最小版）。
 			// （真正的早停点在 slot/preempt 之前，见上方 core.IsQueueBatchTask。）
-			if ok, why := core.Admit(st, admitTask, probe, s.Policy); !ok {
+			if ok, why := core.Admit(admission, admitTask, probe, s.Policy); !ok {
 				return http.StatusConflict, errBody("resource_busy", why)
 			}
 		}
-		// 5) 发租约
+		// 5) 全部准入条件满足后，才将移交和新租约一起写入状态。
+		if handoffFrom != nil {
+			st.Leases = admission.Leases
+			handoffFrom.Status = core.TaskDone
+			handoffFrom.LeaseID = ""
+			handoffFrom.LastResult = "handoff"
+			handoffFrom.Reason = "前台已移交给 " + t.ID
+			t.ForegroundIntent = "takeover"
+			t.TargetPID = req.TargetPID
+		}
 		ttl := t.DurationMin
 		if req.TTLMin != nil && *req.TTLMin > 0 {
 			ttl = *req.TTLMin
@@ -1196,6 +1209,9 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		return http.StatusOK, body
 	})
 	if acquiredLeaseID != "" {
+		if handoffEvent != nil && aw.status == http.StatusOK {
+			RecordEvent(s.Server, "foreground_handoff", ActorOfRequest(r), handoffEvent)
+		}
 		logTaskEvent(r, "task acquired", acquiredTaskID, acquiredLeaseID)
 	}
 }
