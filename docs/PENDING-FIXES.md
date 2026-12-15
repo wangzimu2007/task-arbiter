@@ -1314,3 +1314,24 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 真实大模型 `grant+start` 未跑**：谷时在桌面点「一键授权并启动」跑 `inkling-2-mini`。
 - [ ] **P2 延期队列挂 ~7 天 / `task-15273590` 挂 ~148h**。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-15 09:00（谷时收工）
+
+- [x] **P1 服务落后 7 个提交**（**已部署**：00:15 账本「全量测试/only-new 通过，部署 `5b67016`；
+  cleanup 预览 matched 5，37 个 approved 未删；health ok」）：含 cleanup 默认 dry-run 与 dead-holder release。
+- [x] **P2 cleanup 默认 dry-run 未验**（**已验**：预览 matched 5、37 个 approved 未删 = 不会真删）。
+- [x] **P2 cleanup / dead-holder 只有单测**（**已验**：dead-holder 实测 `lease-6c3b1494` 03:14:25 被
+  `lease_reaped_dead_holder` 回收、`task-bf4315a5` 转 failed、leases=0，`c9ffba1` 已部署）。
+- [ ] **P2 37 个 approved 任务仍挂着**：cleanup dry-run 不删；回执 §4 也写「未清理历史 37 个 approved 任务」。
+  需定规则：多少天没动的 approved 自动转 failed / 归档；`task-15273590` 是其中之一。
+- [ ] **P2 digest 聚合/去重只有 1 条样本**：`daily-digest.jsonl` 仅 1 条 `CStation-Post` 失败（09:00:44，晚于
+  本次 digest 09:00:25）。造 3 条（同 taskId×2 + 另 taskId×1）验摘要只发一条；明早 08:30 复核。
+- [ ] **P2 `CStation-Post` exit 1 未查**：12-15 09:00:03 起跑、40.4s 后 exit 1（result=failed）；
+  去 `D:\qwen-image-2.1\C站发图.ps1` 侧查输出（登录态/网络/参数）。
+- [ ] **P2 延期队列 2 条仍无消费端**：新增 `Wuwa-Weekly-Garden-20261215-022621.json`（02:26，旧文案「可用 1/1」）；
+  老的 12-07 那条还在。加消费端或告警；新延期可手工 `rerun`。
+- [ ] **P2 A-1 架构报告待 Codex 独立审查**（468 行，`.handoff/20261215-a1-arbiter-arch-report.md`）；
+  按约定双方报告齐前不改 Arbiter 代码。
+- [ ] **P2 research 两套真相仍未定**（`/api/state.research` 仍 null）。
+- [ ] **P2 45 条 lint 债未 triage / 真实大模型 `grant+start` 未跑**。
+- [ ] **P2 soak 无新一轮**。

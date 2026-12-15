@@ -2523,3 +2523,41 @@ lease 生命周期清理（过期租约持有者已死就释放、cleanup 默认
 | U9 | soak 无新一轮 | 最新仍是 12-04 | 目录列表 | 定策略 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-15，谷时结束）· 昨天欠的 7 个提交已上线，清理预览只预览不删
+
+12-14 14:00 → 12-15 09:00 共 **5 个提交**：18:05 检查点、00:15 收口部署、03:13 dead-holder 提前回收、
+03:14 回执、08:10 A-1 架构报告。上一轮的两个「未部署/未验」都清了。
+
+### 本窗口完成（按回执与账本核对）
+
+| 项 | 结果 |
+|---|---|
+| 欠的 7 个提交 | **已部署**：账本 L11「2026-12-15 00:15：LEASE-2 收口：全量测试/only-new 通过，部署 `5b67016`；**cleanup 预览 matched 5，37 个 approved 未删**；health ok」；`1981ef9` 收口 |
+| dead-holder 提前回收 | `c9ffba1`（03:13 部署，pid 18988）：新增 `core.ReapDeadHolders`，未到期但 `HolderPID` 已死的租约在 acquire 前/60s tick 提前回收；**实测**：事故租约 `lease-6c3b1494` 于 **03:14:25** 被 `lease_reaped_dead_holder` 回收、`task-bf4315a5` 转 failed、leases=0；顺手改了 `blocked_by_non_yieldable` 文案（去掉「可用 1/1」这种自相矛盾） | 回执 `.handoff/20261215-0315-回执-arbiter-dead-holder-lease.md` |
+| A-1 架构报告 | `.handoff/20261215-a1-arbiter-arch-report.md`（468 行）已落盘 | `e0ce686` |
+
+**线上**：`/api/health` → `c9ffba1`、pid 18988（03:13 起，uptime ≈5.8h）；未 push = **0**；leases=0。
+
+**digest**：`lastDigestAt=2026-12-15T09:00:25`；`daily-digest.jsonl` 现在有 **1 条**事件：
+`{"event":"task_reported_failed","title":"任务结果失败：CStation-Post","at":"2026-12-15T09:00:44"}`。
+注意它**发生在 digest 跑完之后 19 秒**，所以要等下一次摘要才会被带上。
+
+**真实失败**：`CStation-Post` 今天 09:00:03 起跑、09:00:44 **exit 1**（耗时 40.4s，result=failed）；
+原因在它自己的脚本 `D:\qwen-image-2.1\C站发图.ps1` 侧，不在 arbiter。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **37 个 approved 任务仍挂着** | cleanup 是 dry-run（预览 matched 5、**37 个 approved 未删**）；回执 §4 也写「未清理历史 37 个 approved 任务」 | 账本 L11；回执 §4 | 定个规则：多少天没动的 approved 自动转 failed / 归档；`task-15273590` 就在这 37 个里 |
+| U2 | **digest 聚合/去重仍只有 1 条样本** | `daily-digest.jsonl` 仅 1 条 `CStation-Post` 失败，而且晚于本次 digest；没有同 taskId 多条、也没有不同 taskId 混合的样本 | `data\logs\daily-digest.jsonl`；`lastDigestAt=09:00:25` vs 事件 09:00:44 | 造 3 条失败（同 taskId×2 + 另 taskId×1）看摘要是否只发一条；明早 08:30 复核正常调度 |
+| U3 | **`CStation-Post` exit 1 原因未查** | 09:00 起跑、40.4s 后 exit 1；arbiter 侧只看到 result=failed | `wrap-20261215.log` 09:00:03–09:00:44；digest 事件 | 看 `D:\qwen-image-2.1\C站发图.ps1` 的输出/日志，判断是登录态、网络还是参数问题 |
+| U4 | 延期队列变 **2 条**，仍无消费端 | 新增 `Wuwa-Weekly-Garden-20261215-022621.json`（02:26，`blocked_by_non_yieldable`，**文案还是旧的「可用 1/1」**——因为发生在 03:13 文案修复之前）；老的 12-07 那条还在 | 目录 2 个文件 | 加消费端或非空告警；新延期可手工 `rerun` 一次 |
+| U5 | **A-1 架构报告待 Codex 独立审查** | 按约定「双方报告齐前不改 Arbiter 代码」；报告已落盘，对方报告未到 | `.handoff/20261215-a1-arbiter-arch-report.md`；记忆中的跨系统契约 | 等 Codex 侧回信；齐了再定改造范围（最小适配路线） |
+| U6 | research 两套真相仍未定 | 账本已推进（`nextAt=12-17 12:05`），`/api/state.research` 仍 null | 实测 | 定真相源 |
+| U7 | 45 条 lint 债未 triage / 真实大模型 `grant+start` 未跑 | 延续 | 见前 | 分批 triage；谷时桌面点一次「一键授权并启动」 |
+| U8 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U9 | soak 无新一轮 | 最新仍是 12-04 | 目录列表 | 定策略 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

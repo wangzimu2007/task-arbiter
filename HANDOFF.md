@@ -826,3 +826,21 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U5 45 条 lint 债｜U6 真实大模型 `grant+start` 未跑｜U7 延期队列 ~7 天 / `task-15273590` ~148h｜
   U8 **SendKey 仍未吊销（需用户）**｜U9 soak 无新一轮。清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-15 09:00 谷时收工
+
+- 昨天欠的 7 个提交**已部署**：账本 00:15「全量测试/only-new 通过，部署 `5b67016`；**cleanup 预览 matched 5，
+  37 个 approved 未删**；health ok」；`c9ffba1`（03:13）加 `ReapDeadHolders`，**实测** `lease-6c3b1494`
+  03:14:25 被 `lease_reaped_dead_holder` 回收、`task-bf4315a5` 转 failed、leases=0（回执
+  `.handoff/20261215-0315-回执-arbiter-dead-holder-lease.md`）。
+- 线上：`/api/health` → `c9ffba1`、pid 18988（03:13 起，uptime ≈5.8h）；未 push = **0**。
+- **A-1 架构报告**已落盘：`.handoff/20261215-a1-arbiter-arch-report.md`（468 行），按约定等 Codex 独立审查，
+  双方报告齐前不改 Arbiter 代码。
+- **digest**：`lastDigestAt=09:00:25`；`daily-digest.jsonl` 现有 1 条 `CStation-Post` 失败（09:00:44，晚于本次 digest）。
+- **真实失败**：`CStation-Post` 今天 09:00:03 起跑、09:00:44 **exit 1**（40.4s，result=failed）——原因在
+  `D:\qwen-image-2.1\C站发图.ps1` 侧，待查。
+- 未验证：U1 **37 个 approved 任务未清理**（cleanup 是 dry-run；`task-15273590` 在内）｜U2 digest 聚合仍只有 1 条样本｜
+  U3 `CStation-Post` exit 1 原因未查｜U4 延期队列 2 条（新增 `Wuwa-Weekly-Garden` 02:26）仍无消费端｜
+  U5 A-1 报告待 Codex 回｜U6 research 两套真相｜U7 45 条 lint 债 / `grant+start` 未跑｜
+  U8 **SendKey 仍未吊销（需用户）**｜U9 soak 无新一轮。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

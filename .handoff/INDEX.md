@@ -5,3 +5,5 @@
 - **2026-12-14 09:00**：周末收工卡（20261214-0900-wrapup）：197 提交/质量门禁+老项目修复/前台锁屏复查通过；未 push=0、库备份已移走；真实大模型 grant+start 与 daily digest 仍待验。
 
 - **2026-12-14 14:00**：谷时收工卡（20261214-1400-wrapup）：T7 RAR 调研完成/research 逾期解；digest 14:00 真跑（0 失败事件）；服务落后 7 提交（含 cleanup 默认 dry-run 未上线）。
+
+- **2026-12-15 09:00**：谷时收工卡（20261215-0900-wrapup）：7 提交已部署（cleanup 预览 5/37 approved 未删、dead-holder 回收实测）；37 个 approved 未清理；digest 1 条样本；CStation-Post exit 1 待查；A-1 报告待 Codex。
