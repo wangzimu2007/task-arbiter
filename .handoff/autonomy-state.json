@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15T23:45:00+08:00",
+  "updatedAt": "2026-12-15T23:58:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "merged-r1-0708-r1-09-awaiting-deploy",
+  "currentPhase": "deployed-r1-0708-r1-09",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,9 +463,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-15T23:45:00+08:00",
-    "summary": "R1-07/08 Codex 复审 ACCEPT_WITH_CHANGES；M1/M2 文案已修并合入 main 8fe7673（后续 62c3316）；全量 exit0、vet exit0、CI 49576634797 success；R1-09 已在 main d527fc4；两批均未部署，live 2bb9310",
-    "next": "等 Codex 对 M1/M2 快速确认/用户部署授权；R1-11/10/03 待排；非阻断 N1/N2/N3 待议"
+    "at": "2026-12-15T23:58:00+08:00",
+    "summary": "Codex R1-07/08 复审 ACCEPT_WITH_CHANGES → M1/M2 修后 ACCEPT 关闭；R1-07/08+M1/M2+R1-09 已部署 live 9fa4222（pid 38524，health ok）； leases=0/pending=0；旧二进制已备份；未动桌面端",
+    "next": "R1-11/R1-10/R1-03 下一批；R1-09 历史残余/38 approved 待决策；Codex 非阻断 N1/N2/N3 待议"
   },
   "waitingUntil": null,
   "blockedReason": null
