@@ -109,6 +109,7 @@ yield 请求（宽限期 180s）──▶ 持有者到安全点释放 ──▶ 
 release。提前回收（`ReapDeadHolders`）和过期回收（`MarkExpiredWithGrace`）共用同一规则：
 `holder` 或 `ProcessReport.root` 任一仍活都保留；root 活到期后按 `overrun` 处理（180min 硬上限
 不变），二者都明确死亡才释放。`lease_expired` 只进应用内；`lease_overrun` 可外发；均不改变上述状态。
+通知正文不把查询未知断言为“仍在运行”，也不承诺宽限期后必释放（宽限后仍活/未知转 `overrun`，180min 上限才回收）。
 
 ### 恢复令牌（debt）
 

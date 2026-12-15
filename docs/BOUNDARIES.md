@@ -55,7 +55,7 @@
 | 未到期但 holder 已死 | acquire 前/60s tick 提前回收；root 活着则保留 | `ReapDeadHolders` 测试 | ✅ |
 | 过期后 holder 死、root 活 | 按仍有工作负载保留到宽限结束；之后转 `overrun`（180min 硬上限不变）；root 也死才释放 | `TestMarkExpiredRootAliveProtection` | ✅ |
 | PID 查询失败/拒绝访问 | 视为**未知→按存活**，不提前回收、不标死、不放行 dead-holder release；只有明确不存在才 Dead | `TestClassifyOpenProcessError` / `PIDState` | ✅ |
-| 宽限期按 TTL 分级 | `clamp(2×TTL, 5m, 60m)`，死 holder 仍下一 tick 释放 | `LeaseGrace` 测试 | ✅ |
+| 宽限期按 TTL 分级 | `clamp(2×TTL, 5m, 60m)`；holder 明确死亡且 root 无/也明确死亡才下一 tick 释放（root 活或未知不早释） | `LeaseGrace` / `TestMarkExpiredRootAliveProtection` | ✅ |
 | 宽限期内、持有进程已死且 root 也死 | 释放槽位，不等宽限 | 下一 tick 从列表移除 | ✅（`TestMarkExpired` 3b） |
 | 宽限期后 holder 或 root 还活着 | 转 `overrun`、保留（不杀） | 转 overrun | ✅ |
 | 宽限期后进程已死 | 释放槽位 | 从列表移除 | ✅ |

@@ -338,14 +338,22 @@ func TestNotifyEventServiceHealth(t *testing.T) {
 	}
 }
 
-// TestNotifyEventLeaseTransitions：租约刚过期 / 刚 overrun 各自分发 warn 级通知。
+// TestNotifyEventLeaseTransitions：租约刚过期 / 刚 overrun 各自分发 warn 级通知；
+// M1：overrun 实际投递正文必须是“尚未确认退出/仍占用”，不能断言“仍在运行”。
 func TestNotifyEventLeaseTransitions(t *testing.T) {
-	s, _, _ := newNotifyEventServer(t, freeState(), goodProbe())
+	s, ep, _ := newNotifyEventServer(t, freeState(), goodProbe())
 	lease := core.Lease{ID: "lease-x", TaskID: "task-x", Title: "长任务", HolderPID: 1234}
 	s.NotifyLeaseTransitions([]core.LeaseTransition{{Kind: core.LeaseExpiredEvent, Lease: lease}})
 	assertDelivery(t, s, "lease_expired", "warn", "skipped_severity")
 	s.NotifyLeaseTransitions([]core.LeaseTransition{{Kind: core.LeaseOverrunEvent, Lease: lease}})
 	assertDelivery(t, s, "lease_overrun", "warn", "sent")
+	body := string(ep.body)
+	if !strings.Contains(body, "尚未确认相关进程均已退出") || !strings.Contains(body, "不会终止进程") {
+		t.Fatalf("overrun 实际投递正文不符合 M1 口径：%s", body)
+	}
+	if strings.Contains(body, "仍在运行") {
+		t.Fatalf("overrun 实际投递正文不应断言仍在运行：%s", body)
+	}
 }
 
 // TestNotifyEventPolicyGates：去重 / 全局免打扰 / 总开关 / 渠道 minSeverity 都生效。
