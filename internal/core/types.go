@@ -476,6 +476,8 @@ type Lease struct {
 	MaxConcurrent  int            `json:"maxConcurrent,omitempty"`
 	EstimatedItems int            `json:"estimatedItems,omitempty"`
 	Resources      map[string]int `json:"resources"`
+	// CPUSlotExempt 固化发租时的槽位豁免。保留 CPU 声明，旧租约缺省仍计入槽位。
+	CPUSlotExempt bool `json:"cpuSlotExempt,omitempty"`
 	// NetworkWeight 是 CARD-A 的 network 权重（stream .8 / bulk .6 / normal .15 / light .01）；
 	// 0=旧租约按 stream 兼容。
 	NetworkWeight float64 `json:"networkWeight,omitempty"`

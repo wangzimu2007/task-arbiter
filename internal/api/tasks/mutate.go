@@ -929,7 +929,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		// Phase3：CPU 短任务（≤15min 且不占前台）不占 CPU 槽位；
 		// 只影响槽位，不跳过内存/GPU 判定。
-		cpuLight := !signin && effective["cpu"] > 0 && t.DurationMin <= 15 && !requiresForeground(t)
+		cpuLight := !signin && t.CPUSlotExempt()
 		// network 由上面的权重检查负责；余下资源仍走原有 int 槽位闸门。
 		admitNeed := withoutResource(effective, "network")
 		if cpuLight {
@@ -1073,15 +1073,10 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			clone.Resources = withoutCardKeys(effective)
 			admitTask = &clone
 		}
-		for _, res := range []string{"network", "cpu"} {
-			if res == "cpu" && !cpuLight {
-				continue
-			}
-			if admitTask.Resources[res] > 0 {
-				clone := *admitTask
-				clone.Resources = withoutResource(admitTask.Resources, res)
-				admitTask = &clone
-			}
+		if admitTask.Resources["network"] > 0 {
+			clone := *admitTask
+			clone.Resources = withoutResource(admitTask.Resources, "network")
+			admitTask = &clone
 		}
 		if !signin {
 			// 运行时队列批与 manual/local holder 的稳定冲突码；这里只读判定，
@@ -1130,6 +1125,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			EstimatedItems: t.EstimatedItems,
 			TargetPID:      t.TargetPID,
 			Resources:      effective,
+			CPUSlotExempt:  cpuLight,
 			NetworkWeight:  networkWeight,
 			NetworkClass:   networkClass,
 			NetworkKBps:    networkKBps,

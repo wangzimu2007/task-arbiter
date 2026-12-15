@@ -5,11 +5,19 @@ import (
 	"time"
 )
 
+// countsSlot 只用于槽位统计和让路判断，不改变任务或租约的原始声明。
+func (l *Lease) countsSlot(res string) bool {
+	return res != "cpu" || !l.CPUSlotExempt
+}
+
 // Usage 统计当前租约占用的资源量。
 func Usage(leases []Lease) map[string]int {
 	u := map[string]int{}
 	for _, l := range leases {
 		for res, n := range l.Resources {
+			if !l.countsSlot(res) {
+				n = 0 // 全是短任务时仍返回 usage.cpu=0。
+			}
 			u[res] += n
 		}
 	}
