@@ -20,3 +20,4 @@
 - 2026-12-16 08:47：R1-03 双方复审 ACCEPT（M1 forecast/M2 docs 关闭）→ 合并 `d17fe7f` → 全量/vet/build/CI 绿 → 部署 live `e03762e`（pid 54628，health ok）；R1-10 仍 P1；tmp_* 未删。
 - 2026-12-16 10:52：R1-10 复审 ACCEPT → 合并 `8a87aa9` → 全量/vet/build 0 → CI `49700734136` 重跑 success（首次 T80 压测 flake）→ 部署 live `7089029`（pid 22836，health ok）；R1-03/R1-11 保留；tmp_* 未删。
 - 2026-12-16 12:12：检查点只读：T80 失败=绝对上限 2s 在共享 runner 负载下触发（delta 已达标、非探针锁内回归；重跑绿）；approved=38 盘点（file13/game12/verify8/image4/rt1；1–15d；建议一次性实验归档/重复任务去重/近期保留，待用户决定）；等 Codex 对齐回执与用户 tmp_*/T80 决定；未改代码/未部署。
+- 2026-12-16 22:10：Codex Closure——R1-14 ACCEPT、R1-12 P2/R1-13 P1 必改；已修 `cc2cd97`（snapshot forceKill 明细；旧子树不上报/不回填，根退出历史报告 lineage 拒绝+未知保留租约）；定向+vET+build 0；v3 patch SHA `1D1D2439…`；全量/CI/合并待 00:05 free 或用户授权；R1-05/06 ACCEPT 待合（W2 文档/W3 Codex）。

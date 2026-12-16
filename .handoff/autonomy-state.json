@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T12:12:00+08:00",
+  "updatedAt": "2026-12-16T22:10:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "waiting-codex-alignment",
+  "currentPhase": "r1-121314-fix2-awaiting-recheck",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,10 +463,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T12:12:00+08:00",
-    "summary": "12:05 检查点：canRun=false（保留段）、无租约/pending；Codex 未回对齐单。只读取证：T80 失败为绝对上限 2s 在负载下触发（delta 已达标、非探针回归；重跑已绿）；approved=38 盘点（file13/game12/verify8/image4/rt1，年龄1-15d，分类建议）。未改代码/未合并/未部署/未删 tmp_*。",
-    "next": "等 Codex 对齐回执（A/B/C）与用户决定（tmp_*、approved=38 口径、T80 是否排期）；18:05 无回执则继续只读/准备草案；不自行开工 P1"
+    "at": "2026-12-16T22:10:00+08:00",
+    "summary": "按 Codex Closure 修 R1-12 P2（forceKillForAlready 取命中快照，4 处 Already；失败路径保留当前）与 R1-13 P1（BuildProcessTree 排除旧父子+后代；PlanForceKill 根存活 markOldSubtree 阻回填；根退出/历史报告 reportLineageOld：旧关系 Rejected、链断/时间未知 ErrProcessIdentityUnknown）；新增 4 测试；定向全 PASS，gofmt/diff-check/vet/build 0；候选 cc2cd97、v3 patch SHA 1D1D2439…；未跑全量/CI/合并（reserved）",
+    "next": "00:05 free：全量+CI；等 Codex 复核 cc2cd97（R1-12/13 关闭）→ 合 2146602/cc2cd97；R1-05/06 可独立合并（W2 补文档；W3 Codex）；合并/部署待用户"
   },
-  "waitingUntil": "2026-12-16T18:05:00+08:00",
+  "waitingUntil": "2026-12-17T00:05:00+08:00",
   "blockedReason": null
 }
