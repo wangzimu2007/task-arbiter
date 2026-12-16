@@ -22,6 +22,10 @@
 
 ## 发现
 
+### 2026-12-16 18:05（自主检查点收集）
+
+- [ ] P2 `internal/api/state_snapshot_t80_test.go` — T80 在 `-race`/CI 高负载下仍偶发：17:04 CI `49757480056` 首跑 `TestStateSnapshotConcurrentLoadWritesP95` 第 2/3 轮 5ms 写 P95=3.37s、零成本=1.64s，delta=1.73s>150ms；`gh run rerun --failed` 后 success。T80 固定 3 轮中位数只稳住了绝对上限，delta 单轮仍受负载尖峰影响；建议下一批评估：delta 也取 3 轮中位数/在 `-race` 下放宽或跳过 delta（保留非 race 回归）——需全量/CI 验证，保留时段不重测。证据：`E:	ask-arbiter-r1-merge-logs\exclusive-headroom-ci-fail.log`。
+
 （暂无；12:00 前的检查从这里开始累积）
 
 ### 2026-12-01 09:1x（初始化）

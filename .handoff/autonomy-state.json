@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T17:45:00+08:00",
+  "updatedAt": "2026-12-16T18:10:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "exclusive-headroom-deployed",
+  "currentPhase": "waiting-codex-and-free-window",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,10 +463,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T17:45:00+08:00",
-    "summary": "修复卡模式 exclusiveGpu 余量：gpucards.Resolve 可选 exclusive 按 ExclusiveVramHeadroomGB=0.5；非独占仍 2.0；API mutate 传 t.ExclusiveGPU；全量/vet/build 0；CI 首跑 T80 flake→rerun success；部署 live 3396f9b（pid 41040，备份旧 8b9ccb6）；17:20 已 reserved_now，线上 acquire 待窗口；API 用例 TestGPUExclusiveHeadroomCardMode PASS（3fba9df 仅测试）",
-    "next": "等 free 窗口/用户批准后用 P2 实测 exclusive acquire；等 Codex R1-12/13/14 + R1-05/06 回执；17:00 后 reserved；W3/calendar 同族另开卡"
+    "at": "2026-12-16T18:10:00+08:00",
+    "summary": "18:05 检查点：live 3396f9b（health ok）、main dee9845、CI 47762837886/49757480056 success、leases=0/pending=0、canRun=false reserved；无 ready 代码任务/无未提交；已发 Codex 催办（R1-12/13/14 关闭 + R1-05/06 W1/W2/W3 口径）；T80 `-race` delta 偶发已记入 PENDING-FIXES；exclusive 线上 acquire 仍待 free/刚批准",
+    "next": "00:05 free 窗口：1) 线上 exclusive/non-exclusive acquire 探针（21.1GB → 20.5 放行；非独占 20.0+2.0 拒）2) Codex 回后合并 2146602/7d1bb94 → 全量/CI → 部署（带入 T80/P2）3) W3 P2（reap 审计挪 after）或 T80 race 稳定性二选一"
   },
-  "waitingUntil": "2026-12-16T18:05:00+08:00",
+  "waitingUntil": "2026-12-17T00:05:00+08:00",
   "blockedReason": null
 }

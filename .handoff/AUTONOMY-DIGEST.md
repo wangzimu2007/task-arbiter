@@ -24,3 +24,4 @@
 - 2026-12-16 16:05：T80 test-only 合并 `b69c84b` → 全量/vet/build 0 → CI `49747225480` success；main `6ce1399`；live 仍 `8b9ccb6`（不单独部署）；R1-12/13/14/R1-05/06 等 Codex 回执后合。
 - 2026-12-16 16:50：Codex calendar 复审 ACCEPT（无 must-fix）；P2（docs/free override/显式 null/JSON 解码往返/旧格式）补于 `6c1e888`，全量/vet/build 0，CI `49754205427` success；live 仍 `8b9ccb6`；T80 合并 `b69c84b`；R1-12/13/14 与 R1-05/06 仍等 Codex。
 - 2026-12-16 17:45：exclusiveGpu 卡模式余量修复（Resolve 可选 exclusive 用 0.5/非独占 2.0；API 传 t.ExclusiveGPU）→ 全量/vet/build 0 → CI 首跑 T80 flake 重跑 success → 部署 live `3396f9b`（pid 41040，备份旧 `8b9ccb6`）；17:20 起 reserved_now，线上 acquire 待窗口；`TestGPUExclusiveHeadroomCardMode` PASS（`3fba9df` 仅测试）；探针已删、leases=0。
+- 2026-12-16 18:10：18:05 检查点——无 ready 代码任务；live `3396f9b`、main `dee9845`、CI 绿、leases/pending=0、reserved；已发 Codex 催办（R1-12/13/14 关闭 + R1-05/06 W1/W2/W3）；T80 `-race` delta 偶发记入 `docs/PENDING-FIXES.md`；`waitingUntil=2026-12-17T00:05`（free 窗口跑 exclusive 线上探针 + 等回执后合并 R1 两批）。
