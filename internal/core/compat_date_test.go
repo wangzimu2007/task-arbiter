@@ -2,12 +2,12 @@ package core
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 )
 
-// R1-calendar-date：一次性块在 calendar[] 往返中保留 Date；循环块不输出 date。
+// R1-calendar-date：一次性块在 calendar[] 往返中保留 Date；循环块不输出 date；
+// JSON 解码后的对象再回转仍保留日期；旧格式（无 date）仍可解码。
 func TestLegacyCalendarOneOffDateRoundTrip(t *testing.T) {
 	tt := Timetable{
 		DefaultPolicy: PolicyFree,
@@ -41,19 +41,36 @@ func TestLegacyCalendarOneOffDateRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	js := string(raw)
-	if !strings.Contains(js, `"id":"c-once"`) || !strings.Contains(js, `"date":"2026-12-16"`) {
-		t.Fatalf("一次性块 JSON 应带 date：%s", js)
+	// 键存在性：一次性 date 必须存在；循环对象不出现 date；一次性 days/weeks 显式 null。
+	var objs []map[string]any
+	if err := json.Unmarshal(raw, &objs); err != nil {
+		t.Fatal(err)
 	}
-	// 循环块所在对象不能出现 date：按 id 切出片段核对。
-	recStart := strings.Index(js, `"id":"c-recurring"`)
-	recEnd := strings.Index(js[recStart:], `"id":"c-once"`)
-	if recEnd > 0 && strings.Contains(js[recStart:recStart+recEnd], `"date"`) {
-		t.Fatalf("循环块 JSON 不应有 date：%s", js[recStart:recStart+recEnd])
+	for _, m := range objs {
+		switch m["id"] {
+		case "c-once":
+			if m["date"] != "2026-12-16" {
+				t.Fatalf("一次性块 JSON 应带 date：%v", m)
+			}
+			if v, has := m["days"]; !has || v != nil {
+				t.Fatalf("一次性块 days 应显式 null：has=%v v=%v", has, v)
+			}
+			if v, has := m["weeks"]; !has || v != nil {
+				t.Fatalf("一次性块 weeks 应显式 null：has=%v v=%v", has, v)
+			}
+		case "c-recurring":
+			if _, has := m["date"]; has {
+				t.Fatalf("循环块 JSON 不应有 date：%v", m)
+			}
+		}
 	}
 
-	// 往返（v1 导入同样走 TimetableFromLegacy）：一次性块 Date 必须保留并可命中当日。
-	back := TimetableFromLegacy(cal, resv, "")
+	// JSON 解码后再回转（v1 导入同样走 TimetableFromLegacy）：一次性块 Date 必须保留并可命中当日。
+	var decoded []LegacyCalendarEvent
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	back := TimetableFromLegacy(decoded, resv, "")
 	var got *Block
 	for i := range back.Blocks {
 		if back.Blocks[i].ID == "c-once" {
@@ -64,10 +81,24 @@ func TestLegacyCalendarOneOffDateRoundTrip(t *testing.T) {
 		t.Fatalf("往返后缺 c-once：%+v", back.Blocks)
 	}
 	if got.Date != "2026-12-16" {
-		t.Fatalf("往返后一次性块应保留 Date，got %q", got.Date)
+		t.Fatalf("解码往返后一次性块应保留 Date，got %q", got.Date)
 	}
 	at := time.Date(2026, 12, 16, 10, 0, 0, 0, time.Local)
 	if p, b := back.PolicyAt(at); p != PolicyFree || b.ID != "c-once" {
 		t.Fatalf("往返后 12-16 10:00 应命中一次性 free 块，got policy=%v block=%q", p, b.ID)
+	}
+
+	// 旧格式：没有 date 的 v1 calendar 仍可解码，Date 为空且行为不变。
+	var old []LegacyCalendarEvent
+	oldJSON := `[{"id":"old","title":"旧课","days":[1],"start":"08:00","end":"09:00","weeks":null,"bufferBefore":0,"bufferAfter":0}]`
+	if err := json.Unmarshal([]byte(oldJSON), &old); err != nil {
+		t.Fatalf("旧格式无 date 应可解码：%v", err)
+	}
+	if len(old) != 1 || old[0].Date != "" {
+		t.Fatalf("旧格式 Date 应为空：%+v", old)
+	}
+	oldTT := TimetableFromLegacy(old, nil, "")
+	if len(oldTT.Blocks) != 1 || oldTT.Blocks[0].Date != "" || oldTT.Blocks[0].ID != "old" {
+		t.Fatalf("旧格式回转异常：%+v", oldTT.Blocks)
 	}
 }

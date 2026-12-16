@@ -38,6 +38,42 @@ func TestStateCalendarOneOffFromCalendarAPI(t *testing.T) {
 	}
 }
 
+// R1-calendar-date：POST /api/status-overrides(status=free) 创建的一次性块也必须在 calendar[] 带 date。
+func TestStateCalendarFreeOverrideCarriesDate(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	code, body := post(t, s, "/api/status-overrides", map[string]any{
+		"title": "临时可用（测试）", "date": "2026-12-16",
+		"start": "09:00", "end": "17:00", "status": "free",
+	})
+	if code != 200 {
+		t.Fatalf("创建 free override 失败：%d %v", code, body)
+	}
+	blocks, _ := body["blocks"].([]any)
+	if len(blocks) != 1 {
+		t.Fatalf("应生成 1 个一次性 free 块：%v", body["blocks"])
+	}
+	id, _ := blocks[0].(map[string]any)["id"].(string)
+	if id == "" {
+		t.Fatalf("创建响应缺块 id：%v", body["blocks"])
+	}
+	_, st := get(t, s, "/api/state")
+	rawCal, _ := st["calendar"].([]any)
+	found := false
+	for _, raw := range rawCal {
+		m := raw.(map[string]any)
+		if m["id"] != id {
+			continue
+		}
+		found = true
+		if m["date"] != "2026-12-16" {
+			t.Fatalf("free override 块在 calendar[] 应带 date：%v", m)
+		}
+	}
+	if !found {
+		t.Fatalf("calendar[] 未包含 free override 块 %s：%v", id, rawCal)
+	}
+}
+
 // R1-calendar-date：/api/state.calendar[] 一次性块带 date；循环块不带；days/weeks 仍 null。
 func TestStateCalendarOneOffCarriesDate(t *testing.T) {
 	st := freeState()
@@ -71,8 +107,11 @@ func TestStateCalendarOneOffCarriesDate(t *testing.T) {
 	if once["date"] != "2026-12-16" {
 		t.Fatalf("一次性 calendar 应带 date=2026-12-16，got %v", once["date"])
 	}
-	if once["days"] != nil || once["weeks"] != nil {
-		t.Fatalf("一次性 calendar 的 days/weeks 应仍为 null：%v", once)
+	if v, ok := once["days"]; !ok || v != nil {
+		t.Fatalf("一次性 calendar 的 days 键应存在且为 null：ok=%v v=%v", ok, v)
+	}
+	if v, ok := once["weeks"]; !ok || v != nil {
+		t.Fatalf("一次性 calendar 的 weeks 键应存在且为 null：ok=%v v=%v", ok, v)
 	}
 	if rec := byID["c-recurring"]; rec == nil {
 		t.Fatalf("calendar 缺 c-recurring：%v", rawCal)
