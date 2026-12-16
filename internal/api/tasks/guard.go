@@ -249,20 +249,21 @@ func (s *Server) handlePreemptAuth(w http.ResponseWriter, r *http.Request) {
 
 // setForceKillEnabled 把功能开关写进 settings（不改密码文件），返回更新后的设置。
 //
-// 单独持锁走 Store.Load/Save：guard 端点需要自己决定错误响应，不能套 WithState
-// （那会把错误体写死成 internal_error 且拿不到结果）。不打印任何密码相关内容。
+// 与批准等只持 Store 锁的写者串行，避免旧快照覆盖开关或批准结果。
+// 由 guard 端点自行决定错误响应。
 func (s *Server) setForceKillEnabled(enabled bool) (core.Settings, error) {
 	s.Lock()
 	defer s.Unlock()
-	st, err := s.Store.Load()
+	var settings core.Settings
+	err := s.Store.Update(func(st *core.State) error {
+		st.Settings.ForceKillEnabled = enabled
+		settings = st.Settings
+		return nil
+	})
 	if err != nil {
 		return core.Settings{}, err
 	}
-	st.Settings.ForceKillEnabled = enabled
-	if err := s.Store.Save(st); err != nil {
-		return core.Settings{}, err
-	}
-	return st.Settings, nil
+	return settings, nil
 }
 
 // allowP1Desktop 判断「这次请求能不能创建/钉住 P-1 任务」，不行就直接写 403。

@@ -241,7 +241,7 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	var pendingTask *core.Task
 	grantUsed := false
 	grantID := strings.TrimSpace(req.GrantID)
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	committed := s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
 		// batchId 幂等：同一 batch 重复 create 返回已有 task，不重复建任务/占资源。
 		if batchID != "" {
@@ -343,36 +343,41 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		applyCreateApprovalRule(st, &t, now)
 		decision := decideApproval(st, &t, now)
 		st.Tasks = append(st.Tasks, t)
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		if detail, err := json.Marshal(map[string]any{
-			"taskId": t.ID, "status": t.Status, "decisionCode": decision.Code,
-			"decisionSource": decision.Source, "matrixEffect": decision.MatrixEffect,
-			"matrixCode": decision.MatrixCode, "policyRevision": decision.PolicyRevision,
-			"presence": decision.Presence, "automation": decision.Automation, "impact": decision.Impact,
-			"priority": decision.Priority, "sourceClass": decision.SourceClass,
-			"batchId": t.BatchID, "onBehalfOf": t.OnBehalfOf,
-			"claimedManual":      req.Manual,
-			"claimedPreapproved": req.Preapproved, "warnings": t.Warnings, "grantId": t.GrantID,
-		}); err == nil {
-			_ = s.Store.AppendEvent("task_created", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
-		}
-		if grantUsed {
-			RecordEvent(s.Server, "runtime_batch_grant_used", ActorOfRequest(r), map[string]any{
-				"taskId": t.ID, "grantId": grantID, "batchId": t.BatchID, "title": t.Title,
-			})
-		}
-		if t.Status == core.TaskPending {
-			cp := t
-			pendingTask = &cp
-		}
+		after(func() {
+			if detail, err := json.Marshal(map[string]any{
+				"taskId": t.ID, "status": t.Status, "decisionCode": decision.Code,
+				"decisionSource": decision.Source, "matrixEffect": decision.MatrixEffect,
+				"matrixCode": decision.MatrixCode, "policyRevision": decision.PolicyRevision,
+				"presence": decision.Presence, "automation": decision.Automation, "impact": decision.Impact,
+				"priority": decision.Priority, "sourceClass": decision.SourceClass,
+				"batchId": t.BatchID, "onBehalfOf": t.OnBehalfOf,
+				"claimedManual":      req.Manual,
+				"claimedPreapproved": req.Preapproved, "warnings": t.Warnings, "grantId": t.GrantID,
+			}); err == nil {
+				_ = s.Store.AppendEvent("task_created", ActorOfRequest(r), string(detail), now.Format("2006-01-02T15:04:05"))
+			}
+			if grantUsed {
+				RecordEvent(s.Server, "runtime_batch_grant_used", ActorOfRequest(r), map[string]any{
+					"taskId": t.ID, "grantId": grantID, "batchId": t.BatchID, "title": t.Title,
+				})
+			}
+			if t.Status == core.TaskPending {
+				cp := t
+				pendingTask = &cp
+			}
+		})
 		// 响应里的 task 带读时计算字段（优先级分/明细/生效档位/来源）；t 是本地副本，
 		// enrich 结果不会随 Save 落库（计算字段不持久化）。
 		ctx := apibase.PriorityContext(st, now)
 		return http.StatusOK, map[string]any{"ok": true, "task": priority.Enrich(t, ctx), "decision": decisionView(decision)}
 	})
-	// WithState 已写完响应；通知分发在锁外/异步进行，失败只记日志。
+	// 一次性授权在内存中独立消费。写库失败也要如实审计消费，不能声称任务已创建。
+	if grantUsed && !committed {
+		RecordEvent(s.Server, "runtime_batch_grant_used", ActorOfRequest(r), map[string]any{
+			"grantId": grantID, "batchId": batchID, "stateCommitted": false,
+		})
+	}
+	// 通知分发在锁外/异步进行，失败只记日志。
 	if pendingTask != nil {
 		s.NotifyTaskPending(pendingTask)
 	}
@@ -491,13 +496,13 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	// T70：成功签发租约后补一条结构化日志（taskId/leaseId/requestId 可关联审计与排障）。
 	var acquiredTaskID, acquiredLeaseID string
 	var handoffEvent map[string]any
-	s.WithStatePersist(w, func(st *core.State) (int, map[string]any) {
+	committed := s.WithStatePersistAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
 		// T21：先把抢占状态机推进一步 —— 让路宽限期已过 → 持有者转「需人工处理」；
 		// preempted 冷却到期 → 自动重排队。定时器每分钟也推一次，这里顺手推是为了
 		// 让本次 acquire 看到最新状态（测试里也不必等定时器）。事件属于旁路记录。
 		sweepEvents, _ := preempt.Sweep(st, now)
-		s.recordPreemptEvents(sweepEvents, "arbiter")
+		after(func() { s.recordPreemptEvents(sweepEvents, "arbiter") })
 		// 未到期但 holder 已死的租约先回收：否则会让 acquire 误报 blocked_by_non_yieldable。
 		s.reapDeadLeases(st, now)
 
@@ -515,25 +520,29 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			}
 			// 同一 batch 重复 acquire：返回同一个活跃 lease，不重复占用资源。
 			if l := core.HolderLease(st.Leases, t.ID); l != nil {
-				leaseOut := *l
-				reportToken := s.IssueLeaseReportToken(l.ID, l.ExpiresAt.Std())
-				leaseOut.ReportTokenHash = s.LeaseReportTokenHash(l.ID)
-				taskOut := *t
-				RecordEvent(s.Server, "runtime_batch_lease_acquired", ActorOfRequest(r), map[string]any{
-					"taskId": t.ID, "leaseId": l.ID, "batchId": t.BatchID,
-					"onBehalfOf": t.OnBehalfOf, "idempotent": true,
-				})
 				resp := map[string]any{
 					"ok": true, "idempotent": true, "batchId": t.BatchID,
-					"lease": leaseOut, "task": taskOut, "reportToken": reportToken,
 					"holderPid": l.HolderPID,
 				}
-				attachExecutionToken(s.Server, resp, t.ID, l.ID, req.Execution, taskExplicit(t))
+				after(func() {
+					leaseOut := *l
+					reportToken := s.IssueLeaseReportToken(l.ID, l.ExpiresAt.Std())
+					leaseOut.ReportTokenHash = s.LeaseReportTokenHash(l.ID)
+					taskOut := *t
+					RecordEvent(s.Server, "runtime_batch_lease_acquired", ActorOfRequest(r), map[string]any{
+						"taskId": t.ID, "leaseId": l.ID, "batchId": t.BatchID,
+						"onBehalfOf": t.OnBehalfOf, "idempotent": true,
+					})
+					resp["lease"], resp["task"], resp["reportToken"] = leaseOut, taskOut, reportToken
+					attachExecutionToken(s.Server, resp, t.ID, l.ID, req.Execution, taskExplicit(t))
+				})
 				return http.StatusOK, resp
 			}
 			if t.Status == core.TaskRunning {
-				RecordEvent(s.Server, "runtime_batch_lease_lost", ActorOfRequest(r), map[string]any{
-					"taskId": t.ID, "batchId": t.BatchID, "status": string(t.Status),
+				after(func() {
+					RecordEvent(s.Server, "runtime_batch_lease_lost", ActorOfRequest(r), map[string]any{
+						"taskId": t.ID, "batchId": t.BatchID, "status": string(t.Status),
+					})
 				})
 				return http.StatusConflict, map[string]any{
 					"error": "runtime_batch_lease_lost", "code": "runtime_batch_lease_lost",
@@ -565,6 +574,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				t.ApprovedAt = &approvedAt
 				t.ApprovalScope = scheduleRevision(st)
 				t.Reason = "approval grant: " + grantID
+				// 内存授权此时已实际消费，审计不依赖后续租约签发成功。
 				RecordEvent(s.Server, "runtime_batch_grant_used", ActorOfRequest(r), map[string]any{
 					"taskId": t.ID, "grantId": grantID, "batchId": t.BatchID, "title": t.Title,
 				})
@@ -856,7 +866,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		rateMode := rateBudget > 0
 		if !signin && !rateMode && effective["network"] > 0 && networkUsed+networkWeight > float64(networkCap)+1e-9 {
 			// CARD-A：仅严格更高 P 级可请求低 P 级 network 租约让路；同级不互踢。
-			if ok, body := s.requestNetworkYield(st, t, now); ok {
+			if ok, body := s.requestNetworkYield(st, t, now, after); ok {
 				return http.StatusConflict, body
 			}
 			holders := make([]map[string]any, 0, 4)
@@ -895,7 +905,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		rateUsed := core.NetworkRateUsedKBps(admission.Leases)
 		if !signin && rateMode && networkKBps > 0 && networkClass != core.NetworkClassLight &&
 			rateUsed+networkKBps > rateBudget+1e-9 {
-			if ok, body := s.requestNetworkYield(st, t, now); ok {
+			if ok, body := s.requestNetworkYield(st, t, now, after); ok {
 				return http.StatusConflict, body
 			}
 			holders := make([]map[string]any, 0, 4)
@@ -952,10 +962,12 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				info := core.SlotsOf(st.Leases, capMap, res)
 				projected := info.Used + need
 				if projected > info.Capacity {
-					log.Printf("[WARN] signin bypass: %s over commit %s (used %d / cap %d)", t.Title, res, projected, info.Capacity)
-					RecordEvent(s.Server, "signin_overcommit", ActorOfRequest(r), map[string]any{
-						"taskId": t.ID, "title": t.Title, "resource": res,
-						"need": need, "used": projected, "capacity": info.Capacity,
+					after(func() {
+						log.Printf("[WARN] signin bypass: %s over commit %s (used %d / cap %d)", t.Title, res, projected, info.Capacity)
+						RecordEvent(s.Server, "signin_overcommit", ActorOfRequest(r), map[string]any{
+							"taskId": t.ID, "title": t.Title, "resource": res,
+							"need": need, "used": projected, "capacity": info.Capacity,
+						})
 					})
 				}
 			}
@@ -1015,10 +1027,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 							})
 						}
 					}
-					if err := s.Store.Save(st); err != nil {
-						return http.StatusInternalServerError, errBody("internal_error", err.Error())
-					}
-					s.recordPreemptEvents(requestEvents, ActorOfRequest(r))
+					after(func() { s.recordPreemptEvents(requestEvents, ActorOfRequest(r)) })
 					retry := int(cfg.YieldGrace / time.Second)
 					for i := range st.Leases {
 						if !isBlockingLease(blockers, st.Leases[i].ID) {
@@ -1146,10 +1155,6 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				lease.GPUCardName = card.Name
 			}
 		}
-		// per-lease 上报令牌：明文只在本次响应返回一次，服务端只留 SHA-256 哈希
-		// （内存索引，lease 存活期间有效；不落库、不进 /api/state、不进日志）。
-		reportToken := s.IssueLeaseReportToken(lease.ID, expiresAt)
-		lease.ReportTokenHash = s.LeaseReportTokenHash(lease.ID)
 		st.Leases = append(st.Leases, lease)
 		t.Status = core.TaskRunning
 		t.LeaseID = lease.ID
@@ -1166,45 +1171,42 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		ruleEvents := s.AdvanceRules(st, now, []ruleengine.Event{{
 			Kind: core.RuleEventAcquire, TaskID: t.ID, TaskTitle: t.Title,
 		}})
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		s.RecordRuleEvents(ruleEvents, "arbiter")
-		if lease.BatchID != "" {
-			RecordEvent(s.Server, "runtime_batch_lease_acquired", ActorOfRequest(r), map[string]any{
-				"taskId": t.ID, "leaseId": lease.ID, "batchId": lease.BatchID,
-				"onBehalfOf": lease.OnBehalfOf, "idempotent": false,
-			})
-		}
-
-		// T46：任务启动（租约已发）→ 可选自动绑定 CPU 亲和性。
-		// 默认关；只对 holderPID>0 的 arbiter 管理任务生效；前台/保护名单/系统进程跳过；
-		// 失败只记日志、绝不阻断任务。设置成功会把实际核组写进租约 SuggestedCores，
-		// 外层 WithStatePersist 的收尾 Save 负责持久化。
-		leaseOut := lease
-		placement, applied := s.ApplyCPUAutoAffinity(st, taskOut, leaseOut, probe, ActorOfRequest(r))
-		body := map[string]any{"ok": true, "lease": leaseOut, "task": taskOut}
-		if applied {
-			leaseOut.SuggestedCores = append([]int(nil), placement.SuggestedCores...)
-			body["lease"] = leaseOut
-			// 只增字段：告诉调用方实际绑了哪些核（wrap-task 日志/排障用）。
-			body["cpuAffinity"] = map[string]any{
-				"applied":  true,
-				"cores":    placement.SuggestedCores,
-				"mask":     placement.Mask,
-				"strategy": placement.Strategy,
+		body := map[string]any{"ok": true, "task": taskOut, "holderPid": holderPID}
+		after(func() {
+			s.RecordRuleEvents(ruleEvents, "arbiter")
+			if lease.BatchID != "" {
+				RecordEvent(s.Server, "runtime_batch_lease_acquired", ActorOfRequest(r), map[string]any{
+					"taskId": taskOut.ID, "leaseId": lease.ID, "batchId": lease.BatchID,
+					"onBehalfOf": lease.OnBehalfOf, "idempotent": false,
+				})
 			}
-		}
-		// T22：响应只增字段（v1 客户端忽略多余字段；A/B 对 /api/acquire 只比较 ok）：
-		//   reportToken —— 进程树上报的唯一凭据（明文只此一次）；
-		//   holderPid   —— 本次租约记录的调用方 PID（0 = 反查失败，后续上报会被拒）。
-		body["reportToken"] = reportToken
-		body["holderPid"] = holderPID
-		attachExecutionToken(s.Server, body, leaseOut.TaskID, leaseOut.ID, req.Execution, taskExplicit(t))
-		acquiredTaskID, acquiredLeaseID = leaseOut.TaskID, leaseOut.ID
+			// per-lease 上报令牌：明文只在本次响应返回一次，服务端只留 SHA-256 哈希
+			// （内存索引，lease 存活期间有效；不落库、不进 /api/state、不进日志）。
+			reportToken := s.IssueLeaseReportToken(lease.ID, expiresAt)
+			lease.ReportTokenHash = s.LeaseReportTokenHash(lease.ID)
+			leaseOut := lease
+			body["reportToken"] = reportToken
+			attachExecutionToken(s.Server, body, leaseOut.TaskID, leaseOut.ID, req.Execution, taskExplicit(&taskOut))
+			// 签发已经落库。自动绑定是可选操作，仅成功时才回填实际核组。
+			if st.Settings.CPUAffinityAuto {
+				placement, applied := s.ApplyCommittedAffinity(lease, probe, ActorOfRequest(r))
+				if applied {
+					leaseOut.SuggestedCores = append([]int(nil), placement.SuggestedCores...)
+					// 只增字段：告诉调用方实际绑了哪些核（wrap-task 日志/排障用）。
+					body["cpuAffinity"] = map[string]any{
+						"applied":  true,
+						"cores":    placement.SuggestedCores,
+						"mask":     placement.Mask,
+						"strategy": placement.Strategy,
+					}
+				}
+			}
+			body["lease"] = leaseOut
+			acquiredTaskID, acquiredLeaseID = leaseOut.TaskID, leaseOut.ID
+		})
 		return http.StatusOK, body
 	})
-	if acquiredLeaseID != "" {
+	if committed && acquiredLeaseID != "" {
 		if handoffEvent != nil && aw.status == http.StatusOK {
 			RecordEvent(s.Server, "foreground_handoff", ActorOfRequest(r), handoffEvent)
 		}
@@ -1248,7 +1250,7 @@ func priorityRank(tier string) int {
 
 // requestNetworkYield 在 network 不足时，尝试让「严格更低优先级」的 network 租约让路。
 // 只设置 yield 请求（由低优先级 wrapper 轮询后退出），不直接杀进程；同级/更高持有者不动。
-func (s *Server) requestNetworkYield(st *core.State, t *core.Task, now time.Time) (bool, map[string]any) {
+func (s *Server) requestNetworkYield(st *core.State, t *core.Task, now time.Time, after apibase.AfterCommit) (bool, map[string]any) {
 	ctx := apibase.PriorityContext(st, now)
 	newTier := priority.Enrich(*t, ctx).PriorityTier
 	newRank := priorityRank(newTier)
@@ -1288,7 +1290,9 @@ func (s *Server) requestNetworkYield(st *core.State, t *core.Task, now time.Time
 		"byTaskId": t.ID, "byTitle": t.Title,
 		"holderTaskId": l.TaskID, "holderTitle": l.Title, "leaseId": l.ID,
 	})
-	_ = s.Store.AppendEvent("network_yield_requested", ActorOfRequest(nil), string(detail), now.Format("2006-01-02T15:04:05"))
+	after(func() {
+		_ = s.Store.AppendEvent("network_yield_requested", ActorOfRequest(nil), string(detail), now.Format("2006-01-02T15:04:05"))
+	})
 	body := errBody("yield_requested", "已请求低优先级任务让出 network，等待其退出后重试")
 	body["code"] = "yield_requested"
 	body["holders"] = holders
@@ -1425,9 +1429,8 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	var logTaskID, logLeaseID, logResult string
 	var reportedFailure bool
 	var reportedTitle, reportedResult, reportedRuleID string
-	var releaseSaved bool
 	var releaseBatchID string
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	committed := s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
 		idx := -1
 		for i := range st.Leases {
@@ -1450,7 +1453,6 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		lease := st.Leases[idx]
 		taskID := lease.TaskID
 		fgSeen, fgProc := s.LeaseForeground(lease.ID)
-		defer s.ForgetLeaseForeground(lease.ID)
 		if b := strings.TrimSpace(req.BatchID); b != "" && lease.BatchID != b {
 			return http.StatusConflict, errBody("batch_mismatch", "batchId 与租约不一致")
 		}
@@ -1459,6 +1461,10 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		if !s.checkLeaseHolder(r, &lease, "lease_release") {
 			return http.StatusForbidden, notLeaseHolderBody()
 		}
+		after(func() {
+			s.ForgetLeaseForeground(lease.ID)
+			s.ForgetLeaseReportToken(lease.ID)
+		})
 		// 实测耗时：租约从拿到到释放的真实时长，用于校准登记表里的 durationMin
 		started := lease.StartedAt.Std()
 		title := lease.Title
@@ -1471,17 +1477,14 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			if t != nil {
 				snap, events := preempt.EnterPreempted(st, t, &lease, now, preempt.DefaultConfig())
 				st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
-				// T22 加固：租约结束即作废上报令牌（只留内存索引，删除即失效）。
-				s.ForgetLeaseReportToken(lease.ID)
 				// T24：让路事件触发规则（例如「有任务被让路 → 发通知」）。
 				ruleEvents := s.AdvanceRules(st, now, []ruleengine.Event{{
 					Kind: core.RuleEventPreempt, TaskID: t.ID, TaskTitle: t.Title,
 				}})
-				if err := s.Store.Save(st); err != nil {
-					return http.StatusInternalServerError, errBody("internal_error", err.Error())
-				}
-				s.recordPreemptEvents(events, ActorOfRequest(r))
-				s.RecordRuleEvents(ruleEvents, "arbiter")
+				after(func() {
+					s.recordPreemptEvents(events, ActorOfRequest(r))
+					s.RecordRuleEvents(ruleEvents, "arbiter")
+				})
 				logTaskID, logLeaseID, logResult = taskID, lease.ID, "preempted"
 				body := map[string]any{
 					"ok": true, "released": taskID, "result": req.Result,
@@ -1495,7 +1498,6 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			}
 			// 任务记录已不在：退回「只释放租约」，不造快照。
 			st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
-			s.ForgetLeaseReportToken(lease.ID)
 			logTaskID, logLeaseID = taskID, lease.ID
 			return http.StatusOK, map[string]any{"ok": true, "released": taskID}
 		}
@@ -1506,14 +1508,15 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			actualMin = 0
 		}
 		st.Leases = append(st.Leases[:idx], st.Leases[idx+1:]...)
-		s.ForgetLeaseReportToken(lease.ID)
 		logTaskID, logLeaseID, logResult = taskID, lease.ID, req.Result
-		fgSeenPtr := fgSeen
-		s.RecordDuration(title, taskID, started, ended, actualMin, req.Result,
-			apibase.RunResultFields{
-				ExitCode: req.ExitCode, DurationSec: req.DurationSec, RunStatusPath: req.RunStatusPath,
-				ForegroundSeen: &fgSeenPtr, ForegroundProcess: fgProc,
-			})
+		after(func() {
+			fgSeenPtr := fgSeen
+			s.RecordDuration(title, taskID, started, ended, actualMin, req.Result,
+				apibase.RunResultFields{
+					ExitCode: req.ExitCode, DurationSec: req.DurationSec, RunStatusPath: req.RunStatusPath,
+					ForegroundSeen: &fgSeenPtr, ForegroundProcess: fgProc,
+				})
+		})
 
 		// T24 任务队列 DAG 的状态机（失败 → 重试/放弃 → 级联依赖失败）：
 		// 只有显式声明 maxAttempts>1 的任务才启用重试；没声明的保持 v1 语义
@@ -1584,12 +1587,10 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 			Kind: core.RuleEventRelease, TaskID: taskID, TaskTitle: title,
 		})
 		ruleEvents := s.AdvanceRules(st, now, taskSignals)
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		releaseSaved = true
-		s.RecordRuleEvents(ruleEvents, "arbiter")
-		s.recordQueueEvents(retryOut, failedDependents, taskID, title, ruleIDFromStTask(st, taskID), now)
+		after(func() {
+			s.RecordRuleEvents(ruleEvents, "arbiter")
+			s.recordQueueEvents(retryOut, failedDependents, taskID, title, ruleIDFromStTask(st, taskID), now)
+		})
 
 		body := map[string]any{
 			"ok": true, "released": taskID, "result": req.Result,
@@ -1614,16 +1615,17 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		return http.StatusOK, body
 	})
-	if logLeaseID != "" {
-		logTaskEvent(r, "lease released", logTaskID, logLeaseID, "result", logResult)
+	if !committed || logLeaseID == "" {
+		return
 	}
+	logTaskEvent(r, "lease released", logTaskID, logLeaseID, "result", logResult)
 	s.RevokeExecutionTokensForTask(logTaskID)
-	if logLeaseID != "" && releaseBatchID != "" {
+	if releaseBatchID != "" {
 		RecordEvent(s.Server, "runtime_batch_lease_released", ActorOfRequest(r), map[string]any{
 			"taskId": logTaskID, "leaseId": logLeaseID, "batchId": releaseBatchID, "result": logResult,
 		})
 	}
-	if releaseSaved && reportedFailure {
+	if reportedFailure {
 		s.NotifyTaskReportedFailure(logTaskID, reportedTitle, reportedResult, reportedRuleID, req.ExitCode, req.RunStatusPath)
 	}
 }
@@ -1672,9 +1674,7 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 	if !s.Decode(w, r, &req) {
 		return
 	}
-	var renewBatchID string
-	var renewHeld bool
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		l := core.HolderLease(st.Leases, req.ID)
 		if l == nil {
 			return http.StatusNotFound, errBody("lease_not_found", "任务没有租约")
@@ -1685,7 +1685,6 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		if !s.checkLeaseHolder(r, l, "lease_renew") {
 			return http.StatusForbidden, notLeaseHolderBody()
 		}
-		renewBatchID, renewHeld = l.BatchID, req.Hold
 		// 非 holder 已在 checkLeaseHolder 前拦截；这里不再重复审计。
 		// 普通任务 TTL 上限 240；P-1/model 长持有租约允许到 12h，给桌面续租用。
 		maxTTL := 240
@@ -1703,20 +1702,19 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		if err := core.Renew(l, time.Duration(ttl)*time.Minute, now); err != nil {
 			return http.StatusConflict, errBody("lease_expired", "租约已过期，请重新申请")
 		}
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
+		if l.BatchID != "" {
+			after(func() {
+				kind := "runtime_batch_lease_renewed"
+				if req.Hold {
+					kind = "runtime_batch_lease_held"
+				}
+				RecordEvent(s.Server, kind, ActorOfRequest(r), map[string]any{
+					"taskId": req.ID, "batchId": l.BatchID, "hold": req.Hold,
+				})
+			})
 		}
 		return http.StatusOK, map[string]any{"ok": true, "lease": l, "batchId": l.BatchID, "hold": req.Hold}
 	})
-	if renewBatchID != "" {
-		kind := "runtime_batch_lease_renewed"
-		if renewHeld {
-			kind = "runtime_batch_lease_held"
-		}
-		RecordEvent(s.Server, kind, ActorOfRequest(r), map[string]any{
-			"taskId": req.ID, "batchId": renewBatchID, "hold": renewHeld,
-		})
-	}
 }
 
 func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
@@ -1727,7 +1725,7 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var deletedID string
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		idx := -1
 		for i := range st.Tasks {
 			if st.Tasks[i].ID == req.ID {
@@ -1753,19 +1751,19 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 		st.Tasks = append(st.Tasks[:idx], st.Tasks[idx+1:]...)
 		for i := range st.Leases {
 			if st.Leases[i].TaskID == req.ID {
-				s.ForgetLeaseReportToken(st.Leases[i].ID)
+				leaseID := st.Leases[i].ID
+				after(func() { s.ForgetLeaseReportToken(leaseID) })
 				st.Leases = append(st.Leases[:i], st.Leases[i+1:]...)
 				break
 			}
 		}
 		// 不在这里硬清别人租约上的 yieldRequested：保留请求标记，让 release/sweep
 		// 通过 YieldRequestIsStale 判定“请求方已删”，避免把主动 yielded 误降级。
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		// 审计事件旁路写：失败只记日志，删除结果照旧成功。
-		RecordTaskDeleted(s.Server, ActorOfRequest(r), deleted, obslog.RequestID(r))
-		deletedID = deleted.ID
+		after(func() {
+			// 审计事件旁路写：失败只记日志，删除结果照旧成功。
+			RecordTaskDeleted(s.Server, ActorOfRequest(r), deleted, obslog.RequestID(r))
+			deletedID = deleted.ID
+		})
 		return http.StatusOK, map[string]any{"ok": true, "returnedDebts": []string{}}
 	})
 	if deletedID != "" {
@@ -1840,7 +1838,7 @@ func (s *Server) handleYieldAck(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "taskId 必填"))
 		return
 	}
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
 		l := core.HolderLease(st.Leases, taskID)
 		if l == nil {
@@ -1864,11 +1862,10 @@ func (s *Server) handleYieldAck(w http.ResponseWriter, r *http.Request) {
 		ruleEvents := s.AdvanceRules(st, now, []ruleengine.Event{{
 			Kind: core.RuleEventPreempt, TaskID: t.ID, TaskTitle: t.Title,
 		}})
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		s.recordPreemptEvents(events, ActorOfRequest(r))
-		s.RecordRuleEvents(ruleEvents, "arbiter")
+		after(func() {
+			s.recordPreemptEvents(events, ActorOfRequest(r))
+			s.RecordRuleEvents(ruleEvents, "arbiter")
+		})
 		body := map[string]any{"ok": true, "preempted": true, "task": t}
 		if snap != nil {
 			body["interrupt"] = snap
@@ -1889,7 +1886,7 @@ func (s *Server) handleTaskResume(w http.ResponseWriter, r *http.Request) {
 	if !s.Decode(w, r, &req) {
 		return
 	}
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
 		if req.ID == "" {
 			return http.StatusBadRequest, errBody("invalid_param", "id 不能为空")
@@ -1906,10 +1903,7 @@ func (s *Server) handleTaskResume(w http.ResponseWriter, r *http.Request) {
 		if !ok || resumed == nil {
 			return http.StatusConflict, errBody("bad_state", "恢复失败：任务状态已变化")
 		}
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		s.recordPreemptEvents(events, ActorOfRequest(r))
+		after(func() { s.recordPreemptEvents(events, ActorOfRequest(r)) })
 		return http.StatusOK, map[string]any{"ok": true, "task": resumed, "interrupt": resumed.Interrupt}
 	})
 }

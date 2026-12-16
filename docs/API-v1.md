@@ -1029,6 +1029,7 @@ POST /api/approval/grants/{id}/revoke
   - GPU 任务必须声明 GPU 且 vramGB 不超过 grant；
   - 校验通过自动 approved，写审计 `runtime_batch_grant_used`；次数/过期/撤销立即失效；
   - 同一 batch 重放按 batch 幂等返回已有任务，不重复消费 grant。
+- **一次性 grant 失败不退回（W2，R1-06）**：create 路径在内存中先消费一次 grant；若随后主状态保存失败（返回 500、未创建任务/未提交），该次消费不退回，同一 grant 重试会得到 403；审计 `runtime_batch_grant_used` 带 `stateCommitted:false`。需要时请重新申请/签发 grant；不会重复使用或提权（fail-closed）。
 
 ---
 

@@ -100,9 +100,6 @@ func (s *Server) handleTimetableImport(w http.ResponseWriter, r *http.Request) {
 			added = append(added, timetableBlockOut(b))
 		}
 		st.Timetable.Blocks = insertBeforeBusy(st.Timetable.Blocks, blocks)
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
 		return http.StatusOK, map[string]any{
 			"ok":       true,
 			"imported": len(added),

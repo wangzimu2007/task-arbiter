@@ -60,37 +60,53 @@ func (s *Server) Decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 // WithState 在「读状态 → 改 → 条件保存」事务里跑 fn：fn 返回 >=400 时不写库。
 func (s *Server) WithState(w http.ResponseWriter, fn func(st *core.State) (int, map[string]any)) {
-	s.mutate(w, false, fn)
+	s.mutate(w, false, func(st *core.State, _ AfterCommit) (int, map[string]any) { return fn(st) })
 }
 
-// WithStatePersist 用于返回 4xx 但仍然写了东西的场景（例如让路标记）。
+// WithStatePersist 用于返回 4xx 但仍然写了东西的场景（例如让路标记）。5xx 不提交。
 func (s *Server) WithStatePersist(w http.ResponseWriter, fn func(st *core.State) (int, map[string]any)) {
-	s.mutate(w, true, fn)
+	s.mutate(w, true, func(st *core.State, _ AfterCommit) (int, map[string]any) { return fn(st) })
 }
 
-// mutate 是 WithState / WithStatePersist 的共同实现：持锁、跑事务、写回响应。
-func (s *Server) mutate(w http.ResponseWriter, alwaysSave bool, fn func(st *core.State) (int, map[string]any)) {
+// AfterCommit 注册本次写入成功后、响应发出前的操作。执行时 Store 锁已释放，
+// API 锁仍持有。不要再保存回调内的旧快照，也不要递归调用 API。
+type AfterCommit func(func())
+
+// WithStateAfter 与 WithState 的保存条件相同，返回值表示状态是否已提交。
+func (s *Server) WithStateAfter(w http.ResponseWriter, fn func(*core.State, AfterCommit) (int, map[string]any)) bool {
+	return s.mutate(w, false, fn)
+}
+
+// WithStatePersistAfter 也提交 4xx 的状态变化（例如 409 让路）。5xx 不提交，
+// 保存失败直接返回 500，跳过回调且不再重试。
+func (s *Server) WithStatePersistAfter(w http.ResponseWriter, fn func(*core.State, AfterCommit) (int, map[string]any)) bool {
+	return s.mutate(w, true, fn)
+}
+
+func (s *Server) mutate(w http.ResponseWriter, persistRejection bool, fn func(*core.State, AfterCommit) (int, map[string]any)) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var code int
 	var body map[string]any
-	if alwaysSave {
-		if err := s.Store.UpdateAlways(func(st *core.State) { code, body = fn(st) }); err != nil {
-			WriteJSON(w, http.StatusInternalServerError, ErrBody("internal_error", err.Error()))
-			return
+	var actions []func()
+	err := s.Store.Update(func(st *core.State) error {
+		code, body = fn(st, func(f func()) { actions = append(actions, f) })
+		if code >= 500 || (code >= 400 && !persistRejection) {
+			return ErrSkipSave
 		}
-	} else {
-		err := s.Store.Update(func(st *core.State) error {
-			code, body = fn(st)
-			if code >= 400 {
-				return ErrSkipSave
-			}
-			return nil
-		})
-		if err != nil && !errors.Is(err, ErrSkipSave) {
-			WriteJSON(w, http.StatusInternalServerError, ErrBody("internal_error", err.Error()))
-			return
-		}
+		return nil
+	})
+	if errors.Is(err, ErrSkipSave) {
+		WriteJSON(w, code, body)
+		return false
+	}
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, ErrBody("internal_error", err.Error()))
+		return false
+	}
+	for _, action := range actions {
+		action()
 	}
 	WriteJSON(w, code, body)
+	return true
 }
