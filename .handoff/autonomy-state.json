@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T23:05:00+08:00",
+  "updatedAt": "2026-12-16T22:30:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r1-deployed-auto-checkpoint-ready",
+  "currentPhase": "w3-deployed-all-r1-closed",
   "nextTaskId": "",
   "tasks": [
     {
@@ -438,11 +438,11 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "065a642",
-    "lastDeployAt": "2026-12-16T23:00:00+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-r1-merge-20261216-2300.exe",
-    "lastDeployPrevCommit": "3396f9b",
-    "notes": "自动检查点（00:05/12:05/18:05）门禁满足即自动部署（用户 2026-12-16 授权）；备份→deploy.ps1 -SkipDesktop -Force→health/state→记录；失败回滚；仅 docs 变更不重启"
+    "lastDeployCommit": "4736471",
+    "lastDeployAt": "2026-12-16T22:25:00+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-w3-20261216-2225.exe",
+    "lastDeployPrevCommit": "065a642",
+    "notes": "自动检查点（00:05/12:05/18:05）门禁满足即自动部署；备份→deploy.ps1 -SkipDesktop -Force→health/state→记录；失败回滚；仅 docs 变更不重启"
   },
   "research": {
     "lastAt": "2026-12-14T12:05:00+08:00",
@@ -465,9 +465,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T23:05:00+08:00",
-    "summary": "用户授权“以后自动检查点加上部署功能”：更新 schedule-04e0088c prompt（自动部署步骤）+ AUTONOMY.md §2/§3 + state deploy 策略；按新规则自动部署当前 R1（live 3396f9b→065a642，pid 15476，health ok；备份 arbiter-before-r1-merge-20261216-2300.exe；leases=0/pending=0；calendar 23/date=9 正常）；W3 ACCEPT 未合未部署；Codex 复核 cc2cd97 待回",
-    "next": "00:05 检查点：比对 main/live；仅 docs 变更不重启，有新代码+CI 绿则自动部署；W3 是否合/部署待用户；Codex cc2cd97 复核；W3 残余另卡"
+    "at": "2026-12-16T22:30:00+08:00",
+    "summary": "用户“合并”授权：W3 合入 main（6ea53a1 测试 + 41d2605 修复 → 合并 afb7eb2/4736471）；合并后全量/vet/build 0、W3 -count=3 3/3；CI 49815755859 success；按自动规则部署 live 4736471（pid 46404，health ok；备份 arbiter-before-w3-20261216-2225.exe；leases/pending=0；calendar 23/date=9）；W3 残余（提交后崩溃漏记）保留",
+    "next": "00:05 free：exclusive 线上 P2 acquire 探针（20.0+0.5 放行/非独占 2.0 拒）；Codex 复核 cc2cd97；W3 残余 outbox 另卡；calendar 同族/T80 race/旧 stale-lease 卡/tmp_*/approved=38 待定"
   },
   "waitingUntil": "2026-12-17T00:05:00+08:00",
   "blockedReason": null
