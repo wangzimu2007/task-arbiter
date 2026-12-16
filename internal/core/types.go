@@ -601,8 +601,11 @@ type RegistryEntry struct {
 
 // Window 是保留/签到窗口的定义（v1 的 reserved / signinWindows）。
 type Window struct {
-	ID         string     `json:"id"`
-	Title      string     `json:"title"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Date 是一次性保留段（busy）的 YYYY-MM-DD：仅一次性块输出；循环保留段为空
+	// （omitempty 不输出，旧 v1 形状字节不变）；与 Block.Date 同一语义/往返。
+	Date       string     `json:"date,omitempty"`
 	Days       []int      `json:"days"`
 	Start      string     `json:"start"`
 	End        string     `json:"end"`
