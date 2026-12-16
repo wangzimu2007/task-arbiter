@@ -504,7 +504,7 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 				"alreadyKilled":  true,
 				"status":         string(t.Status),
 				"task":           t,
-				"forceKill":      recordedForceKillRecord(t),
+				"forceKill":      forceKillForAlready(t),
 				"detail":         reason,
 			}, &ev
 		}
@@ -524,7 +524,7 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 				"alreadyKilled":  true,
 				"status":         string(t.Status),
 				"task":           t,
-				"forceKill":      recordedForceKillRecord(t),
+				"forceKill":      forceKillForAlready(t),
 			}, &ev
 		}
 		return nil, http.StatusConflict, errBody("no_active_lease", "任务没有活跃租约，无法强制终止"), nil
@@ -686,7 +686,7 @@ func (s *Server) applyForceKill(prep *forceKillPrep, rec *core.ForceKillRecord) 
 			"alreadyKilled":  true,
 			"status":         string(t.Status),
 			"task":           t,
-			"forceKill":      recordedForceKillRecord(t),
+			"forceKill":      forceKillForAlready(t),
 			"detail":         reason,
 		}
 	case preempt.ForceKillCASDuplicate:
@@ -883,7 +883,18 @@ func (s *Server) recordedForceKill(taskID, leaseID string) (*core.Task, *core.Fo
 	if verdict != preempt.ForceKillCASAlready {
 		return nil, nil, 0, "", false
 	}
-	return t, recordedForceKillRecord(t), verdict, reason, true
+	return t, forceKillForAlready(t), verdict, reason, true
+}
+
+// forceKillForAlready 取「命中 Already 快照」对应的强杀记录：命中快照即
+// Interrupt.ForceKilled && LeaseID 匹配时，返回 Interrupt.ForceKill；绝不回退
+// 当前 t.ForceKill（可能已被新轮失败记录覆盖），避免旧轮成功响应串到新轮明细。
+// 仅用于 Already/成功幂等响应；失败响应仍用 recordedForceKillRecord 取当前失败记录。
+func forceKillForAlready(t *core.Task) *core.ForceKillRecord {
+	if t != nil && t.Interrupt != nil && t.Interrupt.ForceKilled {
+		return t.Interrupt.ForceKill
+	}
+	return recordedForceKillRecord(t)
 }
 
 // recordedForceKillRecord 取任务上已落库的强杀记录（优先任务级，其次中断快照）。

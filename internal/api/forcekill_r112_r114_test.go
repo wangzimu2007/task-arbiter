@@ -130,6 +130,11 @@ func TestR1_12_OldRoundForceKillThenNewRoundNormalYield(t *testing.T) {
 	if code != 409 || out["error"] != "lease_superseded" {
 		t.Fatalf("旧 L1 在新轮正常让路后应 409 lease_superseded：%d %v", code, out)
 	}
+	// 新轮 L2 正常让路后重试 L2：同样必须 409 lease_superseded（不能借旧轮成功记录）
+	code, out = doForceKill(t, f.s, map[string]any{"taskId": f.holder, "leaseId": newLease, "confirm": true})
+	if code != 409 || out["error"] != "lease_superseded" {
+		t.Fatalf("新轮 L2 正常让路后重试 L2 应 409 lease_superseded：%d %v", code, out)
+	}
 	if len(f.fc.terminated) != calls {
 		t.Fatalf("不得再次终止进程：before=%d after=%d", calls, len(f.fc.terminated))
 	}
@@ -148,6 +153,15 @@ func TestR1_12_OldRoundIdempotencyUsesSnapshot(t *testing.T) {
 		t.Fatalf("旧轮强杀应成功：%d %v", code, out)
 	}
 	calls := len(f.fc.terminated)
+	// 先记下 L1 原成功结果（任务级 forceKill 此时仍是 L1 成功记录）。
+	oldFK, _ := stateTaskT21(t, f.s, f.holder)["forceKill"].(map[string]any)
+	if oldFK == nil || oldFK["success"] != true {
+		t.Fatalf("L1 成功应落库 forceKill.success=true：%v", oldFK)
+	}
+	oldKilled, _ := oldFK["killed"].([]any)
+	if len(oldKilled) == 0 {
+		t.Fatalf("L1 成功记录应含 killed 明细：%v", oldFK)
+	}
 	newLease := "lease-r112-L2"
 	if err := f.s.Store.Update(func(st *core.State) error {
 		for i := range st.Tasks {
@@ -169,6 +183,23 @@ func TestR1_12_OldRoundIdempotencyUsesSnapshot(t *testing.T) {
 	code, out := doForceKill(t, f.s, body)
 	if code != 200 || out["alreadyKilled"] != true {
 		t.Fatalf("旧 L1 快照已成功应幂等 alreadyKilled：%d %v", code, out)
+	}
+	// R1-12 P2：旧轮成功响应必须带命中快照（L1）的明细，不能串到新轮失败记录。
+	fk, _ := out["forceKill"].(map[string]any)
+	if fk == nil {
+		t.Fatalf("alreadyKilled 响应应带 forceKill（L1 快照）：%v", out)
+	}
+	if fk["success"] != true {
+		t.Fatalf("旧 L1 成功响应 forceKill.success 应为 true（不得串新轮失败）：%v", fk)
+	}
+	if failed, has := fk["failed"]; has && failed != nil {
+		t.Fatalf("旧 L1 成功响应不应带新轮 failed 明细：%v", fk["failed"])
+	}
+	if killed, _ := fk["killed"].([]any); len(killed) != len(oldKilled) {
+		t.Fatalf("旧 L1 成功响应 killed 明细应与原成功一致：want %d got %v", len(oldKilled), killed)
+	}
+	if fk["at"] != oldFK["at"] {
+		t.Fatalf("旧 L1 成功响应应取原 L1 快照记录：want at=%v got %v", oldFK["at"], fk["at"])
 	}
 	if len(f.fc.terminated) != calls {
 		t.Fatalf("幂等重试不得再次终止：before=%d after=%d", calls, len(f.fc.terminated))
@@ -234,6 +265,101 @@ func TestR1_13_OldParentRelationNotKilled(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("rejected 应包含旧父子关系 5001：%v", body["rejected"])
+	}
+}
+
+// R1-13 P1：根存活 + 旧子树孙节点（C 早于根、G 是 C 的子进程且晚于根启动）——
+// G 不能被上报回填进终止目标；C/G 都只列 Rejected，根照常终止。
+func TestR1_13_OldSubtreeGrandchildNotBackfilledWhenRootLive(t *testing.T) {
+	f := setupForceKill(t, "P-1", true)
+	// 旧上报仍含 5001/5002（模拟历史报告）；当前快照里 5001 早于根（旧父子关系），5002 是 5001 的子。
+	f.fc.procs = []preempt.ProcInfo{
+		{PID: 5000, ParentPID: 4000, Name: "powershell.exe", StartedAt: f.rootStart},
+		{PID: 5001, ParentPID: 5000, Name: "cmd.exe", StartedAt: f.rootStart.Add(-time.Minute)},
+		{PID: 5002, ParentPID: 5001, Name: "python.exe", StartedAt: f.rootStart.Add(2 * time.Second)},
+	}
+	code, body := doForceKill(t, f.s, map[string]any{"taskId": f.holder, "confirm": true})
+	if code != 200 || body["preempted"] != true {
+		t.Fatalf("旧子树孙节点只应拒绝，根仍可强杀：%d %v", code, body)
+	}
+	for _, pid := range []int{5001, 5002} {
+		if r112Terminated(f.fc, pid) {
+			t.Fatalf("旧子树 %d 不得被终止（不得经上报回填）：%v", pid, f.fc.terminated)
+		}
+	}
+	if !r112Terminated(f.fc, 5000) {
+		t.Fatalf("已确认的根 5000 应被终止：%v", f.fc.terminated)
+	}
+	rejected, _ := body["rejected"].([]any)
+	seen := map[int]bool{}
+	for _, raw := range rejected {
+		seen[int(raw.(map[string]any)["pid"].(float64))] = true
+	}
+	if !seen[5001] || !seen[5002] {
+		t.Fatalf("rejected 应同时包含旧父子 5001 与其孙 5002：%v", body["rejected"])
+	}
+}
+
+// R1-13 P1：根已退出 + 历史报告含旧子树（C 早于根、G 是 C 的子）——两者都不得被回填终止；
+// 无可信存活目标 → 409 no_live_process、零终止、保留租约/任务。
+func TestR1_13_OldSubtreeOrphanRootGoneNotKilled(t *testing.T) {
+	f := setupForceKill(t, "P-1", true)
+	oldC := f.rootStart.Add(-time.Minute)
+	oldG := f.rootStart.Add(2 * time.Second)
+	// 模拟历史报告：C/G 引用与当前快照同身份（启动时间一致），但 C 早于上报根。
+	cRef, gRef := core.TimeOf(oldC), core.TimeOf(oldG)
+	if err := f.s.Store.Update(func(st *core.State) error {
+		for i := range st.Leases {
+			l := &st.Leases[i]
+			if l.ID != f.lease || l.ProcessReport == nil {
+				continue
+			}
+			l.ProcessReport.Children = []core.ProcessRef{
+				{PID: 5001, Name: "cmd.exe", StartedAt: &cRef},
+				{PID: 5002, Name: "python.exe", StartedAt: &gRef},
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 根 5000 已退出；C/G 仍存活，ParentPID 链仍指向死根。
+	f.fc.procs = []preempt.ProcInfo{
+		{PID: 5001, ParentPID: 5000, Name: "cmd.exe", StartedAt: oldC},
+		{PID: 5002, ParentPID: 5001, Name: "python.exe", StartedAt: oldG},
+	}
+	code, body := doForceKill(t, f.s, map[string]any{"taskId": f.holder, "confirm": true})
+	if code != 409 || body["error"] != "no_live_process" {
+		t.Fatalf("根退出+旧子树应拒绝且无可信目标（no_live_process）：%d %v", code, body)
+	}
+	if len(f.fc.terminated) != 0 {
+		t.Fatalf("旧子树 C/G 不得被终止：%v", f.fc.terminated)
+	}
+	if !r112LeaseExists(t, f.s, f.lease) {
+		t.Fatalf("拒绝时必须保留租约")
+	}
+	task := stateTaskT21(t, f.s, f.holder)
+	if task["status"] != string(core.TaskRunning) || task["forceKill"] != nil {
+		t.Fatalf("不得改写任务/写强杀记录：%v", task)
+	}
+}
+
+// R1-13 对照：根退出但 C/G 是合法孤儿（C 晚于根、G 晚于 C）——仍应经上报回填终止，不误伤。
+func TestR1_13_LegalOrphanBackfillStillKilled(t *testing.T) {
+	f := setupForceKill(t, "P-1", true)
+	cStart, gStart := f.rootStart.Add(time.Second), f.rootStart.Add(2*time.Second)
+	f.fc.procs = []preempt.ProcInfo{
+		{PID: 5001, ParentPID: 5000, Name: "cmd.exe", StartedAt: cStart},
+		{PID: 5002, ParentPID: 5001, Name: "python.exe", StartedAt: gStart},
+	}
+	code, body := doForceKill(t, f.s, map[string]any{"taskId": f.holder, "confirm": true})
+	if code != 200 || body["preempted"] != true {
+		t.Fatalf("合法孤儿应照常回填终止：%d %v", code, body)
+	}
+	for _, pid := range []int{5001, 5002} {
+		if !r112Terminated(f.fc, pid) {
+			t.Fatalf("合法孤儿 %d 应被终止：%v", pid, f.fc.terminated)
+		}
 	}
 }
 

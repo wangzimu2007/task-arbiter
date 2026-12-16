@@ -548,3 +548,28 @@ func TestBuildProcessTree(t *testing.T) {
 		t.Fatalf("成环场景树不对：%+v", tree)
 	}
 }
+
+// R1-13：上报建树时排除时序矛盾的父子关系（子早于父）及其后代；合法子进程保留。
+func TestBuildProcessTreeSkipsOldParentSubtree(t *testing.T) {
+	rootStart := time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)
+	procs := []ProcInfo{
+		proc(100, 999, "powershell.exe", withStart(rootStart)),
+		// 旧父子：C 早于根 1 分钟；G 是 C 的子（虽晚于根，也不得被收录）。
+		proc(101, 100, "cmd.exe", withStart(rootStart.Add(-time.Minute))),
+		proc(102, 101, "python.exe", withStart(rootStart.Add(time.Second))),
+		// 合法子：晚于根启动，应保留。
+		proc(103, 100, "node.exe", withStart(rootStart.Add(2*time.Second))),
+	}
+	tree, err := BuildProcessTree(procs, 100, 0)
+	if err != nil {
+		t.Fatalf("BuildProcessTree 应成功：%v", err)
+	}
+	if tree.Total != 2 || len(tree.Children) != 1 || tree.Children[0].PID != 103 {
+		t.Fatalf("旧父子 C 及其孙 G 应被排除，只留合法子 103：total=%d children=%+v", tree.Total, tree.Children)
+	}
+	for _, p := range tree.Children {
+		if p.PID == 101 || p.PID == 102 {
+			t.Fatalf("旧子树节点 %d 不应进入上报树：%+v", p.PID, tree.Children)
+		}
+	}
+}
