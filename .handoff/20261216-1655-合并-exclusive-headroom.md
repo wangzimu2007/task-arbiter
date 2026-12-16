@@ -10,11 +10,12 @@
 
 ## 证据（四类）
 - **全量测试**：`go test -mod=readonly -p 1 -count=1 -timeout=900s ./cmd/... ./internal/...` → **exit 0**；定向 gpucards 11 项 PASS（`TestResolveExclusiveHeadroom` + 既有）；`gofmt -l` 空、`git diff --check` 0（`exclusive-headroom-*.log`）。
-- **vet/build/CI**：`go vet` 0；`go build ./cmd/... ./internal/...` 0；CI 待补（push 后）。
-- **独立复核**：待做/见回执；`TestResolveExclusiveHeadroom` 直接断言 0.5/2.0 分支与槽位。
+- **vet/build/CI**：`go vet` 0；`go build ./cmd/... ./internal/...` 0；CI `49757480056` 首跑 `internal/api -race` 失败 = **已知 T80 负载 flake**（`TestStateSnapshotConcurrentLoadWritesP95` 第 2/3 轮 delta 1.733s>150ms，`-race`+CI 负载；其它包全过）；`gh run rerun 49757480056 --failed` 重跑 **success**。
+- **独立复核**：`TestResolveExclusiveHeadroom` 直接断言 0.5/2.0 分支与槽位；补 API 端到端 `TestGPUExclusiveHeadroomCardMode`（真实 `handleAcquire`：exclusive 200 落 `gpu`；非独占 409 `resource_busy` 且 detail 含 `20.0+2.0`）PASS（`3fba9df`，仅测试）。
 - **回滚**：未部署前 `git reset --hard cbb418d`；部署后旧二进制备份 `deploy-artifacts\arbiter-before-exclusive-headroom-*.exe`；revert 合并提交；无 schema/数据变更。
 - 当前 live 证据（修复前 `8b9ccb6`）：`ledger.vram.freeRealGB=21.11`；P2 需 20.0；`gpucards` 按 22 判拒（卡片实测 `21.2 < 20.0+2.0`）。
 
 ## 部署与线上复验
-- 计划：合并 `55a0367` → CI 绿 → 备份 `deploy-artifacts` → `deploy.ps1 -SkipDesktop -Force` → health/state → 真实 `exclusiveGpu=true,kind=image` 任务 acquire（freeReal≈21.1 应成功）→ 立即 release/删除；非独占同条件应仍 `resource_busy`；记录回执。
-- 说明：17:00 后 free 结束可能回 reserved；若 live acquire 被 reserved/审批挡，改用已批准任务或如实记录“单测+全量已验，线上 acquire 待窗口”。
+- 已执行：`deploy.ps1 -SkipDesktop -Force`；live **`3396f9b`**（pid 41040，health ok）；旧二进制备份 `deploy-artifacts\arbiter-before-exclusive-headroom-20261216-1720.exe`（旧 live `8b9ccb6`）；`leases=0`、`pending=0`。
+- 线上 acquire 实测：17:20 已回 `reserved_now`（`canRun=false`）；两类探针任务（exclusive/non-exclusive，17:00 前创建为 approved）均被 `reserved_now` 挡，**不是** headroom 判定 → 线上 P2 acquire 实测待 free 窗口/刚批准；探针已删除、leases=0。等价端到端证据由 `TestGPUExclusiveHeadroomCardMode` 在真实 `handleAcquire` 卡模式路径给出（PASS）。
+- 未启动任何模型/P2 任务；`task-729a64df` 等未动。
