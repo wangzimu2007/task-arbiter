@@ -210,34 +210,42 @@ func runStateReadWriteLoad(t *testing.T, s *Server) loadResult {
 // 写 P95 不应因为探针变慢而显著变化（阈值 150ms）；修复前 5ms 探针 × 100 个持锁读，
 // 差值是几百毫秒量级。DB 竞争两组相同，所以对照只隔离探针的影响。
 func TestStateSnapshotConcurrentLoadWritesP95(t *testing.T) {
-	// 共享 CI runner 的调度抖动会让单轮 delta 偶发超阈值（实测 2026-12-02 CI 234ms vs
-	// 本机 <50ms），但真正的「探针在锁内采样」回归会稳定超阈值。因此最多跑 3 轮，
-	// 任一轮 delta 达标即通过；全部超阈值才失败（保留回归检测能力，消除 flake）。
+	// 共享 CI runner 的调度抖动会让单轮 P95 偶发偏高；但真正的「探针在锁内采样」回归
+	// 会让 delta 稳定超阈值。因此固定跑 3 轮：delta 任一轮达标即通过（保留回归检测），
+	// 绝对上限改用 3 轮 slow.writeP95 的中位数，避免单轮高负载把测试判死。
 	const attempts = 3
 	const limit = 150 * time.Millisecond
-	var fast, slow loadResult
-	var delta time.Duration
+	const absLimit = 2 * time.Second
+	var slowSamples []time.Duration
+	deltaPassed := false
+	var lastDelta, lastFast, lastSlow time.Duration
 	for attempt := 1; attempt <= attempts; attempt++ {
-		fast = runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{}))
-		slow = runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{d: 5 * time.Millisecond}))
+		fast := runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{}))
+		slow := runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{d: 5 * time.Millisecond}))
 		if fast.readerOK != 100 || slow.readerOK != 100 || fast.writeOK != 20 || slow.writeOK != 20 {
 			t.Fatalf("压测请求未全部成功：读 %d/%d，写 %d/%d",
 				fast.readerOK, slow.readerOK, fast.writeOK, slow.writeOK)
 		}
-		delta = slow.writeP95 - fast.writeP95
+		delta := slow.writeP95 - fast.writeP95
+		lastDelta, lastFast, lastSlow = delta, fast.writeP95, slow.writeP95
+		slowSamples = append(slowSamples, slow.writeP95)
+		if delta <= limit {
+			deltaPassed = true
+		}
 		t.Logf("T80 压测第 %d/%d 轮：写 P95 零成本=%s，5ms=%s，delta=%s（阈值 %s）；读成功 %d/100 & %d/100",
 			attempt, attempts, fast.writeP95, slow.writeP95, delta, limit, fast.readerOK, slow.readerOK)
-		if delta <= limit {
-			break
-		}
 	}
-	if delta > limit {
+	if !deltaPassed {
 		t.Fatalf("探针变慢把写 P95 拖慢了 %s（零成本=%s，5ms=%s，连续 %d 轮超阈值）：探针很可能又在锁内采样（T80 回归）",
-			delta, fast.writeP95, slow.writeP95, attempts)
+			lastDelta, lastFast, lastSlow, attempts)
 	}
-	// 绝对上限只是防病态（DB 串行读 + 200 个请求）：修复后本机实测 <600ms。
-	if slow.writeP95 > 2*time.Second {
-		t.Fatalf("写 P95=%s 病态偏高（压测实现或锁竞争异常）", slow.writeP95)
+	// 绝对上限只是防病态（DB 串行读 + 200 个请求）：取 3 轮 slow.writeP95 的中位数，
+	// 单轮受共享 runner 负载影响不代表回归。
+	sort.Slice(slowSamples, func(i, j int) bool { return slowSamples[i] < slowSamples[j] })
+	medianSlow := slowSamples[len(slowSamples)/2]
+	if medianSlow > absLimit {
+		t.Fatalf("写 P95 中位数=%s 病态偏高（3 轮=%v，上限 %s；压测实现或锁竞争异常）",
+			medianSlow, slowSamples, absLimit)
 	}
 }
 
