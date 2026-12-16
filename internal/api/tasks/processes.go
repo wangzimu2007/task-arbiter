@@ -484,6 +484,23 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 	if t == nil {
 		return nil, http.StatusNotFound, errBody("task_not_found", "任务不存在"), nil
 	}
+	if l == nil && leaseID != "" {
+		// R1-12：调用方显式确认的是旧租约；旧租约消失（换轮/已完成）时绝不回退到
+		// 当前 HolderLease，否则用户的确认会被作用到新一轮任务。
+		if preempt.ForceKillSucceeded(t) && recordedForceKillLeaseID(t) == leaseID {
+			ev := duplicateEvent(t, leaseID, "同一租约的强杀成功结果已落库")
+			return nil, http.StatusOK, map[string]any{
+				"ok":             true,
+				"alreadyApplied": true,
+				"alreadyKilled":  true,
+				"status":         string(t.Status),
+				"task":           t,
+				"forceKill":      recordedForceKillRecord(t),
+			}, &ev
+		}
+		return nil, http.StatusConflict, errBody("lease_superseded",
+			"确认所针对的租约已不存在（可能已换轮或已完成）；拒绝回退到当前租约，请重新确认当前轮次"), nil
+	}
 	if l == nil {
 		l = core.HolderLease(st.Leases, t.ID)
 	}
@@ -578,7 +595,8 @@ func (s *Server) executeForceKill(prep *forceKillPrep) (*core.ForceKillRecord, e
 	}
 	for _, target := range plan.Targets {
 		kr := core.KillResult{PID: target.PID, Name: target.Name}
-		if err := s.Proc.Terminate(target.PID); err != nil {
+		// R1-13：把计划里的 ProcInfo（PID+启动时间）交给控制器，在同一句柄上确认身份后再终止。
+		if err := s.Proc.Terminate(target); err != nil {
 			kr.Error = clipText(err.Error(), maxKillReasonLen)
 			rec.Failed = append(rec.Failed, kr)
 			continue

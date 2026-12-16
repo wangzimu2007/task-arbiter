@@ -46,6 +46,7 @@
 | 409 | `protected_process` | 进程树命中保护名单/系统关键进程（T22） | **不杀** |
 | 409 | `force_kill_failed` | 强制终止部分/全部失败，任务转 needsManual（T22） | 人工处理或重试 |
 | 409 | `no_active_lease` | 强制终止时任务没有活跃租约（T22） | 刷新状态 |
+| 409 | `lease_superseded` | 显式 `leaseId` 对应的旧租约已不存在（可能已换轮/已完成）；拒绝回退当前租约（R1-12） | 重新确认当前轮次 |
 | 409 | `resource_busy` | 槽位/显存/内存/算力不足（带 `detail`） | 重试或等待 |
 | 409 | `lease_expired` | 续租时租约已过期 | 重新 acquire |
 | 409 | `not_repayable` | 归还令牌时资源不够 | 稍后再试 |

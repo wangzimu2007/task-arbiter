@@ -23,8 +23,8 @@ type desktopFakeProc struct {
 
 func (f *desktopFakeProc) Processes() ([]preempt.ProcInfo, error) { return f.procs, nil }
 
-func (f *desktopFakeProc) Terminate(pid int) error {
-	f.terminated = append(f.terminated, pid)
+func (f *desktopFakeProc) Terminate(target preempt.ProcInfo) error {
+	f.terminated = append(f.terminated, target.PID)
 	return nil
 }
 

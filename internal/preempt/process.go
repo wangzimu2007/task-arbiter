@@ -38,10 +38,11 @@ type ProcInfo struct {
 // 生产实现见 internal/procctl（Windows：Toolhelp 快照 + TerminateProcess）；
 // 测试用假实现，**绝不能**在单测里杀真实进程。
 type Controller interface {
-	// Processes 返回当前全量进程快照（失败时返回 error，调用方不得强杀）。
+	// Processes 返回当前全量进程快照（失败/超时/不完整时必须返回 error，调用方不得强杀）。
 	Processes() ([]ProcInfo, error)
-	// Terminate 强制终止单个进程；进程已不存在时返回 error（由调用方按失败处理）。
-	Terminate(pid int) error
+	// Terminate 在确认目标仍是计划里的那个进程（PID + 启动时间）后强制终止；
+	// 身份未知/不符/进程已不在时必须返回 error，调用方按失败处理（R1-13）。
+	Terminate(target ProcInfo) error
 }
 
 // 归属校验参数。启动时间容差取 2s：FILETIME 转换与两次采样之间会有毫秒级差异，

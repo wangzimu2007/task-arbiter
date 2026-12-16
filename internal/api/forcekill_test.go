@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -35,17 +36,36 @@ func (f *fakeProcController) Processes() ([]preempt.ProcInfo, error) {
 	return f.procs, nil
 }
 
-func (f *fakeProcController) Terminate(pid int) error {
-	f.terminated = append(f.terminated, pid)
-	if f.onTerminate != nil {
-		f.onTerminate(pid)
+func (f *fakeProcController) Terminate(target preempt.ProcInfo) error {
+	// R1-13：与真实控制器同口径，按「PID+启动时间」确认目标仍是计划里的进程；
+	// 测试用 onTerminate 改后一目标的 StartedAt 即可模拟计划后 PID 复用。
+	found := false
+	for i := range f.procs {
+		if f.procs[i].PID != target.PID {
+			continue
+		}
+		found = true
+		if target.StartedAt.IsZero() || f.procs[i].StartedAt.IsZero() {
+			return fmt.Errorf("目标启动时间未知，无法确认身份，拒绝终止 pid=%d", target.PID)
+		}
+		if d := f.procs[i].StartedAt.Sub(target.StartedAt); d > preempt.ProcessStartTolerance || d < -preempt.ProcessStartTolerance {
+			return fmt.Errorf("目标身份不符（PID 可能已复用）：pid=%d", target.PID)
+		}
+		break
 	}
-	if err, ok := f.termErr[pid]; ok && err != nil {
+	if !found {
+		return fmt.Errorf("目标进程已不存在：pid=%d", target.PID)
+	}
+	f.terminated = append(f.terminated, target.PID)
+	if f.onTerminate != nil {
+		f.onTerminate(target.PID)
+	}
+	if err, ok := f.termErr[target.PID]; ok && err != nil {
 		return err
 	}
 	kept := f.procs[:0]
 	for _, p := range f.procs {
-		if p.PID != pid {
+		if p.PID != target.PID {
 			kept = append(kept, p)
 		}
 	}
@@ -71,6 +91,7 @@ type fkFixture struct {
 	fc        *fakeProcController
 	holder    string
 	requester string
+	lease     string
 	rootStart time.Time
 	// reportToken 是 acquire 下发的 per-lease 上报令牌（T22 加固后上报必须携带）。
 	reportToken string
@@ -97,6 +118,17 @@ func setupForceKill(t *testing.T, requesterPriority string, advance bool) *fkFix
 	}
 	f := &fkFixture{s: s, clock: clock, fc: fc, holder: holderTask}
 	f.reportToken, _ = acq["reportToken"].(string)
+	if _, st := get(t, s, "/api/state"); st != nil {
+		for _, raw := range st["leases"].([]any) {
+			lm := raw.(map[string]any)
+			if lm["taskId"] == holderTask {
+				f.lease, _ = lm["id"].(string)
+			}
+		}
+	}
+	if f.lease == "" {
+		t.Fatalf("fixture 应能拿到持有者租约 id")
+	}
 	if f.reportToken == "" {
 		t.Fatalf("acquire 必须返回 reportToken：%v", acq)
 	}
