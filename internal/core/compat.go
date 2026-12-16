@@ -52,6 +52,7 @@ func TimetableFromLegacy(cal []LegacyCalendarEvent, resv []Window, termStart str
 		}
 		tt.Blocks = append(tt.Blocks, Block{
 			ID:       w.ID,
+			Date:     w.Date,
 			Days:     w.Days,
 			Start:    w.Start,
 			End:      w.End,
@@ -70,7 +71,7 @@ func BlocksToLegacy(tt Timetable) (cal []LegacyCalendarEvent, resv []Window) {
 		switch b.Policy {
 		case PolicyBusy:
 			resv = append(resv, Window{
-				ID: b.ID, Title: b.Label, Days: b.Days,
+				ID: b.ID, Title: b.Label, Date: b.Date, Days: b.Days,
 				Start: b.Start, End: b.End, Enabled: true,
 				Priority: b.Priority,
 			})

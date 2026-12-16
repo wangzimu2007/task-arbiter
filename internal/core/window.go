@@ -125,7 +125,7 @@ func (b Block) ActiveAt(tt *Timetable, t time.Time) bool {
 	}
 	// 一次性事件：只看具体日期，不参与周次/星期匹配。
 	if strings.TrimSpace(b.Date) != "" {
-		if b.Date != t.Format("2006-01-02") {
+		if strings.TrimSpace(b.Date) != t.Format("2006-01-02") {
 			return false
 		}
 		mins := t.Hour()*60 + t.Minute()
@@ -256,7 +256,14 @@ func (b Block) SpanOn(day time.Time) (start, end time.Time, ok bool) {
 }
 
 // ActiveOnDay 判断块在 day 这天是否生效（按星期 + 周次；跨零点块记在起始日）。
+//
+// 一次性块（Date 非空）：只看具体日期，不参与星期/周次匹配——与 ActiveAt/PolicyAt 同口径。
+// 这也是 ICS / forecast / awayWindows / free-slots 的共同入口：此前这里不读 Date，导致
+// 一次性 free/busy 块在这些“按天展开”的消费方全部漏掉（R1-calendar-once-consumers）。
 func (b Block) ActiveOnDay(tt *Timetable, day time.Time) bool {
+	if d := strings.TrimSpace(b.Date); d != "" {
+		return day.Format("2006-01-02") == d
+	}
 	d := int(day.Weekday()+6)%7 + 1
 	if !containsDay(b.Days, d) {
 		return false
