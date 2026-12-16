@@ -26,3 +26,4 @@
 - 2026-12-16 17:45：exclusiveGpu 卡模式余量修复（Resolve 可选 exclusive 用 0.5/非独占 2.0；API 传 t.ExclusiveGPU）→ 全量/vet/build 0 → CI 首跑 T80 flake 重跑 success → 部署 live `3396f9b`（pid 41040，备份旧 `8b9ccb6`）；17:20 起 reserved_now，线上 acquire 待窗口；`TestGPUExclusiveHeadroomCardMode` PASS（`3fba9df` 仅测试）；探针已删、leases=0。
 - 2026-12-16 18:10：18:05 检查点——无 ready 代码任务；live `3396f9b`、main `dee9845`、CI 绿、leases/pending=0、reserved；已发 Codex 催办（R1-12/13/14 关闭 + R1-05/06 W1/W2/W3）；T80 `-race` delta 偶发记入 `docs/PENDING-FIXES.md`；`waitingUntil=2026-12-17T00:05`（free 窗口跑 exclusive 线上探针 + 等回执后合并 R1 两批）。
 - 2026-12-16 22:20：Codex Closure——R1-14 ACCEPT；R1-12 P2/R1-13 P1 修于 `cc2cd97`；fix/r1-12-13-14 全量/vet/build 0；合并入 main（合并记录）；下一步集成 R1-05/06（W2 文档）+ 全量/CI；未部署。
+- 2026-12-16 22:05：R1-12/13/14（`0571697`）+ R1-05/06（`301222c`，冲突解 UpdateIf+forceKillForAlready、W2 文档、`t.ExclusiveGPU` 保留）合并 main `fb2e4ae`；全量/vet/build 0；CI `49811094247` success；main `d51dce0`；live 仍 `3396f9b` 待部署确认。

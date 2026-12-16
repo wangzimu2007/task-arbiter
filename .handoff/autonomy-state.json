@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T22:20:00+08:00",
+  "updatedAt": "2026-12-16T22:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r1-121314-merged-r1-0506-integrating",
+  "currentPhase": "r1-0506-121314-merged-ci-green-await-deploy",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,10 +463,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T22:20:00+08:00",
-    "summary": "Codex Closure：R1-14 ACCEPT、R1-12 P2/R1-13 P1 已修（cc2cd97）；fix/r1-12-13-14 全量/vet/build 0；合并入 main（合并记录）；下一步集成 R1-05/06（ACCEPT，W2 补文档，保留 t.ExclusiveGPU）→ 全量/CI；未部署",
-    "next": "R1-05/06 集成（apply R1-0506.patch + W2 文档）→ 全量/vet/build → 合并记录 → 合并 main → 全量/CI；CI 绿后部署待用户确认；Codex 复核 cc2cd97 回后处理；W3 由 Codex 下一批"
+    "at": "2026-12-16T22:05:00+08:00",
+    "summary": "Codex Closure：R1-14 ACCEPT、R1-12 P2/R1-13 P1 修于 cc2cd97；R1-12/13/14 合并 0571697；R1-05/06 集成 301222c（冲突解：UpdateIf + forceKillForAlready；W2 文档；t.ExclusiveGPU 保留）；合并 main fb2e4ae；全量/vet/build 0；CI 49811094247 success；main d51dce0；live 仍 3396f9b（未部署，待用户确认）",
+    "next": "等用户一句“部署”→ 备份 3396f9b → deploy.ps1 -SkipDesktop -Force → health/state 复验（live d51dce0/记录）→ 记录；Codex 复核 cc2cd97 + R1-05/06 已合知悉；W3 由 Codex 下批；00:05 free 如未部署则问/评估"
   },
-  "waitingUntil": "2026-12-16T23:30:00+08:00",
+  "waitingUntil": "2026-12-16T22:30:00+08:00",
   "blockedReason": null
 }
