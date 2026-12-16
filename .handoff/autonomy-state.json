@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T22:30:00+08:00",
+  "updatedAt": "2026-12-16T23:58:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "w3-deployed-all-r1-closed",
+  "currentPhase": "r1-12-13-postfix-deployed",
   "nextTaskId": "",
   "tasks": [
     {
@@ -438,10 +438,10 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "4736471",
-    "lastDeployAt": "2026-12-16T22:25:00+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-w3-20261216-2225.exe",
-    "lastDeployPrevCommit": "065a642",
+    "lastDeployCommit": "27fe16b",
+    "lastDeployAt": "2026-12-16T23:52:00+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-r1-12-13-postfix-20261216-2355.exe",
+    "lastDeployPrevCommit": "4736471",
     "notes": "自动检查点（00:05/12:05/18:05）门禁满足即自动部署；备份→deploy.ps1 -SkipDesktop -Force→health/state→记录；失败回滚；仅 docs 变更不重启"
   },
   "research": {
@@ -465,9 +465,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T22:30:00+08:00",
-    "summary": "用户“合并”授权：W3 合入 main（6ea53a1 测试 + 41d2605 修复 → 合并 afb7eb2/4736471）；合并后全量/vet/build 0、W3 -count=3 3/3；CI 49815755859 success；按自动规则部署 live 4736471（pid 46404，health ok；备份 arbiter-before-w3-20261216-2225.exe；leases/pending=0；calendar 23/date=9）；W3 残余（提交后崩溃漏记）保留",
-    "next": "00:05 free：exclusive 线上 P2 acquire 探针（20.0+0.5 放行/非独占 2.0 拒）；Codex 复核 cc2cd97；W3 残余 outbox 另卡；calendar 同族/T80 race/旧 stale-lease 卡/tmp_*/approved=38 待定"
+    "at": "2026-12-16T23:58:00+08:00",
+    "summary": "Codex CloseConfirm：W3 知悉无异议、R1-13 原必改关闭、R1-12 候选 ACCEPT/集成版 ACCEPT_WITH_CHANGES（processes.go:692 合并回退）；A-1 恢复 forceKillForAlready + 迟到写回测试 2（红→绿）；按建议模拟 R1-13 同秒精度并证实误选（修前 targets [101,102]）→ fail-closed 未知 + 2 测试；全量/vet/build 0；合并 b16d5a5/27fe16b；CI 49823266489 success；22:52 用户卡死重启打断 CI 后部署，23:52 补部署 live 27fe16b（pid 23744，health ok；备份 arbiter-before-r1-12-13-postfix-20261216-2355.exe）",
+    "next": "等 Codex 增量复审（R1-12 集成关闭 + 同秒方案）；00:05 free 验 exclusive 线上 P2 acquire；W3 残余/T80/calendar/stale-lease 另排；live 27fe16b，main 待 docs 提交后仅 docs 领先"
   },
   "waitingUntil": "2026-12-17T00:05:00+08:00",
   "blockedReason": null
