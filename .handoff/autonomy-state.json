@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T00:12:00+08:00",
+  "updatedAt": "2026-12-17T00:55:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "checkpoint-0005-exclusive-verified",
+  "currentPhase": "root-fixes-t80-w3-atomic-stale-cleanup",
   "nextTaskId": "",
   "tasks": [
     {
@@ -465,10 +465,15 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T00:12:00+08:00",
-    "summary": "00:05 检查点：部署核对 main e4ef7f8 vs live 27fe16b → 运行时 diff 0（仅 docs）按规则不重启；free 窗口 exclusive 线上 P2 acquire 实测 200（lease-4ea86957/gpuCard gpu/running）→ release/delete 200；非独占 409 resource_busy detail 20.0+2.0；leases=0/pending=0；旧 stale-lease 卡核对（LEASE-1/2 已覆盖；38 approved 待用户）；无 Codex 新回执",
-    "next": "等 Codex 增量复审（R1-12 集成关闭/同秒方案）；12:05 检查点；待用户：38 approved 清理口径、T80 -race、W3 outbox、calendar 同族"
+    "at": "2026-12-17T00:55:00+08:00",
+    "summary": "按用户‘按你的判断根治’：T80 delta 中位数（34925f5，全量/vet/build 0，合并）；W3 根治：store.UpdateWithAudit 状态+回收审计同一 SQLite 事务（44db48c→2dbd5b2，触发器故障注入证明审计失败→状态回滚；W3 3 场景+全量/vet/build 0）；stale approved：dryRun 25/1 skipped→删 25，approved 38→13，AUTONOMY §3 7 天检查点自动清理；旧 stale-lease 卡回复并 done；W3/T80 CI 进行中，另有 running=1/leases=1 他任务，部署待租约释放",
+    "next": "等 W3/T80 CI 绿 + 其他任务释放 lease 后部署 runtime 到 main（W3 atomic；T80 test-only）；calendar 同族待做（Window/reserved Date、ActiveOnDay/ICS/forecast、桌面）；Codex 增量复审"
   },
   "waitingUntil": "2026-12-17T12:05:00+08:00",
-  "blockedReason": null
+  "blockedReason": null,
+  "rootFixes": [
+    "T80 delta median merged 34925f5",
+    "W3 atomic audit merged 2dbd5b2 (UpdateWithAudit same-tx)",
+    "stale approved >7d checkpoint cleanup: 25 deleted, 38->13, 1 skipped(active lease); AUTONOMY §3 rule added"
+  ]
 }
