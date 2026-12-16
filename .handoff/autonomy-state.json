@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T23:58:00+08:00",
+  "updatedAt": "2026-12-17T00:12:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r1-12-13-postfix-deployed",
+  "currentPhase": "checkpoint-0005-exclusive-verified",
   "nextTaskId": "",
   "tasks": [
     {
@@ -465,10 +465,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T23:58:00+08:00",
-    "summary": "Codex CloseConfirm：W3 知悉无异议、R1-13 原必改关闭、R1-12 候选 ACCEPT/集成版 ACCEPT_WITH_CHANGES（processes.go:692 合并回退）；A-1 恢复 forceKillForAlready + 迟到写回测试 2（红→绿）；按建议模拟 R1-13 同秒精度并证实误选（修前 targets [101,102]）→ fail-closed 未知 + 2 测试；全量/vet/build 0；合并 b16d5a5/27fe16b；CI 49823266489 success；22:52 用户卡死重启打断 CI 后部署，23:52 补部署 live 27fe16b（pid 23744，health ok；备份 arbiter-before-r1-12-13-postfix-20261216-2355.exe）",
-    "next": "等 Codex 增量复审（R1-12 集成关闭 + 同秒方案）；00:05 free 验 exclusive 线上 P2 acquire；W3 残余/T80/calendar/stale-lease 另排；live 27fe16b，main 待 docs 提交后仅 docs 领先"
+    "at": "2026-12-17T00:12:00+08:00",
+    "summary": "00:05 检查点：部署核对 main e4ef7f8 vs live 27fe16b → 运行时 diff 0（仅 docs）按规则不重启；free 窗口 exclusive 线上 P2 acquire 实测 200（lease-4ea86957/gpuCard gpu/running）→ release/delete 200；非独占 409 resource_busy detail 20.0+2.0；leases=0/pending=0；旧 stale-lease 卡核对（LEASE-1/2 已覆盖；38 approved 待用户）；无 Codex 新回执",
+    "next": "等 Codex 增量复审（R1-12 集成关闭/同秒方案）；12:05 检查点；待用户：38 approved 清理口径、T80 -race、W3 outbox、calendar 同族"
   },
-  "waitingUntil": "2026-12-17T00:05:00+08:00",
+  "waitingUntil": "2026-12-17T12:05:00+08:00",
   "blockedReason": null
 }

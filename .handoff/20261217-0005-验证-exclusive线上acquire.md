@@ -14,8 +14,8 @@
 ## 3. 旧卡 stale-lease 核对（Codex 建议，只读）
 - 卡 `task/20261214-arbiter-stale-lease`（原 workspace `E:\Tools\bgi-scan`，A-1 pending）：四个面。
 - 已有覆盖（state）：`LEASE-1`（b012287；MarkExpired 已过期+死 holder 立即释放；lease-9975f237 09:55 已由 task_orphaned 清理，task-30d6a888 failed）；`LEASE-2`（live 5b67016；死 holder release、模型清理、动态宽限、通知分档、清理接口 dryRun）；00:05 检查：leases=0。
-- 剩余：**37 个 approved 从未 acquire 的滞留任务**（本轮 state：approved=__APPR__/running=__RUN__）仍待用户决定清理口径；`POST /api/tasks/cleanup` 已存在（dryRun 先看）。
-- 建议：旧卡可按“已覆盖（LEASE-1/2）+ 仅 37 approved 待用户决策”收口/归档；不自行清理任务（边界）。
+- 剩余：**37 个 approved 从未 acquire 的滞留任务**（本轮 state：approved=38/running=0）仍待用户决定清理口径；`POST /api/tasks/cleanup` 已存在（dryRun 先看）。
+- 建议：旧卡可按“已覆盖（LEASE-1/2）+ 仅 38 approved 待用户决策”收口/归档；不自行清理任务（边界）。
 
 ## 4. 等待/下一步
 - 等 Codex 增量复审（R1-12 集成关闭 + R1-13 同秒方案）；无 Codex 新回执。
