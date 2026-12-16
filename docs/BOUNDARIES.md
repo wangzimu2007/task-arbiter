@@ -67,6 +67,10 @@
 | cron 同一分钟多次 tick（睡醒补偿轮询） | 只触发一次 | `sameMinute` 去重，`FireCount` 不变 | ✅ |
 | 睡 2h 后释放任务 | 实测耗时=墙钟差（含睡眠） | CSV `actualMin=120`，读回正常 | ✅（预期语义，不是 bug） |
 
+**CPU 槽位与时间的关系。** 发租时按任务声明时长确定 `cpuSlotExempt`。续租、睡眠或时钟校正
+不会改变标记。旧租约缺少标记时按原声明计数，不能从剩余时间推断豁免。任务仍占一份并发名额。
+详见 [API 的 CPU 短任务规则](API-v1.md) 和 [排程预测资源模型](SCHEDULE-FORECAST.md)。
+
 ## 3. 系统时钟跳变（NTP 校时 / 手工改时间）
 
 实现：`internal/clockguard` 每次 60s tick 比较「墙钟增量 − 单调时钟增量」；
