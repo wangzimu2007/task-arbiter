@@ -13,6 +13,7 @@
 package procctl
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -27,8 +28,8 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/preempt"
 )
 
-// scanDeadline 是一次全量枚举的总耗时上限：强制终止路径上等太久没有意义，
-// 超时后返回已经拿到的部分快照（会因「根进程找不到」而拒绝强杀，宁可少杀）。
+// scanDeadline 是一次全量枚举的总耗时上限：强制终止路径上等太久没有意义；
+// 超时/枚举错误时返回 error（不返回部分快照当完整），调用方不得强杀（R1-14）。
 const scanDeadline = 500 * time.Millisecond
 
 // terminateTimeout 是 TerminateProcess 之后等待进程退出的上限。
@@ -62,6 +63,7 @@ func (winController) Processes() ([]preempt.ProcInfo, error) {
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	out := make([]preempt.ProcInfo, 0, 256)
 	deadline := time.Now().Add(scanDeadline)
+	timedOut := false
 	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
 		pid := int(entry.ProcessID)
 		if pid > 4 {
@@ -76,17 +78,31 @@ func (winController) Processes() ([]preempt.ProcInfo, error) {
 			out = append(out, p)
 		}
 		if time.Now().After(deadline) {
+			timedOut = true
 			break
 		}
+	}
+	// R1-14：超时/枚举错误时快照不完整，必须返回 error；不能把部分快照当全量交给
+	// 强杀计划（否则漏掉的子进程会被误报为「整树已停止」）。
+	if timedOut {
+		return out, fmt.Errorf("进程枚举超时（%s），已扫描 %d 个进程，快照不完整", scanDeadline, len(out))
+	}
+	if err != nil && !errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+		return out, fmt.Errorf("进程枚举失败：%w", err)
 	}
 	return out, nil
 }
 
 // Terminate 强制终止单个进程并等待它退出；失败返回可读的 error。
 //
-// 注意：调用方必须先通过 internal/preempt.PlanForceKill 的归属/保护校验；
-// 这里再兜一层 PID<=4 / 自身进程的硬拒绝，防止调用方写错。
-func (winController) Terminate(pid int) error {
+// R1-13：调用方传入计划里的 ProcInfo；这里在**同一进程句柄**上核对创建时间，
+// 确认 PID 仍是计划里的那个进程后才 TerminateProcess（防计划生成后 PID 被复用/
+// 旧父子关系误杀）。身份未知/不符/进程已不在都返回 error，由调用方记失败→needsManual。
+//
+// R1-14：只有在 WaitForSingleObject 明确返回 WAIT_OBJECT_0 时才视为已退出；
+// 等待失败/超时/其它返回值都返回 error（退出未确认不能算已停止）。
+func (winController) Terminate(target preempt.ProcInfo) error {
+	pid := target.PID
 	if pid <= 4 {
 		return fmt.Errorf("拒绝终止系统进程 pid=%d", pid)
 	}
@@ -96,23 +112,53 @@ func (winController) Terminate(pid int) error {
 	if pid == os.Getpid() {
 		return fmt.Errorf("拒绝终止 arbiter 自身进程 pid=%d", pid)
 	}
+	if target.StartedAt.IsZero() {
+		return fmt.Errorf("目标启动时间未知，无法确认身份，拒绝终止 pid=%d", pid)
+	}
 	const access = windows.PROCESS_TERMINATE | windows.PROCESS_QUERY_LIMITED_INFORMATION | windows.SYNCHRONIZE
 	h, err := windows.OpenProcess(access, false, uint32(pid))
 	if err != nil {
 		return fmt.Errorf("打开进程失败：%w", err)
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
+	actual, ok := startedAtFromHandle(h)
+	if !ok {
+		return fmt.Errorf("无法读取目标创建时间，无法确认身份，拒绝终止 pid=%d", pid)
+	}
+	// R1-13：计划里的 ProcInfo 来自同一份系统快照，与句柄实测创建时间必须精确相等；
+	// 任何容差都会放过「计划后 PID 被快速复用」（新进程在 2 秒内顶替同一 PID）。
+	if !actual.Equal(target.StartedAt) {
+		return fmt.Errorf("目标身份不符（PID 可能已复用）：pid=%d 计划启动=%s 实测=%s，拒绝终止",
+			pid, target.StartedAt.Format(time.RFC3339Nano), actual.Format(time.RFC3339Nano))
+	}
 	if err := windows.TerminateProcess(h, 1); err != nil {
 		return fmt.Errorf("TerminateProcess 失败：%w", err)
 	}
 	event, err := windows.WaitForSingleObject(h, uint32(terminateTimeout/time.Millisecond))
 	if err != nil {
-		return nil // 已经发出终止请求；等待失败不影响「已终止」的判定
+		return fmt.Errorf("终止请求已发出，但等待退出失败（无法确认已退出）：%w", err)
 	}
 	if event == waitTimeout {
 		return fmt.Errorf("终止请求已发出，但进程在 %s 内未退出", terminateTimeout)
 	}
+	if event != 0 {
+		return fmt.Errorf("终止请求已发出，但等待退出返回 0x%x，无法确认已退出", uint32(event))
+	}
 	return nil
+}
+
+// startedAtFromHandle 从已打开的进程句柄读创建时间；读不到时 ok=false。
+// R1-13：Terminate 用同一句柄核对身份与终止，避免「核对后再按 PID 重开」的竞态。
+func startedAtFromHandle(h windows.Handle) (time.Time, bool) {
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
+		return time.Time{}, false
+	}
+	ns := creation.Nanoseconds()
+	if ns <= 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(ns/1_000_000_000, ns%1_000_000_000), true
 }
 
 // processStartedAt 读进程创建时间；读不到时 ok=false。
@@ -125,15 +171,7 @@ func processStartedAt(pid int) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
-	var creation, exit, kernel, user windows.Filetime
-	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
-		return time.Time{}, false
-	}
-	ns := creation.Nanoseconds()
-	if ns <= 0 {
-		return time.Time{}, false
-	}
-	return time.Unix(ns/1_000_000_000, ns%1_000_000_000), true
+	return startedAtFromHandle(h)
 }
 
 // ---------- T22 加固第一轮：从请求来源反查调用方 PID ----------

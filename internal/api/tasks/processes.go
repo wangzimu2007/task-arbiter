@@ -471,6 +471,10 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 	var l *core.Lease
 	if taskID != "" {
 		t = FindTask(st, taskID)
+		// R1-12：显式 taskId 不存在时必须拒绝；禁止借 leaseId 反查到别的任务再继续。
+		if t == nil {
+			return nil, http.StatusNotFound, errBody("task_not_found", "任务不存在"), nil
+		}
 	}
 	if leaseID != "" {
 		l = findLeaseByID(st, leaseID)
@@ -479,10 +483,33 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 		}
 	}
 	if t == nil && l != nil {
+		// 只传 leaseId：允许按租约所属任务定位；只在 taskId 为空时走这里。
 		t = FindTask(st, l.TaskID)
 	}
 	if t == nil {
+		if leaseID != "" {
+			return nil, http.StatusNotFound, errBody("lease_not_found", "租约不存在"), nil
+		}
 		return nil, http.StatusNotFound, errBody("task_not_found", "任务不存在"), nil
+	}
+	if l == nil && leaseID != "" {
+		// R1-12：调用方显式确认的是旧租约；旧租约消失（换轮/已完成）时绝不回退到
+		// 当前 HolderLease，否则用户的确认会被作用到新一轮任务。
+		// 幂等只在「同一快照」成立时返回：与 force.go CheckForceKillCAS 的 Already 同判据。
+		if verdict, reason := preempt.CheckForceKillCAS(t, leaseID, nil); verdict == preempt.ForceKillCASAlready {
+			ev := duplicateEvent(t, leaseID, reason)
+			return nil, http.StatusOK, map[string]any{
+				"ok":             true,
+				"alreadyApplied": true,
+				"alreadyKilled":  true,
+				"status":         string(t.Status),
+				"task":           t,
+				"forceKill":      forceKillForAlready(t),
+				"detail":         reason,
+			}, &ev
+		}
+		return nil, http.StatusConflict, errBody("lease_superseded",
+			"确认所针对的租约已不存在（可能已换轮或已完成）；拒绝回退到当前租约，请重新确认当前轮次"), nil
 	}
 	if l == nil {
 		l = core.HolderLease(st.Leases, t.ID)
@@ -497,7 +524,7 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 				"alreadyKilled":  true,
 				"status":         string(t.Status),
 				"task":           t,
-				"forceKill":      recordedForceKillRecord(t),
+				"forceKill":      forceKillForAlready(t),
 			}, &ev
 		}
 		return nil, http.StatusConflict, errBody("no_active_lease", "任务没有活跃租约，无法强制终止"), nil
@@ -578,7 +605,8 @@ func (s *Server) executeForceKill(prep *forceKillPrep) (*core.ForceKillRecord, e
 	}
 	for _, target := range plan.Targets {
 		kr := core.KillResult{PID: target.PID, Name: target.Name}
-		if err := s.Proc.Terminate(target.PID); err != nil {
+		// R1-13：把计划里的 ProcInfo（PID+启动时间）交给控制器，在同一句柄上确认身份后再终止。
+		if err := s.Proc.Terminate(target); err != nil {
 			kr.Error = clipText(err.Error(), maxKillReasonLen)
 			rec.Failed = append(rec.Failed, kr)
 			continue
@@ -606,6 +634,10 @@ func forceKillPlanError(err error) (int, map[string]any) {
 	case errors.Is(err, preempt.ErrRootNotOwned):
 		return http.StatusConflict, errBody("process_not_owned",
 			"根进程启动时间与上报不符（PID 可能已被复用），拒绝强制终止")
+	case errors.Is(err, preempt.ErrProcessIdentityUnknown):
+		// R1-13/14：存活进程缺创建时间/父子关系不可信 = 未知身份，不杀、保留租约。
+		return http.StatusConflict, errBody("process_identity_unknown",
+			"存在无法确认身份的存活进程（缺少创建时间或父子关系不可信）；拒绝强制终止并保留租约，请人工处理")
 	case errors.Is(err, preempt.ErrHolderUnknown):
 		return http.StatusForbidden, errBody("holder_unknown",
 			"租约没有记录调用方进程 PID（holderPid 未知），无法证明进程归属，拒绝强制终止")
@@ -654,7 +686,7 @@ func (s *Server) applyForceKill(prep *forceKillPrep, rec *core.ForceKillRecord) 
 			"alreadyKilled":  true,
 			"status":         string(t.Status),
 			"task":           t,
-			"forceKill":      recordedForceKillRecord(t),
+			"forceKill":      forceKillForAlready(t),
 			"detail":         reason,
 		}
 	case preempt.ForceKillCASDuplicate:
@@ -851,7 +883,18 @@ func (s *Server) recordedForceKill(taskID, leaseID string) (*core.Task, *core.Fo
 	if verdict != preempt.ForceKillCASAlready {
 		return nil, nil, 0, "", false
 	}
-	return t, recordedForceKillRecord(t), verdict, reason, true
+	return t, forceKillForAlready(t), verdict, reason, true
+}
+
+// forceKillForAlready 取「命中 Already 快照」对应的强杀记录：命中快照即
+// Interrupt.ForceKilled && LeaseID 匹配时，返回 Interrupt.ForceKill；绝不回退
+// 当前 t.ForceKill（可能已被新轮失败记录覆盖），避免旧轮成功响应串到新轮明细。
+// 仅用于 Already/成功幂等响应；失败响应仍用 recordedForceKillRecord 取当前失败记录。
+func forceKillForAlready(t *core.Task) *core.ForceKillRecord {
+	if t != nil && t.Interrupt != nil && t.Interrupt.ForceKilled {
+		return t.Interrupt.ForceKill
+	}
+	return recordedForceKillRecord(t)
 }
 
 // recordedForceKillRecord 取任务上已落库的强杀记录（优先任务级，其次中断快照）。

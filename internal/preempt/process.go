@@ -38,10 +38,11 @@ type ProcInfo struct {
 // 生产实现见 internal/procctl（Windows：Toolhelp 快照 + TerminateProcess）；
 // 测试用假实现，**绝不能**在单测里杀真实进程。
 type Controller interface {
-	// Processes 返回当前全量进程快照（失败时返回 error，调用方不得强杀）。
+	// Processes 返回当前全量进程快照（失败/超时/不完整时必须返回 error，调用方不得强杀）。
 	Processes() ([]ProcInfo, error)
-	// Terminate 强制终止单个进程；进程已不存在时返回 error（由调用方按失败处理）。
-	Terminate(pid int) error
+	// Terminate 在确认目标仍是计划里的那个进程（PID + 启动时间）后强制终止；
+	// 身份未知/不符/进程已不在时必须返回 error，调用方按失败处理（R1-13）。
+	Terminate(target ProcInfo) error
 }
 
 // 归属校验参数。启动时间容差取 2s：FILETIME 转换与两次采样之间会有毫秒级差异，
@@ -77,6 +78,10 @@ var (
 	ErrHolderUnknown = errors.New("租约没有记录调用方进程 PID（holderPid 未知），无法证明进程归属")
 	// ErrRootNotDescendant 表示根进程不是 holderPid 本身/后代（客户端上报了别人的进程树）。
 	ErrRootNotDescendant = errors.New("根进程不是租约调用方（holderPid）本身或其后代，拒绝记录/终止")
+	// ErrProcessIdentityUnknown 表示存活进程缺少创建时间等身份信息，无法确认它是否
+	// 属于本租约/本进程树（R1-13/14）。与「确认不归属」（启动时间明确不符 → Rejected）
+	// 区分：未知必须整单拒绝并保留租约，不能只列 Rejected 后宣告整树成功。
+	ErrProcessIdentityUnknown = errors.New("存活进程身份未知（缺少创建时间或父子关系不可信），无法确认归属")
 )
 
 // ProcessTree 是服务端从**真实进程快照**枚举出的「本次运行进程树」（P1-2）。
@@ -147,6 +152,12 @@ func BuildProcessTree(procs []ProcInfo, rootPID, max int) (ProcessTree, error) {
 			}
 			visited[pid] = true
 			p := byPID[pid]
+			// R1-13：上报建树时排除时序矛盾的父子关系（子早于父 = 旧父子关系/PID 复用）
+			// 及其后代；它们不得进入上报/后续强杀目标。后代在 BFS 中不会被访问到。
+			parent := byPID[cur.pid]
+			if !p.StartedAt.IsZero() && !parent.StartedAt.IsZero() && p.StartedAt.Before(parent.StartedAt) {
+				continue
+			}
 			tree.Total++
 			if len(tree.Children) < max {
 				tree.Children = append(tree.Children, p)
@@ -258,9 +269,40 @@ func PlanForceKill(report *core.ProcessReport, procs []ProcInfo, protected []cor
 	// ---- 1) 根进程身份校验 ----
 	plan := Plan{Report: report}
 	seen := make(map[int]bool, len(report.Children)+8)
+	// markOldSubtree 把「旧父子关系」节点的当前后代全部标记为已见 + Rejected：
+	// 它们不能经上报回填（历史报告仍可能列出旧子树的孙节点）进入终止目标。
+	// 后代缺创建时间 → 无法确认归属，整单拒绝并保留租约（R1-13/14）。
+	markOldSubtree := func(root int) error {
+		queue := append([]int(nil), children[root]...)
+		blocked := map[int]bool{root: true}
+		for len(queue) > 0 {
+			pid := queue[0]
+			queue = queue[1:]
+			if blocked[pid] || pid <= 4 || pid == report.Root.PID || pid == selfPID {
+				continue
+			}
+			blocked[pid] = true
+			p, ok := byPID[pid]
+			if !ok {
+				continue
+			}
+			if p.StartedAt.IsZero() {
+				return fmt.Errorf("%w: old-subtree pid=%d", ErrProcessIdentityUnknown, pid)
+			}
+			if !seen[pid] {
+				seen[pid] = true
+				plan.Rejected = append(plan.Rejected, procRefOf(p))
+			}
+			queue = append(queue, children[pid]...)
+		}
+		return nil
+	}
 	rootLive := false
 	if root, ok := byPID[report.Root.PID]; ok {
 		if err := checkProcessOwned(&report.Root, root, reportedAt); err != nil {
+			if errors.Is(err, ErrProcessIdentityUnknown) {
+				return Plan{}, fmt.Errorf("%w: root pid=%d", ErrProcessIdentityUnknown, root.PID)
+			}
 			return Plan{}, ErrRootNotOwned
 		}
 		// 根进程必须是 holderPid 本身或其后代：否则（例如客户端上报了别人的 PID）
@@ -301,7 +343,24 @@ func PlanForceKill(report *core.ProcessReport, procs []ProcInfo, protected []cor
 					continue
 				}
 				visited[pid] = true
+				// R1-13：重建子树时校验父子关系可信度。子进程缺创建时间 → 身份未知
+				// （整单拒绝、保留租约）；子进程早于父进程创建 → 旧父子关系/PID 复用，
+				// 不可能是当前父进程的子进程 → 仅拒绝、不杀（确认不归属）。
+				if p.StartedAt.IsZero() {
+					return Plan{}, fmt.Errorf("%w: child pid=%d", ErrProcessIdentityUnknown, p.PID)
+				}
+				parent := byPID[cur.pid]
+				if parent.StartedAt.IsZero() {
+					return Plan{}, fmt.Errorf("%w: parent pid=%d", ErrProcessIdentityUnknown, cur.pid)
+				}
 				seen[pid] = true
+				if p.StartedAt.Before(parent.StartedAt) {
+					plan.Rejected = append(plan.Rejected, procRefOf(p))
+					if err := markOldSubtree(pid); err != nil {
+						return Plan{}, err
+					}
+					continue
+				}
 				treeTargets = append(treeTargets, depthProc{ProcInfo: p, depth: cur.depth + 1})
 				queue = append(queue, struct {
 					pid   int
@@ -311,7 +370,14 @@ func PlanForceKill(report *core.ProcessReport, procs []ProcInfo, protected []cor
 		}
 	}
 
-	// ---- 3) 上报的子进程：存活且通过启动时间校验的并入计划 ----
+	// ---- 3) 上报的子进程：存活且通过启动时间/父子链校验的并入计划 ----
+	// 历史报告（新上报已由 BuildProcessTree 排除旧父子关系）可能仍含旧子树：逐条沿
+	// 当前 PPID 链核验它是否仍挂在可信根下；子早于父/祖先早于根 = 旧父子关系 → 仅拒绝；
+	// 链断/时间未知 = 归属无法确认 → 整单拒绝并保留租约（R1-13/14）。
+	rootRefStart := time.Time{}
+	if report.Root.StartedAt != nil {
+		rootRefStart = report.Root.StartedAt.Std()
+	}
 	var reportTargets []ProcInfo
 	for i := range report.Children {
 		ref := report.Children[i]
@@ -323,11 +389,23 @@ func PlanForceKill(report *core.ProcessReport, procs []ProcInfo, protected []cor
 			continue // 已经退出：不需要杀
 		}
 		if seen[ref.PID] {
-			continue // 已在子树里
+			continue // 已在子树里 / 已因旧父子关系被排除
 		}
 		if err := checkProcessOwned(&ref, live, reportedAt); err != nil {
+			if errors.Is(err, ErrProcessIdentityUnknown) {
+				return Plan{}, fmt.Errorf("%w: report child pid=%d", ErrProcessIdentityUnknown, live.PID)
+			}
+			// 启动时间明确不符 = 确认不是上报里的那个进程（PID 复用）→ 仅拒绝。
 			plan.Rejected = append(plan.Rejected, ref)
 			continue
+		}
+		old, unknown := reportLineageOld(live, report.Root.PID, rootRefStart, byPID)
+		if old {
+			plan.Rejected = append(plan.Rejected, ref)
+			continue
+		}
+		if unknown {
+			return Plan{}, fmt.Errorf("%w: report child pid=%d 无法确认到根的父子链", ErrProcessIdentityUnknown, live.PID)
 		}
 		seen[ref.PID] = true
 		reportTargets = append(reportTargets, live)
@@ -373,14 +451,67 @@ func PlanForceKill(report *core.ProcessReport, procs []ProcInfo, protected []cor
 	return plan, nil
 }
 
+// procRefOf 把实测 ProcInfo 转成可落库的 ProcessRef（用于 Rejected 明细）。
+func procRefOf(p ProcInfo) core.ProcessRef {
+	ref := core.ProcessRef{PID: p.PID, Name: p.Name}
+	if !p.StartedAt.IsZero() {
+		t := core.TimeOf(p.StartedAt)
+		ref.StartedAt = &t
+	}
+	return ref
+}
+
+// reportLineageOld 沿当前进程快照的 PPID 链核验一个存活上报子进程与上报根的关系：
+//   - old=true：链上出现「子早于父」或某祖先早于根（旧父子关系/PID 复用）→ 仅拒绝；
+//   - unknown=true：链断/缺创建时间/到根时间未知 → 归属无法确认（调用方整单拒绝并保留租约）；
+//   - 两者皆 false：链到达上报根且各段启动时间不早于父 → 可信。
+//
+// 根可能已退出（不在 byPID），因此到达根用「父 PID == 根 PID」判定，根创建时间取上报值。
+func reportLineageOld(live ProcInfo, rootPID int, rootStart time.Time, byPID map[int]ProcInfo) (old, unknown bool) {
+	cur := live
+	for depth := 0; depth <= maxTreeDepth; depth++ {
+		if cur.PID == rootPID {
+			return false, false
+		}
+		ppid := cur.ParentPID
+		if ppid <= 0 || ppid == cur.PID {
+			return false, true
+		}
+		if ppid == rootPID {
+			if cur.StartedAt.IsZero() || rootStart.IsZero() {
+				return false, true
+			}
+			if cur.StartedAt.Before(rootStart) {
+				return true, false
+			}
+			return false, false
+		}
+		parent, ok := byPID[ppid]
+		if !ok {
+			return false, true
+		}
+		if cur.StartedAt.IsZero() || parent.StartedAt.IsZero() {
+			return false, true
+		}
+		if cur.StartedAt.Before(parent.StartedAt) {
+			return true, false
+		}
+		cur = parent
+	}
+	return false, true
+}
+
 // checkProcessOwned 校验一个上报引用与实测进程是否同一个进程。
 //
 // 规则见 PlanForceKill 注释 2/3：有上报启动时间就比对；没有则用「实测启动时间必须
 // 不晚于上报时间」挡住 PID 复用（复用的进程一定在上报之后才创建）。
+//
+// R1-14：读不到实测创建时间时返回 ErrProcessIdentityUnknown（未知），调用方必须
+// 整单拒绝并保留租约；启动时间明确不符才返回普通错误（确认不归属 → Rejected）。
 func checkProcessOwned(ref *core.ProcessRef, live ProcInfo, reportedAt time.Time) error {
 	if ref.StartedAt != nil && !ref.StartedAt.Std().IsZero() {
 		if live.StartedAt.IsZero() {
-			return errors.New("读不到实测启动时间，无法校验归属")
+			return fmt.Errorf("%w: pid=%d 读不到实测启动时间", ErrProcessIdentityUnknown, live.PID)
 		}
 		diff := live.StartedAt.Sub(ref.StartedAt.Std())
 		if diff < 0 {
@@ -393,7 +524,7 @@ func checkProcessOwned(ref *core.ProcessRef, live ProcInfo, reportedAt time.Time
 	}
 	// 没报启动时间：只要求实测进程在上报前就已存在。
 	if live.StartedAt.IsZero() {
-		return errors.New("读不到实测启动时间，无法排除 PID 复用")
+		return fmt.Errorf("%w: pid=%d 读不到实测启动时间", ErrProcessIdentityUnknown, live.PID)
 	}
 	if live.StartedAt.After(reportedAt.Add(ProcessStartTolerance)) {
 		return errors.New("实测启动时间晚于上报时间（PID 复用）")

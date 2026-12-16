@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T18:10:00+08:00",
+  "updatedAt": "2026-12-16T22:20:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "waiting-codex-and-free-window",
+  "currentPhase": "r1-121314-merged-r1-0506-integrating",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,10 +463,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T18:10:00+08:00",
-    "summary": "18:05 检查点：live 3396f9b（health ok）、main dee9845、CI 47762837886/49757480056 success、leases=0/pending=0、canRun=false reserved；无 ready 代码任务/无未提交；已发 Codex 催办（R1-12/13/14 关闭 + R1-05/06 W1/W2/W3 口径）；T80 `-race` delta 偶发已记入 PENDING-FIXES；exclusive 线上 acquire 仍待 free/刚批准",
-    "next": "00:05 free 窗口：1) 线上 exclusive/non-exclusive acquire 探针（21.1GB → 20.5 放行；非独占 20.0+2.0 拒）2) Codex 回后合并 2146602/7d1bb94 → 全量/CI → 部署（带入 T80/P2）3) W3 P2（reap 审计挪 after）或 T80 race 稳定性二选一"
+    "at": "2026-12-16T22:20:00+08:00",
+    "summary": "Codex Closure：R1-14 ACCEPT、R1-12 P2/R1-13 P1 已修（cc2cd97）；fix/r1-12-13-14 全量/vet/build 0；合并入 main（合并记录）；下一步集成 R1-05/06（ACCEPT，W2 补文档，保留 t.ExclusiveGPU）→ 全量/CI；未部署",
+    "next": "R1-05/06 集成（apply R1-0506.patch + W2 文档）→ 全量/vet/build → 合并记录 → 合并 main → 全量/CI；CI 绿后部署待用户确认；Codex 复核 cc2cd97 回后处理；W3 由 Codex 下一批"
   },
-  "waitingUntil": "2026-12-17T00:05:00+08:00",
+  "waitingUntil": "2026-12-16T23:30:00+08:00",
   "blockedReason": null
 }

@@ -28,7 +28,7 @@ func (unsupportedController) Processes() ([]preempt.ProcInfo, error) {
 }
 
 // Terminate 在非 Windows 上不可用（永远不真的终止任何进程）。
-func (unsupportedController) Terminate(pid int) error { return errUnsupported }
+func (unsupportedController) Terminate(target preempt.ProcInfo) error { return errUnsupported }
 
 // HolderPID 在非 Windows 上无法反查调用方进程 PID，恒返回 0。
 //
