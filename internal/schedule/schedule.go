@@ -444,6 +444,10 @@ func reservedBusyAt(st *core.State, t time.Time) bool {
 }
 
 // windowActiveAt 判断窗口在 t 时刻生效（支持跨零点，语义与 core.Block.ActiveAt 对齐）。
+//
+// 一次性 Window（Date 非空，C2/C1）：Date=区间起始日；只看具体日期、忽略 Days；
+// 跨午夜（End>24:00 或 e<=s 归一后 >24:00）在次日尾段仍生效；结束时刻不含在内。
+// 循环 Window 保持按星期 + 跨零点语义。
 func windowActiveAt(w core.Window, t time.Time) bool {
 	s, err1 := core.ParseClock(w.Start)
 	e, err2 := core.ParseClock(w.End)
@@ -453,8 +457,17 @@ func windowActiveAt(w core.Window, t time.Time) bool {
 	if e <= s {
 		e += 24 * 60
 	}
-	day := int(t.Weekday()+6)%7 + 1
 	mins := t.Hour()*60 + t.Minute()
+	if d := strings.TrimSpace(w.Date); d != "" {
+		if t.Format("2006-01-02") == d {
+			return mins >= s && mins < e
+		}
+		if e > 24*60 && t.AddDate(0, 0, -1).Format("2006-01-02") == d {
+			return mins+24*60 >= s && mins+24*60 < e
+		}
+		return false
+	}
+	day := int(t.Weekday()+6)%7 + 1
 	if containsDay(w.Days, day) && mins >= s && mins < e {
 		return true
 	}
