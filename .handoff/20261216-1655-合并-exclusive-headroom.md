@@ -10,11 +10,11 @@
 
 ## 证据（四类）
 - **全量测试**：`go test -mod=readonly -p 1 -count=1 -timeout=900s ./cmd/... ./internal/...` → **exit 0**；定向 gpucards 11 项 PASS（`TestResolveExclusiveHeadroom` + 既有）；`gofmt -l` 空、`git diff --check` 0（`exclusive-headroom-*.log`）。
-- **vet/build/CI**：`go vet` 0；`go build ./cmd/... ./internal/...` 0；CI 待补。
+- **vet/build/CI**：`go vet` 0；`go build ./cmd/... ./internal/...` 0；CI 待补（push 后）。
 - **独立复核**：待做/见回执；`TestResolveExclusiveHeadroom` 直接断言 0.5/2.0 分支与槽位。
 - **回滚**：未部署前 `git reset --hard cbb418d`；部署后旧二进制备份 `deploy-artifacts\arbiter-before-exclusive-headroom-*.exe`；revert 合并提交；无 schema/数据变更。
 - 当前 live 证据（修复前 `8b9ccb6`）：`ledger.vram.freeRealGB=21.11`；P2 需 20.0；`gpucards` 按 22 判拒（卡片实测 `21.2 < 20.0+2.0`）。
 
 ## 部署与线上复验
-- 计划：合并 `__MERGE__` → CI 绿 → 备份 `deploy-artifacts` → `deploy.ps1 -SkipDesktop -Force` → health/state → 真实 `exclusiveGpu=true,kind=image` 任务 acquire（freeReal≈21.1 应成功）→ 立即 release/删除；非独占同条件应仍 `resource_busy`；记录回执。
+- 计划：合并 `55a0367` → CI 绿 → 备份 `deploy-artifacts` → `deploy.ps1 -SkipDesktop -Force` → health/state → 真实 `exclusiveGpu=true,kind=image` 任务 acquire（freeReal≈21.1 应成功）→ 立即 release/删除；非独占同条件应仍 `resource_busy`；记录回执。
 - 说明：17:00 后 free 结束可能回 reserved；若 live acquire 被 reserved/审批挡，改用已批准任务或如实记录“单测+全量已验，线上 acquire 待窗口”。
