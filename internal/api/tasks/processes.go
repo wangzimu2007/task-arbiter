@@ -689,7 +689,7 @@ func (s *Server) applyForceKill(prep *forceKillPrep, rec *core.ForceKillRecord) 
 				"alreadyKilled":  true,
 				"status":         string(t.Status),
 				"task":           t,
-				"forceKill":      recordedForceKillRecord(t),
+				"forceKill":      forceKillForAlready(t),
 				"detail":         reason,
 			}
 			return false
