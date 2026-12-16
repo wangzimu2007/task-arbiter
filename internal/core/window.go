@@ -123,13 +123,17 @@ func (b Block) ActiveAt(tt *Timetable, t time.Time) bool {
 	if !ok {
 		return false
 	}
-	// 一次性事件：只看具体日期，不参与周次/星期匹配。
-	if strings.TrimSpace(b.Date) != "" {
-		if strings.TrimSpace(b.Date) != t.Format("2006-01-02") {
-			return false
-		}
+	// 一次性事件：只看具体日期（Date=区间起始日），不参与周次/星期匹配；
+	// 跨午夜（End>24:00 或后缓冲越界）在次日尾段仍生效，结束时刻不含在内。
+	if d := strings.TrimSpace(b.Date); d != "" {
 		mins := t.Hour()*60 + t.Minute()
-		return mins >= s && mins < e
+		if t.Format("2006-01-02") == d {
+			return mins >= s && mins < e
+		}
+		if e > 24*60 && t.AddDate(0, 0, -1).Format("2006-01-02") == d {
+			return mins+24*60 >= s && mins+24*60 < e
+		}
+		return false
 	}
 	if tt != nil && !b.Weeks.Matches(WeekOf(tt.TermStart, t)) {
 		return false
@@ -245,13 +249,35 @@ func (tt *Timetable) ModeAt(t time.Time) Mode {
 	return ModeAvailable
 }
 
-// SpanOn 返回块在 day 这天的实际起止时间（含缓冲；跨零点时 end 落在次日）。
+// SpanOn 返回块在 day 这天的实际起止时间（含缓冲；循环块跨零点时 end 落在次日）。
+//
+// 一次性块（Date 非空）按午夜拆分，保证“按天展开”的消费方（ICS/forecast/away）
+// 与 ActiveAt 的时刻判定共用同一套边界：
+//   - 起始日：base+Start → min(base+End, 次日 00:00)；
+//   - 次日（仅当 End>24:00 或后缓冲越过 24:00）：次日 00:00 → base+(End-24:00)；
+//   - 其他日期：ok=false。
+//
+// 循环块保持原语义（只在起始日返回 base+Start → base+End，跨零点时 end 在次日）。
 func (b Block) SpanOn(day time.Time) (start, end time.Time, ok bool) {
 	s, e, valid := b.blockRange()
 	if !valid {
 		return time.Time{}, time.Time{}, false
 	}
 	base := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+	if d := strings.TrimSpace(b.Date); d != "" {
+		dayStr := day.Format("2006-01-02")
+		if dayStr == d {
+			ce := e
+			if ce > 24*60 {
+				ce = 24 * 60 // 午夜处切分；尾段由次日 SpanOn 展开
+			}
+			return base.Add(time.Duration(s) * time.Minute), base.Add(time.Duration(ce) * time.Minute), true
+		}
+		if e > 24*60 && day.AddDate(0, 0, -1).Format("2006-01-02") == d {
+			return base, base.Add(time.Duration(e-24*60) * time.Minute), true
+		}
+		return time.Time{}, time.Time{}, false
+	}
 	return base.Add(time.Duration(s) * time.Minute), base.Add(time.Duration(e) * time.Minute), true
 }
 
@@ -262,7 +288,18 @@ func (b Block) SpanOn(day time.Time) (start, end time.Time, ok bool) {
 // 一次性 free/busy 块在这些“按天展开”的消费方全部漏掉（R1-calendar-once-consumers）。
 func (b Block) ActiveOnDay(tt *Timetable, day time.Time) bool {
 	if d := strings.TrimSpace(b.Date); d != "" {
-		return day.Format("2006-01-02") == d
+		s, e, ok := b.blockRange()
+		_ = s
+		if !ok {
+			return false
+		}
+		dayStr := day.Format("2006-01-02")
+		if dayStr == d {
+			return true
+		}
+		// 跨午夜一次性块：次日有尾段（End>24:00 或后缓冲越过 24:00）才在次日生效；
+		// 仅查次日时也由 SpanOn 返回 [00:00, End-24:00) 尾段。
+		return e > 24*60 && day.AddDate(0, 0, -1).Format("2006-01-02") == d
 	}
 	d := int(day.Weekday()+6)%7 + 1
 	if !containsDay(b.Days, d) {

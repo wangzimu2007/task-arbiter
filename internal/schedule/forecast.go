@@ -547,7 +547,7 @@ func (b *forecastBuilder) buildFixed() []FixedEntry {
 		if !w.Enabled {
 			continue
 		}
-		block := core.Block{Days: w.Days, Start: w.Start, End: w.End}
+		block := core.Block{Date: w.Date, Days: w.Days, Start: w.Start, End: w.End}
 		for _, occ := range b.occurrences(block) {
 			if !b.intersectsHorizon(occ.start, occ.end) {
 				continue
@@ -746,7 +746,7 @@ func (b *forecastBuilder) buildWindows() []ForecastWindow {
 		if title == "" {
 			title = w.ID
 		}
-		for _, occ := range b.occurrences(core.Block{Days: w.Days, Start: w.Start, End: w.End}) {
+		for _, occ := range b.occurrences(core.Block{Date: w.Date, Days: w.Days, Start: w.Start, End: w.End}) {
 			if clipped, ok := b.clip(occ.start, occ.end); ok {
 				out = append(out, ForecastWindow{Type: WindowTypeReserved, Title: title,
 					Start: core.TimeOf(clipped.start), End: core.TimeOf(clipped.end)})
@@ -765,7 +765,7 @@ func (b *forecastBuilder) buildWindows() []ForecastWindow {
 		if title == "" {
 			title = "签到"
 		}
-		for _, occ := range b.occurrences(core.Block{Days: w.Days, Start: w.Start, End: w.End}) {
+		for _, occ := range b.occurrences(core.Block{Date: w.Date, Days: w.Days, Start: w.Start, End: w.End}) {
 			if clipped, ok := b.clip(occ.start, occ.end); ok {
 				out = append(out, ForecastWindow{Type: WindowTypeSignin, Title: title,
 					Start: core.TimeOf(clipped.start), End: core.TimeOf(clipped.end)})

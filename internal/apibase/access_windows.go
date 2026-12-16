@@ -27,12 +27,9 @@ func AccessWindows(st *core.State, now time.Time, horizon time.Duration) (free, 
 	for !day.After(endHorizon) {
 		for i := range tt.Blocks {
 			b := &tt.Blocks[i]
-			// Date 是一次性事件：只在该日生效，ActiveOnDay 不处理 Date。
-			if b.Date != "" {
-				if b.Date != day.Format("2006-01-02") {
-					continue
-				}
-			} else if !b.ActiveOnDay(tt, day) {
+			// Date 是一次性事件；ActiveOnDay 统一处理 Date 与跨午夜尾段（C1），
+			// 这里不再单独按 Date 过滤（否则会漏次日尾段）。
+			if !b.ActiveOnDay(tt, day) {
 				continue
 			}
 			start, end, ok := b.SpanOn(day)
