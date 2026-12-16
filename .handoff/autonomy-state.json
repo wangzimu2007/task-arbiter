@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T01:48:00+08:00",
+  "updatedAt": "2026-12-17T02:06:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "rootfixes-live-codex-changes-s1s2c1c2",
+  "currentPhase": "s1s2-c1c2-merged-ci-green-deploy-blocked-weekly-game",
   "nextTaskId": "",
   "tasks": [
     {
@@ -465,11 +465,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T01:48:00+08:00",
-    "summary": "Codex RootFixes 复核：T80/W3 ACCEPT、calendar/stale ACCEPT_WITH_CHANGES；S1(P1 自动清理保护/仅预览)、S2(删除审计同事务)、C1(一次性跨午夜)、C2(导入保留段 Date/文档)；Wuwa 租约释放后部署 main 2a1bf71（live 2a1bf71 pid 48472 health ok；备份 arbiter-before-rootfixes-20261217-0145.exe）；AUTONOMY stale 改预览-only；25 个历史删除无删除前备份不可恢复（已披露）",
-    "next": "按 S1→S2→C1→C2 修复+测试+隔离验证→Codex 增量复审→合并/CI/自动部署；S1 前自动清理仅预览；历史删除恢复需事前备份/用户授权"
+    "at": "2026-12-17T02:06:00+08:00",
+    "summary": "Codex RootFixes 复核后修复：S1 cleanup 保护（approval_valid/retry_pending/recently_recovered/needs_manual/dependency_referenced/unknown_activity/active_lease）、ids 严格、同锁复核；S2 task_cleanup 同事务、dryRun 只读、提交后 revoke；C1 一次性跨午夜午夜拆分+尾段+缓冲；C2 导入/保留段 Date+forecast+schedule+docs；全部合 main 6e899d3；CI 49864770681 success；全量/vet/build 0；部署被 Weekly-Artifact-Scan（game，租约至 03:30）挡住，未打断；live 仍 2a1bf71；自动清理仍仅预览待 Codex 增量复核；回执 20261217_Arbiter_A1_RootFixes_Increment_v1.md",
+    "next": "Weekly-Artifact-Scan 释放后/12:05：备份 2a1bf71→部署 main 6e899d3→health/state/记录；等 Codex 复核 S1/S2/C1/C2；通过后启用自动清理（固定预览 IDs）；桌面周/日/议程另卡"
   },
-  "waitingUntil": "2026-12-17T02:00:00+08:00",
+  "waitingUntil": "2026-12-17T03:35:00+08:00",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
