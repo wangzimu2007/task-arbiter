@@ -430,3 +430,45 @@ func TestCardsStateLegacySingleCard(t *testing.T) {
 		t.Fatalf("单卡机器也应展示 gpuCards：%+v", views)
 	}
 }
+
+// R1-exclusive-headroom：卡模式显存准入必须按任务 ExclusiveGPU 选余量：
+// 独占任务用 ExclusiveVramHeadroomGB（0.5），普通任务仍用 VramHeadroomGB（2.0）。
+func TestResolveExclusiveHeadroom(t *testing.T) {
+	// 两张独显各 24GB、已用 2.8GB → 真可用 21.2GB；需 20.0GB。
+	// 独占：20.0+0.5=20.5 ≤ 21.2 → 放行；普通：20.0+2.0=22 > 21.2 → 拒绝。
+	m := Build(snapOf(
+		discreteGPU(0, "RTX 5090 Laptop GPU", 24, 2.8, 5),
+		discreteGPU(1, "RTX 4090", 24, 2.8, 5),
+	), 64, 8)
+	if m.Mode != ModeCards {
+		t.Fatalf("两张独显应走卡模式，got %s", m.Mode)
+	}
+
+	d := Resolve(m, map[string]int{"gpu": 1}, 20, nil, core.ProbeResult{}, 0, cfgOf(), true)
+	if !d.OK {
+		t.Fatalf("exclusiveGpu=true 需 20.0+0.5=20.5，真可用 21.2 应放行：%+v", d)
+	}
+
+	// 非独占仍按 20.0+2.0=22 判 → 两张都放不下（不能降低普通任务安全垫）。
+	d = Resolve(m, map[string]int{"gpu": 1}, 20, nil, core.ProbeResult{}, 0, cfgOf(), false)
+	if d.OK || !strings.Contains(d.Reason, "显存不足") || !strings.Contains(d.Reason, "20.0+2.0") {
+		t.Fatalf("exclusiveGpu=false 应按 2.0GB 余量拒绝（20.0+2.0）：%+v", d)
+	}
+	d = Resolve(m, map[string]int{"gpu": 1}, 20, nil, core.ProbeResult{}, 0, cfgOf())
+	if d.OK || !strings.Contains(d.Reason, "20.0+2.0") {
+		t.Fatalf("未传 exclusive 的旧调用仍按 2.0GB 余量拒绝：%+v", d)
+	}
+
+	// 独占任务仍受卡槽位互斥：显式指定已占卡 → 槽位不足，不能与其它 GPU 租约共存。
+	busy := leaseOn("gpu:1", 1)
+	d = Resolve(m, map[string]int{"gpu:1": 1}, 20, []core.Lease{busy}, core.ProbeResult{}, 0, cfgOf(), true)
+	if d.OK || !strings.Contains(d.Reason, "槽位不足") {
+		t.Fatalf("独占任务也不能与同卡租约共存：%+v", d)
+	}
+
+	// 边界：20.8+0.5=21.3 > 21.2 → 仍拒绝，且文案显示 0.5 余量。
+	d = Resolve(m, map[string]int{"gpu": 1}, 20.8, nil, core.ProbeResult{}, 0, cfgOf(), true)
+	if d.OK || !strings.Contains(d.Reason, "20.8+0.5") {
+		t.Fatalf("exclusive 超出 0.5GB 余量仍应拒绝并显示 0.5：%+v", d)
+	}
+}
