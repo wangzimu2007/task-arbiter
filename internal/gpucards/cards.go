@@ -385,21 +385,25 @@ func (m Model) ResourceView(base map[string]core.Resource) map[string]core.Resou
 
 // Config 是按卡准入需要的阈值（从 core.AdmitConfig 来，保持单一事实源）。
 type Config struct {
-	VramHeadroomGB      float64
-	GPUExclusiveLinePct int
-	GPUShareCeilingPct  int
-	SmallTaskMaxVramGB  float64
-	IGPUSharedBudgetGB  float64
+	VramHeadroomGB float64
+	// ExclusiveVramHeadroomGB 是独占 GPU（exclusiveGpu=true）任务使用的显存余量，
+	// 与 core.Admit 的 exclusive 分支保持同一事实源（默认 0.5）；普通任务仍用 VramHeadroomGB。
+	ExclusiveVramHeadroomGB float64
+	GPUExclusiveLinePct     int
+	GPUShareCeilingPct      int
+	SmallTaskMaxVramGB      float64
+	IGPUSharedBudgetGB      float64
 }
 
 // ConfigOf 从 core.AdmitConfig 构造按卡准入配置。
 func ConfigOf(p core.AdmitConfig) Config {
 	c := Config{
-		VramHeadroomGB:      p.VramHeadroomGB,
-		GPUExclusiveLinePct: p.GPUExclusiveLinePct,
-		GPUShareCeilingPct:  p.GPUShareCeilingPct,
-		SmallTaskMaxVramGB:  p.SmallTaskMaxVramGB,
-		IGPUSharedBudgetGB:  p.IGPUSharedBudgetGB,
+		VramHeadroomGB:          p.VramHeadroomGB,
+		ExclusiveVramHeadroomGB: p.ExclusiveVramHeadroomGB,
+		GPUExclusiveLinePct:     p.GPUExclusiveLinePct,
+		GPUShareCeilingPct:      p.GPUShareCeilingPct,
+		SmallTaskMaxVramGB:      p.SmallTaskMaxVramGB,
+		IGPUSharedBudgetGB:      p.IGPUSharedBudgetGB,
 	}
 	if c.SmallTaskMaxVramGB <= 0 {
 		c.SmallTaskMaxVramGB = defaultSmallTaskMaxVramGB
@@ -430,7 +434,10 @@ type Decision struct {
 // 全部不可用时返回 OK=false，Key 指向「最适合报错」的那张卡（槽位被占的优先），
 // 方便调用方继续走既有的让路/冲突流程。
 func Resolve(m Model, need map[string]int, needVramGB float64, leases []core.Lease,
-	probe core.ProbeResult, reservedVramGB float64, cfg Config) Decision {
+	probe core.ProbeResult, reservedVramGB float64, cfg Config, exclusiveGPU ...bool) Decision {
+	// exclusiveGPU 可选：true 时按 ExclusiveVramHeadroomGB（默认 0.5）判显存余量；
+	// 缺省/false 仍用 VramHeadroomGB（默认 2.0），不降低普通任务安全垫。
+	exclusive := len(exclusiveGPU) > 0 && exclusiveGPU[0]
 
 	if m.Mode != ModeCards {
 		card, _ := m.CardByKey(KeyGPU)
@@ -453,7 +460,7 @@ func Resolve(m Model, need map[string]int, needVramGB float64, leases []core.Lea
 				Reason: fmt.Sprintf("GPU 卡不存在：%s（本机可用：%s）", key, m.KeysText()),
 			}
 		}
-		d := judgeCard(m, card, leases, probe, reservedVramGB, needVramGB, cfg)
+		d := judgeCard(m, card, leases, probe, reservedVramGB, needVramGB, cfg, exclusive)
 		d.Key = key
 		return d
 	}
@@ -471,7 +478,7 @@ func Resolve(m Model, need map[string]int, needVramGB float64, leases []core.Lea
 		if anyCard.Key == "" {
 			anyCard = card
 		}
-		d := judgeCard(m, card, leases, probe, reservedVramGB, needVramGB, cfg)
+		d := judgeCard(m, card, leases, probe, reservedVramGB, needVramGB, cfg, exclusive)
 		if d.OK {
 			return d
 		}
@@ -509,7 +516,7 @@ func (m Model) preferredOrder() []Card {
 
 // judgeCard 判定单张卡：先槽位（capacity=1），再按卡显存/算力（核显用共享预算）。
 func judgeCard(m Model, card Card, leases []core.Lease, probe core.ProbeResult,
-	reservedVramGB, needVramGB float64, cfg Config) Decision {
+	reservedVramGB, needVramGB float64, cfg Config, exclusiveGPU bool) Decision {
 
 	used := slotUsed(leases, card.Key)
 	if used >= 1 {
@@ -552,11 +559,17 @@ func judgeCard(m Model, card Card, leases []core.Lease, probe core.ProbeResult,
 		}
 	}
 	real := total - usedGB - reservedVramGB
-	if needVramGB > 0 && real < needVramGB+cfg.VramHeadroomGB {
+	// 显存余量：独占 GPU 任务用 ExclusiveVramHeadroomGB（默认 0.5），与 core.Admit
+	// 的 exclusive 分支同一口径；普通任务仍用 VramHeadroomGB（默认 2.0）。
+	headroom := cfg.VramHeadroomGB
+	if exclusiveGPU && cfg.ExclusiveVramHeadroomGB > 0 {
+		headroom = cfg.ExclusiveVramHeadroomGB
+	}
+	if needVramGB > 0 && real < needVramGB+headroom {
 		return Decision{
 			Card: card, Key: card.Key,
 			Reason: fmt.Sprintf("%s（%s）显存不足：真可用 %.1fGB < 需 %.1f+%.1fGB",
-				card.Key, card.Name, real, needVramGB, cfg.VramHeadroomGB),
+				card.Key, card.Name, real, needVramGB, headroom),
 		}
 	}
 	if utilPct >= cfg.GPUShareCeilingPct {

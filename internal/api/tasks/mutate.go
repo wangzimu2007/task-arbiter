@@ -831,7 +831,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if cardModel.Mode == gpucards.ModeCards && len(declaredCards) > 0 {
 			need := s.Policy.NeedFor(t.Kind, t.VramGB, t.RamGB)
 			cardDecision = gpucards.Resolve(cardModel, t.Resources, need.VramGB, admission.Leases, probe,
-				core.ReservedAmount(st, "vram"), gpucards.ConfigOf(s.Policy))
+				core.ReservedAmount(st, "vram"), gpucards.ConfigOf(s.Policy), t.ExclusiveGPU)
 			if cardDecision.Key == "" {
 				// 声明的卡不存在（规则/旧库里可能残留）：直接给中文原因，不排进假槽位。
 				return http.StatusConflict, errBody("resource_busy", cardDecision.Reason)
