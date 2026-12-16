@@ -484,6 +484,13 @@ func reportLineageOld(live ProcInfo, rootPID int, rootStart time.Time, byPID map
 			if cur.StartedAt.Before(rootStart) {
 				return true, false
 			}
+			// R1-13 同秒精度：历史报告的根创建时间经 JSON 落库只保留整秒；若子进程
+			// 与根落在同一秒（截断后相等），无法区分“旧子先于根（如 100ms vs 900ms）”
+			// 还是“合法子晚于根（如 950ms vs 900ms）”。误杀风险优先 → 归属未知，
+			// 整单拒绝并保留租约；下一整秒及以后的合法孤儿仍按常规回填。
+			if cur.StartedAt.Truncate(time.Second).Equal(rootStart.Truncate(time.Second)) {
+				return false, true
+			}
 			return false, false
 		}
 		parent, ok := byPID[ppid]

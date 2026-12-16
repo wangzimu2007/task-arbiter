@@ -1,6 +1,7 @@
 package preempt
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -571,5 +572,70 @@ func TestBuildProcessTreeSkipsOldParentSubtree(t *testing.T) {
 		if p.PID == 101 || p.PID == 102 {
 			t.Fatalf("旧子树节点 %d 不应进入上报树：%+v", p.PID, tree.Children)
 		}
+	}
+}
+
+// R1-13 同秒精度（Codex 建议的模拟验证）：历史报告只保留整秒；旧子（100ms）与
+// 新根（900ms）在同一秒。根已退出时，读回的根时间被截断为 0ms，当前早于判断
+// 识别不出倒序，可能把旧子/孙回填进终止目标。应按“归属无法确认”拒绝（fail-closed）。
+func TestR1_13_HistoricalReportSameSecondOldSubtree(t *testing.T) {
+	rootReal := time.Date(2026, 12, 16, 10, 0, 0, 900_000_000, time.Local)
+	oldChild := time.Date(2026, 12, 16, 10, 0, 0, 100_000_000, time.Local) // 比根早 800ms、同秒
+	grand := rootReal.Add(2 * time.Second)
+	report := mkReport(100, rootReal.Add(5*time.Second), rootReal,
+		core.ProcessRef{PID: 101, Name: "cmd.exe", StartedAt: tptr(oldChild)},
+		core.ProcessRef{PID: 102, Name: "python.exe", StartedAt: tptr(grand)},
+	)
+	// 模拟租约 JSON 落库/读回：core.Time 只保留整秒（根 900ms→0ms；旧子 100ms→0ms）。
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded core.ProcessReport
+	if err := json.Unmarshal(raw, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	procs := []ProcInfo{
+		proc(101, 100, "cmd.exe", withStart(oldChild)),
+		proc(102, 101, "python.exe", withStart(grand)),
+	}
+	plan, err := PlanForceKill(&loaded, procs, nil, 0, testWrapperPID)
+	if !errors.Is(err, ErrProcessIdentityUnknown) {
+		t.Fatalf("同秒历史报告无法确认归属，应 ErrProcessIdentityUnknown 保留租约；got err=%v targets=%v", err, plan.Targets)
+	}
+	if len(plan.Targets) != 0 {
+		t.Fatalf("旧子树不得进入终止目标：%v", plan.Targets)
+	}
+}
+
+// R1-13 同秒精度对照：合法子（950ms，晚于根 900ms）与根同秒；历史报告截断后
+// 无法证明先后 → 同样 fail-closed（不误杀），但下一整秒的合法孤儿仍照常回填
+// （见 TestR1_13_LegalOrphanBackfillStillKilled），不是“一律拒绝全部合法孤儿”。
+func TestR1_13_HistoricalReportSameSecondLegalOrphanIsUnknown(t *testing.T) {
+	rootReal := time.Date(2026, 12, 16, 10, 0, 0, 900_000_000, time.Local)
+	legalChild := time.Date(2026, 12, 16, 10, 0, 0, 950_000_000, time.Local) // 晚于根 50ms、同秒
+	grand := rootReal.Add(2 * time.Second)
+	report := mkReport(100, rootReal.Add(5*time.Second), rootReal,
+		core.ProcessRef{PID: 101, Name: "cmd.exe", StartedAt: tptr(legalChild)},
+		core.ProcessRef{PID: 102, Name: "python.exe", StartedAt: tptr(grand)},
+	)
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded core.ProcessReport
+	if err := json.Unmarshal(raw, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	procs := []ProcInfo{
+		proc(101, 100, "cmd.exe", withStart(legalChild)),
+		proc(102, 101, "python.exe", withStart(grand)),
+	}
+	plan, err := PlanForceKill(&loaded, procs, nil, 0, testWrapperPID)
+	if !errors.Is(err, ErrProcessIdentityUnknown) {
+		t.Fatalf("同秒截断的合法孤儿无法证明先后，应 fail-closed 未知；got err=%v targets=%v", err, plan.Targets)
+	}
+	if len(plan.Targets) != 0 {
+		t.Fatalf("归属不明时不得进入终止目标：%v", plan.Targets)
 	}
 }
