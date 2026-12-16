@@ -19,3 +19,4 @@
 - 2026-12-16 00:32：R1-11 修完（stop 先确认再释放/幂等/启动中保护；verifier 两轮 must-fix 关闭）→ 合入 main `6130d07` → 部署 live `cd60bd9`（health ok；leases=0/pending=0；旧二进制备份）；下一步 R1-10/R1-03。
 - 2026-12-16 08:47：R1-03 双方复审 ACCEPT（M1 forecast/M2 docs 关闭）→ 合并 `d17fe7f` → 全量/vet/build/CI 绿 → 部署 live `e03762e`（pid 54628，health ok）；R1-10 仍 P1；tmp_* 未删。
 - 2026-12-16 10:52：R1-10 复审 ACCEPT → 合并 `8a87aa9` → 全量/vet/build 0 → CI `49700734136` 重跑 success（首次 T80 压测 flake）→ 部署 live `7089029`（pid 22836，health ok）；R1-03/R1-11 保留；tmp_* 未删。
+- 2026-12-16 12:12：检查点只读：T80 失败=绝对上限 2s 在共享 runner 负载下触发（delta 已达标、非探针锁内回归；重跑绿）；approved=38 盘点（file13/game12/verify8/image4/rt1；1–15d；建议一次性实验归档/重复任务去重/近期保留，待用户决定）；等 Codex 对齐回执与用户 tmp_*/T80 决定；未改代码/未部署。

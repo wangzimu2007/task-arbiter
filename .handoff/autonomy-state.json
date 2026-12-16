@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T10:52:00+08:00",
+  "updatedAt": "2026-12-16T12:12:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "deployed-r1-10",
+  "currentPhase": "waiting-codex-alignment",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,10 +463,10 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T10:52:00+08:00",
-    "summary": "R1-10 经 A-1 反向复审 ACCEPT；合并 8a87aa9；全量 exit0/vet0/build0；CI 49700734136 重跑后 success（首次 T80 压测 flake）；部署 live 7089029（pid 22836，health ok；leases=0/pending=0）；旧二进制备份",
-    "next": "R1-10 已上线；tmp_* 待授权清理；T80 压测稳定性观察；approved=38 历史债；R1-11 非阻塞残余/UI/CLI；下一批 findings 待排"
+    "at": "2026-12-16T12:12:00+08:00",
+    "summary": "12:05 检查点：canRun=false（保留段）、无租约/pending；Codex 未回对齐单。只读取证：T80 失败为绝对上限 2s 在负载下触发（delta 已达标、非探针回归；重跑已绿）；approved=38 盘点（file13/game12/verify8/image4/rt1，年龄1-15d，分类建议）。未改代码/未合并/未部署/未删 tmp_*。",
+    "next": "等 Codex 对齐回执（A/B/C）与用户决定（tmp_*、approved=38 口径、T80 是否排期）；18:05 无回执则继续只读/准备草案；不自行开工 P1"
   },
-  "waitingUntil": null,
+  "waitingUntil": "2026-12-16T18:05:00+08:00",
   "blockedReason": null
 }
