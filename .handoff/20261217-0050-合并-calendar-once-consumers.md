@@ -1,7 +1,7 @@
 # 合并记录 · calendar 一次性块消费方根治（2026-12-17 01:00）
 
 ## 范围
-- main 基线 `2a804e4`；分支 `fix/calendar-oneoff-window` / `023ff89`；合并提交 `__MERGE__`。
+- main 基线 `2a804e4`；分支 `fix/calendar-oneoff-window` / `023ff89`；合并提交 `6773c77`。
 - 根因：`Block.ActiveOnDay` 只按 `Days/Weeks` 判断、不读 `Date`；而 `PolicyAt/ActiveAt` 已读 Date。ICS（`api/ics.go`）、forecast（`schedule/forecast.go`）、`awayWindows`/`free-slots`（`apibase/access_windows.go`、`current.go`）都经 `ActiveOnDay` 按天展开 → 一次性 free/busy 全部漏掉。另 `Window` 无 `Date`、`BlocksToLegacy`/`TimetableFromLegacy` busy 往返丢 date。
 - 修复：
   - `internal/core/window.go::ActiveOnDay`：`Date` 非空时只看具体日期（`day.Format("2006-01-02")==Date`），不参与 Days/Weeks；与 `ActiveAt/PolicyAt` 同口径（`ActiveAt` 也改 TrimSpace 比较）。
