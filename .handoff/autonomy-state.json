@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T01:12:00+08:00",
+  "updatedAt": "2026-12-17T01:48:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "rootfixes-merged-ci-green-deploy-blocked-by-wuwa-lease",
+  "currentPhase": "rootfixes-live-codex-changes-s1s2c1c2",
   "nextTaskId": "",
   "tasks": [
     {
@@ -438,11 +438,11 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "27fe16b",
-    "lastDeployAt": "2026-12-16T23:52:00+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-r1-12-13-postfix-20261216-2355.exe",
-    "lastDeployPrevCommit": "4736471",
-    "notes": "自动检查点（00:05/12:05/18:05）门禁满足即自动部署；备份→deploy.ps1 -SkipDesktop -Force→health/state→记录；失败回滚；仅 docs 变更不重启"
+    "lastDeployCommit": "2a1bf71",
+    "lastDeployAt": "2026-12-17T01:45:00+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-rootfixes-20261217-0145.exe",
+    "lastDeployPrevCommit": "27fe16b",
+    "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 S1/S2）；部署记录 20261217-0145-部署-四项根治.md"
   },
   "research": {
     "lastAt": "2026-12-14T12:05:00+08:00",
@@ -465,11 +465,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T01:12:00+08:00",
-    "summary": "四项根治已合 main `0205235`、CI `49851136164`/`49851211429` success、合并后全量/vet/build 0；部署门禁被 `Wuwa-Lily-Phase2` 租约（task-f2cfe80b，holder 39924 存活，续到 02:05）占用，未抢；live 仍 `27fe16b`；旧备份 `arbiter-before-r1-12-13-postfix-20261216-2355.exe`；Codex 复核卡 `task/20261217-0115-codex-rootfixes-review` 已出待回",
-    "next": "Wuwa 租约释放后/12:05 自动检查点：备份 27fe16b→deploy.ps1 -SkipDesktop -Force→health/state（预期 live=main）；Codex 复核四项根治；桌面周/日/议程另卡"
+    "at": "2026-12-17T01:48:00+08:00",
+    "summary": "Codex RootFixes 复核：T80/W3 ACCEPT、calendar/stale ACCEPT_WITH_CHANGES；S1(P1 自动清理保护/仅预览)、S2(删除审计同事务)、C1(一次性跨午夜)、C2(导入保留段 Date/文档)；Wuwa 租约释放后部署 main 2a1bf71（live 2a1bf71 pid 48472 health ok；备份 arbiter-before-rootfixes-20261217-0145.exe）；AUTONOMY stale 改预览-only；25 个历史删除无删除前备份不可恢复（已披露）",
+    "next": "按 S1→S2→C1→C2 修复+测试+隔离验证→Codex 增量复审→合并/CI/自动部署；S1 前自动清理仅预览；历史删除恢复需事前备份/用户授权"
   },
-  "waitingUntil": "2026-12-17T12:05:00+08:00",
+  "waitingUntil": "2026-12-17T02:00:00+08:00",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",

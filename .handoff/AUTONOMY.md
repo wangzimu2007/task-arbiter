@@ -64,12 +64,7 @@
 - 失败（deploy 非 0、health 不匹配、state 异常）→ 立即还原备份并重启，写 blocked/回滚记录，不重复盲试。
 - 未合入 main 的候选（如 Codex 复审中/待用户裁决）不得自动部署。
 
-**检查点清理（approved 未开始，7 天）**：每轮 00:05/12:05/18:05 检查点执行一次（用户 2026-12-17 授权按判断根治）：
-
-1. `POST /api/tasks/cleanup {"status":"approved","olderThanMin":10080,"dryRun":true,"limit":200}` 先核对 matched；
-2. matched>0 → 同参数 `dryRun:false` 删除（自动写 `task_cleanup` 审计；running/active lease/其他状态不动；保留 7 天内 approved 供批准后 acquire）；
-3. 结果写 `.handoff/<yyyyMMdd-HHmm>-清理-approved7d.md` + 更新 `autonomy-state.json`/`AUTONOMY-DIGEST.md`；若 skipped 有 active_lease 只记录不抢删。
-4. 如用户要求改保留期/停用，改本节阈值。
+**检查点清理（approved 未开始，7 天）——S1/S2 完成前仅预览**：每轮 00:05/12:05/18:05 检查点只做 **dryRun 预览**（`POST /api/tasks/cleanup {"status":"approved","olderThanMin":10080,"dryRun":true,"limit":200}`），把 matched/skipped 写 `.handoff` + state/digest；**不自动删除**。Codex 复核（2026-12-17）指出 S1（保护刚获批/待重试/被依赖任务、固定预览 ID 防预览-执行间变化）与 S2（删除审计与状态同事务）未闭合；待 A-1 修好 S1/S2 并经增量复核后，才可改为自动 `dryRun:false`。人工清理接口不受影响（仍默认 dryRun；执行时仍保护 active lease/running）。
 
 禁止自动：schema 迁移、删数据、改 ACL/权限、切矩阵 enforce、改生产账号、安全边界放宽。
 
