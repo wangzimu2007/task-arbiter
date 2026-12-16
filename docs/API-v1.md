@@ -782,6 +782,13 @@ POST /api/calendar
 - 周次依赖 `settings.termStart`（第 1 周周一）
 - `POST /api/calendar/delete {"id"}`
 
+### 一次性日程（`date`）
+
+- 一次性 **free** 块（`POST /api/calendar` 带 `date`，或 `POST /api/status-overrides` 的 `status=free`）是普通日程：在 `state.timetable.blocks` 与 `state.calendar[]` 中都带可选 `date`；`days`/`weeks` 仅在请求未提供时为 `null`（`POST /api/calendar` 带 date 时可不传 days/weeks）。
+- 循环课表块不带 `date`（`date,omitempty`，旧 v1 形状字节不变）；`timetable.blocks` 是准入/日期的真相源；旧数据不回填、无需迁移；v1 客户端忽略未知 `date` 键即可。
+- 一次性 **reserved** 块（`POST /api/status-overrides` 的 `status=reserved`）走 `state.reservedLegacy[]`（`Window`，当前无 `Date`），**不进入** `state.calendar[]`；`Window`/reserved 的 date 缺口与桌面周视图、`ActiveOnDay`/ICS/forecast 同族，另开卡，不在本修复范围。
+- `POST /api/calendar` 支持 `date`（一次性 free）；不传 `date` 即循环课表。`POST /api/status-overrides` 的 free 同样生成一次性块。
+
 ### 保留段（会变成 `mode=reserved`）
 
 ```json

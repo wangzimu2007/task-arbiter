@@ -2,8 +2,12 @@ package core
 
 // LegacyCalendarEvent 是 v1 state.json 里 calendar[] 的一条（课表）。
 type LegacyCalendarEvent struct {
-	ID    string  `json:"id"`
-	Title string  `json:"title"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Date 是一次性日程的 YYYY-MM-DD（R1-calendar-date）：仅一次性块输出；
+	// 循环课表为空（omitempty 不输出，v1 字节不变）；旧数据不回填。
+	// v1 客户端忽略未知键；`timetable.blocks` 仍是准入/日期的真相源。
+	Date  string  `json:"date,omitempty"`
 	Days  []int   `json:"days"`
 	Start string  `json:"start"`
 	End   string  `json:"end"`
@@ -28,6 +32,7 @@ func TimetableFromLegacy(cal []LegacyCalendarEvent, resv []Window, termStart str
 	for _, ev := range cal {
 		tt.Blocks = append(tt.Blocks, Block{
 			ID:           ev.ID,
+			Date:         ev.Date,
 			Days:         ev.Days,
 			Start:        ev.Start,
 			End:          ev.End,
@@ -71,7 +76,7 @@ func BlocksToLegacy(tt Timetable) (cal []LegacyCalendarEvent, resv []Window) {
 			})
 		default:
 			cal = append(cal, LegacyCalendarEvent{
-				ID: b.ID, Title: b.Label, Days: b.Days,
+				ID: b.ID, Title: b.Label, Date: b.Date, Days: b.Days,
 				Start: b.Start, End: b.End, Weeks: b.Weeks,
 				BufferBefore: b.BufferBefore, BufferAfter: b.BufferAfter,
 				Color: b.Color, Priority: b.Priority,
