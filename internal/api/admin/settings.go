@@ -257,7 +257,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		// 旧设置值拷贝：保存成功后用它算「哪些字段从→到」（settings_updated 审计事件）。
 		// 值拷贝够用：本处理器只整字段赋新值/新切片，不会原地改旧对象指向的内容。
 		oldSettings := st.Settings
@@ -403,26 +403,25 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			st.Settings.QuietFrom, st.Settings.QuietTo = from, to
 		}
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		// 审计：settings_updated（谁改了、哪些字段、从→到）。写失败只记日志 ——
-		// 设置已经保存成功，不能因为审计旁路出问题把响应改成 500。
-		if changes := settingsDiff(oldSettings, st.Settings); len(changes) > 0 {
-			s.recordSettingsEvent(r, changes)
-		}
-		if st.Settings.LocalAuthRequired && !oldLocalAuth {
-			// 只打印路径，不打印令牌内容。
-			s.LANToken()
-			log.Printf("严格模式已开启：本机请求也要令牌，令牌文件 %s（令牌会同步到 %%PROGRAMDATA%%\\arbiter）", s.LANTokenPath())
-		}
-		// 保存成功后立刻按新设置裁一次：用户把「一直留存」改成 30 天时，
-		// 不该等下次重启才生效。失败只记日志，不影响保存结果。
-		if n, err := s.PruneDurations(st.Settings.HistoryRetentionDays, s.CurTime()); err != nil {
-			log.Printf("按新留存设置裁剪历史失败：%v", err)
-		} else if n > 0 {
-			log.Printf("按新留存设置裁剪历史：删除 %d 条", n)
-		}
+		after(func() {
+			// 审计：settings_updated（谁改了、哪些字段、从→到）。写失败只记日志 ——
+			// 设置已经保存成功，不能因为审计旁路出问题把响应改成 500。
+			if changes := settingsDiff(oldSettings, st.Settings); len(changes) > 0 {
+				s.recordSettingsEvent(r, changes)
+			}
+			if st.Settings.LocalAuthRequired && !oldLocalAuth {
+				// 只打印路径，不打印令牌内容。
+				s.LANToken()
+				log.Printf("严格模式已开启：本机请求也要令牌，令牌文件 %s（令牌会同步到 %%PROGRAMDATA%%\\arbiter）", s.LANTokenPath())
+			}
+			// 保存成功后立刻按新设置裁一次：用户把「一直留存」改成 30 天时，
+			// 不该等下次重启才生效。失败只记日志，不影响保存结果。
+			if n, err := s.PruneDurations(st.Settings.HistoryRetentionDays, s.CurTime()); err != nil {
+				log.Printf("按新留存设置裁剪历史失败：%v", err)
+			} else if n > 0 {
+				log.Printf("按新留存设置裁剪历史：删除 %d 条", n)
+			}
+		})
 		// restartRequired：监听地址（lanAccess/lanPort/servicePort）在启动时定，改完得重启；
 		// 没变就不吓唬用户（前端每次都回传整份设置，比较值而不是传没传）。
 		restartRequired := st.Settings.LANAccess != oldLANAccess ||

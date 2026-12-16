@@ -102,7 +102,7 @@ func (s *Server) saveRule(w http.ResponseWriter, r *http.Request) {
 	req.ID = strings.TrimSpace(req.ID)
 	create := req.ID == ""
 
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
 		var base *core.Rule
 		if !create {
@@ -166,12 +166,11 @@ func (s *Server) saveRule(w http.ResponseWriter, r *http.Request) {
 		} else {
 			*base = normalized
 		}
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		s.recordRuleEvent(KindRuleSaved, map[string]any{
-			"id": normalized.ID, "name": normalized.Name,
-			"enabled": normalized.Enabled, "created": create,
+		after(func() {
+			s.recordRuleEvent(KindRuleSaved, map[string]any{
+				"id": normalized.ID, "name": normalized.Name,
+				"enabled": normalized.Enabled, "created": create,
+			})
 		})
 		return http.StatusOK, map[string]any{"ok": true, "created": create, "rule": normalized}
 	})
@@ -190,7 +189,7 @@ func (s *Server) handleRuleDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "id 必填"))
 		return
 	}
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		idx := -1
 		for i := range st.Rules {
 			if st.Rules[i].ID == req.ID {
@@ -203,10 +202,7 @@ func (s *Server) handleRuleDelete(w http.ResponseWriter, r *http.Request) {
 		}
 		name := st.Rules[idx].Name
 		st.Rules = append(st.Rules[:idx], st.Rules[idx+1:]...)
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		s.recordRuleEvent(KindRuleDeleted, map[string]any{"id": req.ID, "name": name})
+		after(func() { s.recordRuleEvent(KindRuleDeleted, map[string]any{"id": req.ID, "name": name}) })
 		return http.StatusOK, map[string]any{"ok": true, "deleted": req.ID}
 	})
 }
@@ -226,7 +222,7 @@ func (s *Server) handleRuleToggle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "id 必填"))
 		return
 	}
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		rule := core.FindRule(st.Rules, req.ID)
 		if rule == nil {
 			return http.StatusNotFound, errBody("rule_not_found", "规则不存在")
@@ -241,10 +237,9 @@ func (s *Server) handleRuleToggle(w http.ResponseWriter, r *http.Request) {
 		}
 		rule.Enabled = next
 		rule.UpdatedAt = core.TimeOf(s.CurTime())
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		s.recordRuleEvent(KindRuleToggled, map[string]any{"id": rule.ID, "name": rule.Name, "enabled": next})
+		after(func() {
+			s.recordRuleEvent(KindRuleToggled, map[string]any{"id": rule.ID, "name": rule.Name, "enabled": next})
+		})
 		return http.StatusOK, map[string]any{"ok": true, "changed": true, "rule": *rule}
 	})
 }
@@ -258,16 +253,15 @@ func (s *Server) handleRuleRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, errBody("method_not_allowed", "只支持 POST"))
 		return
 	}
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
 		res := ruleengine.Advance(st, s.probeSnapshot(), now, nil)
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		// 审计在保存成功后写（旁路：写失败只记日志）。
-		s.RecordRuleEvents(res.Events, "arbiter")
-		s.recordRuleEvent(KindRulesRun, map[string]any{
-			"fired": len(res.Fired), "changed": res.Changed,
+		after(func() {
+			// 审计在保存成功后写（旁路：写失败只记日志）。
+			s.RecordRuleEvents(res.Events, "arbiter")
+			s.recordRuleEvent(KindRulesRun, map[string]any{
+				"fired": len(res.Fired), "changed": res.Changed,
+			})
 		})
 		return http.StatusOK, map[string]any{
 			"ok":      true,

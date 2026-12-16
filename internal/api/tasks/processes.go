@@ -184,9 +184,6 @@ func (s *Server) handleProcessReport(w http.ResponseWriter, r *http.Request) {
 			return http.StatusNotFound, errBody("lease_not_found", "租约在枚举期间已结束，不再记录进程树")
 		}
 		l2.ProcessReport = res.report
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
 		out := map[string]any{
 			"ok":              true,
 			"taskId":          taskID,
@@ -660,108 +657,105 @@ func forceKillPlanError(err error) (int, map[string]any) {
 func (s *Server) applyForceKill(prep *forceKillPrep, rec *core.ForceKillRecord) (int, map[string]any) {
 	s.Lock()
 	defer s.Unlock()
-	st, err := s.Store.Load()
-	if err != nil {
-		return http.StatusInternalServerError, errBody("state_corrupted", err.Error())
-	}
-	now := s.CurTime()
-	t := FindTask(st, prep.task.ID)
-	if t == nil {
-		return http.StatusNotFound, errBody("task_not_found", "任务在强杀过程中被删除")
-	}
-	l := findLeaseByID(st, prep.lease.ID)
-	rec.At = core.TimeOf(now)
 	leaseID := prep.lease.ID
+	var code int
+	var body map[string]any
+	var events []preempt.Event
+	removed := false
+	errCode := "state_corrupted"
+	// 与只持 Store 锁的批准等写者共享整个读改写区间。是否落库取决于
+	// CAS 后的实际迁移：首次失败也要保存，重复/已换轮则只审计。
+	err := s.Store.UpdateIf(func(st *core.State) bool {
+		errCode = "internal_error"
+		now := s.CurTime()
+		t := FindTask(st, prep.task.ID)
+		if t == nil {
+			code, body = http.StatusNotFound, errBody("task_not_found", "任务在强杀过程中被删除")
+			return false
+		}
+		l := findLeaseByID(st, leaseID)
+		rec.At = core.TimeOf(now)
+		superseded := func(why string) {
+			events = []preempt.Event{supersededEvent(t, leaseID, why, rec)}
+			code, body = http.StatusOK, supersededBody(t, leaseID, why, rec)
+		}
+		verdict, reason := preempt.CheckForceKillCAS(t, leaseID, rec)
+		switch verdict {
+		case preempt.ForceKillCASAlready:
+			events = []preempt.Event{duplicateEvent(t, leaseID, reason)}
+			code, body = http.StatusOK, map[string]any{
+				"ok":             true,
+				"alreadyApplied": true,
+				"alreadyKilled":  true,
+				"status":         string(t.Status),
+				"task":           t,
+				"forceKill":      recordedForceKillRecord(t),
+				"detail":         reason,
+			}
+			return false
+		case preempt.ForceKillCASDuplicate:
+			events = []preempt.Event{duplicateEvent(t, leaseID, reason)}
+			code, body = http.StatusConflict, duplicateFailureBody(t, leaseID, reason)
+			return false
+		case preempt.ForceKillCASSuperseded:
+			superseded(reason)
+			return false
+		}
+		if l == nil {
+			superseded("任务仍指向该租约但租约已不存在（状态不一致）")
+			return false
+		}
 
-	// ---- 状态迁移 CAS：只有「仍是发起时那一轮运行」才允许改任务状态 ----
-	verdict, reason := preempt.CheckForceKillCAS(t, leaseID, rec)
-	switch verdict {
-	case preempt.ForceKillCASAlready:
-		// 此前**成功**强杀过：幂等返回成功语义（ok:true/alreadyKilled:true）。
-		ev := duplicateEvent(t, leaseID, reason)
-		s.recordPreemptEvents([]preempt.Event{ev}, prep.actor)
-		return http.StatusOK, map[string]any{
-			"ok":             true,
-			"alreadyApplied": true,
-			"alreadyKilled":  true,
-			"status":         string(t.Status),
-			"task":           t,
-			"forceKill":      forceKillForAlready(t),
-			"detail":         reason,
+		var applied bool
+		completed := len(rec.Failed) == 0
+		if completed {
+			rec.Reason = "进程树已全部终止"
+			events, applied = preempt.ApplyForceKill(st, t, l, rec, now, preempt.DefaultConfig())
+		} else {
+			events, applied = preempt.MarkForceKillFailed(t, l, rec, now)
 		}
-	case preempt.ForceKillCASDuplicate:
-		// 此前**失败**过（needsManual，租约保留）：重复请求不能假装成功 ——
-		// 返回 ok:false / needsManual:true + 409，与首次失败的语义一致。
-		ev := duplicateEvent(t, leaseID, reason)
-		s.recordPreemptEvents([]preempt.Event{ev}, prep.actor)
-		return http.StatusConflict, duplicateFailureBody(t, leaseID, reason)
-	case preempt.ForceKillCASSuperseded:
-		s.recordPreemptEvents([]preempt.Event{
-			supersededEvent(t, leaseID, reason, rec),
-		}, prep.actor)
-		return http.StatusOK, supersededBody(t, leaseID, reason, rec)
-	}
-	// CAS 允许迁移；此时任务仍 running 且 t.LeaseID == leaseID，但租约可能已被并发
-	// 删除（状态自相矛盾）：保守按 superseded 处理，绝不改状态。
-	if l == nil {
-		const why = "任务仍指向该租约但租约已不存在（状态不一致）"
-		s.recordPreemptEvents([]preempt.Event{supersededEvent(t, leaseID, why, rec)}, prep.actor)
-		return http.StatusOK, supersededBody(t, leaseID, why, rec)
-	}
+		if !applied {
+			superseded("状态迁移 CAS 复核未通过（任务状态已变化）")
+			return false
+		}
 
-	if len(rec.Failed) == 0 {
-		// 全部成功：preempted（自动重排队）+ 中断快照 + 强杀记录。
-		rec.Reason = "进程树已全部终止"
-		events, ok := preempt.ApplyForceKill(st, t, l, rec, now, preempt.DefaultConfig())
-		if !ok {
-			const why = "状态迁移 CAS 复核未通过（任务状态已变化）"
-			s.recordPreemptEvents([]preempt.Event{supersededEvent(t, leaseID, why, rec)}, prep.actor)
-			return http.StatusOK, supersededBody(t, leaseID, why, rec)
+		if completed {
+			removeLease(st, leaseID)
+			removed = true
+			final := rereadTask(st, prep.task.ID, t)
+			code, body = http.StatusOK, map[string]any{
+				"ok": true, "preempted": true, "killed": rec.Killed, "failed": []core.KillResult{},
+				"rejected": rec.Rejected, "status": string(final.Status),
+				"task": final, "forceKill": rec,
+			}
+			if final.Interrupt != nil {
+				body["interrupt"] = final.Interrupt
+				body["requeueAt"] = final.Interrupt.RequeueAt
+			}
+			return true
 		}
-		removeLease(st, l.ID)
-		// T22 加固：租约结束即作废上报令牌（内存索引删除后不可再上报）。
-		s.ForgetLeaseReportToken(l.ID)
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		s.recordPreemptEvents(events, prep.actor)
 		final := rereadTask(st, prep.task.ID, t)
-		body := map[string]any{
-			"ok": true, "preempted": true, "killed": rec.Killed, "failed": []core.KillResult{},
-			"rejected": rec.Rejected, "status": string(final.Status),
-			"task": final, "forceKill": rec,
+		code, body = http.StatusConflict, map[string]any{
+			"ok": false, "error": "force_kill_failed",
+			"detail":      fmt.Sprintf("强制终止 %d 个进程失败，已标记需人工处理（不假装成功）", len(rec.Failed)),
+			"killed":      rec.Killed,
+			"failed":      rec.Failed,
+			"rejected":    rec.Rejected,
+			"needsManual": true,
+			"status":      string(final.Status),
+			"task":        final,
+			"forceKill":   rec,
 		}
-		if final.Interrupt != nil {
-			body["interrupt"] = final.Interrupt
-			body["requeueAt"] = final.Interrupt.RequeueAt
-		}
-		return http.StatusOK, body
+		return true
+	})
+	if err != nil {
+		return http.StatusInternalServerError, errBody(errCode, err.Error())
 	}
-
-	// 部分/全部失败：CAS 同样必须先过，才允许标 needsManual。
-	events, ok := preempt.MarkForceKillFailed(t, l, rec, now)
-	if !ok {
-		const why = "状态迁移 CAS 复核未通过（任务状态已变化）"
-		s.recordPreemptEvents([]preempt.Event{supersededEvent(t, leaseID, why, rec)}, prep.actor)
-		return http.StatusOK, supersededBody(t, leaseID, why, rec)
-	}
-	if err := s.Store.Save(st); err != nil {
-		return http.StatusInternalServerError, errBody("internal_error", err.Error())
+	if removed {
+		s.ForgetLeaseReportToken(leaseID)
 	}
 	s.recordPreemptEvents(events, prep.actor)
-	final := rereadTask(st, prep.task.ID, t)
-	body := map[string]any{
-		"ok": false, "error": "force_kill_failed",
-		"detail":      fmt.Sprintf("强制终止 %d 个进程失败，已标记需人工处理（不假装成功）", len(rec.Failed)),
-		"killed":      rec.Killed,
-		"failed":      rec.Failed,
-		"rejected":    rec.Rejected,
-		"needsManual": true,
-		"status":      string(final.Status),
-		"task":        final,
-		"forceKill":   rec,
-	}
-	return http.StatusConflict, body
+	return code, body
 }
 
 // rereadTask 在状态锁内重新读一次任务（返回锁内最新快照；找不到时退回 fallback）。

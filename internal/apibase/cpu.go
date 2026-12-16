@@ -235,6 +235,31 @@ func protectedTaskReason(st *core.State, task core.Task) string {
 	return ""
 }
 
+// ApplyCommittedAffinity 只在签发事务成功后执行。核组是可选的运行信息，
+// 重新读取并校验租约后才绑定。回填失败不能把已经提交的签发改报为失败。
+func (s *Server) ApplyCommittedAffinity(lease core.Lease, probe core.ProbeResult, actor string) (cpuplace.Placement, bool) {
+	var placement cpuplace.Placement
+	var applied bool
+	err := s.Store.UpdateIf(func(st *core.State) bool {
+		current := core.HolderLease(st.Leases, lease.TaskID)
+		if current == nil || current.ID != lease.ID || current.HolderPID != lease.HolderPID {
+			return false
+		}
+		for i := range st.Tasks {
+			task := &st.Tasks[i]
+			if task.ID == lease.TaskID && task.LeaseID == lease.ID && task.Status == core.TaskRunning {
+				placement, applied = s.ApplyCPUAutoAffinity(st, *task, *current, probe, actor)
+				return applied
+			}
+		}
+		return false
+	})
+	if err != nil {
+		log.Printf("CPU 亲和性附加操作失败（租约已签发，lease=%s applied=%t）：%v", lease.ID, applied, err)
+	}
+	return placement, applied
+}
+
 // ApplyCPUAutoAffinity 在 acquire 成功后尝试给持有进程绑定 CPU 亲和性。
 //
 // 安全闸门（全部满足才调用设置器）：

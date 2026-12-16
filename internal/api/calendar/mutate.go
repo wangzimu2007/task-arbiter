@@ -120,9 +120,6 @@ func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
 			st.Timetable.Blocks = append(st.Timetable.Blocks[:at],
 				append([]core.Block{blk}, st.Timetable.Blocks[at:]...)...)
 		}
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
 		// v1 的响应是 event 对象，字段名是 title（不是 label）；这里按 v1 形状回
 		ev := map[string]any{
 			"id": blk.ID, "title": blk.Label, "days": blk.Days,
@@ -161,9 +158,6 @@ func (s *Server) handleCalendarDelete(w http.ResponseWriter, r *http.Request) {
 		for i, b := range st.Timetable.Blocks {
 			if b.ID == req.ID {
 				st.Timetable.Blocks = append(st.Timetable.Blocks[:i], st.Timetable.Blocks[i+1:]...)
-				if err := s.Store.Save(st); err != nil {
-					return http.StatusInternalServerError, errBody("internal_error", err.Error())
-				}
 				return http.StatusOK, map[string]any{"ok": true, "deleted": req.ID}
 			}
 		}
@@ -267,9 +261,6 @@ func (s *Server) handleReserved(w http.ResponseWriter, r *http.Request) {
 		if !found && enabled {
 			st.Timetable.Blocks = append(st.Timetable.Blocks, blk)
 		}
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
 		return http.StatusOK, map[string]any{"ok": true, "event": w}
 	})
 }
@@ -298,9 +289,6 @@ func (s *Server) handleReservedDelete(w http.ResponseWriter, r *http.Request) {
 				st.Timetable.Blocks = append(st.Timetable.Blocks[:i], st.Timetable.Blocks[i+1:]...)
 				break
 			}
-		}
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
 		}
 		return http.StatusOK, map[string]any{"ok": true, "deleted": req.ID}
 	})

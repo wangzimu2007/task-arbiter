@@ -63,7 +63,7 @@ func (s *Server) handleTaskPriority(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		t := FindTask(st, id)
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
@@ -71,11 +71,8 @@ func (s *Server) handleTaskPriority(w http.ResponseWriter, r *http.Request) {
 		previous := t.Priority
 		t.Priority = pinned
 		now := s.CurTime()
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
 		// 审计事件是旁路记录：写失败不影响钉住结果。
-		s.recordPriorityEvent(id, previous, pinned, now)
+		after(func() { s.recordPriorityEvent(id, previous, pinned, now) })
 		// 只 enrich 返回体（*t 是副本）：计算字段不进库，避免把某次打分快照固化。
 		ctx := apibase.PriorityContext(st, now)
 		return http.StatusOK, map[string]any{"ok": true, "task": priority.Enrich(*t, ctx)}

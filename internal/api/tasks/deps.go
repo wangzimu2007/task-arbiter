@@ -34,7 +34,7 @@ func (s *Server) handleTaskDeps(w http.ResponseWriter, r *http.Request) {
 		deps = append(deps, strings.TrimSpace(dep))
 	}
 
-	s.WithState(w, func(st *core.State) (int, map[string]any) {
+	s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		t := FindTask(st, id)
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
@@ -49,12 +49,11 @@ func (s *Server) handleTaskDeps(w http.ResponseWriter, r *http.Request) {
 			return http.StatusBadRequest, errBody("invalid_param", err.Error())
 		}
 		t.DependsOn = deps
-		if err := s.Store.Save(st); err != nil {
-			return http.StatusInternalServerError, errBody("internal_error", err.Error())
-		}
-		RecordEvent(s.Server, KindTaskDepsUpdated, ActorOfRequest(r), WithRequestID(r, map[string]any{
-			"id": t.ID, "title": t.Title, "dependsOn": deps,
-		}))
+		after(func() {
+			RecordEvent(s.Server, KindTaskDepsUpdated, ActorOfRequest(r), WithRequestID(r, map[string]any{
+				"id": t.ID, "title": t.Title, "dependsOn": deps,
+			}))
+		})
 		cp := *t
 		return http.StatusOK, map[string]any{
 			"ok":   true,
