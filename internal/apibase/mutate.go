@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // ErrBody 构造 v1 风格的错误体：{"error": code}，detail 非空时附 {"detail": detail}。
@@ -72,6 +73,10 @@ func (s *Server) WithStatePersist(w http.ResponseWriter, fn func(st *core.State)
 // API 锁仍持有。不要再保存回调内的旧快照，也不要递归调用 API。
 type AfterCommit func(func())
 
+// AuditFunc 登记一条与主状态“同一 SQLite 事务”写入的审计事件（UpdateWithAudit）。
+// 只用于要求审计不丢的路径；旁路/尽力而为的审计仍走 after + RecordEvent。
+type AuditFunc = store.AuditFunc
+
 // WithStateAfter 与 WithState 的保存条件相同，返回值表示状态是否已提交。
 func (s *Server) WithStateAfter(w http.ResponseWriter, fn func(*core.State, AfterCommit) (int, map[string]any)) bool {
 	return s.mutate(w, false, fn)
@@ -83,14 +88,31 @@ func (s *Server) WithStatePersistAfter(w http.ResponseWriter, fn func(*core.Stat
 	return s.mutate(w, true, fn)
 }
 
+// WithStatePersistAfterAudit 同 WithStatePersistAfter，并允许回调通过 audit 登记
+// “与主状态同一 SQLite 事务”的审计事件（W3：lease_reaped_dead_holder）。
+// 语义：fn 返回 5xx/未提交 4xx 或 fn 返回 error → 不写；主状态保存失败或事件插入失败
+// → 整事务回滚并返回 500（状态与审计同生共死）；after 仍用于通知等旁路动作。
+func (s *Server) WithStatePersistAfterAudit(w http.ResponseWriter, fn func(*core.State, AfterCommit, AuditFunc) (int, map[string]any)) bool {
+	return s.mutateAudit(w, true, fn)
+}
+
 func (s *Server) mutate(w http.ResponseWriter, persistRejection bool, fn func(*core.State, AfterCommit) (int, map[string]any)) bool {
+	return s.mutateAudit(w, persistRejection, func(st *core.State, after AfterCommit, _ AuditFunc) (int, map[string]any) {
+		return fn(st, after)
+	})
+}
+
+// mutateAudit 是 mutate 的实现：状态与登记的审计事件在同一个 SQLite 事务里提交。
+// 没有登记审计时与旧行为完全一致（Save 仍是一个事务）；W3 回收审计走登记路径，
+// 不再依赖 Save 之后的第二个 AppendEvent 事务。
+func (s *Server) mutateAudit(w http.ResponseWriter, persistRejection bool, fn func(*core.State, AfterCommit, AuditFunc) (int, map[string]any)) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var code int
 	var body map[string]any
 	var actions []func()
-	err := s.Store.Update(func(st *core.State) error {
-		code, body = fn(st, func(f func()) { actions = append(actions, f) })
+	err := s.Store.UpdateWithAudit(func(st *core.State, audit store.AuditFunc) error {
+		code, body = fn(st, func(f func()) { actions = append(actions, f) }, audit)
 		if code >= 500 || (code >= 400 && !persistRejection) {
 			return ErrSkipSave
 		}

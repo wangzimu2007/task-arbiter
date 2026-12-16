@@ -10,9 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -147,7 +149,15 @@ func (d *DB) Save(st *core.State) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := d.saveTx(tx, st); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// saveTx 在调用方已开启的事务里全量写状态（Save 与 UpdateWithAudit 共用）。
+// 调用方负责 Commit/Rollback；本函数只执行写语句，返回 nil 表示可提交。
+func (d *DB) saveTx(tx *sql.Tx, st *core.State) error {
 	for _, t := range []string{"settings", "resources", "blocks", "registry", "protected", "windows", "tasks", "leases", "debts", "signin_log", "rules"} {
 		if _, err := tx.Exec("DELETE FROM " + t); err != nil { //nolint:gosec // 表名取自本函数内固定 11 张库表的字面量切片，DELETE 的表名不支持绑定参数，无外部输入
 			return err
@@ -237,7 +247,7 @@ func (d *DB) Save(st *core.State) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // Settings 只读 settings 单行（不 Load 整库）。
@@ -449,6 +459,63 @@ func (d *DB) UpdateAlways(fn func(*core.State)) error {
 	}
 	fn(st)
 	return d.Save(st)
+}
+
+// AuditFunc 登记一条要写进 events 表的审计事件（由 UpdateWithAudit 在同一个 SQLite
+// 事务里插入；detail 序列化失败只打日志，与 RecordEvent 的旁路语义一致）。
+type AuditFunc = func(kind, actor string, detail map[string]any)
+
+// UpdateWithAudit 在“读-改-写”的同一个 SQLite 事务里保存主状态并追加登记的审计事件。
+//
+// 与 Update 的区别：Update 之后调用方再走 AppendEvent 是第二个事务（提交后崩溃/审计
+// 写失败会漏审计）；UpdateWithAudit 让状态与审计同生共死：
+//   - fn 返回 error（含 ErrSkipSave）→ 不提交、不写审计；
+//   - 状态写失败或审计插入失败 → 整事务回滚（主状态也不生效），调用方按 500 处理；
+//   - 成功 → 状态与审计链节点一起提交，不可能出现“状态已提交但该条审计未写”。
+//
+// 注意：fn 内若直接调用 RecordEvent（走 AppendEvent 独立事务），不属于本事务；要求
+// 原子性的审计必须通过 audit 回调登记。锁序：mu → auditMu；AppendEvent 只取 auditMu。
+func (d *DB) UpdateWithAudit(fn func(*core.State, AuditFunc) error) error {
+	if d.readonly {
+		return errors.New("只读连接不允许写库")
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st, err := d.Load()
+	if err != nil {
+		return err
+	}
+	type pendingAudit struct{ kind, actor, at, detail string }
+	var pending []pendingAudit
+	audit := func(kind, actor string, detail map[string]any) {
+		raw, err := json.Marshal(detail)
+		if err != nil {
+			log.Printf("警告：任务审计事件 %s 序列化失败：%v", kind, err)
+			return
+		}
+		pending = append(pending, pendingAudit{
+			kind: kind, actor: actor, at: time.Now().Format("2006-01-02T15:04:05"), detail: string(raw),
+		})
+	}
+	if err := fn(st, audit); err != nil {
+		return err
+	}
+	d.auditMu.Lock()
+	defer d.auditMu.Unlock()
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := d.saveTx(tx, st); err != nil {
+		return err
+	}
+	for _, p := range pending {
+		if _, err := d.appendEventTx(tx, p.kind, p.actor, p.detail, p.at); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // Event 是 events 表的一行：审计事件（谁在什么时候做了什么）。

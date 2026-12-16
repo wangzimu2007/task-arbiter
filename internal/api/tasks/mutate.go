@@ -496,7 +496,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	// T70：成功签发租约后补一条结构化日志（taskId/leaseId/requestId 可关联审计与排障）。
 	var acquiredTaskID, acquiredLeaseID string
 	var handoffEvent map[string]any
-	committed := s.WithStatePersistAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
+	committed := s.WithStatePersistAfterAudit(w, func(st *core.State, after apibase.AfterCommit, audit apibase.AuditFunc) (int, map[string]any) {
 		now := s.CurTime()
 		// T21：先把抢占状态机推进一步 —— 让路宽限期已过 → 持有者转「需人工处理」；
 		// preempted 冷却到期 → 自动重排队。定时器每分钟也推一次，这里顺手推是为了
@@ -505,7 +505,14 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		after(func() { s.recordPreemptEvents(sweepEvents, "arbiter") })
 		// 未到期但 holder 已死的租约先回收：否则会让 acquire 误报 blocked_by_non_yieldable。
 		if reaped := s.reapDeadLeases(st, now); len(reaped) > 0 {
-			after(func() { s.recordReapedLeases(reaped) })
+			// W3 根治：回收审计与主状态同一 SQLite 事务（UpdateWithAudit）；不再 after 补写。
+			// 主状态保存失败或审计插入失败都会整事务回滚；成功/已提交 4xx 则一起提交。
+			for _, l := range reaped {
+				audit("lease_reaped_dead_holder", "arbiter", map[string]any{
+					"taskId": l.TaskID, "leaseId": l.ID, "title": l.Title,
+					"holderPid": l.HolderPID, "expiresAt": l.ExpiresAt, "reason": core.DeadHolderReapReason,
+				})
+			}
 		}
 
 		t := FindTask(st, req.ID)
