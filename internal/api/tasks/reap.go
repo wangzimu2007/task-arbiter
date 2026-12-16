@@ -10,7 +10,7 @@ import (
 // reapDeadLeases 在 acquire 前做一次轻量扫描：未到期但持有进程已死的租约立即回收，
 // 并把它对应的 running 任务标 failed。使用 s.HolderPIDAlive（生产注入 adapters.PIDAlive）；
 // 未注入时 no-op，保持测试/旧环境行为。有进程树 root 仍活着的租约由 core 保留。
-// 只修改待提交的状态，调用方在保存成功后记录回收事件。
+// 只修改待提交的状态；调用方把回收审计登记进保存主状态的同一个事务（W3 根治）。
 func (s *Server) reapDeadLeases(st *core.State, now time.Time) []core.Lease {
 	if st == nil || s.HolderPIDAlive == nil {
 		return nil
@@ -40,13 +40,4 @@ func (s *Server) reapDeadLeases(st *core.State, now time.Time) []core.Lease {
 	}
 	_ = now
 	return reaped
-}
-
-func (s *Server) recordReapedLeases(reaped []core.Lease) {
-	for _, l := range reaped {
-		RecordEvent(s.Server, "lease_reaped_dead_holder", "arbiter", map[string]any{
-			"taskId": l.TaskID, "leaseId": l.ID, "title": l.Title,
-			"holderPid": l.HolderPID, "expiresAt": l.ExpiresAt, "reason": core.DeadHolderReapReason,
-		})
-	}
 }

@@ -306,15 +306,29 @@ func (d *DB) InsertEvent(kind, actor, detail, at string) error {
 // 事件 id 由 AUTOINCREMENT 生成、又是哈希输入，所以只能先插入占位行拿到 id，
 // 再在同一事务里回填哈希：对外（commit 之后）看到的每一行都是完整的链节点。
 func (d *DB) appendEventLocked(kind, actor, detail, at string) (int64, error) {
-	payload, err := json.Marshal(map[string]string{"actor": actor, "detail": detail})
-	if err != nil {
-		return 0, err
-	}
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	id, err := d.appendEventTx(tx, kind, actor, detail, at)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// appendEventTx 在调用方已开启的事务里追加一条完整链节点（id/prev_hash/event_hash）。
+// 调用方必须已持有 auditMu，并负责 Commit/Rollback；AppendEvent 与 UpdateWithAudit
+// （状态+审计同事务）共用，保证链哈希在任一事务里连续。
+func (d *DB) appendEventTx(tx *sql.Tx, kind, actor, detail, at string) (int64, error) {
+	payload, err := json.Marshal(map[string]string{"actor": actor, "detail": detail})
+	if err != nil {
+		return 0, err
+	}
 
 	var prev string
 	err = tx.QueryRow(`SELECT COALESCE(event_hash,'') FROM events ORDER BY id DESC LIMIT 1`).Scan(&prev)
@@ -336,9 +350,6 @@ func (d *DB) appendEventLocked(kind, actor, detail, at string) (int64, error) {
 	}
 	hash := core.AuditEventHash(id, at, kind, actor, detail, prev)
 	if _, err := tx.Exec(`UPDATE events SET event_hash=? WHERE id=?`, hash, id); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
 	return id, nil
