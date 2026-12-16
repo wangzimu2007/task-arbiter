@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T15:42:00+08:00",
+  "updatedAt": "2026-12-16T16:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "deployed-calendar-date",
+  "currentPhase": "merged-t80-awaiting-codex",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,9 +463,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T15:42:00+08:00",
-    "summary": "calendar[] 一次性 date 修复经 A-1 直接实现+独立 verifier 可合并；合并 9927883；合并后全量/vet/build 0；CI 49743494971 success；部署 live 8b9ccb6（pid 40032，health ok）；验证 ovr-e76250b2__0 在 calendar[] 带 date、循环块无 date（calendar=23/date=9）；旧二进制备份",
-    "next": "Codex 复审 calendar 候选/已上线验证；R1-12/13/14 must-fix 2146602 待 Codex 关闭；R1-05/06 复审待 Codex 确认 W1/W2/W3；T80 b1af7a8 待合并；ActiveOnDay/ICS/forecast/Window 另开卡；tmp_*/approved=38 待用户"
+    "at": "2026-12-16T16:05:00+08:00",
+    "summary": "T80 test-only 合并 b69c84b；合并后全量/vet/build 0；CI 49747225480 success；main 6ce1399；live 仍 8b9ccb6（T80 不单独部署）；R1-12/13/14 2146602 与 R1-05/06 7d1bb94 仍等 Codex 回执，未合",
+    "next": "等 Codex 回 R1-12/13/14 关闭 + R1-05/06 W1/W2/W3 口径；回后合并 2146602、7d1bb94 → 全量/CI → 备份部署（带入 T80）；17:00 free 结束；W3 P2/calendar 同族另开卡"
   },
   "waitingUntil": "2026-12-16T18:05:00+08:00",
   "blockedReason": null
