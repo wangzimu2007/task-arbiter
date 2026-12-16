@@ -32,7 +32,7 @@
 - 改代码、测试、提交（不碰生产数据）；
 - 在 `AUTONOMY-PLAN.md` 范围内创建/修改 manifest、grant 可选字段、UI、适配器；
 - 跑 build/test/前端测试（资源占用按 task-arbiter 规则）；
-- 按 §3 自动部署；
+- 按 §3 自动部署：**自动检查点（00:05/12:05/18:05）门禁满足时直接部署，不再逐次等用户确认**（用户 2026-12-16 明确授权）；成功写部署/回滚记录并更新 state/digest；失败立即回滚并写 blocked；
 - 定期外部调研并记录来源。
 
 ### 必须暂停问用户（stop_conditions）
@@ -48,20 +48,28 @@
 
 允许自动部署 service/desktop **仅当全部满足**：
 
-- 改动在计划范围内；
+- 改动在计划范围内、已合入 main 且有 CI 绿（或本轮全量+vet+build 通过）；
 - build + 全量 test + 相关前端测试通过；
 - 有明确回滚（commit/revert/备份）；
 - 无 active lease、无 pending 任务、当前不在签到窗口；
 - 部署不应破坏正在运行的游戏/自动化；有则等待；
 - 部署后 health 200 且 commit 匹配；失败立即回滚并写 blocked。
 
-禁止自动：schema 迁移、删数据、改 ACL/权限、切矩阵 enforce、改生产账号。
+**自动检查点部署（2026-12-16 用户授权）**：00:05/12:05/18:05 检查点**必须**先比对 `main` 与 live `/api/health.commit`：
+
+- 有“已合入 main + CI 绿”的未部署改动且上述门禁全满足 → **直接部署，不再等用户确认**：备份 `bin\arbiter.exe` → `scripts\deploy.ps1 -SkipDesktop -Force` → `health.ok=true` 且 `commit` 匹配 → `/api/state` 复验 → 写 `.handoff/<yyyyMMdd-HHmm>-部署-<短名>.md` → 更新 `autonomy-state.json` + `AUTONOMY-DIGEST.md`；成功属里程碑，可简报 2–3 行。
+- live 已最新 / 只有未合并候选 / 门禁不满足 → 跳过并在 state/digest 记原因，不强行重启。
+- 保留时段（canRun=false）也可做这种**只重启服务**的部署（前提：无 lease/pending/游戏/自动化/签到）；重型测试仍优先 free 窗口。
+- 失败（deploy 非 0、health 不匹配、state 异常）→ 立即还原备份并重启，写 blocked/回滚记录，不重复盲试。
+- 未合入 main 的候选（如 Codex 复审中/待用户裁决）不得自动部署。
+
+禁止自动：schema 迁移、删数据、改 ACL/权限、切矩阵 enforce、改生产账号、安全边界放宽。
 
 ## 3. 资源与时间窗\n\n- **纯云端 API 对话不占本地资源，不走 arbiter `free`**；只有它触发的本地工具/下载/生成/模型/测试才走本地准入。
 
-- 00:05 / 12:05 / 18:05 三次检查点；
+- 00:05 / 12:05 / 18:05 三次检查点；**每次检查点都包含“部署核对”**（main/CI 绿 vs live；门禁满足即自动部署，见 §2 部署规则）；
 - **DeepSeek API 谷时**（北京时间工作日 09:00–12:00、14:00–18:00 为峰，其余含周末/法定节假日为谷）只影响**云端 API 成本**，不是本地资源准入；
-- 本地重测试/部署优先 **arbiter free/低占用窗口（canRun=true）**；保留时段内只做代码/文档/轻测试；
+- 本地重测试优先 **arbiter free/低占用窗口（canRun=true）**；保留时段内只做代码/文档/轻测试；服务部署（只重启、无 lease/pending/游戏）在检查点门禁满足时即可执行；
 - 占 CPU/GPU 的测试先查 `/api/state`，必要时 task/lease，finally release；
 - 有 active lease/游戏链时不重启、不抢前台。
 

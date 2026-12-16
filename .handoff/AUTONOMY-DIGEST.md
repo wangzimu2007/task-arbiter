@@ -28,3 +28,4 @@
 - 2026-12-16 22:20：Codex Closure——R1-14 ACCEPT；R1-12 P2/R1-13 P1 修于 `cc2cd97`；fix/r1-12-13-14 全量/vet/build 0；合并入 main（合并记录）；下一步集成 R1-05/06（W2 文档）+ 全量/CI；未部署。
 - 2026-12-16 22:05：R1-12/13/14（`0571697`）+ R1-05/06（`301222c`，冲突解 UpdateIf+forceKillForAlready、W2 文档、`t.ExclusiveGPU` 保留）合并 main `fb2e4ae`；全量/vet/build 0；CI `49811094247` success；main `d51dce0`；live 仍 `3396f9b` 待部署确认。
 - 2026-12-16 22:50：W3 提前回收审计 P2 独立复审 **ACCEPT**、无 must-fix（最新 main `564b0c4` 红/绿、联合 15/0、回归 37/0、vet 0；`w3-verifier` 同结论）；候选 `a9e2d48` 未合并/未部署；R1 合并 `fb2e4ae`/`564b0c4` 部署仍待用户。
+- 2026-12-16 23:05：用户授权自动检查点加部署；更新 schedule-04e0088c prompt + AUTONOMY.md §2/§3 + state（deploy.policy=auto_in_checkpoint_after_gates）；按新规则部署 R1 → live `065a642`（pid 15476，health ok；备份 `arbiter-before-r1-merge-20261216-2300.exe`；leases/pending=0；calendar 23/date=9）；W3 未合未部署；00:05 检查点只对已合+CI 绿新代码再部署（仅 docs 不重启）。
