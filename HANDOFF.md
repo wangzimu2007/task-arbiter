@@ -878,3 +878,22 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U7 45 条 lint 债 / `grant+start` 大模型｜U8 **SendKey 仍未吊销（需用户）**｜U9 soak｜U10 延期 1 条无消费端。
   清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-16 14:00 谷时收工
+
+- **R1-10 已修并上线**：`5d0931c` → 合并 `8a87aa9` → 10:47 部署 `7089029`。
+- **R1-12/13/14 进程安全已提交、未复审/未部署**：14:00 另一会话提交 `a50df8b`（`fix(process): bind explicit
+  lease, verify target identity, fail closed on incomplete scan/exit`）；计划 `.handoff/20261216-1450-plan-R1-12-13-14.md`
+  （强杀 leaseId 不回退 / Terminate 核创建时间 / 枚举与等待错误不装死）；等 verifier/Codex 复审 → 合并 → 部署。
+- **T80 抖动根因定了（只读，未修）**：`TestStateSnapshotConcurrentLoadWritesP95` 不是锁内回归——第 2 轮 delta
+  已达标，随后绝对上限 `slow.writeP95>2s` 判 2.817s 病态；共享 runner 负载下单轮可 2.8–10s，重跑即绿。
+  3 条修法都只改测试（见 12:05 卡）。（该观察也见 `AUTONOMY-STATE`/plan，属已授权范围，我按已有摘要整理写入，非本轮新决策。）
+- **approved=38 只读盘点完成**：`file`13 / `game`12 / `verify`8 / `image`4 / `runtime-batch`1，最老 12-01；
+  分「一次性验收可归档」与「每日/重复游戏文件任务」；**未处置**。
+- **Codex 未回 NextBatch alignment**（OUTBOX 最新 08:48）；本轮只读。
+- 线上：`/api/health` → `7089029`、pid 6608、uptime ≈2.2h → **11:47 左右又一次没记录的重启**
+  （部署日志最后 10:47:55、pid 22836）。未 push = 0；approved 仍 38；digest 13:59 跑、`jsonl` 0 字节。
+- 未验证：U1 R1-12/13/14 已提交未复审/未部署｜U2 T80 测试稳定性未修｜U3 approved=38 未处置｜U4 `tmp_*` 未清｜
+  U5 Codex 未回｜U6 11:47 未记录重启｜U7 digest 0 样本｜U8 research 两套真相（明天到期）/ lint 债 / `grant+start`｜
+  U9 **SendKey 仍未吊销（需用户）**｜U10 soak / 延期 1 条。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

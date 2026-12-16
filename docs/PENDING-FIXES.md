@@ -1366,4 +1366,28 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   有空看 `D:\qwen-image-2.1\C站发图.ps1` 昨天那次输出。
 - [ ] **P2 research 两套真相仍未定**（`/api/state.research` 仍 null；`nextAt=12-17 12:05` 明天到期）。
 - [ ] **P2 45 条 lint 债 / 真实大模型 `grant+start` / soak 无新一轮 / 延期 1 条无消费端**：延续。
+- [ ] **P2 T80 测试稳定性修复未做**（12:05 只读取证给出根因与 3 条修法）。
+- [ ] **P2 approved=38 只读盘点完、未处置**（按 kind/年龄/性质已分类）。
+- [ ] **P2 `tmp_*` 仍未清**（未授权）。
+- [ ] **P2 Codex 未回 NextBatch alignment**（等对方）。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-16 14:00（谷时收工；R1-10 上线，R1-12/13/14 在写）
+
+- [x] **P1 R1-10 仍 CONFIRMED P1**（**已修并上线**：`5d0931c` → 合并 `8a87aa9` → 10:47 部署 `7089029`）。
+- [ ] **P2 R1-12/13/14 已提交、未复审/未部署**：14:00 提交 `a50df8b`（`fix(process): bind explicit lease, verify
+  target identity, fail closed on incomplete scan/exit`）；计划 `.handoff/20261216-1450-plan-R1-12-13-14.md`
+  （强杀 leaseId 不回退 / Terminate 核创建时间 / 枚举与等待错误不装死）。
+  等 verifier/Codex 复审 → 合并 → 部署；**只读/模拟/记录型控制器，不操作真实进程**。
+- [ ] **P2 T80 测试稳定性修复未做**：`TestStateSnapshotConcurrentLoadWritesP95` 不是锁内回归——第 2 轮 delta 已达标，
+  随后绝对上限 `slow.writeP95>2s` 把 2.817s 判病态（共享 runner 负载下单轮可到 2.8–10s）。修法只改
+  `internal/api/state_snapshot_t80_test.go`：3 轮都跑取最小/中位数，或上限放宽到 5–10s，或 3 轮均超才失败；**保留 delta 回归**。
+- [ ] **P2 approved=38 仍未处置**：按 kind `file`13/`game`12/`verify`8/`image`4/`runtime-batch`1，最老 12-01；
+  分「一次性验收可归档」与「每日/重复游戏文件任务」两类。定规则（>N 天自动转 failed/归档）。
+- [ ] **P2 `tmp_*` 仍未清**（未授权）。
+- [ ] **P2 Codex 未回 NextBatch alignment**（OUTBOX 最新 08:48）；等对方，期间只读/观察。
+- [ ] **P2 11:47 左右又一次没记录的重启**：部署日志 10:47（pid 22836）vs 当前 pid 6608（uptime 2.2h）。
+  查清是 SCM、看门狗还是别的会话手动重启，补记录。
+- [ ] **P2 digest 多事件聚合仍未验**（13:59 跑过，`jsonl` 0 字节）。
+- [ ] **P2 research 两套真相（明天到期）/ 45 条 lint 债 / 真实大模型 `grant+start`**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

@@ -2639,3 +2639,43 @@ lease 生命周期清理（过期租约持有者已死就释放、cleanup 默认
 | U10 | 延期队列 1 条仍无消费端 | 仍是 12-07 那条、`reason` 空串 | 目录 1 个文件 | 加消费端或非空告警 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-16，谷时结束）· R1-10 上线，R1-12/13/14 已提交待复审
+
+09:00–14:00 共 **6 个提交**：R1-10 修完上线；12:05 做了 T80 抖动与 approved=38 的只读取证；
+13:56 立了 **R1-12/13/14 进程安全**的计划，**代码已在 14:00 由另一会话提交（`a50df8b`），尚未复审/合并/部署**。
+
+### 本窗口完成
+
+| 项 | 内容 |
+|---|---|
+| **R1-10 并发模型启动归属** | `5d0931c`（08:39）→ 合并 `8a87aa9`（10:19）→ 10:47 部署 `7089029`（部署日志 `10:47:58 done ok=True`，当时 pid 22836） |
+| T80 抖动只读取证 | 12:05 卡 `.handoff/20261216-1205-观察-T80与approved38.md`：`TestStateSnapshotConcurrentLoadWritesP95` **不是锁内回归**——第 2 轮 delta 已达标（−6.06s）才 break，随后绝对上限 `slow.writeP95 > 2s` 把 2.817s 判病态；根因是共享 runner 负载下单轮 P95 可到 2.8–10s；重跑 quality 全绿。给了 3 条修法（都只改测试），**未改** |
+| approved=38 只读盘点 | 同上卡：按 kind `file` 13 / `game` 12 / `verify` 8 / `image` 4 / `runtime-batch` 1；最老 2026-12-01；大致分「一次性验收/实验可归档」与「每日/重复游戏文件任务」两类；**未处置** |
+| R1-12/13/14 计划 | `.handoff/20261216-1450-plan-R1-12-13-14.md`：强杀显式 `leaseId` 消失后**不回退 `HolderLease`**（409 `lease_superseded`）；`Terminate` 同句柄核创建时间；枚举/等待错误不再当成功。**只读/模拟/记录型控制器，不操作真实进程** |
+
+### 线上与仓库
+
+- `/api/health` → `7089029`、pid **6608**、uptime 8,096s ≈ 2.2h → 也就是 **11:47 左右有一次没记录的重启**
+  （部署日志最后一次是 10:47:55，pid 22836）——与 12-10 那次同类，值得留意。
+- 未 push = **0**；`approved` 仍 **38**；leases=0；`digest` 13:59 跑过、`daily-digest.jsonl` 仍 **0 字节**；延期 1 条。
+- **工作树在收工时已干净**：13:56 那份「在写」的 R1-12/13/14 改动（`cmd/desktop/forcekill_binding_test.go`、
+  `internal/api/forcekill_test.go`、`internal/api/tasks/processes.go`、`internal/preempt/process.go`、
+  `internal/procctl/{other,windows}.go` 改 + 新增 `internal/api/forcekill_r112_r114_test.go`）已在 14:00 由另一会话提交为 `a50df8b`。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R1-12/13/14 已提交但未复审/未部署** | 14:00 另一会话提交 `a50df8b`（`fix(process): bind explicit lease, verify target identity, fail closed on incomplete scan/exit`）；计划 13:56 才立，尚无 verifier/Codex 复审、未合并、未上线 | `git log 10ef63c..HEAD`；`.handoff/20261216-1450-plan-R1-12-13-14.md` | 等复审/合并/部署按计划验收（只读/模拟/记录型控制器，不操作真实进程）；**部署前不碰** |
+| U2 | **T80 测试稳定性修复未做** | 根因已清（绝对上限 2s 在共享 runner 上误报；delta 那轮已达标）；三条修法都只改 `state_snapshot_t80_test.go` | 12:05 卡 §一 | 等授权/排期：3 轮都跑取最小值或中位数 / 绝对上限放宽到 5–10s / 3 轮均超才失败。**不删 delta 回归** |
+| U3 | **approved=38 仍未处置** | 只读盘点完成，无规则、无删除；cleanup 仍 dry-run | 12:05 卡 §二；`/api/state` | 定规则（如 >N 天 approved 自动转 failed/归档），把「一次性验收可归档」与「每日游戏任务」分开处理 |
+| U4 | `tmp_*` 仍未清 | 未授权 | 12:05 卡；R1-03 合并记录 | 等批准 |
+| U5 | Codex 未回「NextBatch alignment」 | OUTBOX 最新仍 08:48 的 Tailscale；12:05 卡写「Codex 尚未回」 | 12:05 卡 | 等对方；期间只读/观察 |
+| U6 | 11:47 左右又一次没记录的重启 | 部署日志 10:47（pid 22836）vs 当前 pid 6608（uptime 2.2h） | `logs/deploy-elevated.log`；`/api/health` | 查清是 SCM 恢复、看门狗还是别的会话手动重启，补记录 |
+| U7 | digest 多事件聚合仍未验 | 13:59 跑过，`jsonl` 0 字节（无失败样本） | `data\logs\daily-digest.jsonl` | 造 3 条（同 taskId×2 + 另 taskId×1）验「只发一条 + 聚合去重」 |
+| U8 | research 两套真相（明天到期）/ 45 条 lint 债 / 真实大模型 `grant+start` | 延续 | 见前 | 明天调研前定真相源；分批 triage；谷时桌面点一次「一键授权并启动」 |
+| U9 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U10 | soak 无新一轮 / 延期 1 条无消费端 | 延续 | 目录 | 定策略；加消费端或告警 |
+
+**本轮未改代码**（只读核查 + 文档；不碰另一会话的在写文件）；**没有暂停目标**（`get_goal` = null）。
