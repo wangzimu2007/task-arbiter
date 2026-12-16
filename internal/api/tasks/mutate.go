@@ -504,7 +504,9 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		sweepEvents, _ := preempt.Sweep(st, now)
 		after(func() { s.recordPreemptEvents(sweepEvents, "arbiter") })
 		// 未到期但 holder 已死的租约先回收：否则会让 acquire 误报 blocked_by_non_yieldable。
-		s.reapDeadLeases(st, now)
+		if reaped := s.reapDeadLeases(st, now); len(reaped) > 0 {
+			after(func() { s.recordReapedLeases(reaped) })
+		}
 
 		t := FindTask(st, req.ID)
 		if t == nil {
