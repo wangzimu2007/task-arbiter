@@ -57,9 +57,9 @@ type Server struct {
 	// relayAgg 是 relay 层的失败通知聚合器（按任务/标题，30 分钟窗口）。
 	relayAgg *relayAggregator
 
-	// R1-11：正在启动的本地模型（防止 stop-during-start 把租约先释放；内存态，重启清空）。
+	// 同一模型可能有多个请求通过预检。最后一个请求退出前，stop 不能释放启动中的租约。
 	localModelStartMu  sync.Mutex
-	localModelStarting map[string]bool
+	localModelStarting map[string]int
 }
 
 // httpMetricsRegistry 返回（必要时初始化）指标注册表。
