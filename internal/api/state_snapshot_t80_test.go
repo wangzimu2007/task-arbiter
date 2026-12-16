@@ -210,15 +210,15 @@ func runStateReadWriteLoad(t *testing.T, s *Server) loadResult {
 // 写 P95 不应因为探针变慢而显著变化（阈值 150ms）；修复前 5ms 探针 × 100 个持锁读，
 // 差值是几百毫秒量级。DB 竞争两组相同，所以对照只隔离探针的影响。
 func TestStateSnapshotConcurrentLoadWritesP95(t *testing.T) {
-	// 共享 CI runner 的调度抖动会让单轮 P95 偶发偏高；但真正的「探针在锁内采样」回归
-	// 会让 delta 稳定超阈值。因此固定跑 3 轮：delta 任一轮达标即通过（保留回归检测），
-	// 绝对上限改用 3 轮 slow.writeP95 的中位数，避免单轮高负载把测试判死。
+	// 共享 CI runner（尤其 -race）的调度抖动会让单轮 P95 偶发偏高；但真正的「探针在锁内
+	// 采样」回归会让 delta 稳定超阈值。因此固定跑 3 轮，**delta 取 3 轮中位数**与阈值比较：
+	//   - 单轮被调度尖峰打高（如 +1.7s）不影响中位数；
+	//   - 锁内采样回归三轮 delta 都超阈值 → 中位数仍超，必定 FAIL（保留回归检测）。
+	// 绝对上限同样取 3 轮 slow.writeP95 的中位数，避免单轮高负载把测试判死。
 	const attempts = 3
 	const limit = 150 * time.Millisecond
 	const absLimit = 2 * time.Second
-	var slowSamples []time.Duration
-	deltaPassed := false
-	var lastDelta, lastFast, lastSlow time.Duration
+	var slowSamples, deltas []time.Duration
 	for attempt := 1; attempt <= attempts; attempt++ {
 		fast := runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{}))
 		slow := runStateReadWriteLoad(t, newProbeTestServer(t, freeState(), slowProbe{d: 5 * time.Millisecond}))
@@ -227,17 +227,16 @@ func TestStateSnapshotConcurrentLoadWritesP95(t *testing.T) {
 				fast.readerOK, slow.readerOK, fast.writeOK, slow.writeOK)
 		}
 		delta := slow.writeP95 - fast.writeP95
-		lastDelta, lastFast, lastSlow = delta, fast.writeP95, slow.writeP95
+		deltas = append(deltas, delta)
 		slowSamples = append(slowSamples, slow.writeP95)
-		if delta <= limit {
-			deltaPassed = true
-		}
-		t.Logf("T80 压测第 %d/%d 轮：写 P95 零成本=%s，5ms=%s，delta=%s（阈值 %s）；读成功 %d/100 & %d/100",
+		t.Logf("T80 压测第 %d/%d 轮：写 P95 零成本=%s，5ms=%s，delta=%s（中位数阈值 %s）；读成功 %d/100 & %d/100",
 			attempt, attempts, fast.writeP95, slow.writeP95, delta, limit, fast.readerOK, slow.readerOK)
 	}
-	if !deltaPassed {
-		t.Fatalf("探针变慢把写 P95 拖慢了 %s（零成本=%s，5ms=%s，连续 %d 轮超阈值）：探针很可能又在锁内采样（T80 回归）",
-			lastDelta, lastFast, lastSlow, attempts)
+	sort.Slice(deltas, func(i, j int) bool { return deltas[i] < deltas[j] })
+	medianDelta := deltas[len(deltas)/2]
+	if medianDelta > limit {
+		t.Fatalf("探针变慢把写 P95 拖慢：3 轮 delta 中位数=%s > %s（各轮=%v）；探针很可能又在锁内采样（T80 回归，单轮尖峰不能解释三轮中位数）",
+			medianDelta, limit, deltas)
 	}
 	// 绝对上限只是防病态（DB 串行读 + 200 个请求）：取 3 轮 slow.writeP95 的中位数，
 	// 单轮受共享 runner 负载影响不代表回归。
