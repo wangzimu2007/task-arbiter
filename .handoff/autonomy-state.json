@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16T08:47:00+08:00",
+  "updatedAt": "2026-12-16T10:52:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "deployed-r1-03",
+  "currentPhase": "deployed-r1-10",
   "nextTaskId": "",
   "tasks": [
     {
@@ -463,9 +463,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-16T08:47:00+08:00",
-    "summary": "R1-03 经 A-1/Codex 双方复审 ACCEPT；合并 d17fe7f；全量 exit0/vet0/build0/CI 49684446007 success；部署 live e03762e（pid 54628，health ok；leases=0/pending=0）；旧二进制备份",
-    "next": "R1-10 并发同模型启动误删（P1，建议 Codex 主修/A-1 复审）；tmp_* 待用户授权清理；R1-11 非阻塞残余/38 approved 待议"
+    "at": "2026-12-16T10:52:00+08:00",
+    "summary": "R1-10 经 A-1 反向复审 ACCEPT；合并 8a87aa9；全量 exit0/vet0/build0；CI 49700734136 重跑后 success（首次 T80 压测 flake）；部署 live 7089029（pid 22836，health ok；leases=0/pending=0）；旧二进制备份",
+    "next": "R1-10 已上线；tmp_* 待授权清理；T80 压测稳定性观察；approved=38 历史债；R1-11 非阻塞残余/UI/CLI；下一批 findings 待排"
   },
   "waitingUntil": null,
   "blockedReason": null
