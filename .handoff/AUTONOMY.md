@@ -57,7 +57,8 @@
 
 **自动检查点部署（2026-12-16 用户授权）**：00:05/12:05/18:05 检查点**必须**先比对 `main` 与 live `/api/health.commit`：
 
-- 有“已合入 main + CI 绿”的未部署改动且上述门禁全满足 → **直接部署，不再等用户确认**：备份 `bin\arbiter.exe` → `scripts\deploy.ps1 -SkipDesktop -Force` → `health.ok=true` 且 `commit` 匹配 → `/api/state` 复验 → 写 `.handoff/<yyyyMMdd-HHmm>-部署-<短名>.md` → 更新 `autonomy-state.json` + `AUTONOMY-DIGEST.md`；成功属里程碑，可简报 2–3 行。
+- 若 main 相对 live 只有 `docs/`、`.handoff/`、README/注释等**非运行时文件**变更（`git diff --name-only <live>..main -- internal cmd scripts` 为空）→ 视为已部署，不重启服务；只更新 state/digest 记录并说明原因。
+- 有“已合入 main + CI 绿”的未部署**运行时**改动且上述门禁全满足 → **直接部署，不再等用户确认**：备份 `bin\arbiter.exe` → `scripts\deploy.ps1 -SkipDesktop -Force` → `health.ok=true` 且 `commit` 匹配 → `/api/state` 复验 → 写 `.handoff/<yyyyMMdd-HHmm>-部署-<短名>.md` → 更新 `autonomy-state.json` + `AUTONOMY-DIGEST.md`；成功属里程碑，可简报 2–3 行。
 - live 已最新 / 只有未合并候选 / 门禁不满足 → 跳过并在 state/digest 记原因，不强行重启。
 - 保留时段（canRun=false）也可做这种**只重启服务**的部署（前提：无 lease/pending/游戏/自动化/签到）；重型测试仍优先 free 窗口。
 - 失败（deploy 非 0、health 不匹配、state 异常）→ 立即还原备份并重启，写 blocked/回滚记录，不重复盲试。
