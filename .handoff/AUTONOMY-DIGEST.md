@@ -20,3 +20,4 @@
 - 2026-12-16 08:47：R1-03 双方复审 ACCEPT（M1 forecast/M2 docs 关闭）→ 合并 `d17fe7f` → 全量/vet/build/CI 绿 → 部署 live `e03762e`（pid 54628，health ok）；R1-10 仍 P1；tmp_* 未删。
 - 2026-12-16 10:52：R1-10 复审 ACCEPT → 合并 `8a87aa9` → 全量/vet/build 0 → CI `49700734136` 重跑 success（首次 T80 压测 flake）→ 部署 live `7089029`（pid 22836，health ok）；R1-03/R1-11 保留；tmp_* 未删。
 - 2026-12-16 12:12：检查点只读：T80 失败=绝对上限 2s 在共享 runner 负载下触发（delta 已达标、非探针锁内回归；重跑绿）；approved=38 盘点（file13/game12/verify8/image4/rt1；1–15d；建议一次性实验归档/重复任务去重/近期保留，待用户决定）；等 Codex 对齐回执与用户 tmp_*/T80 决定；未改代码/未部署。
+- 2026-12-16 15:42：calendar[] 一次性 date 修复（方案 A）A-1 直接实现、verifier 可合并 → 合并 `9927883` → 全量/vet/build 0 → CI `49743494971` success → 部署 live `8b9ccb6`（pid 40032，health ok）；验证 `ovr-e76250b2__0` 在 `state.calendar[]` 带 `date=2026-12-16`（calendar=23/with_date=9；循环块无 date）；`access` 仍 available；旧二进制备份；pending `task-729a64df` 未动。
