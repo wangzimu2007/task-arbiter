@@ -92,6 +92,11 @@ func (s *Server) ServeLocalModelStart(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, code, taskResp)
 		return
 	}
+	// 预检后可能有别的请求先建好了同批次任务。只有创建者能继续申请租约或清理任务。
+	if taskResp["idempotent"] == true {
+		apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("model_already_running", "该模型已有 holder/task"))
+		return
+	}
 	task, _ := taskResp["task"].(map[string]any)
 	taskID, _ := task["id"].(string)
 	if taskID == "" {
@@ -247,11 +252,13 @@ func (s *Server) ServeLocalModelStop(w http.ResponseWriter, r *http.Request) {
 func (s *Server) markLocalModelStarting(modelID string, on bool) {
 	s.localModelStartMu.Lock()
 	defer s.localModelStartMu.Unlock()
-	if s.localModelStarting == nil {
-		s.localModelStarting = map[string]bool{}
-	}
 	if on {
-		s.localModelStarting[modelID] = true
+		if s.localModelStarting == nil {
+			s.localModelStarting = make(map[string]int)
+		}
+		s.localModelStarting[modelID]++
+	} else if s.localModelStarting[modelID] > 1 {
+		s.localModelStarting[modelID]--
 	} else {
 		delete(s.localModelStarting, modelID)
 	}
@@ -260,7 +267,7 @@ func (s *Server) markLocalModelStarting(modelID string, on bool) {
 func (s *Server) isLocalModelStarting(modelID string) bool {
 	s.localModelStartMu.Lock()
 	defer s.localModelStartMu.Unlock()
-	return s.localModelStarting[modelID]
+	return s.localModelStarting[modelID] > 0
 }
 
 func (s *Server) findLocalModelTask(modelID string) *localModelTaskRef {
