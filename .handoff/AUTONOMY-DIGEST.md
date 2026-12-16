@@ -17,3 +17,4 @@
 - 2026-12-15 23:45：Codex R1-07/08 复审 ACCEPT_WITH_CHANGES；M1/M2 文案按 Codex 修复（不把未知写成仍在运行/不承诺宽限后必释放）合入 main `8fe7673`；CI `49576634797` success；R1-09 已在 main `d527fc4`；两批均未部署（live `2bb9310`）；待 Codex M1/M2 确认/部署授权。
 - 2026-12-15 23:58：Codex 对 R1-07/08 复审 ACCEPT_WITH_CHANGES；M1/M2 修复并获 Codex ACCEPT 关闭；R1-07/08+M1/M2+R1-09 已部署 live `9fa4222`（pid 38524，health ok）；旧二进制备份；leases=0/pending=0；未动桌面端。
 - 2026-12-16 00:32：R1-11 修完（stop 先确认再释放/幂等/启动中保护；verifier 两轮 must-fix 关闭）→ 合入 main `6130d07` → 部署 live `cd60bd9`（health ok；leases=0/pending=0；旧二进制备份）；下一步 R1-10/R1-03。
+- 2026-12-16 08:47：R1-03 双方复审 ACCEPT（M1 forecast/M2 docs 关闭）→ 合并 `d17fe7f` → 全量/vet/build/CI 绿 → 部署 live `e03762e`（pid 54628，health ok）；R1-10 仍 P1；tmp_* 未删。
