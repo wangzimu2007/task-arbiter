@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T01:05:00+08:00",
+  "updatedAt": "2026-12-17T01:12:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "root-fixes-merged-await-ci-lease-deploy",
+  "currentPhase": "rootfixes-merged-ci-green-deploy-blocked-by-wuwa-lease",
   "nextTaskId": "",
   "tasks": [
     {
@@ -465,11 +465,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T01:05:00+08:00",
-    "summary": "用户‘按你的判断根治’：T80 中位数 34925f5；W3 store.UpdateWithAudit 同事务（44db48c→2dbd5b2，触发器故障注入）；calendar ActiveOnDay Date + Window busy 往返（023ff89→6773c77）；stale approved 7d 清理（删 25，38→13，AUTONOMY §3）；main e82f680；各自全量/vet/build 0；CI 进行中；Wuwa-Lily-Phase2 租约至 01:45，部署待释放",
-    "next": "等 CI 绿 + lease 释放 → 备份 27fe16b 部署 main；回执/请 Codex 复核四项根治；桌面周/日/议程另卡；12:05 检查点"
+    "at": "2026-12-17T01:12:00+08:00",
+    "summary": "四项根治已合 main `0205235`、CI `49851136164`/`49851211429` success、合并后全量/vet/build 0；部署门禁被 `Wuwa-Lily-Phase2` 租约（task-f2cfe80b，holder 39924 存活，续到 02:05）占用，未抢；live 仍 `27fe16b`；旧备份 `arbiter-before-r1-12-13-postfix-20261216-2355.exe`；Codex 复核卡 `task/20261217-0115-codex-rootfixes-review` 已出待回",
+    "next": "Wuwa 租约释放后/12:05 自动检查点：备份 27fe16b→deploy.ps1 -SkipDesktop -Force→health/state（预期 live=main）；Codex 复核四项根治；桌面周/日/议程另卡"
   },
-  "waitingUntil": "2026-12-17T01:45:00+08:00",
+  "waitingUntil": "2026-12-17T12:05:00+08:00",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",

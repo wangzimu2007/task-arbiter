@@ -34,3 +34,4 @@
 - 2026-12-17 00:12：00:05 检查点——部署核对 live..main 仅 docs→不重启；**exclusive 线上 P2 acquire 实测 200**（lease-4ea86957/gpuCard gpu，release/delete 200；非独占 409 `20.0+2.0`）；leases/pending=0；旧 stale-lease 卡核对（LEASE-1/2 已覆盖，38 approved 待用户）；无 Codex 新回执；下次 12:05。
 - 2026-12-17 00:55：**根治三件**——T80 delta 中位数合并 `34925f5`；W3 回收审计改 `UpdateWithAudit` 同 SQLite 事务（`44db48c`→合并 `2dbd5b2`；审计失败→状态回滚测试）；approved>7d 检查点自动清理（AUTONOMY §3；本次删 25，38→13，1 skipped active lease）；旧 `stale-lease` 卡回复+done；CI 进行中，部署待 active lease 释放。
 - 2026-12-17 01:05：**四项根治**——T80 中位数 `34925f5`；W3 审计同事务 `UpdateWithAudit`（`2dbd5b2`）；calendar `ActiveOnDay` Date + `Window` busy 往返（`6773c77`）；stale approved 7d 检查点清理（删 25，38→13；旧卡 done）；main `e82f680`；CI 进行中；`Wuwa-Lily-Phase2` 租约至 01:45，部署待释放。
+- 2026-12-17 01:12：四项根治 main `0205235` 全量/vet/build 0；CI `49851136164`/`49851211429` success；**部署待 `Wuwa-Lily-Phase2` 租约释放（续到 02:05）**；live 仍 `27fe16b`；Codex 复核卡 `task/20261217-0115-codex-rootfixes-review`。
