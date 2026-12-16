@@ -861,3 +861,20 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U7 45 条 lint 债 / `grant+start`｜U8 **SendKey 仍未吊销（需用户）**｜U9 soak 无新一轮。
   清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-16 09:00 谷时收工
+
+- **验证计划已放行**：这一夜 20 个提交，R1 六批修完五批，每批都过 Codex 复审 / 独立 verifier + CI +
+  合并记录 + 部署记录（含回滚）：
+  - R1-02/04/01 → 合入 `0977592`，16:10 部署 `2bb9310`
+  - R1-07/08 + M1/M2（Codex `ACCEPT_WITH_CHANGES`→修复→关闭）+ R1-09 → `8fe7673`/`d527fc4`，23:58 部署 `9fa4222`
+  - R1-11（local-models stop 确认/幂等/启动中保护）→ `6130d07`，00:32 部署 `cd60bd9`
+  - R1-03（CPU 短任务槽位豁免，forecast 对齐准入）→ `d17fe7f`，08:47 部署 `e03762e`（pid 54628）
+- 代码量 47 文件 +1928/−117，**全后端**；桌面端没动（仍 12-12 的 `6398f4c6`=pin）。未 push = 0。
+- **唯一剩下的 R1 项**：`R1-10` 仍 CONFIRMED P1（下一批）；`tmp_*` 清理「不在本次批准范围」。
+- **回看 `CStation-Post`**：今早 09:00 exit 0（11.1s）——昨天 exit 1（40.4s）是偶发、已恢复，根因未查。
+- 未验证：U1 **R1-10（P1）未做**｜U2 `tmp_*` 清理未做｜U3 **38 个 approved 任务**仍挂着｜
+  U4 digest 仍无失败样本（`jsonl` 0 字节）｜U5 CStation 昨天 exit 1 根因｜U6 research 两套真相（明天调研）｜
+  U7 45 条 lint 债 / `grant+start` 大模型｜U8 **SendKey 仍未吊销（需用户）**｜U9 soak｜U10 延期 1 条无消费端。
+  清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

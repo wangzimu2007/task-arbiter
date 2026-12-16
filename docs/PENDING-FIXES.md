@@ -1351,3 +1351,19 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
   但那是后续/手工跑成功，不是自动重试；老 12-07 那条还在。加消费端或非空告警。
 - [ ] **P2 research 两套真相仍未定**（`/api/state.research` 仍 null）。
 - [ ] **P2 45 条 lint 债 / 真实大模型 `grant+start` / soak 无新一轮**：延续。
+
+## 2026-12-16 09:00（谷时收工；验证计划已放行，R1 五批上线）
+
+- [x] **P1 验证计划等用户批准**（**已放行**：R1 批次开始实施，每批都过 Codex 复审 / verifier + CI +
+  合并记录 + 部署记录；R1-02/04/01 → `2bb9310`、R1-07/08+M1/M2+R1-09 → `9fa4222`、R1-11 → `cd60bd9`、
+  R1-03 → `e03762e`）。
+- [ ] **P1 R1-10 仍是 CONFIRMED P1**：合并记录明说「`tmp_*` 清理不在本次批准范围；R1-10 维持 CONFIRMED P1，
+  下一批处理」。下一批先做 R1-10，同批把 `tmp_*` 清理拿来一起批。
+- [ ] **P2 38 个 approved 任务仍挂着**：cleanup 仍 dry-run，这几天一直 38；定「多久没动的 approved 自动转 failed/归档」。
+- [ ] **P2 digest 多事件聚合仍未验**：08:59 跑过，`daily-digest.jsonl` 仍 0 字节（无失败样本）。
+  造 3 条（同 taskId×2 + 另 taskId×1）验「只发一条 + 聚合去重」。
+- [ ] **P2 `CStation-Post` 昨天 exit 1 根因未查**：昨天 09:00 exit 1（40.4s），今天 09:00 已 exit 0（11.1s）——偶发已恢复。
+  有空看 `D:\qwen-image-2.1\C站发图.ps1` 昨天那次输出。
+- [ ] **P2 research 两套真相仍未定**（`/api/state.research` 仍 null；`nextAt=12-17 12:05` 明天到期）。
+- [ ] **P2 45 条 lint 债 / 真实大模型 `grant+start` / soak 无新一轮 / 延期 1 条无消费端**：延续。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

@@ -9,3 +9,5 @@
 - **2026-12-15 09:00**：谷时收工卡（20261215-0900-wrapup）：7 提交已部署（cleanup 预览 5/37 approved 未删、dead-holder 回收实测）；37 个 approved 未清理；digest 1 条样本；CStation-Post exit 1 待查；A-1 报告待 Codex。
 
 - **2026-12-15 14:00**：谷时收工卡（20261215-1400-wrapup）：等用户批准 R1 验证计划（25 项 P0=0/P1=14/P2=11，先 R1-02/R1-01）；digest 已消费并清空；Wuwa-Weekly-Garden 09:57 成功；approved 38；未改码。
+
+- **2026-12-16 09:00**：谷时收工卡（20261216-0900-wrapup）：验证计划已放行，R1 五批上线（2bb9310/9fa4222/cd60bd9/e03762e）；R1-10 仍 P1、tmp_* 未清；approved 38；digest 0 样本；CStation 今早 exit 0。
