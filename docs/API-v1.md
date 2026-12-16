@@ -30,6 +30,8 @@
 | 400 | `invalid_param` | 参数不合法（含请求体超过 1MB） | 修请求 |
 | 400 | `days/start/end required` | 课表/窗口缺字段 | 修请求 |
 | 404 | `task not found` / `debt not found` / `lease not found` | 对象不存在 | 停止 |
+| 404 | `task_not_found` | 显式 `taskId` 不存在（即使同时给了 `leaseId` 也不反查他任务；R1-12） | 停止/刷新 |
+| 404 | `lease_not_found` | 显式 `leaseId` 不存在（仅传 `leaseId` 时）或属于其他任务（R1-12） | 重新确认当前轮次 |
 | 409 | `not approved` | 任务还在 pending | **不跑**，等批准 |
 | 409 | `reserved_now` | 已进入保留时段 | **不跑** |
 | 409 | `signin_window` | 签到窗口占用前台（带 `retryAfterSec`） | 等到窗口结束再试 |
@@ -47,6 +49,7 @@
 | 409 | `force_kill_failed` | 强制终止部分/全部失败，任务转 needsManual（T22） | 人工处理或重试 |
 | 409 | `no_active_lease` | 强制终止时任务没有活跃租约（T22） | 刷新状态 |
 | 409 | `lease_superseded` | 显式 `leaseId` 对应的旧租约已不存在（可能已换轮/已完成）；拒绝回退当前租约（R1-12） | 重新确认当前轮次 |
+| 409 | `process_identity_unknown` | 强杀计划里存在身份未知的存活进程（缺少创建时间/父子关系不可信）；整单拒绝并保留租约（R1-13/14） | 人工确认或重试上报 |
 | 409 | `resource_busy` | 槽位/显存/内存/算力不足（带 `detail`） | 重试或等待 |
 | 409 | `lease_expired` | 续租时租约已过期 | 重新 acquire |
 | 409 | `not_repayable` | 归还令牌时资源不够 | 稍后再试 |

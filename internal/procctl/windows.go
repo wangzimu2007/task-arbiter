@@ -125,7 +125,9 @@ func (winController) Terminate(target preempt.ProcInfo) error {
 	if !ok {
 		return fmt.Errorf("无法读取目标创建时间，无法确认身份，拒绝终止 pid=%d", pid)
 	}
-	if d := actual.Sub(target.StartedAt); d > preempt.ProcessStartTolerance || d < -preempt.ProcessStartTolerance {
+	// R1-13：计划里的 ProcInfo 来自同一份系统快照，与句柄实测创建时间必须精确相等；
+	// 任何容差都会放过「计划后 PID 被快速复用」（新进程在 2 秒内顶替同一 PID）。
+	if !actual.Equal(target.StartedAt) {
 		return fmt.Errorf("目标身份不符（PID 可能已复用）：pid=%d 计划启动=%s 实测=%s，拒绝终止",
 			pid, target.StartedAt.Format(time.RFC3339Nano), actual.Format(time.RFC3339Nano))
 	}

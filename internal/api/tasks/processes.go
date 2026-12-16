@@ -471,6 +471,10 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 	var l *core.Lease
 	if taskID != "" {
 		t = FindTask(st, taskID)
+		// R1-12：显式 taskId 不存在时必须拒绝；禁止借 leaseId 反查到别的任务再继续。
+		if t == nil {
+			return nil, http.StatusNotFound, errBody("task_not_found", "任务不存在"), nil
+		}
 	}
 	if leaseID != "" {
 		l = findLeaseByID(st, leaseID)
@@ -479,16 +483,21 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 		}
 	}
 	if t == nil && l != nil {
+		// 只传 leaseId：允许按租约所属任务定位；只在 taskId 为空时走这里。
 		t = FindTask(st, l.TaskID)
 	}
 	if t == nil {
+		if leaseID != "" {
+			return nil, http.StatusNotFound, errBody("lease_not_found", "租约不存在"), nil
+		}
 		return nil, http.StatusNotFound, errBody("task_not_found", "任务不存在"), nil
 	}
 	if l == nil && leaseID != "" {
 		// R1-12：调用方显式确认的是旧租约；旧租约消失（换轮/已完成）时绝不回退到
 		// 当前 HolderLease，否则用户的确认会被作用到新一轮任务。
-		if preempt.ForceKillSucceeded(t) && recordedForceKillLeaseID(t) == leaseID {
-			ev := duplicateEvent(t, leaseID, "同一租约的强杀成功结果已落库")
+		// 幂等只在「同一快照」成立时返回：与 force.go CheckForceKillCAS 的 Already 同判据。
+		if verdict, reason := preempt.CheckForceKillCAS(t, leaseID, nil); verdict == preempt.ForceKillCASAlready {
+			ev := duplicateEvent(t, leaseID, reason)
 			return nil, http.StatusOK, map[string]any{
 				"ok":             true,
 				"alreadyApplied": true,
@@ -496,6 +505,7 @@ func (s *Server) prepareForceKill(taskID, leaseID, byTaskID, reason, actor strin
 				"status":         string(t.Status),
 				"task":           t,
 				"forceKill":      recordedForceKillRecord(t),
+				"detail":         reason,
 			}, &ev
 		}
 		return nil, http.StatusConflict, errBody("lease_superseded",
@@ -624,6 +634,10 @@ func forceKillPlanError(err error) (int, map[string]any) {
 	case errors.Is(err, preempt.ErrRootNotOwned):
 		return http.StatusConflict, errBody("process_not_owned",
 			"根进程启动时间与上报不符（PID 可能已被复用），拒绝强制终止")
+	case errors.Is(err, preempt.ErrProcessIdentityUnknown):
+		// R1-13/14：存活进程缺创建时间/父子关系不可信 = 未知身份，不杀、保留租约。
+		return http.StatusConflict, errBody("process_identity_unknown",
+			"存在无法确认身份的存活进程（缺少创建时间或父子关系不可信）；拒绝强制终止并保留租约，请人工处理")
 	case errors.Is(err, preempt.ErrHolderUnknown):
 		return http.StatusForbidden, errBody("holder_unknown",
 			"租约没有记录调用方进程 PID（holderPid 未知），无法证明进程归属，拒绝强制终止")

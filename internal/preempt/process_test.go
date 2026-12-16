@@ -101,10 +101,10 @@ func TestPlanForceKillRootOwnership(t *testing.T) {
 		t.Fatalf("实测启动晚于上报应拒绝，got %v", err)
 	}
 
-	// 3) 读不到启动时间 → 无法排除 PID 复用，拒绝。
+	// 3) 读不到启动时间 → 无法排除 PID 复用，拒绝（R1-14：未知身份，与「确认不归属」区分）。
 	unknown := []ProcInfo{proc(100, testWrapperPID, "powershell.exe")}
-	if _, err := PlanForceKill(report, unknown, nil, 0, testWrapperPID); !errors.Is(err, ErrRootNotOwned) {
-		t.Fatalf("启动时间未知应拒绝，got %v", err)
+	if _, err := PlanForceKill(report, unknown, nil, 0, testWrapperPID); !errors.Is(err, ErrProcessIdentityUnknown) {
+		t.Fatalf("启动时间未知应拒绝为 identity unknown，got %v", err)
 	}
 
 	// 4) 上报不带启动时间但实测早于上报（正常情况）→ 允许。

@@ -48,7 +48,8 @@ func (f *fakeProcController) Terminate(target preempt.ProcInfo) error {
 		if target.StartedAt.IsZero() || f.procs[i].StartedAt.IsZero() {
 			return fmt.Errorf("目标启动时间未知，无法确认身份，拒绝终止 pid=%d", target.PID)
 		}
-		if d := f.procs[i].StartedAt.Sub(target.StartedAt); d > preempt.ProcessStartTolerance || d < -preempt.ProcessStartTolerance {
+		// R1-13：与真实控制器同口径，精确匹配创建时间；1 秒内快速复用也必须拒绝。
+		if !f.procs[i].StartedAt.Equal(target.StartedAt) {
 			return fmt.Errorf("目标身份不符（PID 可能已复用）：pid=%d", target.PID)
 		}
 		break
