@@ -253,8 +253,24 @@ network 租约发 `yield_requested`；低任务 wrapper 收到让路后退出，
 holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 `/api/state.leases` 的 `networkWeight/networkClass/networkKBps` 是实际值；旧租约缺省按 `stream` 兼容。
 
-**CPU 短任务（CARD-A Phase3）**：`durationMin<=15` 且不声明 `foreground` 的任务不占 CPU int 槽位，
-但仍受内存/GPU/前台等其它闸门约束。
+**CPU 短任务（CARD-A Phase3）**
+
+普通任务声明了正数 `resources.cpu`，`durationMin` 在 1 至 15 分钟内（含两端）且未声明
+`foreground` 时，只免 CPU 槽位。内存探针、扣除借出资源后的可用内存、总体 CPU 利用率
+和任务所需的 GPU 等条件仍按原策略判断。任务仍计入 `settings.maxConcurrentTasks`。
+声明 16 分钟及以上、时长未知或声明前台的任务不享受该豁免。签到走独立准入规则，
+即使跳过准入检查，发出的租约也按声明计入 CPU 槽位。
+
+`GET /api/state` 中的 `leases[].cpuSlotExempt` 是可选布尔值，在发放租约时确定。
+`true` 表示该租约占用 0 个 CPU 槽位，`leases[].resources.cpu` 仍保留声明数量。
+字段为 `false` 或缺失时按声明数量计入。旧租约不回算、不批量迁移，续期或修改 TTL
+不会重新判定。排程预测沿用已有租约的标记，对待排任务按声明时长判定，历史估时只改变预测区间。
+
+客户端应读取 `usage.cpu` 或 `cpuSlots.used`，直接累加 `resources.cpu` 会高估占用。
+例如容量为 1，只有一份声明 `cpu=1` 且 `cpuSlotExempt=true` 的租约时，已用为 0，
+`cpuSlots.free`、`ledger.cpu.slotsFree` 和 `GET /api/free-slots` 的 `slots.cpu.free` 均为 1。
+`ledger.cpu.verdict` 描述整体槽位与利用率状态。即使槽位已满，符合豁免条件的任务仍可申请，
+最终结果以 `acquire` 为准。
 
 `usage.cpu` / `cpuSlots` 是**租约槽位（名额）**，不是 CPU 占用率；CPU 占用率看 `ledger.cpu.utilTotalPct`。
 2026-12-02 实测误报：机器 24 逻辑核、总 CPU 12.6%、单核 core12 88%，arbiter 账面

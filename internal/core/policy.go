@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -262,13 +263,24 @@ func CPUVerdictOf(slotsFree, utilPct, gatePct int) string {
 // 计划任务/自动链可在用户不在时合法获取前台；用户回来输入后立即恢复保护。
 const ForegroundIdleBypassSec int64 = 300
 
+// CPUSlotExempt 仅对不占前台的短任务免收 CPU 槽位。未知时长按普通任务处理。
+func (t *Task) CPUSlotExempt() bool {
+	_, foreground := t.Resources["foreground"]
+	return t.Resources["cpu"] > 0 && t.DurationMin > 0 && t.DurationMin <= 15 && !foreground
+}
+
 func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 	if st == nil || t == nil {
 		return false, "任务或状态为空"
 	}
 
-	// 1) 槽位
-	if ok, why := Allocate(st.Leases, t.Resources, CapacityOf(st)); !ok {
+	// 1) 只从槽位需求移除 CPU。后面的内存和 CPU 利用率检查仍读完整声明。
+	slots := t.Resources
+	if t.CPUSlotExempt() {
+		slots = maps.Clone(slots)
+		delete(slots, "cpu")
+	}
+	if ok, why := Allocate(st.Leases, slots, CapacityOf(st)); !ok {
 		return false, why
 	}
 
@@ -444,7 +456,7 @@ func Blockers(leases []Lease, need map[string]int) []Lease {
 	var out []Lease
 	for _, l := range leases {
 		for res := range need {
-			if _, ok := l.Resources[res]; ok {
+			if _, ok := l.Resources[res]; ok && l.countsSlot(res) {
 				out = append(out, l)
 				break
 			}
