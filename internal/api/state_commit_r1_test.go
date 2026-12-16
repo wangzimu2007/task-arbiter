@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -272,6 +273,101 @@ func TestR1_06_OtherWriters(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestW3EarlyReapAudit 以主状态的提交结果为准，覆盖回滚、重试和仍会提交的 409。
+func TestW3EarlyReapAudit(t *testing.T) {
+	const kind = "lease_reaped_dead_holder"
+	for _, tc := range []struct {
+		name, batch      string
+		failAt, wantCode int
+	}{
+		{"save_failure_then_retry", "w3", 1, 200},
+		{"committed_acquire", "w3", 0, 200},
+		{"committed_conflict", "other", 0, 409},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t, freeState(), goodProbe())
+			s.DurationLog, s.NotifyEventsSync = os.DevNull, true
+			s.HolderPIDAlive = func(pid int) bool { return pid != 9101 && pid != 9102 }
+			id := createTaskT21(t, s, map[string]any{
+				"title": "requester", "resources": []string{"gpu"}, "durationMin": 10, "batchId": "w3",
+			})
+			req := map[string]any{"id": id, "batchId": tc.batch}
+			expires := core.TimeOf(s.Now().Add(time.Hour))
+			if err := s.Store.Update(func(st *core.State) error {
+				for i, resource := range []string{"gpu", "cpu", "cpu"} {
+					name := fmt.Sprintf("holder-%d", i)
+					l := core.Lease{ID: "lease-" + name, TaskID: name, Title: name, HolderPID: 9101 + i,
+						Resources: map[string]int{resource: 1}, ExpiresAt: expires}
+					st.Leases = append(st.Leases, l)
+					st.Tasks = append(st.Tasks, core.Task{ID: name, Title: name, LeaseID: l.ID,
+						Resources: l.Resources, Status: core.TaskRunning})
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			load := func() *core.State {
+				t.Helper()
+				st, err := s.Store.Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				return st
+			}
+			before := load()
+			read := r106Watch(t, s, tc.failAt)
+			if tc.failAt == 1 {
+				code, out := post(t, s, "/api/acquire", req)
+				attempts, commits := read()
+				events := eventCount(t, s.Store, kind)
+				unchanged := reflect.DeepEqual(before, load())
+				t.Logf("W3: HTTP=%d attempts=%d commits=%d unchanged=%t reapedAudit=%d", code, attempts, commits, unchanged, events)
+				if code != 500 || out["error"] != "internal_error" || attempts != 1 || commits != 0 || !unchanged {
+					t.Fatal("首次保存失败应返回 500，任务和租约均不变")
+				}
+				if events != 0 {
+					t.Fatalf("回滚后仍出现 %d 条提前回收审计", events)
+				}
+			}
+
+			// 再请求一次，已回收租约不得重复记账，存活租约不得被误记。
+			for round := 1; round <= 2; round++ {
+				code, out := post(t, s, "/api/acquire", req)
+				st := load()
+				attempts, commits := read()
+				events := recentEventsByKind(t, s, kind)
+				t.Logf("W3: round=%d HTTP=%d attempts=%d commits=%d reapedAudit=%d", round, code, attempts, commits, len(events))
+				if code != tc.wantCode || commits != round || attempts != int64(round+tc.failAt) {
+					t.Fatalf("提交结果不符，error=%v", out["error"])
+				}
+				if code == 409 && out["error"] != "batch_mismatch" {
+					t.Fatalf("预期 batch_mismatch，得到 %v", out["error"])
+				}
+				if (core.HolderLease(st.Leases, id) != nil) != (code == 200) {
+					t.Fatal("新租约与请求结果不一致")
+				}
+				if core.HolderLease(st.Leases, "holder-2") == nil || len(events) != 2 {
+					t.Fatal("应保留存活租约，且只为两个已回收租约写审计")
+				}
+				for i := 0; i < 2; i++ {
+					name := fmt.Sprintf("holder-%d", i)
+					j := slices.IndexFunc(st.Tasks, func(task core.Task) bool { return task.ID == name })
+					if j < 0 || st.Tasks[j].Status != core.TaskFailed || st.Tasks[j].FailureReason != core.DeadHolderReapReason ||
+						st.Tasks[j].LeaseID != "" || core.HolderLease(st.Leases, name) != nil {
+						t.Fatalf("%s 的任务和租约未完成回收", name)
+					}
+					k := slices.IndexFunc(events, func(e EventDetail) bool { return e.Fields["leaseId"] == "lease-"+name })
+					if k < 0 || events[k].Actor != "arbiter" || events[k].Fields["taskId"] != name ||
+						events[k].Fields["title"] != name || events[k].Fields["holderPid"] != float64(9101+i) ||
+						events[k].Fields["expiresAt"] != expires.Format() || events[k].Fields["reason"] != core.DeadHolderReapReason {
+						t.Fatalf("%s 的回收审计缺失或字段不符", name)
+					}
+				}
+			}
+		})
 	}
 }
 
