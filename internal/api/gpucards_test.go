@@ -382,3 +382,39 @@ func t49FindTask(st map[string]any, id string) map[string]any {
 	}
 	return nil
 }
+
+// TestGPUExclusiveHeadroomCardMode：卡模式真实 acquire 路径——
+// exclusiveGpu=true 用 0.5GB 余量（20.0+0.5 ≤ 21.22 放行）；非独占仍 2.0GB（20.0+2.0 拒绝）。
+func TestGPUExclusiveHeadroomCardMode(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	// 两张独显各 24GB、已用 2.78GB → 真可用 21.22GB；image 需 20.0GB。
+	s.Devices = t49Devices(
+		t49Discrete(0, "RTX 5090 Laptop GPU", 24, 2.78, 5),
+		t49Discrete(1, "RTX 4090", 24, 2.78, 5),
+	)
+
+	exID := t49CreateTask(t, s, map[string]any{
+		"title": "exclusive-headroom", "resources": map[string]int{"gpu": 1, "cpu": 1},
+		"kind": "image", "durationMin": 45, "priority": "P2", "exclusiveGpu": true,
+	})
+	code, body, lease := t49Acquire(t, s, exID)
+	if code != http.StatusOK {
+		t.Fatalf("exclusiveGpu=true 需 20.0+0.5=20.5，真可用 21.22 应 acquire 成功：%d %v", code, body)
+	}
+	if lease["gpuCard"] != "gpu" {
+		t.Fatalf("exclusive 任务应落到默认卡 gpu：%v", lease)
+	}
+
+	// 非独占：两张卡都放不下 20.0+2.0=22（exclusive 已占一张，另一张也只剩 21.22）→ 仍拒绝。
+	nonexID := t49CreateTask(t, s, map[string]any{
+		"title": "nonexclusive-headroom", "resources": map[string]int{"gpu": 1, "cpu": 1},
+		"kind": "image", "durationMin": 45, "priority": "P2", "exclusiveGpu": false,
+	})
+	code, body = post(t, s, "/api/acquire", map[string]any{"id": nonexID, "ttlMin": 5})
+	if code != http.StatusConflict || body["error"] != "resource_busy" {
+		t.Fatalf("非独占仍应按 2.0GB 余量拒绝：%d %v", code, body)
+	}
+	if detail, _ := body["detail"].(string); !strings.Contains(detail, "20.0+2.0") {
+		t.Fatalf("非独占拒绝原因应显示 20.0+2.0：%q", detail)
+	}
+}
