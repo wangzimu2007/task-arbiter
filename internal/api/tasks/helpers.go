@@ -217,6 +217,24 @@ func decideApprovalLegacy(st *core.State, t *core.Task, now time.Time) approvalD
 	return approvalDecision{Allow: false, Code: "pending_reserved", Reason: "保留时段，需要批准", Source: "timetable"}
 }
 
+// invalidateStaleApproval 是 R3-V3 C11 / R2-18 的统一失效入口：在 acquire 最前面、
+// 任何显式批准/状态/依赖/冷却早退之前调用。只有「status=approved 且批准已不新鲜」的
+// 任务被失效：写 ApprovalInvalidatedAt、清空 ApprovedAt/TTL/scope，并转为 pending，
+// 使桌面 pending 列表/审批入口可见（可按原 ID 重批）。普通未批准 pending 不受影响；
+// done/failed/running/preempted 的任务不因历史 ApprovedAt 被改写。
+func invalidateStaleApproval(st *core.State, t *core.Task, now time.Time) bool {
+	if t == nil || t.Status != core.TaskApproved || t.ApprovedAt == nil || approvalFresh(st, t, now) {
+		return false
+	}
+	at := core.TimeOf(now)
+	t.ApprovalInvalidatedAt = &at
+	t.ApprovedAt = nil
+	t.ApprovalTTLMin = 0
+	t.ApprovalScope = ""
+	t.Status = core.TaskPending
+	return true
+}
+
 func approvalFresh(st *core.State, t *core.Task, now time.Time) bool {
 	ttl := time.Hour
 	if t.ApprovalTTLMin > 0 {

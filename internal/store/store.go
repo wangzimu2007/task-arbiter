@@ -37,6 +37,11 @@ type DB struct {
 	sql  *sql.DB
 	path string
 	mu   sync.Mutex // 串行化所有「读-改-写」，避免丢更新
+	// writeGate 是维护期写屏障（R3-V3 C10 / R2-08）：普通状态写（Save/Update*/UpdateWithAudit）
+	// 取读锁；恢复流程（WithMaintenance）取写锁，保证「预检→预备份→替换→迁移→失败回滚」期间
+	// 没有任何状态写能提交后被回滚覆盖。只覆盖状态写入口；审计 AppendEvent 与快照/迁移本身
+	// 不取此闸（避免恢复内部自锁）；approve/acquire 等均经状态写入口，故被覆盖。
+	writeGate sync.RWMutex
 
 	// auditMu 串行化审计事件的「读上一条哈希 + 写新事件」（T51）。
 	//
@@ -140,7 +145,15 @@ func boolInt(b bool) int {
 }
 
 // Save 全量替换保存（单事务）。只读连接（OpenReadOnly）一律拒绝写。
+// R3-V3 C10：公开 Save 取维护期读锁；Update* 内部走 saveState（不再嵌套取锁）。
 func (d *DB) Save(st *core.State) error {
+	d.writeGate.RLock()
+	defer d.writeGate.RUnlock()
+	return d.saveState(st)
+}
+
+// saveState 是 Save 的无闸实现（调用方已持 writeGate 读锁或处于维护写锁内）。
+func (d *DB) saveState(st *core.State) error {
 	if d.readonly {
 		return errors.New("只读连接不允许写库")
 	}
@@ -428,6 +441,8 @@ func (d *DB) each(q string, cb func(key string, raw []byte) error) error {
 
 // Update 在互斥下执行「读-改-写」；fn 返回 error 时不保存。
 func (d *DB) Update(fn func(*core.State) error) error {
+	d.writeGate.RLock()
+	defer d.writeGate.RUnlock()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, err := d.Load()
@@ -437,11 +452,13 @@ func (d *DB) Update(fn func(*core.State) error) error {
 	if err := fn(st); err != nil {
 		return err
 	}
-	return d.Save(st)
+	return d.saveState(st)
 }
 
 // UpdateIf 只在 changed 返回 true 时保存（过期清理用，避免每分钟空写）。
 func (d *DB) UpdateIf(changed func(*core.State) bool) error {
+	d.writeGate.RLock()
+	defer d.writeGate.RUnlock()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, err := d.Load()
@@ -451,11 +468,13 @@ func (d *DB) UpdateIf(changed func(*core.State) bool) error {
 	if !changed(st) {
 		return nil
 	}
-	return d.Save(st)
+	return d.saveState(st)
 }
 
 // UpdateAlways 无论结果都保存（用于"返回 409 但确实写了标记"的场景，如让路请求）。
 func (d *DB) UpdateAlways(fn func(*core.State)) error {
+	d.writeGate.RLock()
+	defer d.writeGate.RUnlock()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, err := d.Load()
@@ -463,7 +482,7 @@ func (d *DB) UpdateAlways(fn func(*core.State)) error {
 		return err
 	}
 	fn(st)
-	return d.Save(st)
+	return d.saveState(st)
 }
 
 // AuditFunc 登记一条要写进 events 表的审计事件（由 UpdateWithAudit 在同一个 SQLite
@@ -484,6 +503,8 @@ func (d *DB) UpdateWithAudit(fn func(*core.State, AuditFunc) error) error {
 	if d.readonly {
 		return errors.New("只读连接不允许写库")
 	}
+	d.writeGate.RLock()
+	defer d.writeGate.RUnlock()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, err := d.Load()

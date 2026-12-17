@@ -230,17 +230,43 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	m := s.backupManager()
-	// 恢复期间压住所有 HTTP 写：否则别的请求可能先 Load 出旧状态、恢复后又把它
-	// Save 回去（Save 是全量替换，会静默覆盖刚恢复的数据）。
+	// R3-V3 C10 / R2-08：整个恢复（预备份→替换→迁移→失败回滚）在「服务锁 + store 维护期
+	// 写屏障」内完成。以前在迁移失败后先释放服务锁、再重新取锁回滚；两锁之间排队的写
+	// （含 approve.go 直接 Store.Update、绕过服务锁的入口）可能已成功提交，随后被回滚
+	// 覆盖。维护期写屏障覆盖所有状态写入口，回滚完成前不会有成功写入被吞掉。
+	var (
+		pre         string
+		err         error
+		mrep        *store.MigrationReport
+		merr        error
+		rolledBack  bool
+		rollbackErr string
+	)
 	s.Lock()
-	pre, err := m.RestoreWith(name, req.Passphrase)
-	var mrep *store.MigrationReport
-	var merr error
-	if err == nil {
+	werr := s.Store.WithMaintenance(func() error {
+		pre, err = m.RestoreWith(name, req.Passphrase)
+		if err != nil {
+			return nil
+		}
 		// 2026-12-03：恢复旧 schema 备份后自动迁移，避免依赖人工重启服务。
 		mrep, merr = s.Store.MigrateTo(store.SchemaVersion)
-	}
+		if merr != nil && pre != "" {
+			// 回滚仍在同一维护窗内：仍用 RestoreWith 走预检/解密/预备份/替换；若回滚本身
+			// 失败（如空间不足），保留 preRestoreBackup 供人工恢复，并如实返回 rollbackError。
+			if _, rerr := m.RestoreWith(pre, ""); rerr != nil {
+				rollbackErr = rerr.Error()
+			} else {
+				rolledBack = true
+			}
+		}
+		return nil
+	})
 	s.Unlock()
+	if werr != nil {
+		s.NotifyBackupFailure("恢复", werr.Error())
+		writeJSON(w, http.StatusInternalServerError, errBody("restore_failed", "恢复维护期异常："+werr.Error()))
+		return
+	}
 
 	if err != nil {
 		// T58：恢复失败同样通知（critical）。恢复前已自动备份/失败回滚，主库安全。
@@ -271,20 +297,8 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if merr != nil {
-		// R2-08 / R3-V1 C2：替换已提交但后续迁移失败时，主库已被改；此时自动回滚到恢复前
-		// 备份（pre-restore），并把 preRestoreBackup / rolledBack 明确返回；回滚失败也给出
-		// 手工恢复入口，不再只报“请重启服务”。
-		rolledBack := false
-		rollbackErr := ""
-		if pre != "" {
-			s.Lock()
-			if _, rerr := m.RestoreWith(pre, ""); rerr != nil {
-				rollbackErr = rerr.Error()
-			} else {
-				rolledBack = true
-			}
-			s.Unlock()
-		}
+		// R2-08 / R3-V1 C2 / R3-V3 C10：替换已提交但后续迁移失败 → 在同一维护窗内自动回滚
+		// 到 pre-restore；响应带 preRestoreBackup / rolledBack，失败带 rollbackError 与人工入口。
 		detail := "备份已恢复，但 schema 自动迁移失败：" + merr.Error()
 		switch {
 		case rolledBack:

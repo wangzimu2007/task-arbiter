@@ -39,21 +39,26 @@ func ApproveTaskAsTTLWithReason(base *apibase.Server, id string, ttlMin int, act
 	var body map[string]any
 	code := http.StatusOK
 	var approved *core.Task
+	var priorStatus core.TaskStatus
+	var reapproval bool
+	var invalidatedAt *core.Time
 	err := base.Store.Update(func(st *core.State) error {
 		t := FindTask(st, id)
 		if t == nil {
 			code, body = http.StatusNotFound, errBody("task_not_found", "任务不存在")
 			return apibase.ErrSkipSave
 		}
-		// 只有 pending 能批准；另允许「批准已失效的 approved」重新批准：acquire 发现批准
-		// 过期/负年龄/未来/scope 变化时会置 ApprovalInvalidatedAt 并清空 ApprovedAt（状态仍
-		// approved，避免把 409 语义改成 not approved），此时人工/桌面重新 /api/approve 应能
-		// 恢复批准（R2-18 / B5）。普通已批准任务（无失效标记）仍 409 bad_state，保持既有语义。
+		// 只有 pending 能批准；另保留对「旧版遗留的 approved+失效标记」重批兼容：
+		// R3-V3 C11 起 acquire 失效会把任务转为 pending（桌面 pending 列表可见），普通
+		// pending 直接可批；普通已批准任务（无失效标记）仍 409 bad_state，保持既有语义。
 		reapprovable := t.Status == core.TaskApproved && t.ApprovalInvalidatedAt != nil
 		if t.Status != core.TaskPending && !reapprovable {
 			code, body = http.StatusConflict, errBody("bad_state", "只有 pending 能批准，当前 "+string(t.Status))
 			return apibase.ErrSkipSave
 		}
+		priorStatus = t.Status
+		reapproval = t.ApprovalInvalidatedAt != nil
+		invalidatedAt = t.ApprovalInvalidatedAt
 		now := base.CurTime()
 		t.Status = core.TaskApproved
 		at := core.TimeOf(now)
@@ -74,8 +79,14 @@ func ApproveTaskAsTTLWithReason(base *apibase.Server, id string, ttlMin int, act
 		detail := map[string]any{
 			"id":    approved.ID,
 			"title": approved.Title,
-			"from":  string(core.TaskPending),
+			"from":  string(priorStatus), // 真实前态：普通 pending / （兼容旧状态）approved+失效标记
 			"to":    string(core.TaskApproved),
+		}
+		if reapproval {
+			detail["reapproval"] = true
+			if invalidatedAt != nil {
+				detail["approvalInvalidatedAt"] = *invalidatedAt
+			}
 		}
 		if reason != "" {
 			detail["reason"] = reason

@@ -525,6 +525,14 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if t == nil {
 			return http.StatusNotFound, errBody("task_not_found", "任务不存在")
 		}
+		// R3-V3 C11 / R2-18：批准有效性在 acquire 最前面统一评估并失效（同一 now/同一 scope），
+		// 早于显式批准检查、状态检查、依赖/冷却/并发等所有可能提前返回的分支。否则：
+		//   - 过期批准仍会被 taskExplicit 当成显式批准（显式动作越权）；
+		//   - 过期取租先被依赖/冷却挡住后再回拨时钟，旧批准可能复活；
+		//   - 失效后仍 approved，桌面 pending 列表看不到重批入口。
+		// 失效 → pending + ApprovalInvalidatedAt；下面「invalidated pending」分支保留
+		// 409 pending_reserved（保留时段）与独立放行理由（可用时段等）语义。
+		invalidateStaleApproval(st, t, now)
 		if req.Execution != nil && requiresExplicit(req.Execution.Module, req.Execution.Action) && !taskExplicit(t) {
 			return http.StatusForbidden, errBody("explicit_approval_required", "该动作需要用户显式批准：请先在桌面端批准任务")
 		}
@@ -624,9 +632,21 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					"detail": "runtime batch 需要桌面端批准后才能 acquire",
 				}
 			}
-			// v1 的原文案就是这个（不带 code 风格），客户端按字符串判断
-			return http.StatusConflict, map[string]any{
-				"error": "not approved", "status": string(t.Status),
+			// R3-V3 C11：失效后被转为 pending 的任务，保留 409 pending_reserved（保留时段）
+			// 语义；若存在独立放行理由（可用时段/manual/预批准等）仍可放行，不伪造 ApprovedAt。
+			if t.Status == core.TaskPending && t.ApprovalInvalidatedAt != nil {
+				if d := decideApproval(st, t, now); !d.Allow {
+					return http.StatusConflict, map[string]any{
+						"error": "reserved_now", "code": d.Code,
+						"detail":   "已进入保留时段，需要批准（原批准已失效，请重新批准）",
+						"decision": map[string]any{"effect": "defer", "code": d.Code, "reason": d.Reason, "source": d.Source},
+					}
+				}
+			} else {
+				// v1 的原文案就是这个（不带 code 风格），客户端按字符串判断
+				return http.StatusConflict, map[string]any{
+					"error": "not approved", "status": string(t.Status),
+				}
 			}
 		}
 		// T24 任务队列 DAG 的三道闸（都在批准之后、资源判定之前，错误码各自独立）：
@@ -662,17 +682,6 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				"failed":    apibase.OrEmpty(ds.Failed),
 				"missing":   apibase.OrEmpty(ds.Missing),
 			}
-		}
-		// R2-18 / R3-V1 B5：批准一旦不再新鲜（过期 / 负年龄 / 未来 ApprovedAt /
-		// 日程 scope 变化），立即从任务上失效；否则“先过期、后把时钟回拨到仍为正
-		// 年龄的区间”会让已过期批准重新生效。失效会随本次 409 一起持久化
-		// （acquire 走 persistRejection=true），之后只能重新 /api/approve。
-		if t.ApprovedAt != nil && !approvalFresh(st, t, now) {
-			at := core.TimeOf(now)
-			t.ApprovalInvalidatedAt = &at
-			t.ApprovedAt = nil
-			t.ApprovalTTLMin = 0
-			t.ApprovalScope = ""
 		}
 		signin := isSigninTask(st, t)
 		networkClass := core.NetworkClassForTask(t)
