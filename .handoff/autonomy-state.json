@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T12:10:00+08:00",
+  "updatedAt": "2026-12-17T12:18:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "s1s2-c1c2-live-e29969e-wait-codex",
+  "currentPhase": "s1s2-c1c2-live-e29969e-research-done-wait-codex",
   "nextTaskId": "",
   "tasks": [
     {
@@ -445,11 +445,12 @@
     "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 增量复核 S1/S2 后启用，固定预览非空 IDs）；部署记录 20261217-1205-部署-S1S2-C1C2.md"
   },
   "research": {
-    "lastAt": "2026-12-14T12:05:00+08:00",
-    "nextAt": "2026-12-17T12:05:00+08:00",
+    "lastAt": "2026-12-17T12:05:00+08:00",
+    "nextAt": "2026-12-24T12:05:00+08:00",
     "topics": [
-      "RAR/capability 本地多模块适配（已完成）",
-      "PPT/修图模块接口与资源声明模式（待做）"
+      "RAR/capability 本地多模块适配（已完成 2026-12-14）",
+      "PPT/修图模块接口与资源声明模式（已完成 2026-12-17；.handoff/20261217-1205-调研-模块资源声明.md）",
+      "模块 manifest 落地/Windows 硬配额（待用户拍板，另卡）"
     ]
   },
   "reporting": {
@@ -465,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T12:10:00+08:00",
-    "summary": "12:05 检查点：live 2a1bf71→main e29969e（含 S1/S2/C1/C2；CI 49866997380 success；运行时 diff 11 文件）；门禁 free（leases/pending/running=0、无游戏/签到）→ 备份 2a1bf71 部署 live e29969e（pid 45604，health ok）；stale dryRun matched 0 未删（仅预览）；free-slots 200；Codex 增量回执未回；research 12:05 到期，本轮做外部调研并更新 nextAt",
-    "next": "等 Codex 增量复核 S1/S2/C1/C2（通过后启用自动清理：固定预览非空 IDs 自动删）；18:05 检查点；桌面周/日/议程另卡；cleanup 空结果 [] 形状可选修"
+    "at": "2026-12-17T12:18:00+08:00",
+    "summary": "12:05 检查点：门禁 free→备份 2a1bf71 部署 live e29969e（S1/S2/C1/C2；CI 49866997380 success；health ok pid 45604；leases/pending/running=0、approved=13；cleanup dryRun matched 0 未删；free-slots 200）；research 到期→完成 PPT/修图模块资源声明调研（MCP annotations hints / K8s requests+limits+extended resources / systemd 进程外强制；建议 manifest allowed+每次请求⊆允许集+Arbiter 强制）；Codex 增量回执未回；下次 18:05",
+    "next": "等 Codex 增量复核 S1/S2/C1/C2（通过后启用自动清理：固定预览非空 IDs）；18:05 检查点；桌面周/日/议程另卡；模块 manifest 待用户拍板；cleanup 空结果 [] 形状可选修"
   },
   "waitingUntil": "2026-12-17T18:05:00+08:00",
   "blockedReason": null,
