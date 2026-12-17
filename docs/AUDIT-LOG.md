@@ -17,7 +17,7 @@
 - `at` 是**本地墙上时间** `YYYY-MM-DDTHH:MM:SS`（与 `core.Time.Format` 一致）；
 - `data` 是 JSON：`{"actor":"desktop","detail":"{\"id\":\"t1\",...}"}` ——
   `detail` 本身又是一段 JSON 字符串（便于事后解析旧值→新值）；
-- **两类审计边界**：① 旁路事件（`RecordEvent`/`AppendEvent`，大多数业务审计）在关键操作成功后独立追加——**写失败只打日志，不影响业务结果**；② 事务内登记的审计（`UpdateWithAudit`：`lease_reaped_dead_holder`、`task_cleanup`）与主状态同一 SQLite 事务——审计插入失败会**整事务回滚并返回 500**（状态与审计一起回滚），不适用“只打日志”语义（见 §8.3）。
+- **两类审计边界**：① 旁路事件（`RecordEvent`/`AppendEvent`，大多数业务审计）在关键操作成功后独立追加——**写失败只打日志，不影响业务结果**；② 事务内登记的审计（`UpdateWithAudit`：`lease_reaped_dead_holder` acquire 提前回收、`task_cleanup`）与主状态同一 SQLite 事务——审计插入失败会**整事务回滚并返回 500**（状态与审计一起回滚），不适用“只打日志”语义（见 §8.3）。**同名事件（`lease_reaped_dead_holder`/`task_cleanup`）按调用点区分**：acquire 提前回收/cleanup 走事务内；定时回收（60s tick）也可写同名 `lease_reaped_dead_holder`，走独立 `AppendEvent`。
 
 `actor` 只有两个取值（本机标识，见第 5 节隐私说明）：
 
@@ -41,8 +41,8 @@
 | `task_approved` | 批准 pending 任务成功后 | `{"id","title","from":"pending","to":"approved"}` | `internal/api/tasks/approve.go` |
 | `task_reset` | failed 任务被人工重置回队列（T63；重新过批准规则、清失败痕迹） | `{"id","title","from":"failed","to":"<approved\|pending>","attempts","failureReason"}` | `internal/api/tasks/reset.go` |
 | `task_orphaned` | 租约释放后仍 running 的孤儿任务被标 failed；或旧 manual-engine 记录（空 LeaseID）已无活跃租约被自动清理（R1-09） | `{"taskId","leaseId","reason"}`（旧 manual 清理时 leaseId 为空，reason 为 `LegacyManualHolderReason`） | `cmd/arbiter/main.go`、`internal/core/orphan.go` |
-| `task_cleanup` | 批量清理未运行/已停任务（仅 approved/failed/expired/preempted，无 active lease；S1 保护有效批准/待重试/近期恢复/被依赖/未知时间；S2 与删除同一 SQLite 事务，失败整事务回滚） | `{"status","dryRun":false,"count","ids":[]}` | `internal/api/tasks/cleanup.go` |
-| `lease_reaped_dead_holder` | 未到期但 holder 已死的租约被提前回收（acquire 前/60s tick） | `{"taskId","leaseId","title","holderPid","expiresAt","reason"}` | `internal/api/tasks/reap.go`、`cmd/arbiter/main.go` |
+| `task_cleanup` | 批量清理未运行/已停任务（仅 approved/failed/expired/preempted，无 active lease；S1 保护有效批准/待重试/近期恢复/被依赖/未知时间；S2 与删除同一 SQLite 事务，失败整事务回滚）— **仅此调用点（事务内，`UpdateWithAudit`）** | `{"status","dryRun":false,"count","ids":[]}` | `internal/api/tasks/cleanup.go` |
+| `lease_reaped_dead_holder` | 未到期但 holder 已死的租约被提前回收：**acquire 前**随主状态同事务（`UpdateWithAudit`，失败回滚 500）；**60s tick** 独立 `AppendEvent`（失败只记日志）— 同名按调用点区分 | `{"taskId","leaseId","title","holderPid","expiresAt","reason"}` | `internal/api/tasks/reap.go`、`internal/api/tasks/mutate.go`、`cmd/arbiter/main.go` |
 | `lease_release_by_dead_holder` | 过期且 holder 已死的租约由普通调用方释放 | `{"action","taskId","leaseId","holderPid","callerPid","result":"allowed_dead_holder"}` | `internal/api/tasks/holder_guard.go` |
 | `task_deleted` | 删除任务成功后（HTTP 端点与桌面端 typed 方法都会写） | `{"id","title","from":"<原状态>","to":"deleted"}` | `internal/api/tasks/mutate.go`、`internal/api/mutations.go` |
 | `task_yield_requested` | 高优先级任务首次在租约上登记让路请求（T21） | `{"taskId","title","by","byTitle","graceSec","deadline"}` | `internal/api/tasks/mutate.go` |
@@ -298,10 +298,10 @@ canonical JSON 规则（与 `core.AuditCanonicalPayload` 逐字节一致）：
 - `eventHash` 本身**不进哈希**；`id` 进哈希，所以改写 id / 删中间事件都会破坏后继链接；
 - 输出小写十六进制（64 字符）。
 
-### 8.3 写入：唯一入口 `AppendEvent`
+### 8.3 审计写入路径与共享哈希链
 
-- T51 起所有审计写入走 `store.AppendEvent(kind, actor, detail, at)`；
-  `InsertEvent` 保留为兼容别名，语义完全相同（不存在「走旧名就不进链」的旁路）。
+- 独立追加（旁路）的事件走 `store.AppendEvent(kind, actor, detail, at)`；`InsertEvent` 保留为兼容别名，语义完全相同（不存在「走旧名就不进链」的旁路）。
+- 事务内登记的事件（`UpdateWithAudit`）在同一 SQLite 事务里调用 `appendEventTx`，与旁路写入**共用同一条哈希链/同一 `auditMu`**；失败语义见下。
 - 实现：`auditMu` 把「读上一条 eventHash → 插入占位行 → 回填本条哈希」串行化。
   id 由 AUTOINCREMENT 生成又是哈希输入，所以在同一事务里先插入拿 id、再回填哈希；
   commit 之后对外可见的每一行都是完整的链节点。并发 append 不会分叉（有回归测试）。

@@ -393,12 +393,12 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 面向模型/自动化的便捷清理：只处理**无 active lease** 的 `approved / failed / expired / preempted` 任务。
 
 ```json
-{"status":"approved","olderThanMin":10080,"dryRun":true,"limit":200}
-{"status":"approved","olderThanMin":10080,"ids":["task-a","task-b"],"dryRun":false}
+{"status":"approved","olderThanMin":10080,"limit":200,"dryRun":true}
+{"status":"approved","olderThanMin":10080,"limit":200,"ids":["task-a","task-b"],"dryRun":false}
 ```
 
 - **两阶段（自动调用方必须遵守，S1-A）**：先 dry-run 预览；执行请求**必须同时带与预览一致的 `status`、`olderThanMin`、`limit`**（如 `status:"approved"`、`olderThanMin:10080`、`limit:200`），并只把成功预览响应里的非空 `matched` 数组映射为 `ids`；不得只传 `ids`。预览响应异常、`matched` 缺键/`null`/空数组/含空白或非法 ID 时停止，不降级为宽筛选。人工宽清理（省略 `ids`）仍按原兼容语义。
-- **省略 `dryRun` = 只读预览**（直接读库，不保存状态、不写审计）；必须显式 `"dryRun":false` 才删除；建议先预览，自动执行必须固定预览返回的非空 `ids` 再执行（S1）。
+- **省略 `dryRun` = 只读预览**（直接读库，不保存状态、不写审计）；必须显式 `"dryRun":false` 才删除；建议先预览，自动执行必须**把成功预览返回的非空 `matched` 数组映射为固定 `ids`** 再执行（S1）；执行请求的 `status`、`olderThanMin`、`limit` 必须与预览完全相同（见上）。
 - **`ids` 严格语义**：省略/`null` = 不限定范围（人工宽清理）；一旦传 `ids`，必须非空且至少含一个非空白 ID；空数组/全空白 → `400 invalid_param`，不会再被当成“没传”而扩大成全量。执行时在同一写锁内重新核对 ID/状态/年龄/租约/保护条件（预览后才获批/重试/恢复/被依赖的任务会跳过并出现在 `skipped`）。
 - **保护（S1）**：以下任务即使满足状态/年龄/无租约也跳过并记 `skipped.reason`：`approval_valid`（仍在 TTL/scope 内的批准）、`retry_pending`（`nextRetryAt` 在未来）、`retry_unconsumed`（启用重试且已失败过、仍 approved 无租约——即使已到点也保守保留；重置或耗尽转 failed 后才离开）、`recently_reset`（`resetAt` 7 天内）、`recently_requeued`（`requeuedAt` 7 天内）、`recently_recovered`（`interrupt.recoveredAt` 7 天内）、`needs_manual`、`dependency_referenced`（被未完成/未失败任务的 `dependsOn` 引用）、`unknown_activity`（`createdAt` 缺失/不可靠）、`active_lease`（有租约或 `leaseId` 残留）。7 天窗口为严格 `<`（恰满 7 天不再命中）；`running / done` 不允许，历史保留。`resetAt`/`requeuedAt` 为 omitempty 新字段，旧数据缺省按无记录处理。
 - **审计原子性（S2）**：删除与 `task_cleanup` 审计在同一 SQLite 事务提交；保存失败或审计插入失败 → `500` 且整事务回滚（任务仍在、无删除审计）；只有提交成功后才撤销 execution token。dry-run 不写删除事件。
