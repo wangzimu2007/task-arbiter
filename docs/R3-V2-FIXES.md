@@ -56,4 +56,4 @@
 - E2E 隔离空库（serve 启动播种/30min 首租/15min/外部 state 脱敏）：通过；证据 `E:\task-arbiter-r3-v1\evidence\raw\r3v2-e2e.json`（默认 cpu2/gpu0/foreground1/network1；30min 200；15min cpuSlotExempt=true；readonly 代理配置 403；外部 state 脱敏）。
 - `package.ps1 -Nsis`（无 `-AllowNsis`）被拒；`release-checklist` `nsis-excluded` 检查；未做真实安装。
 - 提交：`1e68e4e`（main）；CI：`50121287151` **success**（quality/security/secret-scan 全部绿）。
-- **未部署到生产**：`live=07b9d63` 仍为旧版本；按约定等 12:05 检查点或用户确认后按自动部署门禁上线（备份旧二进制→`deploy.ps1 -SkipDesktop -Force`→health/commit/state 校验→失败回滚）。
+- **已部署生产**（用户 2026-12-18 02:33 明确“部署”后执行）：`live=e1e02cd`（build commit `e1e02cd`，包含 `1e68e4e` 全部运行时代码；`main` 与 `live` 运行时差异 0）；`deploy.ps1 -SkipDesktop -Force` exit 0（`acl-check ok` / `service rebuilt+restarted`）；预部署备份 `deploy-artifacts\deploy-20261218-023254`；部署后验证：health/ready/audit/forecast/verify OK，任务 757/租约 0/待批 0，资源 cpu2/gpu1/fg1/net1 保留（state 视图 igpu1），外部 state 脱敏生效，桌面进程已启动无身份失败/403。详见 `.handoff/20261218-0240-R3-V2部署.md`、`E:\task-arbiter-r3-v1\evidence\raw\r3v2-postdeploy.json`。

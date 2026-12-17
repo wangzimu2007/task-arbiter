@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T02:20:00+08:00",
+  "updatedAt": "2026-12-18T02:36:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v2-ci-green-wait-deploy-review",
+  "currentPhase": "r3-v2-deployed-wait-r2-review",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T02:20:00+08:00",
-    "summary": "R3-V2 修复已提交 `1e68e4e` 并 push；CI `50121287151` success（quality/security/secret-scan 全绿）；全量 cmd+internal 测试 exit 0、vet/build 通过、E2E 空库首租/默认容量/外部脱敏通过、release-checklist nsis-excluded WARN；已写 R3-V2 交付/复核请求给 C1；未部署（live 07b9d63 仍旧）、未推广；待部署决定（12:05 检查点或用户确认）与 C1 复核",
-    "next": "等用户确认现在部署或 12:05 检查点自动部署（门禁：无 lease/pending/游戏；备份旧二进制；deploy.ps1 -SkipDesktop -Force；health/commit/state 校验；失败回滚）；C1 对 R3-V2 复核；A1实机/B7/C1异机/A5/C2注入/B6 forecast 仍待补证；不自动 R4/推广；R1/matrix/自动清理不变"
+    "at": "2026-12-18T02:36:00+08:00",
+    "summary": "用户明确“部署”后完成生产部署：预检（main e1e02cd/CI 双绿、live 07b9d63、canRun=true、leases0/pending0）→提权备份 deploy-artifacts/deploy-20261218-023254（旧服务 FADBDC62/桌面/pin/DB+WAL+SHM/7备份）→deploy.ps1 -SkipDesktop -Force exit0（acl-check ok/service rebuilt+restarted）→health ok commit=e1e02cd pid=43992/ready 200/audit verify ok total=2400/forecast ok/arbiter verify OK schema=2 tasks=757 leases=0 debts=0/DB healthy→资源保留 cpu2/gpu1/fg1/net1（state igpu1）→外部 state 脱敏生效、桌面进程启动无身份失败/403、foreground 上报 200；未做 R4/推广；矩阵暂停/自动清理仅预览/R1 关闭不变",
+    "next": "观察 live 运行与 R2/C1 对 R3-V2 复核；补证项（A1 实机/B7 交互/C1 异机/A5/C2 注入/B6 forecast/C3 MCP/通知/诊断包）待续；如需回滚用 deploy-artifacts/deploy-20261218-023254/old-service.exe（live 07b9d63）；关注外部消费者 state 标题/设备脱敏（batchId 保留）影响（arbiter-mcp 旧进程仍运行）"
   },
   "waitingUntil": "2026-12-18T12:05:00+08:00",
   "blockedReason": null,
@@ -657,13 +657,26 @@
     "releaseCheck": "nsis-excluded=WARN (dist no installer; historical installer not shipped); verdict PASS-WITH-WARN",
     "record": ".handoff/20261218-0230-R3-V2修复与验收.md",
     "docs": "docs/R3-V2-FIXES.md; docs/API-v1.md R3-V2 section; docs/RELEASE.md NSIS exclusion",
-    "deployed": false,
+    "deployed": true,
     "deployPlan": "CI 绿后按 12:05 检查点或用户确认部署（备份旧二进制→deploy.ps1 -SkipDesktop -Force→health/commit/state 校验；失败回滚）",
     "r2Review": "待回执（R3-V2 修复复核）",
     "commit": "1e68e4e",
     "ciRun": 50121287151,
     "ciConclusion": "success",
     "ciAt": "2026-12-18T02:19:00+08:00",
-    "ciStatus": "green"
+    "ciStatus": "green",
+    "deployedAt": "2026-12-18T02:33:06+08:00",
+    "liveCommit": "e1e02cd",
+    "mainAtDeploy": "e1e02cd",
+    "servicePid": 43992,
+    "deployExit": 0,
+    "predeployBackup": "deploy-artifacts/deploy-20261218-023254",
+    "postdeployEvidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v2-postdeploy.json",
+    "rollback": "sc stop TaskArbiterV2; copy old-service.exe -> bin/arbiter.exe; sc start; health commit=07b9d63",
+    "desktopLaunched": true,
+    "auditTotal": 2400,
+    "tasks": 757,
+    "leases": 0,
+    "pending": 0
   }
 }
