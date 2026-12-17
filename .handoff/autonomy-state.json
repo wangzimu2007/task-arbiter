@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T02:06:00+08:00",
+  "updatedAt": "2026-12-17T12:10:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "s1s2-c1c2-merged-ci-green-deploy-blocked-weekly-game",
+  "currentPhase": "s1s2-c1c2-live-e29969e-wait-codex",
   "nextTaskId": "",
   "tasks": [
     {
@@ -438,11 +438,11 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "2a1bf71",
-    "lastDeployAt": "2026-12-17T01:45:00+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-rootfixes-20261217-0145.exe",
-    "lastDeployPrevCommit": "27fe16b",
-    "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 S1/S2）；部署记录 20261217-0145-部署-四项根治.md"
+    "lastDeployCommit": "e29969e",
+    "lastDeployAt": "2026-12-17T12:07:00+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-s1s2-c1c2-20261217-1205.exe",
+    "lastDeployPrevCommit": "2a1bf71",
+    "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 增量复核 S1/S2 后启用，固定预览非空 IDs）；部署记录 20261217-1205-部署-S1S2-C1C2.md"
   },
   "research": {
     "lastAt": "2026-12-14T12:05:00+08:00",
@@ -465,11 +465,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T02:06:00+08:00",
-    "summary": "Codex RootFixes 复核后修复：S1 cleanup 保护（approval_valid/retry_pending/recently_recovered/needs_manual/dependency_referenced/unknown_activity/active_lease）、ids 严格、同锁复核；S2 task_cleanup 同事务、dryRun 只读、提交后 revoke；C1 一次性跨午夜午夜拆分+尾段+缓冲；C2 导入/保留段 Date+forecast+schedule+docs；全部合 main 6e899d3；CI 49864770681 success；全量/vet/build 0；部署被 Weekly-Artifact-Scan（game，租约至 03:30）挡住，未打断；live 仍 2a1bf71；自动清理仍仅预览待 Codex 增量复核；回执 20261217_Arbiter_A1_RootFixes_Increment_v1.md",
-    "next": "Weekly-Artifact-Scan 释放后/12:05：备份 2a1bf71→部署 main 6e899d3→health/state/记录；等 Codex 复核 S1/S2/C1/C2；通过后启用自动清理（固定预览 IDs）；桌面周/日/议程另卡"
+    "at": "2026-12-17T12:10:00+08:00",
+    "summary": "12:05 检查点：live 2a1bf71→main e29969e（含 S1/S2/C1/C2；CI 49866997380 success；运行时 diff 11 文件）；门禁 free（leases/pending/running=0、无游戏/签到）→ 备份 2a1bf71 部署 live e29969e（pid 45604，health ok）；stale dryRun matched 0 未删（仅预览）；free-slots 200；Codex 增量回执未回；research 12:05 到期，本轮做外部调研并更新 nextAt",
+    "next": "等 Codex 增量复核 S1/S2/C1/C2（通过后启用自动清理：固定预览非空 IDs 自动删）；18:05 检查点；桌面周/日/议程另卡；cleanup 空结果 [] 形状可选修"
   },
-  "waitingUntil": "2026-12-17T03:35:00+08:00",
+  "waitingUntil": "2026-12-17T18:05:00+08:00",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
