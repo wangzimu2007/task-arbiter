@@ -2714,3 +2714,35 @@ Codex 复核后的 **S1/S2/C1/C2 已合 main 但还没部署**（02:06 起被租
 | U9 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-17，谷时结束）· S1/S2/C1/C2 已上线，R1 收尾也上线（待 Codex 复核）
+
+12-17 09:00–14:00 共 **6 个提交**：中午 free 窗口一到就把欠的两个账都清了，13:55 又上了一批 R1 收尾增量。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 12:05 | **部署 S1/S2/C1/C2**：门禁 free（leases/pending/running=0）→ 备份旧 `2a1bf71` → live **`e29969e`**（CI `49866997380` success、pid 45604、health ok）；stale 仅 dryRun matched 0 未删 | 摘要 12:10；`f73da88` |
+| 12:05 | **到期调研做完**：`20261217-1205-调研-模块资源声明.md`（PPT/修图：manifest allowed + 请求⊆允许集 + Arbiter 强制；MCP annotations 仅提示；参照 K8s requests/limits 与 systemd 进程外强制）；`nextAt` → 2026-12-24 | `a3729ec`；账本 `lastAt=12-17 12:05` |
+| 13:36 | **R1 收尾增量**：S1-A/B reset/retry 保护 + 过滤；C1-A 通用一次性区间；C2-A 文档；cleanup `[]`、T80 **nearest-rank P95** → 合并 `c681890`（CI `49985044566` success） | `316e8b4` `c681890` |
+| 13:49 | **部署 R1 收尾 live `07b9d63`**（pid 24916；备份 `arbiter-before-r1closure-20261217-1350.exe`）；`cleanup` dryRun `matched[]/skipped[]`；**自动清理仍仅预览**；已出 R1 收尾回执 `20261217_Arbiter_A1_RootFixes_Closure_v1.md` 与对接 `…PlanningSync_v1.md`，**待 Codex 收尾复核与「那边」口径确认** | 摘要 13:55；`07b9d63` `2d48e10` |
+
+**线上（14:00 实测）**：`/api/health` → **`07b9d63`**、pid 24916、uptime 632s ≈ 10.5min（13:49 起）；
+`main` == 未 push = **0**；`canRun=true`（free 到 18:45）；`approved=13`；leases=0；digest 08:59 跑过、`jsonl` 0 字节。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R1 收尾待 Codex 收尾复核** | 收尾回执与规划对接已发（`RootFixes_Closure_v1`、`PlanningSync_v1`），Codex 尚未回；「那边」口径未确认 | 摘要 13:55 | 等回执；期间别再改同批文件。若回执要求改动，按新卡处理 |
+| U2 | **R1 收尾这批缺独立端到端实证** | 12:05 那批有 CI + health；13:49 这批主要看 CI `49985044566` 与 health；没有针对 S1-A/B、C1-A 的线上行为对照（如 reset/retry 保护、通用一次性区间） | 摘要 13:55（只记 CI/health/cleanup dryRun `[]`） | 谷时补一次线上对照：造一条 approved+active lease 看 cleanup 是否跳过；看一次性区间跨午夜的行为 |
+| U3 | **25 个 approved 被删不可恢复**（延续） | 7 天清理删 25（38→13），无删除前备份；**自动清理已降级为仅预览**（长期策略） | 摘要 01:48；`20261217-0046-清理-approved7d.md` | 确认接受；以后真删前先留快照；`cleanup` 需固定预览非空 IDs |
+| U4 | **T80 最近秩 P95 仍未在负载下验过** | 修法从「中位数」改成「nearest-rank P95」（13:36），`-race` 下偶发仍未定论 | `316e8b4`；之前 PENDING 记录 | 观察几天 CI；若 `-race` 仍偶发，按早先记录标非阻塞 |
+| U5 | **新调研主题待你拍板** | 账本 topics 新增「模块 manifest 落地/Windows 硬配额（待用户拍板，另卡）」 | 账本 topics | **需用户**定是否做、范围多大 |
+| U6 | **digest 多事件聚合仍未验** | 08:59 跑过、`jsonl` 0 字节（无失败样本） | `data\logs\daily-digest.jsonl` | 造 3 条（同 taskId×2 + 另 taskId×1）验只发一条 + 聚合去重 |
+| U7 | 11:47（12-16）那次未记录重启 | 仍是部署日志 10:47/pid 22836 vs 当时 pid 6608，没结论 | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U8 | 45 条 lint 债 / soak 无新一轮 / 延期 1 条无消费端 | 延续 | — | 分批 triage；定 soak 策略；加延期消费端或告警 |
+| U9 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

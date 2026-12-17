@@ -1404,9 +1404,31 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 25 个 approved 任务被删且不可恢复**：7 天清理删 25（38→13），**无删除前备份**；1 个 skipped active lease。
   确认接受；**以后自动清理必须先留快照**（降级为仅预览的原因）。
 - [ ] **P2 stale 自动清理暂降级为仅预览**：等 S1/S2 部署后确定恢复条件（先定删除前备份）。
+- [x] **P1 S1/S2/C1/C2 已合 main 未部署**（**已部署**：12:05 门禁 free，live `e29969e`，CI `49866997380`）：
+  `6e899d3`（CI `49864770681` success）→ main `77d8b29`；
+  live 仍 `2a1bf71`；`2a1bf71..main` 8 个提交。02:06 被 `Weekly-Artifact-Scan` 挡住，现在 `canRun=false`（保留 09:00–24:00）。
+  下个 free 窗口部署后验：清理保护 active intent、审计与主状态同事务、跨午夜拆分、保留段 Date 导入。
+- [ ] **P2 25 个 approved 任务被删且不可恢复**：7 天清理删 25（38→13），**无删除前备份**；1 个 skipped active lease。
+  确认接受；**以后自动清理必须先留快照**（降级为仅预览的原因）。
+- [ ] **P2 stale 自动清理暂降级为仅预览**：等 S1/S2 部署后确定恢复条件（先定删除前备份）。
 - [ ] **P2 T80 `-race` 下 delta 仍偶发**：修法中位数已合（`34925f5`），但 `-race` 偶发记入 PENDING；观察 CI。
 - [ ] **P2 digest 多事件聚合仍未验**（08:59 跑过，`jsonl` 0 字节）。
-- [ ] **P2 research 今天 12:05 到期**：`/api/state.research` 仍 null；12:05 前定真相源并按 topics 跑下一条。
+- [x] **P2 research 今天 12:05 到期**（**已完成**：`a3729ec`，`20261217-1205-调研-模块资源声明.md`，`nextAt=12-24`）：
+  `/api/state.research` 仍 null；12:05 前定真相源并按 topics 跑下一条。
 - [ ] **P2 11:47（12-16）未记录重启**：部署日志 10:47/pid 22836 vs 当时 pid 6608，未查到结论。
 - [ ] **P2 45 条 lint 债 / soak 无新一轮 / 延期 1 条无消费端**：延续。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-17 14:00（谷时收工；S1/S2/C1/C2 与 R1 收尾均已部署）
+
+- [ ] **P2 R1 收尾待 Codex 复核**：13:49 部署 `07b9d63`（S1-A/B、C1-A、C2-A、cleanup `[]`、T80 nearest-rank P95；
+  CI `49985044566`）；回执 `RootFixes_Closure_v1`、`PlanningSync_v1` 已发，**待 Codex 收尾复核与「那边」口径确认**。
+- [ ] **P2 R1 收尾缺独立端到端对照**：13:49 这批只见 CI 与 health；补线上对照（approved+active lease 下 cleanup 跳过；
+  通用一次性区间跨午夜行为）。cleanup dryRun `matched[]/skipped[]`，自动清理仍仅预览。
+- [ ] **P2 T80 nearest-rank P95 仍未在负载下验过**：13:36 把中位数改为 nearest-rank P95；`-race` 偶发未定论，观察 CI。
+- [ ] **P2 新调研主题待用户拍板**：账本 topics 新增「模块 manifest 落地/Windows 硬配额（待用户拍板，另卡）」。
+- [ ] **P2 25 个 approved 被删不可恢复 / 自动清理仅预览**（延续，长期策略：自动清理保持 dryRun，
+  执行清理须带 status/olderThanMin/limit 且只接受固定预览的非空 IDs）。
+- [ ] **P2 digest 多事件聚合仍未验**（`jsonl` 0 字节）。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 延期 1 条**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

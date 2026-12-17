@@ -913,3 +913,21 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   （`/api/state.research` 仍 null）｜U7 11:47 未记录重启｜U8 45 条 lint 债 / soak / 延期 1 条｜
   U9 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-17 14:00 谷时收工
+
+- **12:05 已部署 S1/S2/C1/C2**（门禁 free：leases/pending/running=0 → 备份 `2a1bf71` → live `e29969e`，
+  CI `49866997380` success、pid 45604、health ok）；stale dryRun matched 0 未删。
+- **12:05 到期调研完成**（`a3729ec`）：PPT/修图模块资源声明（manifest allowed + 请求⊆允许集 + Arbiter 强制；
+  MCP annotations 仅提示；参照 K8s requests/limits、systemd 进程外强制）；`nextAt` → 2026-12-24。
+- **13:36 R1 收尾增量**（`316e8b4`→合并 `c681890`，CI `49985044566`）：S1-A/B reset/retry 保护 + 过滤、
+  C1-A 通用一次性区间、C2-A 文档、cleanup `[]`、T80 **nearest-rank P95**；**13:49 部署 live `07b9d63`**
+  （pid 24916；备份 `arbiter-before-r1closure-20261217-1350.exe`）；cleanup dryRun `matched[]/skipped[]`，
+  **自动清理仍仅预览**；已出 `RootFixes_Closure_v1` 与 `PlanningSync_v1` 回执，**待 Codex 收尾复核与「那边」口径确认**。
+- 线上（14:00）：`/api/health` → `07b9d63`、pid 24916（13:49 起）；未 push = **0**；`canRun=true`（free 到 18:45）；
+  `approved=13`；leases=0；digest 08:59 跑过、`jsonl` 0 字节。
+- 未验证：U1 R1 收尾待 Codex 复核｜U2 R1 收尾缺独立端到端对照｜U3 25 个 approved 删除不可恢复（清理仅预览）｜
+  U4 T80 nearest-rank 未在负载下验过｜U5 **新调研主题待用户拍板**（模块 manifest 落地/Windows 硬配额）｜
+  U6 digest 0 样本｜U7 11:47 未记录重启｜U8 45 条 lint 债 / soak / 延期 1 条｜
+  U9 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。
