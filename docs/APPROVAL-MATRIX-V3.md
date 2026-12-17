@@ -2,6 +2,7 @@
 
 - 日期：2026-12-12
 - 状态：**shadow，不 enforce**；`ARBITER_APPROVAL_MATRIX` 默认空 = shadow。
+- **2026-12-17 用户决策（暂停 / 转 R2 候选）**：审批矩阵 v3 调整为**待验证技术候选**；**维持现有 shadow，正式审批机制继续使用**；**暂停矩阵规则开发、观察字段扩充、专项回放开发及 enforce 上线**；保留现有代码、观察数据与复核结论（不删除、不切换）；纳入 **R2 Arbiter 通用化审查**，重新评估实际必要性/收益/复杂度/维护成本与更简单替代方案（可保留/简化/替换/退役）；已发现的来源归因、前台授权等问题保留记录，若独立影响正式机制另行评估、不与矩阵上线绑定。决策记录：`.handoff/20261217-2115-矩阵暂停决策.md`；Codex 复核：`20261217_Arbiter_ShadowMatrix_Review_v1.md`（keep_shadow / enforce_ready=false）。
 - 代码：`internal/api/tasks/helpers.go`，决策写入 `task_created` 审计。
 
 ## v3 输入
@@ -43,8 +44,9 @@
 
 观察方法：按 `policyRevision=approval-v3` 统计 `task_created`，对比 `matrixEffect` 与最终 `status`：
 
-- matrix allow 但 status=pending：矩阵比旧规则更严；
-- matrix defer 但 status=approved：矩阵比旧规则更松/旧规则放行；
+- **方向校正（2026-12-17，Codex 复核指出原文写反）**：按 v3 would-be effect 相对旧规则——
+  - matrix allow 但 status=pending：**矩阵更松**（旧规则拦、矩阵会放行）；
+  - matrix defer 但 status=approved：**矩阵更严**（旧规则放行、矩阵会拦）。
 - 按 impact/source 分组，重点看 P-1、trusted-preapproved、gpu-exclusive、network-stream/bulk。
 
 ## 观察窗口
