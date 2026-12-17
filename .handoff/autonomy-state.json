@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T18:46:00+08:00",
+  "updatedAt": "2026-12-17T21:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r1-closure-d1d2-fixed-wait-static",
+  "currentPhase": "r1-closed-20261217-2100",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T18:46:00+08:00",
-    "summary": "18:05 检查点：live 07b9d63 / main 2a2d026（仅 docs；runtime diff 0 → 不部署）；门禁 free；stale dryRun matched 0（仅预览）；Codex 收尾复核 ACCEPT_WITH_CHANGES：运行代码可收口（S1-B/C1-A/C2-A 通过；计数 2 顶层确认；自动清理 preview_only），只余 D1/D2 两处 P2 文档；A-1 已修 D1（API 示例同筛选+limit:200、matched→ids）与 D2（AUDIT-LOG §8.3 写入路径/同名调用点），docs-only 2a2d026；已出 Closure2 回执；规划侧尚无回复；CI 50027532115（2a2d026 docs）首跑 T80 绝对上限偶发（慢中位 2.14s>2s；delta 中位 -91.9ms 通过）→ rerun attempt 2 success（18:45）；1463a0d CI success",
-    "next": "等 Codex 对 D1/D2 静态复核（通过即 R1 关闭）；自动清理保持仅预览（启用另行授权+删前备份+隔离验证）；等‘那边’规划口径；00:05 检查点；T80 绝对上限重载偶发记为残余，复发再评估"
+    "at": "2026-12-17T21:05:00+08:00",
+    "summary": "Codex 二轮收尾复核（Closure2_Review）：D1/D2 均 ACCEPT、R1 正式关闭、must_fix=[]、自动清理 preview_only；main 0aeda0a（docs）/live 07b9d63（runtime 未变、无需部署）；CI 50027532115 rerun success、50034787203 success；已写 R1 关闭记录 + 更新规划同步（R1 已关闭不授予删除权限；自动清理仍仅预览；二期待规划回复）",
+    "next": "自动清理启用另行授权（隔离验证+删前备份+固定筛选/非空预览 IDs）；等‘那边’对二期顺序/owner/交接口径回复；00:05 检查点；R1 已关闭冻结边界（除 P0 回归），二期 UI/模块 manifest/审计扩展另卡"
   },
   "waitingUntil": "2026-12-18T00:05:00+08:00",
   "blockedReason": null,
@@ -477,5 +477,19 @@
     "W3 UpdateWithAudit same-tx merged 2dbd5b2",
     "calendar ActiveOnDay Date + Window busy roundtrip merged 6773c77",
     "stale approved >7d checkpoint cleanup: 25 deleted 38->13, card done"
-  ]
+  ],
+  "r1ClosedAt": "2026-12-17T21:00:00+08:00",
+  "r1CloseEvidence": {
+    "verdict": "ACCEPT",
+    "mustFix": [],
+    "review": "20261217_Arbiter_RootFixes_Closure2_Review_v1.md",
+    "main": "0aeda0a",
+    "runtime": "07b9d63",
+    "live": "07b9d63",
+    "ci": [
+      "50034787203 success",
+      "50027532115 rerun success"
+    ],
+    "record": ".handoff/20261217-2100-R1关闭.md"
+  }
 }
