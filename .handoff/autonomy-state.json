@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T21:05:00+08:00",
+  "updatedAt": "2026-12-17T21:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r1-closed-20261217-2100",
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T21:05:00+08:00",
-    "summary": "Codex 二轮收尾复核（Closure2_Review）：D1/D2 均 ACCEPT、R1 正式关闭、must_fix=[]、自动清理 preview_only；main 0aeda0a（docs）/live 07b9d63（runtime 未变、无需部署）；CI 50027532115 rerun success、50034787203 success；已写 R1 关闭记录 + 更新规划同步（R1 已关闭不授予删除权限；自动清理仍仅预览；二期待规划回复）",
-    "next": "自动清理启用另行授权（隔离验证+删前备份+固定筛选/非空预览 IDs）；等‘那边’对二期顺序/owner/交接口径回复；00:05 检查点；R1 已关闭冻结边界（除 P0 回归），二期 UI/模块 manifest/审计扩展另卡"
+    "at": "2026-12-17T21:15:00+08:00",
+    "summary": "Codex 二轮收尾复核（Closure2_Review）：D1/D2 均 ACCEPT、R1 正式关闭、must_fix=[]、自动清理 preview_only；main 0aeda0a（docs）/live 07b9d63（runtime 未变、无需部署）；CI 50027532115 rerun success、50034787203 success；已写 R1 关闭记录 + 更新规划同步（R1 已关闭不授予删除权限；自动清理仍仅预览；二期待规划回复）；影子矩阵观察：仍 shadow/未 enforce；v3 281（12-12 14:40→12-17 19:40=5.2天）：allow/approved 257、allow/pending 10（8 busy+light、2 trusted-preapproved foreground busy）、defer/pending 14、defer/approved 0；acquire 368（allow 362/defer 6；defer/approved 4=2任务）；P-1 0、automation 全 inherit、network 0、无校历假期；不建议现在 enforce；记录 .handoff/20261217-2130-影子矩阵观察.md",
+    "next": "影子矩阵：保持 shadow 继续观察（至 7–14 天+校历假期/自动化分支），先定 busy+light 与 trusted-preapproved foreground 策略；acquire allow/pending 11 口径核对；enforce 需用户明确批准、回放对照+回滚演练；自动清理仍仅预览；00:05 检查点"
   },
   "waitingUntil": "2026-12-18T00:05:00+08:00",
   "blockedReason": null,
@@ -491,5 +491,34 @@
       "50027532115 rerun success"
     ],
     "record": ".handoff/20261217-2100-R1关闭.md"
+  },
+  "shadowMatrix": {
+    "observedAt": "2026-12-17T21:15:00+08:00",
+    "mode": "shadow",
+    "enforced": false,
+    "window": {
+      "first": "2026-12-12T14:40:04",
+      "last": "2026-12-17T19:40:03",
+      "days": 5.2
+    },
+    "taskCreatedV3": 281,
+    "allowApproved": 257,
+    "allowPending": 10,
+    "deferPending": 14,
+    "deferApproved": 0,
+    "acquireShadow": 368,
+    "acquireAllow": 362,
+    "acquireDefer": 6,
+    "p1Samples": 0,
+    "automationVariants": 0,
+    "holidayCovered": false,
+    "readyForEnforce": false,
+    "blockers": [
+      "观察仅5.2天(<7-14)",
+      "校历假期/元旦未覆盖",
+      "P-1/automation变体/network零样本",
+      "busy+light 8条与trusted-preapproved foreground 2条 allow/pending 策略未定"
+    ],
+    "record": ".handoff/20261217-2130-影子矩阵观察.md"
   }
 }
