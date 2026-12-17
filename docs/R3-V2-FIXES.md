@@ -57,3 +57,10 @@
 - `package.ps1 -Nsis`（无 `-AllowNsis`）被拒；`release-checklist` `nsis-excluded` 检查；未做真实安装。
 - 提交：`1e68e4e`（main）；CI：`50121287151` **success**（quality/security/secret-scan 全部绿）。
 - **已部署生产**（用户 2026-12-18 02:33 明确“部署”后执行）：`live=e1e02cd`（build commit `e1e02cd`，包含 `1e68e4e` 全部运行时代码；`main` 与 `live` 运行时差异 0）；`deploy.ps1 -SkipDesktop -Force` exit 0（`acl-check ok` / `service rebuilt+restarted`）；预部署备份 `deploy-artifacts\deploy-20261218-023254`；部署后验证：health/ready/audit/forecast/verify OK，任务 757/租约 0/待批 0，资源 cpu2/gpu1/fg1/net1 保留（state 视图 igpu1），外部 state 脱敏生效，桌面进程已启动无身份失败/403。详见 `.handoff/20261218-0240-R3-V2部署.md`、`E:\task-arbiter-r3-v1\evidence\raw\r3v2-postdeploy.json`。
+
+## 6. C1 复核后更正（2026-12-18 02:57；以 C1 评审为准）
+
+- C1 `20261218_Arbiter_R3V2_FixReview_v1` 结论：**有限接收，9 FAIL 尚未全部闭合，暂不放行推广**。原 9 项 = **4 项按原场景接收**（A3/B1/B2/B3）+ **4 项原反例改善但相关缺口**（C2/B5/B4/A4）+ **C3 原观察部分仍在**。本文件前文“9 FAIL 全部修复/闭合”的自测口径不再作为闭合结论，以 C1 复核为准。
+- 勘误：`r3v2-release-checklist.json` 对应 `4118e9a` dirty 38 项，不是最终干净版本/成品放行证明；`get` 助手改桌面请求弱化普通消费者基线；T439–454 15min 释放用了外层 30min 租约 ID；E2E `health.commit=unknown`。均接受，纳入 R3-V3 的 C18/C19。
+- 生产 `live=e1e02cd` 保留（C1 无必须整体回退证据；回滚材料 `deploy-artifacts/deploy-20261218-023254`）；未推广/R4。
+- R3-V3 范围：`docs/R3-V3-SCOPE.md`（待用户裁定；A-1 未启动）。

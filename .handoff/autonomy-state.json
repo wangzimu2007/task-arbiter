@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T02:36:00+08:00",
+  "updatedAt": "2026-12-18T03:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v2-deployed-wait-r2-review",
+  "currentPhase": "r3-v2-review-received-wait-user-r3v3",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T02:36:00+08:00",
-    "summary": "用户明确“部署”后完成生产部署：预检（main e1e02cd/CI 双绿、live 07b9d63、canRun=true、leases0/pending0）→提权备份 deploy-artifacts/deploy-20261218-023254（旧服务 FADBDC62/桌面/pin/DB+WAL+SHM/7备份）→deploy.ps1 -SkipDesktop -Force exit0（acl-check ok/service rebuilt+restarted）→health ok commit=e1e02cd pid=43992/ready 200/audit verify ok total=2400/forecast ok/arbiter verify OK schema=2 tasks=757 leases=0 debts=0/DB healthy→资源保留 cpu2/gpu1/fg1/net1（state igpu1）→外部 state 脱敏生效、桌面进程启动无身份失败/403、foreground 上报 200；未做 R4/推广；矩阵暂停/自动清理仅预览/R1 关闭不变",
-    "next": "观察 live 运行与 R2/C1 对 R3-V2 复核；补证项（A1 实机/B7 交互/C1 异机/A5/C2 注入/B6 forecast/C3 MCP/通知/诊断包）待续；如需回滚用 deploy-artifacts/deploy-20261218-023254/old-service.exe（live 07b9d63）；关注外部消费者 state 标题/设备脱敏（batchId 保留）影响（arbiter-mcp 旧进程仍运行）"
+    "at": "2026-12-18T03:05:00+08:00",
+    "summary": "收到并读 C1 R3-V2 复核（有限接收，9 FAIL 未全部闭合，暂不放行推广）；接受结论与勘误；只读核对生产（health e1e02cd、leases0/pending0、02:33 后无 403/409/500）与业务库消费者审计（标题签到非kind仅1条done、rules0、resources保留；旧MCP/overnight-digest受C3透视影响）；写 R3-V3 范围 docs/R3-V3-SCOPE.md + 回执 + 交接/state；未改代码/未回滚/未部署/未推广；暂停等用户裁定 R3-V3 范围/产品默认/live 处置",
+    "next": "等用户裁定：①R3-V3范围（全量推荐/仅P0/P0+P1/暂不启动）；②产品默认（推荐默认/逐项/其他）；③live保持e1e02cd（推荐）或回滚07b9d63；收到裁定后再开 R3-V3（先 P0 C10+C11）；未授权前不改代码"
   },
-  "waitingUntil": "2026-12-18T12:05:00+08:00",
+  "waitingUntil": "",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -677,6 +677,36 @@
     "auditTotal": 2400,
     "tasks": 757,
     "leases": 0,
-    "pending": 0
+    "pending": 0,
+    "review": {
+      "at": "2026-12-18T02:57:00+08:00",
+      "decision": "有限接收，9 FAIL 尚未全部闭合，暂不放行推广",
+      "review": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261218_Arbiter_R3V2_FixReview_v1.md",
+      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V2_ReviewReceipt_v1.md",
+      "classification": "4 接收(A3/B1/B2/B3) + 4 部分(C2/B5/B4/A4) + C3 部分仍在",
+      "liveAction": "keep e1e02cd; rollback material standby",
+      "consumerAudit": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v2-review-consumer-audit.json"
+    }
+  },
+  "r3v3": {
+    "status": "scope-drafted-wait-user",
+    "scope": "docs/R3-V3-SCOPE.md",
+    "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V2_ReviewReceipt_v1.md",
+    "handoff": ".handoff/20261218-0335-R3-V2复核接收与R3V3范围.md",
+    "candidates": [
+      "C10/C2",
+      "C11/B5",
+      "C12/A2A3 single desktop",
+      "C13/A2A3 zero/effective",
+      "C14/A4 mixed yield",
+      "C15/B4 cross-entry",
+      "C16/C3 residual+MCP",
+      "C17/A2 first-run/import",
+      "C18/A1 release evidence",
+      "C19/test hygiene"
+    ],
+    "batches": "B1 P0 3-5h; B2 P1 4-6h; B3 P2 3-4h; wrap 2-3h",
+    "noChanges": true,
+    "deploy": "not auto; after C1 re-review + user confirm"
   }
 }
