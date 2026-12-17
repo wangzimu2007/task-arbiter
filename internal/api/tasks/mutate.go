@@ -1526,16 +1526,9 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	var releaseBatchID string
 	committed := s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
-		// R3-V3 C19：同时给 taskId 与 leaseId 且该 lease 存在但属于其它任务 → 409 lease_mismatch，
-		// 不再静默返回 200 released:null（旧行为会让“释放了错误对象/没释放”看起来成功）。
-		// 只给不存在租约的旧幂等调用仍保持 200 released:null。
-		if req.LeaseID != "" && req.ID != "" {
-			for i := range st.Leases {
-				if st.Leases[i].ID == req.LeaseID && st.Leases[i].TaskID != req.ID {
-					return http.StatusConflict, errBody("lease_mismatch", "leaseId 与 taskId 不匹配：该租约属于其它任务，未释放任何租约")
-				}
-			}
-		}
+		// R3-V3 C19（勘误）：保持 R1 已关闭的幂等契约——同时给 taskId 与不属于它的 leaseId 时
+		// 返回 200 released:null 且**不释放任何租约**（TestR1_02_ReleaseRound/conflicting_pair
+		// 明确钉住）；调用方必须核对 released 是否等于自己的 taskId；不引入 409 lease_mismatch。
 		idx := -1
 		for i := range st.Leases {
 			l := &st.Leases[i]

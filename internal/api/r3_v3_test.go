@@ -606,10 +606,12 @@ func TestR3V3_C19_ReleaseMismatch(t *testing.T) {
 	}
 	leaseA := ab["lease"].(map[string]any)["id"].(string)
 
-	// 用 leaseA + taskId B（不匹配）：409 lease_mismatch，且 A 的租约仍在。
+	// 用 leaseA + taskId B（不匹配）：保持 R1 幂等契约 → 200 released:null，且 A 的租约仍在；
+	// 调用方必须核对 released（不能把 200 当成已释放）。不引入 409 lease_mismatch（会破坏
+	// TestR1_02_ReleaseRound/conflicting_pair 的已关闭契约）。
 	code, body := post(t, s, "/api/release", map[string]any{"taskId": b, "leaseId": leaseA, "result": "ok"})
-	if code != 409 || body["error"] != "lease_mismatch" {
-		t.Fatalf("不匹配 release 应 409 lease_mismatch：%d %v", code, body)
+	if code != 200 || body["released"] != nil {
+		t.Fatalf("不匹配 release 应幂等 200 released:null：%d %v", code, body)
 	}
 	_, sb := getDesktop(t, s, "/api/state")
 	if n := len(sb["leases"].([]any)); n != 1 {
