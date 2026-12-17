@@ -1435,3 +1435,16 @@ v2 拆分时只在同一路径注册了 POST，GET 落到建令牌逻辑返回 4
 - **C2 恢复**：替换前校验备份 schema；高于当前 → `400 unsupported_backup_version`（`backupSchema`/`currentSchema`/`restored:false`，主库不变、不生成 pre-restore）；替换后迁移失败 → 自动回滚 pre-restore，`500 restore_migration_failed` 带 `preRestoreBackup`/`rolledBack`（失败带 `rollbackError`）。
 - **C3 披露**：非受信桌面（无 `X-Arbiter-Client: desktop`）的 `/api/state`：`title`/`label` → `[redacted]`；`devices/gpuCards/cpuTopology` 不回传原始事实；`batchId` 作为协议幂等键保留（非硬件 ID）；409 `foreground.title` 仅受信桌面保留，外部为 `[redacted]`；受信桌面仍完整。
 - **A1 发行**：首版排除 NSIS；`scripts/package.ps1 -Nsis` 未显式 `-AllowNsis` 被拒；`release-checklist.ps1` 增 `nsis-excluded` 检查（dist 安装器 FAIL；历史 build 产物 WARN，不随首版发行）。
+
+---
+
+## R3-V3 行为变更（2026-12-18；详见 docs/R3-V3-IMPL.md）
+
+- **B5 批准失效/重批**：acquire 最前面统一评估批准有效性（同一 now/scope）；只能失效 `approved+ApprovedAt` 任务：写 `approvalInvalidatedAt`、清空 `approvedAt/TTL/scope`、**转为 pending**（旧桌面 pending 列表可见、可按原 ID 重批）；失效 pending 在保留时段仍 `409 reserved_now/pending_reserved`，但可用时段/manual/预批准等独立理由仍可放行；显式动作不再被旧批准授权（`403 explicit_approval_required`）；重批审计 `from=pending`+`reapproval:true`；普通重复批准仍 `409 bad_state`。
+- **B4 签到统一**：`kind=signin` 或（仅 `settings.signinTitleCompat=true` 时）标题含“签到”才按签到类；该口径统一用于创建/规则入队/优先级/预测/让路/取租；强杀保护对标题“签到”仍保守禁止。
+- **A2/A3 资源**：`/api/resources` `foreground` 只允许 0/1（>1→400）；旧值按 1 生效；`network` 显式 0=真禁用（未配置 key 才兼容按 1）；`GET/POST` 返回 `effective` 实际生效值（含按卡自动发现卡键）；整表替换语义不变；`resources_updated` 审计与状态同事务。
+- **A4 让路**：任何网络让路前先做整单整数槽位硬约束；需求>总容量直接 `409 resource_busy`+`overCapacity:true`，不写任何 `yieldRequested`/holders。
+- **C3 披露（C16）**：外部（非受信桌面）acquire 响应统一遮蔽 `title/label/*Title`（含 holders/blockers/byTitle/foreground/lease）；`blockedDetail` 不再拼接标题（按 taskId/leaseId/时间解释；受信桌面在 holders[].title 看标题）；state 外部 `gpuCards` 为 `{redacted:true}`（空数组=确实无卡）、`cpuTopology/devices` 为 `{redacted:true}`、`*Title` 含 `yieldRequested.byTitle` 遮蔽；`batchId` 保留为协议键，请只写入不含个人信息的业务 ID。
+- **A2 首启/导入（C17）**：旧档导入缺 `resources`（或 null）→ 未配置，首启播种默认容量；显式 `{}`/显式零保持零；桌面壳 `-allow-local-write` 本地首启也播种默认容量；首版 README 明示“服务+桌面”；`gpuCards` 等见上。
+- **release（C19）**：`taskId+leaseId` 冲突对保持 R1 幂等 `200 released:null` 且不释放任何租约（调用方核对 `released`）；不存在租约仍幂等 200；**未**引入 `409 lease_mismatch`。
+- **C2 恢复（C10）**：恢复全流程（预检→预备份→替换→迁移→失败回滚）在服务锁+store 维护期写屏障内；并发 approve/acquire 等状态写不会在回滚前提交后被覆盖；回滚失败仍返回 `preRestoreBackup`/`rollbackError`/人工入口。
