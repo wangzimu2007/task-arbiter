@@ -131,7 +131,7 @@ func intsOf(t *testing.T, v any, what string) []int {
 
 func TestStateCPUTopologyFields(t *testing.T) {
 	s, _ := newCPUServer(t, freeState(), cpuTestProbe(), testCPUTopology(nil))
-	code, body := get(t, s, "/api/state")
+	code, body := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("state 失败：%d %v", code, body)
 	}
@@ -200,7 +200,7 @@ func TestStateCPUTopologyReservedAndAffinity(t *testing.T) {
 	st.Settings.CPUReservedCores = []int{0}                     // 默认物理核语义 → 连带兄弟 1
 	topo := testCPUTopology(func(i int) bool { return i != 5 }) // 核 5 被进程亲和性排除
 	s, _ := newCPUServer(t, st, cpuTestProbe(), topo)
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	ct := asMap(t, body["cpuTopology"], "cpuTopology")
 	if got := intsOf(t, ct["reservedCores"], "reservedCores"); len(got) != 2 || got[0] != 0 || got[1] != 1 {
 		t.Fatalf("预留核应按物理核展开为 [0 1]：%v", got)
@@ -241,7 +241,7 @@ func TestSettingsCPUReservedValidation(t *testing.T) {
 		t.Fatalf("设置回显应保留原始勾选 [0]：%v", got)
 	}
 	// state 里展开后的预留核是 [0 1]。
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	ct := asMap(t, state["cpuTopology"], "cpuTopology")
 	if got := intsOf(t, ct["reservedCores"], "reservedCores"); len(got) != 2 {
 		t.Fatalf("state 应按物理核展开预留核：%v", got)
@@ -263,7 +263,7 @@ func TestSettingsCPUReservedValidation(t *testing.T) {
 		t.Fatalf("预留全部可用核应 400：%d %v", code, body)
 	}
 	// 原设置不被失败请求破坏。
-	_, state = get(t, s, "/api/state")
+	_, state = getDesktop(t, s, "/api/state")
 	if got := intsOf(t, asMap(t, state["cpuTopology"], "cpuTopology")["reservedCores"], "reservedCores"); len(got) != 2 {
 		t.Fatalf("失败请求不应改坏已有预留核：%v", got)
 	}
@@ -275,7 +275,7 @@ func TestSettingsCPUReservedValidation(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("单线程预留应保存成功：%d %v", code, body)
 	}
-	_, state = get(t, s, "/api/state")
+	_, state = getDesktop(t, s, "/api/state")
 	ct = asMap(t, state["cpuTopology"], "cpuTopology")
 	if got := intsOf(t, ct["reservedCores"], "reservedCores"); len(got) != 2 || got[0] != 0 || got[1] != 2 {
 		t.Fatalf("cpuReservedThreads=true 时只预留勾选的逻辑线程：%v", got)
@@ -289,7 +289,7 @@ func TestSettingsCPUStrategyAndAffinityAuto(t *testing.T) {
 	s, _ := newCPUServer(t, freeState(), cpuTestProbe(), testCPUTopology(nil))
 
 	// 默认关 + 默认策略。
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	settings := asMap(t, state["settings"], "settings")
 	if settings["cpuAffinityAuto"] != nil {
 		t.Fatalf("自动绑定默认应为关（字段省略）：%v", settings["cpuAffinityAuto"])
@@ -310,7 +310,7 @@ func TestSettingsCPUStrategyAndAffinityAuto(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("保存失败：%d %v", code, body)
 	}
-	_, state = get(t, s, "/api/state")
+	_, state = getDesktop(t, s, "/api/state")
 	settings = asMap(t, state["settings"], "settings")
 	if settings["cpuPlacementStrategy"] != "prefer-p" {
 		t.Fatalf("策略未保存：%v", settings["cpuPlacementStrategy"])
@@ -328,7 +328,7 @@ func TestSettingsCPUStrategyAndAffinityAuto(t *testing.T) {
 
 func TestPlacementEndpointQuery(t *testing.T) {
 	s, _ := newCPUServer(t, freeState(), cpuTestProbe(), testCPUTopology(nil))
-	code, body := get(t, s, "/api/cpu/placement?slots=2&kind=video&durationMin=60")
+	code, body := getDesktop(t, s, "/api/cpu/placement?slots=2&kind=video&durationMin=60")
 	if code != http.StatusOK || body["ok"] != true {
 		t.Fatalf("placement 失败：%d %v", code, body)
 	}
@@ -349,7 +349,7 @@ func TestPlacementEndpointQuery(t *testing.T) {
 		t.Fatalf("理由不能为空")
 	}
 	// 无 taskId 时也要回显 slots（默认值 1）。
-	_, body = get(t, s, "/api/cpu/placement")
+	_, body = getDesktop(t, s, "/api/cpu/placement")
 	if body["slots"] != float64(1) || body["taskClass"] != "heavy-background" {
 		t.Fatalf("默认 slots=1 / durationMin=30（重后台）：%v %v", body["slots"], body["taskClass"])
 	}
@@ -363,7 +363,7 @@ func TestPlacementEndpointTaskID(t *testing.T) {
 		Resources: map[string]int{"cpu": 2},
 	}}
 	s, _ := newCPUServer(t, st, cpuTestProbe(), testCPUTopology(nil))
-	code, body := get(t, s, "/api/cpu/placement?taskId=task-cpu-1")
+	code, body := getDesktop(t, s, "/api/cpu/placement?taskId=task-cpu-1")
 	if code != http.StatusOK {
 		t.Fatalf("按 taskId 查建议失败：%d %v", code, body)
 	}
@@ -374,7 +374,7 @@ func TestPlacementEndpointTaskID(t *testing.T) {
 		t.Fatalf("应按任务槽位给 2 个核：%v", body["suggestedCores"])
 	}
 	// 不存在的任务 → 404。
-	code, body = get(t, s, "/api/cpu/placement?taskId=nope")
+	code, body = getDesktop(t, s, "/api/cpu/placement?taskId=nope")
 	if code != http.StatusNotFound || body["error"] != "task_not_found" {
 		t.Fatalf("不存在任务应 404：%d %v", code, body)
 	}
@@ -395,7 +395,7 @@ func TestPlacementEndpointErrors(t *testing.T) {
 		{"/api/cpu/placement?manual=maybe", "manual 布尔值非法"},
 	}
 	for _, c := range cases {
-		code, body := get(t, s, c.path)
+		code, body := getDesktop(t, s, c.path)
 		if code != http.StatusBadRequest || body["error"] != "invalid_param" {
 			t.Fatalf("%s 应 400 invalid_param：%d %v", c.why, code, body)
 		}
@@ -411,7 +411,7 @@ func TestPlacementEndpointExcludesReserved(t *testing.T) {
 	st := freeState()
 	st.Settings.CPUReservedCores = []int{0}
 	s, _ := newCPUServer(t, st, cpuTestProbe(), testCPUTopology(nil))
-	code, body := get(t, s, "/api/cpu/placement?slots=1")
+	code, body := getDesktop(t, s, "/api/cpu/placement?slots=1")
 	if code != http.StatusOK {
 		t.Fatalf("placement 失败：%d %v", code, body)
 	}
@@ -512,7 +512,7 @@ func TestAutoAffinityApplied(t *testing.T) {
 		t.Fatalf("租约应记录 suggestedCores=[4]：%v", lease["suggestedCores"])
 	}
 	// 落库 + 审计。
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	leases := asList(t, state["leases"], "leases")
 	persisted := asMap(t, leases[0], "lease")
 	if lc := intsOf(t, persisted["suggestedCores"], "persisted.suggestedCores"); len(lc) != 1 || lc[0] != 4 {
@@ -624,7 +624,7 @@ func TestAutoAffinityFailureDoesNotBlockTask(t *testing.T) {
 		t.Fatalf("失败不应写 cpu_affinity_applied")
 	}
 	// 任务照旧在跑（有租约）且租约不记录 suggestedCores。
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	leases := asList(t, state["leases"], "leases")
 	if len(leases) != 1 {
 		t.Fatalf("任务应正常运行（1 条租约）：%v", leases)
@@ -656,7 +656,7 @@ func TestStateCPUPlacementReasonsSpecific(t *testing.T) {
 	probe := cpuTestProbe()
 	probe.CPUPerCoreAvg30s[0] = 88 // 核0 高占用
 	s, _ := newCPUServer(t, freeState(), probe, testCPUTopology(nil))
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	ct := asMap(t, body["cpuTopology"], "cpuTopology")
 	pl := asMap(t, ct["placement"], "placement")
 	raw, _ := json.Marshal(pl["reasons"])

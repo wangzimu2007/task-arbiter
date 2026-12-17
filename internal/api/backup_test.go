@@ -85,7 +85,7 @@ func TestBackupCreateAndListAPI(t *testing.T) {
 		t.Fatalf("应写 backup_created 事件（新的在前）：%v", kinds)
 	}
 
-	code, list := get(t, s, "/api/backups")
+	code, list := getDesktop(t, s, "/api/backups")
 	if code != http.StatusOK {
 		t.Fatalf("列表失败：%d %v", code, list)
 	}
@@ -128,7 +128,7 @@ func TestBackupAPIReadOnlyGate(t *testing.T) {
 		t.Fatalf("只读档导出应 403 read_only，实际：%d %v", code, body)
 	}
 	// 列表是读操作，只读档放行。
-	if code, _ := get(t, s, "/api/backups"); code != http.StatusOK {
+	if code, _ := getDesktop(t, s, "/api/backups"); code != http.StatusOK {
 		t.Fatalf("只读档应允许读备份列表：%d", code)
 	}
 
@@ -177,7 +177,7 @@ func TestRestoreAPIRoundTrip(t *testing.T) {
 	}
 
 	// 数据回到了快照那天。
-	code, state := get(t, s, "/api/state")
+	code, state := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("读状态失败：%d", code)
 	}
@@ -255,13 +255,13 @@ func TestExportAPI(t *testing.T) {
 // TestBackupAPIMethodNotAllowed：方法不对时 405（四条路径语义一致）。
 func TestBackupAPIMethodNotAllowed(t *testing.T) {
 	s, _ := newBackupServer(t)
-	if code, _ := get(t, s, "/api/backup"); code != http.StatusMethodNotAllowed {
+	if code, _ := getDesktop(t, s, "/api/backup"); code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET /api/backup 应 405：%d", code)
 	}
-	if code, _ := get(t, s, "/api/restore"); code != http.StatusMethodNotAllowed {
+	if code, _ := getDesktop(t, s, "/api/restore"); code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET /api/restore 应 405：%d", code)
 	}
-	if code, _ := get(t, s, "/api/export"); code != http.StatusMethodNotAllowed {
+	if code, _ := getDesktop(t, s, "/api/export"); code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET /api/export 应 405：%d", code)
 	}
 }
@@ -271,7 +271,7 @@ func TestSettingsBackupFields(t *testing.T) {
 	s, _ := newBackupServer(t)
 
 	// 默认不出现在 wire 上（nil + omitempty，既有响应字节不变）。
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	settings, _ := state["settings"].(map[string]any)
 	for _, k := range []string{"backupRetention", "backupIntervalHours"} {
 		if _, exists := settings[k]; exists {
@@ -309,7 +309,7 @@ func TestSettingsBackupFields(t *testing.T) {
 	if code, body := post(t, s, "/api/settings", map[string]any{"backupRetention": 0, "backupIntervalHours": 0}); code != http.StatusOK {
 		t.Fatalf("保存备份设置失败：%d %v", code, body)
 	}
-	_, state = get(t, s, "/api/state")
+	_, state = getDesktop(t, s, "/api/state")
 	settings, _ = state["settings"].(map[string]any)
 	if v, ok := settings["backupRetention"].(float64); !ok || v != 0 {
 		t.Fatalf("显式 0 应出现在响应里：%v", settings)
@@ -319,7 +319,7 @@ func TestSettingsBackupFields(t *testing.T) {
 	}
 
 	// 列表接口反映生效值（0 = 不自动删 / 关闭定时）。
-	_, list := get(t, s, "/api/backups")
+	_, list := getDesktop(t, s, "/api/backups")
 	if ret, _ := list["retentionDays"].(float64); ret != 0 {
 		t.Fatalf("retentionDays 应反映显式 0：%v", list["retentionDays"])
 	}
@@ -331,7 +331,7 @@ func TestSettingsBackupFields(t *testing.T) {
 // TestBackupListEmptyDir：从没备份过时返回空数组（不是 null、不是错误）。
 func TestBackupListEmptyDir(t *testing.T) {
 	s, _ := newBackupServer(t)
-	code, body := get(t, s, "/api/backups")
+	code, body := getDesktop(t, s, "/api/backups")
 	if code != http.StatusOK {
 		t.Fatalf("空目录列表应 200：%d", code)
 	}
@@ -351,7 +351,7 @@ func TestBackupListEmptyDir(t *testing.T) {
 // postRawGet 发 GET 并返回原始响应体（用于断言 JSON 形状）。
 func postRawGet(t *testing.T, s *Server, path string) string {
 	t.Helper()
-	code, body := get(t, s, path)
+	code, body := getDesktop(t, s, path)
 	if code != http.StatusOK {
 		t.Fatalf("GET %s 失败：%d", path, code)
 	}

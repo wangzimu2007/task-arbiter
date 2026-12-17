@@ -23,7 +23,7 @@ import (
 // stateSettings 从 /api/state 取 settings 子对象。
 func stateSettingsT50(t *testing.T, s *Server) map[string]any {
 	t.Helper()
-	code, state := get(t, s, "/api/state")
+	code, state := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("读 /api/state 失败：%d", code)
 	}
@@ -37,7 +37,7 @@ func stateSettingsT50(t *testing.T, s *Server) map[string]any {
 // stateBackupAuto 从 /api/state 取 backupAuto 子对象。
 func stateBackupAutoT50(t *testing.T, s *Server) map[string]any {
 	t.Helper()
-	code, state := get(t, s, "/api/state")
+	code, state := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("读 /api/state 失败：%d", code)
 	}
@@ -151,7 +151,7 @@ func TestEncryptedBackupRestoreAndTruth(t *testing.T) {
 	}
 
 	// 列表 encrypted 真值。
-	code, list := get(t, s, "/api/backups")
+	code, list := getDesktop(t, s, "/api/backups")
 	if code != http.StatusOK {
 		t.Fatalf("读备份列表失败：%d", code)
 	}
@@ -185,7 +185,7 @@ func TestEncryptedBackupRestoreAndTruth(t *testing.T) {
 	if code != http.StatusOK || restored["ok"] != true {
 		t.Fatalf("恢复加密备份失败：%d %v", code, restored)
 	}
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	tasks, _ := state["tasks"].([]any)
 	if len(tasks) != 1 || tasks[0].(map[string]any)["title"] != "恢复前任务" {
 		t.Fatalf("恢复后数据不对：%v", tasks)
@@ -235,7 +235,7 @@ func TestBackupEncryptionOffPlaintextAndRestore(t *testing.T) {
 	if code, restored := post(t, s, "/api/restore", map[string]any{"name": made["name"]}); code != http.StatusOK {
 		t.Fatalf("恢复明文备份失败：%d %v", code, restored)
 	}
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	tasks, _ := state["tasks"].([]any)
 	if len(tasks) != 1 || tasks[0].(map[string]any)["title"] != "恢复前任务" {
 		t.Fatalf("恢复明文备份后数据不对：%v", tasks)
@@ -316,7 +316,7 @@ func TestPassphraseBackupRestoreAPI(t *testing.T) {
 	if code != http.StatusOK || restored["ok"] != true {
 		t.Fatalf("口令恢复失败：%d %v", code, restored)
 	}
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	tasks, _ := state["tasks"].([]any)
 	if len(tasks) != 1 || tasks[0].(map[string]any)["title"] != "恢复前任务" {
 		t.Fatalf("口令恢复后数据不对：%v", tasks)
@@ -336,7 +336,7 @@ func TestRestoreMachineKeyMissingAPI(t *testing.T) {
 	if err := db.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	_, before := get(t, s, "/api/backups")
+	_, before := getDesktop(t, s, "/api/backups")
 	beforeItems, _ := before["items"].([]any)
 
 	if err := os.Remove(filepath.Join(s.DataDir, backup.MachineKeyFileName)); err != nil {
@@ -354,7 +354,7 @@ func TestRestoreMachineKeyMissingAPI(t *testing.T) {
 		t.Fatalf("密钥缺失失败不应修改主库：%+v", got.Tasks[0].Title)
 	}
 	// 没生成 pre-restore（列表数量不变）。
-	_, after := get(t, s, "/api/backups")
+	_, after := getDesktop(t, s, "/api/backups")
 	afterItems, _ := after["items"].([]any)
 	if len(afterItems) != len(beforeItems) {
 		t.Fatalf("失败恢复不应新增备份：before=%d after=%d", len(beforeItems), len(afterItems))
@@ -388,7 +388,7 @@ func TestLegacyPlaintextBackupRestoreAPI(t *testing.T) {
 	if code != http.StatusOK || restored["ok"] != true {
 		t.Fatalf("T50 下恢复旧明文备份失败：%d %v", code, restored)
 	}
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	tasks, _ := state["tasks"].([]any)
 	if len(tasks) != 1 || tasks[0].(map[string]any)["title"] != "恢复前任务" {
 		t.Fatalf("恢复旧明文备份后数据不对：%v", tasks)

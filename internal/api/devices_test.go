@@ -56,7 +56,7 @@ func TestDevicesEndpoint(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	s.Devices = fakeDevices{richDevices()}
 
-	code, body := get(t, s, "/api/devices")
+	code, body := getDesktop(t, s, "/api/devices")
 	if code != http.StatusOK {
 		t.Fatalf("/api/devices 应 200：%d %v", code, body)
 	}
@@ -103,7 +103,7 @@ func TestStateIncludesSameDevices(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	s.Devices = fakeDevices{richDevices()}
 
-	code, st := get(t, s, "/api/state")
+	code, st := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("/api/state 应 200：%d", code)
 	}
@@ -111,7 +111,7 @@ func TestStateIncludesSameDevices(t *testing.T) {
 	if !ok {
 		t.Fatalf("/api/state 缺顶层 devices：%v", st)
 	}
-	code, direct := get(t, s, "/api/devices")
+	code, direct := getDesktop(t, s, "/api/devices")
 	if code != http.StatusOK {
 		t.Fatalf("/api/devices 应 200：%d", code)
 	}
@@ -123,7 +123,7 @@ func TestStateIncludesSameDevices(t *testing.T) {
 // TestDevicesUnavailableWhenNotInjected：没注入探针时字段仍存在、结构完整、标记不可用。
 func TestDevicesUnavailableWhenNotInjected(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
-	code, body := get(t, s, "/api/devices")
+	code, body := getDesktop(t, s, "/api/devices")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d", code)
 	}
@@ -172,7 +172,7 @@ func TestAdmissionUnaffectedByDevices(t *testing.T) {
 		id := body["task"].(map[string]any)["id"].(string)
 
 		acqCode, acqBody := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5})
-		_, st := get(t, s, "/api/state")
+		_, st := getDesktop(t, s, "/api/state")
 		return acqCode, acqBody, st
 	}
 
@@ -229,9 +229,9 @@ func TestAdmissionUnaffectedByDevices(t *testing.T) {
 func TestDevicesEndpointReadOnly(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	s.Devices = fakeDevices{richDevices()}
-	_, before := get(t, s, "/api/state")
-	_, _ = get(t, s, "/api/devices")
-	_, after := get(t, s, "/api/state")
+	_, before := getDesktop(t, s, "/api/state")
+	_, _ = getDesktop(t, s, "/api/devices")
+	_, after := getDesktop(t, s, "/api/state")
 	// now 固定，devices.At 固定；唯一可能变的是 leases 的 expired 等读时计算字段
 	if len(before["leases"].([]any)) != len(after["leases"].([]any)) ||
 		len(before["tasks"].([]any)) != len(after["tasks"].([]any)) {

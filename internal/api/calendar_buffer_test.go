@@ -5,7 +5,7 @@ import "testing"
 // getCalendarBlock 从 /api/state 里取指定标题的课表块。
 func getCalendarBlock(t *testing.T, s *Server, title string) map[string]any {
 	t.Helper()
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	raw, _ := state["calendar"].([]any)
 	for _, b := range raw {
 		m := b.(map[string]any)

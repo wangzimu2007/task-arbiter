@@ -35,9 +35,10 @@ func StateFromLegacy(raw []byte) (*core.State, error) {
 	if err := json.Unmarshal(raw, &lf); err != nil {
 		return nil, fmt.Errorf("解析 v1 state 失败：%w", err)
 	}
-	if lf.Resources == nil {
-		lf.Resources = map[string]core.Resource{}
-	}
+	// R3-V3 C17：保留 missing/null 与显式 {} 的区别——
+	//   - 旧档没有 resources 字段（或为 null）→ 保持 nil：视为“未配置”，serve/本地可写首启可播种默认容量；
+	//   - 显式 "resources": {} → 非 nil 空 map：视为用户显式无槽位，不能回填默认。
+	// 之前在这里把 nil 归一成空 map，Save 又写 resources.initialized，导致旧档永远跳过播种。
 	termStart := lf.Settings.TermStart
 	tt := core.TimetableFromLegacy(lf.Calendar, lf.Reserved, termStart)
 
@@ -76,6 +77,13 @@ func (d *DB) ImportLegacyInto(path string) (*core.State, error) {
 	}
 	if err := d.Save(st); err != nil {
 		return nil, fmt.Errorf("导入后保存失败：%w", err)
+	}
+	// R3-V3 C17：旧档缺少 resources 字段（nil）→ 清除 initialized 标记，让后续服务/本地可写
+	// 首启按“未配置”播种默认容量；显式 {} / 显式零保持已配置，不回填。
+	if st.Resources == nil {
+		if err := d.ClearResourcesInitialized(); err != nil {
+			return nil, fmt.Errorf("导入后标记未配置资源失败：%w", err)
+		}
 	}
 	return st, nil
 }

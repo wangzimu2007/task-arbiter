@@ -120,7 +120,7 @@ func TestCreateAndAcquireRelease(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("释放失败：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if len(st["leases"].([]any)) != 0 {
 		t.Fatalf("释放后不应有租约")
 	}
@@ -224,7 +224,7 @@ func TestYieldAndNonYieldable(t *testing.T) {
 		t.Fatalf("应请求让路：%d %v", code, body)
 	}
 	// 让路标记落到持有者租约上
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	leases := st["leases"].([]any)
 	if len(leases) != 1 {
 		t.Fatalf("租约数应为 1：%d", len(leases))

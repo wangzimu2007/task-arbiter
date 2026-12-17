@@ -35,7 +35,7 @@ func TestSigninDoneUnblocksWindow(t *testing.T) {
 		t.Fatalf("标记内容不对：%v", entry)
 	}
 	// state 里能看到
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if len(st["signinDone"].([]any)) != 1 {
 		t.Fatalf("signinDone 应有一条")
 	}
@@ -81,7 +81,7 @@ func TestSigninReleaseSignedMarksDone(t *testing.T) {
 	if code, body := post(t, s, "/api/release", map[string]any{"leaseId": leaseID, "result": "signed"}); code != 200 {
 		t.Fatalf("释放失败：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if len(st["signinDone"].([]any)) != 1 {
 		t.Fatalf("result=signed 应自动标记完成，signinDone=%v", st["signinDone"])
 	}
@@ -93,7 +93,7 @@ func TestSigninReleaseSignedMarksDone(t *testing.T) {
 	_, b2 = post(t, s2, "/api/acquire", map[string]any{"id": b2["task"].(map[string]any)["id"]})
 	lease2 := b2["lease"].(map[string]any)["id"].(string)
 	post(t, s2, "/api/release", map[string]any{"leaseId": lease2, "result": "signed"})
-	_, st2 := get(t, s2, "/api/state")
+	_, st2 := getDesktop(t, s2, "/api/state")
 	if len(st2["signinDone"].([]any)) != 0 {
 		t.Fatalf("非签到任务不该产生签到记录")
 	}

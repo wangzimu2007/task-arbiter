@@ -28,7 +28,7 @@ func TestProtectedCRUDAndDefaults(t *testing.T) {
 			t.Fatalf("恢复默认失败：%d %v", code, body)
 		}
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	items := st["protected"].([]any)
 	// RustDesk 已存在，再补 ToDesk / Tailscale = 3
 	if len(items) != 3 {
@@ -53,7 +53,7 @@ func TestSigninWindowCRUD(t *testing.T) {
 		t.Fatalf("新建签到窗口失败：%d %v", code, body)
 	}
 	id := body["window"].(map[string]any)["id"].(string)
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if len(st["signinWindows"].([]any)) != 1 {
 		t.Fatalf("签到窗口没落库")
 	}
@@ -104,7 +104,7 @@ func TestDebtsLifecycle(t *testing.T) {
 		t.Fatalf("新令牌应 open：%v", debt["state"])
 	}
 	// 借出未还要体现在 ledger
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	vram := st["ledger"].(map[string]any)["vram"].(map[string]any)
 	if vram["reservedGB"] != 19.5 {
 		t.Fatalf("reservedGB 应为 19.5：%v", vram["reservedGB"])
@@ -120,7 +120,7 @@ func TestDebtsLifecycle(t *testing.T) {
 	if code, body = post(t, s, "/api/debts/done", map[string]any{"id": id, "ok": true}); code != 200 {
 		t.Fatalf("销账失败：%d %v", code, body)
 	}
-	_, st = get(t, s, "/api/state")
+	_, st = getDesktop(t, s, "/api/state")
 	if len(st["debts"].([]any)) != 0 {
 		t.Fatalf("销账后不该有令牌")
 	}

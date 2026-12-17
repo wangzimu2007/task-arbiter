@@ -58,7 +58,7 @@ func TestReservedDisabledRemovesBlock(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("建保留段失败：%d %v", code, body)
 	}
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	if state["mode"] != "reserved" {
 		t.Fatalf("应先进入 reserved，实际 %v", state["mode"])
 	}
@@ -71,7 +71,7 @@ func TestReservedDisabledRemovesBlock(t *testing.T) {
 	}); code != 200 {
 		t.Fatalf("停用失败：%d %v", code, body)
 	}
-	_, state = get(t, s, "/api/state")
+	_, state = getDesktop(t, s, "/api/state")
 	if state["mode"] != "available" {
 		t.Fatalf("停用后应变 available，实际 %v", state["mode"])
 	}
@@ -110,7 +110,7 @@ func TestSigninDoneUnknownWindow(t *testing.T) {
 	if entry["windowId"] != "manual-x" {
 		t.Fatalf("窗口 id 应原样保留：%v", entry["windowId"])
 	}
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	if n := len(state["signinDone"].([]any)); n != 1 {
 		t.Fatalf("当天记录应有 1 条，实际 %d", n)
 	}
@@ -124,7 +124,7 @@ func TestSigninDoneIdempotentPerWindow(t *testing.T) {
 			t.Fatalf("第 %d 次标记失败：%d %v", i+1, code, body)
 		}
 	}
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	if n := len(state["signinDone"].([]any)); n != 1 {
 		t.Fatalf("同窗口当天只应有一条记录，实际 %d", n)
 	}

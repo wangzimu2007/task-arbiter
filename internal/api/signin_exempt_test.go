@@ -63,7 +63,7 @@ func TestSigninBypassesNetworkSlots(t *testing.T) {
 		t.Fatalf("租约 taskId 不对：%v", lease)
 	}
 	// A：state.slots 必须能看见 network 超占（2/1），并写 signin_overcommit。
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	slots, ok := state["slots"].(map[string]any)
 	if !ok {
 		t.Fatalf("state 缺 slots：%v", state["slots"])

@@ -60,7 +60,7 @@ func TestReleaseAndRenewStillWorkWhileStopping(t *testing.T) {
 		}
 	}
 	// 读端点照旧。
-	if code, _ := get(t, s, "/api/state"); code != http.StatusOK {
+	if code, _ := getDesktop(t, s, "/api/state"); code != http.StatusOK {
 		t.Fatalf("停止期间 /api/state 应仍可读：%d", code)
 	}
 }

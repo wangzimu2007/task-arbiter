@@ -38,13 +38,13 @@ func ruleBody(name string, tr map[string]any, action map[string]any, extra map[s
 // listRules 取规则列表。
 func listRules(t *testing.T, s *Server) (int, map[string]any) {
 	t.Helper()
-	return get(t, s, "/api/rules")
+	return getDesktop(t, s, "/api/rules")
 }
 
 // stateRule 从 /api/state 里按 id 取规则。
 func stateRule(t *testing.T, s *Server, id string) map[string]any {
 	t.Helper()
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	rules, _ := st["rules"].([]any)
 	for _, raw := range rules {
 		m := raw.(map[string]any)
@@ -268,7 +268,7 @@ func TestRulesPermission(t *testing.T) {
 		}
 	}
 	// 读接口始终放行
-	code, _ = get(t, s, "/api/rules")
+	code, _ = getDesktop(t, s, "/api/rules")
 	if code != 200 {
 		t.Fatalf("readonly 下读规则应 200：%d", code)
 	}
@@ -348,7 +348,7 @@ func TestRuleRunQueueTaskAction(t *testing.T) {
 	if code != 200 || len(out["fired"].([]any)) != 1 {
 		t.Fatalf("应触发建任务：%d %v", code, out)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	tasks := st["tasks"].([]any)
 	if len(tasks) != 1 {
 		t.Fatalf("应创建 1 个任务：%d", len(tasks))
@@ -363,7 +363,7 @@ func TestRuleRunQueueTaskAction(t *testing.T) {
 	if _, out = post(t, s, "/api/rules/run", nil); len(out["fired"].([]any)) != 1 {
 		t.Fatalf("下一分钟应再触发一次（同源去重后不建新任务）：%v", out)
 	}
-	_, st = get(t, s, "/api/state")
+	_, st = getDesktop(t, s, "/api/state")
 	if len(st["tasks"].([]any)) != 1 {
 		t.Fatalf("同源任务在队列中时不应重复创建：%d", len(st["tasks"].([]any)))
 	}
@@ -457,7 +457,7 @@ func TestDAGDependencyGate(t *testing.T) {
 	}
 
 	// DAG 端点：节点/边/顺序（A、B、F；F 已清依赖，只剩 A→B 一条边）
-	code, dag := get(t, s, "/api/dag")
+	code, dag := getDesktop(t, s, "/api/dag")
 	if code != 200 {
 		t.Fatalf("DAG 端点失败：%d", code)
 	}
@@ -513,7 +513,7 @@ func TestDAGConcurrencyLimit(t *testing.T) {
 		t.Fatalf("释放后第二个任务应能跑：%d %v", code, out)
 	}
 	// GET /api/dag 反映上限与运行数
-	code, dag := get(t, s, "/api/dag")
+	code, dag := getDesktop(t, s, "/api/dag")
 	if code != 200 || dag["maxConcurrent"] != float64(1) || dag["running"] != float64(1) {
 		t.Fatalf("DAG 应反映并发状态：%d %v", code, dag)
 	}
@@ -579,7 +579,7 @@ func TestRetryPolicyAndDependentFailure(t *testing.T) {
 		t.Fatalf("应级联失败 D/E 两个后继：%v", failedDeps)
 	}
 	// 4) 状态与审计：R/D/E 都 failed；写了 task_failed 与 task_dep_failed
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	status := map[string]string{}
 	for _, raw := range st["tasks"].([]any) {
 		m := raw.(map[string]any)
@@ -626,7 +626,7 @@ func TestReleaseFailureWithoutRetryKeepsV1(t *testing.T) {
 			t.Fatalf("无重试策略不应有 %s 字段：%v", key, out)
 		}
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	for _, raw := range st["tasks"].([]any) {
 		m := raw.(map[string]any)
 		if m["id"] == id && m["status"] != "done" {
@@ -645,7 +645,7 @@ func TestStateIncludesRulesAndDAG(t *testing.T) {
 	if code != 200 || out["ok"] != true {
 		t.Fatalf("建规则失败：%d %v", code, out)
 	}
-	code, st := get(t, s, "/api/state")
+	code, st := getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("state 失败：%d", code)
 	}
@@ -694,7 +694,7 @@ func TestRuleYieldRequestInvalidated(t *testing.T) {
 		t.Fatalf("让路规则应触发：%d %v", code, out)
 	}
 	holderLease := func() map[string]any {
-		_, st := get(t, s, "/api/state")
+		_, st := getDesktop(t, s, "/api/state")
 		for _, raw := range st["leases"].([]any) {
 			l := raw.(map[string]any)
 			if l["taskId"] == holder {
@@ -724,7 +724,7 @@ func TestRuleYieldRequestInvalidated(t *testing.T) {
 		t.Fatalf("规则停用后遗留让路请求应被清掉：%v", l["yieldRequested"])
 	}
 	// 清理是「静默」的：不把持有者标成 needsManual
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	for _, raw := range st["tasks"].([]any) {
 		m := raw.(map[string]any)
 		if m["id"] == holder && m["needsManual"] == true {
@@ -820,7 +820,7 @@ func TestRuleRunLegacyP1NeverCreatesP1(t *testing.T) {
 		t.Fatalf("推进规则应 200：%d %v", code, out)
 	}
 	// 从 state 复核：规则建的任务必须是 P0，且全库没有任何 P-1 任务。
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	found := false
 	for _, raw := range state["tasks"].([]any) {
 		task := raw.(map[string]any)

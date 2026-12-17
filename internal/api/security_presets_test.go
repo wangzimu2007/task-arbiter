@@ -262,7 +262,7 @@ func TestSecurityPresetConfirmRequired(t *testing.T) {
 				t.Fatalf("缺 confirm 应 400 confirm_required：%d %v", code, body)
 			}
 			// 设置必须还是默认（没有任何半应用）
-			_, stateBody := get(t, s, "/api/state")
+			_, stateBody := getDesktop(t, s, "/api/state")
 			if got := settingsMap(t, stateBody); got["aiAccessMode"] != nil {
 				t.Fatalf("被拒的档位不该写库：%v", got)
 			}
@@ -646,7 +646,7 @@ func TestSecurityPresetsMethodNotAllowed(t *testing.T) {
 	if code, _ := post(t, s, "/api/security/presets", map[string]any{}); code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /api/security/presets 应 405：%d", code)
 	}
-	if code, _ := get(t, s, apibase.SecurityPresetPath); code != http.StatusMethodNotAllowed {
+	if code, _ := getDesktop(t, s, apibase.SecurityPresetPath); code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET /api/security/preset 应 405：%d", code)
 	}
 }

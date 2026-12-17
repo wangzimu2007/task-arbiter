@@ -5,6 +5,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -244,7 +245,7 @@ func TestR3V3_C12_SingleDesktopForeground(t *testing.T) {
 		t.Fatalf("foreground=2 应 400 拒绝：%d %v", code, body)
 	}
 	// 旧库/导入值 foreground=2：读回 effective=1，实际也按 1 排他。
-	_, r := get(t, s, "/api/resources")
+	_, r := getDesktop(t, s, "/api/resources")
 	eff := r["effective"].(map[string]any)
 	if eff["foreground"] != float64(1) {
 		t.Fatalf("legacy foreground=2 的 effective 应为 1：%v", eff)
@@ -263,7 +264,7 @@ func TestR3V3_C12_SingleDesktopForeground(t *testing.T) {
 	if code, body := post(t, s, "/api/acquire", map[string]any{"id": id2, "ttlMin": 10}); code == 200 {
 		t.Fatalf("单活动桌面下第二个前台任务不得同时获租：%d %v", code, body)
 	}
-	_, stBody := get(t, s, "/api/state")
+	_, stBody := getDesktop(t, s, "/api/state")
 	leases := stBody["leases"].([]any)
 	if len(leases) != 1 {
 		t.Fatalf("foreground 租约应只有 1 个：%v", leases)
@@ -327,7 +328,7 @@ func TestR3V3_C13_NetworkZeroDisablesAndEffective(t *testing.T) {
 	}
 	s2 := newTestServer(t, st2, goodProbe())
 	r3fixAway(s2)
-	_, r2 := get(t, s2, "/api/resources")
+	_, r2 := getDesktop(t, s2, "/api/resources")
 	if r2["effective"].(map[string]any)["network"] != float64(1) {
 		t.Fatalf("未配置 network 的 effective 应兼容为 1：%v", r2["effective"])
 	}
@@ -366,7 +367,7 @@ func TestR3V3_C14_MixedOverCapacityNoYield(t *testing.T) {
 	if d, _ := body["detail"].(string); !strings.Contains(d, "CPU 需求 3 份 > 总容量 2 份") {
 		t.Fatalf("应解释 CPU 超总量：%v", body["detail"])
 	}
-	_, stBody := get(t, s, "/api/state")
+	_, stBody := getDesktop(t, s, "/api/state")
 	for _, x := range stBody["leases"].([]any) {
 		m := x.(map[string]any)
 		if m["taskId"] == holderID && m["yieldRequested"] != nil {
@@ -425,7 +426,7 @@ func TestR3V3_C15_SigninTitleCompatYieldAndScoring(t *testing.T) {
 		// 请求者 P0 要同一 GPU；默认应可要求让路；兼容开启时持有者按签到不可让路。
 		rid := r3v3CreatePending(t, s, "C15-请求者", map[string]int{"gpu": 1}, map[string]any{"priority": "P0"})
 		code, body := post(t, s, "/api/acquire", map[string]any{"id": rid, "ttlMin": 10})
-		_, stBody := get(t, s, "/api/state")
+		_, stBody := getDesktop(t, s, "/api/state")
 		var holderLease map[string]any
 		for _, x := range stBody["leases"].([]any) {
 			m := x.(map[string]any)
@@ -452,6 +453,181 @@ func TestR3V3_C15_SigninTitleCompatYieldAndScoring(t *testing.T) {
 	}
 	if lease["yieldRequested"] != nil {
 		t.Fatalf("兼容开启：不应写 yieldRequested：%v", lease)
+	}
+}
+
+// ---- C16：C3 剩余披露（普通/网络 409、holders、byTitle、state） ----
+
+func TestR3V3_C16_External409AndStateNoRawTitles(t *testing.T) {
+	const marker = "R3V3-MARKER-标题-C:/Users/R3V3/secret.docx --token R3V3-ARG"
+	mkState := func() *core.State {
+		return &core.State{
+			Resources: map[string]core.Resource{"cpu": {Capacity: 2}, "gpu": {Capacity: 1}, "foreground": {Capacity: 1}, "network": {Capacity: 1}},
+			Timetable: core.Timetable{DefaultPolicy: core.PolicyFree},
+		}
+	}
+	// 1) 普通不可让路冲突：外部 409 的 holders/detail 不得含原文；桌面保留 holders 标题。
+	t.Run("ordinary_blocked", func(t *testing.T) {
+		run := func(desktop bool) (int, map[string]any, string) {
+			s := newTestServer(t, mkState(), goodProbe())
+			code, hb := post(t, s, "/api/tasks", map[string]any{
+				"title": marker, "kind": "file", "resources": map[string]int{"gpu": 1}, "durationMin": 30, "priority": "P1", "manual": true,
+			})
+			if code != 200 {
+				t.Fatalf("holder create: %d %v", code, hb)
+			}
+			hid := hb["task"].(map[string]any)["id"].(string)
+			if code, body := post(t, s, "/api/acquire", map[string]any{"id": hid, "ttlMin": 20}); code != 200 {
+				t.Fatalf("holder acquire: %d %v", code, body)
+			}
+			rid := r3v3CreatePending(t, s, "C16-请求者", map[string]int{"gpu": 1}, map[string]any{"priority": "P0"})
+			var c int
+			var b map[string]any
+			if desktop {
+				c, b = post(t, s, "/api/acquire", map[string]any{"id": rid, "ttlMin": 10})
+			} else {
+				c, b = postAgent(t, s, "/api/acquire", map[string]any{"id": rid, "ttlMin": 10})
+			}
+			raw, _ := json.Marshal(b)
+			return c, b, string(raw)
+		}
+		ec, eb, eraw := run(false)
+		if ec != 409 || eb["error"] != "blocked_by_non_yieldable" {
+			t.Fatalf("external blocked: %d %v", ec, eb)
+		}
+		if strings.Contains(eraw, marker) || strings.Contains(eraw, "R3V3-MARKER") {
+			t.Fatalf("外部 409 不得含原文标题（含别名/拼接）：%s", eraw)
+		}
+		holders := eb["holders"].([]any)
+		if h := holders[0].(map[string]any); h["title"] != "[redacted]" {
+			t.Fatalf("外部 holders.title 应脱敏：%v", h)
+		}
+		if d, _ := eb["detail"].(string); strings.Contains(d, "R3V3") {
+			t.Fatalf("外部 detail 不得拼接标题：%v", eb["detail"])
+		}
+		dc, db, draw := run(true)
+		if dc != 409 || db["error"] != "blocked_by_non_yieldable" {
+			t.Fatalf("desktop blocked: %d %v", dc, db)
+		}
+		if !strings.Contains(draw, marker) {
+			t.Fatalf("受信桌面应保留标题展示（holders）：%s", draw)
+		}
+	})
+
+	// 2) 让路请求：外部 409 的 holders/blockers/byTitle 全脱敏；state 的 leases.yieldRequested.byTitle
+	//    也不得泄漏；桌面保留原文。
+	t.Run("yield_and_state_byTitle", func(t *testing.T) {
+		s := newTestServer(t, mkState(), goodProbe())
+		code, hb := post(t, s, "/api/tasks", map[string]any{
+			"title": marker, "kind": "file", "resources": map[string]int{"gpu": 1}, "durationMin": 30, "priority": "P2",
+		})
+		if code != 200 {
+			t.Fatalf("holder create: %d %v", code, hb)
+		}
+		hid := hb["task"].(map[string]any)["id"].(string)
+		if code, body := post(t, s, "/api/acquire", map[string]any{"id": hid, "ttlMin": 20}); code != 200 {
+			t.Fatalf("holder acquire: %d %v", code, body)
+		}
+		rid := r3v3CreatePending(t, s, "C16-让路请求者", map[string]int{"gpu": 1}, map[string]any{"priority": "P0"})
+		code, body := postAgent(t, s, "/api/acquire", map[string]any{"id": rid, "ttlMin": 10})
+		if code != 409 || body["error"] != "yield_requested" {
+			t.Fatalf("external yield: %d %v", code, body)
+		}
+		raw, _ := json.Marshal(body)
+		if strings.Contains(string(raw), "R3V3-MARKER") {
+			t.Fatalf("外部 yield 409 不得含原文标题：%s", raw)
+		}
+		hs := body["holders"].([]any)
+		if h := hs[0].(map[string]any); h["title"] != "[redacted]" {
+			t.Fatalf("外部 yield holders.title 应脱敏：%v", h)
+		}
+		if h := hs[0].(map[string]any); h["byTitle"] != nil {
+			t.Fatalf("外部 yield holders 不应出现 byTitle：%v", h)
+		}
+		// state 外部：leases[].yieldRequested.byTitle 必须脱敏；桌面完整。
+		_, ext := get(t, s, "/api/state")
+		lease := ext["leases"].([]any)[0].(map[string]any)
+		yr, _ := lease["yieldRequested"].(map[string]any)
+		if yr == nil || yr["byTitle"] != "[redacted]" {
+			t.Fatalf("外部 state leases.yieldRequested.byTitle 应脱敏：%v", lease["yieldRequested"])
+		}
+		_, desk := getDesktop(t, s, "/api/state")
+		dlease := desk["leases"].([]any)[0].(map[string]any)
+		dyr, _ := dlease["yieldRequested"].(map[string]any)
+		if dyr == nil || dyr["byTitle"] != "C16-让路请求者" {
+			t.Fatalf("受信桌面 state 应保留 yieldRequested.byTitle：%v", dlease["yieldRequested"])
+		}
+	})
+
+	// 3) 网络冲突：外部 holders/title 与 detail 不得含原文。
+	t.Run("network_conflict", func(t *testing.T) {
+		s := newTestServer(t, mkState(), goodProbe())
+		code, hb := post(t, s, "/api/tasks", map[string]any{
+			"title": marker, "kind": "file", "resources": map[string]int{"network": 1}, "durationMin": 30, "priority": "P1", "manual": true, "networkClass": "stream",
+		})
+		if code != 200 {
+			t.Fatalf("holder create: %d %v", code, hb)
+		}
+		hid := hb["task"].(map[string]any)["id"].(string)
+		if code, body := post(t, s, "/api/acquire", map[string]any{"id": hid, "ttlMin": 20}); code != 200 {
+			t.Fatalf("holder acquire: %d %v", code, body)
+		}
+		rid := r3v3CreatePending(t, s, "C16-网络请求者", map[string]int{"network": 1}, map[string]any{"priority": "P0", "networkClass": "stream"})
+		code, body := postAgent(t, s, "/api/acquire", map[string]any{"id": rid, "ttlMin": 10})
+		if code != 409 {
+			t.Fatalf("network conflict should 409: %d %v", code, body)
+		}
+		raw, _ := json.Marshal(body)
+		if strings.Contains(string(raw), "R3V3-MARKER") {
+			t.Fatalf("外部网络 409 不得含原文标题：%s", raw)
+		}
+	})
+}
+
+// ---- C19：release 不匹配契约 ----
+
+func TestR3V3_C19_ReleaseMismatch(t *testing.T) {
+	st := &core.State{
+		Resources: map[string]core.Resource{"cpu": {Capacity: 2}, "gpu": {Capacity: 1}, "foreground": {Capacity: 1}, "network": {Capacity: 1}},
+		Timetable: core.Timetable{DefaultPolicy: core.PolicyFree},
+	}
+	s := newTestServer(t, st, goodProbe())
+	mk := func(title string) string {
+		code, body := post(t, s, "/api/tasks", map[string]any{"title": title, "kind": "file", "resources": map[string]int{"cpu": 1}, "durationMin": 30, "manual": true})
+		if code != 200 {
+			t.Fatalf("create %s: %d %v", title, code, body)
+		}
+		return body["task"].(map[string]any)["id"].(string)
+	}
+	a, b := mk("C19-任务A"), mk("C19-任务B")
+	code, ab := post(t, s, "/api/acquire", map[string]any{"id": a, "ttlMin": 20})
+	if code != 200 {
+		t.Fatalf("acquire A: %d %v", code, ab)
+	}
+	leaseA := ab["lease"].(map[string]any)["id"].(string)
+
+	// 用 leaseA + taskId B（不匹配）：409 lease_mismatch，且 A 的租约仍在。
+	code, body := post(t, s, "/api/release", map[string]any{"taskId": b, "leaseId": leaseA, "result": "ok"})
+	if code != 409 || body["error"] != "lease_mismatch" {
+		t.Fatalf("不匹配 release 应 409 lease_mismatch：%d %v", code, body)
+	}
+	_, sb := getDesktop(t, s, "/api/state")
+	if n := len(sb["leases"].([]any)); n != 1 {
+		t.Fatalf("不匹配 release 不应释放租约：leases=%d", n)
+	}
+	// 正确组合释放 A：200 released=taskA，租约清空。
+	code, body = post(t, s, "/api/release", map[string]any{"taskId": a, "leaseId": leaseA, "result": "ok"})
+	if code != 200 || body["released"] != a {
+		t.Fatalf("正确释放应 200 released=%s：%d %v", a, code, body)
+	}
+	_, sb = getDesktop(t, s, "/api/state")
+	if n := len(sb["leases"].([]any)); n != 0 {
+		t.Fatalf("释放后租约应清空：%d", n)
+	}
+	// 完全不存在的租约：v1 幂等 200 released:null 保留。
+	code, body = post(t, s, "/api/release", map[string]any{"taskId": "task-nope", "leaseId": "lease-nope", "result": "ok"})
+	if code != 200 || body["released"] != nil {
+		t.Fatalf("不存在租约应幂等 200 released:null：%d %v", code, body)
 	}
 }
 
@@ -554,7 +730,7 @@ func TestR3V3_C11_InvalidatedPendingReapprovalAudit(t *testing.T) {
 		t.Fatalf("失效后应为 pending+marker：%+v", got)
 	}
 	// 旧桌面依赖 state.pending 列表：失效任务必须出现，才能从原任务点批准。
-	code, stBody := get(t, s, "/api/state")
+	code, stBody := getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("state: %d", code)
 	}

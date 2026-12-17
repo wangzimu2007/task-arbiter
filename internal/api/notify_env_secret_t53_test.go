@@ -49,7 +49,7 @@ func TestNotifyChannelUpdateDoesNotPersistEnvSecret(t *testing.T) {
 	}
 
 	// 摘要（/api/state.notifyChannels）仍按 env 注入显示「已配置」。
-	_, state := get(t, s, "/api/state")
+	_, state := getDesktop(t, s, "/api/state")
 	channels, _ := state["notifyChannels"].([]any)
 	if len(channels) != 1 {
 		t.Fatalf("应有一个渠道摘要：%v", state["notifyChannels"])

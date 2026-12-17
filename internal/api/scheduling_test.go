@@ -56,7 +56,7 @@ func itemsOf(t *testing.T, body map[string]any) []map[string]any {
 func TestScheduleSuggestionsInsufficient(t *testing.T) {
 	setEmptyDurationDir(t)
 	s := newTestServer(t, scheduleState(), core.ProbeResult{})
-	code, body := get(t, s, "/api/schedule/suggestions")
+	code, body := getDesktop(t, s, "/api/schedule/suggestions")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -99,7 +99,7 @@ func TestScheduleSuggestionsWithSamples(t *testing.T) {
 2026-11-30 09:30:00,"b",t6,2026-11-30 09:00:00,2026-11-30 09:30:00,30.00,ok
 `)
 	s := newTestServer(t, scheduleState(), core.ProbeResult{})
-	code, body := get(t, s, "/api/schedule/suggestions?days=3")
+	code, body := getDesktop(t, s, "/api/schedule/suggestions?days=3")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -148,7 +148,7 @@ func TestScheduleSuggestionsAvoidsBusy(t *testing.T) {
 		ID: "r1", Days: []int{1}, Start: "08:00", End: "12:00", Policy: core.PolicyBusy, Label: "保留",
 	}}
 	s := newTestServer(t, st, core.ProbeResult{})
-	code, body := get(t, s, "/api/schedule/suggestions?days=2")
+	code, body := getDesktop(t, s, "/api/schedule/suggestions?days=2")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -175,7 +175,7 @@ func TestScheduleSuggestionsNoFreeWindow(t *testing.T) {
 	st.Registry = []core.RegistryEntry{{Name: "A", Title: "A", Enabled: true}}
 	st.Timetable.DefaultPolicy = core.PolicyBusy
 	s := newTestServer(t, st, core.ProbeResult{})
-	code, body := get(t, s, "/api/schedule/suggestions")
+	code, body := getDesktop(t, s, "/api/schedule/suggestions")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -206,7 +206,7 @@ func TestScheduleSuggestionsInvalidParams(t *testing.T) {
 		"/api/schedule/suggestions?maxWindows=9",
 	}
 	for _, path := range cases {
-		code, body := get(t, s, path)
+		code, body := getDesktop(t, s, path)
 		if code != http.StatusBadRequest {
 			t.Fatalf("%s 应 400，实际 %d %v", path, code, body)
 		}
@@ -220,7 +220,7 @@ func TestScheduleSuggestionsInvalidParams(t *testing.T) {
 func TestScheduleSuggestionsCustomWindow(t *testing.T) {
 	setEmptyDurationDir(t)
 	s := newTestServer(t, scheduleState(), core.ProbeResult{})
-	code, body := get(t, s, "/api/schedule/suggestions?hourFrom=09:30&hourTo=18:00&maxWindows=3&days=4")
+	code, body := getDesktop(t, s, "/api/schedule/suggestions?hourFrom=09:30&hourTo=18:00&maxWindows=3&days=4")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -246,7 +246,7 @@ func TestScheduleSuggestionsReadOnly(t *testing.T) {
 	}
 	beforeJSON, _ := json.Marshal(before)
 	for i := 0; i < 3; i++ {
-		if code, body := get(t, s, "/api/schedule/suggestions"); code != http.StatusOK {
+		if code, body := getDesktop(t, s, "/api/schedule/suggestions"); code != http.StatusOK {
 			t.Fatalf("应 200：%d %v", code, body)
 		}
 	}
@@ -329,7 +329,7 @@ func TestScheduleSuggestionsQueueTasks(t *testing.T) {
 		{ID: "t3", Title: "Running", Status: core.TaskRunning, CreatedAt: core.TimeOf(time.Now())},
 	}
 	s := newTestServer(t, st, core.ProbeResult{})
-	code, body := get(t, s, "/api/schedule/suggestions")
+	code, body := getDesktop(t, s, "/api/schedule/suggestions")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}

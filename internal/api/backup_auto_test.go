@@ -23,7 +23,7 @@ import (
 // backupAutoState 从 /api/state 取 backupAuto 子对象并断言存在。
 func backupAutoState(t *testing.T, s *Server) map[string]any {
 	t.Helper()
-	code, state := get(t, s, "/api/state")
+	code, state := getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("读 state 失败：%d %v", code, state)
 	}

@@ -60,10 +60,16 @@ func localReq(r *http.Request) *http.Request {
 	return r
 }
 
+// get 是普通本机消费者（无桌面头）的行为基线助手；受信桌面用 getDesktop。
+// 既有业务用例默认按受信桌面读完整 state；对外最小披露/第三方消费者用例用 get。
 func get(t *testing.T, s *Server, path string) (int, map[string]any) {
 	t.Helper()
-	// 既有业务用例按“受信桌面”读取完整 state（R2-31/C3 后非桌面状态会最小披露）；
-	// 需要验证对外最小披露的用例请用 getWithHeaders / nil 头。
+	return getWithHeaders(t, s, path, nil)
+}
+
+func getDesktop(t *testing.T, s *Server, path string) (int, map[string]any) {
+	t.Helper()
+	// 受信桌面读取完整 state（R2-31/C3 后非桌面状态会最小披露）；普通消费者基线请用 get。
 	return getWithHeaders(t, s, path, map[string]string{
 		apibase.HeaderClient:     apibase.ClientDesktop,
 		apibase.HeaderDesktopCap: s.DesktopCapability(),
@@ -72,7 +78,7 @@ func get(t *testing.T, s *Server, path string) (int, map[string]any) {
 
 func TestHealth(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
-	code, body := get(t, s, "/api/health")
+	code, body := getDesktop(t, s, "/api/health")
 	if code != 200 || body["ok"] != true {
 		t.Fatalf("health 不对：%d %v", code, body)
 	}
@@ -108,7 +114,7 @@ func TestStateFields(t *testing.T) {
 		CPUUtilPct: 15, CPUOK: true, Foreground: []string{"yuanshen.exe"}, ForegroundOK: true,
 	}
 	s := newTestServer(t, st, p)
-	code, body := get(t, s, "/api/state")
+	code, body := getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("state 失败：%d %v", code, body)
 	}
@@ -151,7 +157,7 @@ func TestStateFields(t *testing.T) {
 
 func TestStateNotFound(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
-	code, body := get(t, s, "/api/nope")
+	code, body := getDesktop(t, s, "/api/nope")
 	if code != 404 || body["error"] != "not found" {
 		t.Fatalf("未知路径应 404：%d %v", code, body)
 	}

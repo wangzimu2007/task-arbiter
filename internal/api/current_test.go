@@ -20,7 +20,7 @@ func TestCurrentAwayAndReserved(t *testing.T) {
 		},
 	}
 	s := newTestServer(t, st, goodProbe())
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 
 	// 10:00 周一：课表 08-12（240 分钟）比保留段 09-24（900 分钟）窄 → 课表胜
 	away := body["currentAway"].(map[string]any)
@@ -33,7 +33,7 @@ func TestCurrentAwayAndReserved(t *testing.T) {
 
 	// 13:00 时课表结束，保留段生效
 	s.Now = func() time.Time { return time.Date(2026, 11, 30, 13, 0, 0, 0, time.Local) }
-	_, body = get(t, s, "/api/state")
+	_, body = getDesktop(t, s, "/api/state")
 	if body["currentAway"] != nil {
 		t.Fatalf("13:00 不该有 currentAway：%v", body["currentAway"])
 	}
@@ -48,7 +48,7 @@ func TestCurrentAwayAndReserved(t *testing.T) {
 
 func TestCurrentReservedNilWhenFree(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	if body["currentReserved"] != nil || body["currentAway"] != nil {
 		t.Fatalf("空时间表不该有当前块：%v %v", body["currentAway"], body["currentReserved"])
 	}
@@ -65,7 +65,7 @@ func TestAwayWindowsPendingExpired(t *testing.T) {
 	st.Leases = []core.Lease{{ID: "lease-e", TaskID: "task-old", Resources: map[string]int{"gpu": 1},
 		Expired: true}}
 	s := newTestServer(t, st, goodProbe())
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 
 	away := body["awayWindows"].([]any)
 	// 窗口覆盖 8 天，周一会出现两次（今天 + 下周），v1 也是这样

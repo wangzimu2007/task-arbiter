@@ -141,7 +141,7 @@ func TestSettingsSecretUpdateSemantics(t *testing.T) {
 	}); code != http.StatusOK {
 		t.Fatalf("部分更新应 200：%d %v", code, resp)
 	}
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	if settings := settingsMap(t, body); settings["notifyWechatConfigured"] != true {
 		t.Fatalf("不传 notifyWechatURL 不该清掉已配置值：%v", settings)
 	}
@@ -152,7 +152,7 @@ func TestSettingsSecretUpdateSemantics(t *testing.T) {
 	}); code != http.StatusOK {
 		t.Fatalf("空串请求应 200：%d %v", code, resp)
 	}
-	_, body = get(t, s, "/api/state")
+	_, body = getDesktop(t, s, "/api/state")
 	if settings := settingsMap(t, body); settings["notifyWechatConfigured"] != true {
 		t.Fatalf("空串无 clear 标志不得清除已配置 URL：%v", settings)
 	}
@@ -166,7 +166,7 @@ func TestSettingsSecretUpdateSemantics(t *testing.T) {
 	}); code != http.StatusOK {
 		t.Fatalf("清除标志应 200：%d %v", code, resp)
 	}
-	_, body = get(t, s, "/api/state")
+	_, body = getDesktop(t, s, "/api/state")
 	settings := settingsMap(t, body)
 	for _, k := range []string{"notifyWechatURL", "notifyWechatConfigured", "notifyWechatHint"} {
 		if _, has := settings[k]; has {

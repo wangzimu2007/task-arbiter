@@ -43,7 +43,7 @@ func auditURL(rawQuery string) string {
 // 空库：200 + 空数组 + total=0 + 默认 limit/offset 回显。
 func TestAuditEmptyDB(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
-	code, body := get(t, s, "/api/audit")
+	code, body := getDesktop(t, s, "/api/audit")
 	if code != 200 {
 		t.Fatalf("空库 GET /api/audit 应 200，实际 %d %v", code, body)
 	}
@@ -61,7 +61,7 @@ func TestAuditDefaultQuery(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 	seedAuditEvents(t, s)
 
-	code, body := get(t, s, "/api/audit")
+	code, body := getDesktop(t, s, "/api/audit")
 	if code != 200 {
 		t.Fatalf("GET /api/audit 应 200，实际 %d %v", code, body)
 	}
@@ -89,7 +89,7 @@ func TestAuditPagination(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 	seedAuditEvents(t, s)
 
-	code, body := get(t, s, auditURL("limit=2&offset=2"))
+	code, body := getDesktop(t, s, auditURL("limit=2&offset=2"))
 	if code != 200 {
 		t.Fatalf("分页查询应 200，实际 %d %v", code, body)
 	}
@@ -107,7 +107,7 @@ func TestAuditPagination(t *testing.T) {
 	}
 
 	// 越界页：空数组 + total 仍 6
-	_, body = get(t, s, auditURL("limit=2&offset=99"))
+	_, body = getDesktop(t, s, auditURL("limit=2&offset=99"))
 	items, _ = body["items"].([]any)
 	if len(items) != 0 || body["total"] != float64(6) {
 		t.Fatalf("越界页应空、total=6：len=%d total=%v", len(items), body["total"])
@@ -133,7 +133,7 @@ func TestAuditFilters(t *testing.T) {
 		{"未知 kind", "kind=no_such_kind", 0, ""},
 	}
 	for _, c := range cases {
-		code, body := get(t, s, auditURL(c.query))
+		code, body := getDesktop(t, s, auditURL(c.query))
 		if code != 200 {
 			t.Fatalf("%s 应 200，实际 %d %v", c.name, code, body)
 		}
@@ -151,7 +151,7 @@ func TestAuditFilters(t *testing.T) {
 
 	// since：从 12-02 本地 0 点起 → 3 条；用本地时区的 RFC3339 构造，避免依赖机器时区。
 	since := time.Date(2026, 12, 2, 0, 0, 0, 0, time.Local).Format(time.RFC3339)
-	code, body := get(t, s, auditURL(url.Values{"since": []string{since}}.Encode()))
+	code, body := getDesktop(t, s, auditURL(url.Values{"since": []string{since}}.Encode()))
 	if code != 200 {
 		t.Fatalf("since 查询应 200，实际 %d %v", code, body)
 	}
@@ -171,7 +171,7 @@ func TestAuditRejectsBadParams(t *testing.T) {
 		"since=2026-12-02", "since=not-a-time",
 	}
 	for _, q := range bad {
-		code, body := get(t, s, auditURL(q))
+		code, body := getDesktop(t, s, auditURL(q))
 		if code != 400 {
 			t.Fatalf("%s 应 400，实际 %d %v", q, code, body)
 		}
@@ -180,7 +180,7 @@ func TestAuditRejectsBadParams(t *testing.T) {
 		}
 	}
 	// 非法请求之后正常查询不受影响
-	if code, body := get(t, s, "/api/audit?limit=1"); code != 200 || body["total"] != float64(6) {
+	if code, body := getDesktop(t, s, "/api/audit?limit=1"); code != 200 || body["total"] != float64(6) {
 		t.Fatalf("非法请求后的正常查询不对：%d %v", code, body)
 	}
 
@@ -197,7 +197,7 @@ func TestAuditReadableInReadOnlyMode(t *testing.T) {
 
 	// get() 发的是本机、无桌面端标记的 GET：默认 readonly 档下写请求会被 403，
 	// 读请求必须仍然放行（T33 的要求：只读档下 GET 允许）。
-	code, body := get(t, s, "/api/audit")
+	code, body := getDesktop(t, s, "/api/audit")
 	if code != 200 {
 		t.Fatalf("只读档下 GET /api/audit 应 200，实际 %d %v", code, body)
 	}

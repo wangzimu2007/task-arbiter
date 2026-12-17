@@ -278,3 +278,10 @@ Go 单测（`internal/store/migrations_test.go`）覆盖：新库直达当前版
 - `scripts/package.ps1 -Nsis` 必须同时显式 `-AllowNsis`，否则直接拒绝（exit 1）；`-AllowNsis` 仅留给未来/另行验收，不属于首版发行。
 - `scripts/release-checklist.ps1` 的 `nsis-excluded` 检查：`dist` 出现 `*installer*.exe` → FAIL；仓库中历史 `cmd\desktop\build\bin\arbiter-amd64-installer.exe` 存在 → WARN（**不得随首版发行**，保留为历史构建产物）。
 - 隔离 VM 的安装→无关哨兵→卸载保留验证仍是 R2-01 的待补证项；本排除不宣称 R2-01 已通过。
+
+## 首版首启（R3-V3 C17，2026-12-18）
+
+- **首版定位：服务 + 桌面客户端**，不承诺“双击桌面自动建库”的便携模式。包内 `README.txt` 已统一改写：先按 `docs/DEPLOY-RUNBOOK.md` / `scripts/deploy.ps1` 安装启动服务（由服务建库、默认容量与迁移），再启动桌面端；无服务且本地库不存在时桌面端会退出（避免静默建空库/绕开单写者）。
+- **便携本地模式（可选）**：`arbiter.exe -allow-local-write` 首次会建本地库并播种默认容量 `cpu=2,gpu=0,foreground=1,network=1`（与 serve 同一 `EnsureDefaultResources`）；本地可写需带该开关，同一时间仅一个写者。默认只读回退仍不建库。
+- **旧档导入**：`import` 缺 `resources` 字段（或 null）→ 视为未配置，首启播种默认容量；显式 `{}` / 显式零 → 保持已配置、不回填。
+- 首版仍只分发便携 zip，排除 NSIS（见上节）。

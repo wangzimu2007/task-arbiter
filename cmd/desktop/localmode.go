@@ -34,6 +34,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/adapters"
 	"github.com/wangzimu2007/task-arbiter/internal/api"
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/devices"
 	"github.com/wangzimu2007/task-arbiter/internal/metrics"
 	"github.com/wangzimu2007/task-arbiter/internal/safego"
@@ -156,6 +157,16 @@ func openLocalStore(dbPath string, allowWrite bool) (*store.DB, *store.Lock, loc
 	if err != nil {
 		_ = lock.Release()
 		return nil, nil, mode, fmt.Errorf("以可写方式打开本地库失败：%w", err)
+	}
+	// R3-V3 C17：显式可写本地首启也执行与 serve 相同的默认容量播种（空库/新库才播种；
+	// 已有配置/显式空/显式零不回填）。这样“先用 -allow-local-write 初始化”的首启路径
+	// 不会得到一个 0 容量的空库；默认只读回退仍不建库、不播种（缺库报可行动错误）。
+	if seeded, serr := db.EnsureDefaultResources(core.DefaultEmptyMachineResources()); serr != nil {
+		_ = db.Close()
+		_ = lock.Release()
+		return nil, nil, mode, fmt.Errorf("本地库初始化默认资源失败：%w", serr)
+	} else if seeded {
+		log.Printf("本地可写首启：已初始化基础资源容量 cpu=2 gpu=0 foreground=1 network=1")
 	}
 	return db, lock, mode, nil
 }

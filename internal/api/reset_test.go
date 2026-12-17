@@ -42,7 +42,7 @@ func failTask(t *testing.T, s *Server, id string) {
 
 func stateTaskByID(t *testing.T, s *Server, id string) map[string]any {
 	t.Helper()
-	_, stBody := get(t, s, "/api/state")
+	_, stBody := getDesktop(t, s, "/api/state")
 	return taskByID(t, stateTasks(t, stBody), id)
 }
 
@@ -172,7 +172,7 @@ func TestResetOnlyFailed(t *testing.T) {
 
 	// GET 同路径必须 405，且不改变失败任务的状态。
 	failTask(t, s, id)
-	code, out := get(t, s, "/api/tasks/"+id+"/reset")
+	code, out := getDesktop(t, s, "/api/tasks/"+id+"/reset")
 	if code != http.StatusMethodNotAllowed || out["error"] != "method_not_allowed" {
 		t.Fatalf("GET 应 405：%d %v", code, out)
 	}

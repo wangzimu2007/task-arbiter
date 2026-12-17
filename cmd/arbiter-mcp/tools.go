@@ -360,7 +360,9 @@ var tools = []tool{
 			"allowedMask / detectedBy / strategy / reservedCores / reservedThreads / affinityAuto / " +
 			"utilSource / cores[]（每核 index/group/physId/class/siblings/usable/reserved/excludedReason/" +
 			"utilPctAvg30s）/ placement（当前策略的示例建议）。**只读事实与建议**：" +
-			"不设置亲和性、不参与准入；只取 cpuTopology 一个字段，不会把整份 state 推进上下文。"),
+			"不设置亲和性、不参与准入；只取 cpuTopology 一个字段，不会把整份 state 推进上下文。" +
+			"**可见性（R3-V3 C16）**：返回 visibility=not_disclosed（cpuTopology.redacted=true）表示当前是外部消费者、\n" +
+			"该事实未披露，**不是没有 CPU/拓扑未知**；只有 visibility=visible 才是真实事实。受信桌面/完整状态另看。"),
 		InputSchema: schema(nil),
 		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
 			return c.stateField(ctx, "cpuTopology")
@@ -382,6 +384,8 @@ var tools = []tool{
 		Description: withSafety("读取 GPU 卡事实与按卡占用（GET /api/state → gpuCards，T49）：每张卡 " +
 			"id/key/name/kind/index/vramTotalGB/vramUsedGB/vramFreeGB/utilPct/capacity/used/leases[]。" +
 			"单卡机器也返回（只读事实）；只取 gpuCards 一个字段，不会把整份 state 推进上下文；不改准入。" +
+			"**可见性（R3-V3 C16）**：visibility=not_disclosed（gpuCards.redacted=true）表示外部消费者未披露，\n" +
+			"**不能当作无卡**；visibility=none 才是确实没有 GPU 卡（空数组）；visibility=visible 才是真实列表。" +
 			"要看完整设备矩阵用 arbiter_devices，要全量状态用 arbiter_state。"),
 		InputSchema: schema(nil),
 		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {

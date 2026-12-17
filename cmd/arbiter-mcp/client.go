@@ -298,8 +298,32 @@ func (c *Client) stateField(ctx context.Context, field string) (string, bool, er
 	if raw, ok := full[field]; ok {
 		var v any
 		if err := json.Unmarshal(raw, &v); err == nil {
-			out[field] = scrubValue(v, dropSecretsPaths)
+			scrubbed := scrubValue(v, dropSecretsPaths)
+			out[field] = scrubbed
+			// R3-V3 C16：明确区分「未披露（外部消费者被最小披露遮蔽）」与「无硬件/无数据」。
+			// 旧服务没有 visibility 字段时按原始形状判断（redacted 对象=未披露；空数组=无卡）。
+			switch x := scrubbed.(type) {
+			case map[string]any:
+				if red, _ := x["redacted"].(bool); red {
+					out["visibility"] = "not_disclosed"
+					out["note"] = "外部消费者未披露该硬件事实（redacted=true），不代表没有硬件；受信桌面可读取完整内容"
+				} else {
+					out["visibility"] = "visible"
+				}
+			case []any:
+				if field == "gpuCards" && len(x) == 0 {
+					out["visibility"] = "none"
+					out["note"] = "未发现 GPU 卡（空数组）"
+				} else {
+					out["visibility"] = "visible"
+				}
+			default:
+				out["visibility"] = "visible"
+			}
 		}
+	} else {
+		out["visibility"] = "unavailable"
+		out["note"] = "服务端 state 未提供该字段（可能版本较旧）"
 	}
 	encoded, err := json.Marshal(out)
 	if err != nil {

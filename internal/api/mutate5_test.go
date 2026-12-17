@@ -43,7 +43,7 @@ func TestRepayStartCreatesLease(t *testing.T) {
 	}
 
 	// 令牌状态变 repaying
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	debt := st["debts"].([]any)[0].(map[string]any)
 	if debt["state"] != "repaying" {
 		t.Fatalf("令牌状态应 repaying：%v", debt["state"])
@@ -61,7 +61,7 @@ func TestRepayNotEnoughVram(t *testing.T) {
 		t.Fatalf("失败应打上 repayRequested")
 	}
 	// 没建租约
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if len(st["leases"].([]any)) != 0 {
 		t.Fatalf("失败不该建租约")
 	}
@@ -71,7 +71,7 @@ func TestDebtDueAndTake(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
 	small := addDebt(t, s, 5)
 
-	code, body := get(t, s, "/api/debts/due")
+	code, body := getDesktop(t, s, "/api/debts/due")
 	if code != 200 {
 		t.Fatalf("due 失败：%d", code)
 	}
@@ -85,7 +85,7 @@ func TestDebtDueAndTake(t *testing.T) {
 
 	// 再加一条 40GB：两条加起来装不下，due 应该变空（归还也要看"别的令牌占着多少"）
 	addDebt(t, s, 40)
-	_, body = get(t, s, "/api/debts/due")
+	_, body = getDesktop(t, s, "/api/debts/due")
 	if len(body["due"].([]any)) != 0 {
 		t.Fatalf("两条都装不下时 due 应为空，实际 %d", len(body["due"].([]any)))
 	}
@@ -99,7 +99,7 @@ func TestDebtDueAndTake(t *testing.T) {
 	if len(taken) != 2 {
 		t.Fatalf("两条都该被接手，实际 %d", len(taken))
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	for _, d := range st["debts"].([]any) {
 		m := d.(map[string]any)
 		if m["holder"] != "task-abc" {
@@ -115,7 +115,7 @@ func TestRequestRepayOnlyFlags(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("打标记失败：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	debt := st["debts"].([]any)[0].(map[string]any)
 	if debt["repayRequested"] != true {
 		t.Fatalf("应打上标记")
@@ -134,14 +134,14 @@ func TestDebtDoneReleasesRestoreLease(t *testing.T) {
 	if code, body := post(t, s, "/api/debts/repay-start", map[string]any{"id": id}); code != 200 {
 		t.Fatalf("试还失败：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if len(st["leases"].([]any)) != 1 {
 		t.Fatalf("试还后应有 1 条还原租约")
 	}
 	if code, body := post(t, s, "/api/debts/done", map[string]any{"id": id, "ok": true}); code != 200 {
 		t.Fatalf("销账失败：%d %v", code, body)
 	}
-	_, st = get(t, s, "/api/state")
+	_, st = getDesktop(t, s, "/api/state")
 	if len(st["leases"].([]any)) != 0 {
 		t.Fatalf("销账后应释放还原租约，实际还剩 %d 条", len(st["leases"].([]any)))
 	}

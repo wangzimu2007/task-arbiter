@@ -30,7 +30,7 @@ func TestTaskNotifyFeedback(t *testing.T) {
 	// 其它任务/无 taskId 的记录不应混入。
 	_ = s.NotifyLog().Append(notifylog.Record{Source: "rule", TaskID: "task-other", Title: "x", Status: "sent"})
 
-	code, out := get(t, s, "/api/tasks/task-fb/notify-feedback?limit=10")
+	code, out := getDesktop(t, s, "/api/tasks/task-fb/notify-feedback?limit=10")
 	if code != 200 {
 		t.Fatalf("feedback 应 200：%d %v", code, out)
 	}
@@ -54,11 +54,11 @@ func TestTaskNotifyFeedback(t *testing.T) {
 
 func TestTaskNotifyFeedbackErrors(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
-	if code, _ := get(t, s, "/api/tasks/nope/notify-feedback"); code != 404 {
+	if code, _ := getDesktop(t, s, "/api/tasks/nope/notify-feedback"); code != 404 {
 		t.Fatalf("未知任务应 404，实际 %d", code)
 	}
 	s2 := newTestServer(t, freeState(), goodProbe())
-	if code, _ := get(t, s2, "/api/tasks/x/notify-feedback?limit=0"); code != 400 {
+	if code, _ := getDesktop(t, s2, "/api/tasks/x/notify-feedback?limit=0"); code != 400 {
 		t.Fatalf("非法 limit 应 400，实际 %d", code)
 	}
 	if code, _ := postAsDesktop(t, s2, "/api/tasks/x/notify-feedback", nil); code != 405 {

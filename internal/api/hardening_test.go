@@ -56,7 +56,7 @@ func withAuth(body map[string]any, token string) map[string]any {
 // leaseIDOf 从 /api/state 里取某任务当前租约 id。
 func leaseIDOf(t *testing.T, s *Server, taskID string) string {
 	t.Helper()
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	for _, raw := range st["leases"].([]any) {
 		m := raw.(map[string]any)
 		if m["taskId"] == taskID {
@@ -78,7 +78,7 @@ func TestGuardStatusRequiresCapability(t *testing.T) {
 	if code != http.StatusForbidden || body["error"] != "desktop_capability_required" {
 		t.Fatalf("伪造桌面头（无 capability）应 403：%d %v", code, body)
 	}
-	if code, _ := getWithHeaders(t, s, "/api/preempt/guard", nil); code != http.StatusForbidden {
+	if code, _ := get(t, s, "/api/preempt/guard"); code != http.StatusForbidden {
 		t.Fatalf("普通本机请求读 guard 状态也应 403，got %d", code)
 	}
 	// 正确 capability → 初始状态：未启用、未配置、未锁定。
@@ -540,7 +540,7 @@ func TestProcessReportTokenNotInState(t *testing.T) {
 	if f.reportToken == "" {
 		t.Fatalf("acquire 应返回 reportToken")
 	}
-	code, st := get(t, f.s, "/api/state")
+	code, st := getDesktop(t, f.s, "/api/state")
 	if code != 200 {
 		t.Fatalf("读 state 失败：%d", code)
 	}
@@ -641,7 +641,7 @@ func TestRuleP1EscalationChainClosed(t *testing.T) {
 	if code, _ := post(t, s, "/api/rules/run", nil); code != 200 {
 		t.Fatalf("run 应 200：%d", code)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if rules, _ := st["rules"].([]any); len(rules) != 0 {
 		t.Fatalf("被拒绝的规则不应落库：%v", rules)
 	}

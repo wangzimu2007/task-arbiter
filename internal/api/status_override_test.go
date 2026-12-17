@@ -23,7 +23,7 @@ func TestStatusOverrideCrossDayAndDelete(t *testing.T) {
 		t.Fatalf("cross-day should create 2 blocks: %v", body["blocks"])
 	}
 
-	code, body = get(t, s, "/api/status-overrides")
+	code, body = getDesktop(t, s, "/api/status-overrides")
 	if code != 200 {
 		t.Fatalf("list override: %d %v", code, body)
 	}
@@ -44,7 +44,7 @@ func TestStatusOverrideCrossDayAndDelete(t *testing.T) {
 	if code != 200 || body["removed"] != float64(2) {
 		t.Fatalf("delete override: %d %v", code, body)
 	}
-	code, body = get(t, s, "/api/status-overrides")
+	code, body = getDesktop(t, s, "/api/status-overrides")
 	if code != 200 || len(body["overrides"].([]any)) != 0 {
 		t.Fatalf("override should be gone: %d %v", code, body)
 	}

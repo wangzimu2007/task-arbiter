@@ -488,7 +488,7 @@ func TestNotifyEventAsyncFailureKeepsBusinessOK(t *testing.T) {
 	if ep.countNow() == 0 {
 		t.Fatalf("后台应至少尝试一次发送")
 	}
-	code, _ = get(t, s, "/api/state")
+	code, _ = getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("通知失败后 state 仍应可读：%d", code)
 	}

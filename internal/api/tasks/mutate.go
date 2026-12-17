@@ -432,7 +432,12 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	// OBS：透明记录 409 响应并在 handler 返回后写 acquire_rejected 审计；
 	// 不改变任何 return 分支/状态码/响应字节。
-	aw := &acquireAuditWriter{ResponseWriter: w}
+	// R3-V3 C16：非受信桌面统一脱敏响应体里的标题字段（title/label/*Title，含 holders/
+	// blockers/byTitle/foreground 等）；受信桌面保留必要展示。审计 writer 在脱敏层内侧，
+	// 仍看到原始响应用于 acquire_rejected 审计（本机审计，不外发）。
+	red := &apibase.RedactingResponseWriter{ResponseWriter: w, Enabled: !apibase.IsDesktopRequest(r)}
+	defer red.Flush()
+	aw := &acquireAuditWriter{ResponseWriter: red}
 	w = aw
 	auditTaskID := ""
 	defer func() { s.auditAcquireRejected(r, aw, auditTaskID) }()
@@ -1430,24 +1435,26 @@ func blockedCardName(model gpucards.Model, blockers []core.Lease) string {
 
 // blockedDetail 生成 blocked_by_non_yieldable 的可读说明：真实资源不足 + 占用任务/租约/解锁时间。
 // 不再用 cardDecision.Key 猜卡，也不输出「槽位不足：可用 1/1」这类自相矛盾文案。
+// R3-V3 C16：detail 不再拼接任务标题（标题可能含路径/参数；外部 409 不得从拼接文本
+// 重新泄漏）。只按任务 ID / 租约 ID / 解锁时间解释；受信桌面仍可在 holders[].title 看标题。
 func blockedDetail(why string, holders []map[string]any) string {
 	parts := make([]string, 0, len(holders))
 	for _, h := range holders {
-		title := strings.TrimSpace(fmt.Sprint(h["title"]))
 		taskID := strings.TrimSpace(fmt.Sprint(h["taskId"]))
 		leaseID := strings.TrimSpace(fmt.Sprint(h["leaseId"]))
 		expires := strings.TrimSpace(fmt.Sprint(h["expiresAt"]))
-		if title == "" || title == "<nil>" {
-			title = taskID
-		}
-		if title == "" {
+		hasTask := taskID != "" && taskID != "<nil>"
+		hasLease := leaseID != "" && leaseID != "<nil>"
+		if !hasTask && !hasLease {
 			continue
 		}
-		part := title
-		if taskID != "" && taskID != "<nil>" {
-			part += "（" + taskID + "）"
+		part := ""
+		if hasTask {
+			part = "任务 " + taskID
+		} else {
+			part = "租约 " + leaseID
 		}
-		if leaseID != "" && leaseID != "<nil>" {
+		if hasLease && hasTask {
 			part += " 租约 " + leaseID
 		}
 		if expires != "" && expires != "<nil>" {
@@ -1458,7 +1465,7 @@ func blockedDetail(why string, holders []map[string]any) string {
 	if len(parts) == 0 {
 		return why
 	}
-	return why + "；占用任务：" + strings.Join(parts, "、")
+	return why + "；占用：" + strings.Join(parts, "、")
 }
 
 // isBlockingLease 判断租约 id 是否在冲突列表里（让路请求只发给真正挡路的租约）。
@@ -1519,6 +1526,16 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	var releaseBatchID string
 	committed := s.WithStateAfter(w, func(st *core.State, after apibase.AfterCommit) (int, map[string]any) {
 		now := s.CurTime()
+		// R3-V3 C19：同时给 taskId 与 leaseId 且该 lease 存在但属于其它任务 → 409 lease_mismatch，
+		// 不再静默返回 200 released:null（旧行为会让“释放了错误对象/没释放”看起来成功）。
+		// 只给不存在租约的旧幂等调用仍保持 200 released:null。
+		if req.LeaseID != "" && req.ID != "" {
+			for i := range st.Leases {
+				if st.Leases[i].ID == req.LeaseID && st.Leases[i].TaskID != req.ID {
+					return http.StatusConflict, errBody("lease_mismatch", "leaseId 与 taskId 不匹配：该租约属于其它任务，未释放任何租约")
+				}
+			}
+		}
 		idx := -1
 		for i := range st.Leases {
 			l := &st.Leases[i]

@@ -409,7 +409,7 @@ func TestR3Fix_A2A3_DefaultResourcesAndConfig(t *testing.T) {
 	if err != nil || !seeded {
 		t.Fatalf("空库应播种默认资源：seeded=%v err=%v", seeded, err)
 	}
-	_, st := get(t, s, "/api/resources")
+	_, st := getDesktop(t, s, "/api/resources")
 	res := st["resources"].(map[string]any)
 	for key, want := range map[string]float64{"cpu": 2, "gpu": 0, "foreground": 1, "network": 1} {
 		r, ok := res[key].(map[string]any)
@@ -448,10 +448,23 @@ func TestR3Fix_A2A3_DefaultResourcesAndConfig(t *testing.T) {
 
 	// 15 分钟短任务：免 CPU 槽位（不占槽）
 	id15, _ := mk("A3-15min", map[string]int{"cpu": 1}, 15)
-	if code, body := post(t, s, "/api/acquire", map[string]any{"id": id15, "ttlMin": 20}); code != 200 || body["lease"].(map[string]any)["cpuSlotExempt"] != true {
-		t.Fatalf("15min 应免 CPU 槽：%d %v", code, body)
+	code15, b15 := post(t, s, "/api/acquire", map[string]any{"id": id15, "ttlMin": 20})
+	if code15 != 200 || b15["lease"].(map[string]any)["cpuSlotExempt"] != true {
+		t.Fatalf("15min 应免 CPU 槽：%d %v", code15, b15)
 	}
-	_, _ = post(t, s, "/api/release", map[string]any{"taskId": id15, "leaseId": body["lease"].(map[string]any)["id"], "result": "ok"})
+	// R3-V3 C19：必须释放 15min 自己的租约（旧测试误用了外层 30min 的 lease ID），并核对
+	// 实际释放对象/剩余租约。
+	lease15 := b15["lease"].(map[string]any)
+	relCode, relBody := post(t, s, "/api/release", map[string]any{"taskId": id15, "leaseId": lease15["id"], "result": "ok"})
+	if relCode != 200 || relBody["released"] != id15 {
+		t.Fatalf("15min 释放应 200 且 released=%s：%d %v", id15, relCode, relBody)
+	}
+	_, after15 := getDesktop(t, s, "/api/state")
+	for _, x := range after15["leases"].([]any) {
+		if m := x.(map[string]any); m["taskId"] == id15 || m["id"] == lease15["id"] {
+			t.Fatalf("15min 租约应已释放：%v", m)
+		}
+	}
 
 	// 16 分钟：正常计槽（不豁免）
 	id16, _ := mk("A3-16min", map[string]int{"cpu": 1}, 16)
@@ -557,7 +570,7 @@ func TestR3Fix_C2_RestoreVersionAndRollback(t *testing.T) {
 		setVersion(t, src, 999)
 		hv := copyToName(t, src, "arbiter-20261130-100001.db")
 		beforeTasks := len(mustStateTasks(t, s))
-		_, beforeBackups := get(t, s, "/api/backups")
+		_, beforeBackups := getDesktop(t, s, "/api/backups")
 		beforeN := len(beforeBackups["items"].([]any))
 
 		code, body := post(t, s, "/api/restore", map[string]any{"name": filepath.Base(hv)})
@@ -573,7 +586,7 @@ func TestR3Fix_C2_RestoreVersionAndRollback(t *testing.T) {
 		if afterTasks := len(mustStateTasks(t, s)); afterTasks != beforeTasks {
 			t.Fatalf("主库任务数不应变化：before=%d after=%d", beforeTasks, afterTasks)
 		}
-		_, afterBackups := get(t, s, "/api/backups")
+		_, afterBackups := getDesktop(t, s, "/api/backups")
 		if afterN := len(afterBackups["items"].([]any)); afterN != beforeN {
 			t.Fatalf("替换前拒绝不应产生新 pre-restore：before=%d after=%d", beforeN, afterN)
 		}
@@ -659,7 +672,7 @@ func TestR3Fix_C3_ExternalMinimalDisclosure(t *testing.T) {
 	}
 
 	// 外部（非桌面）state：标题/标签脱敏、硬件/设备事实不回传；batchId 作为协议键保留。
-	code, ext := getWithHeaders(t, s, "/api/state", nil)
+	code, ext := get(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("external state: %d", code)
 	}
@@ -678,14 +691,15 @@ func TestR3Fix_C3_ExternalMinimalDisclosure(t *testing.T) {
 	if dev, ok := ext["devices"].(map[string]any); !ok || dev["redacted"] != true {
 		t.Fatalf("外部 state 设备事实应脱敏，实际 %v", ext["devices"])
 	}
-	if cards, ok := ext["gpuCards"].([]any); !ok || len(cards) != 0 {
-		t.Fatalf("外部 state 不应回传 GPU 卡事实，实际 %v", ext["gpuCards"])
+	// R3-V3 C16：外部 gpuCards 改为 {redacted:true}（不是空数组），便于 MCP 区分“未披露”与“无卡”。
+	if cards, ok := ext["gpuCards"].(map[string]any); !ok || cards["redacted"] != true {
+		t.Fatalf("外部 state gpuCards 应为 {redacted:true}，实际 %v", ext["gpuCards"])
 	}
 	if topo, ok := ext["cpuTopology"].(map[string]any); !ok || topo["redacted"] != true {
 		t.Fatalf("外部 state CPU 拓扑应脱敏，实际 %v", ext["cpuTopology"])
 	}
 	// 受信桌面：完整标题/设备仍可见（受信桌面必要展示另判）。
-	code, desk := get(t, s, "/api/state")
+	code, desk := getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("desktop state: %d", code)
 	}
@@ -748,7 +762,7 @@ func TestR3Fix_A4_BlockersAndYieldTargets(t *testing.T) {
 	}
 	yielded := func(t *testing.T, s *Server) map[string]bool {
 		t.Helper()
-		_, st := get(t, s, "/api/state")
+		_, st := getDesktop(t, s, "/api/state")
 		out := map[string]bool{}
 		for _, x := range st["leases"].([]any) {
 			m := x.(map[string]any)

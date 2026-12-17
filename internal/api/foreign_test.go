@@ -75,7 +75,7 @@ func TestForeignProcessesShape(t *testing.T) {
 			StartedAt: started, WorkingSetMB: 10},
 	})
 	s := newTestServer(t, freeState(), goodProbe())
-	code, body := get(t, s, "/api/foreign-processes")
+	code, body := getDesktop(t, s, "/api/foreign-processes")
 	if code != 200 {
 		t.Fatalf("GET 失败：%d %v", code, body)
 	}
@@ -131,7 +131,7 @@ func TestForeignProcessMarks(t *testing.T) {
 	})
 	s := newTestServer(t, st, goodProbe())
 
-	code, body := get(t, s, "/api/foreign-processes")
+	code, body := getDesktop(t, s, "/api/foreign-processes")
 	if code != 200 {
 		t.Fatalf("GET 失败：%d %v", code, body)
 	}
@@ -155,7 +155,7 @@ func TestForeignProcessMarks(t *testing.T) {
 	if code, resp := post(t, s, "/api/settings", map[string]any{"foreignScanUnknown": true}); code != 200 {
 		t.Fatalf("打开未知进程开关失败：%d %v", code, resp)
 	}
-	code, body = get(t, s, "/api/foreign-processes")
+	code, body = getDesktop(t, s, "/api/foreign-processes")
 	if code != 200 {
 		t.Fatalf("GET 失败：%d %v", code, body)
 	}
@@ -177,7 +177,7 @@ func TestForeignScanDisabled(t *testing.T) {
 		{PID: 111, Name: "BetterGI.exe", Image: `D:\BetterGI\BetterGI.exe`},
 	})
 	s := newTestServer(t, st, goodProbe())
-	code, body := get(t, s, "/api/foreign-processes")
+	code, body := getDesktop(t, s, "/api/foreign-processes")
 	if code != 200 {
 		t.Fatalf("关闭检测时 GET 也应 200：%d %v", code, body)
 	}
@@ -216,7 +216,7 @@ func TestForeignRegister(t *testing.T) {
 	if code, body = post(t, s, "/api/foreign-processes/register", map[string]any{"pid": 4242}); code != 200 {
 		t.Fatalf("重复登记失败：%d %v", code, body)
 	}
-	_, stBody := get(t, s, "/api/state")
+	_, stBody := getDesktop(t, s, "/api/state")
 	if n := len(stBody["registry"].([]any)); n != 1 {
 		t.Fatalf("重复登记后登记表应仍为 1 条，实际 %d", n)
 	}
@@ -233,7 +233,7 @@ func TestForeignRegister(t *testing.T) {
 	}
 
 	// 登记后 GET 应标记 registered
-	code, body = get(t, s, "/api/foreign-processes")
+	code, body = getDesktop(t, s, "/api/foreign-processes")
 	if code != 200 {
 		t.Fatalf("GET 失败：%d %v", code, body)
 	}
@@ -261,7 +261,7 @@ func TestForeignIgnore(t *testing.T) {
 		map[string]any{"name": "bettergi.exe", "permanent": true}); code != 200 {
 		t.Fatalf("重复忽略失败：%d %v", code, body)
 	}
-	_, stBody := get(t, s, "/api/state")
+	_, stBody := getDesktop(t, s, "/api/state")
 	settings := stBody["settings"].(map[string]any)
 	ignored := settings["ignoredProcesses"].([]any)
 	if len(ignored) != 1 || ignored[0] != "bettergi.exe" {
@@ -273,7 +273,7 @@ func TestForeignIgnore(t *testing.T) {
 		map[string]any{"name": "AutoHotkey.exe", "permanent": false}); code != 200 {
 		t.Fatalf("会话忽略失败：%d %v", code, body)
 	}
-	code, body := get(t, s, "/api/foreign-processes")
+	code, body := getDesktop(t, s, "/api/foreign-processes")
 	if code != 200 {
 		t.Fatalf("GET 失败：%d %v", code, body)
 	}
@@ -284,7 +284,7 @@ func TestForeignIgnore(t *testing.T) {
 
 	// 清掉进程内会话状态：永久忽略仍在，仅本次的应恢复提示
 	admin.ResetForeignScanState()
-	code, body = get(t, s, "/api/foreign-processes")
+	code, body = getDesktop(t, s, "/api/foreign-processes")
 	if code != 200 {
 		t.Fatalf("GET 失败：%d %v", code, body)
 	}
@@ -360,7 +360,7 @@ func TestForeignSettingsRoundtrip(t *testing.T) {
 
 	// 默认值：新库里没设置过 → 不出现在 settings 里，且检测默认开启
 	s2 := newTestServer(t, freeState(), goodProbe())
-	_, stBody := get(t, s2, "/api/state")
+	_, stBody := getDesktop(t, s2, "/api/state")
 	if _, has := stBody["settings"].(map[string]any)["foreignScanEnabled"]; has {
 		t.Fatalf("默认状态不应把 foreignScanEnabled 写进库：%v", stBody["settings"])
 	}

@@ -20,7 +20,7 @@ func TestStateCalendarOneOffFromCalendarAPI(t *testing.T) {
 	if id == "" {
 		t.Fatalf("创建响应缺 event.id：%v", body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	rawCal, _ := st["calendar"].([]any)
 	found := false
 	for _, raw := range rawCal {
@@ -56,7 +56,7 @@ func TestStateCalendarFreeOverrideCarriesDate(t *testing.T) {
 	if id == "" {
 		t.Fatalf("创建响应缺块 id：%v", body["blocks"])
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	rawCal, _ := st["calendar"].([]any)
 	found := false
 	for _, raw := range rawCal {
@@ -87,7 +87,7 @@ func TestStateCalendarOneOffCarriesDate(t *testing.T) {
 		},
 	}
 	s := newTestServer(t, st, goodProbe())
-	code, body := get(t, s, "/api/state")
+	code, body := getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("GET /api/state 应 200，got %d", code)
 	}

@@ -27,7 +27,7 @@ func TestHistoryEndpoint(t *testing.T) {
 `)
 	s := newTestServer(t, nil, core.ProbeResult{})
 
-	code, body := get(t, s, "/api/history?limit=5")
+	code, body := getDesktop(t, s, "/api/history?limit=5")
 	if code != 200 {
 		t.Fatalf("GET /api/history 应 200，实际 %d %v", code, body)
 	}
@@ -66,7 +66,7 @@ func TestSettingsHistoryRetention(t *testing.T) {
 		if settings["historyRetentionDays"] != float64(days) {
 			t.Fatalf("响应设置里应回显 %d，实际 %v", days, settings["historyRetentionDays"])
 		}
-		if _, got := get(t, s, "/api/history?limit=5"); got["retentionDays"] != float64(days) {
+		if _, got := getDesktop(t, s, "/api/history?limit=5"); got["retentionDays"] != float64(days) {
 			t.Fatalf("GET /api/history 应读回 %d 天，实际 %v", days, got["retentionDays"])
 		}
 	}
@@ -85,7 +85,7 @@ func TestSettingsHistoryRetention(t *testing.T) {
 		if !strings.Contains(detail, "0..3650") {
 			t.Fatalf("%d 天的提示应说明 0..3650，实际 %q", days, detail)
 		}
-		if _, got := get(t, s, "/api/history?limit=5"); got["retentionDays"] != float64(3650) {
+		if _, got := getDesktop(t, s, "/api/history?limit=5"); got["retentionDays"] != float64(3650) {
 			t.Fatalf("非法值不应写进设置，retentionDays=%v", got["retentionDays"])
 		}
 	}
@@ -104,7 +104,7 @@ func TestHistoryRejectsBadRequests(t *testing.T) {
 	if code, body := post(t, s, "/api/history", map[string]any{}); code != 405 {
 		t.Fatalf("POST /api/history 应 405，实际 %d %v", code, body)
 	}
-	if code, body := get(t, s, "/api/history?limit=abc"); code != 400 {
+	if code, body := getDesktop(t, s, "/api/history?limit=abc"); code != 400 {
 		t.Fatalf("limit=abc 应 400，实际 %d %v", code, body)
 	}
 }

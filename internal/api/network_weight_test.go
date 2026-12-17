@@ -113,7 +113,7 @@ func TestNetworkSlotsEndpoint(t *testing.T) {
 	if code, body := postAgent(t, s, "/api/acquire", map[string]any{"id": id}); code != 200 {
 		t.Fatalf("acquire: %d %v", code, body)
 	}
-	code, slots := get(t, s, "/api/slots/network")
+	code, slots := getDesktop(t, s, "/api/slots/network")
 	if code != 200 {
 		t.Fatalf("slots: %d %v", code, slots)
 	}

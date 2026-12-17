@@ -41,7 +41,7 @@ func TestRegistryUpsertAndDelete(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("更新失败：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	reg := st["registry"].([]any)
 	if len(reg) != 2 {
 		t.Fatalf("应仍是 2 条，实际 %d", len(reg))
@@ -66,7 +66,7 @@ func TestRegistryUpsertAndDelete(t *testing.T) {
 	if code != 200 || body["removed"] != float64(1) {
 		t.Fatalf("删除失败：%d %v", code, body)
 	}
-	_, st = get(t, s, "/api/state")
+	_, st = getDesktop(t, s, "/api/state")
 	if len(st["registry"].([]any)) != 1 {
 		t.Fatalf("删除后应剩 1 条")
 	}
@@ -74,13 +74,13 @@ func TestRegistryUpsertAndDelete(t *testing.T) {
 
 func TestHealthIsLightweight(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
-	code, body := get(t, s, "/api/health")
+	code, body := getDesktop(t, s, "/api/health")
 	if code != 200 || body["stateReadable"] != true {
 		t.Fatalf("health 不对：%d %v", code, body)
 	}
 	// 连续调用应稳定（不每次全表 Load）
 	for i := 0; i < 5; i++ {
-		if code, _ := get(t, s, "/api/health"); code != 200 {
+		if code, _ := getDesktop(t, s, "/api/health"); code != 200 {
 			t.Fatalf("第 %d 次 health 失败", i)
 		}
 	}

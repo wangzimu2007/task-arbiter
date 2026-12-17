@@ -79,7 +79,7 @@ func TestRegistryModeField(t *testing.T) {
 	}
 
 	// state 回显。
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	reg := st["registry"].([]any)
 	var cloud map[string]any
 	for _, raw := range reg {

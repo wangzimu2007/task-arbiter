@@ -67,7 +67,7 @@ func settingsMap(t *testing.T, body map[string]any) map[string]any {
 // 时序列化结果与加功能前一致。
 func TestSettingsDefaultsKeepWireUnchanged(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
-	code, body := get(t, s, "/api/state")
+	code, body := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("/api/state 应 200：%d", code)
 	}
@@ -103,7 +103,7 @@ func TestSettingsLocalAuthRequiredRoundTrip(t *testing.T) {
 	}
 
 	// 严格模式下不带令牌会被 403（本机也不行）
-	if code, body := get(t, s, "/api/state"); code != http.StatusForbidden || body["error"] != "unauthorized" {
+	if code, body := getDesktop(t, s, "/api/state"); code != http.StatusForbidden || body["error"] != "unauthorized" {
 		t.Fatalf("严格模式下本机无令牌应 403 unauthorized：%d %v", code, body)
 	}
 
@@ -118,7 +118,7 @@ func TestSettingsLocalAuthRequiredRoundTrip(t *testing.T) {
 	if code != http.StatusOK || resp["restartRequired"] != false {
 		t.Fatalf("关闭严格模式应 200 且不要求重启：%d %v", code, resp)
 	}
-	_, body = get(t, s, "/api/state")
+	_, body = getDesktop(t, s, "/api/state")
 	if _, exists := settingsMap(t, body)["localAuthRequired"]; exists {
 		t.Fatalf("false 应省略 localAuthRequired：%v", settingsMap(t, body))
 	}
@@ -130,7 +130,7 @@ func TestDefaultModeIsReadOnly(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 
 	// 读：放行
-	if code, _ := get(t, s, "/api/state"); code != http.StatusOK {
+	if code, _ := getDesktop(t, s, "/api/state"); code != http.StatusOK {
 		t.Fatalf("默认只读下 GET /api/state 应放行：%d", code)
 	}
 	// 调度脚本白名单：放行（建任务；resources 必填，空 map 会被 400，那是业务校验不是权限）
@@ -204,7 +204,7 @@ func TestSettingsAccessFieldsRoundTrip(t *testing.T) {
 	}
 
 	// 5) 落库检查：重新读 /api/state 应看到最终值
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	settings := settingsMap(t, body)
 	if _, exists := settings["aiAccessMode"]; exists {
 		t.Fatalf("空串应省略 aiAccessMode：%v", settings)
@@ -241,7 +241,7 @@ func TestSettingsAccessFieldsValidation(t *testing.T) {
 	}
 
 	// 校验失败不能留下半个值
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	settings := settingsMap(t, body)
 	for _, k := range []string{"aiAccessMode", "lanAccess", "lanPort"} {
 		if _, exists := settings[k]; exists {
@@ -259,7 +259,7 @@ func TestSettingsAccessModeTakesEffectImmediately(t *testing.T) {
 		t.Fatalf("保存 readonly 失败：%d %v", code, resp)
 	}
 	// 非桌面：读放行
-	if code, _ := get(t, s, "/api/state"); code != http.StatusOK {
+	if code, _ := getDesktop(t, s, "/api/state"); code != http.StatusOK {
 		t.Fatalf("readonly 下 GET /api/state 应放行：%d", code)
 	}
 	// 非桌面：写被拒 read_only（默认 AIAccessMode="" 现在按 readonly 处理）
@@ -277,11 +277,11 @@ func TestSettingsAccessModeTakesEffectImmediately(t *testing.T) {
 	}
 
 	// off 模式：非桌面读也被拒，health 例外
-	code, resp = getWithHeaders(t, s, "/api/state", nil)
+	code, resp = get(t, s, "/api/state")
 	if code != http.StatusForbidden || resp["error"] != "access_off" {
 		t.Fatalf("off 下非桌面 GET /api/state 应 403 access_off：%d %v", code, resp)
 	}
-	if code, _ := get(t, s, "/api/health"); code != http.StatusOK {
+	if code, _ := getDesktop(t, s, "/api/health"); code != http.StatusOK {
 		t.Fatalf("off 下 /api/health 必须放行：%d", code)
 	}
 }
@@ -358,7 +358,7 @@ func TestSettingsAccessWideningRequiresDesktop(t *testing.T) {
 // T36 起响应不含令牌明文：只回 lanAccess/lanPort/urls/configured。
 func TestLANInfoRouteRegistered(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
-	code, body := get(t, s, "/api/lan-info")
+	code, body := getDesktop(t, s, "/api/lan-info")
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/lan-info 应 200：%d %v", code, body)
 	}
@@ -426,7 +426,7 @@ func TestSettingsServicePortRoundTrip(t *testing.T) {
 	}
 
 	// 3) 落库检查：重新读 /api/state 能看到 9000
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	if saved := settingsMap(t, body); saved["servicePort"] != float64(9000) {
 		t.Fatalf("/api/state 应读出 servicePort=9000：%v", saved)
 	}
@@ -436,7 +436,7 @@ func TestSettingsServicePortRoundTrip(t *testing.T) {
 	if code != http.StatusOK || resp["restartRequired"] != true {
 		t.Fatalf("改回自动应 restartRequired=true：%d %v", code, resp)
 	}
-	_, body = get(t, s, "/api/state")
+	_, body = getDesktop(t, s, "/api/state")
 	if _, exists := settingsMap(t, body)["servicePort"]; exists {
 		t.Fatalf("0 应省略 servicePort：%v", settingsMap(t, body))
 	}
@@ -461,7 +461,7 @@ func TestSettingsServicePortValidation(t *testing.T) {
 			t.Fatalf("%s：错误码应为 invalid_param：%v", c.name, resp)
 		}
 	}
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	if _, exists := settingsMap(t, body)["servicePort"]; exists {
 		t.Fatalf("非法 servicePort 不该写库：%v", settingsMap(t, body))
 	}

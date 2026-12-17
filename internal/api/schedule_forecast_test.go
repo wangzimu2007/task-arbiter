@@ -38,7 +38,7 @@ func forecastState() *core.State {
 func TestScheduleForecastShape(t *testing.T) {
 	setEmptyDurationDir(t)
 	s := newTestServer(t, forecastState(), core.ProbeResult{})
-	code, body := get(t, s, "/api/schedule/forecast")
+	code, body := getDesktop(t, s, "/api/schedule/forecast")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -127,14 +127,14 @@ func TestScheduleForecastDaysParam(t *testing.T) {
 	setEmptyDurationDir(t)
 	s := newTestServer(t, forecastState(), core.ProbeResult{})
 
-	if code, body := get(t, s, "/api/schedule/forecast?days=3"); code != http.StatusOK || body["days"] != float64(3) {
+	if code, body := getDesktop(t, s, "/api/schedule/forecast?days=3"); code != http.StatusOK || body["days"] != float64(3) {
 		t.Fatalf("days=3 应 200 且 days=3：%d %v", code, body)
 	}
-	if code, body := get(t, s, "/api/schedule/forecast?days=30"); code != http.StatusOK || body["days"] != float64(30) {
+	if code, body := getDesktop(t, s, "/api/schedule/forecast?days=30"); code != http.StatusOK || body["days"] != float64(30) {
 		t.Fatalf("days=30 应 200：%d %v", code, body)
 	}
 	for _, raw := range []string{"0", "-1", "31", "abc", "1.5"} {
-		code, body := get(t, s, "/api/schedule/forecast?days="+raw)
+		code, body := getDesktop(t, s, "/api/schedule/forecast?days="+raw)
 		if code != http.StatusBadRequest {
 			t.Fatalf("days=%s 应 400，实际 %d %v", raw, code, body)
 		}
@@ -179,7 +179,7 @@ func TestScheduleForecastReadOnly(t *testing.T) {
 	}
 	beforeJSON, _ := json.Marshal(before)
 	for i := 0; i < 3; i++ {
-		if code, body := get(t, s, "/api/schedule/forecast?days=2"); code != http.StatusOK {
+		if code, body := getDesktop(t, s, "/api/schedule/forecast?days=2"); code != http.StatusOK {
 			t.Fatalf("应 200：%d %v", code, body)
 		}
 	}

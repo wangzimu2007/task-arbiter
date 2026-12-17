@@ -8,6 +8,17 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
+// ClearResourcesInitialized 清除“资源已配置”标记（R3-V3 C17，仅供旧档导入缺少 resources
+// 字段时使用）：Save 会把任意写入标成已配置，导入后需回退为“未配置”，以便首启播种默认。
+func (d *DB) ClearResourcesInitialized() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.sql.Exec(`DELETE FROM meta WHERE key='resources.initialized'`); err != nil {
+		return fmt.Errorf("清除 resources.initialized 失败：%w", err)
+	}
+	return nil
+}
+
 // EnsureDefaultResources 是空机/新库的资源初始化（R2-02/03 / R3-V1 A2/A3）。
 //
 // 语义（区分未配置 / 显式零 / 真实占满）：

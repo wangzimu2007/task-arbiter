@@ -18,7 +18,7 @@ func writeDurations(t *testing.T, content string) {
 
 func getDurationStats(t *testing.T, s *Server, query string) map[string]any {
 	t.Helper()
-	code, body := get(t, s, "/api/duration-stats"+query)
+	code, body := getDesktop(t, s, "/api/duration-stats"+query)
 	if code != 200 {
 		t.Fatalf("duration-stats 应 200，实际 %d %v", code, body)
 	}
@@ -220,7 +220,7 @@ func TestDurationStatsPersistentReadErrorDoesNotHang(t *testing.T) {
 
 	done := make(chan map[string]any, 1)
 	go func() {
-		code, body := get(t, s, "/api/duration-stats")
+		code, body := getDesktop(t, s, "/api/duration-stats")
 		if code != 200 {
 			t.Errorf("目录型 CSV 应 200（读错误按跳过处理），实际 %d", code)
 		}
@@ -243,7 +243,7 @@ func TestDurationStatsReturns500OnIOError(t *testing.T) {
 	// NUL 字符在 Windows/Linux 上都非法，os.Open 返回 EINVAL（不是 fs.ErrNotExist）
 	s.DurationLog = "\x00坏路径/durations.csv"
 
-	code, body := get(t, s, "/api/duration-stats")
+	code, body := getDesktop(t, s, "/api/duration-stats")
 	if code != 500 {
 		t.Fatalf("IO 错误应 500，实际 %d %v", code, body)
 	}

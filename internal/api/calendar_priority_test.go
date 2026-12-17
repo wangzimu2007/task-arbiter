@@ -21,7 +21,7 @@ func TestCalendarPriorityJSONDefaultAbsent(t *testing.T) {
 		t.Fatalf("默认 0 不该出现在 event 里：%v", ev)
 	}
 
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	blocks := st["timetable"].(map[string]any)["blocks"].([]any)
 	if len(blocks) != 1 {
 		t.Fatalf("timetable.blocks 应有 1 条：%v", blocks)
@@ -50,7 +50,7 @@ func TestCalendarPriorityRoundTrip(t *testing.T) {
 		t.Fatalf("event.priority 应为 7：%v", ev)
 	}
 
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	blk := st["timetable"].(map[string]any)["blocks"].([]any)[0].(map[string]any)
 	if blk["priority"] != float64(7) {
 		t.Fatalf("timetable.blocks[0].priority 应为 7：%v", blk)
@@ -76,7 +76,7 @@ func TestReservedPriorityRoundTrip(t *testing.T) {
 		t.Fatalf("保留段 event.priority 应为 4：%v", ev)
 	}
 
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	resv := st["reserved"].([]any)[0].(map[string]any)
 	if resv["priority"] != float64(4) {
 		t.Fatalf("state.reserved[0].priority 应为 4：%v", resv)
@@ -144,7 +144,7 @@ func TestCalendarPriorityKeptOnUpdate(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("更新失败：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if blk := st["timetable"].(map[string]any)["blocks"].([]any)[0].(map[string]any); blk["priority"] != float64(5) {
 		t.Fatalf("更新没传 priority 应保留 5：%v", blk)
 	}
@@ -157,7 +157,7 @@ func TestCalendarPriorityKeptOnUpdate(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("清零失败：%d %v", code, body)
 	}
-	_, st = get(t, s, "/api/state")
+	_, st = getDesktop(t, s, "/api/state")
 	if blk := st["timetable"].(map[string]any)["blocks"].([]any)[0].(map[string]any); blk["priority"] != nil {
 		t.Fatalf("显式 0 应清回默认（键不出现）：%v", blk)
 	}
@@ -189,7 +189,7 @@ func TestReservedPriorityKeptOnUpdate(t *testing.T) {
 	}); code != 200 {
 		t.Fatalf("重新启用失败：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	resv := st["reserved"].([]any)[0].(map[string]any)
 	if resv["priority"] != float64(6) {
 		t.Fatalf("重新启用应接上原 priority=6：%v", resv)
@@ -209,7 +209,7 @@ func TestPriorityOverridesNarrowRule(t *testing.T) {
 		t.Fatalf("建保留段失败：%d %v", code, body)
 	}
 	resvID := body["event"].(map[string]any)["id"].(string)
-	if _, st := get(t, s, "/api/state"); st["mode"] != "reserved" {
+	if _, st := getDesktop(t, s, "/api/state"); st["mode"] != "reserved" {
 		t.Fatalf("只有保留段时应 reserved：%v", st["mode"])
 	}
 
@@ -221,7 +221,7 @@ func TestPriorityOverridesNarrowRule(t *testing.T) {
 		t.Fatalf("建课表失败：%d %v", code, body)
 	}
 	calID := body["event"].(map[string]any)["id"].(string)
-	if _, st := get(t, s, "/api/state"); st["mode"] != "available" {
+	if _, st := getDesktop(t, s, "/api/state"); st["mode"] != "available" {
 		t.Fatalf("更窄的课表块应胜出（available）：%v", st["mode"])
 	}
 
@@ -232,7 +232,7 @@ func TestPriorityOverridesNarrowRule(t *testing.T) {
 	}); code != 200 {
 		t.Fatalf("改保留段 priority 失败：%d %v", code, body)
 	}
-	if _, st := get(t, s, "/api/state"); st["mode"] != "reserved" {
+	if _, st := getDesktop(t, s, "/api/state"); st["mode"] != "reserved" {
 		t.Fatalf("保留段 priority=10 应杀回 reserved：%v", st["mode"])
 	}
 
@@ -243,7 +243,7 @@ func TestPriorityOverridesNarrowRule(t *testing.T) {
 	}); code != 200 {
 		t.Fatalf("改课表 priority 失败：%d %v", code, body)
 	}
-	if _, st := get(t, s, "/api/state"); st["mode"] != "available" {
+	if _, st := getDesktop(t, s, "/api/state"); st["mode"] != "available" {
 		t.Fatalf("课表 priority=20 应回到 available：%v", st["mode"])
 	}
 }

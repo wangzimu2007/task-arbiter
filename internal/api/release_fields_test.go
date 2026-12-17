@@ -33,7 +33,7 @@ func TestReleaseResultFieldsAndHistory(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("新字段 release 应 200：%d %v", code, body)
 	}
-	code, hist := get(t, s, "/api/history?limit=1")
+	code, hist := getDesktop(t, s, "/api/history?limit=1")
 	if code != 200 {
 		t.Fatalf("history 应 200：%d %v", code, hist)
 	}

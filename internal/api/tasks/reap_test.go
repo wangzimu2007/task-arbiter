@@ -41,9 +41,14 @@ func TestBlockedDetailShowsRealHolder(t *testing.T) {
 	if strings.Contains(detail, "可用 1/1") {
 		t.Fatalf("不应出现自相矛盾的可用 1/1：%s", detail)
 	}
-	for _, want := range []string{"Wuwa-Weekly-Garden", "task-bf4315a5", "lease-6c3b1494", "2026-12-15T05:06:16+08:00"} {
+	// R3-V3 C16：detail 只按任务 ID/租约/解锁时间解释，不再拼接任务标题（标题可能含路径/参数；
+	// 受信桌面仍可在 holders[].title 看标题）；防外部 409 从 detail 重新泄漏原文。
+	for _, want := range []string{"task-bf4315a5", "lease-6c3b1494", "2026-12-15T05:06:16+08:00"} {
 		if !strings.Contains(detail, want) {
 			t.Fatalf("细节缺 %q：%s", want, detail)
 		}
+	}
+	if strings.Contains(detail, "Wuwa-Weekly-Garden") {
+		t.Fatalf("detail 不应拼接任务标题（C16 最小披露）：%s", detail)
 	}
 }

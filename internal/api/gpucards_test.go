@@ -74,7 +74,7 @@ func t49Acquire(t *testing.T, s *Server, id string) (int, map[string]any, map[st
 // t49State 取 /api/state。
 func t49State(t *testing.T, s *Server) map[string]any {
 	t.Helper()
-	code, st := get(t, s, "/api/state")
+	code, st := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("/api/state 应 200：%d", code)
 	}

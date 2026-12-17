@@ -91,7 +91,9 @@ try {
         $lines += '| 任务 | 状态 | 类型 | 创建 | 原因 |'
         $lines += '|---|---|---|---|---|'
         foreach ($t in $s.tasks) {
-            $lines += ("| {0} | {1} | {2} | {3} | {4} |" -f $t.title, $t.status, $t.kind, $t.createdAt, $t.reason)
+            # R3-V3 C16：外部消费 /api/state 时标题已脱敏为 [redacted]；用 ID 兜底而不是输出空/假标题。
+            $tTitle = if ($t.title -and $t.title -ne '[redacted]') { $t.title } else { $t.id + '（标题未披露）' }
+            $lines += ("| {0} | {1} | {2} | {3} | {4} |" -f $tTitle, $t.status, $t.kind, $t.createdAt, $t.reason)
         }
     }
     if (@($s.leases).Count -gt 0) {
@@ -99,7 +101,9 @@ try {
         $lines += '| 租约 | 任务 | 到期 | 过期 |'
         $lines += '|---|---|---|---|'
         foreach ($l in $s.leases) {
-            $lines += ("| {0} | {1} | {2} | {3} |" -f $l.id, $l.title, $l.expiresAt, $l.expired)
+            # R3-V3 C16：租约标题对外同样脱敏；回退显示租约 ID。
+            $lTitle = if ($l.title -and $l.title -ne '[redacted]') { $l.title } else { $l.id + '（标题未披露）' }
+            $lines += ("| {0} | {1} | {2} | {3} |" -f $l.id, $lTitle, $l.expiresAt, $l.expired)
         }
     }
 } catch {

@@ -18,7 +18,7 @@ func TestCalendarDateEvent(t *testing.T) {
 	if ev["date"] != "2026-12-05" {
 		t.Fatalf("响应未回显 date：%v", ev)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	blocks := st["timetable"].(map[string]any)["blocks"].([]any)
 	found := false
 	for _, raw := range blocks {

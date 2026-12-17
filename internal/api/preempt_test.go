@@ -49,7 +49,7 @@ func releaseTaskT21(t *testing.T, s *Server, id, result string) (int, map[string
 // stateTaskT21 从 /api/state 里取一个任务（不存在直接 Fatal）。
 func stateTaskT21(t *testing.T, s *Server, id string) map[string]any {
 	t.Helper()
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	for _, raw := range st["tasks"].([]any) {
 		m := raw.(map[string]any)
 		if m["id"] == id {
@@ -62,7 +62,7 @@ func stateTaskT21(t *testing.T, s *Server, id string) map[string]any {
 
 func stateLeasesT21(t *testing.T, s *Server) []any {
 	t.Helper()
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	return st["leases"].([]any)
 }
 
@@ -161,7 +161,7 @@ func TestPreemptPriorityAndRequeue(t *testing.T) {
 	if res := snap["resources"].(map[string]any); res["gpu"].(float64) != 1 {
 		t.Fatalf("快照应记录资源：%v", res)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if preempted := st["preempted"].([]any); len(preempted) != 1 {
 		t.Fatalf("/api/state 应有 1 条 preempted 任务：%v", preempted)
 	}

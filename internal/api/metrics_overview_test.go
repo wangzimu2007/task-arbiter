@@ -39,7 +39,7 @@ func metricsOverviewServer(t *testing.T) *Server {
 // GET /api/metrics：构建信息 / 进程信息 / 计数器的字段与取值。
 func TestMetricsOverviewShapeAndCounters(t *testing.T) {
 	s := metricsOverviewServer(t)
-	code, body := get(t, s, "/api/metrics")
+	code, body := getDesktop(t, s, "/api/metrics")
 	if code != http.StatusOK || body["ok"] != true {
 		t.Fatalf("GET /api/metrics 应 200 ok：%d %v", code, body)
 	}
@@ -127,7 +127,7 @@ func TestMetricsOverviewBackupCounter(t *testing.T) {
 	if _, err := s.BackupManager().Snapshot(); err != nil {
 		t.Fatalf("备份失败：%v", err)
 	}
-	code, body := get(t, s, "/api/metrics")
+	code, body := getDesktop(t, s, "/api/metrics")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -144,7 +144,7 @@ func TestMetricsOverviewInjectedBuildInfo(t *testing.T) {
 	buildinfo.Version, buildinfo.Commit = "9.9.9-test", "deadbee"
 
 	s := newTestServer(t, nil, core.ProbeResult{})
-	code, body := get(t, s, "/api/metrics")
+	code, body := getDesktop(t, s, "/api/metrics")
 	if code != http.StatusOK {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -154,7 +154,7 @@ func TestMetricsOverviewInjectedBuildInfo(t *testing.T) {
 	}
 
 	// health 也要带同样的版本/commit（排障脚本只看 health 时也能看到）。
-	code, health := get(t, s, "/api/health")
+	code, health := getDesktop(t, s, "/api/health")
 	if code != http.StatusOK || health["version"] != "9.9.9-test" || health["commit"] != "deadbee" {
 		t.Fatalf("health 构建信息不对：%d %v", code, health)
 	}

@@ -28,14 +28,14 @@ func TestCalendarCRUD(t *testing.T) {
 	id := ev["id"].(string)
 
 	// 10:00 周一：08:00-09:40 + 20 分钟课后缓冲 = 10:00 整，边界不含
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if _, ok := st["calendar"]; !ok {
 		t.Fatalf("state 缺 calendar")
 	}
 	if code, body = post(t, s, "/api/calendar/delete", map[string]any{"id": id}); code != 200 {
 		t.Fatalf("删除失败：%d %v", code, body)
 	}
-	_, st = get(t, s, "/api/state")
+	_, st = getDesktop(t, s, "/api/state")
 	if len(st["timetable"].(map[string]any)["blocks"].([]any)) != 0 {
 		t.Fatalf("删除后不该有块")
 	}
@@ -67,7 +67,7 @@ func TestReservedAffectsMode(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("新建保留段失败：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if st["mode"] != "reserved" {
 		t.Fatalf("10:00 应在保留时段，mode=%v", st["mode"])
 	}
@@ -80,7 +80,7 @@ func TestReservedAffectsMode(t *testing.T) {
 	if code, body = post(t, s, "/api/reserved/delete", map[string]any{"id": id}); code != 200 {
 		t.Fatalf("删除失败：%d %v", code, body)
 	}
-	_, st = get(t, s, "/api/state")
+	_, st = getDesktop(t, s, "/api/state")
 	if st["mode"] != "available" {
 		t.Fatalf("删除后应变 available，got %v", st["mode"])
 	}
@@ -94,7 +94,7 @@ func TestSettings(t *testing.T) {
 	if code, body := post(t, s, "/api/settings", map[string]any{"termStart": "2026-08-24"}); code != 200 {
 		t.Fatalf("合法日期应 200：%d %v", code, body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if st["termStart"] != "2026-08-24" {
 		t.Fatalf("termStart 没保存：%v", st["termStart"])
 	}

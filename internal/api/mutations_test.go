@@ -34,7 +34,7 @@ func TestDeleteTaskCleansLease(t *testing.T) {
 	if code, _ := post(t, s, "/api/acquire", map[string]any{"id": id}); code != 200 {
 		t.Fatalf("申请失败")
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if len(st["leases"].([]any)) != 1 {
 		t.Fatalf("应有 1 条租约")
 	}
@@ -42,7 +42,7 @@ func TestDeleteTaskCleansLease(t *testing.T) {
 	if _, code := s.DeleteTask(id); code != 200 {
 		t.Fatalf("删除失败：%d", code)
 	}
-	_, st = get(t, s, "/api/state")
+	_, st = getDesktop(t, s, "/api/state")
 	if len(st["tasks"].([]any)) != 0 {
 		t.Fatalf("任务应已删除")
 	}
@@ -66,7 +66,7 @@ func TestReleaseTaskMethod(t *testing.T) {
 	if _, code := s.ReleaseTask(id); code != 200 {
 		t.Fatalf("释放失败")
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if len(st["leases"].([]any)) != 0 {
 		t.Fatalf("释放后不该有租约")
 	}

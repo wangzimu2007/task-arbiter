@@ -79,7 +79,7 @@ func taskByID(t *testing.T, list []any, id string) map[string]any {
 // TestStatePriorityFieldsFilled：每个任务都带分/明细/档位/来源，且口径正确。
 func TestStatePriorityFieldsFilled(t *testing.T) {
 	s := newTestServer(t, prioState(), core.ProbeResult{})
-	code, body := get(t, s, "/api/state")
+	code, body := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("/api/state 应 200，got %d", code)
 	}
@@ -129,7 +129,7 @@ func TestStatePriorityFieldsFilled(t *testing.T) {
 		ID: "w1", Title: "签到窗口", Days: []int{1}, Start: "09:50", End: "10:10", Enabled: true,
 	}}
 	s2 := newTestServer(t, st2, core.ProbeResult{})
-	_, body2 := get(t, s2, "/api/state")
+	_, body2 := getDesktop(t, s2, "/api/state")
 	plain2 := taskByID(t, stateTasks(t, body2), "t-plain")
 	if plain2["priorityScore"].(float64) != 40 { // 15 + 25
 		t.Fatalf("签到窗口剩余 10 分钟应 +25：%v", plain2["priorityScore"])
@@ -140,7 +140,7 @@ func TestStatePriorityFieldsFilled(t *testing.T) {
 // tasks 数组保持库里顺序（A/B 契约：只加字段、不重排）。
 func TestStateTasksByPriority(t *testing.T) {
 	s := newTestServer(t, prioState(), core.ProbeResult{})
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 
 	// tasks 原顺序不变
 	var ids []string
@@ -233,7 +233,7 @@ func TestPinTaskPriority(t *testing.T) {
 	}
 
 	// /api/state 能读回钉住结果，且 tasksByPriority 里它排到最前
-	_, stBody := get(t, s, "/api/state")
+	_, stBody := getDesktop(t, s, "/api/state")
 	plain := taskByID(t, stateTasks(t, stBody), "t-plain")
 	if plain["priorityTier"] != "P-1" || plain["prioritySource"] != "explicit" {
 		t.Fatalf("state 应读回钉住：%v", plain)
@@ -304,7 +304,7 @@ func TestPinTaskPriorityInvalid(t *testing.T) {
 		})
 	}
 	// 非法请求不改任何任务
-	_, stBody := get(t, s, "/api/state")
+	_, stBody := getDesktop(t, s, "/api/state")
 	plain := taskByID(t, stateTasks(t, stBody), "t-plain")
 	if plain["prioritySource"] != "auto" {
 		t.Fatalf("非法请求不应改任务：%v", plain)
@@ -335,7 +335,7 @@ func TestPinTaskPriorityAllowedInReadonly(t *testing.T) {
 // TestPriorityFieldsOnlyAdditive：加字段不改既有字段的值/形状。
 func TestPriorityFieldsOnlyAdditive(t *testing.T) {
 	s := newTestServer(t, prioState(), core.ProbeResult{})
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	for _, it := range stateTasks(t, body) {
 		m := it.(map[string]any)
 		for _, key := range []string{"id", "title", "kind", "resources", "durationMin", "status", "createdAt", "priority"} {
@@ -376,7 +376,7 @@ func TestStatePriorityExcludesPreempted(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("改状态失败：%v", err)
 	}
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	for _, it := range body["tasksByPriority"].([]any) {
 		if it.(string) == id {
 			t.Fatalf("preempted 任务不应出现在 tasksByPriority：%v", body["tasksByPriority"])

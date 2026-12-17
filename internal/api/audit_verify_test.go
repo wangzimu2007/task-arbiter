@@ -33,7 +33,7 @@ func tamperAuditDB(t *testing.T, dbPath, query string, args ...any) {
 
 func TestAuditVerifyEmptyDB(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
-	code, body := get(t, s, "/api/audit/verify")
+	code, body := getDesktop(t, s, "/api/audit/verify")
 	if code != 200 {
 		t.Fatalf("空库 GET /api/audit/verify 应 200，实际 %d %v", code, body)
 	}
@@ -46,7 +46,7 @@ func TestAuditVerifyOK(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 	seedAuditEvents(t, s)
 
-	code, body := get(t, s, "/api/audit/verify")
+	code, body := getDesktop(t, s, "/api/audit/verify")
 	if code != 200 {
 		t.Fatalf("GET /api/audit/verify 应 200，实际 %d %v", code, body)
 	}
@@ -68,7 +68,7 @@ func TestAuditVerifyDetectsTamper(t *testing.T) {
 	tamperAuditDB(t, s.Store.Path(), `UPDATE events SET data=? WHERE id=3`,
 		`{"actor":"api","detail":"{\"preset\":\"forged\"}"}`)
 
-	code, body := get(t, s, "/api/audit/verify")
+	code, body := getDesktop(t, s, "/api/audit/verify")
 	if code != 200 {
 		t.Fatalf("链被破坏时端点仍应 200（ok=false 是校验结论），实际 %d %v", code, body)
 	}
@@ -91,7 +91,7 @@ func TestAuditVerifyReportsClearedHashesAsCorrupt(t *testing.T) {
 	// 模拟「改内容后把该条起的哈希清空」：一手册篡改，重启也不会重新盖章。
 	tamperAuditDB(t, s.Store.Path(), `UPDATE events SET event_hash='' WHERE id>=3`)
 
-	code, body := get(t, s, "/api/audit/verify")
+	code, body := getDesktop(t, s, "/api/audit/verify")
 	if code != 200 || body["ok"] != false {
 		t.Fatalf("清空哈希后应 200 + ok=false，实际 %d %v", code, body)
 	}
@@ -121,7 +121,7 @@ func TestAuditVerifyReadableInReadOnlyMode(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
 	seedAuditEvents(t, s)
 
-	code, body := get(t, s, "/api/audit/verify")
+	code, body := getDesktop(t, s, "/api/audit/verify")
 	if code != 200 || body["ok"] != true || body["total"] != float64(6) {
 		t.Fatalf("只读档下 GET /api/audit/verify 应 200 且 ok=true：%d %v", code, body)
 	}

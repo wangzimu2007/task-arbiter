@@ -12,7 +12,7 @@ import (
 // 下 /api/state 的 settings 不多出任何字段 —— 守住「既有响应字节不变」的硬约束。
 func TestNotifySettingsDefaultsKeepWireUnchanged(t *testing.T) {
 	s := newTestServer(t, nil, core.ProbeResult{})
-	code, body := get(t, s, "/api/state")
+	code, body := getDesktop(t, s, "/api/state")
 	if code != http.StatusOK {
 		t.Fatalf("/api/state 应 200：%d", code)
 	}
@@ -41,7 +41,7 @@ func TestNotifySettingsRoundTrip(t *testing.T) {
 	if resp["restartRequired"] != false {
 		t.Fatalf("通知设置立即生效，不该要求重启：%v", resp)
 	}
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	saved := settingsMap(t, body)
 	for k, want := range map[string]any{
 		"notifyEnabled":    false,
@@ -75,7 +75,7 @@ func TestNotifySettingsRoundTrip(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("清空通知设置应 200：%d %v", code, resp)
 	}
-	_, body = get(t, s, "/api/state")
+	_, body = getDesktop(t, s, "/api/state")
 	saved = settingsMap(t, body)
 	if saved["notifyEnabled"] != true {
 		t.Fatalf("显式开启通知应存成 true：%v", saved)
@@ -99,7 +99,7 @@ func TestNotifySettingsPartialUpdateKeepsOthers(t *testing.T) {
 	if code, resp := postAsDesktop(t, s, "/api/settings", map[string]any{"notifyToast": true}); code != http.StatusOK {
 		t.Fatalf("只改 toast 应 200：%d %v", code, resp)
 	}
-	_, body := get(t, s, "/api/state")
+	_, body := getDesktop(t, s, "/api/state")
 	saved := settingsMap(t, body)
 	if saved["notifyToast"] != true || saved["quietFrom"] != "23:00" || saved["quietTo"] != "07:00" {
 		t.Fatalf("部分更新不该清掉其它通知字段：%v", saved)

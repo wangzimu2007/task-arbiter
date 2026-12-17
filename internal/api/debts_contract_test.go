@@ -98,7 +98,7 @@ func TestDebtCreateSnapshotFalsyAndNegativeStale(t *testing.T) {
 			t.Fatalf("snapshot=%#v 应按 v1 语义落成 {}，实际 %#v", snap, d["snapshot"])
 		}
 		// 读回（GET /api/debts / due / state）也必须是 {}。
-		_, list := get(t, s, "/api/debts")
+		_, list := getDesktop(t, s, "/api/debts")
 		got := list["debts"].([]any)[0].(map[string]any)["snapshot"]
 		if gotOut, ok := got.(map[string]any); !ok || len(gotOut) != 0 {
 			t.Fatalf("GET /api/debts 的 snapshot 应是 {}，实际 %#v", got)
@@ -134,7 +134,7 @@ func TestDebtListV1Shape(t *testing.T) {
 	debt := createDebtWithSnapshot(t, s)
 	id := debt["id"].(string)
 
-	code, body := get(t, s, "/api/debts")
+	code, body := getDesktop(t, s, "/api/debts")
 	if code != 200 {
 		t.Fatalf("GET /api/debts 应 200，实际 %d %v", code, body)
 	}
@@ -200,7 +200,7 @@ func TestDebtListV1Shape(t *testing.T) {
 
 func TestDebtListEmptyIsObjectWithArrays(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
-	code, body := get(t, s, "/api/debts")
+	code, body := getDesktop(t, s, "/api/debts")
 	if code != 200 {
 		t.Fatalf("空令牌时也应 200：%d %v", code, body)
 	}
@@ -218,7 +218,7 @@ func TestDebtDueKeepsV1AndV2Fields(t *testing.T) {
 	debt := createDebtWithSnapshot(t, s)
 	id := debt["id"].(string)
 
-	code, body := get(t, s, "/api/debts/due")
+	code, body := getDesktop(t, s, "/api/debts/due")
 	if code != 200 {
 		t.Fatalf("due 应 200：%d %v", code, body)
 	}
@@ -276,7 +276,7 @@ func TestDebtDueSnapshotDefaultsToEmptyObject(t *testing.T) {
 	// v1 建令牌时 snapshot 缺省落成 {}（不是 null、不是缺键），due 里也要是 {}。
 	s := newTestServer(t, freeState(), goodProbe())
 	addDebt(t, s, 5)
-	_, body := get(t, s, "/api/debts/due")
+	_, body := getDesktop(t, s, "/api/debts/due")
 	due := body["due"].([]any)
 	if len(due) != 1 {
 		t.Fatalf("应有一条可还令牌：%v", due)
@@ -292,7 +292,7 @@ func TestStateDebtsCarryV1StatusFields(t *testing.T) {
 	debt := createDebtWithSnapshot(t, s)
 	id := debt["id"].(string)
 
-	code, body := get(t, s, "/api/state")
+	code, body := getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("state 应 200：%d", code)
 	}
@@ -332,7 +332,7 @@ func TestDebtCheckDegradedFailClosed(t *testing.T) {
 	s := newTestServer(t, freeState(), p)
 	addDebt(t, s, 5)
 
-	_, body := get(t, s, "/api/debts")
+	_, body := getDesktop(t, s, "/api/debts")
 	check := body["check"].(map[string]any)
 	for _, v := range check {
 		entry := v.(map[string]any)
@@ -343,11 +343,11 @@ func TestDebtCheckDegradedFailClosed(t *testing.T) {
 			t.Fatalf("degraded 时 freeRealGB 应为 null（v1 None）：%v", entry)
 		}
 	}
-	_, dueBody := get(t, s, "/api/debts/due")
+	_, dueBody := getDesktop(t, s, "/api/debts/due")
 	if due := dueBody["due"].([]any); len(due) != 0 {
 		t.Fatalf("degraded 时 due 应为空：%v", due)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	d := st["debts"].([]any)[0].(map[string]any)
 	if d["repayable"] != false || d["freeRealGB"] != nil {
 		t.Fatalf("degraded 时 state.debts 也应 fail-closed：%v", d)

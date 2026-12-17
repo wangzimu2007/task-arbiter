@@ -143,14 +143,14 @@ func TestPrometheusEndpointMetrics(t *testing.T) {
 	s := newTestServer(t, st, core.ProbeResult{CPUOK: true, RamOK: true, VramOK: true})
 	s.StartedAt = time.Date(2026, 11, 30, 9, 58, 30, 0, time.Local) // Now-90s → uptimeSec=90
 	// 先制造一个真实请求与一个 404（验证 path 标签：模板 / unmatched）。
-	if code, _ := get(t, s, "/api/state"); code != http.StatusOK {
+	if code, _ := getDesktop(t, s, "/api/state"); code != http.StatusOK {
 		t.Fatalf("/api/state 应 200：%d", code)
 	}
-	if code, _ := get(t, s, "/api/no-such-endpoint"); code != http.StatusNotFound {
+	if code, _ := getDesktop(t, s, "/api/no-such-endpoint"); code != http.StatusNotFound {
 		t.Fatalf("未知路径应 404：%d", code)
 	}
 	// 通配路由（/api/tasks/{id}/reset）只接受 POST：GET 回 405，但仍应被计数成模板路径。
-	if code, _ := get(t, s, "/api/tasks/some-id/reset"); code != http.StatusMethodNotAllowed {
+	if code, _ := getDesktop(t, s, "/api/tasks/some-id/reset"); code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET /api/tasks/{id}/reset 应 405：%d", code)
 	}
 
@@ -219,13 +219,13 @@ func TestPrometheusAccessModeMatchesState(t *testing.T) {
 	st.Settings.AIAccessMode = "off"
 	s := newTestServer(t, st, core.ProbeResult{})
 
-	if code, _ := getWithHeaders(t, s, "/api/state", nil); code != http.StatusForbidden {
+	if code, _ := get(t, s, "/api/state"); code != http.StatusForbidden {
 		t.Fatalf("off 档 /api/state 应 403：%d", code)
 	}
-	if code, _ := getWithHeaders(t, s, "/metrics", nil); code != http.StatusForbidden {
+	if code, _ := get(t, s, "/metrics"); code != http.StatusForbidden {
 		t.Fatalf("off 档 /metrics 应与 /api/state 一致（403）：%d", code)
 	}
-	if code, _ := get(t, s, "/api/health"); code != http.StatusOK {
+	if code, _ := getDesktop(t, s, "/api/health"); code != http.StatusOK {
 		t.Fatalf("health 应始终豁免令牌/访问模式：%d", code)
 	}
 }

@@ -29,7 +29,7 @@ func metricsServer(t *testing.T, readonly bool) (*Server, string) {
 // GET /api/metrics/history：没有数据时 200 + 空数组（不是 null、不是 404）。
 func TestMetricsHistoryEmpty(t *testing.T) {
 	s, _ := metricsServer(t, false)
-	code, body := get(t, s, "/api/metrics/history")
+	code, body := getDesktop(t, s, "/api/metrics/history")
 	if code != 200 || body["ok"] != true {
 		t.Fatalf("空历史应 200：%d %v", code, body)
 	}
@@ -67,7 +67,7 @@ func TestMetricsHistoryAggregatedShape(t *testing.T) {
 			t.Fatalf("造数据失败：%v", err)
 		}
 	}
-	code, body := get(t, s, "/api/metrics/history?range=24h&bucket=5m")
+	code, body := getDesktop(t, s, "/api/metrics/history?range=24h&bucket=5m")
 	if code != 200 {
 		t.Fatalf("应 200：%d %v", code, body)
 	}
@@ -103,7 +103,7 @@ func TestMetricsHistoryBucketParams(t *testing.T) {
 		{"/api/metrics/history?range=30d", "30d", "1h"},
 		{"/api/metrics/history?range=7d&bucket=1m", "7d", "1m"},
 	} {
-		code, body := get(t, s, c.url)
+		code, body := getDesktop(t, s, c.url)
 		if code != 200 || body["range"] != c.wantRange || body["bucket"] != c.wantBucket {
 			t.Fatalf("%s 参数回显不对：%d %v", c.url, code, body)
 		}
@@ -118,7 +118,7 @@ func TestMetricsHistoryInvalidParams(t *testing.T) {
 		"/api/metrics/history?range=today",
 		"/api/metrics/history?bucket=2m",
 	} {
-		code, body := get(t, s, url)
+		code, body := getDesktop(t, s, url)
 		if code != http.StatusBadRequest || body["error"] != "invalid_param" {
 			t.Fatalf("%s 应 400 invalid_param：%d %v", url, code, body)
 		}

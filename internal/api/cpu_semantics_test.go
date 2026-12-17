@@ -69,7 +69,7 @@ func TestStateCPUSlotsAndVerdict(t *testing.T) {
 			p.CPUPerCorePct = c.perCore
 			p.CPUMaxCorePct = c.maxCore
 			s := newTestServer(t, st, p)
-			code, body := get(t, s, "/api/state")
+			code, body := getDesktop(t, s, "/api/state")
 			if code != 200 {
 				t.Fatalf("GET /api/state = %d：%v", code, body)
 			}

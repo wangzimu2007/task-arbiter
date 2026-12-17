@@ -11,7 +11,7 @@ import (
 
 func r112LeaseExists(t *testing.T, s *Server, leaseID string) bool {
 	t.Helper()
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	for _, raw := range st["leases"].([]any) {
 		if raw.(map[string]any)["id"] == leaseID {
 			return true

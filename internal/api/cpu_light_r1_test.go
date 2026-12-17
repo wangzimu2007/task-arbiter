@@ -132,14 +132,14 @@ func TestR1_03_StateUsesDeclaredDuration(t *testing.T) {
 			if code, _ := postAgent(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": tc.ttl}); code != 200 {
 				t.Fatalf("acquire HTTP %d", code)
 			}
-			code, body := get(t, s, "/api/state")
+			code, body := getDesktop(t, s, "/api/state")
 			if code != 200 {
 				t.Fatalf("state HTTP %d", code)
 			}
 			usage := body["usage"].(map[string]any)
 			slots := body["cpuSlots"].(map[string]any)
 			ledger := body["ledger"].(map[string]any)["cpu"].(map[string]any)
-			code, free := get(t, s, "/api/free-slots")
+			code, free := getDesktop(t, s, "/api/free-slots")
 			if code != 200 {
 				t.Fatalf("free-slots HTTP %d", code)
 			}

@@ -119,7 +119,7 @@ func setupForceKill(t *testing.T, requesterPriority string, advance bool) *fkFix
 	}
 	f := &fkFixture{s: s, clock: clock, fc: fc, holder: holderTask}
 	f.reportToken, _ = acq["reportToken"].(string)
-	if _, st := get(t, s, "/api/state"); st != nil {
+	if _, st := getDesktop(t, s, "/api/state"); st != nil {
 		for _, raw := range st["leases"].([]any) {
 			lm := raw.(map[string]any)
 			if lm["taskId"] == holderTask {
@@ -286,7 +286,7 @@ func TestProcessReportEndpoint(t *testing.T) {
 		t.Fatalf("应警告客户端 children 被忽略：%v", body)
 	}
 
-	_, out := get(t, s, "/api/state")
+	_, out := getDesktop(t, s, "/api/state")
 	leases := out["leases"].([]any)
 	if len(leases) != 1 {
 		t.Fatalf("应只有一条租约：%v", leases)
@@ -390,7 +390,7 @@ func TestProcessReportRootValidation(t *testing.T) {
 	}
 
 	// 校验失败时不得写入报告。
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	lease := st["leases"].([]any)[0].(map[string]any)
 	if lease["processReport"] != nil {
 		t.Fatalf("校验失败不应写入进程树报告：%v", lease["processReport"])
@@ -425,7 +425,7 @@ func TestProcessReportTruncatesHugeTree(t *testing.T) {
 	if body["truncated"] != true || body["processCount"].(float64) != 501 {
 		t.Fatalf("应截断到 500 个子进程：%v", body)
 	}
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	rep := st["leases"].([]any)[0].(map[string]any)["processReport"].(map[string]any)
 	if got := len(rep["children"].([]any)); got != preempt.MaxServerTreeChildren {
 		t.Fatalf("存储的子进程应截断到 %d，got %d", preempt.MaxServerTreeChildren, got)

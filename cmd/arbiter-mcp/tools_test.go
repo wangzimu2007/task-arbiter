@@ -512,6 +512,43 @@ func TestStateSubsetMissingFieldIsNull(t *testing.T) {
 	}
 }
 
+// TestStateSubsetRedactedVsNoHardware（R3-V3 C16）：外部消费者被最小披露时，
+// cpu_topology / gpu_cards 必须返回 not_disclosed（redacted），不能误读为“无卡/无拓扑”；
+// 空 gpuCards 数组才是 none；字段缺失是 unavailable。
+func TestStateSubsetRedactedVsNoHardware(t *testing.T) {
+	redacted := `{"cpuTopology":{"redacted":true},"gpuCards":{"redacted":true}}`
+	for _, tc := range []struct{ tool, field string }{
+		{"arbiter_cpu_topology", "cpuTopology"},
+		{"arbiter_gpu_cards", "gpuCards"},
+	} {
+		text, isError := runToolWithFake(t, http.StatusOK, redacted, tc.tool, `{}`)
+		if isError {
+			t.Fatalf("%s redacted 不该 isError：%s", tc.tool, text)
+		}
+		if !strings.Contains(text, `"visibility":"not_disclosed"`) || !strings.Contains(text, `"`+tc.field+`":{"redacted":true}`) {
+			t.Fatalf("%s 应明确 not_disclosed + redacted 标记：%s", tc.tool, text)
+		}
+		if strings.Contains(text, `"visibility":"none"`) {
+			t.Fatalf("%s 不得把未披露标成 none：%s", tc.tool, text)
+		}
+	}
+	noCards := `{"cpuTopology":{"logicalCores":8},"gpuCards":[]}`
+	text, isError := runToolWithFake(t, http.StatusOK, noCards, "arbiter_gpu_cards", `{}`)
+	if isError {
+		t.Fatalf("no-cards 不该 isError：%s", text)
+	}
+	if !strings.Contains(text, `"visibility":"none"`) || !strings.Contains(text, `"gpuCards":[]`) {
+		t.Fatalf("空数组应标 none：%s", text)
+	}
+	text, isError = runToolWithFake(t, http.StatusOK, `{}`, "arbiter_gpu_cards", `{}`)
+	if isError {
+		t.Fatalf("missing 不该 isError：%s", text)
+	}
+	if !strings.Contains(text, `"visibility":"unavailable"`) {
+		t.Fatalf("字段缺失应标 unavailable：%s", text)
+	}
+}
+
 // TestDevicesRedactsDiskPaths：设备事实里的磁盘卷根 path 是本机路径，不进上下文。
 func TestDevicesRedactsDiskPaths(t *testing.T) {
 	body := `{"ok":true,"platform":"windows","gpus":[{"index":0,"name":"RTX 4090"}],` +

@@ -45,7 +45,7 @@ func TestCreateTaskRejectsInvalidResourceGB(t *testing.T) {
 	}
 
 	// 校验失败不能留下半条任务。
-	_, st := get(t, s, "/api/state")
+	_, st := getDesktop(t, s, "/api/state")
 	if tasks, _ := st["tasks"].([]any); len(tasks) != 0 {
 		t.Fatalf("非法参数不该建任务，实际 %d 条：%v", len(tasks), tasks)
 	}

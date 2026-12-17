@@ -4,7 +4,7 @@ import "testing"
 
 func TestAccessEndpointAvailable(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
-	code, body := get(t, s, "/api/access")
+	code, body := getDesktop(t, s, "/api/access")
 	if code != 200 {
 		t.Fatalf("access: %d %v", code, body)
 	}
@@ -18,7 +18,7 @@ func TestAccessEndpointAvailable(t *testing.T) {
 		t.Fatalf("free state should expose freeWindows: %v", body["freeWindows"])
 	}
 	// 同字段必须也在 /api/state 里，旧脚本只读 state 也能拿到。
-	code, state := get(t, s, "/api/state")
+	code, state := getDesktop(t, s, "/api/state")
 	if code != 200 {
 		t.Fatalf("state: %d %v", code, state)
 	}
@@ -30,7 +30,7 @@ func TestAccessEndpointAvailable(t *testing.T) {
 
 func TestAccessEndpointReserved(t *testing.T) {
 	s := newTestServer(t, reservedState(), goodProbe())
-	code, body := get(t, s, "/api/access")
+	code, body := getDesktop(t, s, "/api/access")
 	if code != 200 {
 		t.Fatalf("access: %d %v", code, body)
 	}
@@ -59,7 +59,7 @@ func TestAccessFreePriorityOverridesReserved(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("calendar: %d %v", code, body)
 	}
-	code, acc := get(t, s, "/api/access")
+	code, acc := getDesktop(t, s, "/api/access")
 	if code != 200 {
 		t.Fatalf("access: %d %v", code, acc)
 	}

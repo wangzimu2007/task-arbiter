@@ -52,7 +52,7 @@ func TestDevicesEndpointIncludesADB(t *testing.T) {
 	}
 	s.Devices = fakeDevices{snap}
 
-	code, body := get(t, s, "/api/devices")
+	code, body := getDesktop(t, s, "/api/devices")
 	if code != 200 {
 		t.Fatalf("/api/devices 应 200：%d", code)
 	}
