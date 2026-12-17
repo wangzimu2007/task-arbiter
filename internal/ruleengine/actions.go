@@ -2,7 +2,6 @@ package ruleengine
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -125,7 +124,9 @@ func queueTaskAction(st *core.State, now time.Time, r *core.Rule) actionOutcome 
 	}
 	// 批准规则与 POST /api/tasks 完全一致（规则不拥有绕过批准的权限）：
 	// 签到类不拦截；空闲时段 approved；保留时段 pending 等人工批准。
-	signin := strings.EqualFold(kind, "signin") || strings.Contains(title, "签到")
+	// R3-V3 C15：签到分类统一走 core.IsSigninTask（kind=signin；仅 signinTitleCompat
+	// 开启时标题含“签到”才算），不再在本入口单独按标题授权。
+	signin := core.IsSigninTask(&t, st != nil && st.Settings.SigninTitleCompat)
 	switch {
 	case signin:
 		// 直接 approved

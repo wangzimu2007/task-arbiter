@@ -45,7 +45,13 @@ func (s *Server) StateResourceView(st *core.State) map[string]core.Resource {
 	if st != nil {
 		base = st.Resources
 	}
-	return s.GPUCardModel().ResourceView(base)
+	out := s.GPUCardModel().ResourceView(base)
+	// R3-V3 C12：单活动桌面生效上限 1（旧值/导入值 >1 按 1 展示/准入）。
+	for k, v := range out {
+		v.Capacity = core.EffectiveCapacity(k, v.Capacity)
+		out[k] = v
+	}
+	return out
 }
 
 // GPUCardsView 返回 /api/state.gpuCards 的卡事实 + 租约占位。
@@ -54,7 +60,7 @@ func (s *Server) StateResourceView(st *core.State) map[string]core.Resource {
 func (s *Server) ResourceSlotsView(resources map[string]core.Resource, leases []core.Lease) map[string]core.SlotInfo {
 	capacity := make(map[string]int, len(resources))
 	for k, v := range resources {
-		capacity[k] = v.Capacity
+		capacity[k] = core.EffectiveCapacity(k, v.Capacity)
 	}
 	out := make(map[string]core.SlotInfo, len(resources))
 	for key := range resources {

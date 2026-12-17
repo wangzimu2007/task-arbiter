@@ -78,13 +78,7 @@ func requiresForeground(t *core.Task) bool {
 // 资源豁免；现在只有显式 kind=signin 默认生效。个人兼容需显式开启 settings.signinTitleCompat
 // （默认 false，创建时写 warnings / 审计可追溯），开启后标题含“签到”才按签到类处理。
 func isSigninTask(st *core.State, t *core.Task) bool {
-	if t == nil {
-		return false
-	}
-	if strings.EqualFold(strings.TrimSpace(t.Kind), "signin") {
-		return true
-	}
-	return st != nil && st.Settings.SigninTitleCompat && strings.Contains(t.Title, "签到")
+	return core.IsSigninTask(t, st != nil && st.Settings.SigninTitleCompat)
 }
 
 // FindTask 按 id 找任务。

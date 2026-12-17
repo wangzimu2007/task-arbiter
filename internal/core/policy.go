@@ -381,14 +381,31 @@ func PriorityRank(p string) int {
 	return 2
 }
 
-// IsYieldable 判断这个任务是否可以让路给更高优先级的任务。
+// IsSigninTask 是签到分类的唯一实现（R3-V3 C15 / R2-14）：通用默认只认显式
+// kind=signin；只有显式开启 settings.signinTitleCompat 时，标题含“签到”才按签到类
+// 处理。ruleengine/priority/policy/forecast/preempt/acquire 全部复用本函数，避免
+// “直接创建不认标题，但入队/计分/预测/让路仍按标题”的分叉。
+func IsSigninTask(t *Task, titleCompat bool) bool {
+	if t == nil {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(t.Kind), "signin") {
+		return true
+	}
+	return titleCompat && strings.Contains(t.Title, "签到")
+}
+
+// IsYieldable 判断这个任务是否可以让路给更高优先级的任务（兼容默认：标题不授权）。
+func IsYieldable(t *Task) bool { return IsYieldableWith(t, false) }
+
+// IsYieldableWith 是 IsYieldable 的完整口径：
+//   - 签到（kind=signin；仅 titleCompat 开启时含标题“签到”）/ 前台游戏 / 手动任务不让；
+//   - **P-1 永远不让**：人工钉住的最高档，机器不能挤走；
+//   - 已标记「需人工处理」不再让路（宽限期已过、阶段 1 又不杀进程）。
 //
-// T21（抢占阶段 1）口径：
-//   - 签到 / 前台游戏 / 手动任务都不让（v1 就有的边界，保持）；
-//   - **P-1 永远不让**：它是人工钦定的最高档，只能由人显式钉住，机器不能把它挤走；
-//   - 已经标记「需人工处理」的任务不再让路：宽限期已过、阶段 1 又不杀进程，
-//     再发让路请求只会让请求方空转，得等人处理（见 internal/preempt）。
-func IsYieldable(t *Task) bool {
+// 注意：preempt.KillForbiddenReason 对“标题含签到”的保守终止保护独立保留，不因
+// titleCompat 关闭而放宽（C15 明确不得削弱强杀保护）。
+func IsYieldableWith(t *Task, titleCompat bool) bool {
 	if t == nil {
 		return true
 	}
@@ -401,11 +418,11 @@ func IsYieldable(t *Task) bool {
 	if t.Manual {
 		return false
 	}
-	k := strings.ToLower(t.Kind)
+	k := strings.ToLower(strings.TrimSpace(t.Kind))
 	if k == "signin" || k == "game" {
 		return false
 	}
-	if strings.Contains(t.Title, "签到") {
+	if titleCompat && strings.Contains(t.Title, "签到") {
 		return false
 	}
 	return true
@@ -420,11 +437,13 @@ func IsYieldable(t *Task) bool {
 //	同档：机器分更高 → true；同分 → 先到先得（requester 创建更早才要求对方让）
 //
 // 同档同分且同时创建时返回 false：持有者已经在跑，不做无意义的中断。
-func CanPreemptWith(requester, holder *Task, requesterTier, holderTier string, requesterScore, holderScore int) bool {
+// titleCompat 为可选尾参（保持旧调用方/测试兼容；省略=false，即标题不授权）。
+func CanPreemptWith(requester, holder *Task, requesterTier, holderTier string, requesterScore, holderScore int, titleCompat ...bool) bool {
 	if requester == nil || holder == nil {
 		return false
 	}
-	if !IsYieldable(holder) {
+	compat := len(titleCompat) > 0 && titleCompat[0]
+	if !IsYieldableWith(holder, compat) {
 		return false
 	}
 	if requester.Manual {
@@ -479,7 +498,7 @@ func ShortageBlockers(leases []Lease, need map[string]int, capacity map[string]i
 	used := Usage(leases)
 	shortage := make(map[string]bool, len(need))
 	for res, n := range need {
-		if n > 0 && used[res]+n > capacity[res] {
+		if n > 0 && used[res]+n > EffectiveCapacity(res, capacity[res]) {
 			shortage[res] = true
 		}
 	}
@@ -506,8 +525,8 @@ func ShortageBlockers(leases []Lease, need map[string]int, capacity map[string]i
 func OverCapacity(need map[string]int, capacity map[string]int) map[string][2]int {
 	out := map[string][2]int{}
 	for res, n := range need {
-		if n > 0 && n > capacity[res] {
-			out[res] = [2]int{n, capacity[res]}
+		if n > 0 && n > EffectiveCapacity(res, capacity[res]) {
+			out[res] = [2]int{n, EffectiveCapacity(res, capacity[res])}
 		}
 	}
 	return out

@@ -1021,6 +1021,7 @@ func (b *forecastBuilder) candidates() []forecastCandidate {
 		Now:                      b.start,
 		Mode:                     b.st.Timetable.ModeAt(b.start),
 		SigninWindowRemainingMin: b.signinWindowRemaining(),
+		SigninTitleCompat:        b.st != nil && b.st.Settings.SigninTitleCompat,
 	}
 	tasks := make([]core.Task, 0, len(b.st.Tasks))
 	scores := make(map[string]int, len(b.st.Tasks))
@@ -1053,7 +1054,7 @@ func (b *forecastBuilder) candidates() []forecastCandidate {
 			c.id = strings.TrimSpace(t.Title)
 		}
 		c.durMin, c.assumed, c.samples, c.maxMin, c.declared = b.durationOf(t)
-		c.signin = priority.IsSigninTask(t)
+		c.signin = priority.IsSigninTaskWithCompat(t, ctx.SigninTitleCompat)
 		out = append(out, c)
 	}
 	return out

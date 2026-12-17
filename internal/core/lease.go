@@ -62,14 +62,25 @@ func DefaultEmptyMachineResources() map[string]Resource {
 	}
 }
 
-// CapacityOf 把 State.Resources 转成 Allocate / SlotsOf 需要的容量表。
+// EffectiveCapacity 返回某资源实际生效的容量上限（R3-V3 C12）。
+//
+// 单活动桌面：foreground 即使旧配置/导入值 >1，实际生效也硬上限为 1；新配置由
+// /api/resources 直接拒绝 >1。其它资源原样返回（C13 的 network 显式零语义在准入侧处理）。
+func EffectiveCapacity(res string, capacity int) int {
+	if res == "foreground" && capacity > 1 {
+		return 1
+	}
+	return capacity
+}
+
+// CapacityOf 把 State.Resources 转成 Allocate / SlotsOf 需要的容量表（foreground 已钳到 0/1）。
 func CapacityOf(st *State) map[string]int {
 	if st == nil {
 		return map[string]int{}
 	}
 	cap := make(map[string]int, len(st.Resources))
 	for k, v := range st.Resources {
-		cap[k] = v.Capacity
+		cap[k] = EffectiveCapacity(k, v.Capacity)
 	}
 	return cap
 }
@@ -103,7 +114,7 @@ func ResourceDisplay(res string) string { return resDisplay(res) }
 func Allocate(leases []Lease, need map[string]int, capacity map[string]int) (bool, string) {
 	u := Usage(leases)
 	for res, n := range need {
-		cap := capacity[res]
+		cap := EffectiveCapacity(res, capacity[res])
 		if u[res]+n > cap {
 			free := cap - u[res]
 			if free < 0 {

@@ -8,11 +8,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/priority"
 	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
@@ -222,6 +224,234 @@ func TestR3V3_C10_MigrationFailureRollbackPreservesQueuedApproval(t *testing.T) 
 	// 回滚恢复的是主库：备份中任务与备份后新增任务都应在。
 	if gotBackup := r3v3TaskState(t, s, backupTaskID); gotBackup.ID == "" {
 		t.Fatalf("backup task missing after rollback")
+	}
+}
+
+// ---- C12/C13/C14：单桌面/零容量/混合让路 ----
+
+func TestR3V3_C12_SingleDesktopForeground(t *testing.T) {
+	st := &core.State{
+		Resources: map[string]core.Resource{"cpu": {Capacity: 2}, "gpu": {Capacity: 1}, "foreground": {Capacity: 2}, "network": {Capacity: 1}},
+		Timetable: core.Timetable{DefaultPolicy: core.PolicyFree},
+	}
+	s := newTestServer(t, st, goodProbe())
+	r3fixAway(s)
+
+	// 新配置 foreground>1 直接拒绝。
+	if code, body := post(t, s, "/api/resources", map[string]any{"resources": map[string]any{
+		"cpu": map[string]any{"capacity": 2}, "foreground": map[string]any{"capacity": 2},
+	}}); code != 400 {
+		t.Fatalf("foreground=2 应 400 拒绝：%d %v", code, body)
+	}
+	// 旧库/导入值 foreground=2：读回 effective=1，实际也按 1 排他。
+	_, r := get(t, s, "/api/resources")
+	eff := r["effective"].(map[string]any)
+	if eff["foreground"] != float64(1) {
+		t.Fatalf("legacy foreground=2 的 effective 应为 1：%v", eff)
+	}
+	mk := func(title string) string {
+		code, body := post(t, s, "/api/tasks", map[string]any{"title": title, "kind": "file", "resources": map[string]int{"foreground": 1}, "durationMin": 10, "manual": true})
+		if code != 200 {
+			t.Fatalf("create %s: %d %v", title, code, body)
+		}
+		return body["task"].(map[string]any)["id"].(string)
+	}
+	id1, id2 := mk("C12-前台1"), mk("C12-前台2")
+	if code, body := post(t, s, "/api/acquire", map[string]any{"id": id1, "ttlMin": 10}); code != 200 {
+		t.Fatalf("first foreground acquire: %d %v", code, body)
+	}
+	if code, body := post(t, s, "/api/acquire", map[string]any{"id": id2, "ttlMin": 10}); code == 200 {
+		t.Fatalf("单活动桌面下第二个前台任务不得同时获租：%d %v", code, body)
+	}
+	_, stBody := get(t, s, "/api/state")
+	leases := stBody["leases"].([]any)
+	if len(leases) != 1 {
+		t.Fatalf("foreground 租约应只有 1 个：%v", leases)
+	}
+	slots := stBody["slots"].(map[string]any)
+	fg := slots["foreground"].(map[string]any)
+	if fg["capacity"] != float64(1) || fg["used"] != float64(1) {
+		t.Fatalf("state.slots.foreground 应为 cap1/used1：%v", fg)
+	}
+}
+
+func TestR3V3_C13_NetworkZeroDisablesAndEffective(t *testing.T) {
+	st := &core.State{
+		Resources: map[string]core.Resource{"cpu": {Capacity: 2}, "gpu": {Capacity: 1}, "foreground": {Capacity: 1}, "network": {Capacity: 1}},
+		Timetable: core.Timetable{DefaultPolicy: core.PolicyFree},
+	}
+	s := newTestServer(t, st, goodProbe())
+	r3fixAway(s)
+
+	code, body := post(t, s, "/api/resources", map[string]any{"resources": map[string]any{
+		"cpu": map[string]any{"capacity": 2}, "gpu": map[string]any{"capacity": 1},
+		"foreground": map[string]any{"capacity": 1}, "network": map[string]any{"capacity": 0},
+	}})
+	if code != 200 {
+		t.Fatalf("网络显式 0 配置：%d %v", code, body)
+	}
+	eff := body["effective"].(map[string]any)
+	if eff["network"] != float64(0) {
+		t.Fatalf("network 显式 0 的 effective 应为 0：%v", eff)
+	}
+	// 审计与状态同事务（resources_updated 带 before/after/effective）。
+	evs := recentEventsByKind(t, s, "resources_updated")
+	if len(evs) == 0 {
+		t.Fatal("缺 resources_updated 审计")
+	}
+	if ev, ok := evs[0].Fields["effective"].(map[string]any); !ok || ev["network"] != float64(0) {
+		t.Fatalf("审计 effective 应含 network=0：%v", evs[0].Fields)
+	}
+
+	id := r3v3CreatePending(t, s, "C13-网络任务", map[string]int{"network": 1}, map[string]any{"durationMin": 30})
+	// 自由时段：网络任务自动 approved；network=0 应直接禁用拒绝。
+	if code, body := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 10}); code != 409 || body["disabled"] != true {
+		t.Fatalf("network=0 时应 409 disabled：%d %v", code, body)
+	}
+	// 重新配置 network=1 后同一任务可领取。
+	code, body = post(t, s, "/api/resources", map[string]any{"resources": map[string]any{
+		"cpu": map[string]any{"capacity": 2}, "gpu": map[string]any{"capacity": 1},
+		"foreground": map[string]any{"capacity": 1}, "network": map[string]any{"capacity": 1},
+	}})
+	if code != 200 || body["effective"].(map[string]any)["network"] != float64(1) {
+		t.Fatalf("恢复 network=1：%d %v", code, body)
+	}
+	if code, body := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 10}); code != 200 {
+		t.Fatalf("network=1 后应可领取：%d %v", code, body)
+	}
+
+	// 未配置 network（旧库）：兼容按 1；/api/resources 的 effective 显示 1。
+	st2 := &core.State{
+		Resources: map[string]core.Resource{"cpu": {Capacity: 2}, "foreground": {Capacity: 1}},
+		Timetable: core.Timetable{DefaultPolicy: core.PolicyFree},
+	}
+	s2 := newTestServer(t, st2, goodProbe())
+	r3fixAway(s2)
+	_, r2 := get(t, s2, "/api/resources")
+	if r2["effective"].(map[string]any)["network"] != float64(1) {
+		t.Fatalf("未配置 network 的 effective 应兼容为 1：%v", r2["effective"])
+	}
+	id2 := r3v3CreatePending(t, s2, "C13-未配置网络", map[string]int{"network": 1}, map[string]any{"durationMin": 30})
+	if code, body := post(t, s2, "/api/acquire", map[string]any{"id": id2, "ttlMin": 10}); code != 200 {
+		t.Fatalf("未配置 network 旧行为应可领取：%d %v", code, body)
+	}
+}
+
+func TestR3V3_C14_MixedOverCapacityNoYield(t *testing.T) {
+	st := &core.State{
+		Resources: map[string]core.Resource{"cpu": {Capacity: 2}, "gpu": {Capacity: 1}, "foreground": {Capacity: 1}, "network": {Capacity: 1}},
+		Timetable: core.Timetable{DefaultPolicy: core.PolicyFree},
+	}
+	s := newTestServer(t, st, goodProbe())
+	// 可让路的网络持有者（P1；请求者 P0）。
+	code, hb := post(t, s, "/api/tasks", map[string]any{
+		"title": "C14-网络持有者", "kind": "file", "resources": map[string]int{"network": 1}, "durationMin": 30, "priority": "P1", "manual": true,
+	})
+	if code != 200 {
+		t.Fatalf("holder create: %d %v", code, hb)
+	}
+	holderID := hb["task"].(map[string]any)["id"].(string)
+	if code, body := post(t, s, "/api/acquire", map[string]any{"id": holderID, "ttlMin": 20}); code != 200 {
+		t.Fatalf("holder acquire: %d %v", code, body)
+	}
+	// 请求者：CPU3 > 总容量 2，同时网络短缺；应先判硬约束 → 无任何让路标记。
+	reqID := r3v3CreatePending(t, s, "C14-混合超额", map[string]int{"cpu": 3, "network": 1}, map[string]any{"priority": "P0"})
+	code, body := post(t, s, "/api/acquire", map[string]any{"id": reqID, "ttlMin": 10})
+	if code != 409 || body["error"] != "resource_busy" || body["overCapacity"] != true {
+		t.Fatalf("混合超总量应 409 overCapacity：%d %v", code, body)
+	}
+	if _, has := body["holders"]; has {
+		t.Fatalf("硬约束拒绝不应带 holders：%v", body)
+	}
+	if d, _ := body["detail"].(string); !strings.Contains(d, "CPU 需求 3 份 > 总容量 2 份") {
+		t.Fatalf("应解释 CPU 超总量：%v", body["detail"])
+	}
+	_, stBody := get(t, s, "/api/state")
+	for _, x := range stBody["leases"].([]any) {
+		m := x.(map[string]any)
+		if m["taskId"] == holderID && m["yieldRequested"] != nil {
+			t.Fatalf("混合超额不得向网络持有者写 yieldRequested：%v", m)
+		}
+	}
+	if n := len(stBody["leases"].([]any)); n != 1 {
+		t.Fatalf("只应有原网络租约 1 个，实际 %d", n)
+	}
+}
+
+// ---- C15：标题签到跨入口统一（默认关；兼容开启保留） ----
+
+func TestR3V3_C15_SigninTitleCompatYieldAndScoring(t *testing.T) {
+	titleOnly := core.Task{Kind: "file", Title: "每日签到"}
+	if core.IsSigninTask(&titleOnly, false) || !core.IsSigninTask(&titleOnly, true) {
+		t.Fatalf("core.IsSigninTask 默认应不认标题、兼容开启才认")
+	}
+	if !core.IsYieldableWith(&titleOnly, false) || core.IsYieldableWith(&titleOnly, true) {
+		t.Fatalf("让路资格：默认标题不授权；兼容开启时标题签到不可让路")
+	}
+	if s, _ := priority.Score(titleOnly, priority.Context{}); s != 0 {
+		t.Fatalf("默认标题签到不应加分，实际 %d", s)
+	}
+	if s, _ := priority.Score(titleOnly, priority.Context{SigninTitleCompat: true}); s != 50 {
+		t.Fatalf("兼容开启标题签到应 +50，实际 %d", s)
+	}
+
+	mkServer := func(compat bool) *Server {
+		st := &core.State{
+			Resources: map[string]core.Resource{"cpu": {Capacity: 2}, "gpu": {Capacity: 1}, "foreground": {Capacity: 1}, "network": {Capacity: 1}},
+			Timetable: core.Timetable{DefaultPolicy: core.PolicyFree},
+		}
+		s := newTestServer(t, st, goodProbe())
+		if compat {
+			if code, body := post(t, s, "/api/settings", map[string]any{"signinTitleCompat": true}); code != 200 {
+				t.Fatalf("enable compat: %d %v", code, body)
+			}
+		}
+		return s
+	}
+	scenario := func(t *testing.T, compat bool) (int, map[string]any, map[string]any) {
+		t.Helper()
+		s := mkServer(compat)
+		// 持有者：普通 GPU 任务，仅标题含“签到”、P3、非手动。
+		code, hb := post(t, s, "/api/tasks", map[string]any{
+			"title": "签到保留任务", "kind": "file", "resources": map[string]int{"gpu": 1}, "durationMin": 30, "priority": "P3",
+		})
+		if code != 200 {
+			t.Fatalf("holder create: %d %v", code, hb)
+		}
+		holderID := hb["task"].(map[string]any)["id"].(string)
+		if code, body := post(t, s, "/api/acquire", map[string]any{"id": holderID, "ttlMin": 20}); code != 200 {
+			t.Fatalf("holder acquire (compat=%v): %d %v", compat, code, body)
+		}
+		// 请求者 P0 要同一 GPU；默认应可要求让路；兼容开启时持有者按签到不可让路。
+		rid := r3v3CreatePending(t, s, "C15-请求者", map[string]int{"gpu": 1}, map[string]any{"priority": "P0"})
+		code, body := post(t, s, "/api/acquire", map[string]any{"id": rid, "ttlMin": 10})
+		_, stBody := get(t, s, "/api/state")
+		var holderLease map[string]any
+		for _, x := range stBody["leases"].([]any) {
+			m := x.(map[string]any)
+			if m["taskId"] == holderID {
+				holderLease = m
+			}
+		}
+		if holderLease == nil {
+			t.Fatalf("holder lease missing (compat=%v)", compat)
+		}
+		return code, body, holderLease
+	}
+
+	code, body, lease := scenario(t, false)
+	if code != 409 || body["error"] != "yield_requested" {
+		t.Fatalf("默认关闭兼容：标题签到持有者应可被要求让路（409 yield_requested），实际 %d %v", code, body)
+	}
+	if lease["yieldRequested"] == nil {
+		t.Fatalf("默认关闭兼容：应写 yieldRequested：%v", lease)
+	}
+	code, body, lease = scenario(t, true)
+	if code != 409 || body["error"] != "blocked_by_non_yieldable" {
+		t.Fatalf("兼容开启：标题签到持有者不可让路（409 blocked_by_non_yieldable），实际 %d %v", code, body)
+	}
+	if lease["yieldRequested"] != nil {
+		t.Fatalf("兼容开启：不应写 yieldRequested：%v", lease)
 	}
 }
 

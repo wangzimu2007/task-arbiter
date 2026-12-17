@@ -96,6 +96,9 @@ type Context struct {
 	Mode core.Mode
 	// SigninWindowRemainingMin 是当前签到窗口剩余分钟；0 = 没有生效的签到窗口。
 	SigninWindowRemainingMin int
+	// SigninTitleCompat 对应 settings.signinTitleCompat（默认 false）：仅显式开启时
+	// 标题含“签到”才按签到类计分/保留时段待遇（R3-V3 C15 / R2-14）。
+	SigninTitleCompat bool
 }
 
 // Score 计算机器分（0..100）与可解释的加减分明细。
@@ -110,7 +113,7 @@ func Score(task core.Task, ctx Context) (int, []string) {
 		reasons = append(reasons, reason)
 	}
 
-	signin := IsSigninTask(task)
+	signin := IsSigninTaskWithCompat(task, ctx.SigninTitleCompat)
 	if signin {
 		add(WSigninKind, "签到类 +"+strconv.Itoa(WSigninKind))
 	}
@@ -172,15 +175,16 @@ func Score(task core.Task, ctx Context) (int, []string) {
 	return score, reasons
 }
 
-// IsSigninTask 判断任务是不是签到类：kind=signin 或标题含「签到」。
-//
-// 与 internal/api/tasks.isSigninTask 同一口径（那边是未导出实现）；这里导出给
-// 打分与文档复用，避免两处判定漂移。
+// IsSigninTask 是兼容入口（默认标题不授权：只认 kind=signin）。
+// 需要 settings.signinTitleCompat 的调用方请用 IsSigninTaskWithCompat 或 core.IsSigninTask。
 func IsSigninTask(task core.Task) bool {
-	if strings.EqualFold(strings.TrimSpace(task.Kind), "signin") {
-		return true
-	}
-	return strings.Contains(task.Title, "签到")
+	return core.IsSigninTask(&task, false)
+}
+
+// IsSigninTaskWithCompat 按统一口径判定签到类：kind=signin；仅 titleCompat 开启时
+// 标题含“签到”也算（R3-V3 C15 / R2-14）。
+func IsSigninTaskWithCompat(task core.Task, titleCompat bool) bool {
+	return core.IsSigninTask(&task, titleCompat)
 }
 
 // TierFor 把机器分映射成档位：>=70 → P0，40..69 → P1，15..39 → P2，<15 → P3。
@@ -290,7 +294,7 @@ func CanPreempt(requester, holder core.Task, ctx Context) bool {
 	holderScore, _ := Score(holder, ctx)
 	requesterTier, _ := Effective(requester, requesterScore)
 	holderTier, _ := Effective(holder, holderScore)
-	return core.CanPreemptWith(&requester, &holder, requesterTier, holderTier, requesterScore, holderScore)
+	return core.CanPreemptWith(&requester, &holder, requesterTier, holderTier, requesterScore, holderScore, ctx.SigninTitleCompat)
 }
 
 // waitedMinutes 返回任务已等待的整分钟数；Now 为零值或 CreatedAt 为零值时返回 ok=false。

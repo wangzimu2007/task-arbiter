@@ -41,9 +41,16 @@ func TestScoreSingleFactors(t *testing.T) {
 			want: 50, reason: "签到类 +50",
 		},
 		{
-			name: "标题含签到（kind 不是 signin 也算）",
+			// R3-V3 C15：默认标题不再授权签到；保留时段仍按普通任务降权。
+			name: "标题含签到（默认不授权）",
 			task: func(t core.Task) core.Task { t.Title = "每日签到"; return t },
-			ctx:  Context{Now: at(0)},
+			ctx:  Context{Now: at(0), Mode: core.ModeReserved},
+			want: 0, reason: "保留时段 -10",
+		},
+		{
+			name: "标题含签到（兼容开启）",
+			task: func(t core.Task) core.Task { t.Title = "每日签到"; return t },
+			ctx:  Context{Now: at(0), SigninTitleCompat: true},
 			want: 50, reason: "签到类 +50",
 		},
 		{

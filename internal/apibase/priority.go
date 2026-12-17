@@ -39,5 +39,6 @@ func PriorityContext(st *core.State, now time.Time) priority.Context {
 		Now:                      now,
 		Mode:                     st.Timetable.ModeAt(now),
 		SigninWindowRemainingMin: SigninWindowRemainingMin(st, now),
+		SigninTitleCompat:        st != nil && st.Settings.SigninTitleCompat,
 	}
 }

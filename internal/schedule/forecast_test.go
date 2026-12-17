@@ -400,9 +400,13 @@ func TestForecastSigninWindow(t *testing.T) {
 	now := fcNow()
 	st := fcState()
 	st.SigninWindows = []core.Window{{ID: "s1", Title: "签到", Days: []int{3}, Start: "09:00", End: "11:00", Enabled: true}}
+	t2 := fcTask("t2", "每日签到", core.TaskApproved, 10, nil)
+	t2.Kind = "signin" // R3-V3 C15：默认只有显式 kind=signin 才算签到
+	t3 := fcTask("t3", "每日签到-非signin", core.TaskApproved, 10, nil) // 仅标题含“签到”：默认不算
 	st.Tasks = []core.Task{
 		fcTask("t1", "渲染视频", core.TaskApproved, 30, nil),
-		fcTask("t2", "每日签到", core.TaskApproved, 10, nil),
+		t2,
+		t3,
 	}
 	res := BuildForecast(st, core.ProbeResult{}, nil, now, 1)
 	nonSignin := findProjected(t, res, "t1")
@@ -414,7 +418,13 @@ func TestForecastSigninWindow(t *testing.T) {
 	}
 	signin := findProjected(t, res, "t2")
 	if signin.EstimatedStart == nil || !signin.EstimatedStart.Std().Equal(now) {
-		t.Fatalf("签到任务应可立即开始：%+v", signin)
+		t.Fatalf("显式 kind=signin 应可立即开始：%+v", signin)
+	}
+	// 仅标题含“签到”的普通任务（兼容默认关闭）：预测与普通任务一致，不得立即开始。
+	titleOnly := findProjected(t, res, "t3")
+	if titleOnly.EstimatedStart == nil || !titleOnly.EstimatedStart.Std().Equal(time.Date(2026, 12, 2, 11, 0, 0, 0, time.Local)) ||
+		!hasCode(titleOnly.BlockedBy, BlockReasonSigninWindow) {
+		t.Fatalf("仅标题含签到（默认关闭兼容）不应享受签到窗口：%+v", titleOnly)
 	}
 }
 

@@ -899,21 +899,52 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		capacity := map[string]int{}
 		for k, v := range cardModel.ResourceView(st.Resources) {
-			capacity[k] = v.Capacity
+			capacity[k] = core.EffectiveCapacity(k, v.Capacity) // C12：foreground 生效上限 1
 		}
 		// CARD-A：network 不再按布尔独占，而按权重累计。capacity 仍是 1.0：
 		// 重任务 0.9、轻任务 0.01；两个重任务仍互斥，长任务+签到/巡检可共存。
 		networkWeight := core.NetworkWeightForTask(t)
-		networkCap := capacity["network"]
-		if networkCap <= 0 {
+		networkRaw, networkConfigured := capacity["network"]
+		networkCap := networkRaw
+		if !networkConfigured {
+			// C13：只有「未配置 network」才兼容旧行为按 1；显式 capacity=0 表示真禁用。
 			networkCap = 1
 		}
+		networkDisabled := networkConfigured && networkCap <= 0
 		networkUsed := core.NetworkUsed(admission.Leases)
 		// Phase2：budget>0 时进入速率模式；此时 network 由速率预算判定，不再被权重容量挡。
 		// budget=0 保持权重模式，完全兼容未配置的用户。
 		rateBudget := st.Settings.NetworkBudgetKBps
 		rateMode := rateBudget > 0
-		if !signin && !rateMode && effective["network"] > 0 && networkUsed+networkWeight > float64(networkCap)+1e-9 {
+		// C14 / R2-42：先判整单硬约束（整数槽位的「需求 > 总容量」），再决定是否发任何
+		// 让路（尤其网络让路）。否则 CPU3>总2 + 网络短缺 + 可让路网络持有者时，会先写
+		// 网络 yieldRequested，但整单根本不可能满足。纯槽位三例与单独网络让路不受影响。
+		cpuLight := !signin && t.CPUSlotExempt()
+		earlyNeed := withoutResource(effective, "network")
+		if cpuLight {
+			earlyNeed = withoutResource(earlyNeed, "cpu")
+		}
+		earlyCap := make(map[string]int, len(capacity))
+		for k, v := range capacity {
+			if k == "network" || (cpuLight && k == "cpu") {
+				continue
+			}
+			earlyCap[k] = core.EffectiveCapacity(k, v)
+		}
+		if !signin {
+			if over := core.OverCapacity(earlyNeed, earlyCap); len(over) > 0 {
+				return http.StatusConflict, overCapacityBody(over)
+			}
+		}
+		// C13：network 显式 0 = 真禁用；需要网络的任务直接拒绝（不落入网络让路/速率层）。
+		if !signin && networkDisabled && effective["network"] > 0 {
+			body := errBody("resource_busy", "network 已禁用（显式容量 0）；请通过 PUT/POST /api/resources 配置 network 容量后再申请网络任务")
+			body["slot"] = "network"
+			body["capacity"] = 0
+			body["disabled"] = true
+			return http.StatusConflict, body
+		}
+		if !signin && !rateMode && !networkDisabled && effective["network"] > 0 && networkUsed+networkWeight > float64(networkCap)+1e-9 {
 			// CARD-A：仅严格更高 P 级可请求低 P 级 network 租约让路；同级不互踢。
 			if ok, body := s.requestNetworkYield(st, t, now, after); ok {
 				return http.StatusConflict, body
@@ -986,10 +1017,9 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			body["retryAfterSec"] = retryAfterSec
 			return http.StatusConflict, body
 		}
-		// Phase3：CPU 短任务（≤15min 且不占前台）不占 CPU 槽位；
+		// Phase3：CPU 短任务（≤15min 且不占前台）不占 CPU 槽位（cpuLight 已在网络/硬约束前算好）；
 		// 只影响槽位，不跳过内存/GPU 判定。
-		cpuLight := !signin && t.CPUSlotExempt()
-		// network 由上面的权重检查负责；余下资源仍走原有 int 槽位闸门。
+		// network 由上面的权重/速率检查负责；余下资源仍走原有 int 槽位闸门。
 		admitNeed := withoutResource(effective, "network")
 		if cpuLight {
 			admitNeed = withoutResource(admitNeed, "cpu")
@@ -999,7 +1029,7 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			if k == "network" || (cpuLight && k == "cpu") {
 				continue
 			}
-			admitCapacity[k] = v
+			admitCapacity[k] = core.EffectiveCapacity(k, v)
 		}
 		if signin {
 			// 签到豁免会跳过槽位；这里把超占事实写进日志/审计，避免“看不见”。
@@ -1024,21 +1054,10 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if !signin {
 			if ok, why := core.Allocate(admission.Leases, admitNeed, admitCapacity); !ok {
 				// R2-42 / R3-V1 A4：单项需求本身超过总容量时，让路也不可能满足；
-				// 直接解释拒绝，不向任何持有者发无效让路请求。
+				// 直接解释拒绝，不向任何持有者发无效让路请求。（C14 已在网络让路前预检；
+				// 这里保留兜底，覆盖网络之外资源或后续逻辑差异。）
 				if over := core.OverCapacity(admitNeed, admitCapacity); len(over) > 0 {
-					keys := make([]string, 0, len(over))
-					for k := range over {
-						keys = append(keys, k)
-					}
-					sort.Strings(keys)
-					parts := make([]string, 0, len(keys))
-					for _, k := range keys {
-						parts = append(parts, fmt.Sprintf("%s 需求 %d 份 > 总容量 %d 份", core.ResourceDisplay(k), over[k][0], over[k][1]))
-					}
-					detail := "申请量超过总容量，无法通过让路满足：" + strings.Join(parts, "；")
-					body := errBody("resource_busy", detail)
-					body["overCapacity"] = true
-					return http.StatusConflict, body
+					return http.StatusConflict, overCapacityBody(over)
 				}
 				// 只把「实际短缺资源」的持有者当作 blocker：CPU 容量 2 已用 1、再要 1
 				// 时 CPU 并不短缺，不能把无关的 CPU 持有者算进来（R2-42 / A4）。
@@ -1330,7 +1349,7 @@ func (s *Server) requestNetworkYield(st *core.State, t *core.Task, now time.Time
 			continue
 		}
 		holder := FindTask(st, l.TaskID)
-		if holder == nil || !core.IsYieldable(holder) {
+		if holder == nil || !core.IsYieldableWith(holder, st.Settings.SigninTitleCompat) {
 			continue
 		}
 		holderTier := priority.Enrich(*holder, ctx).PriorityTier
@@ -2021,6 +2040,24 @@ func shapeWarnings(t *core.Task) []string {
 	}
 	return w
 }
+// overCapacityBody 构造「单项需求 > 总容量」的统一 409 响应（R3-V3 C14：网络让路前预检
+// 与 Allocate 兜底共用同一文案/字段，避免两处漂移）。
+func overCapacityBody(over map[string][2]int) map[string]any {
+	keys := make([]string, 0, len(over))
+	for k := range over {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s 需求 %d 份 > 总容量 %d 份", core.ResourceDisplay(k), over[k][0], over[k][1]))
+	}
+	detail := "申请量超过总容量，无法通过让路满足：" + strings.Join(parts, "；")
+	body := errBody("resource_busy", detail)
+	body["overCapacity"] = true
+	return body
+}
+
 // foregroundFacts 组装拒绝响应里的前台事实。
 //
 // R2-31 / R3-V1 C3：原始窗口标题只给受信桌面（X-Arbiter-Client: desktop）保留；
