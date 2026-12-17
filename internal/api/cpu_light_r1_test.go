@@ -157,6 +157,7 @@ func TestR1_03_NonCPUSlots(t *testing.T) {
 	for _, res := range []string{"gpu", "foreground"} {
 		t.Run(res, func(t *testing.T) {
 			s := newTestServer(t, freeState(), goodProbe())
+			r3fixAway(s)
 			id := createR103CPU(t, s, "mixed", 15, []string{"cpu", res})
 			code, b := postAgent(t, s, "/api/acquire", map[string]any{"id": id})
 			if code != 200 {

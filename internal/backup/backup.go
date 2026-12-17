@@ -63,6 +63,21 @@ var ErrNotFound = errors.New("备份不存在")
 // ErrInvalidName 表示备份名不合法（路径穿越 / 不是本功能生成的命名）。
 var ErrInvalidName = errors.New("备份名不合法")
 
+// ErrUnsupportedVersion 表示备份的 schema 版本高于当前程序支持；恢复应在替换主库前拒绝。
+var ErrUnsupportedVersion = errors.New("备份版本高于当前程序支持")
+
+// UnsupportedVersionError 携带备份/当前 schema 版本，供 API 明确返回（R2-08 / R3-V1 C2）。
+type UnsupportedVersionError struct {
+	Backup  int
+	Current int
+}
+
+func (e *UnsupportedVersionError) Error() string {
+	return fmt.Sprintf("备份 schema v%d 高于当前程序支持的 v%d：请先升级程序；本次未做任何修改（主库未变）", e.Backup, e.Current)
+}
+
+func (e *UnsupportedVersionError) Unwrap() error { return ErrUnsupportedVersion }
+
 // backupNameRe 匹配本功能生成的所有快照文件名（arbiter-/pre-restore- + 时间戳，
 // 同一秒多次备份会带 -2/-3 后缀）。
 var backupNameRe = regexp.MustCompile(`^(?:arbiter|pre-restore)-\d{8}-\d{6}(?:-\d+)?\.db$`)
@@ -444,6 +459,13 @@ func (m *Manager) RestoreWith(name, passphrase string) (preRestore string, err e
 		return "", herr
 	}
 
+	// R2-08 / R3-V1 C2：替换主库前先核对备份 schema 版本；高于当前支持版本直接拒绝，
+	// 不生成 pre-restore、不触碰主库（旧流程会先替换再迁移，失败后主库已变）。
+	if ver, verr := store.SchemaVersionAt(src); verr != nil {
+		return "", fmt.Errorf("读取备份 schema 版本失败（未做任何修改）：%w", verr)
+	} else if ver > store.SchemaVersion {
+		return "", &UnsupportedVersionError{Backup: ver, Current: store.SchemaVersion}
+	}
 	pre, err := m.snapshotWithPrefix(PreRestorePrefix, EncryptOptions{})
 	if err != nil {
 		return "", fmt.Errorf("恢复前自动备份失败（未做任何修改）：%w", err)

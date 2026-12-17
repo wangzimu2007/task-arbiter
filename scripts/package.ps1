@@ -7,13 +7,14 @@
         （当前 0.0.1-dev）；构建时用 -ldflags 注入 version/commit/buildTime 并**构建前自验**。
   用法：
       .\scripts\package.ps1                    # 只打 zip
-      .\scripts\package.ps1 -Nsis              # 再尝试 NSIS（缺 makensis 会明确提示并跳过）
+      .\scripts\package.ps1 -Nsis -AllowNsis    # 首版默认排除 NSIS；确需生成安装器需显式 -AllowNsis（另行走隔离 VM 验收）
       .\scripts\package.ps1 -SkipHardcodeCheck # 跳过「写死路径」门禁（不建议）
   门禁：打包前自动跑 scripts\check-hardcodes.ps1，有未白名单的写死路径就中止。
   退出码：0 成功；1 失败（含写死路径检查不通过、ldflags 注入自验失败）
 #>
 param(
     [switch]$Nsis,
+    [switch]$AllowNsis,
     [switch]$SkipHardcodeCheck
 )
 
@@ -24,6 +25,12 @@ Push-Location $root
 . (Join-Path $PSScriptRoot 'release-lib.ps1')
 
 function Fail($m) { Write-Host "FAIL $m" -ForegroundColor Red; Pop-Location; exit 1 }
+
+# R2-01 / R3-V1 A1：首版发行排除 NSIS 卸载路径（递归清理风险，见 docs/RELEASE.md）。
+# -Nsis 仍保留给未来/另行验收，但必须显式 -AllowNsis；默认只打便携 zip。
+if ($Nsis -and -not $AllowNsis) {
+    Fail '首版发行排除 NSIS 安装器（R2-01 / R3-V1 A1）：默认只打便携 zip；如确需生成安装器，请显式加 -AllowNsis 并另行完成隔离 VM 安装/卸载验收'
+}
 
 # 0) 防回归：代码/脚本里不许写死本机绝对路径（AGENTS §3）。
 #    阻断式门禁：宁可打不了包，也别把带个人路径的产物发出去；-SkipHardcodeCheck 可临时跳过。

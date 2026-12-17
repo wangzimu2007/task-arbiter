@@ -251,6 +251,36 @@ type OpenOptions struct {
 // 生产恒为 nil。
 var migrationFailHook func(version int, direction string) error
 
+// SetMigrationFailHookForTest 供跨包测试注入一次迁移失败（验证恢复后迁移失败回滚）。
+// 生产代码不得调用；测试结束应传 nil 复位。
+func SetMigrationFailHookForTest(fn func(version int, direction string) error) {
+	migrationFailHook = fn
+}
+
+// SchemaVersionAt 只读指定 SQLite 文件（备份快照）的 meta.schemaVersion；不迁移、不改库。
+// 用于恢复前预检：备份版本高于当前支持版本时必须在替换主库前拒绝（R2-08 / R3-V1 C2）。
+func SchemaVersionAt(path string) (int, error) {
+	db, err := sql.Open("sqlite", dsn(path))
+	if err != nil {
+		return 0, fmt.Errorf("打开备份库失败：%w", err)
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+	var raw string
+	err = db.QueryRow(`SELECT value FROM meta WHERE key='schemaVersion'`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("读取备份 schemaVersion 失败：%w", err)
+	}
+	v, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		return 0, fmt.Errorf("备份 schemaVersion 不是整数（%q）：%w", raw, err)
+	}
+	return v, nil
+}
+
 // OpenWithOptions 打开（不存在则创建）数据库，建基线并按选项迁移。
 //
 // 顺序：PRAGMA（事务外）→ 基线 DDL + 版本补 1（事务）→ 版本迁移 → 审计链数据迁移。

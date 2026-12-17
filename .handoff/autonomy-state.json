@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T01:25:00+08:00",
+  "updatedAt": "2026-12-18T02:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v1-reviewed-wait-user",
+  "currentPhase": "r3-v2-fixes-wait-ci-deploy",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T01:25:00+08:00",
-    "summary": "C1 R3-V1 复审已回（9 FAIL/5 PARTIAL/2 BLOCKED；接收证据不整批退回；可进入修复须用户另批；不放行推广）；A-1 已核对并写接收回执：3 处勘误（索引§8/报告§10/B2 expect）+ C2 时序/基线/测试子集等限定；整理 9 项修复候选 + 待补证清单 + 用户裁定项；原件不改；未修复/未追加验证/未部署/未触生产",
-    "next": "等用户裁定：修复范围/批次、产品裁定（空机默认资源/标题签到个人兼容/恢复后活跃租约/披露边界/NSIS 去留/B7前端范围）、补证环境（VM/第二机/前端/注入/替身）；A-2 汇总复审+A-1回执；A-1 获明确授权前不修复/不追加验证；R1关闭、矩阵暂停、自动清理仅预览不变；12:05 检查点"
+    "at": "2026-12-18T02:15:00+08:00",
+    "summary": "用户批准后实施 R3-V2：修复 R3-V1 全部 9 FAIL（C2/B1/B3/B5/B4/B2/A2A3/A4/C3）+ A1 首版排除 NSIS；全量 cmd+internal 测试 exit 0、vet/build 通过、E2E 空库首租/默认容量/外部脱敏通过、release-checklist nsis-excluded WARN；文档/交接记录已写；未部署、未推广；待 commit/push/CI 与 R2 复核",
+    "next": "提交/push→CI；CI 绿后按 12:05 检查点或用户确认部署；通知 C1(R2) 对 R3-V2 修复做复核；A1实机/B7/C1异机/A5/C2注入/B6 forecast 仍待补证；不自动 R4/推广；矩阵暂停/自动清理仅预览/ R1 关闭不变"
   },
   "waitingUntil": "2026-12-18T12:05:00+08:00",
   "blockedReason": null,
@@ -636,5 +636,29 @@
       "既有测试为子集，非全量；backup_auto 禁通知失败/去禁通过",
       "B4合成改名/B3覆盖/A4只证请求/C3本机/C1 readwrite种子/A3无自动重试/A1历史产物/A2服务≠桌面/C2无不可逆丢失实证"
     ]
+  },
+  "r3v2": {
+    "at": "2026-12-18T02:15:00+08:00",
+    "authorizedBy": "用户 2026-12-18 选择“按推荐默认全部推进”",
+    "fixes": [
+      "C2/R2-08",
+      "B1/R2-10",
+      "B3/R2-12",
+      "B5/R2-18",
+      "B4/R2-14",
+      "B2/R2-11",
+      "A2A3/R2-02-03",
+      "A4/R2-42",
+      "C3/R2-31",
+      "A1/R2-01 NSIS exclusion"
+    ],
+    "tests": "go test ./cmd/... ./internal/... exit 0; go vet ok; go build ok; TestR3Fix* ok",
+    "e2e": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v2-e2e.json (empty DB defaults/cpu2/gpu0/fg1/net1; 30min 200; 15min exempt; readonly agent config 403; external state redacted)",
+    "releaseCheck": "nsis-excluded=WARN (dist no installer; historical installer not shipped); verdict PASS-WITH-WARN",
+    "record": ".handoff/20261218-0230-R3-V2修复与验收.md",
+    "docs": "docs/R3-V2-FIXES.md; docs/API-v1.md R3-V2 section; docs/RELEASE.md NSIS exclusion",
+    "deployed": false,
+    "deployPlan": "CI 绿后按 12:05 检查点或用户确认部署（备份旧二进制→deploy.ps1 -SkipDesktop -Force→health/commit/state 校验；失败回滚）",
+    "r2Review": "待回执（R3-V2 修复复核）"
   }
 }

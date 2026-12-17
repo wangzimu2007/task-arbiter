@@ -180,6 +180,11 @@ func (d *DB) saveTx(tx *sql.Tx, st *core.State) error {
 	if err := setMeta("timetable.termStart", st.Timetable.TermStart); err != nil {
 		return err
 	}
+	// 无论本次写入的资源是空还是显式零，都视为“已配置”，后续启动不再自动播种默认容量
+	// （R2-02/03：区分未配置与显式零容量）。
+	if err := setMeta("resources.initialized", "1"); err != nil {
+		return err
+	}
 
 	if err := execJSON(tx, `INSERT INTO settings(id,data) VALUES(1,?)`, st.Settings); err != nil {
 		return err

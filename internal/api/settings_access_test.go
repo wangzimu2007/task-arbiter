@@ -277,7 +277,7 @@ func TestSettingsAccessModeTakesEffectImmediately(t *testing.T) {
 	}
 
 	// off 模式：非桌面读也被拒，health 例外
-	code, resp = get(t, s, "/api/state")
+	code, resp = getWithHeaders(t, s, "/api/state", nil)
 	if code != http.StatusForbidden || resp["error"] != "access_off" {
 		t.Fatalf("off 下非桌面 GET /api/state 应 403 access_off：%d %v", code, resp)
 	}

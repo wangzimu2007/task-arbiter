@@ -41,7 +41,11 @@ func TestSigninBypassesNetworkSlots(t *testing.T) {
 		t.Fatalf("普通任务拒绝原因不对：%v", body)
 	}
 
-	// 签到任务：标题含“签到”即可豁免，即使 network 槽位已满。
+	// 签到任务：R2-14/B4 后通用默认仅显式 kind=signin 豁免；本用例验证个人兼容路径
+	// （标题含“签到”），需显式开启 settings.signinTitleCompat，开启后会留 warnings/审计。
+	if code, body := post(t, s, "/api/settings", map[string]any{"signinTitleCompat": true}); code != 200 {
+		t.Fatalf("开启 signinTitleCompat 失败：%d %v", code, body)
+	}
 	code, body = postAgent(t, s, "/api/tasks", map[string]any{
 		"title": "社区签到-0705", "kind": "content", "resources": []string{"network"},
 		"durationMin": 5,

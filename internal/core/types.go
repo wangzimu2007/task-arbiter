@@ -273,7 +273,11 @@ type Task struct {
 	ApprovalScope string `json:"approvalScope,omitempty"`
 	// ApprovalTTLMin 是人工批准的有效分钟数；0/缺省=旧语义 60 分钟。
 	ApprovalTTLMin int      `json:"approvalTtlMin,omitempty"`
-	CreatedAt      Time     `json:"createdAt"`
+	// ApprovalInvalidatedAt 记录批准因过期/负年龄/未来/scope 变化而失效的时刻（R2-18 / B5）。
+	// 失效时 ApprovedAt 被清空但任务状态仍为 approved（保持 409 pending_reserved 语义）；
+	// 只有带此标记的 approved 任务允许重新 /api/approve（避免把普通已批准任务变成可再批）。
+	ApprovalInvalidatedAt *Time `json:"approvalInvalidatedAt,omitempty"`
+	CreatedAt             Time  `json:"createdAt"`
 	Warnings       []string `json:"warnings,omitempty"`
 
 	// ---- T20 任务优先级：下面四个是「读时计算」字段，**不落库** ----
@@ -653,6 +657,10 @@ type Settings struct {
 	NetworkHealthError     string  `json:"networkHealthError,omitempty"`
 	NetworkHealthSource    string  `json:"networkHealthSource,omitempty"`
 
+	// SigninTitleCompat 是个人兼容开关（默认 false）：仅当显式开启时，标题含“签到”的
+	// 普通任务才按签到类处理（R2-14 / R3-V1 B4）。通用默认只认显式 kind=signin；
+	// 开启后创建/领取仍会在任务 warnings / 审计中留下兼容标记，便于追溯。
+	SigninTitleCompat bool `json:"signinTitleCompat,omitempty"`
 	// AIAccessMode 限制本机 AI 代理/脚本的写权限：
 	// ""/"readonly"（默认，只读 + 调度脚本白名单）、"readwrite"（不限制）、"off"（只留 /api/health）。
 	// 只对非桌面端请求生效（桌面端带 X-Arbiter-Client: desktop 豁免），改完立即生效、无需重启。

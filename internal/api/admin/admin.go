@@ -37,6 +37,8 @@ func Register(mux *http.ServeMux, base *apibase.Server) {
 	mux.HandleFunc("/api/protected", s.handleProtected)
 	mux.HandleFunc("/api/protected/delete", s.handleProtectedDelete)
 	mux.HandleFunc("/api/protected/defaults", s.handleProtectedDefaults)
+	// 空机基础容量配置（R2-02/03 / R3-V1 A2/A3）：GET 查看；POST/PUT 显式设置。
+	mux.HandleFunc("/api/resources", s.handleResources)
 	mux.HandleFunc("/api/signin", s.handleSignin)
 	mux.HandleFunc("/api/signin/delete", s.handleSigninDelete)
 	mux.HandleFunc("/api/signin/done", s.handleSigninDone)

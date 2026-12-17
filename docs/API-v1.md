@@ -372,7 +372,7 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 
 | 字段 | 必需 | 说明 |
 |---|---|---|
-| `title` | 是 | 标题含「签到」会被识别成签到类 |
+| `title` | 是 | 默认**不再**按标题授予签到特权（仅 `kind=signin`；个人兼容需 `settings.signinTitleCompat=true`，见 R3-V2 行为变更） |
 | `resources` | 是 | `foreground` / `gpu` / `cpu` / `network` 的子集 |
 | `durationMin` | 否 | 默认 30 |
 | `manual` | 否 | 手动任务：永远 approved，不受保留时段限制 |
@@ -1420,3 +1420,18 @@ v2 拆分时只在同一路径注册了 POST，GET 落到建令牌逻辑返回 4
 - `notifications` 来自 notifylog，按 taskId 过滤，新→旧；只含时间/source/status/channel/title/errorCode/taskId/ruleId，不含正文/密钥；
 - 未知任务 404 `task_not_found`；非法参数 400。
 - 用途：自动化发起方查询任务失败与通知投递结果，不需要读桌面。
+
+---
+
+## R3-V2 行为变更（2026-12-18；详见 docs/R3-V2-FIXES.md）
+
+- **B1 前台未知保守**：真实前台未知（无上报/过期/断流）且游戏列表为空时 acquire 返回 `409 foreground_probe_unavailable`；锁屏/idle≥300/胜出 free 离开块仍按设计放行；未知+游戏列表非空保持 fail-closed。
+- **B3 重叠**：`ForegroundAway` 仅在 `PolicyAt(now)==free` 且当前存在 free 块时为真；宽 free 与窄 busy 重叠、busy 胜出时不得把落败 free 当离开；`currentAway/currentReserved` 仍只作展示。
+- **B5 批准失效/重批**：`approvalFresh` 要求年龄 `[0, ttl]`；acquire 发现批准过期/负年龄/未来/scope 变化 → 写 `approvalInvalidatedAt`、清空 `approvedAt`（状态仍 approved）；仅带 `approvalInvalidatedAt` 的 approved 可重新 `POST /api/approve`（普通已批准仍 409 `bad_state`）。
+- **B4 签到**：通用默认仅 `kind=signin`；标题含“签到”仅在 `settings.signinTitleCompat=true` 时生效（默认 false；创建写 warnings/审计）；`/api/settings` 支持 `signinTitleCompat`。
+- **B2 回绕**：32 位模差计算输入空闲；>约 24.8 天不可信 → 0（保守留在场）；provider 上报的巨大/负 idle 在服务端钳为 0。
+- **A2/A3 资源**：空库首次启动初始化 `cpu=2,gpu=0,foreground=1,network=1`；`resources.initialized` 标记区分未配置/显式零；新增 `GET/POST/PUT /api/resources`（本机；`{"resources":{...}}`；容量 0..1024；写 `resources_updated` 审计）。
+- **A4 让路**：只向实际短缺资源（需求+已用>容量）的持有者发让路；单项需求 > 总容量 → `409 resource_busy` + `overCapacity:true`，不发无效让路；`holders` 不含无关持有者。
+- **C2 恢复**：替换前校验备份 schema；高于当前 → `400 unsupported_backup_version`（`backupSchema`/`currentSchema`/`restored:false`，主库不变、不生成 pre-restore）；替换后迁移失败 → 自动回滚 pre-restore，`500 restore_migration_failed` 带 `preRestoreBackup`/`rolledBack`（失败带 `rollbackError`）。
+- **C3 披露**：非受信桌面（无 `X-Arbiter-Client: desktop`）的 `/api/state`：`title`/`label` → `[redacted]`；`devices/gpuCards/cpuTopology` 不回传原始事实；`batchId` 作为协议幂等键保留（非硬件 ID）；409 `foreground.title` 仅受信桌面保留，外部为 `[redacted]`；受信桌面仍完整。
+- **A1 发行**：首版排除 NSIS；`scripts/package.ps1 -Nsis` 未显式 `-AllowNsis` 被拒；`release-checklist.ps1` 增 `nsis-excluded` 检查（dist 安装器 FAIL；历史 build 产物 WARN，不随首版发行）。

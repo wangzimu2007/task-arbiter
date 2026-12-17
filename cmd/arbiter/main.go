@@ -312,6 +312,13 @@ func shutdownTimeoutFromEnv() time.Duration {
 }
 
 func runServeWithDB(db *store.DB, addr string, probes core.Probes, devProber devices.Snapshotter, shadow bool, netOpts serveNetOptions) (func(), error) {
+	// R2-02/03 / R3-V1 A2/A3：空库/新库首次启动初始化基础容量（cpu=2/gpu=0/foreground=1/network=1）。
+	// 已有配置（含显式零容量/空对象）不回填；之后可用 /api/resources 显式调整。
+	if seeded, err := db.EnsureDefaultResources(core.DefaultEmptyMachineResources()); err != nil {
+		return nil, fmt.Errorf("初始化默认资源失败：%w", err)
+	} else if seeded {
+		log.Printf("空库初始化基础资源容量：cpu=2 gpu=0 foreground=1 network=1（可用 POST/PUT /api/resources 调整）")
+	}
 	// 历史/新环境：runtime-batch 登记项可能缺 mode（registry-truth 告警）。
 	// 启动时幂等补 background，只改字段，不参与准入/调度。
 	if err := backfillRegistryModes(db); err != nil {

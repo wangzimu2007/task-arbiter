@@ -66,11 +66,22 @@ func foregroundIdleSec() int64 {
 		return 0
 	}
 	tick, _, _ := fgGetTickCount64.Call()
-	now, last := uint64(tick), uint64(li.dwTime)
-	if now <= last {
+	return idleSecFromTicks(uint64(tick), li.dwTime)
+}
+
+// maxIdlePlausibleMs 是“最近输入”可信的最大间隔（约 24.8 天）。
+//
+// R2-11 / R3-V1 B2：GetLastInputInfo.dwTime 是 32 位 tick（约 49.7 天回绕），
+// 而 GetTickCount64 是 64 位；直接 uint64 相减会在回绕后得到约 4.29e9 秒的假
+// “空闲”，把正在使用电脑的用户判成离场并绕过前台保护。这里按 32 位模差计算；
+// 模差仍超过可信上限时（真正的超长空闲或系统异常）无法可靠判断 → 返回 0（保守
+// 留在场），而不是放大成“离场”。
+func idleSecFromTicks(nowTick uint64, lastInputMs uint32) int64 {
+	delta := uint32(nowTick) - lastInputMs // uint32 自动回绕；回绕后仍得到真实短差值
+	if delta > 0x80000000 {                // > 约 24.8 天：不可信，保守按“刚输入”
 		return 0
 	}
-	return int64((now - last) / 1000) //nolint:gosec // tick 差值来自系统 uptime，正常范围远小于 int64
+	return int64(delta / 1000)
 }
 
 // inputDesktopLocked 用 OpenInputDesktop 探测锁屏/安全桌面；打不开按锁定处理。

@@ -56,6 +56,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		DefaultBufferAfter  *int    `json:"defaultBufferAfter"`
 		// 历史留存天数：0=一直留存。用指针才能区分「没传」和「传了 0」。
 		HistoryRetentionDays *int `json:"historyRetentionDays"`
+		// 个人签到标题兼容（默认关）：仅显式开启后，标题含“签到”的普通任务才按签到类处理。
+		SigninTitleCompat *bool `json:"signinTitleCompat"`
 		// AI 访问模式：""/"readonly"（默认）| "readwrite" | "off"，改完立即生效。
 		AIAccessMode *string `json:"aiAccessMode"`
 		// 严格模式：本机请求也要令牌（health 豁免）。改完立即生效，不需要重启。
@@ -279,6 +281,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.HistoryRetentionDays != nil {
 			st.Settings.HistoryRetentionDays = *req.HistoryRetentionDays
+		}
+		if req.SigninTitleCompat != nil {
+			st.Settings.SigninTitleCompat = *req.SigninTitleCompat
 		}
 		if req.AIAccessMode != nil {
 			st.Settings.AIAccessMode = strings.TrimSpace(*req.AIAccessMode)

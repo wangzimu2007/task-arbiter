@@ -271,3 +271,10 @@ Go 单测（`internal/store/migrations_test.go`）覆盖：新库直达当前版
 - 不在仓库里写死本机绝对路径（`check-hardcodes.ps1` 门禁）；
 - 不重建生产 `bin\arbiter.exe`、不碰生产库/服务（发布检查与演练全部只读或临时目录）；
 - 不把 `-SkipHardcodeCheck`、`-AllowUnsigned`、`-SkipCi` 当默认发布参数。
+
+## 首版发行排除 NSIS（2026-12-18，R2-01 / R3-V1 A1）
+
+- **首版只分发便携 zip**；不包含 NSIS 安装器（其卸载 `RMDir /r $INSTDIR` 递归清理存在 P0 条件风险，实际入口/哨兵保留待隔离 VM 验收）。
+- `scripts/package.ps1 -Nsis` 必须同时显式 `-AllowNsis`，否则直接拒绝（exit 1）；`-AllowNsis` 仅留给未来/另行验收，不属于首版发行。
+- `scripts/release-checklist.ps1` 的 `nsis-excluded` 检查：`dist` 出现 `*installer*.exe` → FAIL；仓库中历史 `cmd\desktop\build\bin\arbiter-amd64-installer.exe` 存在 → WARN（**不得随首版发行**，保留为历史构建产物）。
+- 隔离 VM 的安装→无关哨兵→卸载保留验证仍是 R2-01 的待补证项；本排除不宣称 R2-01 已通过。

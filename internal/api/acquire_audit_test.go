@@ -34,6 +34,7 @@ func TestAcquireRejectedAudit(t *testing.T) {
 
 func TestAcquireSuccessNoRejectedAudit(t *testing.T) {
 	s := newTestServer(t, freeState(), goodProbe())
+	r3fixAway(s)
 	id := createForegroundTask(t, s, "正常 acquire", false)
 
 	if code, body := post(t, s, "/api/acquire", map[string]any{"id": id, "ttlMin": 5}); code != 200 {

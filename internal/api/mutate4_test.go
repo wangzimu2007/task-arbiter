@@ -42,7 +42,8 @@ func TestSigninDoneUnblocksWindow(t *testing.T) {
 	if st["currentSignin"] != nil {
 		t.Fatalf("已签完后 currentSignin 应为 nil")
 	}
-	// 现在前台任务能拿了
+	// 现在前台任务能拿了（锁屏离开对照通过 B1 的前台闸门）
+	r3fixAway(s)
 	if code, body = post(t, s, "/api/acquire", map[string]any{"id": fg}); code != 200 {
 		t.Fatalf("签完后前台应放行：%d %v", code, body)
 	}

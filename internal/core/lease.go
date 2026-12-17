@@ -47,6 +47,21 @@ func SlotsOf(leases []Lease, capacity map[string]int, res string) SlotInfo {
 	return SlotInfo{Capacity: cap, Used: used, Free: free}
 }
 
+// DefaultEmptyMachineResources 是空机/新库首次启动时的基础资源容量（R2-02/03 / R3-V1 A2/A3）。
+//
+// 设计取舍：无独显基本路径 → gpu 默认 0（GPU 任务需通过 POST/PUT /api/resources 显式配置）；
+// CPU 2 份、前台 1、网络 1，保证新用户首个普通 CPU 任务可取得非豁免租约，同时保留
+// “未配置（空库自动初始化）/ 显式零容量（用户把某资源设为 0，不再自动回填）/ 真实占满”
+// 三者的区分：初始化由 meta.resources.initialized 标记；一旦 Save/配置过即不再自动播种。
+func DefaultEmptyMachineResources() map[string]Resource {
+	return map[string]Resource{
+		"cpu":        {Capacity: 2},
+		"gpu":        {Capacity: 0},
+		"foreground": {Capacity: 1},
+		"network":    {Capacity: 1},
+	}
+}
+
 // CapacityOf 把 State.Resources 转成 Allocate / SlotsOf 需要的容量表。
 func CapacityOf(st *State) map[string]int {
 	if st == nil {
@@ -77,6 +92,9 @@ func resDisplay(res string) string {
 	}
 	return res
 }
+
+// ResourceDisplay 导出资源显示名（无外部输入风险；供 API 文案复用）。
+func ResourceDisplay(res string) string { return resDisplay(res) }
 
 // Allocate 检查槽位是否够用；不够时返回「槽位不足：可用 free/cap」。
 //

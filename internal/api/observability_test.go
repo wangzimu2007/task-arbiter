@@ -219,10 +219,10 @@ func TestPrometheusAccessModeMatchesState(t *testing.T) {
 	st.Settings.AIAccessMode = "off"
 	s := newTestServer(t, st, core.ProbeResult{})
 
-	if code, _ := get(t, s, "/api/state"); code != http.StatusForbidden {
+	if code, _ := getWithHeaders(t, s, "/api/state", nil); code != http.StatusForbidden {
 		t.Fatalf("off 档 /api/state 应 403：%d", code)
 	}
-	if code, _ := get(t, s, "/metrics"); code != http.StatusForbidden {
+	if code, _ := getWithHeaders(t, s, "/metrics", nil); code != http.StatusForbidden {
 		t.Fatalf("off 档 /metrics 应与 /api/state 一致（403）：%d", code)
 	}
 	if code, _ := get(t, s, "/api/health"); code != http.StatusOK {

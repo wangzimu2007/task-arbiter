@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
@@ -133,6 +134,9 @@ func TestForegroundApprovalIgnoresCPUNetworkLeases(t *testing.T) {
 	st := freeState()
 	st.Leases = append(st.Leases, bgLeases...)
 	s := newTestServer(t, st, goodProbe())
+	// 本用例只验证 CPU/网络租约不影响批准：用锁屏离开对照通过前台闸门（B1 修复后未知前台默认拒绝）。
+	lockIdle := int64(3600)
+	s.SetForegroundReport(apibase.ForegroundReport{OK: false, Locked: true, IdleSec: &lockIdle})
 	code, body := post(t, s, "/api/tasks", map[string]any{
 		"title": "前台任务", "resources": map[string]int{"foreground": 1}, "manual": true,
 	})

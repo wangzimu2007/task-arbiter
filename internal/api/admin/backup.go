@@ -253,6 +253,16 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, backup.ErrPassphraseRequired), errors.Is(err, backup.ErrWrongPassphrase):
 			// T50：口令类问题属于调用方输入错误 → 400，给出可操作提示（不含口令）。
 			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
+		case errors.Is(err, backup.ErrUnsupportedVersion):
+			// R2-08 / R3-V1 C2：备份版本高于当前程序支持 → 替换前拒绝，主库一字节未改。
+			body := errBody("unsupported_backup_version", err.Error())
+			var uve *backup.UnsupportedVersionError
+			if errors.As(err, &uve) {
+				body["backupSchema"] = uve.Backup
+				body["currentSchema"] = uve.Current
+			}
+			body["restored"] = false
+			writeJSON(w, http.StatusBadRequest, body)
 		default:
 			// 密钥文件缺失/损坏、密文被篡改、结构截断等：恢复没开始（主库未改）→ 500。
 			writeJSON(w, http.StatusInternalServerError, errBody("restore_failed", err.Error()))
@@ -261,11 +271,44 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if merr != nil {
-		s.recordBackupEvent("backup_restore_migration_failed", backupActor(r), map[string]any{
+		// R2-08 / R3-V1 C2：替换已提交但后续迁移失败时，主库已被改；此时自动回滚到恢复前
+		// 备份（pre-restore），并把 preRestoreBackup / rolledBack 明确返回；回滚失败也给出
+		// 手工恢复入口，不再只报“请重启服务”。
+		rolledBack := false
+		rollbackErr := ""
+		if pre != "" {
+			s.Lock()
+			if _, rerr := m.RestoreWith(pre, ""); rerr != nil {
+				rollbackErr = rerr.Error()
+			} else {
+				rolledBack = true
+			}
+			s.Unlock()
+		}
+		detail := "备份已恢复，但 schema 自动迁移失败：" + merr.Error()
+		switch {
+		case rolledBack:
+			detail += "；已自动回滚到恢复前备份 " + pre + "（主库恢复为原数据）"
+		case rollbackErr != "":
+			detail += "；自动回滚失败：" + rollbackErr + "；原数据仍在恢复前备份 " + pre + "，请手工恢复"
+		case pre != "":
+			detail += "；请用恢复前备份 " + pre + " 手工恢复"
+		}
+		rec := map[string]any{
 			"name": name, "preRestoreBackup": pre, "error": merr.Error(),
-		}, r)
-		writeJSON(w, http.StatusInternalServerError, errBody("restore_migration_failed",
-			"备份已恢复，但 schema 自动迁移失败："+merr.Error()+"；请重启服务或手工执行 migrate"))
+			"rolledBack": rolledBack,
+		}
+		if rollbackErr != "" {
+			rec["rollbackError"] = rollbackErr
+		}
+		s.recordBackupEvent("backup_restore_migration_failed", backupActor(r), rec, r)
+		body := errBody("restore_migration_failed", detail)
+		body["preRestoreBackup"] = pre
+		body["rolledBack"] = rolledBack
+		if rollbackErr != "" {
+			body["rollbackError"] = rollbackErr
+		}
+		writeJSON(w, http.StatusInternalServerError, body)
 		return
 	}
 	s.recordBackupEvent("backup_restored", backupActor(r), map[string]any{

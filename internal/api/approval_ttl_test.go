@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 )
 
@@ -63,6 +64,9 @@ func TestR1_04_ApprovalLifetime(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					s := newTestServer(t, reservedState(), goodProbe())
 					s.NotifyEventsSync = true
+					// 本用例只验证批准寿命：用锁屏离开对照通过前台闸门（B1 修复后未知前台默认拒绝）。
+					idle := int64(3600)
+					s.SetForegroundReport(apibase.ForegroundReport{OK: false, Locked: true, IdleSec: &idle})
 					id := createForegroundTask(t, s, "scheduled foreground", false)
 					if FindTaskForTest(t, s, id).Status != "pending" {
 						t.Fatal("expected pending before approval")

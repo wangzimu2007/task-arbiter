@@ -72,8 +72,19 @@ func requiresForeground(t *core.Task) bool {
 	return ok
 }
 
-func isSigninTask(t *core.Task) bool {
-	return strings.EqualFold(t.Kind, "signin") || strings.Contains(t.Title, "签到")
+// isSigninTask 判定签到类：通用默认只认显式 kind=signin（R2-14 / R3-V1 B4）。
+//
+// 旧行为“标题含签到即签到类”曾让任意普通/重型任务仅凭标题获得批准、并发、前台与
+// 资源豁免；现在只有显式 kind=signin 默认生效。个人兼容需显式开启 settings.signinTitleCompat
+// （默认 false，创建时写 warnings / 审计可追溯），开启后标题含“签到”才按签到类处理。
+func isSigninTask(st *core.State, t *core.Task) bool {
+	if t == nil {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(t.Kind), "signin") {
+		return true
+	}
+	return st != nil && st.Settings.SigninTitleCompat && strings.Contains(t.Title, "签到")
 }
 
 // FindTask 按 id 找任务。
@@ -172,7 +183,7 @@ func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDec
 	if t.Manual {
 		return approvalDecision{Allow: true, Code: "approved_manual", Reason: "手动任务：直接放行", Source: "manual"}
 	}
-	if isSigninTask(t) {
+	if isSigninTask(st, t) {
 		return approvalDecision{Allow: true, Code: "approved_signin", Reason: "签到类：不拦截", Source: "signin"}
 	}
 	presence, automation := core.PolicyBusy, core.AutomationInherit
@@ -191,7 +202,7 @@ func decideApprovalLegacy(st *core.State, t *core.Task, now time.Time) approvalD
 	if t.Manual {
 		return approvalDecision{Allow: true, Code: "approved_manual", Reason: "手动任务：直接放行", Source: "manual"}
 	}
-	if isSigninTask(t) {
+	if isSigninTask(st, t) {
 		return approvalDecision{Allow: true, Code: "approved_signin", Reason: "签到类：不拦截", Source: "signin"}
 	}
 	if st != nil && st.Timetable.ModeAt(now) == core.ModeAvailable {
@@ -211,8 +222,17 @@ func approvalFresh(st *core.State, t *core.Task, now time.Time) bool {
 	if t.ApprovalTTLMin > 0 {
 		ttl = time.Duration(t.ApprovalTTLMin) * time.Minute
 	}
-	return t.ApprovedAt != nil && now.Sub(t.ApprovedAt.Std()) <= ttl &&
-		(t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st))
+	// R2-18 / R3-V1 B5：批准年龄必须落在 [0, ttl] 内。
+	// 负年龄（时钟回拨到批准前）或未来 ApprovedAt 都不得视为 fresh；过期后回拨到仍为正
+	// 年龄区间的情形由 acquire 侧“发现批准不再新鲜即失效”处理（见 mutate.go）。
+	if t.ApprovedAt == nil {
+		return false
+	}
+	age := now.Sub(t.ApprovedAt.Std())
+	if age < 0 || age > ttl {
+		return false
+	}
+	return t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st)
 }
 
 func legacyPresence(st *core.State, now time.Time) string {

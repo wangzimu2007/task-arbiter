@@ -45,7 +45,12 @@ func ApproveTaskAsTTLWithReason(base *apibase.Server, id string, ttlMin int, act
 			code, body = http.StatusNotFound, errBody("task_not_found", "任务不存在")
 			return apibase.ErrSkipSave
 		}
-		if t.Status != core.TaskPending {
+		// 只有 pending 能批准；另允许「批准已失效的 approved」重新批准：acquire 发现批准
+		// 过期/负年龄/未来/scope 变化时会置 ApprovalInvalidatedAt 并清空 ApprovedAt（状态仍
+		// approved，避免把 409 语义改成 not approved），此时人工/桌面重新 /api/approve 应能
+		// 恢复批准（R2-18 / B5）。普通已批准任务（无失效标记）仍 409 bad_state，保持既有语义。
+		reapprovable := t.Status == core.TaskApproved && t.ApprovalInvalidatedAt != nil
+		if t.Status != core.TaskPending && !reapprovable {
 			code, body = http.StatusConflict, errBody("bad_state", "只有 pending 能批准，当前 "+string(t.Status))
 			return apibase.ErrSkipSave
 		}
@@ -53,6 +58,7 @@ func ApproveTaskAsTTLWithReason(base *apibase.Server, id string, ttlMin int, act
 		t.Status = core.TaskApproved
 		at := core.TimeOf(now)
 		t.ApprovedAt = &at
+		t.ApprovalInvalidatedAt = nil
 		t.ApprovalScope = scheduleRevision(st)
 		t.ApprovalTTLMin = ttlMin
 		t.Reason = "人工批准（" + strconv.Itoa(ttlMin) + " 分钟）"

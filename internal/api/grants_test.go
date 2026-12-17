@@ -34,7 +34,7 @@ func TestGrantDesktopIssueAndConsume(t *testing.T) {
 	if code, _ := postAgent(t, s, "/api/approval/grants", map[string]any{"scope": "batch", "batchId": "x"}); code != 403 {
 		t.Fatalf("非桌面签发应 403，实际 %d", code)
 	}
-	if code, _ := get(t, s, "/api/approval/grants"); code != 403 {
+	if code, _ := getWithHeaders(t, s, "/api/approval/grants", nil); code != 403 {
 		t.Fatalf("非桌面查看应 403，实际 %d", code)
 	}
 

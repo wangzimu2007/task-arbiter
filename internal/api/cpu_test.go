@@ -575,6 +575,7 @@ func TestAutoAffinitySkipsUnsafeTargets(t *testing.T) {
 				c.mutate(st)
 			}
 			s, db := newCPUServer(t, st, cpuTestProbe(), testCPUTopology(nil))
+			r3fixAway(s)
 			calls := 0
 			s.AffinitySetter = func(pid int, mask uint64) error {
 				calls++

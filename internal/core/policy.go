@@ -452,6 +452,8 @@ func CanPreempt(requester, holder *Task) bool {
 }
 
 // Blockers 返回与 need 冲突的租约（用于决定让路对象）。
+//
+// 兼容旧语义：只看资源键是否相交；实际让路对象请用 ShortageBlockers（按真实短缺维度）。
 func Blockers(leases []Lease, need map[string]int) []Lease {
 	var out []Lease
 	for _, l := range leases {
@@ -463,5 +465,50 @@ func Blockers(leases []Lease, need map[string]int) []Lease {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// ShortageBlockers 返回真正造成槽位短缺的租约：只考察「需求 + 已用 > 容量」的资源维度。
+//
+// 为什么不能复用 Blockers：CPU 容量 2 已用 1、请求再要 1 时 CPU 并不短缺；若把 CPU 持有者
+// 也算作 blocker，会让无关的手工/不可让路持有者阻断真正短缺资源（如 GPU）的让路，或让
+// 无关持有者一起收到让路请求（R3-V1 A4 / R2-42）。
+//
+// 返回按租约 ID 排序；计数仍遵循 countsSlot（短 CPU 豁免任务不占 CPU 槽位）。
+func ShortageBlockers(leases []Lease, need map[string]int, capacity map[string]int) []Lease {
+	used := Usage(leases)
+	shortage := make(map[string]bool, len(need))
+	for res, n := range need {
+		if n > 0 && used[res]+n > capacity[res] {
+			shortage[res] = true
+		}
+	}
+	if len(shortage) == 0 {
+		return nil
+	}
+	var out []Lease
+	for _, l := range leases {
+		for res := range shortage {
+			if _, ok := l.Resources[res]; ok && l.countsSlot(res) {
+				out = append(out, l)
+				break
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// OverCapacity 返回单项需求本身就超过总容量的资源（如 CPU 需求 3 > 总容量 2）。
+//
+// 这类申请不可能靠让路满足，应立即解释拒绝，不向任何持有者发无效让路请求。
+// 返回资源名 + 需求 + 总容量；空 map 表示没有单项超总量。
+func OverCapacity(need map[string]int, capacity map[string]int) map[string][2]int {
+	out := map[string][2]int{}
+	for res, n := range need {
+		if n > 0 && n > capacity[res] {
+			out[res] = [2]int{n, capacity[res]}
+		}
+	}
 	return out
 }

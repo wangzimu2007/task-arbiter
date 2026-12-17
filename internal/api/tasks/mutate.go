@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -336,6 +337,11 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			t.PreapprovedSource = "desktop"
 		}
 		t.Warnings = append(t.Warnings, shapeWarnings(&t)...)
+		// 个人签到标题兼容：只有在 settings.signinTitleCompat 显式开启时才生效；
+		// 留下 warnings 便于 task_created 审计与界面说明（通用默认不按标题授权）。
+		if st.Settings.SigninTitleCompat && !strings.EqualFold(strings.TrimSpace(t.Kind), "signin") && strings.Contains(t.Title, "签到") {
+			t.Warnings = append(t.Warnings, "signin 标题兼容已启用（settings.signinTitleCompat=true）：标题含“签到”按签到类处理")
+		}
 		// 建任务时**不**伪造优先级：空 priority = 交给机器评分（见 docs/PRIORITY.md）。
 		// 调用方显式传了优先级才算人工钉住（Effective 读它判定 source=explicit）。
 		// 批准规则（与 v1 一致）：manual / 签到 / 后台预批准 / 空闲时段 → approved；否则 pending。
@@ -657,7 +663,18 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				"missing":   apibase.OrEmpty(ds.Missing),
 			}
 		}
-		signin := isSigninTask(t)
+		// R2-18 / R3-V1 B5：批准一旦不再新鲜（过期 / 负年龄 / 未来 ApprovedAt /
+		// 日程 scope 变化），立即从任务上失效；否则“先过期、后把时钟回拨到仍为正
+		// 年龄的区间”会让已过期批准重新生效。失效会随本次 409 一起持久化
+		// （acquire 走 persistRejection=true），之后只能重新 /api/approve。
+		if t.ApprovedAt != nil && !approvalFresh(st, t, now) {
+			at := core.TimeOf(now)
+			t.ApprovalInvalidatedAt = &at
+			t.ApprovedAt = nil
+			t.ApprovalTTLMin = 0
+			t.ApprovalScope = ""
+		}
+		signin := isSigninTask(st, t)
 		networkClass := core.NetworkClassForTask(t)
 		networkKBps := core.NetworkKBpsForTask(t)
 		// 签到类永不拦截：并发上限、前台闸、槽位/让路、探针/账本全部跳过。
@@ -710,7 +727,12 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		// P0：用户会话 provider 的真实前台事实（短 TTL；缺失则 ForegroundKnown=false）。
 		s.ApplyForegroundReport(&probe)
 		// B：用户显式声明的当前可用/离开块（currentAway）也视为空闲。
-		probe.ForegroundAway = apibase.CurrentBlockInfo(st, now, core.PolicyFree) != nil
+		// R2-12 / R3-V1 B3：只有「生效策略为 free」时才可把离开块当作 userAway；
+		// 宽 free 与窄 busy 重叠且 busy 胜出时，落败的 free 块不得覆盖活跃窗口保护。
+		// 保留 CurrentBlockInfo 的显示语义（/api/state 的 currentAway/currentReserved
+		// 只作展示），这里按 PolicyAt 的胜出结果决定是否 away。
+		effPresence, _ := st.Timetable.PolicyAt(now)
+		probe.ForegroundAway = effPresence == core.PolicyFree && apibase.CurrentBlockInfo(st, now, core.PolicyFree) != nil
 		// P0：前台接管/用户前台判定。缺省 avoid 保持安全；takeover 首版只允许 manual。
 		intent := strings.ToLower(strings.TrimSpace(req.ForegroundIntent))
 		if intent == "" {
@@ -750,21 +772,21 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 					return http.StatusConflict, map[string]any{
 						"error": "resource_busy", "code": "target_identity_required",
 						"detail":     "takeover 必须提供 targetPid，不能接管未知前台",
-						"foreground": foregroundFacts(probe),
+						"foreground": foregroundFacts(probe, r),
 					}
 				}
 				if !probe.ForegroundKnown || probe.ForegroundPID <= 0 {
 					return http.StatusConflict, map[string]any{
 						"error": "resource_busy", "code": "foreground_probe_unavailable",
 						"detail":     "真实前台未知，拒绝 takeover；请确认桌面端/provider 正常后重试",
-						"foreground": foregroundFacts(probe),
+						"foreground": foregroundFacts(probe, r),
 					}
 				}
 				if probe.ForegroundPID != req.TargetPID {
 					return http.StatusConflict, map[string]any{
 						"error": "resource_busy", "code": "target_identity_mismatch",
 						"detail":     "targetPid 与真实前台不一致，请刷新前台 PID 后重试",
-						"foreground": foregroundFacts(probe),
+						"foreground": foregroundFacts(probe, r),
 					}
 				}
 				// 显式 handoff：用户把当前 manual 前台任务交给本次任务。
@@ -823,13 +845,22 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				return http.StatusConflict, map[string]any{
 					"error": "resource_busy", "code": code,
 					"detail":     "真实前台是用户窗口；请使用 foregroundIntent=takeover（manual）或等用户空闲",
-					"foreground": foregroundFacts(probe),
+					"foreground": foregroundFacts(probe, r),
 				}
 			} else if !probe.ForegroundKnown && len(probe.Foreground) > 0 && !userAway {
 				return http.StatusConflict, map[string]any{
 					"error": "resource_busy", "code": "foreground_probe_unavailable",
 					"detail":     "真实前台未知（桌面端未上报或已过期），但检测到游戏进程；请打开桌面端或显式 takeover",
-					"foreground": foregroundFacts(probe),
+					"foreground": foregroundFacts(probe, r),
+				}
+			} else if !probe.ForegroundKnown && !userAway {
+				// R2-10 / R3-V1 B1：真实前台未知（从未上报 / 报告过期 / 桌面端断流）时，
+				// 不能因为“游戏进程列表为空”就当成用户已离开并放行前台任务；未知即保守拒绝。
+				// 明确锁屏 / idle>=300 / 胜出的 free 离开块（userAway）仍按设计放行。
+				return http.StatusConflict, map[string]any{
+					"error": "resource_busy", "code": "foreground_probe_unavailable",
+					"detail":     "真实前台未知（桌面端未上报或已过期）；请打开桌面端后重试，或等用户空闲",
+					"foreground": foregroundFacts(probe, r),
 				}
 			}
 		}
@@ -983,7 +1014,26 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		}
 		if !signin {
 			if ok, why := core.Allocate(admission.Leases, admitNeed, admitCapacity); !ok {
-				blockers := core.Blockers(admission.Leases, admitNeed)
+				// R2-42 / R3-V1 A4：单项需求本身超过总容量时，让路也不可能满足；
+				// 直接解释拒绝，不向任何持有者发无效让路请求。
+				if over := core.OverCapacity(admitNeed, admitCapacity); len(over) > 0 {
+					keys := make([]string, 0, len(over))
+					for k := range over {
+						keys = append(keys, k)
+					}
+					sort.Strings(keys)
+					parts := make([]string, 0, len(keys))
+					for _, k := range keys {
+						parts = append(parts, fmt.Sprintf("%s 需求 %d 份 > 总容量 %d 份", core.ResourceDisplay(k), over[k][0], over[k][1]))
+					}
+					detail := "申请量超过总容量，无法通过让路满足：" + strings.Join(parts, "；")
+					body := errBody("resource_busy", detail)
+					body["overCapacity"] = true
+					return http.StatusConflict, body
+				}
+				// 只把「实际短缺资源」的持有者当作 blocker：CPU 容量 2 已用 1、再要 1
+				// 时 CPU 并不短缺，不能把无关的 CPU 持有者算进来（R2-42 / A4）。
+				blockers := core.ShortageBlockers(admission.Leases, admitNeed, admitCapacity)
 				prioCtx := apibase.PriorityContext(st, now)
 				cfg := preempt.DefaultConfig()
 				holders := make([]map[string]any, 0, len(blockers))
@@ -1579,7 +1629,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 					Kind: core.RuleEventTaskDone, TaskID: t.ID, TaskTitle: t.Title,
 				})
 				// 签到任务报成功 → 立刻解除窗口拦截，剩下的时间还给别人（v1 行为）
-				if isSigninTask(t) {
+				if isSigninTask(st, t) {
 					switch strings.ToLower(req.Result) {
 					case "ok", "signed", "success", "done":
 						apibase.MarkSigninDone(st, "", true, s.CurTime())
@@ -1962,10 +2012,19 @@ func shapeWarnings(t *core.Task) []string {
 	}
 	return w
 }
-func foregroundFacts(p core.ProbeResult) map[string]any {
+// foregroundFacts 组装拒绝响应里的前台事实。
+//
+// R2-31 / R3-V1 C3：原始窗口标题只给受信桌面（X-Arbiter-Client: desktop）保留；
+// 普通本机第三方消费者/本机代理只拿到必要忙闲与拒绝解释（process/isGame/pid/...），
+// 窗口标题脱敏为 "[redacted]"。窗口标题完整事实仍可由受信桌面经 /api/foreground 读取。
+func foregroundFacts(p core.ProbeResult, r *http.Request) map[string]any {
+	title := "[redacted]"
+	if apibase.IsDesktopRequest(r) {
+		title = p.ForegroundTitle
+	}
 	fg := map[string]any{
 		"ok": p.ForegroundKnown, "pid": p.ForegroundPID,
-		"process": p.ForegroundProcess, "title": p.ForegroundTitle,
+		"process": p.ForegroundProcess, "title": title,
 		"sessionId": p.ForegroundSessionID, "isGame": p.ForegroundIsGame,
 		"idleSec": p.ForegroundIdleSec, "locked": p.ForegroundLocked, "away": p.ForegroundAway,
 		"detected": apibase.OrEmpty(p.Foreground),

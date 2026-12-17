@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -63,12 +62,12 @@ func localReq(r *http.Request) *http.Request {
 
 func get(t *testing.T, s *Server, path string) (int, map[string]any) {
 	t.Helper()
-	rec := httptest.NewRecorder()
-	req := localReq(httptest.NewRequest(http.MethodGet, path, nil))
-	s.Handler().ServeHTTP(rec, req)
-	var body map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	return rec.Code, body
+	// 既有业务用例按“受信桌面”读取完整 state（R2-31/C3 后非桌面状态会最小披露）；
+	// 需要验证对外最小披露的用例请用 getWithHeaders / nil 头。
+	return getWithHeaders(t, s, path, map[string]string{
+		apibase.HeaderClient:     apibase.ClientDesktop,
+		apibase.HeaderDesktopCap: s.DesktopCapability(),
+	})
 }
 
 func TestHealth(t *testing.T) {

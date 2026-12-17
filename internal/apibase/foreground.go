@@ -162,7 +162,15 @@ func (s *Server) ApplyForegroundReport(p *core.ProbeResult) {
 	// Locked/IdleSec 仍是有效事实：不能因为 PID=0 就丢掉它们，否则 acquire
 	// 会把“用户锁屏离开”误判成“有前台窗口”，进而被进程列表兜底拒绝。
 	if rep.IdleSec != nil {
-		p.ForegroundIdleSec = *rep.IdleSec
+		idle := *rep.IdleSec
+		// 防御性钳制：provider 若仍上报 32 位回绕后的巨大 idle（如 4.29e9 秒），
+		// 不能把正在使用电脑的用户误判为“离场”。超过可信上限（约 24.8 天）的
+		// idle 无法可靠判断，按 0（保守留在场）处理；正常 299/300 秒边界不受影响。
+		// 真实采集端已在 foreground_windows.go 按 32 位模差修复（R2-11 / B2）。
+		if idle < 0 || idle > 0x7FFFFFFF/1000 {
+			idle = 0
+		}
+		p.ForegroundIdleSec = idle
 	}
 	p.ForegroundLocked = rep.Locked
 	if !rep.OK || rep.PID <= 0 {

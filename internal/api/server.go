@@ -138,6 +138,11 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("state_corrupted", err.Error()))
 		return
 	}
+	// R2-31 / R3-V1 C3：非受信桌面的本机第三方消费者只拿最小披露（title/label 脱敏、
+	// 硬件/设备事实不回传）；受信桌面（X-Arbiter-Client: desktop）保留完整状态。
+	if !apibase.IsDesktopRequest(r) {
+		redactStateForExternal(body)
+	}
 	apibase.WriteJSON(w, http.StatusOK, body)
 }
 

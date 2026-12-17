@@ -267,6 +267,24 @@ try {
         }
     }
 
+    # ---------- 8. 首版排除 NSIS 安装器（R2-01 / R3-V1 A1） ----------
+    $distDir = Join-Path $root 'dist'
+    $distInstallers = @()
+    if (Test-Path -LiteralPath $distDir) {
+        $distInstallers = @(Get-ChildItem -LiteralPath $distDir -Filter '*installer*.exe' -ErrorAction SilentlyContinue)
+    }
+    $histInstaller = Join-Path $root 'cmd\desktop\build\bin\arbiter-amd64-installer.exe'
+    if ($distInstallers.Count -gt 0) {
+        Add-Check -Id 'nsis-excluded' -Name '首版排除 NSIS' -Status 'FAIL' `
+            -Detail ("dist 发现 NSIS 安装器：{0}；首版发行不得含递归卸载入口（R2-01）" -f (($distInstallers | ForEach-Object { $_.Name }) -join ', '))
+    } elseif (Test-Path -LiteralPath $histInstaller) {
+        Add-Check -Id 'nsis-excluded' -Name '首版排除 NSIS' -Status 'WARN' `
+            -Detail 'dist 无安装器；历史 build 产物 cmd\desktop\build\bin\arbiter-amd64-installer.exe 存在，不得随首版发行（排除清单）'
+    } else {
+        Add-Check -Id 'nsis-excluded' -Name '首版排除 NSIS' -Status 'PASS' `
+            -Detail 'dist 无 NSIS 安装器（首版只分发便携 zip；-Nsis 需显式 -AllowNsis 并另行验收）'
+    }
+
     # ---------- 汇总 ----------
     $pass = @($checks | Where-Object { $_.status -eq 'PASS' }).Count
     $warn = @($checks | Where-Object { $_.status -eq 'WARN' }).Count

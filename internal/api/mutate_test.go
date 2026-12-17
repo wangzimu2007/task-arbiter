@@ -153,6 +153,7 @@ func TestReservedBlocksForeground(t *testing.T) {
 
 func TestManualBypassesReserved(t *testing.T) {
 	s := newTestServer(t, reservedState(), goodProbe())
+	r3fixAway(s)
 	code, body := post(t, s, "/api/tasks", map[string]any{
 		"title": "手动前台", "resources": map[string]int{"foreground": 1}, "manual": true,
 	})
