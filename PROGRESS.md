@@ -2679,3 +2679,38 @@ lease 生命周期清理（过期租约持有者已死就释放、cleanup 默认
 | U10 | soak 无新一轮 / 延期 1 条无消费端 | 延续 | 目录 | 定策略；加消费端或告警 |
 
 **本轮未改代码**（只读核查 + 文档；不碰另一会话的在写文件）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-17，谷时结束）· 夜间「四项根治」上线，S1/S2/C1/C2 合并未部署
+
+12-16 14:00 → 12-17 09:00 内容很多：R1 全部收口并部署、四项根治上线、stale approved 清理跑了（38→13），
+Codex 复核后的 **S1/S2/C1/C2 已合 main 但还没部署**（02:06 起被租约挡住，现在 `canRun=false`）。
+
+### 这一夜的大线（按自治摘要）
+
+| 时段 | 内容 |
+|---|---|
+| 16:00–17:45 | T80 test-only 合并 `b69c84b`；calendar 复审 ACCEPT；exclusiveGpu 卡模式余量修正部署 `3396f9b` |
+| 22:05–23:58 | R1-12/13/14 + R1-05/06 合入 `fb2e4ae`/`564b0c4`/`b16d5a5`，Codex 逐步关闭（R1-14 ACCEPT、R1-13 关闭、R1-12 集成版 ACCEPT_WITH_CHANGES 后修复）；23:52 补部署 `27fe16b`；**W3 提前回收审计**合入并部署 `4736471` |
+| 12-17 00:12 | **exclusive 线上 P2 acquire 实测 200**（`lease-4ea86957`，release/delete 200；非独占 409 `20.0+2.0`）——已验证 |
+| 00:55–01:48 | **四项根治**：T80 delta 中位数（`34925f5`）、W3 审计改 `UpdateWithAudit` 同 SQLite 事务（审计失败→状态回滚）、calendar `ActiveOnDay` Date + `Window` busy 往返、**stale approved>7d 检查点自动清理（删 25，38→13，1 个 skipped active lease）**；01:43 部署 `2a1bf71`（pid 48472） |
+| 01:48–02:06 | Codex RootFixes 复核：T80/W3 ACCEPT、calendar/stale ACCEPT_WITH_CHANGES → **S1/S2/C1/C2 修复**（S1 清理保护+ids 严格+同锁复核；S2 `UpdateWithAudit` 同事务+dryRun 只读；C1 跨午夜拆分/尾段/缓冲；C2 保留段 Date 导入+forecast+docs）合并 `8ba6471`/`d274eba` → main `6e899d3`，CI `49864770681` success；**部署被 `Weekly-Artifact-Scan`（game，至 03:30）挡住**，回执 `20261217_Arbiter_A1_RootFixes_Increment_v1.md` |
+
+**线上（09:00 实测）**：`/api/health` → `2a1bf71`、pid 48472（01:43 起，uptime ≈7.3h）；`main` = `77d8b29`（02:03）；
+未 push = **0**；`approved=13`、leases=0、pending=0；`canRun=false`（保留 09:00–24:00）；digest 08:59 跑过、`jsonl` 0 字节。
+**未部署**：`2a1bf71..main` 共 **8 个提交**（S1/S2/C1/C2 + 合并/文档）；租约已空，但现在是保留段，等下一个 free 窗口。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **S1/S2/C1/C2 未部署** | main 已合（`6e899d3`、CI 绿），但 live 仍是 `2a1bf71`；02:06 被 `Weekly-Artifact-Scan` 挡住，现在 `canRun=false`（保留段） | `git log 2a1bf71..main`；`/api/access`；部署日志最后 01:43:21 | 下一个 free 窗口部署（或 12:05 检查点按自动检查点规则），部署后验：清理保护 active intent、审计与主状态同事务、跨午夜拆分、保留段 Date 导入 |
+| U2 | **25 个 approved 任务被删且不可恢复** | 7 天清理删了 25 条（38→13），**无删除前备份**（摘要已披露「无删除前备份不可恢复」）；1 个因 active lease 跳过 | 摘要 00:55 / 01:48；`.handoff/20261217-0046-清理-approved7d.md` | 确认接受这批删除；**以后自动清理必须先留快照**（这也是把它降级为「仅预览」的原因） |
+| U3 | **stale 自动清理暂时降级为仅预览** | 删 25 后担心再删不可恢复，AUTONOMY 规则改为 preview-only；等 S1/S2 部署后看是否恢复自动 | 摘要 01:48「AUTONOMY stale 自动清理降级为仅预览」 | 恢复前先定「删除前自动备份」；确认后打开 |
+| U4 | **T80 修复的验证边界** | 修法是「delta 取 3 轮中位数」、`-race` 下 delta 仍偶发（已记 PENDING-FIXES） | 摘要 18:10 / `34925f5` | 观察几天 CI；若 `-race` 仍偶发，考虑把那项标非阻塞 |
+| U5 | **digest 多事件聚合仍未验** | 08:59 跑过，`jsonl` 0 字节（无失败样本） | `data\logs\daily-digest.jsonl` | 造 3 条（同 taskId×2 + 另 taskId×1）验「只发一条 + 聚合去重」 |
+| U6 | **research 今天 12:05 到期** | `/api/state.research` 仍 null；账本 `nextAt=12-17 12:05` | 实测 | 12:05 前定真相源，并按 topics 跑下一条（PPT/修图模块接口） |
+| U7 | 11:47（12-16）那次未记录重启 | 仍是部署日志（10:47、pid 22836）vs 当时 pid 6608 对不上；未查到结论 | 12-16 14:00 wrapup | 查清来源，补记录 |
+| U8 | 45 条 lint 债 / soak 无新一轮 / 延期 1 条无消费端 | 延续 | — | 分批 triage；定 soak 策略；加延期消费端或告警 |
+| U9 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

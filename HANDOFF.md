@@ -897,3 +897,19 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U5 Codex 未回｜U6 11:47 未记录重启｜U7 digest 0 样本｜U8 research 两套真相（明天到期）/ lint 债 / `grant+start`｜
   U9 **SendKey 仍未吊销（需用户）**｜U10 soak / 延期 1 条。清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-17 09:00 谷时收工
+
+- 这一夜：R1 全部收口并部署（R1-12/13/14 + R1-05/06 经 Codex 逐步关闭、`27fe16b`）；`exclusive` 线上 P2 acquire
+  实测 200（`lease-4ea86957`）；**四项根治**上线 `2a1bf71`（01:43，pid 48472）：T80 delta 中位数、
+  W3 审计改 `UpdateWithAudit` 同事务、calendar `ActiveOnDay` Date + `Window` busy 往返、
+  **stale approved>7d 自动清理（删 25、38→13、1 skipped active lease）**。
+- **S1/S2/C1/C2**（Codex `ACCEPT_WITH_CHANGES` 的修复）已合并 `8ba6471`/`d274eba` → main `6e899d3`，
+  CI `49864770681` success，**但未部署**：02:06 被 `Weekly-Artifact-Scan`（至 03:30）挡住；现在 leases=0
+  但 `canRun=false`（保留 09:00–24:00）→ **等下一个 free 窗口**。`2a1bf71..main` 共 8 个提交。
+- 线上：`2a1bf71`、pid 48472、uptime ≈7.3h；`main`=`77d8b29`；未 push = 0；approved=13；leases=0；pending=0。
+- 未验证：U1 **S1/S2/C1/C2 未部署**｜U2 **25 个 approved 被删且无删除前备份（不可恢复）**｜
+  U3 stale 自动清理暂降级为仅预览｜U4 T80 `-race` 偶发｜U5 digest 0 样本｜U6 **research 今天 12:05 到期**
+  （`/api/state.research` 仍 null）｜U7 11:47 未记录重启｜U8 45 条 lint 债 / soak / 延期 1 条｜
+  U9 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

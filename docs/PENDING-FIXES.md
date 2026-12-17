@@ -1395,3 +1395,18 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 digest 多事件聚合仍未验**（13:59 跑过，`jsonl` 0 字节）。
 - [ ] **P2 research 两套真相（明天到期）/ 45 条 lint 债 / 真实大模型 `grant+start`**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-17 09:00（谷时收工；四项根治上线、S1/S2/C1/C2 未部署）
+
+- [ ] **P1 S1/S2/C1/C2 已合 main 未部署**：`6e899d3`（CI `49864770681` success）→ main `77d8b29`；
+  live 仍 `2a1bf71`；`2a1bf71..main` 8 个提交。02:06 被 `Weekly-Artifact-Scan` 挡住，现在 `canRun=false`（保留 09:00–24:00）。
+  下个 free 窗口部署后验：清理保护 active intent、审计与主状态同事务、跨午夜拆分、保留段 Date 导入。
+- [ ] **P2 25 个 approved 任务被删且不可恢复**：7 天清理删 25（38→13），**无删除前备份**；1 个 skipped active lease。
+  确认接受；**以后自动清理必须先留快照**（降级为仅预览的原因）。
+- [ ] **P2 stale 自动清理暂降级为仅预览**：等 S1/S2 部署后确定恢复条件（先定删除前备份）。
+- [ ] **P2 T80 `-race` 下 delta 仍偶发**：修法中位数已合（`34925f5`），但 `-race` 偶发记入 PENDING；观察 CI。
+- [ ] **P2 digest 多事件聚合仍未验**（08:59 跑过，`jsonl` 0 字节）。
+- [ ] **P2 research 今天 12:05 到期**：`/api/state.research` 仍 null；12:05 前定真相源并按 topics 跑下一条。
+- [ ] **P2 11:47（12-16）未记录重启**：部署日志 10:47/pid 22836 vs 当时 pid 6608，未查到结论。
+- [ ] **P2 45 条 lint 债 / soak 无新一轮 / 延期 1 条无消费端**：延续。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
