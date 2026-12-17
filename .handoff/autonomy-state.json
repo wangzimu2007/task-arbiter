@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T21:15:00+08:00",
+  "updatedAt": "2026-12-17T21:22:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r1-closed-20261217-2100",
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T21:15:00+08:00",
-    "summary": "Codex 二轮收尾复核（Closure2_Review）：D1/D2 均 ACCEPT、R1 正式关闭、must_fix=[]、自动清理 preview_only；main 0aeda0a（docs）/live 07b9d63（runtime 未变、无需部署）；CI 50027532115 rerun success、50034787203 success；已写 R1 关闭记录 + 更新规划同步（R1 已关闭不授予删除权限；自动清理仍仅预览；二期待规划回复）；影子矩阵观察：仍 shadow/未 enforce；v3 281（12-12 14:40→12-17 19:40=5.2天）：allow/approved 257、allow/pending 10（8 busy+light、2 trusted-preapproved foreground busy）、defer/pending 14、defer/approved 0；acquire 368（allow 362/defer 6；defer/approved 4=2任务）；P-1 0、automation 全 inherit、network 0、无校历假期；不建议现在 enforce；记录 .handoff/20261217-2130-影子矩阵观察.md",
-    "next": "影子矩阵：保持 shadow 继续观察（至 7–14 天+校历假期/自动化分支），先定 busy+light 与 trusted-preapproved foreground 策略；acquire allow/pending 11 口径核对；enforce 需用户明确批准、回放对照+回滚演练；自动清理仍仅预览；00:05 检查点"
+    "at": "2026-12-17T21:22:00+08:00",
+    "summary": "Codex 二轮收尾复核（Closure2_Review）：D1/D2 均 ACCEPT、R1 正式关闭、must_fix=[]、自动清理 preview_only；main 0aeda0a（docs）/live 07b9d63（runtime 未变、无需部署）；CI 50027532115 rerun success、50034787203 success；已写 R1 关闭记录 + 更新规划同步（R1 已关闭不授予删除权限；自动清理仍仅预览；二期待规划回复）；影子矩阵观察：仍 shadow/未 enforce；v3 281（12-12 14:40→12-17 19:40=5.2天）：allow/approved 257、allow/pending 10（8 busy+light、2 trusted-preapproved foreground busy）、defer/pending 14、defer/approved 0；acquire 368（allow 362/defer 6；defer/approved 4=2任务）；P-1 0、automation 全 inherit、network 0、无校历假期；不建议现在 enforce；记录 .handoff/20261217-2130-影子矩阵观察.md；影子矩阵观察件已交 Codex 复核（20261217_Arbiter_A1_ShadowMatrix_Observation_v1.md；含两处策略差异、acquire 前快照口径、taskSourceV3 PreapprovedSource 疑点、enforce 门槛）；未改代码/未切 enforce",
+    "next": "等 Codex 影子矩阵复核（是否可 enforce/先修规则/补样本）；保持 shadow、不切 enforce；自动清理仍仅预览；00:05 检查点；等‘那边’规划口径"
   },
   "waitingUntil": "2026-12-18T00:05:00+08:00",
   "blockedReason": null,
@@ -519,6 +519,12 @@
       "P-1/automation变体/network零样本",
       "busy+light 8条与trusted-preapproved foreground 2条 allow/pending 策略未定"
     ],
-    "record": ".handoff/20261217-2130-影子矩阵观察.md"
+    "record": ".handoff/20261217-2130-影子矩阵观察.md",
+    "acquireStatusIsPreAcquireSnapshot": true,
+    "allowPendingNote": "allow/pending 10(task_created) 为策略差异；acquire allow/pending 11 为 acquire 前任务仍 pending，不作 enforce 反例",
+    "deferApprovedAcquire": "4 条=2 任务(acquire 前已 approved、矩阵 would-defer)",
+    "taskSourceV3Question": "helpers.go:259-268 只按 t.Preapproved、未检查 PreapprovedSource；文档称历史无来源按 self-report；待 Codex 核",
+    "codexReviewFile": "20261217_Arbiter_A1_ShadowMatrix_Observation_v1.md",
+    "codexReviewRequested": true
   }
 }
