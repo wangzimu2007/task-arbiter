@@ -42,8 +42,8 @@ type cleanupSkip struct {
 // S1（Codex RootFixes_Review）：仅按 created 年龄 + approved + 无租约不足以证明
 // “闲置可删”。以下任一情况都保留待核：
 //   - 仍有效的批准（approvalFresh：ApprovedAt 在 TTL/scope 内）；
-//   - 待重试（NextRetryAt 在未来）；
-//   - 近期恢复（Interrupt.RecoveredAt 在 7 天内）；
+//   - 待重试（NextRetryAt 在未来）；尚未消费的重试（MaxAttempts>1 且 Attempts>0 的 approved，即使已到点）；
+//   - 近期重置（ResetAt 7 天内）/近期重新排队（RequeuedAt 7 天内）/近期恢复（Interrupt.RecoveredAt 7 天内）；
 //   - 被未完成任务依赖（DependsOn 引用）；
 //   - 需要人工处理（NeedsManual）；
 //   - 缺少可靠活动时间（CreatedAt 零值）。
@@ -56,6 +56,17 @@ func cleanupProtectReason(st *core.State, t *core.Task, now time.Time, reference
 	}
 	if t.NextRetryAt != nil && now.Before(t.NextRetryAt.Std()) {
 		return "retry_pending"
+	}
+	// S1-B：启用重试且已失败过、仍 approved 无租约 → 尚未消费的重试（即使已到点）保守保留；
+	// 只有 reset（Attempts 清零）或耗尽转 failed 后才会离开此保护。
+	if t.Status == core.TaskApproved && t.MaxAttempts > 1 && t.Attempts > 0 {
+		return "retry_unconsumed"
+	}
+	if t.ResetAt != nil && !t.ResetAt.Std().IsZero() && now.Sub(t.ResetAt.Std()) < cleanupRecentRecoverWindow {
+		return "recently_reset"
+	}
+	if t.RequeuedAt != nil && !t.RequeuedAt.Std().IsZero() && now.Sub(t.RequeuedAt.Std()) < cleanupRecentRecoverWindow {
+		return "recently_requeued"
 	}
 	if t.Interrupt != nil && t.Interrupt.RecoveredAt != nil &&
 		!t.Interrupt.RecoveredAt.Std().IsZero() &&
@@ -110,6 +121,9 @@ func buildCleanupPlan(st *core.State, req cleanupRequest, want map[string]bool, 
 		}
 	}
 	keep = make([]core.Task, 0, len(st.Tasks))
+	matched = []string{}
+	deleted = []string{}
+	skipped = []cleanupSkip{}
 	status := core.TaskStatus(strings.TrimSpace(req.Status))
 	for i := range st.Tasks {
 		t := st.Tasks[i]
@@ -210,10 +224,9 @@ func (s *Server) handleTaskCleanup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "cleanable status: approved/failed/expired/preempted"))
 		return
 	}
-	now := s.CurTime()
-
 	// 预览：只读，不保存、不写审计（S2）。
 	if dryRun {
+		now := s.CurTime()
 		st, err := s.Store.Load()
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, errBody("internal_error", err.Error()))
@@ -230,6 +243,8 @@ func (s *Server) handleTaskCleanup(w http.ResponseWriter, r *http.Request) {
 	// 执行：状态删除 + task_cleanup 审计同一 SQLite 事务；after（撤销 token）只在
 	// 提交成功后执行（WithStatePersistAfterAudit / mutateAudit 的语义）。
 	s.WithStatePersistAfterAudit(w, func(st *core.State, after apibase.AfterCommit, audit apibase.AuditFunc) (int, map[string]any) {
+		// 时间在写锁内取：避免“取锁前 now 已过期”的边界（Codex 增量复核建议）。
+		now := s.CurTime()
 		keep, matched, deleted, skipped := buildCleanupPlan(st, req, want, idsProvided, now, false)
 		st.Tasks = keep
 		if len(deleted) == 0 {

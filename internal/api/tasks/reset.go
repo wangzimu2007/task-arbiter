@@ -67,6 +67,10 @@ func (s *Server) handleTaskReset(w http.ResponseWriter, r *http.Request) {
 		}
 		now := s.CurTime()
 		before = *t
+		// S1-B：记录最近重置时间（不伪造 ApprovedAt）；清理保护据此跳过近期重置任务。
+		resetAt := core.TimeOf(now)
+		t.ResetAt = &resetAt
+		t.RequeuedAt = nil
 
 		// 清失败痕迹：这些字段都是「上一次运行的结果」，不是任务定义。
 		t.Attempts = 0

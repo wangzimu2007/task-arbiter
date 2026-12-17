@@ -64,7 +64,16 @@
 - 失败（deploy 非 0、health 不匹配、state 异常）→ 立即还原备份并重启，写 blocked/回滚记录，不重复盲试。
 - 未合入 main 的候选（如 Codex 复审中/待用户裁决）不得自动部署。
 
-**检查点清理（approved 未开始，7 天）——S1/S2 完成前仅预览**：每轮 00:05/12:05/18:05 检查点只做 **dryRun 预览**（`POST /api/tasks/cleanup {"status":"approved","olderThanMin":10080,"dryRun":true,"limit":200}`），把 matched/skipped 写 `.handoff` + state/digest；**不自动删除**。Codex 复核（2026-12-17）指出 S1（保护刚获批/待重试/被依赖任务、固定预览 ID 防预览-执行间变化）与 S2（删除审计与状态同事务）未闭合；待 A-1 修好 S1/S2 并经增量复核后，才可改为自动 `dryRun:false`。人工清理接口不受影响（仍默认 dryRun；执行时仍保护 active lease/running）。
+**检查点清理（approved 未开始，7 天）——当前仅预览；启用自动删除的前置（全部满足才可）**：
+现状（2026-12-17）：每轮 00:05/12:05/18:05 只做 **dryRun 预览**并写记录，**不自动删除**。Codex 增量复核（S1/S2/C1/C2）建议自动清理继续仅预览；人工接口已带 S1 保护与 S2 同事务审计。
+启用前置（全部满足后才可改为自动 `dryRun:false`）：
+1. Codex 对 S1-A/B（执行带原筛选+固定 ID；保护刚重置/重新排队/未消费重试）、C1-A、C2-A 复核通过；
+2. **删前备份（必须）**：先 `POST /api/backup` 生成快照 → `GET /api/backups`（或审计 `backup_*`）确认新增备份文件并记录名称/大小/时间；备份失败/无新文件 → 中止，不删除；不得无备份删除；
+3. 预览：`POST /api/tasks/cleanup {"status":"approved","olderThanMin":10080,"dryRun":true,"limit":200}`；响应 `matched` 必须是**非空 JSON 数组**（`null`/缺键/空数组/含空白/非法 ID → 停止，不降级宽筛选）；
+4. 执行（S1-A）：同一筛选 + 固定 IDs：`{"status":"approved","olderThanMin":10080,"limit":200,"ids":[...matched],"dryRun":false}`；执行后核对 `deleted` 与预览 `matched` 差异（`skipped` 允许：保护/状态变化）；
+5. 核对审计：本次成功删除只新增 1 条 `task_cleanup`（S2 同事务）；任务/`approved` 计数变化与 `deleted` 一致；
+6. 写 `.handoff/<时间>-清理-approved7d.md` + state/digest；任何异常停止并记录（不重复盲试）。
+7. 仍保护 active lease/running；7 天内 approved 保留；`failed/expired/preempted` 不自动清。
 
 禁止自动：schema 迁移、删数据、改 ACL/权限、切矩阵 enforce、改生产账号、安全边界放宽。
 
