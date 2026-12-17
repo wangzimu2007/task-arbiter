@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T12:18:00+08:00",
+  "updatedAt": "2026-12-17T13:55:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "s1s2-c1c2-live-e29969e-research-done-wait-codex",
+  "currentPhase": "r1-closure-live-07b9d63-wait-codex-final",
   "nextTaskId": "",
   "tasks": [
     {
@@ -438,11 +438,11 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "e29969e",
-    "lastDeployAt": "2026-12-17T12:07:00+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-s1s2-c1c2-20261217-1205.exe",
-    "lastDeployPrevCommit": "2a1bf71",
-    "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 增量复核 S1/S2 后启用，固定预览非空 IDs）；部署记录 20261217-1205-部署-S1S2-C1C2.md"
+    "lastDeployCommit": "07b9d63",
+    "lastDeployAt": "2026-12-17T13:50:00+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-r1closure-20261217-1350.exe",
+    "lastDeployPrevCommit": "e29969e",
+    "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 收尾复核 S1-A/B/C1-A/C2-A 后按 AUTONOMY 前置：删前备份+固定筛选/非空IDs+隔离验证）；部署记录 20261217-1350-部署-R1收尾.md"
   },
   "research": {
     "lastAt": "2026-12-17T12:05:00+08:00",
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T12:18:00+08:00",
-    "summary": "12:05 检查点：门禁 free→备份 2a1bf71 部署 live e29969e（S1/S2/C1/C2；CI 49866997380 success；health ok pid 45604；leases/pending/running=0、approved=13；cleanup dryRun matched 0 未删；free-slots 200）；research 到期→完成 PPT/修图模块资源声明调研（MCP annotations hints / K8s requests+limits+extended resources / systemd 进程外强制；建议 manifest allowed+每次请求⊆允许集+Arbiter 强制）；Codex 增量回执未回；下次 18:05",
-    "next": "等 Codex 增量复核 S1/S2/C1/C2（通过后启用自动清理：固定预览非空 IDs）；18:05 检查点；桌面周/日/议程另卡；模块 manifest 待用户拍板；cleanup 空结果 [] 形状可选修"
+    "at": "2026-12-17T13:55:00+08:00",
+    "summary": "Codex 增量复核（S2 ACCEPT；S1/C1/C2 ACCEPT_WITH_CHANGES；自动清理 preview_only_recommended）→ R1 收尾：S1-A 两阶段/固定 ID+文档；S1-B ResetAt/RequeuedAt/retry_unconsumed/7天边界；C1-A 完整区间/跨第二午夜/缓冲；C2-A /api/reserved 文档勘误；S2 审计两类总述+计数纠偏（TestUpdateWithAudit 2 顶层）；cleanup 空数组[]+锁内取时；T80 p95 最近秩；AUTONOMY 启用前置（删前备份）；合并 316e8b4→c681890→main 07b9d63；CI 49985044566 success；全量/vet/build 0；部署 live 07b9d63（pid 24916；备份 arbiter-before-r1closure-20261217-1350.exe；cleanup dryRun matched[]/skipped[]）；已出 R1 收尾回执+规划对接文件；自动清理仍仅预览",
+    "next": "等 Codex R1 收尾复核（S1-A/B/C1-A/C2-A/文档/计数）；《规划同步》已放 INBOX+镜像，待用户转交‘那边’确认 R1 关闭定义/自动清理归属/二期顺序与 owner/交接口径；18:05 检查点；桌面 UI 二期；模块 manifest 待拍板"
   },
   "waitingUntil": "2026-12-17T18:05:00+08:00",
   "blockedReason": null,
