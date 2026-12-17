@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T22:00:00+08:00",
+  "updatedAt": "2026-12-18T00:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r2-handover-evidence-increment",
+  "currentPhase": "r3-v1-delivered-wait-r2-review",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-17T22:00:00+08:00",
-    "summary": "R1 正式结项/R2 移交：读移交报告；按 §6 回交首批 16 项证据增量表（R2 ID/承诺/R1 证据/当前依据/判断/最小下一步）；已定位 02/03 空库无资源种子、11 idle 32 位回绕无处理、18 负年龄/回拨未覆盖、14 标题影响签到、01 NSIS 可选卸载、04 配套升级、07/08 备份恢复、10 前台报告 TTL、12 重叠、16 已覆盖待确认、31 通知/日志标题、42 让路对象、45/46 前端待核；桌面 owner 建议与模块样例复用（仅 P0 audio，无 PPT/修图）；未改代码/未新测/未部署；报告 INBOX+镜像",
-    "next": "等 R2 接续（补档 R2 原报告、并入原编号/判断、定首版范围与三个取舍）；A-1 待 R2/用户指定再提供补充证据/场景；不新开矩阵/自动清理/UI 开发；00:05 检查点；自动清理仅预览；矩阵暂停"
+    "at": "2026-12-18T00:05:00+08:00",
+    "summary": "00:05 检查点：main 996d372 / live 07b9d63（运行时差异 0，docs-only）→ 不部署；health ok、canRun=true、leases 0/pending 0/approved 13；清理预览 matched=0/skipped=0/deleted=0（仅预览）；research next 12/24 未到期；R3-V1 已于 12-17 23:06 交付（16 项：FAIL 9/PARTIAL 5/BLOCKED 2；R2 复核未回）；已写检查点记录并更新 state/digest（docs-only）",
+    "next": "等 R2 独立复审 R3-V1 + 用户决定修复范围；不自行修复；矩阵暂停/自动清理仅预览；R2 回执提前到可提前处理；下一检查点 12:05"
   },
-  "waitingUntil": "2026-12-18T00:05:00+08:00",
+  "waitingUntil": "2026-12-18T12:05:00+08:00",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -534,5 +534,70 @@
       "45/46 前端待核；模块样例仅 P0/audio 无 PPT/修图 manifest"
     ],
     "next": "等 R2 接续复核/补档 R2 原报告；不新开发/不新测；00:05 检查点"
+  },
+  "r3v1": {
+    "deliveredAt": "2026-12-17T23:06:00+08:00",
+    "status": "delivered-wait-r2-review",
+    "counts": {
+      "items": 16,
+      "PASS": 0,
+      "FAIL": 9,
+      "PARTIAL": 5,
+      "EXCLUDED": 0,
+      "BLOCKED": 2,
+      "NOT_TESTED": 0
+    },
+    "fail": [
+      "A3/R2-03",
+      "A4/R2-42",
+      "B1/R2-10",
+      "B2/R2-11",
+      "B3/R2-12",
+      "B4/R2-14",
+      "B5/R2-18",
+      "C2/R2-08",
+      "C3/R2-31"
+    ],
+    "partial": [
+      "A1/R2-01",
+      "A2/R2-02",
+      "B6/R2-16",
+      "C1/R2-07",
+      "S1"
+    ],
+    "blocked": [
+      "A5/R2-04",
+      "B7/R2-45-46"
+    ],
+    "deliverables": [
+      "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261217_Arbiter_A1_R3_IsolationValidation_v1.md",
+      "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261217_Arbiter_A1_R3_ValidationResults_v1.json",
+      "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261217_Arbiter_A1_R3_EvidenceIndex_v1.md"
+    ],
+    "originals": "E:\\task-arbiter-r3-v1\\deliverables\\",
+    "r2Reply": "pending",
+    "noFixes": true,
+    "noDeploy": true,
+    "record": ".handoff/20261218-0005-检查点-R3-V1已交付.md"
+  },
+  "r2ReviewPending": true,
+  "lastDeployCheck": {
+    "at": "2026-12-18T00:05:00+08:00",
+    "main": "996d372",
+    "live": "07b9d63",
+    "runtimeDiff": "cmd/internal/scripts/go.mod/go.sum = 0",
+    "deployed": false,
+    "reason": "main 相对 live 仅 docs/handoff 变化；无需重启"
+  },
+  "cleanupPreview": {
+    "at": "2026-12-18T00:05:00+08:00",
+    "dryRun": true,
+    "status": "approved",
+    "olderThanMin": 10080,
+    "limit": 200,
+    "matched": 0,
+    "skipped": 0,
+    "deleted": 0,
+    "note": "仅预览；未删除"
   }
 }
