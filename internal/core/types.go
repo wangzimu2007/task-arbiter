@@ -327,6 +327,12 @@ type Task struct {
 	RetryDelaySec int `json:"retryDelaySec,omitempty"`
 	// NextRetryAt 是下一次允许开始的时间点：到点前 acquire 返回 retry_pending。
 	NextRetryAt *Time `json:"nextRetryAt,omitempty"`
+	// ResetAt 是最近一次人工重置（POST /api/tasks/reset）的时刻；只用于清理时的
+	// “近期活动”保护（S1-B），不参与调度；omitempty 旧数据/响应字节不变。
+	ResetAt *Time `json:"resetAt,omitempty"`
+	// RequeuedAt 是失败后重新排队（taskqueue.ApplyRetry 设置 NextRetryAt）的时刻；
+	// 用于近期活动保护；仅 approved 重试等待期有值，成功/耗尽/重置时清理。
+	RequeuedAt *Time `json:"requeuedAt,omitempty"`
 	// FailureReason 是最近一次失败/放弃的原因（给人看）。
 	FailureReason string `json:"failureReason,omitempty"`
 	// LastResult 是最近一次 release 上报的原始 result（v1 语义里普通任务仍记 done，

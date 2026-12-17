@@ -393,16 +393,18 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 面向模型/自动化的便捷清理：只处理**无 active lease** 的 `approved / failed / expired / preempted` 任务。
 
 ```json
-{"status":"approved","olderThanMin":60,"dryRun":true,"limit":50}
-{"ids":["task-a","task-b"],"dryRun":false}
+{"status":"approved","olderThanMin":10080,"dryRun":true,"limit":200}
+{"status":"approved","olderThanMin":10080,"ids":["task-a","task-b"],"dryRun":false}
 ```
 
+- **两阶段（自动调用方必须遵守，S1-A）**：先 dry-run 预览；执行请求**必须同时带与预览一致的 `status`、`olderThanMin`、`limit`**（如 `status:"approved"`、`olderThanMin:10080`、`limit:200`），并只把成功预览响应里的非空 `matched` 数组映射为 `ids`；不得只传 `ids`。预览响应异常、`matched` 缺键/`null`/空数组/含空白或非法 ID 时停止，不降级为宽筛选。人工宽清理（省略 `ids`）仍按原兼容语义。
 - **省略 `dryRun` = 只读预览**（直接读库，不保存状态、不写审计）；必须显式 `"dryRun":false` 才删除；建议先预览，自动执行必须固定预览返回的非空 `ids` 再执行（S1）。
 - **`ids` 严格语义**：省略/`null` = 不限定范围（人工宽清理）；一旦传 `ids`，必须非空且至少含一个非空白 ID；空数组/全空白 → `400 invalid_param`，不会再被当成“没传”而扩大成全量。执行时在同一写锁内重新核对 ID/状态/年龄/租约/保护条件（预览后才获批/重试/恢复/被依赖的任务会跳过并出现在 `skipped`）。
-- **保护（S1）**：以下任务即使满足状态/年龄/无租约也跳过并记 `skipped.reason`：`approval_valid`（仍在 TTL/scope 内的批准）、`retry_pending`（`nextRetryAt` 在未来）、`recently_recovered`（`interrupt.recoveredAt` 7 天内）、`needs_manual`、`dependency_referenced`（被未完成/未失败任务的 `dependsOn` 引用）、`unknown_activity`（`createdAt` 缺失/不可靠）、`active_lease`（有租约或 `leaseId` 残留）。`running / done` 不允许，历史保留。
+- **保护（S1）**：以下任务即使满足状态/年龄/无租约也跳过并记 `skipped.reason`：`approval_valid`（仍在 TTL/scope 内的批准）、`retry_pending`（`nextRetryAt` 在未来）、`retry_unconsumed`（启用重试且已失败过、仍 approved 无租约——即使已到点也保守保留；重置或耗尽转 failed 后才离开）、`recently_reset`（`resetAt` 7 天内）、`recently_requeued`（`requeuedAt` 7 天内）、`recently_recovered`（`interrupt.recoveredAt` 7 天内）、`needs_manual`、`dependency_referenced`（被未完成/未失败任务的 `dependsOn` 引用）、`unknown_activity`（`createdAt` 缺失/不可靠）、`active_lease`（有租约或 `leaseId` 残留）。7 天窗口为严格 `<`（恰满 7 天不再命中）；`running / done` 不允许，历史保留。`resetAt`/`requeuedAt` 为 omitempty 新字段，旧数据缺省按无记录处理。
 - **审计原子性（S2）**：删除与 `task_cleanup` 审计在同一 SQLite 事务提交；保存失败或审计插入失败 → `500` 且整事务回滚（任务仍在、无删除审计）；只有提交成功后才撤销 execution token。dry-run 不写删除事件。
 - 最多 200 条（`limit` 默认 50）；`failed / expired / preempted` 同规则保护。
-- 自动清理策略（检查点）：`approved` 超过 7 天先 dry-run 预览；S1/S2 复核通过后自动执行只固定预览 ID 且非空；决策记录见 `.handoff/AUTONOMY.md` §3。
+- 空结果形状：`matched` / `deleted` / `skipped` 始终是数组（空时 `[]`，不是 `null`）。
+- 自动清理策略（检查点）：**当前仍仅 dry-run 预览**；启用前置（S1-A/B、C1-A、C2-A 复核通过 + **删前备份** `POST /api/backup` 成功且核对 + 固定筛选/固定非空 IDs + 隔离验证）见 `.handoff/AUTONOMY.md` §3 与 Codex 增量复核结论；未满足前不自动删除。
 
 ### `POST /api/approve`　`{"id":"task-xxx"}`
 
@@ -793,8 +795,8 @@ POST /api/calendar
 - 一次性 **free** 块（`POST /api/calendar` 带 `date`，或 `POST /api/status-overrides` 的 `status=free`）是普通日程：在 `state.timetable.blocks` 与 `state.calendar[]` 中都带可选 `date`；`days`/`weeks` 仅在请求未提供时为 `null`（`POST /api/calendar` 带 date 时可不传 days/weeks）。
 - 循环课表块不带 `date`（`date,omitempty`，旧 v1 形状字节不变）；`timetable.blocks` 是准入/日期的真相源；旧数据不回填、无需迁移；v1 客户端忽略未知 `date` 键即可。
 - 一次性 **reserved** 块（`POST /api/status-overrides` 的 `status=reserved`）**不进入** `state.calendar[]`，只进 `state.timetable.blocks`（`policy=busy`、`date` 为起始日）；`state.reservedLegacy[]` 由 `timetable.blocks` 转换派生，一次性 busy 会带 `date`；`state.reserved[]` 仍直接取存储数组（旧接口/旧数据），不保证包含所有一次性段；不新增别名。
-- `Window` 现在支持可选 `date`（`omitempty`，旧循环段 JSON 字节不变；见 `state.reserved[]`/`reservedLegacy[]` 与导入）。语义与 `Block.Date` 一致：**`date` = 区间起始日**，一次性块只看具体日期、忽略 `days`/`weeks`。`POST /api/calendar` 支持 `date`（一次性 free）；`POST /api/status-overrides` 的 free/reserved 同样生成按日块；`POST /api/reserved` 的 `Window` 若带 `date` 也按一次性处理。
-- **跨午夜（C1）**：一次性块按“起始日 + 次日尾段”拆分——`date=2026-12-17`、`23:00–01:00` 表示 12-17 23:00–24:00 与 12-18 00:00–01:00；`ActiveAt`/`ActiveOnDay`/`SpanOn`/`windowActiveAt` 与 ICS/forecast/awayWindows/free-slots 共用同一套边界，结束时刻不含在内；后缓冲越过 24:00（如 23:50–24:00 + 30 分钟）只在调度/预测生效，ICS 按设计去缓冲后只展开 23:50–24:00。
+- `Window` 现在支持可选 `date`（`omitempty`，旧循环段 JSON 字节不变；见 `state.reserved[]`/`reservedLegacy[]` 与导入）。语义与 `Block.Date` 一致：**`date` = 区间起始日**，一次性块只看具体日期、忽略 `days`/`weeks`。**写接口边界（C2-A）**：`POST /api/reserved` 仍只按星期写入（校验强制要求非空 `days`，不读取/不复制 `date`；带 `date` 的成功请求仍会按 `days` 每周重复）；一次性 reserved 请用 `POST /api/status-overrides` 的 `status=reserved`（按日生成 `date` 块）；`POST /api/calendar` 支持 `date`（一次性 free）；`POST /api/status-overrides` 的 free 同样生成按日块。
+- **跨午夜（C1/C1-A）**：一次性块先算**完整绝对区间** `[Date+Start, Date+End+缓冲)`（`End<=Start` 时按跨午夜加 24h），再与查询日求交——`date=2026-12-17`、`23:00–01:00` 表示 12-17 23:00–24:00 与 12-18 00:00–01:00；更长区间/后缓冲可跨过第二甚至更多午夜（如 `23:55–23:50` = 到 12-18 23:50；后缓冲 30 到 12-19 00:20）：12-19 00:10 命中、00:20 不含、仅查 12-19 也能展开 00:00–00:20；`ActiveAt`/`ActiveOnDay`/`SpanOn`/`windowActiveAt` 与 ICS/forecast/awayWindows/free-slots 共用同一套边界，结束时刻不含在内；ICS 按设计去缓冲（23:55–23:50+30 在 ICS 中于 12-18 23:50 结束、不展 12-19）。
 - **导入保留段（C2）**：v1 `reserved[]` 的 `date` 导入后保留在 `state.reserved[]` 与 `timetable.blocks`；`date+days` 并存时按日期优先判定、不会在下周同一星期重复；仅 `date` 无 `days` 的保留段也进入预测固定层与可用槽位判定。
 - 已知范围外：桌面周/日/议程前端仍可能只按 `days` 展示（另卡）；`state.reserved[]` 不扩别名；签到窗口不涉及 date。
 

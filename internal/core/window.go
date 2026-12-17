@@ -123,17 +123,14 @@ func (b Block) ActiveAt(tt *Timetable, t time.Time) bool {
 	if !ok {
 		return false
 	}
-	// 一次性事件：只看具体日期（Date=区间起始日），不参与周次/星期匹配；
-	// 跨午夜（End>24:00 或后缓冲越界）在次日尾段仍生效，结束时刻不含在内。
-	if d := strings.TrimSpace(b.Date); d != "" {
-		mins := t.Hour()*60 + t.Minute()
-		if t.Format("2006-01-02") == d {
-			return mins >= s && mins < e
+	// 一次性事件：先算完整区间，再判断 t 是否在 [start,end)（结束时刻不含）；
+	// 不受“起始日+次日”限制，可跨第二个午夜/后缓冲越界（C1-A）。
+	if strings.TrimSpace(b.Date) != "" {
+		rs, re, valid := b.oneOffRange(t.Location())
+		if !valid {
+			return false
 		}
-		if e > 24*60 && t.AddDate(0, 0, -1).Format("2006-01-02") == d {
-			return mins+24*60 >= s && mins+24*60 < e
-		}
-		return false
+		return !t.Before(rs) && t.Before(re)
 	}
 	if tt != nil && !b.Weeks.Matches(WeekOf(tt.TermStart, t)) {
 		return false
@@ -249,35 +246,60 @@ func (tt *Timetable) ModeAt(t time.Time) Mode {
 	return ModeAvailable
 }
 
+// oneOffRange 返回一次性块的完整绝对区间：Date（起始日）+ Start/End（含缓冲）。
+//
+// 注意：End<=Start 时 blockRange 已按跨午夜加 24h；若再叠加缓冲，区间可能跨过
+// 第二个甚至更多午夜（如 23:55–23:50 本来 23h55m，加后缓冲 30 到次日 00:20）。所以
+// 一次性块不能只按“起始日+次日”硬编码，必须先算完整 [start,end)，再与查询日求交。
+func (b Block) oneOffRange(loc *time.Location) (start, end time.Time, ok bool) {
+	d := strings.TrimSpace(b.Date)
+	if d == "" {
+		return time.Time{}, time.Time{}, false
+	}
+	s, e, valid := b.blockRange()
+	if !valid {
+		return time.Time{}, time.Time{}, false
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	base, err := time.ParseInLocation("2006-01-02", d, loc)
+	if err != nil {
+		return time.Time{}, time.Time{}, false
+	}
+	return base.Add(time.Duration(s) * time.Minute), base.Add(time.Duration(e) * time.Minute), true
+}
+
 // SpanOn 返回块在 day 这天的实际起止时间（含缓冲；循环块跨零点时 end 落在次日）。
 //
-// 一次性块（Date 非空）按午夜拆分，保证“按天展开”的消费方（ICS/forecast/away）
-// 与 ActiveAt 的时刻判定共用同一套边界：
-//   - 起始日：base+Start → min(base+End, 次日 00:00)；
-//   - 次日（仅当 End>24:00 或后缓冲越过 24:00）：次日 00:00 → base+(End-24:00)；
-//   - 其他日期：ok=false。
-//
+// 一次性块（Date 非空）：先由 oneOffRange 算完整区间，再与本日 [00:00, 次日00:00)
+// 求交——跨第二个午夜/后缓冲越界也按同一套边界逐日展开（不会只认起始日+次日）。
 // 循环块保持原语义（只在起始日返回 base+Start → base+End，跨零点时 end 在次日）。
 func (b Block) SpanOn(day time.Time) (start, end time.Time, ok bool) {
+	if strings.TrimSpace(b.Date) != "" {
+		rs, re, valid := b.oneOffRange(day.Location())
+		if !valid {
+			return time.Time{}, time.Time{}, false
+		}
+		dayStart := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+		dayEnd := dayStart.AddDate(0, 0, 1)
+		s, e := rs, re
+		if s.Before(dayStart) {
+			s = dayStart
+		}
+		if e.After(dayEnd) {
+			e = dayEnd
+		}
+		if !e.After(s) {
+			return time.Time{}, time.Time{}, false
+		}
+		return s, e, true
+	}
 	s, e, valid := b.blockRange()
 	if !valid {
 		return time.Time{}, time.Time{}, false
 	}
 	base := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
-	if d := strings.TrimSpace(b.Date); d != "" {
-		dayStr := day.Format("2006-01-02")
-		if dayStr == d {
-			ce := e
-			if ce > 24*60 {
-				ce = 24 * 60 // 午夜处切分；尾段由次日 SpanOn 展开
-			}
-			return base.Add(time.Duration(s) * time.Minute), base.Add(time.Duration(ce) * time.Minute), true
-		}
-		if e > 24*60 && day.AddDate(0, 0, -1).Format("2006-01-02") == d {
-			return base, base.Add(time.Duration(e-24*60) * time.Minute), true
-		}
-		return time.Time{}, time.Time{}, false
-	}
 	return base.Add(time.Duration(s) * time.Minute), base.Add(time.Duration(e) * time.Minute), true
 }
 
@@ -287,19 +309,15 @@ func (b Block) SpanOn(day time.Time) (start, end time.Time, ok bool) {
 // 这也是 ICS / forecast / awayWindows / free-slots 的共同入口：此前这里不读 Date，导致
 // 一次性 free/busy 块在这些“按天展开”的消费方全部漏掉（R1-calendar-once-consumers）。
 func (b Block) ActiveOnDay(tt *Timetable, day time.Time) bool {
-	if d := strings.TrimSpace(b.Date); d != "" {
-		s, e, ok := b.blockRange()
-		_ = s
+	if strings.TrimSpace(b.Date) != "" {
+		rs, re, ok := b.oneOffRange(day.Location())
 		if !ok {
 			return false
 		}
-		dayStr := day.Format("2006-01-02")
-		if dayStr == d {
-			return true
-		}
-		// 跨午夜一次性块：次日有尾段（End>24:00 或后缓冲越过 24:00）才在次日生效；
-		// 仅查次日时也由 SpanOn 返回 [00:00, End-24:00) 尾段。
-		return e > 24*60 && day.AddDate(0, 0, -1).Format("2006-01-02") == d
+		dayStart := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+		dayEnd := dayStart.AddDate(0, 0, 1)
+		// 与本日有非空交集才生效（区间已含完整跨日/缓冲；可覆盖多个后续日）。
+		return rs.Before(dayEnd) && re.After(dayStart)
 	}
 	d := int(day.Weekday()+6)%7 + 1
 	if !containsDay(b.Days, d) {

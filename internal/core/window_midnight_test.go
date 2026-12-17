@@ -117,3 +117,78 @@ func TestOneOffCrossMidnightBufferAfter(t *testing.T) {
 		t.Fatalf("ICS 去缓冲后起始日应为 23:50–24:00：%v–%v", s3, e3)
 	}
 }
+
+// C1-A：跨第二个午夜（起始 23:55、结束 23:50 → 次日 23:50；后缓冲 30 → 第三日 00:20）。
+// 先算完整区间再与查询日求交：第三日 00:10 仍命中、00:20 不含；仅查第三日也能展开 00:00–00:20；
+// ICS 去缓冲后仍在次日 23:50 结束、不展第三日；逐日展开不重叠。
+func TestOneOffCrossSecondMidnight(t *testing.T) {
+	tt := Timetable{DefaultPolicy: PolicyFree, Blocks: []Block{
+		{ID: "long", Date: "2026-12-17", Start: "23:55", End: "23:50", BufferAfter: 30,
+			Policy: PolicyFree, Priority: 10},
+	}}
+	b := tt.Blocks[0]
+	at := func(d, hh, mm int) time.Time { return time.Date(2026, 12, d, hh, mm, 0, 0, time.Local) }
+	for _, c := range []struct {
+		name string
+		t    time.Time
+		want bool
+	}{
+		{"起始日 23:54 不含", at(17, 23, 54), false},
+		{"起始日 23:56", at(17, 23, 56), true},
+		{"次日 12:00", at(18, 12, 0), true},
+		{"次日 23:49（原结束前）", at(18, 23, 49), true},
+		{"次日 23:51（后缓冲内）", at(18, 23, 51), true},
+		{"第三日 00:10（后缓冲尾段）", at(19, 0, 10), true},
+		{"第三日 00:19", at(19, 0, 19), true},
+		{"第三日 00:20 结束不含", at(19, 0, 20), false},
+		{"第四日不生效", at(20, 0, 10), false},
+	} {
+		if got := b.ActiveAt(&tt, c.t); got != c.want {
+			t.Errorf("ActiveAt(%s)=%v，want %v", c.name, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		day  int
+		want bool
+	}{
+		{17, true}, {18, true}, {19, true}, {20, false},
+	} {
+		if got := b.ActiveOnDay(&tt, at(c.day, 0, 0)); got != c.want {
+			t.Errorf("ActiveOnDay(12-%02d)=%v，want %v", c.day, got, c.want)
+		}
+	}
+	// 逐日展开：12-17 23:55–次日00:00、12-18 00:00–次日00:00、12-19 00:00–00:20；相邻不重叠。
+	s17, e17, ok17 := b.SpanOn(at(17, 0, 0))
+	if !ok17 || !s17.Equal(at(17, 23, 55)) || !e17.Equal(at(18, 0, 0)) {
+		t.Fatalf("12-17 应展开 23:55–次日00:00：%v–%v", s17, e17)
+	}
+	s18, e18, ok18 := b.SpanOn(at(18, 0, 0))
+	if !ok18 || !s18.Equal(at(18, 0, 0)) || !e18.Equal(at(19, 0, 0)) {
+		t.Fatalf("12-18 应展开 00:00–次日00:00：%v–%v", s18, e18)
+	}
+	s19, e19, ok19 := b.SpanOn(at(19, 0, 0))
+	if !ok19 || !s19.Equal(at(19, 0, 0)) || !e19.Equal(at(19, 0, 20)) {
+		t.Fatalf("12-19 应展开 00:00–00:20：%v–%v", s19, e19)
+	}
+	if _, _, ok := b.SpanOn(at(20, 0, 0)); ok {
+		t.Fatal("第四日不应展开")
+	}
+	// 仅查第三日：ActiveOnDay/SpanOn 仍返回 00:00–00:20（不因起始日不在查询范围而漏）。
+	s, e, ok := b.SpanOn(at(19, 0, 0))
+	if !ok || !s.Equal(at(19, 0, 0)) || !e.Equal(at(19, 0, 20)) {
+		t.Fatalf("仅查第三日应展开 00:00–00:20：%v–%v ok=%v", s, e, ok)
+	}
+	// ICS 去缓冲后：原结束 12-18 23:50；不展第三日，SpanOn(12-18)=00:00–23:50。
+	ics := b
+	ics.BufferAfter = 0
+	if ics.ActiveAt(&tt, at(19, 0, 10)) {
+		t.Fatal("ICS 去缓冲后第三日 00:10 不应命中")
+	}
+	if ics.ActiveOnDay(&tt, at(19, 0, 0)) {
+		t.Fatal("ICS 去缓冲后第三日不应生效")
+	}
+	s, e, ok = ics.SpanOn(at(18, 0, 0))
+	if !ok || !s.Equal(at(18, 0, 0)) || !e.Equal(at(18, 23, 50)) {
+		t.Fatalf("ICS 去缓冲后 12-18 应展开 00:00–23:50：%v–%v", s, e)
+	}
+}

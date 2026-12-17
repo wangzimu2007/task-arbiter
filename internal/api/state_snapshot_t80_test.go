@@ -161,6 +161,24 @@ type loadResult struct {
 }
 
 // runStateReadWriteLoad 跑一轮「100 并发 /api/state + 20 并发写」。
+// p95Index 返回最近秩（nearest-rank）P95 的 0 基下标：ceil(0.95*n)-1。
+//
+// 旧写法 (n*95)/100 在 n=20 时得 19 = 最大值（把 P95 当成了 max）；最近秩对 20 个
+// 样本取第 19 个（index 18，至少 95% 样本 ≤ 该值）。两种定义都写明，避免悄悄放宽。
+func p95Index(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	idx := (n*95+99)/100 - 1
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= n {
+		idx = n - 1
+	}
+	return idx
+}
+
 func runStateReadWriteLoad(t *testing.T, s *Server) loadResult {
 	t.Helper()
 	const readers, writers = 100, 20
@@ -200,7 +218,7 @@ func runStateReadWriteLoad(t *testing.T, s *Server) loadResult {
 		}
 	}
 	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
-	res.writeP95 = latencies[(writers*95)/100]
+	res.writeP95 = latencies[p95Index(writers)]
 	res.writeMax = latencies[writers-1]
 	return res
 }

@@ -459,13 +459,15 @@ func windowActiveAt(w core.Window, t time.Time) bool {
 	}
 	mins := t.Hour()*60 + t.Minute()
 	if d := strings.TrimSpace(w.Date); d != "" {
-		if t.Format("2006-01-02") == d {
-			return mins >= s && mins < e
+		// 一次性保留段：先算完整 [start,end) 再判 t；End<=Start 已按跨午夜加 24h，
+		// 因而可覆盖“起始日+次日+更后一天”的跨第二个午夜区间（C1-A）。
+		base, err := time.ParseInLocation("2006-01-02", d, t.Location())
+		if err != nil {
+			return false
 		}
-		if e > 24*60 && t.AddDate(0, 0, -1).Format("2006-01-02") == d {
-			return mins+24*60 >= s && mins+24*60 < e
-		}
-		return false
+		start := base.Add(time.Duration(s) * time.Minute)
+		end := base.Add(time.Duration(e) * time.Minute)
+		return !t.Before(start) && t.Before(end)
 	}
 	day := int(t.Weekday()+6)%7 + 1
 	if containsDay(w.Days, day) && mins >= s && mins < e {

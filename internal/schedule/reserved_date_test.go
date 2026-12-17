@@ -84,4 +84,46 @@ func TestBuildSlotsAndForecastReservedOneOffDate(t *testing.T) {
 	if starts["r-date-only@2026-12-17"] != 1 || starts["r-date-only@2026-12-24"] != 0 {
 		t.Fatalf("仅 Date 保留段应出现在 12-17 固定层且下周不重复：%v", starts)
 	}
+	// res.Windows 同样按日期：12-17 有 reserved 窗，12-24 不应有一次性段（循环 11:00 仍应有）。
+	resSeen := map[string]bool{}
+	for _, w := range res.Windows {
+		if w.Type == WindowTypeReserved {
+			resSeen[w.Title+"@"+w.Start.Std().Format("2006-01-02")] = true
+		}
+	}
+	if !resSeen["r-date@2026-12-17"] || !resSeen["r-date-only@2026-12-17"] {
+		t.Fatalf("res.Windows 应含 12-17 的一次性保留窗：%v", resSeen)
+	}
+	if resSeen["r-date@2026-12-24"] || resSeen["r-date-only@2026-12-24"] {
+		t.Fatalf("res.Windows 不应在 12-24 重复一次性保留：%v", resSeen)
+	}
+	// 仅查次日（12-18）：一次性段不应出现（Date 只在 12-17/跨午夜尾段才生效）。
+	next := BuildForecast(st, core.ProbeResult{}, nil, atLocal(2026, 12, 18, 0, 0), 1)
+	for _, f := range next.Fixed {
+		if f.Kind == FixedKindWindow && (f.SourceID == "r-date" || f.SourceID == "r-date-only") {
+			t.Fatalf("仅查 12-18 不应出现 12-17 的一次性保留：%+v", f)
+		}
+	}
+}
+
+// C1-A：一次性保留段跨第二个午夜（23:55–23:50 = 23h55m → 次日 23:50）：按完整区间判定，
+// 次日 23:49 命中、23:50 不含；第三日不命中；起始日 23:56 命中。
+func TestWindowActiveAtCrossSecondMidnight(t *testing.T) {
+	w := core.Window{ID: "r-long", Date: "2026-12-17", Start: "23:55", End: "23:50", Enabled: true}
+	for _, c := range []struct {
+		name string
+		t    time.Time
+		want bool
+	}{
+		{"起始日 23:54", atLocal(2026, 12, 17, 23, 54), false},
+		{"起始日 23:56", atLocal(2026, 12, 17, 23, 56), true},
+		{"次日 12:00", atLocal(2026, 12, 18, 12, 0), true},
+		{"次日 23:49", atLocal(2026, 12, 18, 23, 49), true},
+		{"次日 23:50 结束不含", atLocal(2026, 12, 18, 23, 50), false},
+		{"第三日 00:00 不命中", atLocal(2026, 12, 19, 0, 0), false},
+	} {
+		if got := windowActiveAt(w, c.t); got != c.want {
+			t.Errorf("%s：windowActiveAt=%v，want %v", c.name, got, c.want)
+		}
+	}
 }

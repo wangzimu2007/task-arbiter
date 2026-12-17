@@ -316,7 +316,9 @@ func ApplyRetry(t *core.Task, failureReason string, now time.Time) RetryDecision
 	t.Attempts = d.Attempts
 	if d.Retry {
 		next := core.TimeOf(now.Add(d.Delay))
+		requeued := core.TimeOf(now)
 		t.NextRetryAt = &next
+		t.RequeuedAt = &requeued
 		t.Status = core.TaskApproved
 		t.Reason = fmt.Sprintf("失败，第 %d/%d 次尝试；%d 秒后重排", d.Attempts+1, t.MaxAttempts, int(d.Delay/time.Second))
 		if failureReason != "" {
@@ -325,6 +327,7 @@ func ApplyRetry(t *core.Task, failureReason string, now time.Time) RetryDecision
 		return d
 	}
 	t.NextRetryAt = nil
+	t.RequeuedAt = nil
 	t.Status = core.TaskFailed
 	t.LeaseID = ""
 	msg := failureReason
