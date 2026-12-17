@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T00:05:00+08:00",
+  "updatedAt": "2026-12-18T01:25:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v1-delivered-wait-r2-review",
+  "currentPhase": "r3-v1-reviewed-wait-user",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T00:05:00+08:00",
-    "summary": "00:05 检查点：main 996d372 / live 07b9d63（运行时差异 0，docs-only）→ 不部署；health ok、canRun=true、leases 0/pending 0/approved 13；清理预览 matched=0/skipped=0/deleted=0（仅预览）；research next 12/24 未到期；R3-V1 已于 12-17 23:06 交付（16 项：FAIL 9/PARTIAL 5/BLOCKED 2；R2 复核未回）；已写检查点记录并更新 state/digest（docs-only）",
-    "next": "等 R2 独立复审 R3-V1 + 用户决定修复范围；不自行修复；矩阵暂停/自动清理仅预览；R2 回执提前到可提前处理；下一检查点 12:05"
+    "at": "2026-12-18T01:25:00+08:00",
+    "summary": "C1 R3-V1 复审已回（9 FAIL/5 PARTIAL/2 BLOCKED；接收证据不整批退回；可进入修复须用户另批；不放行推广）；A-1 已核对并写接收回执：3 处勘误（索引§8/报告§10/B2 expect）+ C2 时序/基线/测试子集等限定；整理 9 项修复候选 + 待补证清单 + 用户裁定项；原件不改；未修复/未追加验证/未部署/未触生产",
+    "next": "等用户裁定：修复范围/批次、产品裁定（空机默认资源/标题签到个人兼容/恢复后活跃租约/披露边界/NSIS 去留/B7前端范围）、补证环境（VM/第二机/前端/注入/替身）；A-2 汇总复审+A-1回执；A-1 获明确授权前不修复/不追加验证；R1关闭、矩阵暂停、自动清理仅预览不变；12:05 检查点"
   },
   "waitingUntil": "2026-12-18T12:05:00+08:00",
   "blockedReason": null,
@@ -575,10 +575,25 @@
       "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261217_Arbiter_A1_R3_EvidenceIndex_v1.md"
     ],
     "originals": "E:\\task-arbiter-r3-v1\\deliverables\\",
-    "r2Reply": "pending",
+    "r2Reply": "received",
     "noFixes": true,
     "noDeploy": true,
-    "record": ".handoff/20261218-0005-检查点-R3-V1已交付.md"
+    "record": ".handoff/20261218-0005-检查点-R3-V1已交付.md",
+    "reviewFile": "20261218_Arbiter_C1_R3V1_IndependentReview_v1.md",
+    "receiptFile": "20261218_Arbiter_A1_R3V1_ReviewReceipt_v1.md",
+    "receiptAt": "2026-12-18T01:25:00+08:00",
+    "userRuling": "pending",
+    "repairCandidates": [
+      "R3-C1/C2",
+      "R3-C2/B1",
+      "R3-C3/B3",
+      "R3-C4/B5",
+      "R3-C5/B4",
+      "R3-C6/B2",
+      "R3-C7/A2A3",
+      "R3-C8/A4",
+      "R3-C9/C3"
+    ]
   },
   "r2ReviewPending": true,
   "lastDeployCheck": {
@@ -599,5 +614,27 @@
     "skipped": 0,
     "deleted": 0,
     "note": "仅预览；未删除"
+  },
+  "r2Review": {
+    "at": "2026-12-18T00:56:00+08:00",
+    "file": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261218_Arbiter_C1_R3V1_IndependentReview_v1.md",
+    "sha256": "ED47A4A7DE0E9D784705A6A82199B6970CAA360DB942A34FC6F68DA92192E66D",
+    "decision": "可进入修复（限已证范围，须另获用户批准）",
+    "release": "不放行",
+    "countsAccepted": {
+      "FAIL": 9,
+      "PARTIAL": 5,
+      "BLOCKED": 2
+    },
+    "noBatchReturn": true,
+    "corrections": [
+      "索引§8 7项→9项FAIL/C1 PARTIAL/C2,C3 FAIL（原件不改）",
+      "报告§10 复核清单补 R2-11",
+      "B2 expect 299/300 写反，实返正确",
+      "C2 health_final/ready_final 为人工 pre-restore 后；失败后证据=main_meta_after_high=999",
+      "基线 996d372 vs de5ff7a 对照；build commit unknown",
+      "既有测试为子集，非全量；backup_auto 禁通知失败/去禁通过",
+      "B4合成改名/B3覆盖/A4只证请求/C3本机/C1 readwrite种子/A3无自动重试/A1历史产物/A2服务≠桌面/C2无不可逆丢失实证"
+    ]
   }
 }
