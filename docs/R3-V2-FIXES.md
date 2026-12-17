@@ -51,8 +51,9 @@
 
 - 定向回归：`go test -run 'TestR3Fix' ./internal/api`（全部通过；含 B1/B3/B5/B2/B4/A2A3/C2/C3/A4）。
 - 全量 `internal/api`：通过（见 `.handoff/20261218-*-R3V2-验收.md` / 构建日志）。
-- 全量 `cmd/... ./internal/...`：见验收记录（运行中/最终结果）。
+- 全量 `cmd/... ./internal/...`：**exit 0**（cmd/arbiter、cmd/desktop、internal/api、core、store、backup、adapters 等全部 ok；2026-12-18 02:0x）。
 - 构建：`go build ./cmd/arbiter ./cmd/desktop ./internal/...` 通过。
-- E2E 隔离空库（serve 启动播种/30min 首租/15min/显式资源配置/外部 state 脱敏）见验收记录。
+- E2E 隔离空库（serve 启动播种/30min 首租/15min/外部 state 脱敏）：通过；证据 `E:\task-arbiter-r3-v1\evidence\raw\r3v2-e2e.json`（默认 cpu2/gpu0/foreground1/network1；30min 200；15min cpuSlotExempt=true；readonly 代理配置 403；外部 state 脱敏）。
 - `package.ps1 -Nsis`（无 `-AllowNsis`）被拒；`release-checklist` `nsis-excluded` 检查；未做真实安装。
-- **未部署到生产**（本轮只合入 main/CI 待检查点或用户另行确认；live 仍为旧版本直至部署）。
+- 提交：`1e68e4e`（main）；CI：`50121287151` **success**（quality/security/secret-scan 全部绿）。
+- **未部署到生产**：`live=07b9d63` 仍为旧版本；按约定等 12:05 检查点或用户确认后按自动部署门禁上线（备份旧二进制→`deploy.ps1 -SkipDesktop -Force`→health/commit/state 校验→失败回滚）。
