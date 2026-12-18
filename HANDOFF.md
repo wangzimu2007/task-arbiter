@@ -931,3 +931,13 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
   U6 digest 0 样本｜U7 11:47 未记录重启｜U8 45 条 lint 债 / soak / 延期 1 条｜
   U9 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-18 09:00 谷时收工
+
+- **R1 正式关闭**：Codex Closure2 Review（D1/D2 ACCEPT、must_fix=[]）；main `0aeda0a`、live `07b9d63` 运行差异 0（不部署）；CI `50034787203` success；R1→R2 移交、证据增量首批 16 项已交。
+- **矩阵 v3 暂停**（用户 21:35 决定）：维持 shadow、正式审批继续；纳入 R2 通用化审查。
+- **R3-V2 上线**：用户批准 → 修复 `1e68e4e`（9 FAIL + A1 首版排除 NSIS）→ CI `50121287151` success → 02:33 **部署 live `e1e02cd`**（pid 43992；备份 `deploy-20261218-023254`；health/ready/audit/forecast/verify 通过；tasks 757/leases 0/pending 0；未推广）。
+- **R3-V3（C10–C19）全量实现完成待复核**：`d41e1d1`→`f1150c6`→`628be5b`→`67aa8a1` + docs `27f1efc`；干净 HEAD 全量 exit 0（38 包）/vet 0；CI `50139070759` success；zip sha `dde4fd92…`（仅 arbiter.exe+README）；release-checklist PASS-WITH-WARN（唯一 WARN 未签名 T65）；已交 C1 复核，**未部署**（live `e1e02cd`）。
+- 线上（09:00）：/api/health → `e1e02cd`、pid 43992、uptime ≈6.4h（02:33 起）；`main`=`27f1efc`；未 push=0；`canRun=false`（保留段 09:00–13:50，下一 free 13:50–16:05）；tasks=777、approved=13、pending=0、leases=0；03:45 后无 error/warn 日志；digest 09:00:05 跑过、`jsonl` 0 字节；`/api/state.research` null；`deferred\` 目录已不存在。
+- 未验证：U1 **R3-V3 待 C1 复核+用户决定上线（未部署）**｜U2 R3-V3 缺独立端到端/生产实证｜U3 R3-V3 残留未结项（A5/B7/换机/B6/NSIS 实机/C3 边界/signin 轻量/旧 MCP 进程）｜U4 R3-V2 复核“有限接收”（9 FAIL 未全闭、不放行推广）｜U5 R1 规划侧二期未回｜U6 R2 复核/接续未回｜U7 25 个 approved 删除不可恢复/自动清理仅预览｜U8 T80 `-race` 偶发｜U9 digest 0 样本｜U10 research 两套真相/新主题待用户｜U11 11:47 未记录重启｜U12 45 条 lint 债/soak/大模型 grant+start/桌面 toast/pin 未动/deferred 目录消失｜U13 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

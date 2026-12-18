@@ -1432,3 +1432,24 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 digest 多事件聚合仍未验**（`jsonl` 0 字节）。
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 延期 1 条**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-18 09:00（谷时收工；R1 正式关闭、R3-V2 上线、R3-V3 完成待复核）
+
+- [ ] **P1 R3-V3 待 C1 复核 + 用户决定上线**：`d41e1d1`→`f1150c6`→`628be5b`→`67aa8a1`（C10–C19）+ docs `27f1efc`；
+  CI `50139070759` success；release-checklist PASS-WITH-WARN（唯一 WARN 未签名 T65）；**未部署**（live `e1e02cd`）。
+- [ ] **P2 R3-V3 缺独立端到端/生产实证**：只有干净 HEAD 全量/vet/CI/打包/release-checklist；
+  上线后补 C10–C19 线上行为对照（C12/C13/C14/C15 等）。
+- [ ] **P2 R3-V3 残留未结项**：A5、B7、C1 真换机/活跃租约重核、B6 完整 forecast、NSIS 实机（首版排除）、
+  C3 通知/诊断包边界（先审计后定）、显式 kind=signin 轻量边界、旧 `arbiter-mcp` 进程 53288 未重启。
+- [ ] **P2 R3-V2 复核“有限接收”**：C1 认为 9 FAIL 未全部闭合、不放行推广；live 保持 `e1e02cd` + 回滚材料；等 R3-V3 复核。
+- [x] **R1 正式关闭**（Codex Closure2 ACCEPT、must_fix=[]；main `0aeda0a`；live `07b9d63` 运行差异 0 不部署；
+  CI `50034787203` success）；规划侧二期未回。
+- [ ] **P2 矩阵 v3 暂停**（用户 21:35 决定）：维持 shadow、正式审批继续；纳入 R2 通用化审查；未切 enforce。
+- [ ] **P2 R2 复核/接续未回**（`r2ReviewPending=true`；R1→R2 证据增量 16 项已交）。
+- [ ] **P2 25 个 approved 被删不可恢复 / 自动清理仅预览**（00:05 dryRun matched=0；
+  执行须带 status/olderThanMin/limit 且只接受固定预览非空 IDs）。
+- [ ] **P2 T80**：nearest-rank P95 已合、CI 绿；`-race` 偶发未定论；12-17 18:46 绝对上限偶发 rerun success。
+- [ ] **P2 digest 多事件聚合仍未验**（09:00 跑过、`jsonl` 0 字节、state 51 字节）。
+- [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` 仍 null；新主题“模块 manifest 落地/Windows 硬配额”待用户拍板。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动 / `deferred\` 目录已不存在（旧记录不见、无删除记录）**：延续。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

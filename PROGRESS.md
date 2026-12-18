@@ -2746,3 +2746,51 @@ Codex 复核后的 **S1/S2/C1/C2 已合 main 但还没部署**（02:06 起被租
 | U9 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-18，谷时结束）· R1 正式关闭、矩阵暂停入 R2、R3-V2 上线、R3-V3 完成待复核
+
+12-17 14:00 → 12-18 09:00 走完一条完整的 R3 线：R1 收尾复核后**正式关闭**（18:05/21:05），
+影子矩阵观察后用户 21:35 决定**矩阵 v3 暂停**并入 R2；夜间 C1 复核 R3-V1（9 FAIL），
+用户批准后 R3-V2 修复 `1e68e4e` 于 02:33 **部署 live `e1e02cd`**；
+C1 复核 R3-V2 为“有限接收、9 FAIL 未全部闭合、不放行推广”后，用户裁定全量 R3-V3 →
+03:45 完成 C10–C19（`d41e1d1`→`f1150c6`→`628be5b`→`67aa8a1`），CI `50139070759` success、
+release-checklist PASS-WITH-WARN，**已交 C1 复核/等用户决定上线，未部署**。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 12-17 18:05–18:46 | Codex R1 收尾复核 ACCEPT_WITH_CHANGES（仅 D1/D2 两处 P2 文档必改）；A-1 修 D1/D2（`2a2d026`）；CI `50027532115` 首跑 T80 绝对上限偶发→rerun success | 摘要 18:46；`.handoff/20261217-1845-CI重跑-T80绝对上限偶发.md` |
+| 21:05 | **R1 正式关闭**：Codex Closure2 Review：D1/D2 ACCEPT、must_fix=[]；main `0aeda0a`；live `07b9d63` 运行差异 0，不部署；CI `50034787203` success | 摘要 21:05；`.handoff/20261217-2100-R1关闭.md` |
+| 21:15–22:00 | 影子矩阵观察（281/368；不建议 enforce）；**用户 21:35 决定矩阵 v3 暂停**（shadow 维持、正式审批继续，纳入 R2 通用化审查）；22:00 R1 结项/R2 移交，交《R2 现有证据增量表》首批 16 项 | 摘要 21:15/21:35/22:00；`.handoff/20261217-2130-影子矩阵观察.md`、`20261217-2115-矩阵暂停决策.md` |
+| 12-18 00:05 | 检查点：main `996d372` vs live `07b9d63` 运行时差异 0 → 不部署；canRun=true；leases/pending=0；cleanup dryRun matched=0；research nextAt 12-24 未到期 | 摘要 00:05；`20261218-0005-检查点-R3-V1已交付.md` |
+| 00:56–01:25 | **C1 R3-V1 复核回**：9 FAIL/5 PARTIAL/2 BLOCKED，可进入修复（须用户另批），不放行；A-1 写接收回执 + 3 处勘误，未改码/未追加验证/未部署 | 摘要 01:25；`.handoff/20261218-0125-R3-V1复审接收与候选.md` |
+| 02:15–02:20 | 用户批准“按推荐默认全部推进”→**R3-V2 修复实施** `1e68e4e`（9 FAIL + A1 首版排除 NSIS）；全量 cmd+internal exit 0/vet/build/E2E 通过；CI `50121287151` success；交付/复核请求交 C1 | 摘要 02:20；`docs/R3-V2-FIXES.md`、`.handoff/20261218-0230-R3-V2修复与验收.md` |
+| 02:33–02:36 | 用户 02:33 明确“部署”→**部署 R3-V2 live `e1e02cd`**（`deploy.ps1 -SkipDesktop -Force` exit 0；pid 43992；备份 `deploy-artifacts/deploy-20261218-023254`；health/ready/audit/forecast/verify 通过；tasks 757/leases 0/pending 0；资源 cpu2/gpu1/fg1/net1；外部 state 脱敏生效；未推广/R4） | 摘要 02:36；`.handoff/20261218-0240-R3-V2部署.md` |
+| 02:57–03:32 | **C1 复核 R3-V2**：有限接收、9 FAIL 未全部闭合、暂不放行推广；A-1 写回执并只读核对生产（无异常日志）+ 业务库消费者审计；写 `docs/R3-V3-SCOPE.md`（C10–C19，P0→P1→P2）；暂停等用户裁定 | 摘要 03:05；`.handoff/20261218-0335-R3-V2复核接收与R3V3范围.md` |
+| 03:45–03:48 | 用户裁定全量 R3-V3 → 提交 `d41e1d1`/`f1150c6`/`628be5b`/`67aa8a1`（C10–C19）；干净 HEAD 全量 exit 0（38 包）/vet 0；CI `50139070759` success；干净工作树 zip sha `dde4fd92…`（仅 arbiter.exe+README，SBOM 51）；release-checklist **PASS-WITH-WARN 7/1/0**（唯一 WARN 未签名 T65）；交付/复核请求写 INBOX；**未部署** | 摘要 03:48；`.handoff/20261218-0345-R3-V3实施与验收.md`、`docs/R3-V3-IMPL.md` |
+
+**线上（09:00 实测）**：`/api/health` → **`e1e02cd`**、pid 43992、uptime 23235s ≈ 6.4h（02:33 起，无未记录重启）；
+`main` = `27f1efc`、未 push = **0**、工作树干净；`canRun=false`（保留段 09:00–13:50，下一 free 13:50–16:05）；
+tasks=777、approved=13、pending=0、leases=0；03:45 后 `service.log` 无 error/warn；
+digest 09:00:05 跑过（`jsonl` 0 字节、`state` 51 字节）；`/api/state.research` null、nextAt 12-24；`deferred\` 目录已不存在。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R3-V3 待 C1 复核 + 用户决定上线** | C10–C19 已实现/提交，CI 绿、release-checklist PASS-WITH-WARN（唯一 WARN 未签名 T65），**未部署**、未推广 | `27f1efc`；CI `50139070759`；`.handoff/20261218-0345-R3-V3实施与验收.md` | 等 C1 回执；用户裁定后按门禁部署（备份 `e1e02cd` → deploy → health/state 验证；失败回滚） |
+| U2 | **R3-V3 缺独立端到端/生产实证** | 只有干净 HEAD 全量测试/vet/CI/打包/release-checklist；未部署所以无 C10–C19 生产行为对照 | `docs/R3-V3-IMPL.md` | 上线后补线上行为对照（C12/C13/C14/C15 等） |
+| U3 | **R3-V3 残留未结项** | A5、B7、C1 真换机/活跃租约重核、B6 完整 forecast、NSIS 实机（首版排除）、C3 通知/诊断包边界（先审计后定）、显式 kind=signin 轻量边界、旧 `arbiter-mcp` 进程 53288 未重启 | `docs/R3-V3-SCOPE.md`；`.handoff/20261218-0345-R3-V3实施与验收.md` | 按用户/C1 安排逐项定 |
+| U4 | **R3-V2 复核“有限接收”** | C1：9 FAIL 未全部闭合、不放行推广；live 保持 `e1e02cd` + 回滚材料 standby | 摘要 03:05；`20261218_Arbiter_A1_R3V2_ReviewReceipt_v1.md` | 等 R3-V3 复核；未获放行前不推广 |
+| U5 | **R1 关闭后规划侧二期未回** | Codex Closure2 ACCEPT（must_fix=[]）；规划同步二期待回复 | 摘要 21:05；`.handoff/20261217-2100-R1关闭.md` | 等规划侧回执；R1 关闭不授予删除权限 |
+| U6 | **R2 复核/接续未回** | `r2ReviewPending=true`；R1→R2 证据增量 16 项已交 | `.handoff/autonomy-state.json`；`20261217_Arbiter_A1_R2_EvidenceIncrement_v1.md` | 等 R2 接续 |
+| U7 | **25 个 approved 被删不可恢复；自动清理仅预览** | 00:05 dryRun matched=0 未删；长期策略仅预览，执行须带 `status/olderThanMin/limit` 且只接受固定预览非空 IDs | 摘要 00:05；`20261217-0046-清理-approved7d.md` | 确认接受；真删前先留快照 |
+| U8 | **T80** | nearest-rank P95 已合、CI 绿；`-race` 偶发未定论；12-17 18:46 绝对上限偶发 rerun success | `316e8b4`；CI `50027532115` rerun | 观察 CI；若再偶发按已记非阻塞处理 |
+| U9 | **digest 多事件聚合仍未验** | 09:00 跑过、`jsonl` 0 字节、`state` 51 字节 | `data\logs\daily-digest.jsonl` | 造 3 条（同 taskId×2 + 另 taskId×1）验只发一条+去重 |
+| U10 | **research / 新主题待用户** | `/api/state.research` 仍 null；nextAt=12-24 12:05 未到期；新主题“模块 manifest 落地/Windows 硬配额”待拍板 | `.handoff/autonomy-state.json` research | 12-24 到期跑；先定真相源；新主题待用户定 |
+| U11 | 11:47（12-16）未记录重启 | 仍未查清（部署日志 10:47/pid 22836 vs 当时 pid 6608） | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U12 | 45 条 lint 债 / soak 无新一轮 / 真实大模型 grant+start 未跑 / 桌面托盘 toast 未手验 / pin `6398f4c6` 未动 / `deferred\` 目录已不存在（旧 12-07 记录不见、无删除记录） | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U13 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
