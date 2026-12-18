@@ -251,3 +251,61 @@ func (d *DB) fillCounts(rep *VerifyReport, present map[string]bool) {
 		*t.dst = n
 	}
 }
+
+// VerifyRestoredState 是 R3-V6 C26：恢复/回滚成功后、解除冻结前的**只读**核验。
+// 由 handleRestore 在 WithMaintenance 持锁回调内调用：不取 writeGate/auditGate（避免重入），
+// 只使用当前连接的只读查询（VerifyExpected / Load / VerifyAuditChain）与基本状态不变量；
+// 任一失败都必须保持冻结/拒绝放行，由调用方决定受控回滚或留冻。
+func (d *DB) VerifyRestoredState() error {
+	rep, err := d.VerifyExpected(SchemaVersion)
+	if err != nil {
+		return fmt.Errorf("结构与完整性核验失败：%w", err)
+	}
+	if rep == nil || !rep.OK {
+		if rep == nil {
+			return fmt.Errorf("结构与完整性核验失败：无报告")
+		}
+		return fmt.Errorf("结构与完整性核验失败：%s", strings.Join(rep.Problems, "；"))
+	}
+	st, err := d.Load()
+	if err != nil {
+		return fmt.Errorf("业务状态解码失败：%w", err)
+	}
+	if res, err := d.VerifyAuditChain(); err != nil {
+		return fmt.Errorf("审计链核验失败：%w", err)
+	} else if !res.OK {
+		return fmt.Errorf("审计链校验未通过（badIndex=%d：%s）", res.BadIndex, res.Reason)
+	}
+	// 必要不变量（不重造完整业务规则）：唯一 ID、租约引用任务、资源非负。
+	taskIDs := make(map[string]bool, len(st.Tasks))
+	for i := range st.Tasks {
+		id := st.Tasks[i].ID
+		if strings.TrimSpace(id) == "" {
+			return fmt.Errorf("状态不变量失败：存在空任务 ID（索引 %d）", i)
+		}
+		if taskIDs[id] {
+			return fmt.Errorf("状态不变量失败：任务 ID 重复 %s", id)
+		}
+		taskIDs[id] = true
+	}
+	leaseIDs := make(map[string]bool, len(st.Leases))
+	for i := range st.Leases {
+		l := &st.Leases[i]
+		if strings.TrimSpace(l.ID) == "" {
+			return fmt.Errorf("状态不变量失败：存在空租约 ID（索引 %d）", i)
+		}
+		if leaseIDs[l.ID] {
+			return fmt.Errorf("状态不变量失败：租约 ID 重复 %s", l.ID)
+		}
+		leaseIDs[l.ID] = true
+		if l.TaskID != "" && !taskIDs[l.TaskID] {
+			return fmt.Errorf("状态不变量失败：租约 %s 引用不存在的任务 %s", l.ID, l.TaskID)
+		}
+	}
+	for name, r := range st.Resources {
+		if r.Capacity < 0 {
+			return fmt.Errorf("状态不变量失败：资源 %s 容量为负 %d", name, r.Capacity)
+		}
+	}
+	return nil
+}

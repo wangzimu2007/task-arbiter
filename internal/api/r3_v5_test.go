@@ -620,36 +620,37 @@ func TestR3V5_C21_IsolatedPreRestoreRecovery(t *testing.T) {
 			}
 			store.SetMigrationFailHookForTest(nil)
 
-			// 独立恢复：最小离线入口（arbiter recover 的核心）——独立候选库 + 独立 DataDir；
-			// 不复制/不修改原库与哨兵；机器密钥加密时复制密钥（同机同用户；口令备份不需要）。
-			recDir := t.TempDir()
+			// 独立恢复：最小离线入口（arbiter recover 核心）——本次独占新建 WorkDir；
+			// 预置源/密钥与新建候选分离；不复制/不修改原库与哨兵；机器密钥经 -key-file 只读。
+			workDir := filepath.Join(t.TempDir(), "recover-work")
+			keyFile := ""
 			if keyPath := s.BackupManager().MachineKeyPath(); keyPath != "" {
 				if _, err := os.Stat(keyPath); err == nil {
-					raw, err := os.ReadFile(keyPath)
-					if err != nil {
-						t.Fatalf("read machine key: %v", err)
-					}
-					if err := os.WriteFile(filepath.Join(recDir, "backup-key.bin"), raw, 0o600); err != nil {
-						t.Fatalf("copy machine key: %v", err)
-					}
+					keyFile = keyPath
 				}
 			}
-			candOut := filepath.Join(t.TempDir(), "candidate.db")
 			res, err := backup.RecoverIsolated(backup.RecoverOptions{
-				From: prePath, Out: candOut, DataDir: recDir,
+				From: prePath, WorkDir: workDir, KeyFile: keyFile,
 				ExpectTaskIDs: []string{backupTaskID, targetID},
+				ExpectTitles: map[string]string{
+					backupTaskID: "R3V5-C21-恢复前独有-备份中",
+					targetID:     "R3V5-C21-恢复前独有-目标",
+				},
 			})
 			if err != nil {
 				t.Fatalf("RecoverIsolated (%s) failed: %v", name, err)
 			}
-			if res.SchemaVersion != store.SchemaVersion || !res.AuditOK || !res.StateWriteOK || !res.AuditProbeOK || !res.ReopenOK {
+			if res.SchemaVersion != store.SchemaVersion || !res.IntegrityOK || !res.AuditOK || !res.StateWriteOK || !res.AuditProbeOK || !res.ReopenOK {
 				t.Fatalf("RecoverIsolated (%s) verification incomplete: %+v", name, res)
 			}
-			if len(res.ExpectFound) != 2 {
-				t.Fatalf("RecoverIsolated (%s) expected tasks found=%v", name, res.ExpectFound)
+			if len(res.ExpectFound) != 2 || res.TitleChecks != 2 {
+				t.Fatalf("RecoverIsolated (%s) expected tasks/titles: %+v", name, res)
+			}
+			if res.FromSHA256 == "" {
+				t.Fatalf("RecoverIsolated (%s) missing source digest: %+v", name, res)
 			}
 			// 真实库结构版本（StoredSchemaVersion，不是 Load 恒定 StateVersion）。
-			recDB, err := store.Open(candOut)
+			recDB, err := store.Open(res.Out)
 			if err != nil {
 				t.Fatalf("reopen candidate: %v", err)
 			}

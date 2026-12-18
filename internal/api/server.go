@@ -406,5 +406,5 @@ func freezeHealthDetail(st interface {
 	if !st.RestartProtected() {
 		return "当前进程已停写，重启保护未确认（停写哨兵未建立/已丢失）；请保留现场，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）"
 	}
-	return "写已冻结（恢复流程中或恢复双失败后停写保全副本），状态可读、写入口返回 503，重启保护成立；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）"
+	return "写已冻结（恢复流程中或恢复双失败后停写保全副本），状态可读、已接入的写入口（含审批/取租/恢复/lease_keep 等）返回 503 write_frozen，未逐一覆盖的写入口以其实际响应为准（不承诺统一状态码）；重启保护成立；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V6-SCOPE.md / docs/R3-V5-RECOVERY.md）"
 }

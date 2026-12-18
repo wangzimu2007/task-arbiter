@@ -261,20 +261,53 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		endFreezeErr    string
 		failureAuditErr string
 		faultRecord     string
+		verifyErr       string
+		verifyPhase     string
 	)
 	s.Lock()
 	werr := s.Store.WithMaintenance(func() error {
 		// 隔离验收同步点：维护锁已持有、尚未冻结/替换；测试在此排队审批/取租/直接审计/第二次维护。
 		store.RunRestorePreFreezeSyncHook()
 		// C22：破坏性替换前先确认持久停写哨兵可建立；失败则不替换（内存冻结仍生效，重启保护未确认）。
-		if berr := s.Store.BeginMaintenanceFreeze("恢复流程中（持维护锁停写；R3-V5）"); berr != nil {
+		if berr := s.Store.BeginMaintenanceFreeze("恢复流程中（持维护锁停写；R3-V6）"); berr != nil {
 			markerErr = berr
 			return nil
 		}
+		// C26：记录核验失败（维护锁内失败审计 + 独立故障记录；不等待 auditGate）。
+		recordVerifyFailure := func(phase string, verr error) {
+			verifyPhase = phase
+			verifyErr = errText(verr)
+			detail := map[string]any{
+				"name": name, "preRestoreBackup": pre, "phase": phase,
+				"error": errText(verr), "rolledBack": rolledBack,
+				"writesFrozen": frozeNow, "restartProtected": s.Store.RestartProtected(),
+			}
+			if merr != nil {
+				detail["migrationError"] = merr.Error()
+			}
+			if rollbackErr != "" {
+				detail["rollbackError"] = rollbackErr
+			}
+			if aerr := s.appendBackupEventUnderMaintenance("backup_restore_verification_failed", backupActor(r), detail, r); aerr != nil {
+				failureAuditErr = aerr.Error()
+			}
+			if fp, ferr := s.Store.WriteFaultRecord("restore_verification_failed", detail); ferr != nil {
+				if failureAuditErr == "" {
+					failureAuditErr = "fault record: " + ferr.Error()
+				}
+			} else {
+				faultRecord = filepath.Base(fp)
+			}
+		}
 		pre, err = m.RestoreWith(name, req.Passphrase)
 		if err != nil {
-			// RestoreWith 失败：错误只来自替换前检查或 RestoreFrom 自身事务回滚，不留下替换后的
-			// 数据；解除停写（失败则保持冻结，由 endFreezeErr 处理）。
+			// 恢复自身失败：主库未被替换（或 RestoreFrom 已事务回滚）；解冻前仍核验状态。
+			if verr := s.Store.VerifyRestoredState(); verr != nil {
+				frozeNow = true
+				recordVerifyFailure("restore_failed_state", verr)
+				_ = s.Store.FreezeWrites("恢复失败后核验异常（保持冻结）")
+				return nil
+			}
 			if eerr := s.Store.EndMaintenanceFreeze(); eerr != nil {
 				endFreezeErr = eerr.Error()
 			}
@@ -283,9 +316,6 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		// 2026-12-03：恢复旧 schema 备份后自动迁移，避免依赖人工重启服务。
 		mrep, merr = s.Store.MigrateTo(store.SchemaVersion)
 		if merr != nil && pre != "" {
-			// 回滚仍在同一维护窗内：仍用 RestoreWith 走预检/解密/预备份/替换；若回滚本身
-			// 失败（如空间不足），保留 preRestoreBackup 名供后续经复核的恢复评估（不得直接替库），
-			// 并如实返回 rollbackError。此刻冻结已在替换前建立，无需等锁释放再置冻结。
 			if _, rerr := m.RestoreWith(pre, ""); rerr != nil {
 				rollbackErr = rerr.Error()
 			} else {
@@ -294,7 +324,6 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		if merr != nil && !rolledBack {
 			frozeNow = true
-			// 冻结/哨兵已在 BeginMaintenanceFreeze 建立；若哨兵在流程中被移除，尽量补写。
 			if !s.Store.RestartProtected() {
 				if ferr := s.Store.FreezeWrites("恢复双失败：补写停写哨兵"); ferr != nil {
 					// persist error retained by store; response reports restartProtected/persist error
@@ -309,11 +338,9 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 			} else if pre == "" {
 				detail["noPreRestoreBackup"] = true
 			}
-			// 失败审计：维护锁内直接追加（不等待 auditGate，不会自锁/不会阻塞停写）。
 			if aerr := s.appendBackupEventUnderMaintenance("backup_restore_migration_failed", backupActor(r), detail, r); aerr != nil {
 				failureAuditErr = aerr.Error()
 			}
-			// 独立故障记录：即使审计写失败也可追溯。
 			if fp, ferr := s.Store.WriteFaultRecord("restore_migration_failed", detail); ferr != nil {
 				if failureAuditErr == "" {
 					failureAuditErr = "fault record: " + ferr.Error()
@@ -323,7 +350,44 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		}
-		// 成功恢复或成功回滚：核验后（结果已确定）在锁内解除冻结；解除失败保持冻结。
+		// C26：迁移成功（merr==nil）或迁移失败后回滚成功（rolledBack）之后、解冻之前，
+		// 持锁做只读核验：实际结构版本/完整性、业务状态可解码、审计链、必要不变量。
+		// 新内容坏 → 受控回滚到 pre 并核验回滚目标；不确定/回滚目标坏 → 留冻；仅核验成功才解冻。
+		if verr := s.Store.VerifyRestoredState(); verr != nil {
+			if merr == nil {
+				rolledBack = false
+				rollbackErr = ""
+				if pre == "" {
+					frozeNow = true
+					recordVerifyFailure("new_content", verr)
+					return nil
+				}
+				if _, rerr := m.RestoreWith(pre, ""); rerr != nil {
+					rollbackErr = rerr.Error()
+					frozeNow = true
+					recordVerifyFailure("new_content_rollback_failed", verr)
+					return nil
+				}
+				rolledBack = true
+				if rverr := s.Store.VerifyRestoredState(); rverr != nil {
+					frozeNow = true
+					recordVerifyFailure("rollback_target", rverr)
+					_ = s.Store.FreezeWrites("回滚目标核验失败（保持冻结）")
+					return nil
+				}
+				// 回滚目标核验通过：解除冻结，但仍以核验失败响应返回（数据已回到 pre）。
+				recordVerifyFailure("new_content", verr)
+				if eerr := s.Store.EndMaintenanceFreeze(); eerr != nil {
+					endFreezeErr = eerr.Error()
+				}
+				return nil
+			}
+			frozeNow = true
+			recordVerifyFailure("rollback_target", verr)
+			_ = s.Store.FreezeWrites("回滚目标核验失败（保持冻结）")
+			return nil
+		}
+		// 核验通过：在锁内解除冻结；解除失败保持冻结。
 		if eerr := s.Store.EndMaintenanceFreeze(); eerr != nil {
 			endFreezeErr = eerr.Error()
 		}
@@ -378,6 +442,38 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if verifyErr != "" {
+		// C26：核验失败（新内容/回滚目标/恢复失败后的状态）；显示失败阶段；仅在回滚目标已核验
+		// 通过时才已解除冻结，否则保持冻结。
+		detail := "恢复/回滚后核验失败（阶段：" + verifyPhase + "）：" + verifyErr
+		body := errBody("restore_verification_failed", detail)
+		body["preRestoreBackup"] = pre
+		body["rolledBack"] = rolledBack
+		body["writesFrozen"] = frozeNow
+		body["verifyPhase"] = verifyPhase
+		body["restartProtected"] = s.Store.RestartProtected()
+		if rollbackErr != "" {
+			body["rollbackError"] = rollbackErr
+		}
+		if merr != nil {
+			body["migrationError"] = merr.Error()
+		}
+		if err != nil {
+			body["restoreError"] = err.Error()
+		}
+		if failureAuditErr != "" {
+			body["failureAuditError"] = failureAuditErr
+		}
+		if faultRecord != "" {
+			body["faultRecord"] = faultRecord
+		}
+		if pe := s.Store.FreezePersistenceError(); pe != "" {
+			body["writeFreezePersistError"] = pe
+		}
+		s.NotifyBackupFailure("恢复", detail)
+		writeJSON(w, http.StatusInternalServerError, body)
+		return
+	}
 	if err != nil {
 		// T58：恢复失败同样通知（critical）。恢复前已自动备份/失败回滚，主库安全。
 		s.NotifyBackupFailure("恢复", err.Error())

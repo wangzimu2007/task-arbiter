@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // 一次性状态覆盖：用户选择任意日期/起止时间，临时把该段设为 free/reserved。
@@ -241,6 +243,13 @@ func (s *Server) createStatusOverride(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, store.ErrWritesFrozen) {
+			body := apibase.ErrBody("write_frozen", "写已冻结（恢复流程/双失败后停写保全副本），需人工恢复；请查看 /api/health 或 docs/R3-V5-RECOVERY.md")
+			body["writesFrozen"] = true
+			body["restartProtected"] = s.Store.RestartProtected()
+			apibase.WriteJSON(w, http.StatusServiceUnavailable, body)
+			return
+		}
 		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("internal_error", err.Error()))
 		return
 	}
@@ -285,6 +294,14 @@ func (s *Server) handleStatusOverrideDelete(w http.ResponseWriter, r *http.Reque
 		return nil
 	})
 	if err != nil {
+		// R3-V6 C29：直连 Store 写入口的冻结错误明确映射 503 write_frozen。
+		if errors.Is(err, store.ErrWritesFrozen) {
+			body := apibase.ErrBody("write_frozen", "写已冻结（恢复流程/双失败后停写保全副本），需人工恢复；请查看 /api/health 或 docs/R3-V5-RECOVERY.md")
+			body["writesFrozen"] = true
+			body["restartProtected"] = s.Store.RestartProtected()
+			apibase.WriteJSON(w, http.StatusServiceUnavailable, body)
+			return
+		}
 		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("internal_error", err.Error()))
 		return
 	}

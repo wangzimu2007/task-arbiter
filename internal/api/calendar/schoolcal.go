@@ -14,6 +14,7 @@ import (
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/schoolcal"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // handleSchoolCalendarInfo GET /api/calendar?date=YYYY-MM-DD
@@ -86,6 +87,14 @@ func (s *Server) handleSchoolCalendarPut(w http.ResponseWriter, r *http.Request)
 	}); err != nil {
 		if errors.Is(err, errVersionMismatch) {
 			writeJSON(w, http.StatusConflict, errBody("calendar_version_mismatch", "If-Match 与当前版本不一致，请重新 GET 后重试"))
+			return
+		}
+		// R3-V6 C29：直连 Store 写入口的冻结错误明确映射 503 write_frozen（不落通用 500）。
+		if errors.Is(err, store.ErrWritesFrozen) {
+			body := errBody("write_frozen", "写已冻结（恢复流程/双失败后停写保全副本），需人工恢复；请查看 /api/health 或 docs/R3-V5-RECOVERY.md")
+			body["writesFrozen"] = true
+			body["restartProtected"] = s.Store.RestartProtected()
+			writeJSON(w, http.StatusServiceUnavailable, body)
 			return
 		}
 		writeJSON(w, http.StatusInternalServerError, errBody("internal_error", err.Error()))

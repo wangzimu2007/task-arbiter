@@ -1,0 +1,475 @@
+package api
+
+// R3-V6 / C1 R3-V5 复审 §2 P1/P2：
+//   C26 解冻前核验：坏 JSON/坏审计链新内容 → 受控回滚并核验后解冻、排队写各生效一次；
+//       坏回滚目标 → 留冻、排队写全拒、显示阶段；
+//   C27 recover 独占工作目录/文件身份/完整性：合法默认位置、重复/越界/out 与暂存重合、
+//       同名异源不截断、原件摘要前后不变、关键内容（标题）校验、坏源失败保留现场；
+//   C28 mode=memory 按明确打开写法判定：磁盘目录名含 mode=memory 仍写哨兵/拒绝启动；真正内存库不落文件。
+// 仅临时 DB/httptest/注入钩子；不碰生产、不注入生产故障。
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/wangzimu2007/task-arbiter/internal/backup"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
+)
+
+// r3v6PlainBackup 生成当前 schema 的明文备份副本（arbiter-20261130-100100.db），返回名称/路径。
+func r3v6PlainBackup(t *testing.T, s *Server) (name, path string) {
+	t.Helper()
+	if code, body := post(t, s, "/api/settings", map[string]any{"backupEncrypted": false}); code != 200 {
+		t.Fatalf("close backup encryption: %d %v", code, body)
+	}
+	code, bb := post(t, s, "/api/backup", map[string]any{})
+	if code != 200 {
+		t.Fatalf("backup: %d %v", code, bb)
+	}
+	src, _ := bb["path"].(string)
+	if src == "" {
+		t.Fatalf("backup path missing: %v", bb)
+	}
+	dst := filepath.Join(filepath.Dir(src), "arbiter-20261130-100100.db")
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Base(dst), dst
+}
+
+func r3v6SQL(t *testing.T, path, query string, args ...any) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(query, args...); err != nil {
+		t.Fatalf("sql %q: %v", query, err)
+	}
+}
+
+func r3v6SHA(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sha256HexTest(raw)
+}
+
+func sha256HexTest(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// C26：新内容坏 JSON → 受控回滚到 pre（核验通过）→ 解冻；排队审批/审计各生效一次。
+func TestR3V6_C26_BadJSONNewContentRollsBackVerified(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	backupTaskID := r3v3CreatePending(t, s, "R3V6-C26-坏JSON-备份中", map[string]int{"cpu": 1}, nil)
+	badName, badPath := r3v6PlainBackup(t, s)
+	r3v6SQL(t, badPath, `UPDATE tasks SET data='{' WHERE rowid=(SELECT MIN(rowid) FROM tasks)`)
+	targetID := r3v3CreatePending(t, s, "R3V6-C26-坏JSON-目标", map[string]int{"cpu": 1}, nil)
+	_ = backupTaskID
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	store.SetRestorePreFreezeSyncHookForTest(func() {
+		once.Do(func() { close(entered) })
+		<-release
+	})
+	defer store.SetRestorePreFreezeSyncHookForTest(nil)
+
+	restoreCh := make(chan r3v3Result, 1)
+	go func() {
+		c, b := post(t, s, "/api/restore", map[string]any{"name": badName})
+		restoreCh <- r3v3Result{c, b}
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sync hook not reached")
+	}
+	approveCh := make(chan r3v3Result, 1)
+	go func() {
+		c, b := post(t, s, "/api/approve", map[string]any{"id": targetID, "ttlMin": 5})
+		approveCh <- r3v3Result{c, b}
+	}()
+	appendCh := make(chan error, 1)
+	go func() {
+		appendCh <- s.Store.AppendEvent("r3v6_after_verified_rollback", "test", `{"x":1}`, "2026-11-30T10:00:00")
+	}()
+	time.Sleep(300 * time.Millisecond)
+	close(release)
+
+	rr := <-restoreCh
+	if rr.code != 500 || rr.body["error"] != "restore_verification_failed" {
+		t.Fatalf("bad new content should 500 restore_verification_failed: %d %v", rr.code, rr.body)
+	}
+	if rr.body["verifyPhase"] != "new_content" || rr.body["rolledBack"] != true || rr.body["writesFrozen"] != false {
+		t.Fatalf("bad new content + verified rollback should phase=new_content rolledBack=true writesFrozen=false: %v", rr.body)
+	}
+	ar := <-approveCh
+	if ar.code != 200 {
+		t.Fatalf("queued approve should succeed once after verified rollback: %d %v", ar.code, ar.body)
+	}
+	if err := <-appendCh; err != nil {
+		t.Fatalf("queued AppendEvent should succeed once after verified rollback: %v", err)
+	}
+	got := r3v3TaskState(t, s, targetID)
+	if got.Status != core.TaskApproved {
+		t.Fatalf("queued approval should persist after verified rollback: %+v", got)
+	}
+	evs := recentEventsByKind(t, s, "r3v6_after_verified_rollback")
+	if len(evs) != 1 {
+		t.Fatalf("queued event should be appended once, got %d", len(evs))
+	}
+	if !r3v5HasEvent(t, s, "backup_restore_verification_failed") {
+		t.Fatalf("verification failure audit event missing")
+	}
+	if s.Store.WritesFrozen() {
+		t.Fatalf("should be unfrozen after verified rollback")
+	}
+	if code, hb := get(t, s, "/api/health"); code != 200 || hb["ok"] != true {
+		t.Fatalf("health should be 200 after verified rollback: %d %v", code, hb)
+	}
+	if res, err := s.Store.VerifyAuditChain(); err != nil || !res.OK {
+		t.Fatalf("audit chain should verify: %v %+v", err, res)
+	}
+}
+
+// C26：新内容坏审计链 → 受控回滚并核验 → 解冻；排队写各一次。
+func TestR3V6_C26_BadAuditChainNewContentRollsBackVerified(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	backupTaskID := r3v3CreatePending(t, s, "R3V6-C26-坏链-备份中", map[string]int{"cpu": 1}, nil)
+	if err := s.Store.AppendEvent("r3v6_pre_event", "test", `{"pre":true}`, "2026-11-30T10:00:00"); err != nil {
+		t.Fatal(err)
+	}
+	badName, badPath := r3v6PlainBackup(t, s)
+	r3v6SQL(t, badPath, `UPDATE events SET event_hash='deadbeef' WHERE id=(SELECT MAX(id) FROM events)`)
+	targetID := r3v3CreatePending(t, s, "R3V6-C26-坏链-目标", map[string]int{"cpu": 1}, nil)
+	_ = backupTaskID
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	store.SetRestorePreFreezeSyncHookForTest(func() {
+		once.Do(func() { close(entered) })
+		<-release
+	})
+	defer store.SetRestorePreFreezeSyncHookForTest(nil)
+	restoreCh := make(chan r3v3Result, 1)
+	go func() {
+		c, b := post(t, s, "/api/restore", map[string]any{"name": badName})
+		restoreCh <- r3v3Result{c, b}
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sync hook not reached")
+	}
+	approveCh := make(chan r3v3Result, 1)
+	go func() {
+		c, b := post(t, s, "/api/approve", map[string]any{"id": targetID, "ttlMin": 5})
+		approveCh <- r3v3Result{c, b}
+	}()
+	appendCh := make(chan error, 1)
+	go func() {
+		appendCh <- s.Store.AppendEvent("r3v6_bad_chain_after", "test", `{"x":1}`, "2026-11-30T10:00:00")
+	}()
+	time.Sleep(300 * time.Millisecond)
+	close(release)
+	rr := <-restoreCh
+	if rr.code != 500 || rr.body["error"] != "restore_verification_failed" || rr.body["verifyPhase"] != "new_content" || rr.body["rolledBack"] != true || rr.body["writesFrozen"] != false {
+		t.Fatalf("bad audit chain should verify-fail then rollback verified: %d %v", rr.code, rr.body)
+	}
+	if ar := <-approveCh; ar.code != 200 {
+		t.Fatalf("queued approve after verified rollback: %d %v", ar.code, ar.body)
+	}
+	if err := <-appendCh; err != nil {
+		t.Fatalf("queued AppendEvent after verified rollback: %v", err)
+	}
+	if evs := recentEventsByKind(t, s, "r3v6_bad_chain_after"); len(evs) != 1 {
+		t.Fatalf("queued event should be once, got %d", len(evs))
+	}
+	if res, err := s.Store.VerifyAuditChain(); err != nil || !res.OK {
+		t.Fatalf("audit chain should verify after rollback: %v %+v", err, res)
+	}
+	if s.Store.WritesFrozen() {
+		t.Fatalf("should be unfrozen")
+	}
+}
+
+// C26：新内容坏 + 回滚目标（pre）也坏 → 回滚目标核验失败，保持冻结；排队写全拒。
+func TestR3V6_C26_BadRollbackTargetStaysFrozen(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	backupTaskID := r3v3CreatePending(t, s, "R3V6-C26-坏回滚-备份中", map[string]int{"cpu": 1}, nil)
+	badName, badPath := r3v6PlainBackup(t, s)
+	r3v6SQL(t, badPath, `UPDATE tasks SET data='{' WHERE rowid=(SELECT MIN(rowid) FROM tasks)`)
+	targetID := r3v3CreatePending(t, s, "R3V6-C26-坏回滚-目标", map[string]int{"cpu": 1}, nil)
+	// 主库也被破坏：pre-restore 快照（回滚目标）将包含坏 JSON。
+	r3v6SQL(t, s.Store.Path(), `UPDATE tasks SET data='{' WHERE id=?`, backupTaskID)
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	store.SetRestorePreFreezeSyncHookForTest(func() {
+		once.Do(func() { close(entered) })
+		<-release
+	})
+	defer store.SetRestorePreFreezeSyncHookForTest(nil)
+	restoreCh := make(chan r3v3Result, 1)
+	go func() {
+		c, b := post(t, s, "/api/restore", map[string]any{"name": badName})
+		restoreCh <- r3v3Result{c, b}
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sync hook not reached")
+	}
+	approveCh := make(chan r3v3Result, 1)
+	go func() {
+		c, b := post(t, s, "/api/approve", map[string]any{"id": targetID, "ttlMin": 5})
+		approveCh <- r3v3Result{c, b}
+	}()
+	appendCh := make(chan error, 1)
+	go func() {
+		appendCh <- s.Store.AppendEvent("r3v6_bad_rollback_queued", "test", `{"x":1}`, "2026-11-30T10:00:00")
+	}()
+	time.Sleep(300 * time.Millisecond)
+	close(release)
+	rr := <-restoreCh
+	if rr.code != 500 || rr.body["error"] != "restore_verification_failed" {
+		t.Fatalf("bad rollback target should 500 restore_verification_failed: %d %v", rr.code, rr.body)
+	}
+	if rr.body["verifyPhase"] != "rollback_target" || rr.body["writesFrozen"] != true || rr.body["rolledBack"] != true || rr.body["restartProtected"] != true {
+		t.Fatalf("bad rollback target should stay frozen with phase=rollback_target: %v", rr.body)
+	}
+	ar := <-approveCh
+	if ar.code != 503 || ar.body["error"] != "write_frozen" {
+		t.Fatalf("queued approve should be rejected while frozen: %d %v", ar.code, ar.body)
+	}
+	if err := <-appendCh; !errors.Is(err, store.ErrWritesFrozen) {
+		t.Fatalf("queued AppendEvent should be rejected while frozen: %v", err)
+	}
+	if r3v5HasEvent(t, s, "r3v6_bad_rollback_queued") {
+		t.Fatalf("queued event must not land in frozen DB")
+	}
+	if code, hb := get(t, s, "/api/health"); code != 503 || hb["writesFrozen"] != true {
+		t.Fatalf("health should be 503 frozen: %d %v", code, hb)
+	}
+	if !s.Store.WritesFrozen() {
+		t.Fatalf("should remain frozen")
+	}
+	// 仅测试收尾：清冻结算子（临时 DB）。
+	_ = s.Store.ClearWriteFreeze()
+}
+
+// C27：recover 独占工作目录/out 边界/重复运行/同名异源不截断/原件摘要/关键内容/坏源。
+func TestR3V6_C27_RecoverWorkDirIdentityAndIntegrity(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	const title = "R3V6-C27-任务"
+	id := r3v3CreatePending(t, s, title, map[string]int{"cpu": 1}, nil)
+	name, srcPath := r3v6PlainBackup(t, s)
+	srcHashBefore := r3v6SHA(t, srcPath)
+	dir := filepath.Dir(srcPath)
+
+	// 1) 合法：新 WorkDir + 默认 Out；标题关键内容正确；原件摘要不变。
+	work1 := filepath.Join(t.TempDir(), "work1")
+	res, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work1, ExpectTitles: map[string]string{id: title}})
+	if err != nil {
+		t.Fatalf("legal recover failed: %v", err)
+	}
+	if res.Out != filepath.Join(work1, "candidate.db") || res.TitleChecks != 1 || !res.IntegrityOK || !res.ReopenOK {
+		t.Fatalf("legal recover result unexpected: %+v", res)
+	}
+	if got := r3v6SHA(t, srcPath); got != srcHashBefore {
+		t.Fatalf("source changed after recover")
+	}
+
+	// 2) 同 WorkDir 重复运行 → 拒绝（独占新建，不复用/不覆盖）。
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work1}); err == nil {
+		t.Fatalf("reusing work-dir must be rejected")
+	}
+
+	// 3) Out 越界（不在 WorkDir 内）→ 拒绝。
+	work2 := filepath.Join(t.TempDir(), "work2")
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work2, Out: filepath.Join(t.TempDir(), "evil.db")}); err == nil {
+		t.Fatalf("out outside work-dir must be rejected")
+	}
+
+	// 4) Out 与预置暂存/输入重合（engine/backups、input）→ 拒绝。
+	work3 := filepath.Join(t.TempDir(), "work3")
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work3, Out: filepath.Join(work3, "engine", "backups", name)}); err == nil {
+		t.Fatalf("out inside engine/backups must be rejected")
+	}
+	work4 := filepath.Join(t.TempDir(), "work4")
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work4, Out: filepath.Join(work4, "input", name)}); err == nil {
+		t.Fatalf("out inside input/ must be rejected")
+	}
+
+	// 5) WorkDir 位于恢复源目录内 → 拒绝（不写原现场）。
+	srcDirWork := filepath.Join(dir, "nested-work")
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: srcDirWork}); err == nil {
+		t.Fatalf("work-dir inside source dir must be rejected")
+	}
+
+	// 6) 同名异源：另一目录同名文件（不同标题）；不能截断/覆盖第一份；第一份摘要不变。
+	otherDir := t.TempDir()
+	otherPath := filepath.Join(otherDir, name)
+	raw, err := os.ReadFile(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(otherPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r3v6SQL(t, otherPath, `UPDATE tasks SET data = REPLACE(data, ?, ?) WHERE id=?`, title, "R3V6-C27-异源", id)
+	otherHashBefore := r3v6SHA(t, otherPath)
+	work5 := filepath.Join(t.TempDir(), "work5")
+	res2, err := backup.RecoverIsolated(backup.RecoverOptions{From: otherPath, WorkDir: work5, ExpectTitles: map[string]string{id: "R3V6-C27-异源"}})
+	if err != nil {
+		t.Fatalf("same-name other source recover failed: %v", err)
+	}
+	if res2.FromSHA256 != otherHashBefore {
+		t.Fatalf("other source digest mismatch: %s vs %s", res2.FromSHA256, otherHashBefore)
+	}
+	if r3v6SHA(t, srcPath) != srcHashBefore || r3v6SHA(t, otherPath) != otherHashBefore {
+		t.Fatalf("same-name sources must both remain unchanged")
+	}
+	// 第一份候选仍是原内容（未被异源截断/覆盖）：其 title 校验仍通过。
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: otherPath, WorkDir: filepath.Join(t.TempDir(), "work6"), ExpectTitles: map[string]string{id: title}}); err == nil {
+		t.Fatalf("expect-title mismatch must fail")
+	}
+
+	// 7) 关键内容（标题）不符 → 失败，不返回候选；work-dir 保留现场；原件不变。
+	work7 := filepath.Join(t.TempDir(), "work7")
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work7, ExpectTitles: map[string]string{id: "错误标题"}}); err == nil {
+		t.Fatalf("wrong expected title must fail")
+	}
+	if _, err := os.Stat(work7); err != nil {
+		t.Fatalf("failed work-dir should be retained for forensics: %v", err)
+	}
+	if r3v6SHA(t, srcPath) != srcHashBefore {
+		t.Fatalf("source changed after failed recover")
+	}
+
+	// 8) 坏源（任务 JSON 损坏）→ 完整性/解码失败；不得返回可用候选。
+	badDir := t.TempDir()
+	badPath := filepath.Join(badDir, name)
+	if err := os.WriteFile(badPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r3v6SQL(t, badPath, `UPDATE tasks SET data='{' WHERE rowid=(SELECT MIN(rowid) FROM tasks)`)
+	badHashBefore := r3v6SHA(t, badPath)
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: badPath, WorkDir: filepath.Join(t.TempDir(), "work8")}); err == nil {
+		t.Fatalf("corrupt source must fail")
+	}
+	if r3v6SHA(t, badPath) != badHashBefore {
+		t.Fatalf("bad source changed")
+	}
+
+	// 9) 自定义 Out 在 work-dir 根内 → 允许。
+	work9 := filepath.Join(t.TempDir(), "work9")
+	out9 := filepath.Join(work9, "custom.db")
+	res9, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work9, Out: out9})
+	if err != nil || res9.Out != out9 {
+		t.Fatalf("custom out inside work-dir should work: %v %+v", err, res9)
+	}
+}
+
+// C28：mode=memory 按明确打开写法判定；磁盘目录名含 mode=memory 仍持久/写哨兵；真正内存库不落文件。
+func TestR3V6_C28_ModeMemoryDetection(t *testing.T) {
+	// 磁盘路径：目录名含 mode=memory 的片段——必须按持久库处理。
+	dir := filepath.Join(t.TempDir(), "mode=memory")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dir, "arbiter.db")
+	db, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.FreezeWrites("C28 磁盘库"); err != nil {
+		t.Fatalf("freeze disk db: %v", err)
+	}
+	if !db.RestartProtected() {
+		t.Fatalf("disk db with mode=memory in dir must write sentinel / be restart-protected")
+	}
+	if _, err := os.Stat(dbPath + ".write-frozen"); err != nil {
+		t.Fatalf("sentinel missing for disk db with mode=memory dir: %v", err)
+	}
+	_ = db.Close()
+	if db2, err := store.Open(dbPath); err == nil {
+		_ = db2.Close()
+		t.Fatalf("disk db with sentinel must refuse Open")
+	} else if !errors.Is(err, store.ErrWritesFrozen) {
+		t.Fatalf("Open should return ErrWritesFrozen: %v", err)
+	}
+
+	// 真正内存库：不落哨兵；重启保护不成立（仅内存冻结）。
+	mem, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open memory db: %v", err)
+	}
+	if err := mem.FreezeWrites("C28 内存库"); err != nil {
+		t.Fatalf("freeze memory db: %v", err)
+	}
+	if mem.RestartProtected() {
+		t.Fatalf("in-memory db must not claim restart protection")
+	}
+	if frozen, _ := mem.WriteFreezeInfo(); !frozen {
+		t.Fatalf("memory db should still be frozen in-process")
+	}
+	if err := mem.ClearWriteFreeze(); err != nil {
+		t.Fatalf("clear memory freeze: %v", err)
+	}
+	_ = mem.Close()
+}
+
+// C29：直连 Store 的 calendar 校历 / status-overrides 冻结错误映射 503 write_frozen；
+// health 概括不再承诺“所有写入口 503”。
+func TestR3V6_C29_DirectWriterFreezeMapping(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	if err := s.Store.FreezeWrites("C29 测试"); err != nil {
+		t.Fatalf("freeze: %v", err)
+	}
+	defer func() { _ = s.Store.ClearWriteFreeze() }()
+
+	code, body := post(t, s, "/api/status-overrides", map[string]any{
+		"title": "C29 冻结写", "date": "2026-12-01", "start": "10:00", "end": "11:00", "status": "reserved",
+	})
+	if code != 503 || body["error"] != "write_frozen" || body["writesFrozen"] != true || body["restartProtected"] != true {
+		t.Fatalf("status-overrides create should 503 write_frozen: %d %v", code, body)
+	}
+	code, body = doAPI(t, s, http.MethodPut, "/api/calendar", schoolCalPayload, true)
+	if code != 503 || body["error"] != "write_frozen" || body["writesFrozen"] != true {
+		t.Fatalf("calendar PUT should 503 write_frozen: %d %v", code, body)
+	}
+	code, body = post(t, s, "/api/status-overrides/delete", map[string]any{"id": "ovr-nope"})
+	if code != 503 || body["error"] != "write_frozen" || body["writesFrozen"] != true {
+		t.Fatalf("status-overrides delete should 503 write_frozen: %d %v", code, body)
+	}
+	code, hb := get(t, s, "/api/health")
+	if code != 503 || hb["writesFrozen"] != true {
+		t.Fatalf("frozen health should be 503: %d %v", code, hb)
+	}
+	if detail, _ := hb["detail"].(string); detail != "" && (contains(detail, "写入口返回 503") && !contains(detail, "未逐一覆盖")) {
+		t.Fatalf("health wording should not claim all write endpoints return 503: %s", detail)
+	}
+}

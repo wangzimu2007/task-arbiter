@@ -117,9 +117,36 @@ func SetAuditUnderMaintenanceFailHookForTest(err error) {
 
 // ---------- 路径/检查 ----------
 
+// isMemoryPath 按**明确的打开写法**判内存库，不按路径子串（R3-V6 C28 / C1 P2）：
+//   - 仅 `:memory:`、`file::memory:`（可带 ?cache=...）、或 `file:` URI 且 query 显式含
+//     `mode=memory` 才视为内存库；
+//   - 普通磁盘路径（哪怕目录名含 "mode=memory"）一律按持久库处理，必须落哨兵/重启预检。
+func isMemoryPath(path string) bool {
+	p := strings.TrimSpace(path)
+	if p == ":memory:" {
+		return true
+	}
+	if !strings.HasPrefix(p, "file:") {
+		return false
+	}
+	rest := strings.TrimPrefix(p, "file:")
+	if strings.HasPrefix(rest, ":memory:") {
+		return true
+	}
+	if i := strings.Index(rest, "?"); i >= 0 {
+		query := rest[i+1:]
+		for _, part := range strings.Split(query, "&") {
+			if strings.EqualFold(part, "mode=memory") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // freezeFilePath 返回停写哨兵路径；内存库/空路径不落哨兵。
 func freezeFilePath(path string) string {
-	if path == "" || strings.HasPrefix(path, ":memory:") || strings.Contains(path, "mode=memory") {
+	if path == "" || isMemoryPath(path) {
 		return ""
 	}
 	return path + ".write-frozen"
