@@ -2794,3 +2794,43 @@ digest 09:00:05 跑过（`jsonl` 0 字节、`state` 51 字节）；`/api/state.r
 | U13 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-18，谷时结束）· R3-V3 复核有限接收（未部署）、R3-V4 收口交付待 C1 复核
+
+12-18 09:00–14:00：C1 复核 R3-V3 回来（`limited_acceptance`、`deployment_authorized:false`、`promotion_authorized:false`）→
+**12:05 检查点未部署**（live 保持 `e1e02cd`）；按用户授权“只做隔离验收，不部署生产、不推广、不 R4”收口 R3-V4：
+`491df76`（C11/C15/C16/C14）+ `4fcadb6`（C10 双失败停写/审计旁路 + C16 yield/renew 白名单），
+CI `50222947591`/`50226108902` 均 success，C10 隔离 3 PASS；**已交 C1 复核，仍未部署**。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 10:28 | **C1 复核 R3-V3**：`limited_acceptance`（原 9 项按原例接收）；`deployment_authorized:false`、`promotion_authorized:false`；可先隔离验收 | `20261218_Arbiter_R3V3_FixReview_v1.md` |
+| 12:05 | **检查点未部署**：C1 不授权 + 用户未另行决定；AUTONOMY 自动部署门禁不满足；live 保持 `e1e02cd`；未备份/未重启；生产快照 canRun=false、leases=0、pending=0、tasks=779、signinDone=1 | 摘要 12:35；`.handoff/20261218-1235-R3-V3复核接收与R3-V4收口.md` |
+| 12:28–12:55 | A-1 写 C1 复核接收回执 `20261218_Arbiter_A1_R3V3_ReviewReceipt_v1.md`；**R3-V4 收口 `491df76`**：C11 旧组合归一化/重批、grant/前台授权清失效标记；C15 自动让路兼容；C14 速率超预算零让路；C16 yield/renew 脱敏 + MCP 混用 unknown；clean 全量 exit 0（38 包）/vet 0；CI `50222947591` success；记录 `docs/R3-V4-CLOSURE.md` | 摘要 12:35/12:55 |
+| 12:51–13:45 | **用户授权 R3-V4**（隔离验收、不部署/不推广/不 R4；live 保持 `e1e02cd`；抄 A-2）→ `4fcadb6`（C10 双失败停写/审计旁路/人工恢复 + C16 yield/renew 白名单）；clean 全量 exit 0/vet 0；C10 隔离 3 PASS；CI `50226108902` success；交付 C1 | 摘要 13:55；`.handoff/20261218-1345-R3-V4收口交付.md` |
+
+**线上（14:00 实测）**：health **`e1e02cd`** pid 43992 uptime 41218s ≈11.45h（02:33 起未重启）；
+`main` = `abff1c7`、未 push=**0**、工作树干净；`canRun=true`（free 到 16:05）；
+tasks=780、approved=13、pending=0、leases=0；09:30 后无 error/warn；digest 14:00:05 跑过、`jsonl` 0 字节（state 52 字节）；
+`/api/state.research` null、nextAt 12-24；`deferred\` 目录不存在。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R3-V4 待 C1 复核 + 用户裁定上线/后续** | `491df76`+`4fcadb6` 已交付、CI 均 success；**未部署**（live `e1e02cd`）、未推广/R4 | `.handoff/20261218-1345-R3-V4收口交付.md`；CI `50222947591`/`50226108902` | 等 C1 对 `4fcadb6` 复核；用户另定；未获明确指令前不部署 |
+| U2 | **R3-V4 只有隔离验收** | C10 限单进程/单写者隔离证据；跨进程/所有读/审计完全原子性未证明；双失败人工恢复未在独立机演练；未在生产注入故障 | `docs/R3-V4-CLOSURE.md` | 续证/C1 意见；上线前不做生产注入 |
+| U3 | **R3-V4 剩余未结项** | C17 两步/中断；C18 首版完整发行证据/签名/R3-V4 重打包（`release/67aa8a1` 不含 `491df76`/`4fcadb6`）；C12/C13 显式签到轻量边界/第三方首版；C16 旧客户端/旧 MCP 实际/通知诊断包；C11 未观察时钟边界；A5/B7/C1 异机/B6/NSIS 实机；部署/推广/R4 未授权 | `docs/R3-V4-CLOSURE.md`；state r3v4.remaining | 按用户/C1 安排 |
+| U4 | **R3-V3 复核“有限接收”** | `limited_acceptance`；`deployment_authorized:false`、`promotion_authorized:false`；12:05 未部署，live `e1e02cd` 保持 | 摘要 12:35；`20261218_Arbiter_R3V3_FixReview_v1.md` | 等 C1 对 R3-V4 复核；未获放行前不部署/推广 |
+| U5 | **R1 规划侧二期未回 / R2 复核未回** | Codex Closure2 ACCEPT；`r2ReviewPending=true`；R1→R2 证据增量 16 项已交 | `.handoff/autonomy-state.json` | 等回执/接续 |
+| U6 | **25 个 approved 删除不可恢复 / 自动清理仅预览** | 长期仅预览；执行须带 `status/olderThanMin/limit` 且只接受固定预览非空 IDs | `20261217-0046-清理-approved7d.md` | 确认接受；真删前先留快照 |
+| U7 | **T80** | nearest-rank P95 已合、CI 绿；`-race` 偶发未定论 | `316e8b4`；CI | 观察 CI |
+| U8 | **digest 多事件聚合仍未验** | 14:00 跑过、`jsonl` 0 字节、state 52 字节 | `data\logs\daily-digest.jsonl` | 造 3 条（同 taskId×2 + 另 taskId×1）验只发一条+去重 |
+| U9 | **research / 新主题待用户** | `/api/state.research` null；nextAt=12-24 12:05 未到期；新主题“模块 manifest 落地/Windows 硬配额”待拍板 | `.handoff/autonomy-state.json` research | 12-24 到期跑；先定真相源；新主题待用户定 |
+| U10 | 11:47（12-16）未记录重启 | 仍未查清（部署日志 10:47/pid 22836 vs 当时 pid 6608） | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U11 | 45 条 lint 债 / soak 无新一轮 / 真实大模型 grant+start 未跑 / 桌面托盘 toast 未手验 / pin `6398f4c6` 未动 / `deferred\` 目录已不存在（旧 12-07 记录不见、无删除记录） | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U12 | **Server酱旧 SendKey 仍未吊销**（延续，安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

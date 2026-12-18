@@ -941,3 +941,11 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（09:00）：/api/health → `e1e02cd`、pid 43992、uptime ≈6.4h（02:33 起）；`main`=`27f1efc`；未 push=0；`canRun=false`（保留段 09:00–13:50，下一 free 13:50–16:05）；tasks=777、approved=13、pending=0、leases=0；03:45 后无 error/warn 日志；digest 09:00:05 跑过、`jsonl` 0 字节；`/api/state.research` null；`deferred\` 目录已不存在。
 - 未验证：U1 **R3-V3 待 C1 复核+用户决定上线（未部署）**｜U2 R3-V3 缺独立端到端/生产实证｜U3 R3-V3 残留未结项（A5/B7/换机/B6/NSIS 实机/C3 边界/signin 轻量/旧 MCP 进程）｜U4 R3-V2 复核“有限接收”（9 FAIL 未全闭、不放行推广）｜U5 R1 规划侧二期未回｜U6 R2 复核/接续未回｜U7 25 个 approved 删除不可恢复/自动清理仅预览｜U8 T80 `-race` 偶发｜U9 digest 0 样本｜U10 research 两套真相/新主题待用户｜U11 11:47 未记录重启｜U12 45 条 lint 债/soak/大模型 grant+start/桌面 toast/pin 未动/deferred 目录消失｜U13 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-18 14:00 谷时收工
+
+- **C1 复核 R3-V3**：`limited_acceptance`、`deployment_authorized:false`、`promotion_authorized:false`；**12:05 检查点未部署**（C1 不授权 + 用户未另行决定），live 保持 `e1e02cd`；生产快照 canRun=false、leases=0、pending=0、tasks=779。
+- **R3-V4 收口**（用户授权：只做隔离验收、不部署生产、不推广、不 R4；live 保持 `e1e02cd`）：`491df76`（C11/C15/C16/C14）+ `4fcadb6`（C10 双失败停写/审计旁路/人工恢复 + C16 yield/renew 白名单）；clean `4fcadb6` 全量 exit 0（38 包）/vet 0；C10 隔离 3 PASS；CI `50222947591`/`50226108902` success；交付 C1 `20261218_Arbiter_A1_R3V4_Delivery_v1.md`；**未部署**。
+- 线上（14:00）：/api/health → `e1e02cd`、pid 43992、uptime ≈11.45h（02:33 起未重启）；`main`=`abff1c7`；未 push=0；`canRun=true`（free 到 16:05）；tasks=780、approved=13、pending=0、leases=0；09:30 后无 error/warn；digest 14:00:05 跑过、`jsonl` 0 字节；`/api/state.research` null。
+- 未验证：U1 **R3-V4 待 C1 复核+用户裁定上线（未部署）**｜U2 R3-V4 只有隔离验收（C10 跨进程/原子性未证）｜U3 R3-V4 剩余未结项（C17/C18/R3-V4 重打包/signin 轻量/旧客户端旧 MCP/时钟边界/异机/NSIS/部署推广 R4）｜U4 R3-V3 复核 limited_acceptance 未部署｜U5 R1 规划侧二期未回 / R2 复核未回｜U6 25 个 approved 删除不可恢复/自动清理仅预览｜U7 T80 `-race` 偶发｜U8 digest 0 样本｜U9 research 两套真相/新主题待用户｜U10 11:47 未记录重启｜U11 45 条 lint 债/soak/大模型/桌面 toast/pin 未动/deferred 目录消失｜U12 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

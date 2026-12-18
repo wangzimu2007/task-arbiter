@@ -19,3 +19,5 @@
 - **2026-12-17 14:00**：谷时收工卡（20261217-1400-wrapup）：12:05 部署 S1/S2/C1/C2（e29969e）、到期调研完成（nextAt 12-24）、13:49 R1 收尾上线 07b9d63（cleanup []、T80 nearest-rank）；待 Codex 收尾复核；自动清理仅预览。
 
 - **2026-12-18 09:00**：谷时收工卡（20261218-0900-wrapup）：R1 正式关闭；矩阵 v3 暂停入 R2；R3-V2 上线 e1e02cd；R3-V3 全量实现完成 CI 绿 checklist PASS-WITH-WARN，待 C1 复核+用户决定部署（live 仍 e1e02cd）。
+
+- **2026-12-18 14:00**：谷时收工卡（20261218-1400-wrapup）：C1 复核 R3-V3 为 limited_acceptance（12:05 未部署，live e1e02cd）；R3-V4 收口 491df76+4fcadb6（C11/C15/C16/C10+C14）CI 均绿、C10 隔离 3 PASS，已交 C1 复核；等用户裁定。

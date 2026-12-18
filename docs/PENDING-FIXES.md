@@ -1453,3 +1453,22 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` 仍 null；新主题“模块 manifest 落地/Windows 硬配额”待用户拍板。
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动 / `deferred\` 目录已不存在（旧记录不见、无删除记录）**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-18 14:00（谷时收工；R3-V3 复核有限接收未部署、R3-V4 收口交付待 C1 复核）
+
+- [ ] **P1 R3-V4 待 C1 复核 + 用户裁定上线/后续**：`491df76`（C11/C15/C16/C14）+ `4fcadb6`（C10 + C16 白名单）；
+  CI `50222947591`/`50226108902` success；**未部署**（live `e1e02cd`）、未推广/R4。
+- [ ] **P2 R3-V4 只有隔离验收**：C10 单进程/单写者隔离；跨进程/所有读/审计完全原子性未证明；
+  双失败人工恢复未在独立机演练；未在生产注入故障。
+- [ ] **P2 R3-V4 剩余未结项**：C17 两步/中断；C18 首版完整发行证据/签名/R3-V4 重打包；
+  C12/C13 显式签到轻量边界/第三方首版；C16 旧客户端/旧 MCP 实际/通知诊断包；C11 未观察时钟边界；
+  A5/B7/C1 异机/B6/NSIS 实机；部署/推广/R4 未授权。
+- [x] **C1 复核 R3-V3 为 `limited_acceptance`**（`deployment_authorized:false`、`promotion_authorized:false`；
+  12:05 检查点未部署，live `e1e02cd` 保持）。
+- [ ] **P2 R1 规划侧二期未回 / R2 复核未回**（`r2ReviewPending=true`；证据增量 16 项已交）。
+- [ ] **P2 25 个 approved 被删不可恢复 / 自动清理仅预览**（执行须带 status/olderThanMin/limit 且只接受固定预览非空 IDs）。
+- [ ] **P2 T80**：nearest-rank P95 已合、CI 绿；`-race` 偶发未定论。
+- [ ] **P2 digest 多事件聚合仍未验**（14:00 跑过、`jsonl` 0 字节、state 52 字节）。
+- [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` 仍 null；新主题“模块 manifest 落地/Windows 硬配额”待用户拍板。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动 / `deferred\` 目录已不存在（旧记录不见、无删除记录）**：延续。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
