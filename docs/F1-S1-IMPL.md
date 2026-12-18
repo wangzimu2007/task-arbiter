@@ -40,7 +40,7 @@
 ## 2. 验证（`lease-cf205aee` 内）
 
 - Go：`TestClassify|TestForeign` 定向通过；全量 `go test -mod=readonly -p 1 -count=1 -timeout=900s ./cmd/... ./internal/...` **38 包 exit 0**；`go vet` **0**。
-- 前端：`node notify.test.js` **181 passed/0 failed**；`node foreign.test.js` **45 passed/0 failed**；`node i18n.test.js` 82 passed/2 failed（既有，未新增）。
+- 前端：`node notify.test.js` **181 passed/0 failed**；`node foreign.test.js` **49 passed/0 failed**（含首次静默 gating 静态断言）；`node i18n.test.js` 82 passed/2 failed（既有，未新增）。
 - 证据：`E:\task-arbiter-r3-v1\evidence\raw\f1-isolated.log`、`f1-full-tests.log`、`f1-vet.log`、`f1-vet-exit.txt`、`f1-notify-test.log`、`f1-foreign-test.log`、`f1-i18n-test.log`。
 - 独立 verifier：`verifier-f1`（fresh、只读；见回执/state）；CI：待 push 后。
 
@@ -48,3 +48,9 @@
 
 - 高置信只表工具角色、不证明正在自动化；低置信/改名工具/宿主脚本可能漏提醒（面板仍按旧入选范围显示）；旧桌面+新服务旧通知仍可能误报（不伪造登记/保护/忽略）；旧 MCP/严格消费者未全部验证；S1 不采集 cmdline；unknown 仅旧入选条件、不通知；无第二通知/无“全部提醒”开关；不预置忽略/不改设置；不部署/不真实外发/不改现场/不启动 R4/不混 R3-V6；live `e1e02cd`。
 - 未做：S2（cmdline/执行器主动声明）、S3（额外通知开关/资源压力告警）；真实桌面弹窗/系统 toast/微信未发送（无真实外发授权）；C31 等 R3-V7 项不变。
+
+## 4. 独立 verifier 与修正（2026-12-19 00:0x）
+
+- `verifier-f1`（fresh、只读）首轮 `bc0d203`：**REJECT**，仅 §4 阻断：`__notifyForeignScan` 任何首次调用都把 `foreignReady` 置真；启动时语言重绘 `{items:[]}` / 扫描关闭空结果可抢先完成“首次静默”，首轮真实扫描把既有合格 `BetterGI.exe` 当新项通知（verifier overlay 复现）。§2/§3/§5 未阻断（非阻塞：AutoHotkey64/32、Yuanshen/NemuPlayer 等未列入精确名；测试覆盖缺口；notify.test 尾随空格）。
+- 修正（本次提交）：`renderForeign(data, opts)` 仅真实扫描调用通知（`__foreignLangRefresh` 传 `{notify:false}`）；`refreshForeign` 传 `{scan:true, notify:foreignScanEnabled, enabled:foreignScanEnabled}`；`__notifyForeignScan(data, meta)` 要求 `meta.scan===true && meta.enabled===true` 且 `items.length>0` 才可 seed；空快照/关闭/失败/重绘不置 `foreignReady`；`notify.test.js` 静态断言更新；`foreign.test.js` 增 4 条 gating 断言（49 PASS）；清理尾随空格。
+- 修正后：`notify.test.js` 181/0、`foreign.test.js` 49/0；Go 全量/前端未受产品 Go 改动影响（前次 38 包/vet0）；待 verifier 复检与 CI。

@@ -15584,11 +15584,12 @@ function auditCategoryLabel(cat, tf) {
       return { text: t("foreign.unregistered"), cls: (p.notifyEligible === true) ? "foreign-warn" : "muted" };
     };
 
-    function renderForeign(data) {
+    function renderForeign(data, opts) {
       window.__lastForeignData = data;   // T26：语言切换时用它重画（不重新枚举进程）
-      // T35：把每次检测结果交给通知中心（新的未登记进程 → 通知；首次只记名单）
-      if (window.__notifyForeignScan) {
-        try { window.__notifyForeignScan(data); } catch (e) { /* 通知失败不影响检测展示 */ }
+      // T35/F1-S1：只有真实扫描结果才交给通知中心；重绘（notify:false）不参与首次静默。
+      const notifyAllowed = !opts || opts.notify !== false;
+      if (notifyAllowed && window.__notifyForeignScan) {
+        try { window.__notifyForeignScan(data, opts || {}); } catch (e) { /* 通知失败不影响检测展示 */ }
       }
       const tbody = $("foreignRows");
       if (!tbody) return;
@@ -15629,7 +15630,8 @@ function auditCategoryLabel(cat, tf) {
     async function refreshForeign() {
       try {
         const raw = await App().GetForeignProcesses();
-        renderForeign(JSON.parse(raw));
+        // F1-S1：标记真实扫描来源与启用状态；通知层据此决定是否可作为首次有效快照。
+        renderForeign(JSON.parse(raw), { scan: true, notify: foreignScanEnabled, enabled: foreignScanEnabled });
       } catch (err) {
         const status = $("foreignStatus");
         if (status) status.textContent = t("mode.readFailed");
@@ -15638,7 +15640,8 @@ function auditCategoryLabel(cat, tf) {
     }
 
     // T26：语言切换时用缓存数据重画
-    window.__foreignLangRefresh = () => renderForeign(window.__lastForeignData || { items: [] });
+    window.// F1-S1：语言切换/初始化重绘只画表，不把空快照或旧快照交给通知中心。
+    window.__foreignLangRefresh = () => renderForeign(window.__lastForeignData || { items: [] }, { notify: false });
     async function saveForeignSettings() {
       const body = {
         foreignScanEnabled: !!($("setForeignScan") && $("setForeignScan").checked),
@@ -16942,8 +16945,13 @@ function auditCategoryLabel(cat, tf) {
     }
 
     // ---------- 外部占用检测回调：新的未登记进程 ----------
-    window.__notifyForeignScan = (data) => {
+    window.__notifyForeignScan = (data, meta) => {
       try {
+        // F1-S1 / C1 §4：只有真实且已启用的扫描、且快照非空时才可作为首次有效快照；
+        // 语言切换/初始化重绘、扫描关闭空结果、失败后的空重绘都不能冒充首次静默。
+        if (!meta || meta.scan !== true || meta.enabled !== true) return;
+        const items = (data && Array.isArray(data.items)) ? data.items : [];
+        if (!items.length) return;
         if (!foreignReady) {
           // 首次只记名单（已登记/忽略的由 notifyForeignEntries 过滤），不报历史进程
           foreignReady = true;

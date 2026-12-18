@@ -236,7 +236,7 @@ eq('模式切换只记一条 info（静默类型）', modeEntries.map((x) => [x.
   const highRow = { name: 'late.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true };
   eq('低转高后可提醒', u.notifyForeignEntries(lowR.seen, { items: [highRow] }, '2026-12-02T10:00:01').entries.map((x) => x.id), ['state:foreign:late.exe']);
   eq('名单最多保留 200 个', u.notifyForeignEntries(new Array(200).fill('x'), { items: [] }, '2026-12-02T10:00:00').seen.length, 200);
-  
+
 // ---------- 8) 持久化：规范化 / 去重 / 上限 / 已读 ----------
 const rawStore = {
   items: [
@@ -337,7 +337,7 @@ has('调桌面绑定 App.WechatPush 发微信', /\.WechatPush\(txt\.title, txt\.
 has('前端不直接 fetch 外网（微信走桌面绑定）', /只接受 https:/); // 占位：见下方 lacks
 lacks('通知脚本里没有直接 fetch 外网', /fetch\(\s*["']https?:/);
 has('外部检测回调接线', /__notifyForeignScan/);
-has('外部检测脚本调用通知中心', /window\.__notifyForeignScan\(data\)/);
+has('外部检测脚本调用通知中心', /window\.__notifyForeignScan\(data/);
 has('语言切换后重画面板', /onLangChange\(\(\) => \{ renderAll\(\); \}\)/);
 // T36：微信 URL 读回脱敏 / 写时才发 / 显式清除
 has('微信 URL 输入框不回填服务端值', /if \(input && document\.activeElement !== input && !wechatDirty\) input\.value = "";/);

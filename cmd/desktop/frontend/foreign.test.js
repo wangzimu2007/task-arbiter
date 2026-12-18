@@ -82,6 +82,12 @@ hasIn('设置项:高占用未知进程文案', '同时显示高占用未知进�
 hasChunk('复选框变化即保存', /addEventListener\("change", saveForeignSettings\)/);
 hasChunk('保存时带两个字段', /foreignScanEnabled: !!\(\$?\("setForeignScan"\)/);
 
+// 7b) F1-S1：首次静默只由真实且已启用扫描的非空快照触发；重绘不通知、空快照不置 ready。
+has('重绘不通知', /notify: false/);
+has('真实扫描标记来源与启用状态', /scan: true, notify: foreignScanEnabled, enabled: foreignScanEnabled/);
+has('空快照不置 ready', /if \(!items\.length\) return;/);
+has('仅真实启用快照才 seed', /meta\.scan !== true \|\| meta\.enabled !== true/);
+
 // 8) 安全红线：这一段里没有任何结束/清理进程的调用（只匹配代码路径，不匹配说明文字）
 hasNotChunk('没有 kill 类调用', /\.kill\(|process\.kill|taskkill|TerminateProcess|pkill/i);
 hasNotChunk('没有 Stop-Process 调用', /Stop-Process/i);
