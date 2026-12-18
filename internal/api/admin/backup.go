@@ -229,9 +229,9 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// R3-V4 C10：写已冻结（恢复双失败后停写保全副本）时不再接受恢复/任何状态写；
-	// 必须先按人工恢复步骤处理（停服务→用 pre-restore 备份替换库→删除哨兵→启动）。
+	// 人工恢复说明已暂停（C1 R3-V4 复审）：不得直接按文件名替换主库/删除哨兵/解冻。
 	if frozen, reason := s.Store.WriteFreezeInfo(); frozen {
-		body := errBody("write_frozen", "写已冻结（恢复双失败后停写保全副本），需人工恢复；请按 docs/R3-V4-CLOSURE.md 停服务、用 pre-restore 备份替换数据库、删除 .write-frozen 哨兵后重启")
+		body := errBody("write_frozen", "写已冻结（恢复双失败后停写保全副本）；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V4-CLOSURE.md）")
 		body["writesFrozen"] = true
 		body["writeFreezeReason"] = reason
 		writeJSON(w, http.StatusServiceUnavailable, body)
@@ -261,7 +261,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		mrep, merr = s.Store.MigrateTo(store.SchemaVersion)
 		if merr != nil && pre != "" {
 			// 回滚仍在同一维护窗内：仍用 RestoreWith 走预检/解密/预备份/替换；若回滚本身
-			// 失败（如空间不足），保留 preRestoreBackup 供人工恢复，并如实返回 rollbackError。
+			// 失败（如空间不足），保留 preRestoreBackup 名供后续经复核的恢复评估（不得直接替库），并如实返回 rollbackError。
 			if _, rerr := m.RestoreWith(pre, ""); rerr != nil {
 				rollbackErr = rerr.Error()
 			} else {
@@ -325,7 +325,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		frozeNow := !rolledBack
 		if frozeNow {
-			detail += "；已停止写入以保全现场（write_frozen）；人工恢复：停服务→用恢复前备份 " + pre + " 替换数据库（清 -wal/-shm）→删除 <db>.write-frozen 哨兵→重启（详见 docs/R3-V4-CLOSURE.md）"
+			detail += "；已停止写入以保全现场（write_frozen）；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替换主库/删除哨兵/解除冻结）；请保留现场与恢复前备份名 " + pre + "，等待经复核的恢复方案（docs/R3-V4-CLOSURE.md）"
 		}
 		rec := map[string]any{
 			"name": name, "preRestoreBackup": pre, "error": merr.Error(),

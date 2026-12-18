@@ -128,7 +128,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			"commit":        build.Commit,
 			"uptimeSec":     int64(uptime / time.Second),
 			"writesFrozen":  true,
-			"detail":        "写已冻结（恢复双失败后停写保全副本），状态可读、写入口返回 503；请按 docs/R3-V4-CLOSURE.md 人工恢复",
+			"detail":        "写已冻结（恢复双失败后停写保全副本），状态可读、写入口返回 503；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V4-CLOSURE.md）",
 		})
 		return
 	}

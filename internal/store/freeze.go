@@ -15,8 +15,9 @@ package store
 //      AppendEvent/RestoreFrom/MigrateTo/Ensure*/WithMaintenance）返回 ErrWritesFrozen；
 //      读（Load/快照）仍可用；同时落哨兵文件 <db>.write-frozen，进程崩溃/重启后 Open
 //      检测到哨兵即拒绝启动（不写库），直到人工恢复并删除哨兵。
-//   2. 人工恢复：停服务 → 用 pre-restore 备份替换 arbiter.db（并清 -wal/-shm）→ 删除
-//      <db>.write-frozen → 启动；或在受控测试/运维里 ClearWriteFreeze() 后走受控恢复。
+//   2. 人工恢复说明已暂停（C1 R3-V4 复审）：默认 pre-restore 可能是加密封装，不能
+//      按文件名直接替换主库、删除哨兵/日志或解除冻结；保留现场与冻结，等待经复核的
+//      恢复方案。ClearWriteFreeze() 仅受控测试/隔离用，不是人工恢复指引。
 //   3. 审计旁路闸：AppendEvent 取 auditGate 读锁；WithMaintenance 取 auditGate 写锁
 //      （在 writeGate 之后），使维护期内直接 AppendEvent 等待维护结束，不再落入被恢复
 //      覆盖的窗口；若维护以双失败冻结结束，等待的 AppendEvent 醒来后返回 ErrWritesFrozen。
@@ -99,7 +100,7 @@ func (d *DB) initFreezeSentinel() error {
 	}
 	d.frozen.Store(true)
 	d.freezeReason.Store(reason)
-	return fmt.Errorf("%w：检测到停写哨兵 %s（%s）；人工恢复步骤见 docs/R3-V4-CLOSURE.md（停服务→用 pre-restore 备份替换库并清 -wal/-shm→删除哨兵→启动）",
+	return fmt.Errorf("%w：检测到停写哨兵 %s（%s）；人工恢复说明已暂停（默认 pre-restore 可能为加密封装，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（见 docs/R3-V4-CLOSURE.md）",
 		ErrWritesFrozen, d.freezeFile, reason)
 }
 
@@ -126,8 +127,8 @@ func (d *DB) FreezeWrites(reason string) error {
 	return nil
 }
 
-// ClearWriteFreeze 清除写冻结并删哨兵：仅用于人工恢复/隔离测试；生产人工恢复应先停服务
-// 并完成备份替换，再删哨兵启动；不要在双失败现场直接调用它继续写。
+// ClearWriteFreeze 清除写冻结并删哨兵：仅用于受控测试/隔离；不是人工恢复指引（C1
+// R3-V4 复审后已暂停直接替库说明）；双失败现场不得直接调用它继续写。
 func (d *DB) ClearWriteFreeze() error {
 	if d == nil {
 		return nil
