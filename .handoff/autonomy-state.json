@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T22:35:00+08:00",
+  "updatedAt": "2026-12-18T22:45:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v6-wait-c1 + f1-proposal-wait-c1-review",
+  "currentPhase": "r3-v6-review-received-wait-user-r3v7 + f1-proposal-wait-c1-review",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T22:35:00+08:00",
-    "summary": "用户“单独立项”→F1 外部进程检测误报调研+方案：只读代码/UI/通知/测试/文档 + 22:10 实时 11 条扫描（WuWa+/pythonw/echo_server/stopwatch/MuMu 辅助等误报；script 命令行生产死路）；推荐 A：role/confidence/API 只增/通知仅高置信 automation，不采集 cmdline（F1-S2）；写 repo 文档+INBOX 送审件+handoff；未改代码/未跑测试/未部署/未改设置；不混 R3-V6、不 R4；live e1e02cd；等 C1 F1 ScopeReview",
-    "next": "等 C1 F1 ScopeReview（定性/方案 A/B/API 兼容/通知策略/cmdline 范围）；用户批准后才实施；R3-V6 仍等 C1 正式复审；不部署/不切库/不推广/R4；live e1e02cd"
+    "at": "2026-12-18T22:45:00+08:00",
+    "summary": "C1 R3-V6 FixReview 到达（partial_acceptance；原 P1/C26 补证接收；新 P1 合法归还租约被当孤儿→健康原库误冻；C27 在线/离线/目录保护/补证精度 P2；C29 P3；C31 开放；不授权部署/切库/解冻/推广；待用户裁定）→ 核对 repay 契约/verify 误判；写接收回执+docs/R3-V7-SCOPE.md；未开工/未改代码/未跑测试/未部署；live e1e02cd；F1 独立立项仍等 C1 审核",
+    "next": "等用户裁定 R3-V7（①开工 C32/C33 优先+C34–C36 ②只做 C32/C33 ③先补 C31/其他 ④暂停）；等 C1 F1 ScopeReview；未获明确开工前不改代码/不跑测试/不部署/不切库/不解除冻结/不推广/R4；live e1e02cd；C31/C28 URI/C30/C24/C17/C18/C12/C13/C16/A5/B7/C1 异机/B6/NSIS 仍待"
   },
   "waitingUntil": "",
   "blockedReason": null,
@@ -927,7 +927,7 @@
     }
   },
   "r3v6": {
-    "status": "addendum-delivered-ci-green-wait-c1",
+    "status": "review-received-partial-wait-user-r3v7",
     "authorization": "用户 2026-12-18 20:2x 回复“开工”（C1 R3-V5 复审 + docs/R3-V6-SCOPE.md）；仅隔离修正/验收；不部署/不切库/不解除冻结/不推广/R4；live e1e02cd",
     "spec": "docs/R3-V6-SPEC.md",
     "impl": "docs/R3-V6-IMPL.md",
@@ -989,7 +989,21 @@
       "commit": "ff62f6d",
       "status": "success"
     },
-    "ff62f6d": "test-only P3 hardening: pre-only marker; schemaVersion mismatch isolates rep.OK; doc typo"
+    "ff62f6d": "test-only P3 hardening: pre-only marker; schemaVersion mismatch isolates rep.OK; doc typo",
+    "review": {
+      "at": "2026-12-18T22:23:00+08:00",
+      "review": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261218_Arbiter_R3V6_FixReview_v1.md",
+      "reviewSha256": "19051A5B0F37F7E9C3A391EF07DA78A10216E3A2B8D8E9D326EE140A2D371C35",
+      "reviewedCommit": "ff62f6d",
+      "headObserved": "7fdf915",
+      "decision": "partial_acceptance",
+      "implementationAuthorized": false,
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false,
+      "received": "C26 original P1 fixes + three-result addendum received; C27 exclusive dir/identity/integrity, C28/C29/C30 scoped accepted; recovery not signed; NEW P1: legal debt-repayment lease misjudged as orphan -> healthy original may stay frozen; C27 P2 online/offline consistency/dir protection/test precision; C29 P3 readability; C31 open; no switch/unfreeze/deploy/promote; user decides",
+      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V6_ReviewReceipt_v1.md",
+      "scope": "docs/R3-V7-SCOPE.md"
+    }
   },
   "deliveryEnvironmentCorrection": {
     "what": "prior claim '未动生产数据' inaccurate: live API created then deleted one pending task task-a925d695 (no lease/approval/restart/deploy; task/audit rows written); no lease despite canRun=false; not '全程隔离'; accepted as coordination gap; future: check /api/access and coordinate if blocked, no bypass",
@@ -1011,5 +1025,20 @@
     "live": "e1e02cd",
     "c1Review": "pending: 20261218_Arbiter_C1_F1_ScopeReview_v1.md",
     "next": "等 C1 审核 F1 方案；用户批准后才实施 F1-S1（需资源协调/SPEC/plan/全量/vet/CI/fresh verifier；不部署/不混 R3-V6/不 R4）；R3-V6 仍等 C1 正式复审"
+  },
+  "r3v7": {
+    "scope": "docs/R3-V7-SCOPE.md",
+    "status": "pending-user-authorization",
+    "items": [
+      "C32 P1 legal debt-repayment lease relation + healthy original not frozen",
+      "C33 P2 recover/online shared business relation check",
+      "C34 P2 fault record merge + unique probe + work1/staging/failed-path digests",
+      "C35 P2 recover dir protection boundary/canonical identity/fail-stop",
+      "C36 P3 health state-readable wording",
+      "C37 C28 URI/C30 desktop/C31 independent Windows drill retained"
+    ],
+    "implementation": false,
+    "deployed": false,
+    "handoff": ".handoff/20261218-2245-R3V6复核接收与R3V7范围.md"
   }
 }
