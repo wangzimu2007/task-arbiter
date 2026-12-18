@@ -3,7 +3,7 @@
   "updatedAt": "2026-12-18T20:20:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v5-verifier-accepted-wait-push-ci-c1",
+  "currentPhase": "r3-v5-delivered-ci-green-wait-c1-review-no-deploy",
   "nextTaskId": "",
   "tasks": [
     {
@@ -467,8 +467,8 @@
   ],
   "lastRun": {
     "at": "2026-12-18T20:20:00+08:00",
-    "summary": "用户回复开工 → 实施 R3-V5 C20–C25：C20 维护锁内替换前冻结+排队写锁后复检+维护内失败审计/故障记录+同步点测试；C21 加密/明文 pre-restore 独立副本恢复+撤回直接替库+恢复文档/UI；C22 哨兵创建失败不替换/解除失败保持冻结/审计失败故障记录/Open 前检；C23 lease_keep 503；C24 旧失效前台直接授权；C25 API 文档；提交 c04555f；全量 38 包/vet 绿；TestR3V5_ 9 PASS；独立 verifier 进行中；未 push/CI/部署；live e1e02cd；独立 verifier：首轮 C21 REJECT→修正后 ACCEPT_WITH_CONCERNS（P1/P3 通过；全量 38 ok/vet 0/CLI 冒烟通过）；低风险收尾（data-dir 护栏/文档）；仍开 P2 独立 VM 演练",
-    "next": "等独立 verifier 结果→修/确认→push+CI→写交付回执交 C1；未部署/未推广/R4；C17/C18/C12/C13/旧 MCP/通知诊断/A5/B7/C1 异机/B6/NSIS 实机仍待；C1 此件不授予实施权限（用户开工为授权）；C21 同机隔离边界"
+    "summary": "用户“开工”→R3-V5 C20–C25 实现并交付：c04555f（C20 预冻结/审计旁路、C21 恢复文档/加密隔离、C22 哨兵/重启/解除、C23 lease_keep、C24 旧前台授权、C25 API 文档）；独立 verifier 首轮 C21 REJECT（P1-1/P1-2）→1bf15fe 新增 arbiter recover 最小离线入口/真实 StoredSchemaVersion/文档修正/P3 修复→复检 ACCEPT_WITH_CONCERNS（P2 独立 Windows VM 演练仍开）→c44681e 低风险 data-dir 护栏/文档；全量 38 包/vet0、TestR3V5_ 9 PASS、独立 CLI 冒烟；CI 50290172914 success；交付回执 20261218_Arbiter_A1_R3V5_Delivery_v1.md；未部署/未推广/R4，live e1e02cd",
+    "next": "等 C1 对 R3-V5（c44681e/1bf15fe/c04555f）复核与用户裁定；未获明确指令前不部署；P2 独立 VM/第二台机器停机恢复演练、口令源自动化、C17/C18/C12/C13 旧 MCP/通知诊断/A5/B7/C1 异机/B6/NSIS 实机仍待；C1 此件不授权实施/部署"
   },
   "waitingUntil": "",
   "blockedReason": null,
@@ -856,7 +856,7 @@
     }
   },
   "r3v5": {
-    "status": "verifier-accepted-low-risk-tail-committed-wait-push-ci-c1",
+    "status": "delivered-ci-green-wait-c1-review-no-deploy",
     "commit": "c04555f",
     "parent": "b2039d4",
     "baseForC1": "67aa8a1",
@@ -888,7 +888,12 @@
       "open": "P2 independent Windows VM/second-host stop-recovery drill not done (C1 §4 item3 open); passphrase-source automated test not added",
       "reviewer": "verifier"
     },
-    "ci": "pending",
+    "ci": {
+      "run": 50290172914,
+      "commit": "c44681e",
+      "status": "success",
+      "at": "2026-12-18T20:20:00+08:00"
+    },
     "deployed": false,
     "live": "e1e02cd",
     "promotion": false,
@@ -900,6 +905,11 @@
       "direct-replace manual recovery guidance suspended"
     ],
     "handoff": ".handoff/20261218-2015-R3-V5实施与隔离验收.md",
-    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V5_Delivery_v1.md (to be written)"
+    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V5_Delivery_v1.md",
+    "commits": [
+      "c04555f",
+      "1bf15fe",
+      "c44681e"
+    ]
   }
 }

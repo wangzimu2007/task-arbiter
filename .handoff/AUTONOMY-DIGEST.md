@@ -64,3 +64,4 @@
 - 2026-12-18 19:32：安全暂停 CI **50284093624（21d9cdf）success**；回执 `20261218_Arbiter_A1_R3V4_ReviewReceipt_v1.md`、`docs/R3-V5-SCOPE.md`、交接已更新；未启动 R3-V5、未部署/未推广/R4，live e1e02cd；等用户裁定开工 R3-V5。
 - 2026-12-18 20:15：用户“开工”→R3-V5（C20–C25）实现 `c04555f`：C20 冻结前移/审计旁路、C21 加密恢复隔离流程、C22 哨兵/重启/解除、C23 lease_keep、C24 旧前台授权、C25 API 文档；全量 38 包/vet 绿、TestR3V5_ 9 PASS；独立 verifier 进行中；未 push/CI/部署，live e1e02cd。
 - 2026-12-18 20:20：R3-V5 独立 verifier 复检 **ACCEPT_WITH_CONCERNS**（首轮 C21 REJECT → 新增 `arbiter recover`/真实 schema 断言/恢复文档 + P3 修复后通过；全量 38 ok/vet 0/CLI 冒烟通过；C20-C25 无回归）；低风险 `-data-dir` 护栏/文档收尾；仍开 P2 独立 Windows VM 演练；未部署/未推广/R4，live e1e02cd。
+- 2026-12-18 20:20：**R3-V5 交付（C20–C25）**——c04555f/1bf15fe/c44681e；独立 verifier 首轮 C21 REJECT→修正后 ACCEPT_WITH_CONCERNS（P2 独立 VM 仍开）；全量 38 包/vet0、TestR3V5_ 9 PASS、CLI 冒烟；CI **50290172914 success**；回执 `20261218_Arbiter_A1_R3V5_Delivery_v1.md`；**未部署/未推广/R4**，live e1e02cd；等 C1/用户。
