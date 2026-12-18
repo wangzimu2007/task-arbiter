@@ -436,6 +436,26 @@ func TestR3V7_C35_DataRootProtection(t *testing.T) {
 	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: src, WorkDir: outsideWork}); err != nil {
 		t.Fatalf("work-dir outside data root should succeed: %v", err)
 	}
+	// 源在 backups 的更深子目录时也要保护数据根（C35 verifier 反例）。
+	nestedDir := filepath.Join(dataRoot, "backups", "sub")
+	if err := os.MkdirAll(nestedDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nestedSrc := filepath.Join(nestedDir, filepath.Base(src))
+	if err := os.WriteFile(nestedSrc, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nestedWork := filepath.Join(dataRoot, "other-work-nested")
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: nestedSrc, WorkDir: nestedWork}); err == nil {
+		t.Fatalf("work-dir inside data root must be rejected for source under backups/sub too")
+	}
+	if _, err := os.Stat(nestedWork); err == nil {
+		t.Fatalf("nested work-dir must not be created")
+	}
 }
 
 // C36：冻结 health 区分连接可应答与业务状态可读；坏 settings 时 stateDecodable=false 且说明非空。
@@ -469,4 +489,20 @@ func TestR3V7_C36_HealthReadabilityWording(t *testing.T) {
 		t.Fatalf("bad business state detail should say not readable: %q", detail)
 	}
 	_ = s.Store.ClearWriteFreeze()
+}
+
+type r3v7RestartStub struct{ protected bool }
+
+func (s r3v7RestartStub) RestartProtected() bool { return s.protected }
+
+// C36 readable=false 时至多说明“连接不可应答”，不能仍写“连接可应答”。
+func TestR3V7_C36_HealthReadableFalseWording(t *testing.T) {
+	d := freezeHealthDetail(r3v7RestartStub{protected: true}, false, false)
+	if d == "" || strings.Contains(d, "连接可应答") || !strings.Contains(d, "连接不可应答") {
+		t.Fatalf("readable=false detail must not claim responsive: %q", d)
+	}
+	d2 := freezeHealthDetail(r3v7RestartStub{protected: true}, true, false)
+	if strings.Contains(d2, "连接不可应答") || !strings.Contains(d2, "业务状态不可读") {
+		t.Fatalf("readable=true unreadable detail wrong: %q", d2)
+	}
 }

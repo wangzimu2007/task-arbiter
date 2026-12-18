@@ -121,6 +121,22 @@ func sameOrWithinExisting(dir, target string) bool {
 	}
 }
 
+// backupDataRoot 返回源目录祖先中最近的 `backups` 组件的父目录（数据根）；
+// 源在 <data>\backups\ 或其任意更深子目录都返回 <data>。无 backups 组件返回 ""。
+func backupDataRoot(fromDir string) string {
+	p := filepath.Clean(fromDir)
+	for {
+		if strings.EqualFold(filepath.Base(p), BackupDirName) {
+			return filepath.Dir(p)
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return ""
+		}
+		p = parent
+	}
+}
+
 // within 判断 target 是否位于 base 之内（含等于）。
 func within(base, target string) bool {
 	rel, err := filepath.Rel(base, target)
@@ -230,12 +246,11 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 	} else if !os.IsNotExist(lerr) {
 		return nil, fmt.Errorf("recover: 检查 work-dir 失败：%w", lerr)
 	}
-	// R3-V7 C35：源在数据根 backups 子目录时，保护数据根（其父目录）不被 work-dir 写入；
-	// 不能只排除源目录本身。
-	if strings.EqualFold(filepath.Base(fromDir), BackupDirName) {
-		dataRoot := filepath.Dir(fromDir)
+	// R3-V7 C35：源位于数据根 backups 下（含 backups 的更深子目录）时，保护数据根（其父目录）
+	// 不被 work-dir 写入；不能只排除源目录本身，也不能只看直接父目录名为 backups。
+	if dataRoot := backupDataRoot(fromDir); dataRoot != "" {
 		if within(dataRoot, workAbs) || sameOrWithinExisting(dataRoot, workAbs) {
-			return nil, errors.New("recover: -work-dir 不得位于恢复源的数据根内（源在 backups 下；须使用独立私有写区，保护数据根其他子目录）")
+			return nil, errors.New("recover: -work-dir 不得位于恢复源的数据根内（源在 backups 下，含更深子目录；须使用独立私有写区，保护数据根其他子目录）")
 		}
 	}
 	// R3-V7 C35：work-dir 父链含 symlink/junction（reparse）或身份检查失败 → 身份不明即停，

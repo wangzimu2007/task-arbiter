@@ -30,7 +30,7 @@
 
 ### C35（P2）目录保护边界/身份不明即停
 
-- `recover.go`：源在 `...\backups\` 子目录时，**保护数据根**（`filepath.Dir(fromDir)`）——work-dir 落在数据根内（含其他子目录）拒绝（`within` + `sameOrWithinExisting`，识别别名）；work-dir 父链含 reparse（symlink/junction）或身份检查失败 → **fail-stop、不创建、不写入**；新增 `path_windows.go`（`os.Lstat` + `GetFileAttributes` 查 `FILE_ATTRIBUTE_REPARSE_POINT`，沿已存在祖先链；检查错误/身份不明返回错误）与 `path_other.go` 回退；测试钩子 `checkPathIdentity`。
+- `recover.go`：源在 `...\backups\`（含其任意更深子目录；`backupDataRoot` 沿祖先找最近 backups 组件）时，**保护数据根**（`filepath.Dir(fromDir)`）——work-dir 落在数据根内（含其他子目录）拒绝（`within` + `sameOrWithinExisting`，识别别名）；work-dir 父链含 reparse（symlink/junction）或身份检查失败 → **fail-stop、不创建、不写入**；新增 `path_windows.go`（`os.Lstat` + `GetFileAttributes` 查 `FILE_ATTRIBUTE_REPARSE_POINT`，沿已存在祖先链；检查错误/身份不明返回错误）与 `path_other.go` 回退；测试钩子 `checkPathIdentity`。
 - 证据：`TestR3V7_C35_DataRootProtection`（`<data>/backups/<src>` + work `<data>/other-work` → 拒且不建；数据根外 → 成功）；`TestR3V7_C35_ReparseFailStop`（注入 reparse=true → 拒且不建）；`TestR3V7_C35_PathIdentityNormal`。文档 `docs/R3-V5-RECOVERY.md` 更新“独立私有写区/数据根保护/身份不明即停/失败材料受控保存；不要求本机 symlink 权限”；不声称覆盖所有别名/并发路径。
 
 ### C36（P3）状态可读性措辞
@@ -45,7 +45,7 @@
 
 ## 2. 验证
 
-- 定向（`-v`）：`r3v7-isolated.log`：**11 PASS/0 FAIL/0 SKIP**（C32×5、C33、C34、C35×3（API 2 + backup 2? 实际 C35 API DataRoot + backup Reparse/PathNormal）、C36）。
+- 定向（`-v`）：`r3v7-isolated.log`：**11 PASS/0 FAIL/0 SKIP**（C32×5、C33、C34、C35（API DataRoot + backup Reparse/PathNormal）、C36；外加 C36 readable=false 单元）。
 - 回归：`r3v7-regression.log`（`TestR3V5_|TestR3V6_`，`-v`，逐例输出）；全量 `r3v7-full-tests.log` **38 包 exit 0**（3 no-test）；`r3v7-vet.log` 空（退出码 0 记录于 state/回执；C1 对空日志的提醒接受，回执另记退出码/完整逐例日志）。
 - 独立 verifier：`verifier-r3v7`（fresh、只读；见回执/state）；CI：待 push 后。
 - 资源：task-1432d6ae（用户桌面批准）/lease-8c1a5bfd；结束 release；live `e1e02cd` 未动；未部署/未改生产；未改设置。

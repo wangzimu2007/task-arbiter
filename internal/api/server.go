@@ -120,18 +120,20 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	// R3-V4 C10：停写冻结时健康检查返回 503 + ok=false（状态仍可读），避免部署/守护把
 	// 双失败现场当成健康实例继续写；/api/state 仍 200 可读（writesFrozen=true）。
 	if frozen, _ := s.Store.WriteFreezeInfo(); frozen {
+		// R3-V7 C36：冻结时区分“连接可应答（Healthy/SELECT 1）”与“业务状态可读（Load 能解码）”。
+		stateDecodable := stateDecodableForHealth(s.Store, readable)
 		apibase.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{
 			"ok":                     false,
 			"pid":                    os.Getpid(),
 			"stateReadable":          readable,
-			"stateDecodable":         stateDecodableForHealth(s.Store, readable),
+			"stateDecodable":         stateDecodable,
 			"version":                build.Version,
 			"commit":                 build.Commit,
 			"uptimeSec":              int64(uptime / time.Second),
 			"writesFrozen":           true,
 			"restartProtected":       s.Store.RestartProtected(),
 			"freezePersistenceError": s.Store.FreezePersistenceError() != "",
-			"detail":                 freezeHealthDetail(s.Store, stateDecodableForHealth(s.Store, readable)),
+			"detail":                 freezeHealthDetail(s.Store, readable, stateDecodable),
 		})
 		return
 	}
@@ -403,10 +405,13 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 // freezeHealthDetail 生成 /api/health 冻结说明：明确重启保护是否已确认（C22）。
 func freezeHealthDetail(st interface {
 	RestartProtected() bool
-}, stateDecodable bool) string {
-	state := "连接可应答，但业务状态不可读（Load 解码失败）"
-	if stateDecodable {
-		state = "连接可应答、业务状态可读（Load 解码成功）"
+}, readable, stateDecodable bool) string {
+	state := "连接不可应答（Healthy/SELECT 1 失败；业务状态无法确认）"
+	if readable {
+		state = "连接可应答，但业务状态不可读（Load 解码失败）"
+		if stateDecodable {
+			state = "连接可应答、业务状态可读（Load 解码成功）"
+		}
 	}
 	if !st.RestartProtected() {
 		return "当前进程已停写，重启保护未确认（停写哨兵未建立/已丢失）；" + state + "；请保留现场，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）"
