@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T21:15:00+08:00",
+  "updatedAt": "2026-12-18T21:50:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v6-delivered-ci-green-wait-c1-review-no-deploy",
+  "currentPhase": "r3-v6-addendum-delivered-ci-green-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T21:15:00+08:00",
-    "summary": "R3-V6 交付：C26 解冻前核验、C27 recover 独占工作目录/身份/完整性、C28 mode=memory、C29 health/calendar/status_override、C30 UI 文案；C31 独立 VM 未做；verifier-r3v6 首轮 ACCEPT_WITH_CONCERNS（P2-1 旧备份审计链回归/P2-2 8.3 别名）→2ae0ebd 修→复检 ACCEPT；全量 38 包/vet0、TestR3V6_ 7 PASS/1 SKIP、R3V5 9 PASS；CI 首轮 50297727458 夹具 SQLITE_BUSY→9110f09 仅测试重试→CI 50300338774 success；task-717a87f1（用户桌面批准）/lease-89da74ba 已 release；回执 20261218_Arbiter_A1_R3V6_Delivery_v1.md；未部署/未切库/未解冻/未推广/R4，live e1e02cd",
-    "next": "等 C1 对 R3-V6（619e873/2ae0ebd/85f0566/9110f09）复核与用户裁定；未获明确指令前不部署/不切库/不解除冻结/不推广/R4；C31 独立 Windows/第二台机器演练、口令源自动化、C24 真实桌面点击、C17/C18/C12/C13/C16 旧消费端/A5/B7/C1 异机/B6/NSIS 实机仍待；live e1e02cd"
+    "at": "2026-12-18T21:50:00+08:00",
+    "summary": "用户“开工”→补 C26 对照：2fb015f 加新内容通过+排队写、VerifyExpected err=nil/OK=false；verifier ACCEPT；又按 P3 加固 ff62f6d（pre-only 区分标记、schemaVersion 不匹配隔离 rep.OK、文档笔误）；verifier 复检 ACCEPT；TestR3V6_ 10 PASS/1 SKIP、R3V5 9 PASS、全量 38 包/vet0；CI 50306027728 success；task-ba922ed1（用户桌面批准）/lease-a9bbfb43 已 release；回执 Addendum；未部署/未切库/未解冻/未推广/R4，live e1e02cd",
+    "next": "等 C1 对 R3-V6 交付/Addendum 的正式复核与用户裁定；不部署/不切库/不解除冻结/不推广/R4；C31 独立 VM、口令源自动化、C24 真机、C17/C18/C12/C13/C16 旧消费端/A5/B7/C1 异机/B6/NSIS 实机仍待；live e1e02cd"
   },
   "waitingUntil": "",
   "blockedReason": null,
@@ -927,7 +927,7 @@
     }
   },
   "r3v6": {
-    "status": "delivered-ci-green-wait-c1-review-no-deploy",
+    "status": "addendum-delivered-ci-green-wait-c1",
     "authorization": "用户 2026-12-18 20:2x 回复“开工”（C1 R3-V5 复审 + docs/R3-V6-SCOPE.md）；仅隔离修正/验收；不部署/不切库/不解除冻结/不推广/R4；live e1e02cd",
     "spec": "docs/R3-V6-SPEC.md",
     "impl": "docs/R3-V6-IMPL.md",
@@ -937,11 +937,14 @@
       "619e873",
       "2ae0ebd",
       "85f0566",
-      "9110f09"
+      "9110f09",
+      "7abf010",
+      "2fb015f",
+      "ff62f6d"
     ],
-    "lease": "lease-89da74ba",
-    "task": "task-717a87f1",
-    "leaseExpires": "2026-12-18T22:54:14+08:00",
+    "lease": "lease-a9bbfb43",
+    "task": "task-ba922ed1",
+    "leaseExpires": "2026-12-18T22:25:50+08:00",
     "fixes": [
       "C26 P1 pre-unfreeze VerifyRestoredState + controlled rollback verify + bad rollback frozen + failure audit/fault",
       "C27 P1/P2 recover exclusive workdir/input-engine separation/O_EXCL/out bounds/key copy/digests/integrity/titles/probe/reopen",
@@ -952,7 +955,7 @@
       "P2-1 old pre-T51 backup audit-chain migration in restore/recover",
       "P2-2 alias detection via SameFile ancestor (8.3/symlink)"
     ],
-    "tests": "clean 2ae0ebd: TestR3V6_ 8 PASS/1 SKIP; R3V5 9 PASS; full 38 ok; vet0",
+    "tests": "clean ff62f6d: TestR3V6_ 10 PASS/1 SKIP (11 cases); R3V5 9 PASS; full 38 ok; vet0",
     "evidence": [
       "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v6-isolated.log",
       "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v6-r3v5-regression.log",
@@ -962,18 +965,12 @@
     "verifier": {
       "name": "verifier-r3v6",
       "first": "ACCEPT_WITH_CONCERNS (619e873): C26/C27 core, C28/C29/C30 in scope; C31 boundary; P2-1 old backup regression; P2-2 8.3 alias; no data-safety P1",
-      "recheck": "ACCEPT on 2ae0ebd (no must-fix; 7 PASS/1 SKIP; R3V5 9 PASS; full 38 ok; vet/build 0; 8.3 alias/old-backup CLI verified)"
+      "recheck": "ACCEPT on 2fb015f and ff62f6d (C26 controls + hardening; independent TestR3V6_ 10 PASS/1 SKIP; no must-fix)"
     },
     "ci": {
       "run": 50300338774,
       "commit": "9110f09",
-      "status": "success",
-      "firstRun": {
-        "run": 50297727458,
-        "commit": "85f0566",
-        "status": "failure",
-        "cause": "test fixture SQLITE_BUSY under -race in TestR3V6_C26_BadRollbackTargetStaysFrozen; fixed test-only in 9110f09"
-      }
+      "status": "success"
     },
     "deployed": false,
     "live": "e1e02cd",
@@ -981,7 +978,18 @@
     "r4": false,
     "handoff": ".handoff/20261218-2100-R3V6实施与verifier.md",
     "leaseReleased": true,
-    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V6_Delivery_v1.md"
+    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V6_Delivery_v1.md",
+    "c26Controls": [
+      "TestR3V6_C26_NewContentVerifiedQueuedWritesApplyOnce",
+      "TestR3V6_C26_VerifyExpectedNotOKRefused"
+    ],
+    "addendum": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V6_Addendum_v1.md",
+    "ci2": {
+      "run": 50306027728,
+      "commit": "ff62f6d",
+      "status": "success"
+    },
+    "ff62f6d": "test-only P3 hardening: pre-only marker; schemaVersion mismatch isolates rep.OK; doc typo"
   },
   "deliveryEnvironmentCorrection": {
     "what": "prior claim '未动生产数据' inaccurate: live API created then deleted one pending task task-a925d695 (no lease/approval/restart/deploy; task/audit rows written); no lease despite canRun=false; not '全程隔离'; accepted as coordination gap; future: check /api/access and coordinate if blocked, no bypass",
