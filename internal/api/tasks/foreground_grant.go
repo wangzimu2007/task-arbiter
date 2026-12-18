@@ -41,6 +41,8 @@ func (s *Server) handleTaskForegroundGrant(w http.ResponseWriter, r *http.Reques
 		t.Status = core.TaskApproved
 		t.Reason = "桌面授权前台接管"
 		t.ApprovedAt = &approved
+		// 成功授权重建批准：清掉旧的失效标记（R3-V4 / C1 C11），避免后续被误判为“可重批”。
+		t.ApprovalInvalidatedAt = nil
 		t.ApprovalScope = scheduleRevision(st)
 		_ = s.Store.AppendEvent("task_foreground_grant", "desktop", `{"taskId":"`+t.ID+`"}`, now.Format("2006-01-02T15:04:05"))
 		return http.StatusOK, map[string]any{"ok": true, "task": t}

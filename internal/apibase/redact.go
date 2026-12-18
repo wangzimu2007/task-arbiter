@@ -15,8 +15,38 @@ func IsSensitiveTitleKey(k string) bool {
 	return k == "title" || k == "label" || strings.HasSuffix(k, "Title")
 }
 
-// RedactTitlesDeep 递归把敏感标题键的值替换为 [redacted]（原地修改 map/slice）。
+// RedactTitlesDeep 递归把敏感标题键的值替换为 [redacted]，并把同一响应里其它字符串
+// （如 preemptReason/preemptedBy/reason/detail）中拼接出现的原标题替换掉（原地修改）。
+//
+// R3-V4 / C1 C16：只遮蔽 title 键不够——让路中断会生成 “让路中断：<请求方标题> …” 的
+// preemptReason/reason 与 preemptedBy；先收集全部标题值，再对字符串做包含替换，避免
+// 外部响应从拼接文本重新泄漏原文。短于 2 字符的标题不参与包含替换，避免误伤。
 func RedactTitlesDeep(v any) {
+	titles := map[string]bool{}
+	collectTitleValues(v, titles)
+	redactWalk(v, titles)
+}
+
+func collectTitleValues(v any, out map[string]bool) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, val := range x {
+			if IsSensitiveTitleKey(k) {
+				if s, ok := val.(string); ok && len(s) >= 2 && s != "[redacted]" {
+					out[s] = true
+				}
+				continue
+			}
+			collectTitleValues(val, out)
+		}
+	case []any:
+		for i := range x {
+			collectTitleValues(x[i], out)
+		}
+	}
+}
+
+func redactWalk(v any, titles map[string]bool) {
 	switch x := v.(type) {
 	case map[string]any:
 		for k, val := range x {
@@ -24,11 +54,30 @@ func RedactTitlesDeep(v any) {
 				x[k] = "[redacted]"
 				continue
 			}
-			RedactTitlesDeep(val)
+			switch s := val.(type) {
+			case string:
+				for t := range titles {
+					if strings.Contains(s, t) {
+						s = strings.ReplaceAll(s, t, "[redacted]")
+					}
+				}
+				x[k] = s
+			default:
+				redactWalk(val, titles)
+			}
 		}
 	case []any:
 		for i := range x {
-			RedactTitlesDeep(x[i])
+			if s, ok := x[i].(string); ok {
+				for t := range titles {
+					if strings.Contains(s, t) {
+						s = strings.ReplaceAll(s, t, "[redacted]")
+					}
+				}
+				x[i] = s
+				continue
+			}
+			redactWalk(x[i], titles)
 		}
 	}
 }

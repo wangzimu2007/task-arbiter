@@ -252,7 +252,11 @@ func yieldAction(st *core.State, probes core.ProbeResult, now time.Time, r *core
 // 优先级用 T20 的同一份口径：生效档位（人工钉住优先，否则机器分映射）越低越先让；
 // 同档比机器分（低者先）；再同比创建时间（新任务先让，老任务已经等更久）。
 func pickLowestYieldable(st *core.State, now time.Time) int {
-	ctx := priority.Context{Now: now, Mode: st.Timetable.ModeAt(now)}
+	// R3-V4 / C1 C15：自动挑选让路对象必须与 acquire/priority 同一签到口径（含
+	// settings.signinTitleCompat）；否则兼容开启时仅标题识别的运行任务仍会被自动选中让路。
+	// 显式指定目标（r.Action.TaskID）是另一分支：由规则作者明确点名，保留原行为。
+	compat := st != nil && st.Settings.SigninTitleCompat
+	ctx := priority.Context{Now: now, Mode: st.Timetable.ModeAt(now), SigninTitleCompat: compat}
 	best := -1
 	var bestTier int
 	var bestScore int
@@ -260,7 +264,7 @@ func pickLowestYieldable(st *core.State, now time.Time) int {
 	for i := range st.Leases {
 		l := &st.Leases[i]
 		t := findTask(st, l.TaskID)
-		if t == nil || !core.IsYieldable(t) {
+		if t == nil || !core.IsYieldableWith(t, compat) {
 			continue
 		}
 		score, _ := priority.Score(*t, ctx)

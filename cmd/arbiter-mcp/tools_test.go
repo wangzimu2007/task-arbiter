@@ -532,8 +532,21 @@ func TestStateSubsetRedactedVsNoHardware(t *testing.T) {
 			t.Fatalf("%s 不得把未披露标成 none：%s", tc.tool, text)
 		}
 	}
+	// 新客户端 + 旧服务（V2 外部 state：cpuTopology={redacted:true} 且 gpuCards=[]）：
+	// 不能误报“无卡”，应标 unknown（R3-V4 / C1 C16 混用保护）。
+	oldService := `{"cpuTopology":{"redacted":true},"gpuCards":[]}`
+	text, isError := runToolWithFake(t, http.StatusOK, oldService, "arbiter_gpu_cards", `{}`)
+	if isError {
+		t.Fatalf("old-service 不该 isError：%s", text)
+	}
+	if !strings.Contains(text, `"visibility":"unknown"`) {
+		t.Fatalf("旧服务遮蔽兼容应标 unknown（不是 none）：%s", text)
+	}
+	if strings.Contains(text, `"visibility":"none"`) {
+		t.Fatalf("旧服务遮蔽兼容不得标 none：%s", text)
+	}
 	noCards := `{"cpuTopology":{"logicalCores":8},"gpuCards":[]}`
-	text, isError := runToolWithFake(t, http.StatusOK, noCards, "arbiter_gpu_cards", `{}`)
+	text, isError = runToolWithFake(t, http.StatusOK, noCards, "arbiter_gpu_cards", `{}`)
 	if isError {
 		t.Fatalf("no-cards 不该 isError：%s", text)
 	}

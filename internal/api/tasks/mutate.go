@@ -600,6 +600,8 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				t.GrantID = grantID
 				approvedAt := core.TimeOf(now)
 				t.ApprovedAt = &approvedAt
+				// 成功授权重建批准：清掉失效标记（R3-V4 / C1 C11），避免后续被误判为“可重批”。
+				t.ApprovalInvalidatedAt = nil
 				t.ApprovalScope = scheduleRevision(st)
 				t.Reason = "approval grant: " + grantID
 				// 内存授权此时已实际消费，审计不依赖后续租约签发成功。
@@ -947,6 +949,16 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 			body["slot"] = "network"
 			body["capacity"] = 0
 			body["disabled"] = true
+			return http.StatusConflict, body
+		}
+		// R3-V4 / C1 C14：速率模式下若“单请求本身”已超过总预算（非轻量），任何让路都无法
+		// 满足整单；先直接拒绝，不向更低等级持有者发无效让路。轻量任务保留 burst 通道不变。
+		if !signin && !networkDisabled && rateMode && networkClass != core.NetworkClassLight && networkKBps > rateBudget {
+			body := errBody("resource_busy", fmt.Sprintf("network 单请求速率 %.0f KB/s 超过总预算 %.0f KB/s，无法通过让路满足", networkKBps, rateBudget))
+			body["slot"] = "network"
+			body["overBudget"] = true
+			body["networkKBps"] = networkKBps
+			body["rateBudgetKBps"] = rateBudget
 			return http.StatusConflict, body
 		}
 		if !signin && !rateMode && !networkDisabled && effective["network"] > 0 && networkUsed+networkWeight > float64(networkCap)+1e-9 {
@@ -1762,6 +1774,11 @@ func (s *Server) recordQueueEvents(retry *taskqueue.RetryDecision, deps []taskqu
 }
 
 func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
+	// R3-V4 / C1 C16：非受信桌面的 /api/renew 响应（lease.title / yieldRequested.byTitle）脱敏；
+	// 受信桌面保留原文。
+	red := &apibase.RedactingResponseWriter{ResponseWriter: w, Enabled: !apibase.IsDesktopRequest(r)}
+	defer red.Flush()
+	w = red
 	var req struct {
 		ID      string `json:"id"`
 		TTLMin  *int   `json:"ttlMin"`
@@ -1879,6 +1896,11 @@ func (s *Server) handleTaskDelete(w http.ResponseWriter, r *http.Request) {
 // POST 变体是为“能暂停的客户端”准备的：不需要等进程结束，到安全点即可让路；
 // v1 的 wrap-task.ps1 走的是 release result=yielded 那条路，两者最终进同一个状态机。
 func (s *Server) handleYield(w http.ResponseWriter, r *http.Request) {
+	// R3-V4 / C1 C16：非受信桌面的 /api/yield 响应统一脱敏（GET 的 request.byTitle、POST 的
+	// task.title 等）；受信桌面保留原文。
+	red := &apibase.RedactingResponseWriter{ResponseWriter: w, Enabled: !apibase.IsDesktopRequest(r)}
+	defer red.Flush()
+	w = red
 	switch r.Method {
 	case http.MethodGet:
 		s.handleYieldStatus(w, r)

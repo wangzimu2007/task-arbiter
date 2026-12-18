@@ -12,7 +12,10 @@ import (
 func pendingTasks(st *core.State) []core.Task {
 	out := []core.Task{}
 	for _, t := range st.Tasks {
-		if t.Status == core.TaskPending {
+		// R3-V4 / C1 C11：V2 遗留的 approved+失效标记+ApprovedAt 空，在未归一化前也纳入
+		// pending 视图（旧桌面按 pending 列表提供重批入口）；acquire/重批后会转 pending。
+		if t.Status == core.TaskPending ||
+			(t.Status == core.TaskApproved && t.ApprovedAt == nil && t.ApprovalInvalidatedAt != nil) {
 			out = append(out, t)
 		}
 	}

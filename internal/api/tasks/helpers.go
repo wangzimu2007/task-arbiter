@@ -217,7 +217,17 @@ func decideApprovalLegacy(st *core.State, t *core.Task, now time.Time) approvalD
 // 使桌面 pending 列表/审批入口可见（可按原 ID 重批）。普通未批准 pending 不受影响；
 // done/failed/running/preempted 的任务不因历史 ApprovedAt 被改写。
 func invalidateStaleApproval(st *core.State, t *core.Task, now time.Time) bool {
-	if t == nil || t.Status != core.TaskApproved || t.ApprovedAt == nil || approvalFresh(st, t, now) {
+	if t == nil {
+		return false
+	}
+	// R3-V4 / C1 C11：归一化 V2(e1e02cd) 遗留的 approved + ApprovalInvalidatedAt + ApprovedAt=nil
+	// 明确旧组合（V2 失效时清空 ApprovedAt 但保留 approved）。旧桌面 pending 列表原本看不到；
+	// acquire 入口把它转回 pending，使 pending 可见、可重批、且因 ApprovedAt 为空不会被回拨复活。
+	if t.Status == core.TaskApproved && t.ApprovedAt == nil && t.ApprovalInvalidatedAt != nil {
+		t.Status = core.TaskPending
+		return true
+	}
+	if t.Status != core.TaskApproved || t.ApprovedAt == nil || approvalFresh(st, t, now) {
 		return false
 	}
 	at := core.TimeOf(now)

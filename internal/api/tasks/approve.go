@@ -51,7 +51,9 @@ func ApproveTaskAsTTLWithReason(base *apibase.Server, id string, ttlMin int, act
 		// 只有 pending 能批准；另保留对「旧版遗留的 approved+失效标记」重批兼容：
 		// R3-V3 C11 起 acquire 失效会把任务转为 pending（桌面 pending 列表可见），普通
 		// pending 直接可批；普通已批准任务（无失效标记）仍 409 bad_state，保持既有语义。
-		reapprovable := t.Status == core.TaskApproved && t.ApprovalInvalidatedAt != nil
+		// 仅“旧版遗留的 approved+失效标记+ApprovedAt 为空”可重批；若 grant/前台授权已重建
+		// ApprovedAt（成功授权统一清失效标记），则按普通已批准任务拒绝（R3-V4 / C1 C11）。
+		reapprovable := t.Status == core.TaskApproved && t.ApprovalInvalidatedAt != nil && t.ApprovedAt == nil
 		if t.Status != core.TaskPending && !reapprovable {
 			code, body = http.StatusConflict, errBody("bad_state", "只有 pending 能批准，当前 "+string(t.Status))
 			return apibase.ErrSkipSave

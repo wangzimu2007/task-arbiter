@@ -312,8 +312,23 @@ func (c *Client) stateField(ctx context.Context, field string) (string, bool, er
 				}
 			case []any:
 				if field == "gpuCards" && len(x) == 0 {
-					out["visibility"] = "none"
-					out["note"] = "未发现 GPU 卡（空数组）"
+					// R3-V4 / C1 C16：新客户端配旧服务（V2 外部 state 用空数组表达遮蔽且
+					// cpuTopology={redacted:true}）时不能误报“无卡”；这种情况标 unknown，
+					// 只有可信的空数组才标 none。新服务外部遮蔽为 {redacted:true}，不会走这里。
+					vis, note := "none", "未发现 GPU 卡（空数组）"
+					if rawTopo, ok := full["cpuTopology"]; ok {
+						var tv any
+						if json.Unmarshal(rawTopo, &tv) == nil {
+							if tm, ok := tv.(map[string]any); ok {
+								if red, _ := tm["redacted"].(bool); red {
+									vis = "unknown"
+									note = "旧服务外部遮蔽：cpuTopology 已 redacted 而 gpuCards 为空数组，无法判定是否无卡；请配套升级服务/客户端，或由受信桌面核实"
+								}
+							}
+						}
+					}
+					out["visibility"] = vis
+					out["note"] = note
 				} else {
 					out["visibility"] = "visible"
 				}
