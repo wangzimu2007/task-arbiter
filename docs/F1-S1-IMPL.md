@@ -52,5 +52,7 @@
 ## 4. 独立 verifier 与修正（2026-12-19 00:0x）
 
 - `verifier-f1`（fresh、只读）首轮 `bc0d203`：**REJECT**，仅 §4 阻断：`__notifyForeignScan` 任何首次调用都把 `foreignReady` 置真；启动时语言重绘 `{items:[]}` / 扫描关闭空结果可抢先完成“首次静默”，首轮真实扫描把既有合格 `BetterGI.exe` 当新项通知（verifier overlay 复现）。§2/§3/§5 未阻断（非阻塞：AutoHotkey64/32、Yuanshen/NemuPlayer 等未列入精确名；测试覆盖缺口；notify.test 尾随空格）。
-- 修正（本次提交）：`renderForeign(data, opts)` 仅真实扫描调用通知（`__foreignLangRefresh` 传 `{notify:false}`）；`refreshForeign` 传 `{scan:true, notify:foreignScanEnabled, enabled:foreignScanEnabled}`；`__notifyForeignScan(data, meta)` 要求 `meta.scan===true && meta.enabled===true` 且 `items.length>0` 才可 seed；空快照/关闭/失败/重绘不置 `foreignReady`；`notify.test.js` 静态断言更新；`foreign.test.js` 增 4 条 gating 断言（49 PASS）；清理尾随空格。
+- 修正（本次提交）：`renderForeign(data, opts)` 仅真实扫描调用通知（`__foreignLangRefresh` 传 `{notify:false}`）；`refreshForeign` 传 `{scan:true, notify:foreignScanEnabled, enabled:foreignScanEnabled}`；`__notifyForeignScan(data, meta)` 要求 `meta.scan===true && meta.enabled===true` 才可 seed；扫描关闭/失败/重绘不置 `foreignReady`；`notify.test.js` 静态断言更新；`foreign.test.js` 增 gating 断言；清理尾随空格。
 - 修正后：`notify.test.js` 181/0、`foreign.test.js` 49/0；Go 全量/前端未受产品 Go 改动影响（前次 38 包/vet0）；待 verifier 复检与 CI。
+
+- **复检 `27c0497`**：原 §4 首次静默四类场景通过（启动前切语言/关闭→开启/失败重绘/重复重绘），但 verifier 发现**过度拦截回归**：真实启用扫描空 items 被 `if (!items.length) return;` 拦截→首个新合格项被静默 seed 且永不通知（C1 §5.4 正常合格项失效）；另发现 `window.//` 笔误（功能无碍）。**已修（本次提交）**：删除 `items.length` 提前返回（仅 meta.scan+enabled 门槛；真实启用空快照=有效首快照/空名单 seed）；修 `window.//`；`foreign.test.js` 断言改为“不按 items.length 拦截”；待 verifier 再复检/CI。
