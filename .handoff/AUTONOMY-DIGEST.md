@@ -59,3 +59,4 @@
 - 2026-12-18 12:55：R3-V4 收口 CI **50222947591 success**（491df76；38 包全量+vet 绿）；docs d3596d1（仅文档）；live 仍 e1e02cd；未部署/未推广；等用户/C1。
 - 2026-12-18 13:45：**R3-V4 收口交付（C11/C15/C16/C10；隔离验收）**——用户授权原话见 state/回执；C11/C15/C16+C14 `491df76`（CI 50222947591 success）；C10 双失败停写/哨兵/人工恢复/审计旁路闸 + C16 yield/renew 白名单 `4fcadb6`（clean 全量 exit0 38 包/vet0；C10 隔离 3 PASS）；回执 `20261218_Arbiter_A1_R3V4_Delivery_v1.md`（抄 A-2、交 C1 复核）；**未部署/未推广/R4**，live e1e02cd；等 C1/用户。
 - 2026-12-18 13:55：R3-V4 收口 CI **50226108902（4fcadb6）success**（491df76 为 50222947591 success）；clean 全量 38 包+vet 绿、C10 隔离 3 PASS；回执 `20261218_Arbiter_A1_R3V4_Delivery_v1.md`（authorization 用户原话、抄 A-2、交 C1 复核）；**未部署/未推广/R4**，live e1e02cd；等 C1/用户。
+- 2026-12-18 18:05：**检查点：未部署**（用户 12:31 仅隔离验收/不部署/不推广/R4 + C1 不授权；C1 R3-V4 复核尚未回；无用户新指令）；live e1e02cd health ok、canRun=false（reserved 09:00–24:00）、leases0/pending0/tasks782；CI 50227762683/50226108902/50222947591 success；无代码改动；等 C1+用户裁定，下一检查点 00:05。
