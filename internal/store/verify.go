@@ -276,7 +276,18 @@ func (d *DB) VerifyRestoredState() error {
 	} else if !res.OK {
 		return fmt.Errorf("审计链校验未通过（badIndex=%d：%s）", res.BadIndex, res.Reason)
 	}
-	// 必要不变量（不重造完整业务规则）：唯一 ID、租约引用任务、资源非负。
+	// 必要不变量（共享给在线核验与 recover 候选重开；R3-V7 C32/C33）。
+	if err := VerifyBusinessRelations(st); err != nil {
+		return err
+	}
+	return nil
+}
+
+// VerifyBusinessRelations 是 R3-V7 C32/C33 的**共享只读**业务关系最小检查。
+// 普通租约沿用任务引用；归还租约（debts/repay.go 契约：Lease.TaskID=Debt.ID、
+// Debt.State=repaying、Debt.RestoreLeaseID=Lease.ID，且不建同 ID 任务）仅在这三项
+// 完全一致时才合法。不按字符串前缀放行、不忽略全部缺失任务、不清租约/删债务/跳过核验。
+func VerifyBusinessRelations(st *core.State) error {
 	taskIDs := make(map[string]bool, len(st.Tasks))
 	for i := range st.Tasks {
 		id := st.Tasks[i].ID
@@ -288,6 +299,17 @@ func (d *DB) VerifyRestoredState() error {
 		}
 		taskIDs[id] = true
 	}
+	debtByID := make(map[string]*core.Debt, len(st.Debts))
+	for i := range st.Debts {
+		d := &st.Debts[i]
+		if strings.TrimSpace(d.ID) == "" {
+			return fmt.Errorf("状态不变量失败：存在空债务 ID（索引 %d）", i)
+		}
+		if debtByID[d.ID] != nil {
+			return fmt.Errorf("状态不变量失败：债务 ID 重复 %s", d.ID)
+		}
+		debtByID[d.ID] = d
+	}
 	leaseIDs := make(map[string]bool, len(st.Leases))
 	for i := range st.Leases {
 		l := &st.Leases[i]
@@ -298,9 +320,17 @@ func (d *DB) VerifyRestoredState() error {
 			return fmt.Errorf("状态不变量失败：租约 ID 重复 %s", l.ID)
 		}
 		leaseIDs[l.ID] = true
-		if l.TaskID != "" && !taskIDs[l.TaskID] {
-			return fmt.Errorf("状态不变量失败：租约 %s 引用不存在的任务 %s", l.ID, l.TaskID)
+		if l.TaskID == "" {
+			continue
 		}
+		if taskIDs[l.TaskID] {
+			continue // 普通租约：任务引用
+		}
+		// 归还租约：债务身份、归还状态、租约 ID 与债务回指三者一致才合法。
+		if d := debtByID[l.TaskID]; d != nil && d.State == core.DebtRepaying && d.RestoreLeaseID == l.ID {
+			continue
+		}
+		return fmt.Errorf("状态不变量失败：租约 %s 引用不存在的任务 %s（且不构成合法归还租约）", l.ID, l.TaskID)
 	}
 	for name, r := range st.Resources {
 		if r.Capacity < 0 {

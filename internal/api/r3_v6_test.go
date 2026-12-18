@@ -317,6 +317,9 @@ func TestR3V6_C27_RecoverWorkDirIdentityAndIntegrity(t *testing.T) {
 	if got := r3v6SHA(t, srcPath); got != srcHashBefore {
 		t.Fatalf("source changed after recover")
 	}
+	// R3-V7 C34：保存 work1 候选与原文暂存摘要；后续重试/异源/失败后必须仍不变。
+	work1CandHash := r3v6SHA(t, res.Out)
+	work1StageHash := r3v6SHA(t, filepath.Join(work1, "engine", "backups", name))
 
 	// 2) 同 WorkDir 重复运行 → 拒绝（独占新建，不复用/不覆盖）。
 	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work1}); err == nil {
@@ -406,6 +409,13 @@ func TestR3V6_C27_RecoverWorkDirIdentityAndIntegrity(t *testing.T) {
 	res9, err := backup.RecoverIsolated(backup.RecoverOptions{From: srcPath, WorkDir: work9, Out: out9})
 	if err != nil || res9.Out != out9 {
 		t.Fatalf("custom out inside work-dir should work: %v %+v", err, res9)
+	}
+	// R3-V7 C34：重试/异源/失败之后，work1 的候选与暂存文件必须仍与最初摘要一致。
+	if got := r3v6SHA(t, res.Out); got != work1CandHash {
+		t.Fatalf("work1 candidate changed after later retries/sources: %s != %s", got, work1CandHash)
+	}
+	if got := r3v6SHA(t, filepath.Join(work1, "engine", "backups", name)); got != work1StageHash {
+		t.Fatalf("work1 staging changed after later retries/sources: %s != %s", got, work1StageHash)
 	}
 }
 

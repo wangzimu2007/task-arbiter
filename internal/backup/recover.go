@@ -17,6 +17,7 @@ package backup
 // 口令只经内存/环境变量，不写日志/错误文本。
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -59,7 +60,19 @@ type RecoverResult struct {
 	StateWriteOK  bool     `json:"stateWriteOk"`
 	AuditProbeOK  bool     `json:"auditProbeOk"`
 	ReopenOK      bool     `json:"reopenOk"`
+	ProbeID       string   `json:"probeId"`
 	BackupName    string   `json:"backupName"`
+}
+
+// checkPathIdentity 可注入（测试用）；生产为 pathIdentityIssue（reparse/symlink/fail-stop）。
+var checkPathIdentity = pathIdentityIssue
+
+func newProbeID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("probe-%d", time.Now().UnixNano())
+	}
+	return "probe-" + hex.EncodeToString(b[:])
 }
 
 func fileSHA256(path string) (string, error) {
@@ -178,6 +191,10 @@ func verifyCandidateState(db *store.DB, expectIDs []string, expectTitles map[str
 		}
 		titleChecks++
 	}
+	// R3-V7 C33：复用与在线 VerifyRestoredState 完全相同的业务关系检查（含合法归还租约）。
+	if err := store.VerifyBusinessRelations(st); err != nil {
+		return 0, 0, 0, 0, fmt.Errorf("业务关系核验失败：%w", err)
+	}
 	return len(st.Tasks), len(st.Leases), 0, titleChecks, nil
 }
 
@@ -212,6 +229,22 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 		return nil, fmt.Errorf("recover: -work-dir 已存在，拒绝复用/覆盖：%s（请指定一个新目录）", workAbs)
 	} else if !os.IsNotExist(lerr) {
 		return nil, fmt.Errorf("recover: 检查 work-dir 失败：%w", lerr)
+	}
+	// R3-V7 C35：源在数据根 backups 子目录时，保护数据根（其父目录）不被 work-dir 写入；
+	// 不能只排除源目录本身。
+	if strings.EqualFold(filepath.Base(fromDir), BackupDirName) {
+		dataRoot := filepath.Dir(fromDir)
+		if within(dataRoot, workAbs) || sameOrWithinExisting(dataRoot, workAbs) {
+			return nil, errors.New("recover: -work-dir 不得位于恢复源的数据根内（源在 backups 下；须使用独立私有写区，保护数据根其他子目录）")
+		}
+	}
+	// R3-V7 C35：work-dir 父链含 symlink/junction（reparse）或身份检查失败 → 身份不明即停，
+	// 不凭字面父链判断；不要求调用方开启 symlink 权限。
+	if bad, ierr := checkPathIdentity(filepath.Dir(workAbs)); ierr != nil || bad {
+		if ierr != nil {
+			return nil, fmt.Errorf("recover: -work-dir 父链身份无法确认（停止，不写入）：%w", ierr)
+		}
+		return nil, errors.New("recover: -work-dir 父链含符号链接/目录联接（身份不明；请使用独立私有写区，停止不写）")
 	}
 	if err := os.Mkdir(workAbs, 0o700); err != nil {
 		return nil, fmt.Errorf("recover: 独占新建 work-dir 失败（父目录须存在且不能已存在）：%w", err)
@@ -339,9 +372,12 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 	if err := db.Update(func(*core.State) error { return nil }); err != nil {
 		return nil, fmt.Errorf("recover: 候选库状态写探针失败：%w", err)
 	}
-	if err := db.AppendEvent("recovery_probe", "arbiter-recover", `{"probe":true}`, time.Now().Format("2006-01-02T15:04:05")); err != nil {
+	probeID := newProbeID()
+	probeDetail := fmt.Sprintf(`{"probe":true,"probeId":%q}`, probeID)
+	if err := db.AppendEvent("recovery_probe", "arbiter-recover", probeDetail, time.Now().Format("2006-01-02T15:04:05")); err != nil {
 		return nil, fmt.Errorf("recover: 候选库审计写探针失败：%w", err)
 	}
+	res.ProbeID = probeID
 	if ares, aerr := db.VerifyAuditChain(); aerr != nil || !ares.OK {
 		return nil, fmt.Errorf("recover: 候选库写探针后审计链失败：%v %+v", aerr, ares)
 	}
@@ -366,20 +402,20 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 	}
 	audits2 = ares2.Total
 	// 重开后的探针事件必须存在（持久性）。
-	if evs, eerr := db2.RecentEvents(50); eerr != nil {
+	if evs, eerr := db2.RecentEvents(200); eerr != nil {
 		_ = db2.Close()
 		return nil, fmt.Errorf("recover: 重开后读取事件失败：%w", eerr)
 	} else {
 		foundProbe := false
 		for _, e := range evs {
-			if e.Kind == "recovery_probe" {
+			if e.Kind == "recovery_probe" && strings.Contains(e.Detail, probeID) {
 				foundProbe = true
 				break
 			}
 		}
 		if !foundProbe {
 			_ = db2.Close()
-			return nil, fmt.Errorf("recover: 重开后未找到恢复探针事件（持久性核验失败）")
+			return nil, fmt.Errorf("recover: 重开后未找到本次恢复探针事件（probeId=%s；排除继承旧探针；持久性核验失败）", probeID)
 		}
 	}
 	_ = db2.Close()

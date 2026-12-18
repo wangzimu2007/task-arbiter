@@ -107,7 +107,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	readable := s.Store.Healthy() == nil
+	readable := s.Store.Healthy() == nil // 连接可应答（仅 SELECT 1），不等于业务状态可读
 	started := s.StartedAt
 	if started.IsZero() {
 		started = processStart
@@ -124,13 +124,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			"ok":                     false,
 			"pid":                    os.Getpid(),
 			"stateReadable":          readable,
+			"stateDecodable":         stateDecodableForHealth(s.Store, readable),
 			"version":                build.Version,
 			"commit":                 build.Commit,
 			"uptimeSec":              int64(uptime / time.Second),
 			"writesFrozen":           true,
 			"restartProtected":       s.Store.RestartProtected(),
 			"freezePersistenceError": s.Store.FreezePersistenceError() != "",
-			"detail":                 freezeHealthDetail(s.Store),
+			"detail":                 freezeHealthDetail(s.Store, stateDecodableForHealth(s.Store, readable)),
 		})
 		return
 	}
@@ -402,9 +403,27 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 // freezeHealthDetail 生成 /api/health 冻结说明：明确重启保护是否已确认（C22）。
 func freezeHealthDetail(st interface {
 	RestartProtected() bool
-}) string {
-	if !st.RestartProtected() {
-		return "当前进程已停写，重启保护未确认（停写哨兵未建立/已丢失）；请保留现场，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）"
+}, stateDecodable bool) string {
+	state := "连接可应答，但业务状态不可读（Load 解码失败）"
+	if stateDecodable {
+		state = "连接可应答、业务状态可读（Load 解码成功）"
 	}
-	return "写已冻结（恢复流程中或恢复双失败后停写保全副本），状态可读、已接入的写入口（含审批/取租/恢复/lease_keep 等）返回 503 write_frozen，未逐一覆盖的写入口以其实际响应为准（不承诺统一状态码）；重启保护成立；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V6-SCOPE.md / docs/R3-V5-RECOVERY.md）"
+	if !st.RestartProtected() {
+		return "当前进程已停写，重启保护未确认（停写哨兵未建立/已丢失）；" + state + "；请保留现场，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）"
+	}
+	return "写已冻结（恢复流程中或恢复双失败后停写保全副本）；" + state + "；已接入的写入口（含审批/取租/恢复/lease_keep 等）返回 503 write_frozen，未逐一覆盖的写入口以其实际响应为准（不承诺统一状态码）；重启保护成立；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V6-SCOPE.md / docs/R3-V5-RECOVERY.md）"
+}
+
+// stateDecodableForHealth 区分连接可应答与业务状态可读（R3-V7 C36）：
+// Healthy 仅 SELECT 1；只有安全只读 Load 成功才说明业务 JSON 可解码。
+func stateDecodableForHealth(st interface {
+	Load() (*core.State, error)
+}, readable bool) bool {
+	if !readable {
+		return false
+	}
+	if _, err := st.Load(); err != nil {
+		return false
+	}
+	return true
 }

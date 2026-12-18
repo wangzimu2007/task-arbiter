@@ -434,8 +434,20 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		detail := "恢复/回滚已完成但解除停写失败，保持冻结，不得继续写入：" + endFreezeErr
 		rec := map[string]any{
 			"name": name, "preRestoreBackup": pre, "error": detail,
+			"phase":      "unfreeze_failed",
 			"rolledBack": rolledBack, "writesFrozen": true, "endFreezeError": endFreezeErr,
 			"restoreError": errText(err), "migrationError": errText(merr),
+		}
+		// R3-V7 C34：若此前核验失败，最后一份记录合并最初核验失败与最终解除失败（不覆盖丢失）。
+		if verifyErr != "" {
+			first := map[string]any{"phase": verifyPhase, "error": verifyErr, "rolledBack": rolledBack}
+			if merr != nil {
+				first["migrationError"] = merr.Error()
+			}
+			if rollbackErr != "" {
+				first["rollbackError"] = rollbackErr
+			}
+			rec["firstFailure"] = first
 		}
 		body := errBody("restore_failed", detail)
 		if fp, ferr := s.Store.WriteFaultRecord("restore_unfreeze_failed", rec); ferr == nil {
@@ -449,6 +461,9 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		body["preRestoreBackup"] = pre
 		body["rolledBack"] = rolledBack
+		if verifyErr != "" {
+			body["verifyPhase"] = verifyPhase
+		}
 		writeJSON(w, http.StatusInternalServerError, body)
 		return
 	}
