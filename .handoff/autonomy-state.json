@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T18:05:00+08:00",
+  "updatedAt": "2026-12-18T19:20:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v4-wait-c1-review-user-decision",
+  "currentPhase": "r3-v4-review-received-wait-user-r3v5",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T18:05:00+08:00",
-    "summary": "18:05检查点：无代码改动；按用户12:31边界（仅隔离验收/不部署/不推广/R4）与C1不授权，未部署；live e1e02cd health ok；canRun=false reserved、leases0/pending0、tasks782；C1 R3-V4 复核尚未回、无用户新指令；CI 全绿（50227762683/50226108902/50222947591）；等 C1+用户裁定；下一检查点 00:05",
-    "next": "等 C1 对 R3-V4（4fcadb6）复核与用户裁定上线/后续范围；未获明确指令前不部署；下一检查点 2026-12-19 00:05；若 C1 回执先到按其内容处理；C17 两步/C18 首版配套/重新打包/C10 独立机演练未获本轮授权；C16 旧 MCP/通知诊断包、C12/C13 签到轻量边界、A5/B7/C1 异机/B6/NSIS 实机仍待"
+    "at": "2026-12-18T19:20:00+08:00",
+    "summary": "收到 C1 R3-V4 复审（partial_acceptance；C10 退回定向修正、C11 补交叉、C15 接收、C16 限定；不授权部署/推广/实施）；按用户 19:07 指示撤回直接替库人工恢复说明（21d9cdf，仅文档/提示文字，无功能行为改变；clean 全量 38 包/vet0）并写 C1 对应接收回执 + docs/R3-V5-SCOPE.md（待用户裁定）；未启动 C20-C25 功能修正；未部署/未推广/R4，live e1e02cd；等用户裁定 R3-V5 开工",
+    "next": "等 C1 确认回执/范围与用户裁定 R3-V5 开工（C20-C25）或保持暂停；未获明确开工指令前不改功能、不部署/不推广/R4；下一检查点 2026-12-19 00:05；C17 两步/C18 重新打包/签名/C12/C13 边界/旧 MCP/通知诊断/A5/B7/C1 异机/B6/NSIS 实机仍待"
   },
   "waitingUntil": "2026-12-19T00:05:00+08:00",
   "blockedReason": null,
@@ -759,7 +759,7 @@
     }
   },
   "r3v4": {
-    "status": "delivered-ci-green-wait-c1-review-no-deploy",
+    "status": "review-received-partial-c10-returned-c11-cross-c16-limited",
     "commits": [
       "491df76",
       "4fcadb6"
@@ -805,7 +805,18 @@
       "C16 old client/old MCP actual/notify+supportbundle",
       "C11 unobserved clock (accepted boundary); A5/B7/C1 second machine/B6/NSIS VM",
       "deploy/promotion/R4 not authorized"
-    ]
+    ],
+    "review": {
+      "at": "2026-12-18T19:07:00+08:00",
+      "review": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261218_Arbiter_R3V4_FixReview_v1.md",
+      "reviewSha256": "B91770D3E53CD5C67682175F12DECB360280785EAF72FC2407DC325E7BA621E0",
+      "reviewedCommit": "4fcadb6",
+      "decision": "partial_acceptance",
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false,
+      "verdict": "C10 returned for targeted fix + isolated evidence; C11 original accepted + cross scenario; C15 accepted; C16 limited; C14 collateral; no implementation authority; keep isolated, no deploy/promote/R4",
+      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V4_ReviewReceipt_v1.md"
+    }
   },
   "checkpoint": {
     "at": "2026-12-18T18:05:00+08:00",
@@ -834,5 +845,25 @@
     "runtime": "4fcadb6",
     "worktree": "clean"
   },
-  "userAuthorization": "开工 R3-V4，按 C1 R3-V3 复审 §3 收口 C11/C15/C10/C16；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核，authorization 写清用户原话；抄 A-2 知。顺便提醒 A-1 两处（跟它说话时可以带上）：C1 要收口的是 C11（升级遗留旧组合 + grant 重授权清标）、C15（个人兼容自动让路传 SignifTitleCompat / IsYieldableWith）、C16（/api/yield、/api/renew 白名单+MCP 混用）、C10（恢复双失败停写方案/审计旁路）——工作树里已有 C11/C15/C16 的 WIP，C10 还没在 WIP，别漏；交付前 commit+CI（C1 复核基线是 67aa8a1），live 保持 e1e02cd。"
+  "userAuthorization": "开工 R3-V4，按 C1 R3-V3 复审 §3 收口 C11/C15/C10/C16；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核，authorization 写清用户原话；抄 A-2 知。顺便提醒 A-1 两处（跟它说话时可以带上）：C1 要收口的是 C11（升级遗留旧组合 + grant 重授权清标）、C15（个人兼容自动让路传 SignifTitleCompat / IsYieldableWith）、C16（/api/yield、/api/renew 白名单+MCP 混用）、C10（恢复双失败停写方案/审计旁路）——工作树里已有 C11/C15/C16 的 WIP，C10 还没在 WIP，别漏；交付前 commit+CI（C1 复核基线是 67aa8a1），live 保持 e1e02cd。",
+  "safetySuspension": {
+    "commit": "21d9cdf",
+    "what": "withdraw direct-replace manual recovery guidance in docs/error/health text only; pre-restore may be encrypted; no functional change",
+    "tests": "clean 21d9cdf full cmd+internal exit0 (38 pkgs)/vet0; r3v4-guidance-suspend-full.log/vet.log",
+    "ci": "pending/see"
+  },
+  "r3v5": {
+    "scope": "docs/R3-V5-SCOPE.md",
+    "status": "pending-user-authorization",
+    "items": [
+      "C20 C10 failure-to-freeze ordering under maintenance lock + sync-point tests",
+      "C21 C10 default encrypted pre-restore format detection/supported isolated recovery/minimal offline tool if needed",
+      "C22 C10 sentinel persistence failure/restart/unfreeze ordering tests",
+      "C23 C10 direct Store.Update endpoints (leases/keep) freeze error mapping",
+      "C24 C11 legacy foreground task direct foreground-grant without acquire cross scenario",
+      "C25 C16 API-v1 byTitle desktop-only/docs/callers/old MCP actual"
+    ],
+    "implementation": false,
+    "deployed": false
+  }
 }
