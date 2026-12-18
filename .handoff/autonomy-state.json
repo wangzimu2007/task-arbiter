@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T00:15:00+08:00",
+  "updatedAt": "2026-12-19T00:16:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "f1-s1-delivered-ci-green-wait-c1 + r3-v7-wait-c1",
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T00:15:00+08:00",
-    "summary": "F1-S1 交付：高置信仅 BetterGI.exe/March7thAssistant.exe/ok-ww.exe；启动器/AutoHotkey/安装器/辅助低置信；仅路径 unknown/low/path；API 只增 role/confidence/match/notifyEligible；前端严格 notifyEligible 前置、低置信不进通知/已见名单；首次静默 gating（真实启用扫描含空首快照可 seed；关闭/重绘/失败不 seed）、低转高、200/3 条/语言切换；通知/计数/空态中英；S1 不采集 cmdline；verifier-f1 首轮 REJECT §4→27c0497→复检 REJECT 空首扫回归+window 笔误→1f6deb4→ACCEPT_WITH_CONCERNS（无必须修，overlay 全场景通过）；Go 38 包/vet0、notify 181/0、foreign 49/0、i18n 82/2 既有；CI 50332662443/50332802609 success；lease-cf205aee 已 release；回执 F1_S1_Delivery；未部署/未真实外发/未改设置；F1 独立不混 R3-V6/R4，live e1e02cd",
-    "next": "等 C1 对 F1-S1 复审与用户裁定；不部署/不真实外发/不改设置/R4；F1-S2/S3 另批；R3-V7 等 C1 复审；live e1e02cd"
+    "at": "2026-12-19T00:16:00+08:00",
+    "summary": "00:05 自主检查点：R3-V7/F1-S1 已交付且 CI 绿/verifier ACCEPT；C1 两项复审未回；无 active lease/pending、canRun=true；main 相对 live 有 122 个运行时文件但均属待 C1 复审且用户明确不部署的范围 → 不部署、不备份/不重启；清理 preview 仅 matched=4/未删除；research 12-24 未到期；等 C1 复审/下一检查点 12:05",
+    "next": "等 C1 R3-V7 与 F1-S1 复审；不部署/不切库/未解冻/不推广/R4；live e1e02cd；下一检查点 12:05 再核对；research 12-24"
   },
-  "waitingUntil": "",
+  "waitingUntil": "C1 R3-V7/F1-S1 复审未回；下一检查点 2026-12-19T12:05:00+08:00 再核对",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -597,23 +597,29 @@
   },
   "r2ReviewPending": true,
   "lastDeployCheck": {
-    "at": "2026-12-18T00:05:00+08:00",
-    "main": "996d372",
-    "live": "07b9d63",
-    "runtimeDiff": "cmd/internal/scripts/go.mod/go.sum = 0",
+    "at": "2026-12-19T00:16:00+08:00",
+    "main": "123ba90",
+    "live": "e1e02cd",
+    "runtimeDiff": "122 runtime files (R3-V3..R3-V7 + F1-S1; pending C1 review; explicit no-deploy scope)",
     "deployed": false,
-    "reason": "main 相对 live 仅 docs/handoff 变化；无需重启"
+    "reason": "R3-V7 与 F1-S1 均待 C1 复审；用户对两项任务逐次授权仅隔离验收/修正（不部署/不切库/未解冻/不推广/R4）；F1 ScopeReview deployment_authorized:false；不在 AUTONOMY-PLAN 模块能力授权范围；r2ReviewPending=true；live e1e02cd 不变，未备份/未重启"
   },
   "cleanupPreview": {
-    "at": "2026-12-18T00:05:00+08:00",
+    "at": "2026-12-19T00:16:00+08:00",
     "dryRun": true,
     "status": "approved",
     "olderThanMin": 10080,
     "limit": 200,
-    "matched": 0,
+    "matched": 4,
     "skipped": 0,
     "deleted": 0,
-    "note": "仅预览；未删除"
+    "matchedIds": [
+      "task-f304a475",
+      "task-1e64f609",
+      "task-f797398b",
+      "task-ca802308"
+    ],
+    "note": "仅预览；未删除（approved 7 天，自动清理仍需前置条件）"
   },
   "r2Review": {
     "at": "2026-12-18T00:56:00+08:00",
@@ -819,31 +825,32 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-18T18:05:00+08:00",
+    "at": "2026-12-19T00:16:00+08:00",
     "deployment": "skipped",
-    "reason": "用户 12:31 授权仅隔离验收（不部署生产/不推广/R4）+ C1 R3-V3 复审 deployment_authorized:false；C1 对 R3-V4 的复核尚未回；无用户新指令；live e1e02cd 不变；未备份/未重启",
+    "reason": "R3-V7/F1-S1 待 C1 复审 + 任务范围明确不部署（不切库/未解冻/不推广/R4）；F1 ScopeReview deployment_authorized:false；不在 AUTONOMY-PLAN 范围；r2ReviewPending=true；无新用户部署指令；live e1e02cd 不变；未备份/未重启",
     "gates": {
-      "canRun": false,
-      "mode": "reserved",
+      "canRun": true,
+      "mode": "available",
       "leases": 0,
       "pending": 0,
-      "tasks": 782,
-      "signinDone": 1,
-      "currentSignin": "",
-      "health": "ok commit=e1e02cd pid=43992 uptimeSec=55936"
+      "tasks": 797,
+      "health": "ok commit=e1e02cd pid=43992 uptimeSec=78186"
     },
     "exchange": {
-      "outboxLatest": "20261218_AgentSecurity_Review_v1.md (14:04)",
-      "c1R3V4Review": "not received as of 18:05"
+      "outboxLatest": "20261218_Arbiter_C1_F1_ScopeReview_v1.md (12-18 22:35)",
+      "c1R3V7Review": "not received as of 00:16",
+      "c1F1S1Review": "not received as of 00:16"
     },
     "ci": {
-      "latest": "50227762683 abff1c7 success",
-      "4fcadb6": "50226108902 success",
-      "491df76": "50222947591 success"
+      "latest": "50335744726 123ba90 in_progress",
+      "1f6deb4": "50332662443 success",
+      "931b0bf": "50332802609 success",
+      "11346c4": "50332865343 success"
     },
-    "main": "1d18242",
-    "runtime": "4fcadb6",
-    "worktree": "clean"
+    "main": "123ba90",
+    "live": "e1e02cd",
+    "worktree": "clean",
+    "research": "nextAt=2026-12-24T12:05:00+08:00 未到期"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
