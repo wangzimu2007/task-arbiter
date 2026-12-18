@@ -52,7 +52,7 @@ v2 新增的 10 个追加在末尾（8 个只读 + 2 个写）；C 再追加 1 �
 | `arbiter_health` | 读 | `GET /api/health` | 探活：ok / pid / stateReadable / version；连接问题时先用它复检 |
 | `arbiter_state` | 读 | `GET /api/state` | 全量状态快照（任务/租约/课表/保留段/资源账本 ledger/settings） |
 | `arbiter_history` | 读 | `GET /api/history?limit=N` | 实测耗时历史（默认 200，上限 1000），用来估 durationMin |
-| `arbiter_foreign_list` | 读 | `GET /api/foreign-processes` | 疑似未登记的外部自动化进程（只提示，不结束进程） |
+| `arbiter_foreign_list` | 读 | `GET /api/foreign-processes` | 未登记外部进程观测候选（不确认正在自动化；role/confidence/match/notifyEligible 为 F1 附加解释；只提示，不结束进程） |
 | `arbiter_settings_get` | 读 | `GET /api/state` → `settings` | 服务没有独立 GET /api/settings，从 state 里提取 settings 子对象（**敏感字段已脱敏**：只回 `notifyWechatConfigured`/`notifyWechatHint`，不含 `notifyWechatURL` 原值，T36） |
 | `arbiter_lan_info` | 读 | `GET /api/lan-info` | 局域网接入信息（`lanAccess/lanPort/urls/configured`）；**T36 起不含令牌明文**，T56 起 MCP 侧再递归剥 token 类字段兜底 |
 | `arbiter_presets_list` | 读 | `GET /api/security/presets` | 5 档预设 + 当前档位 + 风险说明 |
@@ -61,7 +61,7 @@ v2 新增的 10 个追加在末尾（8 个只读 + 2 个写）；C 再追加 1 �
 | `arbiter_release` | 写 | `POST /api/release` | 释放租约（结束必放，比预估早跑完也要立刻放） |
 | `arbiter_approve` | 写 | `POST /api/approve` | 批准待批准任务 |
 | `arbiter_reset_task` | 写 | `POST /api/tasks/{id}/reset` | 把 `failed` 任务重置回队列（重新过批准规则、清失败痕迹）；只在用户明确要求重跑时调 |
-| `arbiter_foreign_register` | 写 | `POST /api/foreign-processes/register` | 把正在跑的外部进程登记进登记表 |
+| `arbiter_foreign_register` | 写 | `POST /api/foreign-processes/register` | 把正在跑的外部进程（观测候选/自动化工具，不确认正在自动化）登记进登记表 |
 | `arbiter_settings_set` | 写 | `POST /api/settings` | 改设置（只改传入字段；绑定类改动需重启） |
 | `arbiter_preset_apply` | 写（预设） | `POST /api/security/preset` | 切安全档位；`name` 5 档之一 + `confirm` 必填 |
 | `arbiter_metrics` | 读 | `GET /api/metrics` | T71 一屏健康快照：build / process(pid/uptime) / stateReadable / dbHealthy / counters（任务计数、租约、通知、备份、审计链、dbBytes/logBytes/goroutine）。不含 token/密钥/路径 |

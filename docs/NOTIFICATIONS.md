@@ -361,7 +361,7 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 | `yield` | `/api/state` | 租约上出现新的 `yieldRequested`（同一请求按 id + 请求时间去重） | warn | ✅ 重要 |
 | `taskDone` | `/api/state` | 任务状态 `running → done` | info | ❌ 只进列表（旧「任务结束轻提示」仍在，见设置 → 通知 → 任务提示） |
 | `mode` | `/api/state` | `mode` reserved ↔ available 切换 | info | ❌ 只记不弹 |
-| `foreign` | `GET /api/foreign-processes` 轮询 | 出现**未登记、未保护、未忽略**的新进程（首次检测只记名单不报历史） | warn | ✅ 重要 |
+| `foreign` | `GET /api/foreign-processes` 轮询 | 出现 **notifyEligible=true** 的新候选（F1-S1：`role=automation`+`confidence=high`+`match=name` 且未登记/未保护/未忽略；游戏/模拟器/安装器/辅助/低置信/未知不进通知；首次只记合格名单不报历史；通知只用显示名） | warn | ✅ 重要 |
 | `backup_created` | 审计 | 创建备份 | info | ❌ 只进列表 |
 | `backup_restored` | 审计 | 恢复备份（详情含恢复前自动快照名） | warn | ✅ 重要 |
 | `export_created` | 审计 | 导出全量数据 | info | ❌ 只进列表 |
@@ -373,6 +373,8 @@ Webhook body 模板占位符：`{title}` `{body}` `{severity}` `{event}` `{time}
 | `rule_notify` | 审计（T24 规则引擎 `notify` 动作） | 规则命中并执行 notify，正文来自 `action.message`（详情含 `ruleId`/`ruleName`） | info | ❌ 只进列表（规则默认不弹 toast/微信，避免每轮触发打扰；要外部通道把 kind 加进 `NOTIFY_IMPORTANT_KINDS`） |
 
 「重要」= 待批准 / 让路请求 / 备份恢复 / 安全档位变更 / 外来自动化检测（需求里列的五类）。
+> **F1-S1 说明**：`foreign` 的“重要”仅由高置信 automation 候选触发（`notifyEligible` 服务端计算，桌面在名单检查/写入前严格校验）；旧桌面 + 新服务仍可能按旧规则弹出，需更新桌面；游戏/模拟器/安装器/辅助/低置信/未知只在面板列出，不伪造登记/保护/忽略标志。
+
 只有重要类型才允许弹系统 toast 或发微信；`settings_updated`、`task_priority_pinned`、`mode` 是静默类型，
 只进列表、不打扰。
 

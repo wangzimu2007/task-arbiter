@@ -122,3 +122,41 @@ func TestScanProcessesReal(t *testing.T) {
 		t.Fatalf("所有进程都读不到工作集内存，GetProcessMemoryInfo 可能调用有误")
 	}
 }
+
+// F1-S1（C1 F1 ScopeReview §2）：高/低置信、角色与旧 category 独立。
+func TestClassifyProcessF1S1(t *testing.T) {
+	cases := []struct {
+		name, image               string
+		legacy, role, conf, match string
+	}{
+		{"BetterGI.exe", `D:\software\BetterGI\BetterGI.exe`, "bettergi", "automation", "high", "name"},
+		{" March7thAssistant.exe ", `D:\M7A\March7thAssistant.exe`, "m7a", "automation", "high", "name"},
+		{"ok-ww.exe", `D:\ok-ww\ok-ww.exe`, "game", "automation", "high", "name"},
+		{"BETTERGI.EXE", `D:\software\BetterGI\BETTERGI.EXE`, "bettergi", "automation", "high", "name"},
+		{"March7th Launcher.exe", `D:\M7A\March7th Launcher.exe`, "m7a", "automation", "low", "name"},
+		{"AutoHotkey.exe", `C:\AutoHotkey\AutoHotkey.exe`, "script", "automation", "low", "name"},
+		{"AutoHotkeyU64.exe", `C:\AutoHotkey\AutoHotkeyU64.exe`, "script", "automation", "low", "name"},
+		{"WuWa+.exe", `E:\GameMods\WWMI-Mods\工具\_WuWaPlus\解包\full\WuWa+.exe`, "game", "helper_installer", "low", "name"},
+		{"WuWa+.exe.old", `E:\GameMods\WWMI-Mods\工具\_WuWaPlus\解包\full\WuWa+.exe.old`, "game", "unknown", "low", "name"},
+		{"crashpad_handler.exe", `C:\Program Files\Netease\MuMu\nx_main\crashpad_handler.exe`, "emulator", "helper_installer", "low", "name"},
+		{"echo_server.exe", `E:\Tools\wuwa-echo\vendor\echo-policy-calc\target\release\echo_server.exe`, "game", "helper_installer", "low", "name"},
+		{"pythonw.exe", `E:\Tools\ok-ww\data\apps\ok-ww\python\pythonw.exe`, "game", "unknown", "low", "path"},
+		{"stopwatch.exe", `E:\Tools\bgi-scan\bin\stopwatch.exe`, "bettergi", "unknown", "low", "path"},
+		{"renamed.exe", `D:\software\BetterGI\renamed.exe`, "bettergi", "unknown", "low", "path"},
+		{"GenshinImpact.exe", `D:\Genshin\GenshinImpact.exe`, "game", "game", "high", "name"},
+		{"GenshinImpact.exe", `D:\software\BetterGI\GenshinImpact.exe`, "bettergi", "game", "high", "name"},
+		{"Wuthering Waves.exe", `D:\Wuthering Waves\Wuthering Waves.exe`, "game", "game", "high", "name"},
+		{"MuMuPlayer.exe", `C:\Program Files\Netease\MuMu\MuMuPlayer.exe`, "emulator", "emulator", "high", "name"},
+		{"BetterGI.exe", `E:\GameMods\WWMI-Mods\工具\_WuWaPlus\BetterGI.exe`, "bettergi", "automation", "low", "name"},
+		{"BetterGI", `D:\software\BetterGI\BetterGI`, "bettergi", "unknown", "low", "name"},
+		{"notepad.exe", `C:\Windows\notepad.exe`, "", "unknown", "low", "none"},
+		{"pythonw.exe", `E:\somewhere\pythonw.exe`, "", "unknown", "low", "none"},
+		{"", "", "", "unknown", "low", "none"},
+	}
+	for _, c := range cases {
+		got := ClassifyProcess(c.name, c.image)
+		if got.LegacyCategory != c.legacy || got.Role != c.role || got.Confidence != c.conf || got.Match != c.match {
+			t.Errorf("ClassifyProcess(%q,%q)=%+v want legacy=%q role=%q conf=%q match=%q", c.name, c.image, got, c.legacy, c.role, c.conf, c.match)
+		}
+	}
+}

@@ -408,3 +408,87 @@ func TestMatchRegistryAndProtected(t *testing.T) {
 		t.Fatalf("路径不含 match 时不应命中")
 	}
 }
+
+// F1-S1：新角色/置信度/证据来源/notifyEligible；旧 category/顺序/入选范围保持不变。
+func TestForeignF1S1RolesEligibilityAndLegacy(t *testing.T) {
+	fakeScan(t, []adapters.ProcInfo{
+		{PID: 1001, Name: "BetterGI.exe", Image: `D:\software\BetterGI\BetterGI.exe`},
+		{PID: 1002, Name: "ok-ww.exe", Image: `D:\ok-ww\ok-ww.exe`},
+		{PID: 1003, Name: "GenshinImpact.exe", Image: `D:\Genshin\GenshinImpact.exe`},
+		{PID: 1004, Name: "WuWa+.exe", Image: `E:\GameMods\WWMI-Mods\工具\_WuWaPlus\解包\full\WuWa+.exe`},
+		{PID: 1005, Name: "pythonw.exe", Image: `E:\Tools\ok-ww\data\apps\ok-ww\python\pythonw.exe`},
+		{PID: 1006, Name: "stopwatch.exe", Image: `E:\Tools\bgi-scan\bin\stopwatch.exe`},
+		{PID: 1007, Name: "AutoHotkey.exe", Image: `C:\AutoHotkey\AutoHotkey.exe`},
+		{PID: 1008, Name: "March7th Launcher.exe", Image: `D:\M7A\March7th Launcher.exe`},
+		{PID: 1009, Name: "BetterGI.exe", Image: `E:\GameMods\WWMI-Mods\工具\_WuWaPlus\BetterGI.exe`},
+		{PID: 1010, Name: "bigtool.exe", Image: `C:\tools\bigtool.exe`, WorkingSetMB: 600},
+	})
+	st := freeState()
+	st.Settings.ForeignScanUnknown = true
+	st.Registry = []core.RegistryEntry{{Name: "BetterGI", Title: "BetterGI.exe", Resources: []string{"cpu"}, Enabled: true}}
+	st.Protected = []core.Protected{{ID: "p1", Name: "ok-ww", Match: "ok-ww", Kind: "process", Enabled: true}}
+	st.Settings.IgnoredProcesses = []string{"autohotkey.exe"}
+	s := newTestServer(t, st, goodProbe())
+	code, body := getDesktop(t, s, "/api/foreign-processes")
+	if code != 200 {
+		t.Fatalf("GET: %d %v", code, body)
+	}
+	items := foreignItems(t, body)
+	if len(items) != 10 {
+		t.Fatalf("expected 10 items (all selected by old inclusion + unknown): %v", items)
+	}
+	check := func(pid int, legacy, role, conf, match string, eligible bool) {
+		t.Helper()
+		it := findItem(t, items, pid)
+		if it["category"] != legacy || it["role"] != role || it["confidence"] != conf || it["match"] != match {
+			t.Fatalf("pid %d classification: %v", pid, it)
+		}
+		v, ok := it["notifyEligible"]
+		if !ok {
+			t.Fatalf("pid %d missing notifyEligible (false must be explicit): %v", pid, it)
+		}
+		if v != eligible {
+			t.Fatalf("pid %d notifyEligible=%v want=%v: %v", pid, v, eligible, it)
+		}
+	}
+	check(1001, "bettergi", "automation", "high", "name", false)
+	check(1002, "game", "automation", "high", "name", false)
+	check(1003, "game", "game", "high", "name", false)
+	check(1004, "game", "helper_installer", "low", "name", false)
+	check(1005, "game", "unknown", "low", "path", false)
+	check(1006, "bettergi", "unknown", "low", "path", false)
+	check(1007, "script", "automation", "low", "name", false)
+	check(1008, "m7a", "automation", "low", "name", false)
+	check(1009, "bettergi", "automation", "low", "name", false)
+	check(1010, "", "unknown", "low", "none", false)
+	st2 := freeState()
+	st2.Settings.ForeignScanUnknown = true
+	s2 := newTestServer(t, st2, goodProbe())
+	code, body = getDesktop(t, s2, "/api/foreign-processes")
+	if code != 200 {
+		t.Fatalf("GET2: %d %v", code, body)
+	}
+	items2 := foreignItems(t, body)
+	settle := findItem(t, items2, 1001)
+	if settle["notifyEligible"] != true || settle["role"] != "automation" || settle["confidence"] != "high" || settle["match"] != "name" {
+		t.Fatalf("unregistered BetterGI should be notifyEligible: %v", settle)
+	}
+	okww := findItem(t, items2, 1002)
+	if okww["notifyEligible"] != true || okww["category"] != "game" {
+		t.Fatalf("unregistered ok-ww should be eligible with legacy game: %v", okww)
+	}
+	if _, ok := settle["category"]; !ok {
+		t.Fatalf("legacy category field missing")
+	}
+	if code, rb := post(t, s2, "/api/foreign-processes/ignore", map[string]any{"name": "BetterGI.exe", "permanent": true}); code != 200 {
+		t.Fatalf("ignore BetterGI: %d %v", code, rb)
+	}
+	code, body = getDesktop(t, s2, "/api/foreign-processes")
+	if code != 200 {
+		t.Fatalf("GET3: %d %v", code, body)
+	}
+	settle2 := findItem(t, foreignItems(t, body), 1001)
+	if settle2["ignored"] != true || settle2["notifyEligible"] != false {
+		t.Fatalf("ignored BetterGI must lose eligibility: %v", settle2)
+	}
+}

@@ -62,7 +62,12 @@ hasChunk('切回前台立即刷新', /visibilitychange/);
 // 6) 动态文本全部经过 escHtml（进程名/镜像/类别/状态/运行时长/内存）
 hasChunk('esc(p.name)', /esc\(p\.name\)/);
 hasChunk('esc(p.image)', /esc\(p\.image\)/);
-hasChunk('esc(categoryLabel(...))', /esc\(categoryLabel\(p\.category\)\)/);
+hasChunk('esc(roleLabel(...))', /esc\(roleLabel\(p\)\)/);
+hasChunk('roleLabel 回退旧 category', /categoryLabel\(p\.category\)/);
+hasIn('角色标签 automation', '"foreign.roleAutomation"');
+hasIn('未评估标签', '"foreign.notEvaluated"');
+has('严格 notifyEligible 前置', /p\.notifyEligible === true/);
+has('通知前校验 role/confidence/match', /p\.role === "automation" && p\.confidence === "high" && p\.match === "name"/);
 hasChunk('esc(st.text)', /esc\(st\.text\)/);
 hasChunk('esc(fmtRun(...))', /esc\(fmtRun\(p\.runningMin\)\)/);
 hasChunk('esc(fmtMem(...))', /esc\(fmtMem\(p\.workingSetMB\)\)/);
@@ -82,7 +87,7 @@ hasNotChunk('没有 kill 类调用', /\.kill\(|process\.kill|taskkill|TerminateP
 hasNotChunk('没有 Stop-Process 调用', /Stop-Process/i);
 
 // 9) 无外部资源（不引入 CDN/外链脚本样式）
-eq('无外链 script', /<script[^>]+src=/.test(src), false);
+eq('无外链 script（允许本地相对脚本 qrcode-generator.js）', /<script[^>]+src=["']?(https?:)?\/\//.test(src), false);
 eq('无外链 stylesheet', /<link[^>]+href=["']?https?:/.test(src), false);
 
 console.log(`PASS=${pass} FAIL=${fail}`);

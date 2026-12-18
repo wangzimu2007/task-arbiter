@@ -23,18 +23,22 @@ import (
 
 // foreignItem 是 GET /api/foreign-processes 响应里的一行。
 type foreignItem struct {
-	PID          int        `json:"pid"`
-	Name         string     `json:"name"`
-	Image        string     `json:"image"`
-	StartedAt    *core.Time `json:"startedAt,omitempty"`
-	RunningMin   int        `json:"runningMin"`
-	WorkingSetMB float64    `json:"workingSetMB"`
-	Category     string     `json:"category"`
-	Foreground   bool       `json:"foreground"`
-	Registered   bool       `json:"registered"`
-	RegistryName string     `json:"registryName"`
-	Ignored      bool       `json:"ignored"`
-	Protected    bool       `json:"protected"`
+	PID            int        `json:"pid"`
+	Name           string     `json:"name"`
+	Image          string     `json:"image"`
+	StartedAt      *core.Time `json:"startedAt,omitempty"`
+	RunningMin     int        `json:"runningMin"`
+	WorkingSetMB   float64    `json:"workingSetMB"`
+	Category       string     `json:"category"`
+	Role           string     `json:"role"`
+	Confidence     string     `json:"confidence"`
+	Match          string     `json:"match"`
+	NotifyEligible bool       `json:"notifyEligible"`
+	Foreground     bool       `json:"foreground"`
+	Registered     bool       `json:"registered"`
+	RegistryName   string     `json:"registryName"`
+	Ignored        bool       `json:"ignored"`
+	Protected      bool       `json:"protected"`
 }
 
 const (
@@ -275,7 +279,8 @@ func buildForeignItems(procs []adapters.ProcInfo, st *core.State, now time.Time,
 		if skipForeignProc(p) {
 			continue
 		}
-		category := adapters.Classify(p.Name, p.Image)
+		cls := adapters.ClassifyProcess(p.Name, p.Image)
+		category := cls.LegacyCategory
 		if category == "" {
 			if !unknown {
 				continue
@@ -291,6 +296,9 @@ func buildForeignItems(procs []adapters.ProcInfo, st *core.State, now time.Time,
 			Image:        p.Image,
 			WorkingSetMB: p.WorkingSetMB,
 			Category:     category,
+			Role:         cls.Role,
+			Confidence:   cls.Confidence,
+			Match:        cls.Match,
 			Foreground:   p.Foreground,
 		}
 		if !p.StartedAt.IsZero() {
@@ -305,6 +313,9 @@ func buildForeignItems(procs []adapters.ProcInfo, st *core.State, now time.Time,
 		}
 		it.Protected = IsProtected(st.Protected, p.Name, p.Image)
 		it.Ignored = IsIgnored(st.Settings.IgnoredProcesses, p.Name) || sessionIgnored(p.Name)
+		// F1-S1：通知资格按当前状态逐次计算；桌面仍决定本次是否真的通知。
+		it.NotifyEligible = it.Role == adapters.RoleAutomation && it.Confidence == adapters.ConfidenceHigh &&
+			it.Match == adapters.MatchName && !it.Registered && !it.Protected && !it.Ignored
 		items = append(items, it)
 	}
 	return items

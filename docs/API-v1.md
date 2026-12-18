@@ -1450,3 +1450,14 @@ v2 拆分时只在同一路径注册了 POST，GET 落到建令牌逻辑返回 4
 - **A2 首启/导入（C17）**：旧档导入缺 `resources`（或 null）→ 未配置，首启播种默认容量；显式 `{}`/显式零保持零；桌面壳 `-allow-local-write` 本地首启也播种默认容量；首版 README 明示“服务+桌面”；`gpuCards` 等见上。
 - **release（C19）**：`taskId+leaseId` 冲突对保持 R1 幂等 `200 released:null` 且不释放任何租约（调用方核对 `released`）；不存在租约仍幂等 200；**未**引入 `409 lease_mismatch`。
 - **C2 恢复（C10）**：恢复全流程（预检→预备份→替换→迁移→失败回滚）在服务锁+store 维护期写屏障内；并发 approve/acquire 等状态写不会在回滚前提交后被覆盖；回滚失败仍返回 `preRestoreBackup`/`rollbackError`/人工入口。
+
+### 外部进程观测（F1-S1 只增字段；v1 兼容）
+
+`GET /api/foreign-processes` 保留 `scannedAt`、`items` 与原行字段（`pid/name/image/startedAt/runningMin/workingSetMB/category/foreground/registered/registryName/ignored/protected`），并新增：
+
+- `role`: `automation` | `game` | `emulator` | `helper_installer` | `unknown`
+- `confidence`: `high` | `low`
+- `match`: `name` | `path` | `none`（新角色的证据来源）
+- `notifyEligible`: bool（显式 false；服务端按当前状态逐次计算：`role==automation && confidence==high && match==name && !registered && !protected && !ignored`）
+
+旧 `category` 语义/空串/首个命中顺序/原入选范围/未知开关/缓存/顺序均不变；`notifyEligible` 只表示可能提醒，是否实际外发仍由桌面总开关、免打扰、渠道配置与每轮限量决定。高置信仅 `BetterGI.exe`/`March7thAssistant.exe`/`ok-ww.exe` 精确完整名（`ok-ww.exe` 旧 category 仍 `game`）；启动器/AutoHotkey/安装器/辅助为低置信，仅路径证据为 `path/low`（角色不明 `unknown`），游戏/模拟器精确名可为 high 角色但不通知；旧 category 与新 role 独立。混版：新桌面+旧服务只展示旧类别/未评估，不推通知；旧桌面+新服务旧通知仍可能按旧规则误报（需更新桌面），不伪造登记/保护/忽略标记；旧 MCP/严格解析器未全部验证。S1 不采集 cmdline。

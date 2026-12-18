@@ -2625,7 +2625,7 @@
         <button data-i18n="common.refresh" id="foreignRefresh">刷新</button>
         <span data-i18n="foreign.emptyDetecting" class="hint" id="foreignStatus">检测中…</span>
       </div>
-      <div data-i18n="foreign.hint" class="hist-sub">启发式识别：只提示、不会结束任何进程；点「登记」可把它写进任务登记表</div>
+      <div data-i18n="foreign.hint" class="hist-sub">启发式识别：只提示、不会结束任何进程；仅高置信自动化工具候选会提醒，其他进程仅在面板列出；点「登记」可写进任务登记表</div>
       <table>
         <thead><tr><th data-i18n="foreign.colProcess" >进程</th><th data-i18n="foreign.colCategory" >类别</th><th data-i18n="foreign.colUptime" >已运行</th><th data-i18n="foreign.colMemory" >内存</th><th data-i18n="foreign.colForeground" >前台</th><th data-i18n="table.status" >状态</th><th data-i18n="table.actions" >操作</th></tr></thead>
         <tbody id="foreignRows"><tr><td data-i18n="foreign.emptyDetecting" colspan="7" class="empty">检测中…</td></tr></tbody>
@@ -4262,15 +4262,21 @@ const I18N = {
     "foreign.catEmulator": "模拟器",
     "foreign.catGame": "游戏",
     "foreign.catScript": "脚本",
+    "foreign.roleAutomation": "自动化工具",
+    "foreign.roleGame": "游戏",
+    "foreign.roleEmulator": "模拟器",
+    "foreign.roleHelperInstaller": "安装器/辅助",
+    "foreign.roleUnknown": "未确认",
+    "foreign.notEvaluated": "未评估",
     "foreign.colCategory": "类别",
     "foreign.colForeground": "前台",
     "foreign.colMemory": "内存",
     "foreign.colProcess": "进程",
     "foreign.colUptime": "已运行",
     "foreign.emptyDetecting": "检测中…",
-    "foreign.emptyNone": "未发现外部自动化",
+    "foreign.emptyNone": "未发现未登记外部进程",
     "foreign.emptyOff": "外部占用检测已关闭",
-    "foreign.hint": "启发式识别：只提示、不会结束任何进程；点「登记」可把它写进任务登记表",
+    "foreign.hint": "启发式识别：只提示、不会结束任何进程；仅高置信自动化工具候选会提醒，其他进程仅在面板列出；点「登记」可写进任务登记表",
     "foreign.ignore": "忽略",
     "foreign.ignoreFailed": "忽略失败：{detail}",
     "foreign.ignoreModeTitle": "忽略方式：仅本次=重启后重新提示；永久=写进设置",
@@ -4290,7 +4296,7 @@ const I18N = {
     "foreign.settingsSaved": "外部占用检测设置已保存",
     "foreign.statusNone": "未发现",
     "foreign.statusOff": "已关闭（可在设置卡打开）",
-    "foreign.statusPending": "检测到 {n} 个未登记自动化",
+    "foreign.statusPending": "发现 {n} 个未登记外部进程",
     "foreign.statusScanning": "检测中…",
     "foreign.title": "外部占用检测",
     "foreign.unregistered": "未登记",
@@ -4428,8 +4434,8 @@ const I18N = {
     "notify.clearedToast": "通知已清空",
     "notify.closeTitle": "关闭通知中心",
     "notify.empty": "还没有通知",
-    "notify.foreign.body": "检测到未登记的外部自动化进程：{name}",
-    "notify.foreign.title": "检测到外部自动化",
+    "notify.foreign.body": "发现 {name}，尚未确认是否正在执行任务。",
+    "notify.foreign.title": "发现未登记的自动化工具",
     "notify.markAllRead": "全部已读",
     "notify.mode.available.body": "当前时段可用，自动化可以直接开始",
     "notify.mode.available.title": "进入可用时段",
@@ -6230,15 +6236,21 @@ const I18N = {
     "foreign.catEmulator": "Emulator",
     "foreign.catGame": "Game",
     "foreign.catScript": "Script",
+    "foreign.roleAutomation": "Automation tool",
+    "foreign.roleGame": "Game",
+    "foreign.roleEmulator": "Emulator",
+    "foreign.roleHelperInstaller": "Installer/helper",
+    "foreign.roleUnknown": "Unconfirmed",
+    "foreign.notEvaluated": "Not evaluated",
     "foreign.colCategory": "Category",
     "foreign.colForeground": "Foreground",
     "foreign.colMemory": "Memory",
     "foreign.colProcess": "Process",
     "foreign.colUptime": "Uptime",
     "foreign.emptyDetecting": "Detecting…",
-    "foreign.emptyNone": "No external automation found",
+    "foreign.emptyNone": "No unregistered external processes found",
     "foreign.emptyOff": "External process detection is off",
-    "foreign.hint": "Heuristic detection: only a hint, never kills processes; click \"Register\" to add it to the task registry",
+    "foreign.hint": "Heuristic detection: only a hint, never kills processes; only high-confidence automation tool candidates notify, others are listed in the panel only; click \"Register\" to add it to the task registry",
     "foreign.ignore": "Ignore",
     "foreign.ignoreFailed": "Ignore failed: {detail}",
     "foreign.ignoreModeTitle": "Ignore mode: session = asks again after restart; permanent = saved in settings",
@@ -6258,7 +6270,7 @@ const I18N = {
     "foreign.settingsSaved": "External process detection setting saved",
     "foreign.statusNone": "None found",
     "foreign.statusOff": "Off (can be enabled in Settings)",
-    "foreign.statusPending": "{n} unregistered automation process(es) detected",
+    "foreign.statusPending": "Found {n} unregistered external process(es)",
     "foreign.statusScanning": "Detecting…",
     "foreign.title": "External process detection",
     "foreign.unregistered": "Unregistered",
@@ -6395,8 +6407,8 @@ const I18N = {
     "notify.clearedToast": "Notifications cleared",
     "notify.closeTitle": "Close notification center",
     "notify.empty": "No notifications yet",
-    "notify.foreign.body": "Unregistered external automation detected: {name}",
-    "notify.foreign.title": "External automation detected",
+    "notify.foreign.body": "Found {name}; not yet confirmed to be running a task.",
+    "notify.foreign.title": "Unregistered automation tool found",
     "notify.markAllRead": "Mark all read",
     "notify.mode.available.body": "Current window is available; automation can start",
     "notify.mode.available.title": "Available window started",
@@ -15551,12 +15563,25 @@ function auditCategoryLabel(cat, tf) {
       return n >= 1024 ? (n / 1024).toFixed(1) + " GB" : Math.round(n) + " MB";
     };
     const categoryLabel = (cat) => t(CATEGORY_LABELS[cat] || "common.unknown");
+    // F1-S1：新角色（旧服务缺 role 时回退旧 category / 未评估；不从旧 category 推通知）
+    const ROLE_LABELS = {
+      automation: "foreign.roleAutomation", game: "foreign.roleGame",
+      emulator: "foreign.roleEmulator", helper_installer: "foreign.roleHelperInstaller",
+      unknown: "foreign.roleUnknown",
+    };
+    const roleLabel = (p) => {
+      const role = (p && typeof p.role === "string") ? p.role : "";
+      if (role && ROLE_LABELS[role]) return t(ROLE_LABELS[role]);
+      if (p && typeof p.category === "string" && p.category) return categoryLabel(p.category);
+      return t("foreign.notEvaluated");
+    };
     // 状态优先级：受保护 > 已登记 > 已忽略 > 未登记
     const statusOf = (p) => {
       if (p.protected) return { text: t("foreign.registered"), cls: "muted" };
       if (p.registered) return { text: p.registryName ? t("foreign.registeredAs", { name: p.registryName }) : t("foreign.registeredOnly"), cls: "foreign-ok" };
       if (p.ignored) return { text: t("foreign.ignored"), cls: "muted" };
-      return { text: t("foreign.unregistered"), cls: "foreign-warn" };
+      // 非通知项用普通样式；只有服务端 notifyEligible 严格为 true 的才标提醒色。
+      return { text: t("foreign.unregistered"), cls: (p.notifyEligible === true) ? "foreign-warn" : "muted" };
     };
 
     function renderForeign(data) {
@@ -15591,7 +15616,7 @@ function auditCategoryLabel(cat, tf) {
         }
         return "<tr>" +
           '<td title="' + esc(p.image) + '">' + esc(p.name) + "</td>" +
-          "<td>" + esc(categoryLabel(p.category)) + "</td>" +
+          "<td>" + esc(roleLabel(p)) + "</td>" +
           "<td>" + esc(fmtRun(p.runningMin)) + "</td>" +
           "<td>" + esc(fmtMem(p.workingSetMB)) + "</td>" +
           "<td>" + (p.foreground ? t("foreign.yes") : "—") + "</td>" +
@@ -16344,7 +16369,12 @@ function auditCategoryLabel(cat, tf) {
     const out = [];
     const items = (data && Array.isArray(data.items)) ? data.items : [];
     items.forEach((p) => {
-      if (!p || p.registered || p.protected || p.ignored) return;
+      // F1-S1：名单检查/写入之前严格校验 notifyEligible 与角色/置信度/来源/排除标记一致；
+      // 低置信、旧服务缺字段、游戏/模拟器/安装器/辅助/未知项既不通知也不进已见名单。
+      const eligible = !!p && p.notifyEligible === true &&
+        p.role === "automation" && p.confidence === "high" && p.match === "name" &&
+        !p.registered && !p.protected && !p.ignored;
+      if (!eligible) return;
       const name = String(p.name || "");
       if (!name || known.indexOf(name) >= 0) return;
       known.push(name);

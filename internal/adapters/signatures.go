@@ -83,3 +83,105 @@ func isScriptHost(name string) bool {
 	}
 	return false
 }
+
+// F1-S1（C1 F1 ScopeReview §2）：新角色/置信度/证据来源。
+// 旧 Classify/classifyCategory 语义保持不变；新 role 与旧 category 独立计算。
+const (
+	RoleAutomation      = "automation"
+	RoleGame            = "game"
+	RoleEmulator        = "emulator"
+	RoleHelperInstaller = "helper_installer"
+	RoleUnknown         = "unknown"
+
+	ConfidenceHigh = "high"
+	ConfidenceLow  = "low"
+
+	MatchName = "name"
+	MatchPath = "path"
+	MatchNone = "none"
+)
+
+// ProcessClassification 是 F1-S1 的附加解释；LegacyCategory 由旧 Classify 原样给出。
+type ProcessClassification struct {
+	LegacyCategory string
+	Role           string
+	Confidence     string
+	Match          string
+}
+
+type exactRoleEntry struct {
+	role string
+	conf string
+}
+
+// exactProcessRoles：仅以**完整可执行文件名**（去首尾空白、大小写不敏感）精确匹配。
+// C1 条件：
+//   - 高置信 automation 仅 BetterGI.exe / March7thAssistant.exe / ok-ww.exe 三个；
+//   - 启动器/通用解释器（March7th Launcher.exe、AutoHotkey*.exe 逐个列名）只给低置信；
+//   - 安装器/更新器/模拟器辅助（WuWa+.exe、crashpad_handler.exe 等）→ helper_installer/low；
+//   - 游戏/模拟器主程序精确名可为 high 角色（通知资格仍按 role 排除）；
+//   - 不用前缀/短词/通配符晋升 high；不裁任意末扩展名（如 WuWa+.exe.old 不命中）。
+var exactProcessRoles = map[string]exactRoleEntry{
+	// high automation（仅 3 个）
+	"bettergi.exe":          {RoleAutomation, ConfidenceHigh},
+	"march7thassistant.exe": {RoleAutomation, ConfidenceHigh},
+	"ok-ww.exe":             {RoleAutomation, ConfidenceHigh},
+	// 启动器/通用解释器：低置信线索，不通知
+	"march7th launcher.exe": {RoleAutomation, ConfidenceLow},
+	"autohotkey.exe":        {RoleAutomation, ConfidenceLow},
+	"autohotkeyu64.exe":     {RoleAutomation, ConfidenceLow},
+	"autohotkeyu32.exe":     {RoleAutomation, ConfidenceLow},
+	"autohotkeya32.exe":     {RoleAutomation, ConfidenceLow},
+	// 安装器/更新器/模拟器辅助：低置信，不通知
+	"wuwa+.exe":             {RoleHelperInstaller, ConfidenceLow},
+	"crashpad_handler.exe":  {RoleHelperInstaller, ConfidenceLow},
+	"echo_server.exe":       {RoleHelperInstaller, ConfidenceLow},
+	"adb.exe":               {RoleHelperInstaller, ConfidenceLow},
+	"aria2.exe":             {RoleHelperInstaller, ConfidenceLow},
+	"mumuremoteservice.exe": {RoleHelperInstaller, ConfidenceLow},
+	"mumunxservice.exe":     {RoleHelperInstaller, ConfidenceLow},
+	// 游戏/模拟器主程序：精确名可为 high 角色；通知资格由 role 排除
+	"genshinimpact.exe":   {RoleGame, ConfidenceHigh},
+	"starrail.exe":        {RoleGame, ConfidenceHigh},
+	"zenlesszonezero.exe": {RoleGame, ConfidenceHigh},
+	"wuthering waves.exe": {RoleGame, ConfidenceHigh},
+	"mumuplayer.exe":      {RoleEmulator, ConfidenceHigh},
+	"ldvboxheadless.exe":  {RoleEmulator, ConfidenceHigh},
+}
+
+// helperPathTokens：明确辅助/安装器目录证据；精确 high automation 名落在这些目录时
+// 视为名称/路径冲突，不推 high（C1 §2 “精确角色与可靠辅助证据冲突…不推高置信”）。
+var helperPathTokens = []string{"_wuwaplus", "wuwa-echo", "bgi-scan"}
+
+// ClassifyProcess 返回 F1-S1 分类（旧 category + 新 role/confidence/match）。
+// 角色判断只用进程名/镜像路径；不采集 cmdline；不因路径把低置信线索晋升 high。
+func ClassifyProcess(name, image string) ProcessClassification {
+	legacy := Classify(name, image)
+	n := strings.ToLower(strings.TrimSpace(name))
+	img := strings.ToLower(strings.TrimSpace(image))
+	if e, ok := exactProcessRoles[n]; ok {
+		conf := e.conf
+		if e.role == RoleAutomation && conf == ConfidenceHigh {
+			for _, tok := range helperPathTokens {
+				if tok != "" && strings.Contains(img, tok) {
+					conf = ConfidenceLow // 名称/路径冲突：不推 high
+					break
+				}
+			}
+		}
+		return ProcessClassification{LegacyCategory: legacy, Role: e.role, Confidence: conf, Match: MatchName}
+	}
+	if legacy != "" {
+		// 弱名称命中（旧签名子串）→ name/low；否则是路径证据 → path/low；角色不明用 unknown。
+		lowerName := n
+		for _, sig := range KnownSignatures {
+			for _, pat := range sig.Pattern {
+				if pat != "" && strings.Contains(lowerName, pat) {
+					return ProcessClassification{LegacyCategory: legacy, Role: RoleUnknown, Confidence: ConfidenceLow, Match: MatchName}
+				}
+			}
+		}
+		return ProcessClassification{LegacyCategory: legacy, Role: RoleUnknown, Confidence: ConfidenceLow, Match: MatchPath}
+	}
+	return ProcessClassification{LegacyCategory: "", Role: RoleUnknown, Confidence: ConfidenceLow, Match: MatchNone}
+}

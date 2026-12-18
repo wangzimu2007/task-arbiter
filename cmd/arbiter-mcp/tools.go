@@ -215,8 +215,9 @@ var tools = []tool{
 	},
 	{
 		Name: "arbiter_foreign_list",
-		Description: withSafety("列出疑似未登记的外部自动化进程（GET /api/foreign-processes，启发式提示，" +
-			"不会结束任何进程）。用于回答「现在还有什么在占资源」。只读。"),
+		Description: withSafety("列出未登记的外部进程观测候选（GET /api/foreign-processes，启发式提示；" +
+			"不确认是否正在自动化，不会结束任何进程）。role/confidence/match/notifyEligible 为 F1 附加解释，旧 category 保留；" +
+			"仅 role=automation、confidence=high、match=name 且未登记/未保护/未忽略才可能提醒。只读。"),
 		InputSchema: schema(nil),
 		Run: func(ctx context.Context, c *Client, _ map[string]any) (string, bool, error) {
 			return c.toolRequest(ctx, http.MethodGet, "/api/foreign-processes", nil, nil)
@@ -224,7 +225,7 @@ var tools = []tool{
 	},
 	{
 		Name: "arbiter_foreign_register",
-		Description: withSafety("把一个正在运行的外部自动化进程登记进任务登记表" +
+		Description: withSafety("把一个正在运行的外部进程（观测候选/自动化工具；不确认正在自动化）登记进任务登记表" +
 			"（POST /api/foreign-processes/register，body {pid}）。登记 ≠ 开始调度：只是让 arbiter 知道" +
 			"这个自动化存在，预批准保持 false。这是写操作。"),
 		InputSchema: schema(map[string]any{

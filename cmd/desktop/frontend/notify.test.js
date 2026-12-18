@@ -207,21 +207,36 @@ const modeEntries = u.notifyStateEntries({ mode: 'reserved' }, { mode: 'availabl
 eq('模式切换只记一条 info（静默类型）', modeEntries.map((x) => [x.kind, x.level, u.notifyIsSilent(x)]),
   [['mode', 'info', true]]);
 
-// ---------- 7) 外部占用检测 ----------
-const foreignData = { items: [
-  { name: 'yuanshen.exe', registered: false, protected: false, ignored: false },
-  { name: 'registered.exe', registered: true },
-  { name: 'ignored.exe', ignored: true },
-  { name: 'protected.exe', protected: true },
-] };
-const fe1 = u.notifyForeignEntries([], foreignData, '2026-12-02T10:00:00');
-eq('首次只记未登记进程', fe1.entries.map((x) => x.id), ['state:foreign:yuanshen.exe']);
-eq('已见名单包含未登记进程（已登记/忽略/保护的不进名单）', fe1.seen, ['yuanshen.exe']);
-eq('同一进程不重复报', u.notifyForeignEntries(fe1.seen, foreignData, '2026-12-02T10:00:01').entries, []);
-eq('新进程（名单外）会报', u.notifyForeignEntries(['a.exe'], { items: [{ name: 'b.exe' }] }, '2026-12-02T10:00:00')
-  .entries.map((x) => x.params.name), ['b.exe']);
-eq('名单最多保留 200 个', u.notifyForeignEntries(new Array(200).fill('x'), { items: [] }, '2026-12-02T10:00:00').seen.length, 200);
-
+  // ---------- 7) 外部占用检测（F1-S1：仅 notifyEligible===true 的 automation/high/name 且三排除标记均假） ----------
+  const foreignData = { items: [
+    { name: 'BetterGI.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true },
+    { name: 'ok-ww.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true },
+    { name: 'yuanshen.exe', category: 'game', role: 'game', confidence: 'high', match: 'name', notifyEligible: false },
+    { name: 'March7th Launcher.exe', role: 'automation', confidence: 'low', match: 'name', notifyEligible: false },
+    { name: 'pythonw.exe', role: 'unknown', confidence: 'low', match: 'path', notifyEligible: false },
+    { name: 'legacy-name-only.exe' },
+    { name: 'registered.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: false, registered: true },
+    { name: 'ignored.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ignored: true },
+    { name: 'protected.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, protected: true },
+    { name: 'tampered.exe', role: 'game', confidence: 'high', match: 'name', notifyEligible: true },
+  ] };
+  const fe1 = u.notifyForeignEntries([], foreignData, '2026-12-02T10:00:00');
+  eq('首次只记高置信合格项', fe1.entries.map((x) => x.id), ['state:foreign:BetterGI.exe', 'state:foreign:ok-ww.exe']);
+  eq('已见名单只含合格项（低置信/游戏/旧服务/排除项不进名单）', fe1.seen, ['BetterGI.exe', 'ok-ww.exe']);
+  eq('低置信/游戏/旧服务/排除/不一致项不报也不进名单', (() => {
+    const r = u.notifyForeignEntries([], { items: foreignData.items.slice(2) }, '2026-12-02T10:00:00');
+    return [r.entries.length, r.seen.length];
+  })(), [0, 0]);
+  eq('同一进程不重复报', u.notifyForeignEntries(fe1.seen, foreignData, '2026-12-02T10:00:01').entries, []);
+  eq('新合格进程（名单外）会报', u.notifyForeignEntries(['a.exe'], { items: [{ name: 'b.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true }] }, '2026-12-02T10:00:00')
+    .entries.map((x) => x.params.name), ['b.exe']);
+  const lowRow = { name: 'late.exe', role: 'automation', confidence: 'low', match: 'name', notifyEligible: false };
+  const lowR = u.notifyForeignEntries([], { items: [lowRow] }, '2026-12-02T10:00:00');
+  eq('低置信不报/不进名单', [lowR.entries.length, lowR.seen.length], [0, 0]);
+  const highRow = { name: 'late.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true };
+  eq('低转高后可提醒', u.notifyForeignEntries(lowR.seen, { items: [highRow] }, '2026-12-02T10:00:01').entries.map((x) => x.id), ['state:foreign:late.exe']);
+  eq('名单最多保留 200 个', u.notifyForeignEntries(new Array(200).fill('x'), { items: [] }, '2026-12-02T10:00:00').seen.length, 200);
+  
 // ---------- 8) 持久化：规范化 / 去重 / 上限 / 已读 ----------
 const rawStore = {
   items: [
