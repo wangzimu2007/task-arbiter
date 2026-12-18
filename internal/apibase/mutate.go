@@ -123,6 +123,10 @@ func (s *Server) mutateAudit(w http.ResponseWriter, persistRejection bool, fn fu
 		return false
 	}
 	if err != nil {
+		if errors.Is(err, store.ErrWritesFrozen) {
+			WriteJSON(w, http.StatusServiceUnavailable, ErrBody("write_frozen", "写已冻结（恢复双失败后停写保全副本），需人工恢复；请查看 /api/health 或服务日志/运维文档"))
+			return false
+		}
 		WriteJSON(w, http.StatusInternalServerError, ErrBody("internal_error", err.Error()))
 		return false
 	}

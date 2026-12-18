@@ -7,6 +7,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // ApproveTask 批准一个 pending 任务。
@@ -75,6 +76,9 @@ func ApproveTaskAsTTLWithReason(base *apibase.Server, id string, ttlMin int, act
 		return nil
 	})
 	if err != nil && !errors.Is(err, apibase.ErrSkipSave) {
+		if errors.Is(err, store.ErrWritesFrozen) {
+			return errBody("write_frozen", "写已冻结（恢复双失败后停写保全副本），需人工恢复；请查看 /api/health 或服务日志/运维文档"), http.StatusServiceUnavailable
+		}
 		return errBody("internal_error", err.Error()), http.StatusInternalServerError
 	}
 	if code == http.StatusOK && approved != nil {

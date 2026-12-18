@@ -301,6 +301,11 @@ func OpenWithOptions(path string, opt OpenOptions) (*DB, error) {
 		return nil, fmt.Errorf("设置 PRAGMA 失败：%w", err)
 	}
 	d := &DB{sql: db, path: path}
+	// R3-V4 C10：停写哨兵优先于任何迁移/初始化写；存在哨兵则拒绝启动（保全现场）。
+	if err := d.initFreezeSentinel(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 
 	stored, err := d.bootstrapSchema()
 	if err != nil {
@@ -429,6 +434,9 @@ func (d *DB) tableExists(name string) (bool, error) {
 func (d *DB) MigrateTo(target int) (*MigrationReport, error) {
 	if d.readonly {
 		return nil, fmt.Errorf("只读连接不允许迁移")
+	}
+	if err := d.checkWrite(); err != nil {
+		return nil, err
 	}
 	if target < BaselineVersion || target > SchemaVersion {
 		return nil, fmt.Errorf("目标版本 v%d 超出支持范围 v%d..v%d",

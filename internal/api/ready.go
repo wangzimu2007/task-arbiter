@@ -3,7 +3,7 @@ package api
 // T70：GET /api/ready —— 就绪探针（readiness），与 GET /api/health（liveness）分工：
 //
 //	/api/health —— 进程活着、HTTP 还在服务、版本/uptime 可读。**只看自身**，
-//	               永远 200（除非进程死了/端口不通）。桌面端发现端口、脚本判活用。
+//	               通常 200；仅停写冻结（R3-V4 C10）时 503+ok=false（状态仍可读）。桌面端发现端口、脚本判活用。
 //	/api/ready  —— 这个实例现在能不能「正常干活」：状态库可读、写者锁在自己手里、
 //	               必要目录可写。任何一项不满足返回 503 + 机器可读的 reasons。
 //	               给负载均衡/守护脚本/自监控用：**别把请求发给还在坏事中的实例**。
@@ -37,6 +37,7 @@ const (
 	readyReasonWriterLock      = "writer_lock_not_held"
 	readyReasonDataDir         = "data_dir_not_writable"
 	readyReasonLogDir          = "log_dir_not_writable"
+	readyReasonWriteFrozen     = "write_frozen"
 )
 
 // readyDB 是状态库检查结果。
@@ -117,6 +118,10 @@ func (s *Server) ReadyStatus() readyResponse {
 		}
 		if !readable {
 			addReason(readyReasonStateUnreadable)
+		}
+		// R3-V4 C10：写已冻结（恢复双失败后停写保全副本）→ 不就绪；读已服务但不能再接写。
+		if frozen, _ := s.Store.WriteFreezeInfo(); frozen {
+			addReason(readyReasonWriteFrozen)
 		}
 
 		// 2) 写者锁：写者实例必须确认锁仍在自己手里；只读实例不要求。

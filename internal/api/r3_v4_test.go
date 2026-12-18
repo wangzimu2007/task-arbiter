@@ -286,7 +286,19 @@ func TestR3V4_C16_YieldRenewExternalRedaction(t *testing.T) {
 	}
 
 	s, holderID, reqTitle := setup(t)
-	// GET /api/yield 外部：request.byTitle 脱敏；桌面保留。
+	assertOnly := func(label string, m map[string]any, allowed ...string) {
+		t.Helper()
+		ok := map[string]bool{}
+		for _, k := range allowed {
+			ok[k] = true
+		}
+		for k := range m {
+			if !ok[k] {
+				t.Fatalf("%s 字段 %q 不在外部白名单内：%v", label, k, m)
+			}
+		}
+	}
+	// GET /api/yield 外部：字段白名单（无 request.byTitle）；桌面保留完整。
 	code, ey := get(t, s, "/api/yield?taskId="+holderID)
 	if code != 200 || ey["yield"] != true {
 		t.Fatalf("external yield status: %d %v", code, ey)
@@ -295,15 +307,24 @@ func TestR3V4_C16_YieldRenewExternalRedaction(t *testing.T) {
 	if strings.Contains(string(eraw), "R3V4-") {
 		t.Fatalf("外部 /api/yield 不得含原文标题：%s", eraw)
 	}
-	if reqObj, ok := ey["request"].(map[string]any); !ok || reqObj["byTitle"] != "[redacted]" {
-		t.Fatalf("外部 /api/yield request.byTitle 应脱敏：%v", ey["request"])
+	assertOnly("GET /api/yield", ey, "yield", "timedOut", "retryAfterSec", "deadline", "request")
+	reqObj, ok := ey["request"].(map[string]any)
+	if !ok {
+		t.Fatalf("外部 /api/yield 应保留白名单 request（by/at）：%v", ey)
+	}
+	assertOnly("GET /api/yield request", reqObj, "by", "at", "deadline")
+	if _, has := reqObj["byTitle"]; has {
+		t.Fatalf("外部 /api/yield request 不得含 byTitle：%v", reqObj)
+	}
+	if by, _ := reqObj["by"].(string); by == "" {
+		t.Fatalf("外部 /api/yield request.by 应保留任务 ID：%v", reqObj)
 	}
 	_, dy := getDesktop(t, s, "/api/yield?taskId="+holderID)
 	if reqObj, ok := dy["request"].(map[string]any); !ok || reqObj["byTitle"] != reqTitle {
 		t.Fatalf("受信桌面 /api/yield 应保留 byTitle：%v", dy["request"])
 	}
 
-	// POST /api/renew 外部：lease.title / yieldRequested.byTitle 脱敏；桌面保留。
+	// POST /api/renew 外部：lease 白名单（无 title/yieldRequested）；桌面保留。
 	code, rb := postAgent(t, s, "/api/renew", map[string]any{"id": holderID, "ttlMin": 10})
 	if code != 200 {
 		t.Fatalf("external renew: %d %v", code, rb)
@@ -312,12 +333,16 @@ func TestR3V4_C16_YieldRenewExternalRedaction(t *testing.T) {
 	if strings.Contains(string(rraw), "R3V4-") {
 		t.Fatalf("外部 /api/renew 不得含原文标题：%s", rraw)
 	}
+	assertOnly("POST /api/renew", rb, "ok", "batchId", "hold", "lease")
 	lease, _ := rb["lease"].(map[string]any)
-	if lease["title"] != "[redacted]" {
-		t.Fatalf("外部 renew lease.title 应脱敏：%v", lease["title"])
+	assertOnly("POST /api/renew lease", lease, "id", "taskId", "batchId", "startedAt", "expiresAt", "expired", "renews")
+	for _, bad := range []string{"title", "yieldRequested", "processReport"} {
+		if _, has := lease[bad]; has {
+			t.Fatalf("外部 renew lease 不得含 %s：%v", bad, lease)
+		}
 	}
-	if yr, ok := lease["yieldRequested"].(map[string]any); !ok || yr["byTitle"] != "[redacted]" {
-		t.Fatalf("外部 renew yieldRequested.byTitle 应脱敏：%v", lease["yieldRequested"])
+	if ex, _ := lease["expiresAt"].(string); ex == "" {
+		t.Fatalf("外部 renew lease 应保留 expiresAt：%v", lease)
 	}
 	code, dr := post(t, s, "/api/renew", map[string]any{"id": holderID, "ttlMin": 10})
 	if code != 200 {
@@ -331,7 +356,7 @@ func TestR3V4_C16_YieldRenewExternalRedaction(t *testing.T) {
 		t.Fatalf("受信桌面 renew 应保留 yieldRequested.byTitle：%v", dlease["yieldRequested"])
 	}
 
-	// POST /api/yield ack 外部：task.title 脱敏。
+	// POST /api/yield ack 外部：task/interrupt 白名单（无 title/reason/preemptReason/preemptedBy）。
 	code, ab := postAgent(t, s, "/api/yield", map[string]any{"taskId": holderID})
 	if code != 200 {
 		t.Fatalf("external yield ack: %d %v", code, ab)
@@ -340,11 +365,22 @@ func TestR3V4_C16_YieldRenewExternalRedaction(t *testing.T) {
 	if strings.Contains(string(araw), "R3V4-") {
 		t.Fatalf("外部 /api/yield ack 不得含原文标题：%s", araw)
 	}
-	if task, ok := ab["task"].(map[string]any); !ok || task["title"] != "[redacted]" {
-		t.Fatalf("外部 yield ack task.title 应脱敏：%v", ab["task"])
+	assertOnly("POST /api/yield", ab, "ok", "preempted", "requeueAt", "task", "interrupt")
+	task, _ := ab["task"].(map[string]any)
+	assertOnly("POST /api/yield task", task, "id", "status", "kind", "priority", "requeueAt", "preemptedAt", "preemptCount", "manual", "resources")
+	for _, bad := range []string{"title", "reason", "preemptReason", "preemptedBy"} {
+		if _, has := task[bad]; has {
+			t.Fatalf("外部 yield ack task 不得含 %s：%v", bad, task)
+		}
+	}
+	if intr, ok := ab["interrupt"].(map[string]any); ok {
+		assertOnly("POST /api/yield interrupt", intr, "at", "leaseId", "requeueAt", "resources", "statusBefore", "taskId")
+		if _, has := intr["yieldRequested"]; has {
+			t.Fatalf("外部 yield ack interrupt 不得含 yieldRequested/byTitle：%v", intr)
+		}
 	}
 
-	// 受信桌面 ack：保留 task.title。
+	// 受信桌面 ack：保留原文 task.title / preemptReason。
 	s2, holderID2, _ := setup(t)
 	code, dab := post(t, s2, "/api/yield", map[string]any{"taskId": holderID2})
 	if code != 200 {
@@ -352,5 +388,8 @@ func TestR3V4_C16_YieldRenewExternalRedaction(t *testing.T) {
 	}
 	if task, ok := dab["task"].(map[string]any); !ok || task["title"] != holderMarker {
 		t.Fatalf("受信桌面 yield ack 应保留 task.title：%v", dab["task"])
+	}
+	if pr, _ := dab["task"].(map[string]any)["preemptReason"].(string); !strings.Contains(pr, reqTitle) {
+		t.Fatalf("受信桌面 yield ack 应保留 preemptReason 原文：%v", dab["task"])
 	}
 }

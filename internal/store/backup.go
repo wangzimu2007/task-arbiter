@@ -112,6 +112,13 @@ func (d *DB) RestoreFrom(path string) (err error) {
 	if path == "" {
 		return fmt.Errorf("快照路径为空")
 	}
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
+	// 仅隔离测试：注入「回滚再次 RestoreWith 失败」（C10 双故障停写）；不影响 SnapshotTo。
+	if err := restoreFromFailHookCheck(path); err != nil {
+		return err
+	}
 
 	d.mu.Lock()
 	defer d.mu.Unlock()

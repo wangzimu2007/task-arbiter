@@ -117,14 +117,30 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		uptime = 0
 	}
 	build := buildinfo.Snapshot()
+	// R3-V4 C10：停写冻结时健康检查返回 503 + ok=false（状态仍可读），避免部署/守护把
+	// 双失败现场当成健康实例继续写；/api/state 仍 200 可读（writesFrozen=true）。
+	if frozen, _ := s.Store.WriteFreezeInfo(); frozen {
+		apibase.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"ok":            false,
+			"pid":           os.Getpid(),
+			"stateReadable": readable,
+			"version":       build.Version,
+			"commit":        build.Commit,
+			"uptimeSec":     int64(uptime / time.Second),
+			"writesFrozen":  true,
+			"detail":        "写已冻结（恢复双失败后停写保全副本），状态可读、写入口返回 503；请按 docs/R3-V4-CLOSURE.md 人工恢复",
+		})
+		return
+	}
 	apibase.WriteJSON(w, http.StatusOK, map[string]any{
 		"ok":            true,
 		"pid":           os.Getpid(),
 		"stateReadable": readable,
 		"version":       build.Version,
 		// T71（只增字段）：构建信息 + uptime，供排障脚本判「跑的是哪个版本、跑了多久」。
-		"commit":    build.Commit,
-		"uptimeSec": int64(uptime / time.Second),
+		"commit":       build.Commit,
+		"uptimeSec":    int64(uptime / time.Second),
+		"writesFrozen": false,
 	})
 }
 
@@ -137,6 +153,16 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("state_corrupted", err.Error()))
 		return
+	}
+	// R3-V4 C10：停写冻结对所有调用者可见（只给 bool；原因仅受信桌面可见，避免外部拿到
+	// 恢复现场细节/路径）。
+	if frozen, freezeReason := s.Store.WriteFreezeInfo(); frozen {
+		body["writesFrozen"] = true
+		if apibase.IsDesktopRequest(r) {
+			body["writeFreezeReason"] = freezeReason
+		}
+	} else {
+		body["writesFrozen"] = false
 	}
 	// R2-31 / R3-V1 C3：非受信桌面的本机第三方消费者只拿最小披露（title/label 脱敏、
 	// 硬件/设备事实不回传）；受信桌面（X-Arbiter-Client: desktop）保留完整状态。

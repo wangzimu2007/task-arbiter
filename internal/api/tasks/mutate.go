@@ -1827,7 +1827,13 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 				})
 			})
 		}
-		return http.StatusOK, map[string]any{"ok": true, "lease": l, "batchId": l.BatchID, "hold": req.Hold}
+		body := map[string]any{"ok": true, "lease": l, "batchId": l.BatchID, "hold": req.Hold}
+		// R3-V4 C16：外部只回白名单字段（lease 无 title/yieldRequested/processReport 等）；
+		// 桌面保留完整续租信息。
+		if !apibase.IsDesktopRequest(r) {
+			body = apibase.RenewForExternal(body)
+		}
+		return http.StatusOK, body
 	})
 }
 
@@ -1934,6 +1940,19 @@ func (s *Server) handleYieldStatus(w http.ResponseWriter, r *http.Request) {
 	if l.YieldRequested.Deadline != nil {
 		body["deadline"] = l.YieldRequested.Deadline
 	}
+	// R3-V4 C16：外部调用者只回字段白名单（无 request.byTitle 等自由文本）；桌面保留完整。
+	// request 在内部是 *core.YieldRequest 结构；外部先转成白名单 map（by/at/deadline），
+	// 避免结构体直接回传时带出 byTitle，也便于白名单统一裁剪。
+	if !apibase.IsDesktopRequest(r) {
+		if yr := l.YieldRequested; yr != nil {
+			req := map[string]any{"by": yr.By, "at": yr.At}
+			if yr.Deadline != nil {
+				req["deadline"] = yr.Deadline
+			}
+			body["request"] = req
+		}
+		body = apibase.YieldStatusForExternal(body)
+	}
 	writeJSON(w, http.StatusOK, body)
 }
 
@@ -1989,6 +2008,11 @@ func (s *Server) handleYieldAck(w http.ResponseWriter, r *http.Request) {
 		if snap != nil {
 			body["interrupt"] = snap
 			body["requeueAt"] = snap.RequeueAt
+		}
+		// R3-V4 C16：外部只回白名单字段（task/interrupt 无 title/byTitle/reason/preemptReason
+		// 等自由文本）；桌面保留完整。
+		if !apibase.IsDesktopRequest(r) {
+			body = apibase.YieldAckForExternal(body)
 		}
 		return http.StatusOK, body
 	})

@@ -228,6 +228,15 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "name 必须是 backups 目录里的备份文件名（如 arbiter-20261202-010203.db）"))
 		return
 	}
+	// R3-V4 C10：写已冻结（恢复双失败后停写保全副本）时不再接受恢复/任何状态写；
+	// 必须先按人工恢复步骤处理（停服务→用 pre-restore 备份替换库→删除哨兵→启动）。
+	if frozen, reason := s.Store.WriteFreezeInfo(); frozen {
+		body := errBody("write_frozen", "写已冻结（恢复双失败后停写保全副本），需人工恢复；请按 docs/R3-V4-CLOSURE.md 停服务、用 pre-restore 备份替换数据库、删除 .write-frozen 哨兵后重启")
+		body["writesFrozen"] = true
+		body["writeFreezeReason"] = reason
+		writeJSON(w, http.StatusServiceUnavailable, body)
+		return
+	}
 
 	m := s.backupManager()
 	// R3-V3 C10 / R2-08：整个恢复（预备份→替换→迁移→失败回滚）在「服务锁 + store 维护期
@@ -264,6 +273,12 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	s.Unlock()
 	if werr != nil {
 		s.NotifyBackupFailure("恢复", werr.Error())
+		if errors.Is(werr, store.ErrWritesFrozen) {
+			body := errBody("write_frozen", "写已冻结（恢复双失败后停写保全副本），需人工恢复；请查看 /api/health 或 docs/R3-V4-CLOSURE.md")
+			body["writesFrozen"] = true
+			writeJSON(w, http.StatusServiceUnavailable, body)
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, errBody("restore_failed", "恢复维护期异常："+werr.Error()))
 		return
 	}
@@ -308,17 +323,35 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		case pre != "":
 			detail += "；请用恢复前备份 " + pre + " 手工恢复"
 		}
+		frozeNow := !rolledBack
+		if frozeNow {
+			detail += "；已停止写入以保全现场（write_frozen）；人工恢复：停服务→用恢复前备份 " + pre + " 替换数据库（清 -wal/-shm）→删除 <db>.write-frozen 哨兵→重启（详见 docs/R3-V4-CLOSURE.md）"
+		}
 		rec := map[string]any{
 			"name": name, "preRestoreBackup": pre, "error": merr.Error(),
-			"rolledBack": rolledBack,
+			"rolledBack": rolledBack, "writesFrozen": frozeNow,
 		}
 		if rollbackErr != "" {
 			rec["rollbackError"] = rollbackErr
 		}
+		// 先写失败审计（此刻尚未冻结），再冻结写；随后所有写（含 AppendEvent）被拒绝，
+		// 避免停写后审计缺失，也避免双失败现场继续被写破坏。
 		s.recordBackupEvent("backup_restore_migration_failed", backupActor(r), rec, r)
+		if frozeNow {
+			reason := "恢复迁移失败且自动回滚未成功"
+			if rollbackErr != "" {
+				reason += "：" + rollbackErr
+			} else if pre == "" {
+				reason += "：无恢复前备份"
+			}
+			if ferr := s.Store.FreezeWrites(reason); ferr != nil {
+				s.NotifyBackupFailure("停写冻结", ferr.Error())
+			}
+		}
 		body := errBody("restore_migration_failed", detail)
 		body["preRestoreBackup"] = pre
 		body["rolledBack"] = rolledBack
+		body["writesFrozen"] = frozeNow
 		if rollbackErr != "" {
 			body["rollbackError"] = rollbackErr
 		}

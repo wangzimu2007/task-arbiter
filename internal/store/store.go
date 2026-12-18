@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -39,9 +40,22 @@ type DB struct {
 	mu   sync.Mutex // 串行化所有「读-改-写」，避免丢更新
 	// writeGate 是维护期写屏障（R3-V3 C10 / R2-08）：普通状态写（Save/Update*/UpdateWithAudit）
 	// 取读锁；恢复流程（WithMaintenance）取写锁，保证「预检→预备份→替换→迁移→失败回滚」期间
-	// 没有任何状态写能提交后被回滚覆盖。只覆盖状态写入口；审计 AppendEvent 与快照/迁移本身
-	// 不取此闸（避免恢复内部自锁）；approve/acquire 等均经状态写入口，故被覆盖。
+	// 没有任何状态写能提交后被回滚覆盖。状态写入口取读锁；直接 AppendEvent 由 auditGate 旁路闸
+	// 在维护期等待（R3-V4 C10）；快照/迁移自身不取 writeGate（避免恢复内部自锁）。
 	writeGate sync.RWMutex
+
+	// auditGate 是审计旁路闸（R3-V4 C10）：直接 AppendEvent 取读锁；维护期
+	// WithMaintenance 在 writeGate 之后取写锁，使恢复窗口内的旁路审计等待维护结束，
+	// 不再落入被替换/回滚的事件表窗口。UpdateWithAudit 的审计与状态同事务、受
+	// writeGate 保护，不取 auditGate（避免与维护期内写路径自锁）。
+	auditGate sync.RWMutex
+
+	// frozen / freezeReason / freezeFile：恢复双失败后的停写保全（见 freeze.go）。
+	// 读仍可用；所有写入口（含 AppendEvent/Restore/Migrate/维护期）返回 ErrWritesFrozen；
+	// 哨兵文件 <db>.write-frozen 让重启后仍拒绝写，直到人工恢复并清哨兵。
+	frozen       atomic.Bool
+	freezeReason atomic.Value // string
+	freezeFile   string
 
 	// auditMu 串行化审计事件的「读上一条哈希 + 写新事件」（T51）。
 	//
@@ -156,6 +170,9 @@ func (d *DB) Save(st *core.State) error {
 func (d *DB) saveState(st *core.State) error {
 	if d.readonly {
 		return errors.New("只读连接不允许写库")
+	}
+	if err := d.checkWrite(); err != nil {
+		return err
 	}
 	tx, err := d.sql.Begin()
 	if err != nil {
@@ -441,8 +458,14 @@ func (d *DB) each(q string, cb func(key string, raw []byte) error) error {
 
 // Update 在互斥下执行「读-改-写」；fn 返回 error 时不保存。
 func (d *DB) Update(fn func(*core.State) error) error {
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
 	d.writeGate.RLock()
 	defer d.writeGate.RUnlock()
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, err := d.Load()
@@ -457,8 +480,14 @@ func (d *DB) Update(fn func(*core.State) error) error {
 
 // UpdateIf 只在 changed 返回 true 时保存（过期清理用，避免每分钟空写）。
 func (d *DB) UpdateIf(changed func(*core.State) bool) error {
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
 	d.writeGate.RLock()
 	defer d.writeGate.RUnlock()
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, err := d.Load()
@@ -473,8 +502,14 @@ func (d *DB) UpdateIf(changed func(*core.State) bool) error {
 
 // UpdateAlways 无论结果都保存（用于"返回 409 但确实写了标记"的场景，如让路请求）。
 func (d *DB) UpdateAlways(fn func(*core.State)) error {
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
 	d.writeGate.RLock()
 	defer d.writeGate.RUnlock()
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, err := d.Load()
@@ -503,8 +538,14 @@ func (d *DB) UpdateWithAudit(fn func(*core.State, AuditFunc) error) error {
 	if d.readonly {
 		return errors.New("只读连接不允许写库")
 	}
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
 	d.writeGate.RLock()
 	defer d.writeGate.RUnlock()
+	if err := d.checkWrite(); err != nil {
+		return err
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, err := d.Load()
