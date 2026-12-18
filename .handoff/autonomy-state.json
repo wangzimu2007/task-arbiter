@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T23:20:00+08:00",
+  "updatedAt": "2026-12-18T23:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v7-delivered-wait-ci-c1 + f1-proposal-wait-c1-review",
+  "currentPhase": "r3-v7-delivered-ci-green-wait-c1 + f1-proposal-wait-c1-review",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T23:20:00+08:00",
-    "summary": "用户“开工”→R3-V7：C32 共享 VerifyBusinessRelations 识别合法归还租约（健康原库缺件 404 不误冻、坏新内容回合法 pre、孤儿/错回指拒）；C33 recover 在线/离线一致；C34 故障合并 firstFailure+endFreezeError、唯一 probeId、work1 摘要；C35 数据根覆盖 backups 子树、reparse/身份不明 fail-stop；C36 health 可读性；verifier 首轮 REJECT（C35 两处）→61326cc 修→复检 ACCEPT；定向 12 PASS、回归 19、全量 38/vet0；CI 50319322834 待；回执 R3V7_Delivery；task-1432d6ae/lease-8c1a5bfd（结束 release）；未部署/未切库/未解冻/未推广/R4，live e1e02cd；F1 独立等 C1",
-    "next": "等 CI 50319322834 → 记录 success → release lease-8c1a5bfd → 更新 state/回执/短块；不部署/不切库/不解除冻结/不推广/R4；等 C1 R3-V7 复审与 C1 F1 ScopeReview；live e1e02cd"
+    "at": "2026-12-18T23:05:00+08:00",
+    "summary": "R3-V7 交付：C32 合法归还租约/共享 VerifyBusinessRelations（健康原库缺件 404 不误冻/坏新内容回合法 pre/孤儿拒）、C33 recover 在线/离线一致、C34 故障合并/唯一 probeId/work1 摘要、C35 数据根覆盖 backups 子树/reparse fail-stop、C36 health 可读性；verifier-r3v7 首轮 REJECT（C35 两处）→61326cc 修→复检 ACCEPT；定向 12 PASS、回归 19、全量 38/vet0；CI 50319322834 success；lease-8c1a5bfd 已 release；回执 R3V7_Delivery；未部署/未切库/未解冻/未推广/R4，live e1e02cd；F1 独立等 C1",
+    "next": "等 C1 R3-V7 复审与 C1 F1 ScopeReview；用户裁定后续；不部署/不切库/不解除冻结/不推广/R4；C31 独立 Windows/C28 URI/C30 真机/C24/C17/C18/C12/C13/C16/A5/B7/C1 异机/B6/NSIS 保留；live e1e02cd"
   },
   "waitingUntil": "",
   "blockedReason": null,
@@ -1028,7 +1028,7 @@
   },
   "r3v7": {
     "scope": "docs/R3-V7-SCOPE.md",
-    "status": "delivered-ci-pending-wait-c1",
+    "status": "delivered-ci-green-wait-c1",
     "items": [
       "C32 P1 legal debt-repayment lease relation + healthy original not frozen",
       "C33 P2 recover/online shared business relation check",
@@ -1050,7 +1050,7 @@
     "task": "task-1432d6ae",
     "lease": "lease-8c1a5bfd",
     "leaseExpires": "2026-12-19T00:35:47+08:00",
-    "leaseReleased": false,
+    "leaseReleased": true,
     "fixes": [
       "C32 P1 legal repayment lease relation/healthy original not frozen",
       "C33 recover/online shared VerifyBusinessRelations",
@@ -1070,7 +1070,7 @@
     "ci": {
       "run": 50319322834,
       "commit": "61326cc",
-      "status": "pending"
+      "status": "success"
     },
     "live": "e1e02cd",
     "promotion": false,
