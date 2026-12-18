@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T23:25:00+08:00",
+  "updatedAt": "2026-12-19T00:10:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "f1-scope-review-received-wait-user + r3-v7-wait-c1",
+  "currentPhase": "f1-s1-implemented-verifier-accepted-wait-ci-c1 + r3-v7-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T23:25:00+08:00",
-    "summary": "C1 F1 ScopeReview 到达（A、F1-S1、附条件接收、不采集 cmdline、不授权实施/部署）；接受全部条件；按 §2–5 修订 docs/F1-FOREIGN-DETECTION-SPEC.md（高置信仅 BetterGI.exe/March7thAssistant.exe/ok-ww.exe；启动器/宿主/安装器/辅助低置信不通知；API 只增；服务端逐次资格；前端 notifyEligible===true 前置；混版矩阵；S1 无 cmdline/无第二通知开关；前端测试必须跑）；写回执；未开工/未改代码/未跑测试/未部署/未改设置；live e1e02cd；R3-V7 等 C1 复审",
-    "next": "等用户裁定 F1-S1（开工/再收窄/暂停）；等 C1 确认修订及 R3-V7 复审；未获明确开工前不改代码/不跑测试/不部署/不真实外发/不改设置；live e1e02cd；R3-V7 与 F1 均等待"
+    "at": "2026-12-19T00:10:00+08:00",
+    "summary": "用户批准 task-24460964→F1-S1：高置信仅 BetterGI.exe/March7thAssistant.exe/ok-ww.exe；启动器/AutoHotkey/安装器/辅助低置信；仅路径 unknown/low/path；游戏/模拟器 high 角色不通知；API 只增 role/confidence/match/notifyEligible；前端严格 notifyEligible 前置+低置信不进通知/已见名单；保留首次只初始化合格名单/去重/200/3 条/语言切换不造新事件；通知/计数/空态中英；S1 不采集 cmdline；verifier-f1 首轮 REJECT §4 gating→27c0497→复检 REJECT 空首扫回归+window 笔误→1f6deb4→ACCEPT_WITH_CONCERNS；Go 38 包/vet0、notify 181/0、foreign 49/0、i18n 82/2 既有；CI 待；未部署/未真实外发/未改设置；F1 独立不混 R3-V6/R4，live e1e02cd",
+    "next": "等 CI 1f6deb4/931b0bf → 记录 success → release lease-cf205aee → 更新回执/state/短块；交 C1 F1-S1 复审；不部署/不真实外发/不改设置/R4；R3-V7 等 C1 复审"
   },
   "waitingUntil": "",
   "blockedReason": null,
@@ -1010,12 +1010,12 @@
     "where": "R3-V5 review receipt §2 / R3-V6 scope"
   },
   "f1": {
-    "status": "scope-review-received-spec-revised-wait-user",
-    "authorization": "用户 2026-12-18 22:2x：“单独立项。你先调研，出方案再让gpt侧审核一下”",
+    "status": "f1-s1-implemented-verifier-accepted-wait-ci-c1",
+    "authorization": "用户 2026-12-18 23:45 批准 task-24460964 开工 F1-S1（按 C1 F1 ScopeReview §2–5；F1 独立不混 R3-V6/R4）",
     "scope": "F1 外部进程检测误报修正（单独立项；不属于 R3-V6/R4）",
     "repoDoc": "docs/F1-FOREIGN-DETECTION-PROPOSAL.md",
     "proposal": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_F1_ForeignDetection_Proposal_v1.md",
-    "handoff": ".handoff/20261218-2320-F1立项复审接收与S1范围修订.md",
+    "handoff": ".handoff/20261218-2345-F1-S1实施与verifier.md",
     "research": "read-only code/UI/docs/tests + live 22:10 foreign scan (11 items; WuWa+/pythonw/echo_server/stopwatch/MuMu helps false positives); no code/test/CI run",
     "recommendation": "A (F1-S1): role/confidence/API additive/only high-confidence automation notifies; no cmdline (F1-S2); B minimal patch; C ignore only; D disable",
     "codeChanged": false,
@@ -1023,7 +1023,7 @@
     "settingsChanged": false,
     "deployed": false,
     "live": "e1e02cd",
-    "c1Review": "pending: 20261218_Arbiter_C1_F1_ScopeReview_v1.md",
+    "c1Review": "pending",
     "next": "等用户裁定是否开工 F1-S1（按修订范围；需资源协调/SPEC/plan/前端测试+Go全量/vet/CI/fresh verifier；不部署）；C1 可确认修订/名单/matchReason；F1 独立不混 R3-V6/R4；live e1e02cd",
     "review": {
       "file": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261218_Arbiter_C1_F1_ScopeReview_v1.md",
@@ -1039,7 +1039,22 @@
       "conditions": "high-confidence list narrowed to BetterGI.exe/March7thAssistant.exe/ok-ww.exe exact names; launchers/AutoHotkey/installers/helpers low; path-only low/unknown; preserve v1 API/order/inclusion; API additive role/confidence/match/notifyEligible; server per-request eligibility; frontend pre-seen strict notifyEligible===true; mixed-version; S1 no cmdline; frontend tests must run; no second notification switch; no pre-set ignore/settings changes; docs/MCP updates"
     },
     "spec": "docs/F1-FOREIGN-DETECTION-SPEC.md",
-    "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_F1_ScopeReviewReceipt_v1.md"
+    "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_F1_ScopeReviewReceipt_v1.md",
+    "impl": "docs/F1-S1-IMPL.md",
+    "commits": [
+      "bc0d203",
+      "27c0497",
+      "1f6deb4",
+      "931b0bf"
+    ],
+    "task": "task-24460964",
+    "lease": "lease-cf205aee",
+    "leaseExpires": "2026-12-19T02:15:54+08:00",
+    "leaseReleased": false,
+    "tests": "Go full 38 ok/vet0; TestClassify|TestForeign pass; frontend notify 181/0, foreign 49/0; i18n 82/2 preexisting unrelated",
+    "verifier": "verifier-f1: bc0d203 REJECT (first-snapshot gating) -> 27c0497 -> REJECT (empty-first-scan regression + window typo) -> 1f6deb4 -> ACCEPT_WITH_CONCERNS (no must-fix; overlay scenarios pass; stale comments/nonblocking only) -> 931b0bf clean comments",
+    "ci": "pending: 50332662443 (1f6deb4) / 50332802609 (931b0bf)",
+    "externalSend": false
   },
   "r3v7": {
     "scope": "docs/R3-V7-SCOPE.md",
