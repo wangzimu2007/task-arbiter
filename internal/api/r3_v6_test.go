@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -57,9 +58,24 @@ func r3v6SQL(t *testing.T, path, query string, args ...any) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(query, args...); err != nil {
-		t.Fatalf("sql %q: %v", query, err)
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`PRAGMA busy_timeout=10000`); err != nil {
+		t.Fatalf("busy_timeout: %v", err)
 	}
+	// 服务连接可能短暂持有锁（CI -race 下更明显）：遇 SQLITE_BUSY 重试，不把测试夹具环境抖动当失败。
+	var lastErr error
+	for i := 0; i < 40; i++ {
+		if _, err := db.Exec(query, args...); err == nil {
+			return
+		} else {
+			lastErr = err
+			if !strings.Contains(strings.ToLower(err.Error()), "locked") && !strings.Contains(strings.ToLower(err.Error()), "busy") {
+				break
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("sql %q: %v", query, lastErr)
 }
 
 func r3v6SHA(t *testing.T, path string) string {
