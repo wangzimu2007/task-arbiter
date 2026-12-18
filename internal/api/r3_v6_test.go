@@ -577,6 +577,9 @@ func TestR3V6_C26_NewContentVerifiedQueuedWritesApplyOnce(t *testing.T) {
 	targetID := r3v3CreatePending(t, s, "R3V6-C26-新内容-目标", map[string]int{"cpu": 1}, nil)
 	_ = backupTaskID
 	validName, _ := r3v6PlainBackup(t, s)
+	// 区分性标记：备份快照之后才创建的 pre-only 任务不在备份内；restore 成功留下的是“新内容”，
+	// 若错误地回滚/保留 pre（含 pre-only）则断言失败。
+	preOnlyID := r3v3CreatePending(t, s, "R3V6-C26-新内容-pre独有", map[string]int{"cpu": 1}, nil)
 
 	entered := make(chan struct{})
 	release := make(chan struct{})
@@ -615,6 +618,16 @@ func TestR3V6_C26_NewContentVerifiedQueuedWritesApplyOnce(t *testing.T) {
 	}
 	if s.Store.WritesFrozen() {
 		t.Fatalf("valid new content restore should unfreeze")
+	}
+	// 新内容被保留：pre-only（备份后创建）必须不在恢复后的状态中。
+	if st, err := s.Store.Load(); err != nil {
+		t.Fatalf("load after new-content restore: %v", err)
+	} else {
+		for i := range st.Tasks {
+			if st.Tasks[i].ID == preOnlyID {
+				t.Fatalf("pre-only task %s must not remain: restore should keep verified new content, not pre", preOnlyID)
+			}
+		}
 	}
 	if ar := <-approveCh; ar.code != 200 {
 		t.Fatalf("queued approve should succeed once after new-content verification: %d %v", ar.code, ar.body)
@@ -666,5 +679,45 @@ func TestR3V6_C26_VerifyExpectedNotOKRefused(t *testing.T) {
 	}
 	if err := db.VerifyRestoredState(); err == nil {
 		t.Fatalf("VerifyRestoredState must refuse when report is not OK")
+	}
+}
+
+// 隔离证明 !rep.OK 守卫：schemaVersion 不匹配（Load/审计链/不变量本可通过）时，
+// VerifyExpected 报 OK=false 且 err=nil，VerifyRestoredState 必须仅因报告不 OK 拒绝。
+// 用 OpenReadOnly（不迁移）直接检查坏版本库。
+func TestR3V6_C26_VerifyExpectedSchemaMismatchRefused(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	_ = r3v3CreatePending(t, s, "R3V6-C26-版本不符", map[string]int{"cpu": 1}, nil)
+	_, srcPath := r3v6PlainBackup(t, s)
+	badPath := filepath.Join(t.TempDir(), "schema-mismatch.db")
+	raw, err := os.ReadFile(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(badPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r3v6SQL(t, badPath, `UPDATE meta SET value='1' WHERE key='schemaVersion'`)
+	db, err := store.OpenReadOnly(badPath)
+	if err != nil {
+		t.Fatalf("open read-only schema-mismatch db: %v", err)
+	}
+	defer db.Close()
+	// 先证明 Load 与审计链本可通过：拒绝只能来自 VerifyExpected 的 rep.OK 守卫。
+	if _, lerr := db.Load(); lerr != nil {
+		t.Fatalf("Load should succeed for schema-mismatch fixture (isolates rep.OK guard): %v", lerr)
+	}
+	if ares, aerr := db.VerifyAuditChain(); aerr != nil || !ares.OK {
+		t.Fatalf("audit chain should verify for schema-mismatch fixture: %v %+v", aerr, ares)
+	}
+	rep, verr := db.VerifyExpected(store.SchemaVersion)
+	if verr != nil {
+		t.Fatalf("VerifyExpected expected err=nil on schema mismatch, got %v", verr)
+	}
+	if rep == nil || rep.OK {
+		t.Fatalf("VerifyExpected should report OK=false on schema mismatch: %+v", rep)
+	}
+	if err := db.VerifyRestoredState(); err == nil {
+		t.Fatalf("VerifyRestoredState must refuse on schema mismatch (rep.OK guard)")
 	}
 }

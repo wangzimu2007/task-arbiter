@@ -69,8 +69,14 @@
 ## 6. C1 R3-V6 范围复核对照补证（2026-12-18 21:2x）
 
 C1 `20261218_Arbiter_C1_R3V6_ScopeReview_v1.md`（20:25；范围-only；确认 V5 环境更正、C26–C31 候选范围；`implementation_authorized:false`，用户“开工”为授权）要求/澄清：
-- **C26 三结果**：分别证明新内容通过、回滚后原内容通过、两者都不可确认；前两者锁内核验通过后才放排队写，第三种持续留冻；失败阶段与是否验证回滚分开报告。→ 已补 `TestR3V6_C26_NewContentVerifiedQueuedWritesApplyOnce`：合法新内容 restore + 同步点排队审批/审计 → 200、未冻结、排队审批/AppendEvent 各一次、链 OK、health 200；回滚后原内容通过见 `BadJSONNewContentRollsBackVerified`/`BadAuditChainNewContentRollsBackVerified`；两者都不可确认见 `BadRollbackTargetStaysFrozen`。响应 `verifyPhase`（`new_content`/`rollback_target`/`rollback_failed` 等）+ `rolledBack` 分开报告。
+- **C26 三结果**：分别证明新内容通过、回滚后原内容通过、两者都不可确认；前两者锁内核验通过后才放排队写，第三种持续留冻；失败阶段与是否验证回滚分开报告。→ 已补 `TestR3V6_C26_NewContentVerifiedQueuedWritesApplyOnce`：合法新内容 restore + 同步点排队审批/审计 → 200、未冻结、排队审批/AppendEvent 各一次、链 OK、health 200；回滚后原内容通过见 `BadJSONNewContentRollsBackVerified`/`BadAuditChainNewContentRollsBackVerified`；两者都不可确认见 `BadRollbackTargetStaysFrozen`。响应 `verifyPhase`（`new_content`/`rollback_target`/`new_content_rollback_failed`/`restore_failed_state` 等）+ `rolledBack` 分开报告。
 - **“err==nil 但报告未通过”拒绝**：`VerifyRestoredState` 与 `verifyCandidateState` 均检查 `rep.OK` 与 `audit.OK`（不只看 error）；`TestR3V6_C26_BadAuditChain...` 覆盖 `VerifyAuditChain` 的 `err=nil, OK=false`；新增 `TestR3V6_C26_VerifyExpectedNotOKRefused`：坏 settings JSON 下 `VerifyExpected` 返回 `err=nil` 且 `OK=false`（坏链/缺表同类），`VerifyRestoredState` 必须拒绝。
-- **C27 默认/目录关系**：R3-V6 已取消旧 `-data-dir` 默认（旧默认 out 父目录与“禁 out 落 data-dir”冲突）；新接口 `-work-dir` **必填且独占新建**，`-out` 默认 `<work>/candidate.db` 且必须位于 work-dir 根（不得 input/engine/源目录）；帮助/示例/`docs/R3-V5-RECOVERY.md` 已同步；省略 `-out`、显式合法 Out、别名、重复、重合拒绝均有对照。C1 要求“先澄清目录默认值/同步帮助及示例”已满足。
+- **C27 默认/目录关系**：R3-V6 已取消旧 `-data-dir` 默认（旧默认 out 父目录与“禁 out 落 data-dir”冲突）；新接口 `-work-dir` **必填且独占新建**，`-out` 默认 `<work>/candidate.db` 且必须位于 work-dir 根（不得 input/engine/源目录）；帮助/示例/`docs/R3-V5-RECOVERY.md` 已同步；省略 `-out`、显式合法 Out、重复、重合拒绝均有自动化对照；work-dir 别名由 verifier 8.3 短名 CLI 复验（仓库内 symlink 别名单测本机 SKIP，未入库为自动化）。C1 要求“先澄清目录默认值/同步帮助及示例”已满足。
 - 边界不变：C31 独立 Windows 环境/第二台机器演练未做；C24 真实桌面未点；口令源未自动化；不称普通用户可独立停机恢复。
 - 本轮新增对照后：`TestR3V6_` **9 PASS/1 SKIP**（总 10 用例）；`TestR3V5_` 9 PASS；全量 **38 包 exit 0**；vet 0；资源 `task-ba922ed1`（用户桌面批准）/`lease-a9bbfb43`（结束 release）；仅隔离，不部署/不切库/不推广/R4；live `e1e02cd`。
+
+### 6.1 测试强度加固（verifier P3 后，2026-12-18 21:4x）
+
+- 新内容用例加区分性标记：备份快照后创建 `R3V6-C26-新内容-pre独有` 任务；restore 成功后断言它**不在**恢复状态中（若错误回滚/保留 pre 则失败），直接证明“留下的是新内容”。
+- 新增 `TestR3V6_C26_VerifyExpectedSchemaMismatchRefused`：`OpenReadOnly` 打开 `schemaVersion=1` 的当前库；先证明 `Load`、`VerifyAuditChain` 本可通过；`VerifyExpected` 返回 `err=nil, OK=false`；`VerifyRestoredState` 必须仅因 `rep.OK` 守卫拒绝（隔离 C1“err 为空但报告未通过”守卫）。
+- 本轮新增后：`TestR3V6_` **10 PASS/1 SKIP**（总 11 用例）；`TestR3V5_` 9 PASS；全量 38 包；vet 0。
