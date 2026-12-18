@@ -29,8 +29,12 @@ func (s *Server) handleTaskForegroundGrant(w http.ResponseWriter, r *http.Reques
 		if t == nil {
 			return http.StatusNotFound, errBody("not_found", "任务不存在")
 		}
-		if t.Status != core.TaskPending {
-			return http.StatusConflict, map[string]any{"error": "bad_state", "detail": "只有待批准任务可授权前台接管"}
+		// R3-V5 C24 / C1 C11：除普通 pending 外，允许 V2 遗留的「approved+失效标记+
+		// ApprovedAt 为空」旧组合直接前台授权（待批列表把它当 pending 展示）；这只是桌面
+		// 特别授权入口的旧组合兼容，不把列表可见等同于已获接管权，也不允许普通客户端。
+		legacyInvalidated := t.Status == core.TaskApproved && t.ApprovedAt == nil && t.ApprovalInvalidatedAt != nil
+		if t.Status != core.TaskPending && !legacyInvalidated {
+			return http.StatusConflict, map[string]any{"error": "bad_state", "detail": "只有待批准（或旧版失效待批）任务可授权前台接管"}
 		}
 		if !requiresForeground(t) {
 			return http.StatusBadRequest, map[string]any{"error": "invalid_param", "detail": "任务未声明 foreground 资源"}

@@ -21,6 +21,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -228,45 +229,103 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "name 必须是 backups 目录里的备份文件名（如 arbiter-20261202-010203.db）"))
 		return
 	}
-	// R3-V4 C10：写已冻结（恢复双失败后停写保全副本）时不再接受恢复/任何状态写；
-	// 人工恢复说明已暂停（C1 R3-V4 复审）：不得直接按文件名替换主库/删除哨兵/解冻。
+	// R3-V5 C20/C22：冻结（恢复流程或双失败）时不再接受恢复/任何状态写；人工恢复说明
+	// 已暂停（C1 R3-V4 复审）：不得直接按文件名替换主库/删除哨兵/解冻。
 	if frozen, reason := s.Store.WriteFreezeInfo(); frozen {
-		body := errBody("write_frozen", "写已冻结（恢复双失败后停写保全副本）；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V4-CLOSURE.md）")
+		body := errBody("write_frozen", "写已冻结（恢复流程中或恢复双失败后停写保全副本）；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）")
 		body["writesFrozen"] = true
+		body["restartProtected"] = s.Store.RestartProtected()
 		body["writeFreezeReason"] = reason
+		if pe := s.Store.FreezePersistenceError(); pe != "" {
+			body["writeFreezePersistError"] = pe
+		}
 		writeJSON(w, http.StatusServiceUnavailable, body)
 		return
 	}
 
 	m := s.backupManager()
-	// R3-V3 C10 / R2-08：整个恢复（预备份→替换→迁移→失败回滚）在「服务锁 + store 维护期
-	// 写屏障」内完成。以前在迁移失败后先释放服务锁、再重新取锁回滚；两锁之间排队的写
-	// （含 approve.go 直接 Store.Update、绕过服务锁的入口）可能已成功提交，随后被回滚
-	// 覆盖。维护期写屏障覆盖所有状态写入口，回滚完成前不会有成功写入被吞掉。
+	// R3-V5 C20/C22：整个恢复在「服务锁 + store 维护期」内完成，且**替换前**先在维护锁内
+	// 建立持久冻结（BeginMaintenanceFreeze）。排队写/直接 AppendEvent 在 writeGate/auditGate
+	// 等待：成功恢复/回滚后锁内解除冻结（EndMaintenanceFreeze），等待者各生效一次；双失败
+	// 保持冻结与哨兵，等待者醒来全部被拒——不存在解锁后才冻结的窗口。失败审计用维护内
+	// AppendEventUnderMaintenance（不等待 auditGate）+ 独立故障记录；失败不阻止停写。
 	var (
-		pre         string
-		err         error
-		mrep        *store.MigrationReport
-		merr        error
-		rolledBack  bool
-		rollbackErr string
+		pre             string
+		err             error
+		mrep            *store.MigrationReport
+		merr            error
+		rolledBack      bool
+		rollbackErr     string
+		frozeNow        bool
+		markerErr       error
+		endFreezeErr    string
+		failureAuditErr string
+		faultRecord     string
 	)
 	s.Lock()
 	werr := s.Store.WithMaintenance(func() error {
+		// 隔离验收同步点：维护锁已持有、尚未冻结/替换；测试在此排队审批/取租/直接审计/第二次维护。
+		store.RunRestorePreFreezeSyncHook()
+		// C22：破坏性替换前先确认持久停写哨兵可建立；失败则不替换（内存冻结仍生效，重启保护未确认）。
+		if berr := s.Store.BeginMaintenanceFreeze("恢复流程中（持维护锁停写；R3-V5）"); berr != nil {
+			markerErr = berr
+			return nil
+		}
 		pre, err = m.RestoreWith(name, req.Passphrase)
 		if err != nil {
+			// RestoreWith 失败：错误只来自替换前检查或 RestoreFrom 自身事务回滚，不留下替换后的
+			// 数据；解除停写（失败则保持冻结，由 endFreezeErr 处理）。
+			if eerr := s.Store.EndMaintenanceFreeze(); eerr != nil {
+				endFreezeErr = eerr.Error()
+			}
 			return nil
 		}
 		// 2026-12-03：恢复旧 schema 备份后自动迁移，避免依赖人工重启服务。
 		mrep, merr = s.Store.MigrateTo(store.SchemaVersion)
 		if merr != nil && pre != "" {
 			// 回滚仍在同一维护窗内：仍用 RestoreWith 走预检/解密/预备份/替换；若回滚本身
-			// 失败（如空间不足），保留 preRestoreBackup 名供后续经复核的恢复评估（不得直接替库），并如实返回 rollbackError。
+			// 失败（如空间不足），保留 preRestoreBackup 名供后续经复核的恢复评估（不得直接替库），
+			// 并如实返回 rollbackError。此刻冻结已在替换前建立，无需等锁释放再置冻结。
 			if _, rerr := m.RestoreWith(pre, ""); rerr != nil {
 				rollbackErr = rerr.Error()
 			} else {
 				rolledBack = true
 			}
+		}
+		if merr != nil && !rolledBack {
+			frozeNow = true
+			// 冻结/哨兵已在 BeginMaintenanceFreeze 建立；若哨兵在流程中被移除，尽量补写。
+			if !s.Store.RestartProtected() {
+				if ferr := s.Store.FreezeWrites("恢复双失败：补写停写哨兵"); ferr != nil {
+					// persist error retained by store; response reports restartProtected/persist error
+				}
+			}
+			detail := map[string]any{
+				"name": name, "preRestoreBackup": pre, "error": merr.Error(),
+				"rolledBack": false, "writesFrozen": true,
+			}
+			if rollbackErr != "" {
+				detail["rollbackError"] = rollbackErr
+			} else if pre == "" {
+				detail["noPreRestoreBackup"] = true
+			}
+			// 失败审计：维护锁内直接追加（不等待 auditGate，不会自锁/不会阻塞停写）。
+			if aerr := s.appendBackupEventUnderMaintenance("backup_restore_migration_failed", backupActor(r), detail, r); aerr != nil {
+				failureAuditErr = aerr.Error()
+			}
+			// 独立故障记录：即使审计写失败也可追溯。
+			if fp, ferr := s.Store.WriteFaultRecord("restore_migration_failed", detail); ferr != nil {
+				if failureAuditErr == "" {
+					failureAuditErr = "fault record: " + ferr.Error()
+				}
+			} else {
+				faultRecord = filepath.Base(fp)
+			}
+			return nil
+		}
+		// 成功恢复或成功回滚：核验后（结果已确定）在锁内解除冻结；解除失败保持冻结。
+		if eerr := s.Store.EndMaintenanceFreeze(); eerr != nil {
+			endFreezeErr = eerr.Error()
 		}
 		return nil
 	})
@@ -274,12 +333,48 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	if werr != nil {
 		s.NotifyBackupFailure("恢复", werr.Error())
 		if errors.Is(werr, store.ErrWritesFrozen) {
-			body := errBody("write_frozen", "写已冻结（恢复双失败后停写保全副本），需人工恢复；请查看 /api/health 或 docs/R3-V4-CLOSURE.md")
+			body := errBody("write_frozen", "写已冻结（恢复流程中或恢复双失败后停写保全副本），需人工恢复；请查看 /api/health 或 docs/R3-V5-RECOVERY.md")
 			body["writesFrozen"] = true
+			body["restartProtected"] = s.Store.RestartProtected()
 			writeJSON(w, http.StatusServiceUnavailable, body)
 			return
 		}
 		writeJSON(w, http.StatusInternalServerError, errBody("restore_failed", "恢复维护期异常："+werr.Error()))
+		return
+	}
+	if markerErr != nil {
+		// 持久哨兵建立失败：未进行替换；内存冻结仍生效；重启保护未确认。
+		s.NotifyBackupFailure("恢复", markerErr.Error())
+		body := errBody("restore_failed", "无法建立持久停写标志，未进行任何替换；当前进程已停写，重启保护未确认："+markerErr.Error())
+		body["writesFrozen"] = s.Store.WritesFrozen()
+		body["restartProtected"] = s.Store.RestartProtected()
+		if pe := s.Store.FreezePersistenceError(); pe != "" {
+			body["writeFreezePersistError"] = pe
+		}
+		writeJSON(w, http.StatusInternalServerError, body)
+		return
+	}
+	if endFreezeErr != "" {
+		// 恢复/回滚已完成但解除冻结失败：保持冻结，不得恢复写入；写独立故障记录。
+		detail := "恢复/回滚已完成但解除停写失败，保持冻结，不得继续写入：" + endFreezeErr
+		rec := map[string]any{
+			"name": name, "preRestoreBackup": pre, "error": detail,
+			"rolledBack": rolledBack, "writesFrozen": true, "endFreezeError": endFreezeErr,
+			"restoreError": errText(err), "migrationError": errText(merr),
+		}
+		body := errBody("restore_failed", detail)
+		if fp, ferr := s.Store.WriteFaultRecord("restore_unfreeze_failed", rec); ferr == nil {
+			body["faultRecord"] = filepath.Base(fp)
+		}
+		s.NotifyBackupFailure("恢复", detail)
+		body["writesFrozen"] = true
+		body["restartProtected"] = s.Store.RestartProtected()
+		if pe := s.Store.FreezePersistenceError(); pe != "" {
+			body["writeFreezePersistError"] = pe
+		}
+		body["preRestoreBackup"] = pre
+		body["rolledBack"] = rolledBack
+		writeJSON(w, http.StatusInternalServerError, body)
 		return
 	}
 
@@ -312,48 +407,47 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if merr != nil {
-		// R2-08 / R3-V1 C2 / R3-V3 C10：替换已提交但后续迁移失败 → 在同一维护窗内自动回滚
-		// 到 pre-restore；响应带 preRestoreBackup / rolledBack，失败带 rollbackError 与人工入口。
+		// R2-08 / R3-V1 C2 / R3-V3 C10 / R3-V5 C20：替换已提交但后续迁移失败 → 同一维护窗内
+		// 自动回滚；成功回滚后已解除冻结，双失败保持冻结。响应带 preRestoreBackup/rolledBack/
+		// writesFrozen/restartProtected；失败带 rollbackError、faultRecord、failureAuditError。
 		detail := "备份已恢复，但 schema 自动迁移失败：" + merr.Error()
 		switch {
 		case rolledBack:
 			detail += "；已自动回滚到恢复前备份 " + pre + "（主库恢复为原数据）"
 		case rollbackErr != "":
-			detail += "；自动回滚失败：" + rollbackErr + "；原数据仍在恢复前备份 " + pre + "，请手工恢复"
+			detail += "；自动回滚失败：" + rollbackErr + "；原数据仍在恢复前备份 " + pre
 		case pre != "":
-			detail += "；请用恢复前备份 " + pre + " 手工恢复"
+			detail += "；无自动回滚；恢复前备份 " + pre
 		}
-		frozeNow := !rolledBack
-		if frozeNow {
-			detail += "；已停止写入以保全现场（write_frozen）；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替换主库/删除哨兵/解除冻结）；请保留现场与恢复前备份名 " + pre + "，等待经复核的恢复方案（docs/R3-V4-CLOSURE.md）"
+		if !rolledBack {
+			detail += "；已停止写入以保全现场（write_frozen）；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替换主库/删除哨兵/解除冻结）；请保留现场与恢复前备份名 " + pre + "，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）"
 		}
-		rec := map[string]any{
-			"name": name, "preRestoreBackup": pre, "error": merr.Error(),
-			"rolledBack": rolledBack, "writesFrozen": frozeNow,
-		}
-		if rollbackErr != "" {
-			rec["rollbackError"] = rollbackErr
-		}
-		// 先写失败审计（此刻尚未冻结），再冻结写；随后所有写（含 AppendEvent）被拒绝，
-		// 避免停写后审计缺失，也避免双失败现场继续被写破坏。
-		s.recordBackupEvent("backup_restore_migration_failed", backupActor(r), rec, r)
-		if frozeNow {
-			reason := "恢复迁移失败且自动回滚未成功"
-			if rollbackErr != "" {
-				reason += "：" + rollbackErr
-			} else if pre == "" {
-				reason += "：无恢复前备份"
+		if rolledBack {
+			// 成功回滚的失败事件在维护窗外记录（失败审计已由维护内路径覆盖双失败）。
+			rec := map[string]any{
+				"name": name, "preRestoreBackup": pre, "error": merr.Error(),
+				"rolledBack": true, "writesFrozen": false,
 			}
-			if ferr := s.Store.FreezeWrites(reason); ferr != nil {
-				s.NotifyBackupFailure("停写冻结", ferr.Error())
-			}
+			s.recordBackupEvent("backup_restore_migration_failed", backupActor(r), rec, r)
 		}
 		body := errBody("restore_migration_failed", detail)
 		body["preRestoreBackup"] = pre
 		body["rolledBack"] = rolledBack
 		body["writesFrozen"] = frozeNow
+		body["restartProtected"] = s.Store.RestartProtected()
 		if rollbackErr != "" {
 			body["rollbackError"] = rollbackErr
+		}
+		if frozeNow {
+			if failureAuditErr != "" {
+				body["failureAuditError"] = failureAuditErr
+			}
+			if faultRecord != "" {
+				body["faultRecord"] = faultRecord
+			}
+			if pe := s.Store.FreezePersistenceError(); pe != "" {
+				body["writeFreezePersistError"] = pe
+			}
 		}
 		writeJSON(w, http.StatusInternalServerError, body)
 		return
@@ -373,6 +467,29 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		"schemaTo":         mrep.To,
 		"schemaSteps":      len(mrep.Steps),
 	})
+}
+
+// appendBackupEventUnderMaintenance 在恢复维护期（writeGate+auditGate 已持写锁）内写失败
+// 审计：不能用 AppendEvent（会自等 auditGate）；走 AppendEventUnderMaintenance（auditMu）。
+func (s *Server) appendBackupEventUnderMaintenance(kind, actor string, detail map[string]any, req *http.Request) error {
+	if req != nil {
+		pid, proc := s.CallerInfo(req)
+		detail = cloneDetail(detail)
+		detail["callerPid"] = pid
+		detail["callerProcess"] = proc
+	}
+	raw := "{}"
+	if b, err := json.Marshal(detail); err == nil {
+		raw = string(b)
+	}
+	return s.Store.AppendEventUnderMaintenance(kind, actor, raw, s.CurTime().Format("2006-01-02T15:04:05"))
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 // handleExport 处理 POST /api/export：生成全量导出 zip（DB 快照 + 3 份 JSON）。

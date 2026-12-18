@@ -2096,6 +2096,7 @@ func shapeWarnings(t *core.Task) []string {
 	}
 	return w
 }
+
 // overCapacityBody 构造「单项需求 > 总容量」的统一 409 响应（R3-V3 C14：网络让路前预检
 // 与 Allocate 兜底共用同一文案/字段，避免两处漂移）。
 func overCapacityBody(over map[string][2]int) map[string]any {

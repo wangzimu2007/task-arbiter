@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "project_root": "E:\\task-arbiter-v2",
+  "spec": "docs/R3-V5-SPEC.md",
+  "window": {"start": null, "hard_stop": null},
+  "budgets": {"max_parallel": 1, "max_worker_minutes": 120, "lease_minutes": 60},
+  "approval": "manual",
+  "change_class": "standard",
+  "autonomy": "approve-plan",
+  "tasks": [
+    {"id": "T20", "goal": "C20 freeze-before-release + sync-point tests", "role": "implementer", "workers": ["lead"], "write_scope": ["internal/store/freeze.go", "internal/store/store.go", "internal/store/audit_chain.go", "internal/store/maintenance.go", "internal/api/admin/backup.go", "internal/api/r3_v5_test.go"], "acceptance": {"commands": ["go test -mod=readonly -count=1 -run TestR3V5_C20 ./internal/api"]}, "depends_on": [], "parallel_safe": false, "review_required": true, "risk": "high", "estimate_minutes": 40},
+    {"id": "T21", "goal": "C21 encrypted pre-restore isolated recovery + docs/UI/format detection", "role": "implementer", "workers": ["lead"], "write_scope": ["docs/R3-V5-RECOVERY.md", "docs/API-v1.md", "cmd/desktop/frontend/dist/index.html", "internal/api/r3_v5_test.go"], "acceptance": {"commands": ["go test -mod=readonly -count=1 -run TestR3V5_C21 ./internal/api"]}, "depends_on": [], "parallel_safe": false, "review_required": true, "risk": "high", "estimate_minutes": 25},
+    {"id": "T22", "goal": "C22 sentinel persistence/restart/unfreeze failure tests + Open precheck", "role": "implementer", "workers": ["lead"], "write_scope": ["internal/store/freeze.go", "internal/store/migrations.go", "internal/api/server.go", "internal/api/r3_v5_test.go"], "acceptance": {"commands": ["go test -mod=readonly -count=1 -run TestR3V5_C22 ./internal/api"]}, "depends_on": [], "parallel_safe": false, "review_required": true, "risk": "high", "estimate_minutes": 30},
+    {"id": "T23", "goal": "C23 lease_keep freeze error mapping", "role": "implementer", "workers": ["lead"], "write_scope": ["internal/api/lease_keep.go", "internal/api/r3_v5_test.go"], "acceptance": {"commands": ["go test -mod=readonly -count=1 -run TestR3V5_C23 ./internal/api"]}, "depends_on": [], "parallel_safe": false, "review_required": false, "risk": "medium", "estimate_minutes": 10},
+    {"id": "T24", "goal": "C24 legacy foreground grant cross scenario", "role": "implementer", "workers": ["lead"], "write_scope": ["internal/api/tasks/foreground_grant.go", "internal/api/r3_v5_test.go"], "acceptance": {"commands": ["go test -mod=readonly -count=1 -run TestR3V5_C24 ./internal/api"]}, "depends_on": [], "parallel_safe": false, "review_required": true, "risk": "medium", "estimate_minutes": 15},
+    {"id": "T25", "goal": "C25 API doc + caller note", "role": "implementer", "workers": ["lead"], "write_scope": ["docs/API-v1.md"], "acceptance": {"commands": ["git diff --check"]}, "depends_on": [], "parallel_safe": false, "review_required": false, "risk": "low", "estimate_minutes": 5},
+    {"id": "T99", "goal": "Full verification + independent verifier + delivery", "role": "verifier", "workers": ["lead", "verifier"], "write_scope": [], "acceptance": {"commands": ["go test -mod=readonly -p 1 -count=1 ./cmd/... ./internal/...", "go vet ./cmd/arbiter ./cmd/desktop ./cmd/arbiter-mcp ./internal/..."]}, "depends_on": ["T20", "T21", "T22", "T23", "T24", "T25"], "parallel_safe": false, "review_required": true, "risk": "high", "estimate_minutes": 20}
+  ]
+}

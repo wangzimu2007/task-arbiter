@@ -8,6 +8,7 @@ import (
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
 	"github.com/wangzimu2007/task-arbiter/internal/core"
+	"github.com/wangzimu2007/task-arbiter/internal/store"
 )
 
 // ServeLeaseKeep POST /api/leases/keep {taskId,until}，桌面身份专用。
@@ -79,6 +80,11 @@ func (s *Server) ServeLeaseKeep(w http.ResponseWriter, r *http.Request) {
 			apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("task_not_found", "任务不存在"))
 		case errors.Is(err, errKeepNotAllowed):
 			apibase.WriteJSON(w, http.StatusConflict, apibase.ErrBody("keep_not_allowed", "只有 P-1/model 任务可保留"))
+		case errors.Is(err, store.ErrWritesFrozen):
+			body := apibase.ErrBody("write_frozen", "写已冻结（恢复流程/双失败后停写保全副本），需人工恢复；请查看 /api/health 或 docs/R3-V5-RECOVERY.md")
+			body["writesFrozen"] = true
+			body["restartProtected"] = s.Store.RestartProtected()
+			apibase.WriteJSON(w, http.StatusServiceUnavailable, body)
 		default:
 			apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("internal_error", err.Error()))
 		}

@@ -540,6 +540,8 @@ holder 含 `taskId/title/leaseId/class/weight/networkKBps/expiresAt`。
 T21 追加：`deadline`（宽限期截止，可能缺省）/ `retryAfterSec`（剩余秒数）/ `timedOut`
 （宽限期已过）。客户端应赶在 `deadline` 前到安全点释放（`result=yielded`）。
 
+> **调用者字段白名单（R3-V4/R3-V5 C16）**：上面的 `request.byTitle`、`task`/`interrupt` 的 title/reason/preemptReason、租约 title/yieldRequested 等自由文本**仅受信桌面**（`X-Arbiter-Client: desktop` + 桌面身份）返回。非受信桌面/外部调用者按白名单只回：`GET /api/yield` 的 `yield/timedOut/retryAfterSec/deadline` 与 `request{by,at,deadline}`；`POST /api/yield` 的 `ok/preempted/requeueAt` 与 `task`/`interrupt` 无自由文本字段；`POST /api/renew` 的 `ok/batchId/hold` 与 `lease{id,taskId,batchId,startedAt,expiresAt,expired,renews}`。依赖 `byTitle` 的旧调用者需改用受信桌面或按任务 ID 自行关联；非受信路径不保证标题/原因可见。
+
 ### `POST /api/yield`　`{"taskId":"task-xxx"}`
 
 持有者**主动上报「已到安全点」**：释放租约并进入 `preempted`（与 `release result=yielded`

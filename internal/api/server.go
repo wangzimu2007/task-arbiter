@@ -121,14 +121,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	// 双失败现场当成健康实例继续写；/api/state 仍 200 可读（writesFrozen=true）。
 	if frozen, _ := s.Store.WriteFreezeInfo(); frozen {
 		apibase.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{
-			"ok":            false,
-			"pid":           os.Getpid(),
-			"stateReadable": readable,
-			"version":       build.Version,
-			"commit":        build.Commit,
-			"uptimeSec":     int64(uptime / time.Second),
-			"writesFrozen":  true,
-			"detail":        "写已冻结（恢复双失败后停写保全副本），状态可读、写入口返回 503；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V4-CLOSURE.md）",
+			"ok":               false,
+			"pid":              os.Getpid(),
+			"stateReadable":    readable,
+			"version":          build.Version,
+			"commit":           build.Commit,
+			"uptimeSec":        int64(uptime / time.Second),
+			"writesFrozen":     true,
+			"restartProtected": s.Store.RestartProtected(),
+			"detail":           freezeHealthDetail(s.Store),
 		})
 		return
 	}
@@ -158,8 +159,12 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	// 恢复现场细节/路径）。
 	if frozen, freezeReason := s.Store.WriteFreezeInfo(); frozen {
 		body["writesFrozen"] = true
+		body["restartProtected"] = s.Store.RestartProtected()
 		if apibase.IsDesktopRequest(r) {
 			body["writeFreezeReason"] = freezeReason
+			if pe := s.Store.FreezePersistenceError(); pe != "" {
+				body["writeFreezePersistError"] = pe
+			}
 		}
 	} else {
 		body["writesFrozen"] = false
@@ -391,4 +396,23 @@ func (s *Server) StateSnapshot() (map[string]any, error) {
 			"failed":        apibase.OrEmpty(dagSnap.Failed),
 		},
 	}, nil
+}
+
+// freezeHealthDetail 生成 /api/health 冻结说明：明确重启保护是否已确认（C22）。
+func freezeHealthDetail(st interface {
+	RestartProtected() bool
+	FreezePersistenceError() string
+}) string {
+	if !st.RestartProtected() {
+		s := "当前进程已停写，重启保护未确认（停写哨兵未建立/已丢失）；请保留现场，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）"
+		if pe := st.FreezePersistenceError(); pe != "" {
+			s += "；持久化错误：" + pe
+		}
+		return s
+	}
+	s := "写已冻结（恢复双失败后停写保全副本），状态可读、写入口返回 503，重启保护成立；人工恢复说明已暂停（默认 pre-restore 可能加密，不能直接替库/删哨兵/解冻）；请保留现场与冻结，等待经复核的恢复方案（docs/R3-V5-RECOVERY.md）"
+	if pe := st.FreezePersistenceError(); pe != "" {
+		s += "；持久化错误：" + pe
+	}
+	return s
 }

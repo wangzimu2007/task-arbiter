@@ -290,9 +290,6 @@ func (d *DB) AppendEvent(kind, actor, detail, at string) error {
 	// R3-V4 C10：直接审计写入也受维护期旁路闸与写冻结约束。
 	// 先快查；拿到 auditGate 读锁后再查一次（若等维护结束时已被冻结 → 拒绝写入，
 	// 不让旁路事件落到双失败现场）；维护成功时则等维护结束后再追加，不被恢复覆盖。
-	if err := d.checkWrite(); err != nil {
-		return err
-	}
 	d.auditGate.RLock()
 	defer d.auditGate.RUnlock()
 	if err := d.checkWrite(); err != nil {

@@ -286,6 +286,10 @@ func SchemaVersionAt(path string) (int, error) {
 // 顺序：PRAGMA（事务外）→ 基线 DDL + 版本补 1（事务）→ 版本迁移 → 审计链数据迁移。
 // 任何一步失败都会关闭连接并返回错误（服务宁可起不来，也不带着坏结构跑）。
 func OpenWithOptions(path string, opt OpenOptions) (*DB, error) {
+	// R3-V5 C22：打开 SQLite / 执行 PRAGMA 之前检查持久停写哨兵（存在即拒绝写启动）。
+	if err := precheckFreezeMarker(path); err != nil {
+		return nil, err
+	}
 	if dir := filepath.Dir(path); dir != "" {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, fmt.Errorf("创建目录失败：%w", err)

@@ -53,9 +53,11 @@ type DB struct {
 	// frozen / freezeReason / freezeFile：恢复双失败后的停写保全（见 freeze.go）。
 	// 读仍可用；所有写入口（含 AppendEvent/Restore/Migrate/维护期）返回 ErrWritesFrozen；
 	// 哨兵文件 <db>.write-frozen 让重启后仍拒绝写，直到人工恢复并清哨兵。
-	frozen       atomic.Bool
-	freezeReason atomic.Value // string
-	freezeFile   string
+	frozen            atomic.Bool
+	freezeReason      atomic.Value // string
+	freezeFile        string
+	maintenanceActive atomic.Bool
+	freezePersistErr  atomic.Value // string
 
 	// auditMu 串行化审计事件的「读上一条哈希 + 写新事件」（T51）。
 	//
@@ -458,9 +460,6 @@ func (d *DB) each(q string, cb func(key string, raw []byte) error) error {
 
 // Update 在互斥下执行「读-改-写」；fn 返回 error 时不保存。
 func (d *DB) Update(fn func(*core.State) error) error {
-	if err := d.checkWrite(); err != nil {
-		return err
-	}
 	d.writeGate.RLock()
 	defer d.writeGate.RUnlock()
 	if err := d.checkWrite(); err != nil {
@@ -480,9 +479,6 @@ func (d *DB) Update(fn func(*core.State) error) error {
 
 // UpdateIf 只在 changed 返回 true 时保存（过期清理用，避免每分钟空写）。
 func (d *DB) UpdateIf(changed func(*core.State) bool) error {
-	if err := d.checkWrite(); err != nil {
-		return err
-	}
 	d.writeGate.RLock()
 	defer d.writeGate.RUnlock()
 	if err := d.checkWrite(); err != nil {
@@ -502,9 +498,6 @@ func (d *DB) UpdateIf(changed func(*core.State) bool) error {
 
 // UpdateAlways 无论结果都保存（用于"返回 409 但确实写了标记"的场景，如让路请求）。
 func (d *DB) UpdateAlways(fn func(*core.State)) error {
-	if err := d.checkWrite(); err != nil {
-		return err
-	}
 	d.writeGate.RLock()
 	defer d.writeGate.RUnlock()
 	if err := d.checkWrite(); err != nil {
@@ -537,9 +530,6 @@ type AuditFunc = func(kind, actor string, detail map[string]any)
 func (d *DB) UpdateWithAudit(fn func(*core.State, AuditFunc) error) error {
 	if d.readonly {
 		return errors.New("只读连接不允许写库")
-	}
-	if err := d.checkWrite(); err != nil {
-		return err
 	}
 	d.writeGate.RLock()
 	defer d.writeGate.RUnlock()
