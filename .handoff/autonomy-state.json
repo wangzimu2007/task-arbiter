@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T00:10:00+08:00",
+  "updatedAt": "2026-12-19T00:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "f1-s1-implemented-verifier-accepted-wait-ci-c1 + r3-v7-wait-c1",
+  "currentPhase": "f1-s1-delivered-ci-green-wait-c1 + r3-v7-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T00:10:00+08:00",
-    "summary": "用户批准 task-24460964→F1-S1：高置信仅 BetterGI.exe/March7thAssistant.exe/ok-ww.exe；启动器/AutoHotkey/安装器/辅助低置信；仅路径 unknown/low/path；游戏/模拟器 high 角色不通知；API 只增 role/confidence/match/notifyEligible；前端严格 notifyEligible 前置+低置信不进通知/已见名单；保留首次只初始化合格名单/去重/200/3 条/语言切换不造新事件；通知/计数/空态中英；S1 不采集 cmdline；verifier-f1 首轮 REJECT §4 gating→27c0497→复检 REJECT 空首扫回归+window 笔误→1f6deb4→ACCEPT_WITH_CONCERNS；Go 38 包/vet0、notify 181/0、foreign 49/0、i18n 82/2 既有；CI 待；未部署/未真实外发/未改设置；F1 独立不混 R3-V6/R4，live e1e02cd",
-    "next": "等 CI 1f6deb4/931b0bf → 记录 success → release lease-cf205aee → 更新回执/state/短块；交 C1 F1-S1 复审；不部署/不真实外发/不改设置/R4；R3-V7 等 C1 复审"
+    "at": "2026-12-19T00:15:00+08:00",
+    "summary": "F1-S1 交付：高置信仅 BetterGI.exe/March7thAssistant.exe/ok-ww.exe；启动器/AutoHotkey/安装器/辅助低置信；仅路径 unknown/low/path；API 只增 role/confidence/match/notifyEligible；前端严格 notifyEligible 前置、低置信不进通知/已见名单；首次静默 gating（真实启用扫描含空首快照可 seed；关闭/重绘/失败不 seed）、低转高、200/3 条/语言切换；通知/计数/空态中英；S1 不采集 cmdline；verifier-f1 首轮 REJECT §4→27c0497→复检 REJECT 空首扫回归+window 笔误→1f6deb4→ACCEPT_WITH_CONCERNS（无必须修，overlay 全场景通过）；Go 38 包/vet0、notify 181/0、foreign 49/0、i18n 82/2 既有；CI 50332662443/50332802609 success；lease-cf205aee 已 release；回执 F1_S1_Delivery；未部署/未真实外发/未改设置；F1 独立不混 R3-V6/R4，live e1e02cd",
+    "next": "等 C1 对 F1-S1 复审与用户裁定；不部署/不真实外发/不改设置/R4；F1-S2/S3 另批；R3-V7 等 C1 复审；live e1e02cd"
   },
   "waitingUntil": "",
   "blockedReason": null,
@@ -1010,7 +1010,7 @@
     "where": "R3-V5 review receipt §2 / R3-V6 scope"
   },
   "f1": {
-    "status": "f1-s1-implemented-verifier-accepted-wait-ci-c1",
+    "status": "f1-s1-delivered-ci-green-wait-c1",
     "authorization": "用户 2026-12-18 23:45 批准 task-24460964 开工 F1-S1（按 C1 F1 ScopeReview §2–5；F1 独立不混 R3-V6/R4）",
     "scope": "F1 外部进程检测误报修正（单独立项；不属于 R3-V6/R4）",
     "repoDoc": "docs/F1-FOREIGN-DETECTION-PROPOSAL.md",
@@ -1050,11 +1050,25 @@
     "task": "task-24460964",
     "lease": "lease-cf205aee",
     "leaseExpires": "2026-12-19T02:15:54+08:00",
-    "leaseReleased": false,
+    "leaseReleased": true,
     "tests": "Go full 38 ok/vet0; TestClassify|TestForeign pass; frontend notify 181/0, foreign 49/0; i18n 82/2 preexisting unrelated",
     "verifier": "verifier-f1: bc0d203 REJECT (first-snapshot gating) -> 27c0497 -> REJECT (empty-first-scan regression + window typo) -> 1f6deb4 -> ACCEPT_WITH_CONCERNS (no must-fix; overlay scenarios pass; stale comments/nonblocking only) -> 931b0bf clean comments",
-    "ci": "pending: 50332662443 (1f6deb4) / 50332802609 (931b0bf)",
-    "externalSend": false
+    "ci": {
+      "runs": [
+        {
+          "run": 50332662443,
+          "commit": "1f6deb4",
+          "status": "success"
+        },
+        {
+          "run": 50332802609,
+          "commit": "931b0bf",
+          "status": "success"
+        }
+      ]
+    },
+    "externalSend": false,
+    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_F1_S1_Delivery_v1.md"
   },
   "r3v7": {
     "scope": "docs/R3-V7-SCOPE.md",
