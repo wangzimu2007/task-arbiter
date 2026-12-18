@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T20:20:00+08:00",
+  "updatedAt": "2026-12-18T20:35:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v5-delivered-ci-green-wait-c1-review-no-deploy",
+  "currentPhase": "r3-v5-review-received-wait-user-r3v6",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T20:20:00+08:00",
-    "summary": "用户“开工”→R3-V5 C20–C25 实现并交付：c04555f（C20 预冻结/审计旁路、C21 恢复文档/加密隔离、C22 哨兵/重启/解除、C23 lease_keep、C24 旧前台授权、C25 API 文档）；独立 verifier 首轮 C21 REJECT（P1-1/P1-2）→1bf15fe 新增 arbiter recover 最小离线入口/真实 StoredSchemaVersion/文档修正/P3 修复→复检 ACCEPT_WITH_CONCERNS（P2 独立 Windows VM 演练仍开）→c44681e 低风险 data-dir 护栏/文档；全量 38 包/vet0、TestR3V5_ 9 PASS、独立 CLI 冒烟；CI 50290172914 success；交付回执 20261218_Arbiter_A1_R3V5_Delivery_v1.md；未部署/未推广/R4，live e1e02cd",
-    "next": "等 C1 对 R3-V5（c44681e/1bf15fe/c04555f）复核与用户裁定；未获明确指令前不部署；P2 独立 VM/第二台机器停机恢复演练、口令源自动化、C17/C18/C12/C13 旧 MCP/通知诊断/A5/B7/C1 异机/B6/NSIS 实机仍待；C1 此件不授权实施/部署"
+    "at": "2026-12-18T20:35:00+08:00",
+    "summary": "C1 R3-V5 复审到达（partial_acceptance；C20/C21/C22 按范围接收、C23–C25 接收边界；恢复安全未签收；P1 C20/C22 解冻前核验 + C21 重复操作/路径身份；P2×若干；不授权切库/解冻/部署/推广；是否开工由用户决定）→ 写接收回执 + docs/R3-V6-SCOPE.md；补交付环境更正（live API 创建/删除一条 pending 任务、无租约协调缺口；不称全程隔离）；未开修/未跑新测试/未部署/未切库/未解冻/R4，live e1e02cd；等用户裁定",
+    "next": "等用户裁定 R3-V6（①开工 C26/C27 优先+P2 ②只做 C26/C27 ③暂停/其他）；等 C1 确认回执/范围；未获明确开工前不改功能、不部署/不切库/不解除冻结/不推广/R4；若开工先查 /api/access，canRun=false 时按已有授权协调（桌面批准/可用窗口）不旁路；C17/C18/C12/C13/C16 旧消费端/A5/B7/C1 异机/B6/NSIS 实机仍待"
   },
-  "waitingUntil": "",
+  "waitingUntil": "2026-12-19T00:05:00+08:00",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -856,7 +856,7 @@
     }
   },
   "r3v5": {
-    "status": "delivered-ci-green-wait-c1-review-no-deploy",
+    "status": "review-received-partial-wait-user-r3v6",
     "commit": "c04555f",
     "parent": "b2039d4",
     "baseForC1": "67aa8a1",
@@ -910,6 +910,38 @@
       "c04555f",
       "1bf15fe",
       "c44681e"
-    ]
+    ],
+    "review": {
+      "at": "2026-12-18T20:12:00+08:00",
+      "review": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261218_Arbiter_R3V5_FixReview_v1.md",
+      "reviewSha256": "88EBE717CB7E2190A5A97BD93758603DBBD8F21963767F7AC43DC09D42770A8F",
+      "reviewedCommit": "c44681e",
+      "baseline": "4fcadb6",
+      "decision": "partial_acceptance",
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false,
+      "recoverySafetySigned": false,
+      "verdict": "C20/C21/C22 within-scope received, C23-C25 accepted with boundaries; recovery safety not signed; P1: C20/C22 unfreeze verification + C21 duplicate/path identity; P2: C21 integrity/independent VM, C22 mode=memory detection, C23 wording/direct writers, C24 UI overpromise; no switch/unfreeze/deploy/promote; user decides whether to start",
+      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V5_ReviewReceipt_v1.md",
+      "scope": "docs/R3-V6-SCOPE.md"
+    }
+  },
+  "r3v6": {
+    "scope": "docs/R3-V6-SCOPE.md",
+    "status": "pending-user-authorization",
+    "items": [
+      "C26 P1 unfreeze verification (schema/Load/audit/invariants/rollback verify)",
+      "C27 P1 recover workdir/file identity isolation + P2 integrity checks",
+      "C28 P2 mode=memory explicit open mode",
+      "C29 P2 health wording + calendar/schoolcal/status_override freeze mapping",
+      "C30 P2 UI restore confirm de-overpromise",
+      "C31 P2 independent Windows recovery drill"
+    ],
+    "implementation": false,
+    "deployed": false
+  },
+  "deliveryEnvironmentCorrection": {
+    "what": "prior claim '未动生产数据' inaccurate: live API created then deleted one pending task task-a925d695 (no lease/approval/restart/deploy; task/audit rows written); no lease despite canRun=false; not '全程隔离'; accepted as coordination gap; future: check /api/access and coordinate if blocked, no bypass",
+    "where": "R3-V5 review receipt §2 / R3-V6 scope"
   }
 }
