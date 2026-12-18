@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T21:50:00+08:00",
+  "updatedAt": "2026-12-18T22:35:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v6-addendum-delivered-ci-green-wait-c1",
+  "currentPhase": "r3-v6-wait-c1 + f1-proposal-wait-c1-review",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T21:50:00+08:00",
-    "summary": "用户“开工”→补 C26 对照：2fb015f 加新内容通过+排队写、VerifyExpected err=nil/OK=false；verifier ACCEPT；又按 P3 加固 ff62f6d（pre-only 区分标记、schemaVersion 不匹配隔离 rep.OK、文档笔误）；verifier 复检 ACCEPT；TestR3V6_ 10 PASS/1 SKIP、R3V5 9 PASS、全量 38 包/vet0；CI 50306027728 success；task-ba922ed1（用户桌面批准）/lease-a9bbfb43 已 release；回执 Addendum；未部署/未切库/未解冻/未推广/R4，live e1e02cd",
-    "next": "等 C1 对 R3-V6 交付/Addendum 的正式复核与用户裁定；不部署/不切库/不解除冻结/不推广/R4；C31 独立 VM、口令源自动化、C24 真机、C17/C18/C12/C13/C16 旧消费端/A5/B7/C1 异机/B6/NSIS 实机仍待；live e1e02cd"
+    "at": "2026-12-18T22:35:00+08:00",
+    "summary": "用户“单独立项”→F1 外部进程检测误报调研+方案：只读代码/UI/通知/测试/文档 + 22:10 实时 11 条扫描（WuWa+/pythonw/echo_server/stopwatch/MuMu 辅助等误报；script 命令行生产死路）；推荐 A：role/confidence/API 只增/通知仅高置信 automation，不采集 cmdline（F1-S2）；写 repo 文档+INBOX 送审件+handoff；未改代码/未跑测试/未部署/未改设置；不混 R3-V6、不 R4；live e1e02cd；等 C1 F1 ScopeReview",
+    "next": "等 C1 F1 ScopeReview（定性/方案 A/B/API 兼容/通知策略/cmdline 范围）；用户批准后才实施；R3-V6 仍等 C1 正式复审；不部署/不切库/不推广/R4；live e1e02cd"
   },
   "waitingUntil": "",
   "blockedReason": null,
@@ -994,5 +994,22 @@
   "deliveryEnvironmentCorrection": {
     "what": "prior claim '未动生产数据' inaccurate: live API created then deleted one pending task task-a925d695 (no lease/approval/restart/deploy; task/audit rows written); no lease despite canRun=false; not '全程隔离'; accepted as coordination gap; future: check /api/access and coordinate if blocked, no bypass",
     "where": "R3-V5 review receipt §2 / R3-V6 scope"
+  },
+  "f1": {
+    "status": "proposal-sent-wait-c1-review",
+    "authorization": "用户 2026-12-18 22:2x：“单独立项。你先调研，出方案再让gpt侧审核一下”",
+    "scope": "F1 外部进程检测误报修正（单独立项；不属于 R3-V6/R4）",
+    "repoDoc": "docs/F1-FOREIGN-DETECTION-PROPOSAL.md",
+    "proposal": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_F1_ForeignDetection_Proposal_v1.md",
+    "handoff": ".handoff/20261218-2230-F1外部进程检测误报立项与方案.md",
+    "research": "read-only code/UI/docs/tests + live 22:10 foreign scan (11 items; WuWa+/pythonw/echo_server/stopwatch/MuMu helps false positives); no code/test/CI run",
+    "recommendation": "A (F1-S1): role/confidence/API additive/only high-confidence automation notifies; no cmdline (F1-S2); B minimal patch; C ignore only; D disable",
+    "codeChanged": false,
+    "testsRun": false,
+    "settingsChanged": false,
+    "deployed": false,
+    "live": "e1e02cd",
+    "c1Review": "pending: 20261218_Arbiter_C1_F1_ScopeReview_v1.md",
+    "next": "等 C1 审核 F1 方案；用户批准后才实施 F1-S1（需资源协调/SPEC/plan/全量/vet/CI/fresh verifier；不部署/不混 R3-V6/不 R4）；R3-V6 仍等 C1 正式复审"
   }
 }
