@@ -58,4 +58,10 @@
   - **P2-1（回归）**：旧版（pre-T51）备份 events 无哈希列/无闸门时，`MigrateTo` 不执行 `migrateAuditChain`（只有 Open 做），新核验 `VerifyAuditChain` 报“历史事件尚未补链”→误回滚/500（`recover` 同因）。**已修**：新增 `store.DB.MigrateAuditChainForRestore()`（与 Open 同一实现，幂等）；`handleRestore` 在 `MigrateTo` 成功后、核验前调用；`recover` 候选 `MigrateTo` 后同样调用。`TestR3V6_C26_OldBackupAuditChainMigrated`（`v1-fixture.sql` 旧库恢复→200、未冻结、Load/task-1/审计链 OK）。已有链/闸门的篡改仍会被 `VerifyAuditChain` 拒。
   - **P2-2（路径别名）**：`within` 仅词法比较，8.3 短名可绕过“work-dir 不得位于源目录”；**已修**：新增 `sameOrWithinExisting`（沿 work-dir/key-file 的已存在祖先链 `os.Stat` + `os.SameFile` 比较真实目录身份，识别短名/大小写/尾点/symlink/junction），work-dir 与 key-file 检查均叠加；`TestR3V6_C27_WorkDirAliasToSourceRejected`（symlink 到源目录时拒绝；本机 Windows 未开 symlink 权限，测试 SKIP，由 verifier 8.3 短名 CLI 反例复验；实现不依赖 symlink 权限）。
   - P3 记录：响应无 `verifyError` 字段（只有 `verifyPhase`+`detail`，文档已更正）；失败审计/故障 detail 加 `writesFrozen`（动作时）+ `expectedFinalWritesFrozen`/`restoreError`；`recover` 失败路径未复核原件摘要（成功路径核）；单测未覆盖 `-out` 已存在/key-file 失败/symlink（verifier 已做 CLI 冒烟；后续补）。
-- 修正后重跑：`TestR3V6_` **8 PASS/1 SKIP**（7 断言 + 旧备份 + symlink skip）；全量 **38 包 exit 0**；vet 0；待 verifier 复检 P2-1/P2-2。
+- 修正后重跑：`TestR3V6_` **7 PASS/1 SKIP**（总 8 用例：6 原用例 + 旧备份 PASS；symlink 别名 SKIP）；全量 **38 包 exit 0**；vet 0；待 verifier 复检 P2-1/P2-2。
+
+## 5. Verifier 复检（`2ae0ebd`，2026-12-18 20:42）
+
+- 复检结论：**ACCEPT**（无必须修项）。独立复跑：`TestR3V6_` **7 PASS/1 SKIP**（总 8 用例）、`TestR3V5_` 9 PASS、全量 **38 ok/0 FAIL**、vet 0、build 0；8.3 短名反例复验：`-work-dir ...\R3V6-R~1\ALIAS-~1\newwork-short2` → exit 1 且源目录内未建目录；key-file 经短名别名指向 workdir 内输入副本 → exit 1；正常外部 key-file → exit 0、源 key 哈希不变；旧式样库（events 无哈希列/无闸门/schema 1）`recover` exit 0 且补链；带闸门/既有链的篡改（改 hash、清 hash、改内容、删闸门+非空错 hash 等）均 exit 1；仅“闸门+backfilled 事件+全部 hash 一起抹掉”与真 pre-T51 旧库不可区分，会被当旧库补链（`Open` 首次初始化语义固有边界，非本次引入；有库写权限者可整链重算）。
+- 复检 P3 记录：`SPEC` 的 `verifyErr` 残留与 `IMPL` PASS 计数已修（本提交）；symlink/junction 指向恢复源**子目录**（不经过源目录本身）的边角未覆盖；`endFreezeErr` 分支仍不返回 `verifyPhase` 且第二次故障记录覆盖同一 `restore-failure.json`；`recover` 失败路径未复核原件摘要；单测未覆盖 `-out` 已存在/key-file 失败/symlink；C28 `file:` URI 变体未单测；这些为非阻断 P3/后续加固项。
+- **仍开放**：C31 独立 Windows 环境/第二台机器演练；口令加密源自动化；C24 真实桌面点击；C26 单进程/单写者/现有调用路径；不声称“普通用户可独立停机恢复”。未部署/未切库/未解除冻结/未推广/R4；live `e1e02cd`。
