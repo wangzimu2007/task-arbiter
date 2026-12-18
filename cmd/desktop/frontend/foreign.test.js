@@ -82,7 +82,7 @@ hasIn('设置项:高占用未知进程文案', '同时显示高占用未知进�
 hasChunk('复选框变化即保存', /addEventListener\("change", saveForeignSettings\)/);
 hasChunk('保存时带两个字段', /foreignScanEnabled: !!\(\$?\("setForeignScan"\)/);
 
-// 7b) F1-S1：首次静默只由真实且已启用扫描的非空快照触发；重绘不通知、空快照不置 ready。
+// 7b) F1-S1：首次静默只由真实且已启用扫描触发（含空首快照）；重绘不通知；关闭/失败/重绘不置 ready；不按 items.length 拦截。
 has('重绘不通知', /notify: false/);
 has('真实扫描标记来源与启用状态', /scan: true, notify: foreignScanEnabled, enabled: foreignScanEnabled/);
 eq('不按 items.length 拦截首次 seed（真实启用空快照是有效首快照）', /if \(!items\.length\) return;/.test(src), false);

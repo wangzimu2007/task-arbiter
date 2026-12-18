@@ -16947,7 +16947,7 @@ function auditCategoryLabel(cat, tf) {
     // ---------- 外部占用检测回调：新的未登记进程 ----------
     window.__notifyForeignScan = (data, meta) => {
       try {
-        // F1-S1 / C1 §4：只有真实且已启用的扫描、且快照非空时才可作为首次有效快照；
+        // F1-S1 / C1 §4：只有真实且已启用的扫描（含空 items 的有效首快照）才可作为首次有效快照；
         // 语言切换/初始化重绘、扫描关闭空结果、失败后的空重绘都不能冒充首次静默。
         if (!meta || meta.scan !== true || meta.enabled !== true) return;
         // 真实启用扫描的空快照是有效首快照（空名单 seed）；仅关闭/重绘/失败不参与 seed。

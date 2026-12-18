@@ -56,3 +56,5 @@
 - 修正后：`notify.test.js` 181/0、`foreign.test.js` 49/0；Go 全量/前端未受产品 Go 改动影响（前次 38 包/vet0）；待 verifier 复检与 CI。
 
 - **复检 `27c0497`**：原 §4 首次静默四类场景通过（启动前切语言/关闭→开启/失败重绘/重复重绘），但 verifier 发现**过度拦截回归**：真实启用扫描空 items 被 `if (!items.length) return;` 拦截→首个新合格项被静默 seed 且永不通知（C1 §5.4 正常合格项失效）；另发现 `window.//` 笔误（功能无碍）。**已修（本次提交）**：删除 `items.length` 提前返回（仅 meta.scan+enabled 门槛；真实启用空快照=有效首快照/空名单 seed）；修 `window.//`；`foreign.test.js` 断言改为“不按 items.length 拦截”；待 verifier 再复检/CI。
+
+- **复检 `1f6deb4`**：**ACCEPT_WITH_CONCERNS（无必须修项）**。overlay 场景：启用空首扫→新合格项通知；启动前切语言→首轮 seed 静默；关闭→开启；失败/重绘→重试；重绘/重复仅新项一次；既有 seen 保留；非合格首快照→合格项通知；非法 meta 不 seed。前端 `notify.test.js` 181/0、`foreign.test.js` 49/0、`node --check` 0；i18n 82/2 既有；Go 自 bc0d203 未改（全量 38/vet0 仍适用）。仅清两处旧注释（本次 docs/前端注释小提交）；剩余非阻断：AutoHotkey64/32、Yuanshen/NemuPlayer 等精确名未列、C1 §5.2 部分边界测试缺口、i18n 既有 2 项。
