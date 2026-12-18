@@ -21,7 +21,7 @@
 | C16 MCP 混用旧服务 | 新客户端读旧服务（`cpuTopology.redacted=true` 且 `gpuCards=[]`）→ `visibility=unknown`（不误报无卡）；新服务 redacted 对象→not_disclosed；真实空数组→none；缺字段→unavailable | `TestStateSubsetRedactedVsNoHardware`（含 oldService） |
 
 - 全量：clean HEAD `491df76`：`go test ./cmd/... ./internal/...` **exit 0（38 包）**、`go vet` **0**；证据 `E:\task-arbiter-r3-v1\evidence\raw\r3v4-full-tests.log`、`r3v4-vet.log`。
-- 新 CI：`491df76` 推送后触发（`gh run list` 见 state；本文件提交时可能仍在运行，最终以 state 为准）。
+- 新 CI：**`50222947591`（`491df76`）success**（quality/security/secret-scan 全绿）；文档提交 `d3596d1` 后另有 docs-only CI（不影响代码结论）；记录见 state/digest。
 
 ## 3. 剩余（R3-V4 / 首版 / 产品裁定；不冒称闭合）
 

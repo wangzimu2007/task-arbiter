@@ -56,3 +56,4 @@
 - 2026-12-18 03:45：**R3-V3 全量实施完成（待 CI/复核）**——用户裁定“全量按推荐默认、live 保持”；提交 d41e1d1/f1150c6/628be5b/67aa8a1；C10–C19 实现；干净 HEAD 全量 cmd+internal exit0/vet0；干净工作树打包 zip sha dde4fd92（仅 arbiter.exe+README，README 首启检查过，SBOM 51）；CI 50139070759 运行中；未部署（live e1e02cd）、未推广；等 CI→release-checklist→C1 复核。
 - 2026-12-18 03:48：**R3-V3 实施+验证完成（待 C1 复核/用户决定上线）**——CI 50139070759 success；干净工作树 zip sha dde4fd92（仅 arbiter.exe+README，无 NSIS/DB，README 首启检查过，SBOM 51）；release-checklist **PASS-WITH-WARN 7/1/0**（唯一 WARN 未签名 T65）；交付/复核请求已写 INBOX；**未部署**（live e1e02cd），未推广。
 - 2026-12-18 12:35：**12:05 检查点：R3-V3 复核接收（C1 limited_acceptance/deployment_authorized:false/不推广）→ 未部署（live e1e02cd 保持）；R3-V4 收口 `491df76`（C11 旧组合/重批+grant/前台清标记、C15 自动让路兼容、C14 速率超预算、C16 yield/renew 脱敏+MCP 混用 unknown）；clean 全量 exit0(38包)/vet0；回执+R3-V4 范围待用户/C1；未部署/未推广**。
+- 2026-12-18 12:55：R3-V4 收口 CI **50222947591 success**（491df76；38 包全量+vet 绿）；docs d3596d1（仅文档）；live 仍 e1e02cd；未部署/未推广；等用户/C1。
