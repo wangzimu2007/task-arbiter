@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T03:48:00+08:00",
+  "updatedAt": "2026-12-18T12:35:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v3-ci-green-checklist-pass-wait-c1-review",
+  "currentPhase": "r3-v3-review-received-r3v4-closure-wait-user-deploy-decision",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T03:48:00+08:00",
-    "summary": "R3-V3 实施+验证完成：P0/P1/P2 提交 d41e1d1/f1150c6/628be5b/67aa8a1；干净 HEAD 全量 cmd+internal exit0(38包)/vet0；CI 50139070759 success；干净工作树打包 zip sha dde4fd92（仅 arbiter.exe+README，无NSIS/DB，README首启检查过，SBOM 51）；release-checklist PASS-WITH-WARN 7/1/0（唯一 WARN 未签名 T65）；R3-V3 交付/复核请求写 INBOX；未部署（live e1e02cd）、未推广；等待 C1 复核 + 用户决定上线",
-    "next": "等 C1 对 R3-V3 复核；用户决定是否部署 R3-V3（不自动部署；live 保持 e1e02cd + 回滚材料）；A5/B7/C1异机/B6/NSIS实机/通知诊断包/显式signin轻量/旧MCP实际运行仍待；R1关闭/矩阵暂停/自动清理仅预览不变"
+    "at": "2026-12-18T12:35:00+08:00",
+    "summary": "12:05检查点：接收C1 R3-V3复核（limited_acceptance/deployment_authorized:false/不推广）；按门禁未部署（live e1e02cd保持）；实施R3-V4收口491df76（C11旧组合+两授权清标记、C15自动让路兼容、C14速率超预算零让路、C16 yield/renew脱敏+MCP混用unknown）；clean HEAD全量exit0(38包)/vet0；回执+R3-V4范围已写；未部署/未推广；等用户/C1",
+    "next": "等用户裁定上线/R3-V4范围与C1对491df76复核；未获明确部署指令前不部署；若继续，优先 C10 双故障/停写（隔离演练）+ C18 首版配套/重新打包；C16旧MCP/通知诊断包、C17两步、C12/C13签到轻量边界、A5/B7/C1异机/B6/NSIS实机仍待"
   },
-  "waitingUntil": "",
+  "waitingUntil": "2026-12-18T18:05:00+08:00",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -746,6 +746,55 @@
       "file": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v3-release-checklist.json"
     },
     "main": "67aa8a1",
-    "runtimeDiff": "R3-V3 code ahead of live (not deployed)"
+    "runtimeDiff": "R3-V3 code ahead of live (not deployed)",
+    "review": {
+      "at": "2026-12-18T10:28:00+08:00",
+      "decision": "limited_acceptance",
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false,
+      "reviewedCommit": "67aa8a1",
+      "review": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261218_Arbiter_R3V3_FixReview_v1.md",
+      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V3_ReviewReceipt_v1.md",
+      "notes": "原9项按原例接收；C10双故障/停写、C11旧组合/两授权、C15自动让路、C14速率超预算、C16 yield-renew/MCP混用、C17两步、C18首版配套等为保留意见"
+    }
+  },
+  "r3v4": {
+    "status": "closure-implemented-ci-pending-wait-user-decision",
+    "commit": "491df76",
+    "baseCommit": "67aa8a1",
+    "fixes": [
+      "C11 legacy approved+invalidated normalization/pending view/reapprove audit",
+      "C11 grant+foreground-grant clear invalidation marker; reapprove only legacy ApprovedAt nil",
+      "C15 pickLowestYieldable SigninTitleCompat + explicit target branch preserved",
+      "C14 rate-mode single-request over-budget zero yield overBudget:true",
+      "C16 /api/yield + /api/renew external redaction incl. concatenated title strings",
+      "C16 MCP new-client/old-service gpuCards=[] + cpuTopology.redacted -> unknown"
+    ],
+    "tests": "clean 491df76: ./cmd/... ./internal/... exit 0 (38 pkgs); vet 0; r3v4-full-tests.log/r3v4-vet.log",
+    "remaining": [
+      "C10 double-failure/stop-write/AppendEvent bypass/isolated evidence",
+      "C16 old client/old MCP actual/notify/supportbundle",
+      "C17 two-step import partial/interruption",
+      "C18 first-release complete evidence/signing/R3-V4 repackage",
+      "C12/C13 explicit signin light boundary/third-party first release",
+      "C11 unobserved clock (accepted boundary); A5/B7/C1 second machine/B6/NSIS VM",
+      "R4/promotion"
+    ],
+    "deployed": false
+  },
+  "checkpoint": {
+    "at": "2026-12-18T12:05:00+08:00",
+    "deployment": "skipped",
+    "reason": "C1 R3-V3 review deployment_authorized:false; user deployment decision pending; live e1e02cd unchanged; no backup/restart performed",
+    "gates": {
+      "canRun": false,
+      "mode": "reserved",
+      "leases": 0,
+      "pending": 0,
+      "tasks": 779,
+      "signinDone": 1,
+      "currentSignin": "",
+      "health": "ok commit=e1e02cd pid=43992"
+    }
   }
 }
