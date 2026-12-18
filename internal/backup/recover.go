@@ -87,6 +87,27 @@ func createExclusive(path string, raw []byte) error {
 	return nil
 }
 
+// sameOrWithinExisting 用 os.SameFile 沿 target 的祖先链比较真实目录身份：
+// 能识别 8.3 短名、大小写/尾点别名、symlink/junction 导致的“同一目录”。
+// target 可以尚不存在（新 work-dir）；从 target 向上找已存在的祖先。
+func sameOrWithinExisting(dir, target string) bool {
+	dfi, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	p := filepath.Clean(target)
+	for {
+		if fi, serr := os.Stat(p); serr == nil && os.SameFile(fi, dfi) {
+			return true
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return false
+		}
+		p = parent
+	}
+}
+
 // within 判断 target 是否位于 base 之内（含等于）。
 func within(base, target string) bool {
 	rel, err := filepath.Rel(base, target)
@@ -181,8 +202,8 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("recover: work-dir: %w", err)
 	}
-	if filepath.Clean(workAbs) == filepath.Clean(fromDir) || within(fromDir, workAbs) {
-		return nil, errors.New("recover: -work-dir 不得等于/位于恢复源所在目录（须独立恢复目录，保护原现场）")
+	if filepath.Clean(workAbs) == filepath.Clean(fromDir) || within(fromDir, workAbs) || sameOrWithinExisting(fromDir, workAbs) {
+		return nil, errors.New("recover: -work-dir 不得等于/位于恢复源所在目录（须独立恢复目录，保护原现场；含路径别名）")
 	}
 	if within(workAbs, fromAbs) {
 		return nil, errors.New("recover: 恢复源不得位于 -work-dir 内（work-dir 必须为本次新建）")
@@ -262,7 +283,7 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 		if aerr != nil {
 			return nil, fmt.Errorf("recover: key-file 路径: %w", aerr)
 		}
-		if within(workAbs, ka) {
+		if within(workAbs, ka) || sameOrWithinExisting(workAbs, ka) {
 			return nil, errors.New("recover: -key-file 不得位于 work-dir 内（密钥是预置输入，不是本次新建写）")
 		}
 		kfi, kerr := os.Lstat(ka)
@@ -298,6 +319,10 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 			return nil, fmt.Errorf("recover: 候选库迁移失败且回滚失败（原现场未动；work-dir 保留待查）：%v / rollback=%v", merr, rbErr)
 		}
 		return nil, fmt.Errorf("recover: 候选库迁移失败（已回滚候选；原现场未动；work-dir 保留）：%w", merr)
+	}
+	// P2-1：旧版（pre-T51）备份在候选库做幂等审计链补列/补链后再核验（与 Open 一致）。
+	if aerr := db.MigrateAuditChainForRestore(); aerr != nil {
+		return nil, fmt.Errorf("recover: 候选库审计链迁移失败（原现场未动；work-dir 保留）：%w", aerr)
 	}
 	res := &RecoverResult{
 		WorkDir: workAbs, Out: outAbs, From: fromAbs, FromSHA256: fromBefore,

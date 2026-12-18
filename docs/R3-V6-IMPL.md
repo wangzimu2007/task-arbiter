@@ -12,7 +12,7 @@
   - 恢复自身失败：先核验原状态；失败→留冻并 `restore_verification_failed`（阶段 `restore_failed_state`）；通过→解冻；
   - 迁移成功但新内容核验失败：**受控回滚到 `pre`**，再核回滚目标；回滚目标通过→解冻但返回 500 `restore_verification_failed`（`verifyPhase:"new_content"`、`rolledBack:true`、`writesFrozen:false`）；回滚失败/回滚目标坏→留冻（`rolledBack` 按实、`writesFrozen:true`、`verifyPhase:"rollback_target"` 或 `new_content_rollback_failed`）；
   - 迁移失败后已回滚：核验回滚目标；坏→留冻（`verifyPhase:"rollback_target"`）；通过→解冻，原 `restore_migration_failed` 响应；
-  - 失败审计 `backup_restore_verification_failed`（维护内 `AppendEventUnderMaintenance`）+ 独立故障记录 `restore_verification_failed`（`faultRecord`）；响应带 `verifyPhase/verifyError/rolledBack/writesFrozen/restartProtected/faultRecord/writeFreezePersistError`；`health` 503 显示冻结；`writeFreezeReason` 在回滚目标失败时写“回滚目标核验失败（保持冻结）”。
+  - 失败审计 `backup_restore_verification_failed`（维护内 `AppendEventUnderMaintenance`）+ 独立故障记录 `restore_verification_failed`（`faultRecord`）；响应带 `verifyPhase` + `detail`（错误文本）/`rolledBack/writesFrozen/restartProtected/faultRecord/writeFreezePersistError`（无单独 `verifyError` 字段）；`health` 503 显示冻结；`writeFreezeReason` 在回滚目标失败时写“回滚目标核验失败（保持冻结）”。
 - 证据：`TestR3V6_C26_BadJSONNewContentRollsBackVerified`、`TestR3V6_C26_BadAuditChainNewContentRollsBackVerified`（新内容坏 JSON/坏审计链→回滚核验→解冻，排队 approve/AppendEvent 各生效一次，失败审计存在，链 OK）；`TestR3V6_C26_BadRollbackTargetStaysFrozen`（新内容+pre 均坏→留冻，排队 approve 503 write_frozen、AppendEvent ErrWritesFrozen、无事件落入、health 503）；正常对照复用 `TestR3V5_C20_RollbackSuccessQueuedWritesApplyOnce`（验证通过→各一次）及 C22 解冻测试。
 
 ### C27（P1/P2）`arbiter recover` 独占工作目录/身份隔离/完整性
@@ -51,3 +51,11 @@
 ## 3. 未做/边界（不冒称）
 
 - C31 独立 Windows 环境/第二台机器演练未做；口令加密源自动化未补；C26 测试为注入/构造坏库（坏 JSON/坏链/坏回滚目标），非生产故障；C26 只适用单进程/单写者/现有调用路径；C27 同机临时目录；未在真实桌面点 C24 UI；不改生产/ACL/安全边界；不部署/不切库/不解除冻结/不推广/R4；不重新打包（C18）；C17/C12/C13/C16 旧消费端/A5/B7/C1 异机/B6/NSIS 实机仍待。
+
+## 4. 首轮独立 verifier 与 P2 修正（2026-12-18 20:4x）
+
+- 首轮 verifier（fresh、只读，`619e873`）：**ACCEPT_WITH_CONCERNS**；独立复跑 `TestR3V6_` 6 PASS、`TestR3V5_` 9 PASS、全量 38 ok/0 FAIL、vet 0、build 0、CLI 冒烟成功 + 多项负例 exit 1；C26/C27 核心数据安全语义、C28/C29/C30 在范围内成立，C31 如实未做；无数据安全级 P1 残留。发现：
+  - **P2-1（回归）**：旧版（pre-T51）备份 events 无哈希列/无闸门时，`MigrateTo` 不执行 `migrateAuditChain`（只有 Open 做），新核验 `VerifyAuditChain` 报“历史事件尚未补链”→误回滚/500（`recover` 同因）。**已修**：新增 `store.DB.MigrateAuditChainForRestore()`（与 Open 同一实现，幂等）；`handleRestore` 在 `MigrateTo` 成功后、核验前调用；`recover` 候选 `MigrateTo` 后同样调用。`TestR3V6_C26_OldBackupAuditChainMigrated`（`v1-fixture.sql` 旧库恢复→200、未冻结、Load/task-1/审计链 OK）。已有链/闸门的篡改仍会被 `VerifyAuditChain` 拒。
+  - **P2-2（路径别名）**：`within` 仅词法比较，8.3 短名可绕过“work-dir 不得位于源目录”；**已修**：新增 `sameOrWithinExisting`（沿 work-dir/key-file 的已存在祖先链 `os.Stat` + `os.SameFile` 比较真实目录身份，识别短名/大小写/尾点/symlink/junction），work-dir 与 key-file 检查均叠加；`TestR3V6_C27_WorkDirAliasToSourceRejected`（symlink 到源目录时拒绝；本机 Windows 未开 symlink 权限，测试 SKIP，由 verifier 8.3 短名 CLI 反例复验；实现不依赖 symlink 权限）。
+  - P3 记录：响应无 `verifyError` 字段（只有 `verifyPhase`+`detail`，文档已更正）；失败审计/故障 detail 加 `writesFrozen`（动作时）+ `expectedFinalWritesFrozen`/`restoreError`；`recover` 失败路径未复核原件摘要（成功路径核）；单测未覆盖 `-out` 已存在/key-file 失败/symlink（verifier 已做 CLI 冒烟；后续补）。
+- 修正后重跑：`TestR3V6_` **8 PASS/1 SKIP**（7 断言 + 旧备份 + symlink skip）；全量 **38 包 exit 0**；vet 0；待 verifier 复检 P2-1/P2-2。

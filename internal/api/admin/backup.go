@@ -280,7 +280,11 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 			detail := map[string]any{
 				"name": name, "preRestoreBackup": pre, "phase": phase,
 				"error": errText(verr), "rolledBack": rolledBack,
-				"writesFrozen": frozeNow, "restartProtected": s.Store.RestartProtected(),
+				"writesFrozen": s.Store.WritesFrozen(), "expectedFinalWritesFrozen": frozeNow,
+				"restartProtected": s.Store.RestartProtected(),
+			}
+			if err != nil {
+				detail["restoreError"] = err.Error()
 			}
 			if merr != nil {
 				detail["migrationError"] = merr.Error()
@@ -315,6 +319,13 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		// 2026-12-03：恢复旧 schema 备份后自动迁移，避免依赖人工重启服务。
 		mrep, merr = s.Store.MigrateTo(store.SchemaVersion)
+		if merr == nil {
+			// P2-1：旧版（pre-T51）备份的 events 无哈希列且无闸门；恢复路径不经 Open，
+			// 需在核验前做幂等审计链补列/补链（与 Open 一致；已有链的篡改仍被 VerifyAuditChain 拒）。
+			if aerr := s.Store.MigrateAuditChainForRestore(); aerr != nil {
+				merr = aerr
+			}
+		}
 		if merr != nil && pre != "" {
 			if _, rerr := m.RestoreWith(pre, ""); rerr != nil {
 				rollbackErr = rerr.Error()

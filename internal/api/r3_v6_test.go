@@ -473,3 +473,83 @@ func TestR3V6_C29_DirectWriterFreezeMapping(t *testing.T) {
 		t.Fatalf("health wording should not claim all write endpoints return 503: %s", detail)
 	}
 }
+
+// P2-1：旧版（pre-T51）备份 events 无哈希列/无闸门 → 恢复后先幂等补列/补链再核验；不再误拒。
+func TestR3V6_C26_OldBackupAuditChainMigrated(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	fixture, err := os.ReadFile(filepath.Join("..", "store", "testdata", "v1-fixture.sql"))
+	if err != nil {
+		t.Fatalf("read old fixture: %v", err)
+	}
+	if err := os.MkdirAll(s.BackupManager().BackupDir(), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	oldName := "arbiter-20261130-100130.db"
+	oldPath := filepath.Join(s.BackupManager().BackupDir(), oldName)
+	odb, err := sql.Open("sqlite", oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := odb.Exec(string(fixture)); err != nil {
+		_ = odb.Close()
+		t.Fatalf("exec fixture: %v", err)
+	}
+	_ = odb.Close()
+	code, body := post(t, s, "/api/restore", map[string]any{"name": oldName})
+	if code != 200 {
+		t.Fatalf("old pre-T51 backup restore should succeed after audit-chain migration: %d %v", code, body)
+	}
+	if s.Store.WritesFrozen() {
+		t.Fatalf("old backup restore should not leave frozen")
+	}
+	st, err := s.Store.Load()
+	if err != nil {
+		t.Fatalf("load after old restore: %v", err)
+	}
+	found := false
+	for i := range st.Tasks {
+		if st.Tasks[i].ID == "task-1" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("old fixture task-1 missing after restore")
+	}
+	if res, err := s.Store.VerifyAuditChain(); err != nil || !res.OK {
+		t.Fatalf("audit chain should verify after old backup migration: %v %+v", err, res)
+	}
+	if code, hb := get(t, s, "/api/health"); code != 200 || hb["writesFrozen"] != false {
+		t.Fatalf("health after old backup restore: %d %v", code, hb)
+	}
+}
+
+// P2-2：work-dir 路径别名（symlink/junction 指向恢复源目录）也必须拒绝（若环境不能建 symlink 则跳过）。
+func TestR3V6_C27_WorkDirAliasToSourceRejected(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	id := r3v3CreatePending(t, s, "R3V6-C27-别名", map[string]int{"cpu": 1}, nil)
+	_ = id
+	name, srcPath := r3v6PlainBackup(t, s)
+	srcDir := t.TempDir()
+	if err := os.MkdirAll(srcDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	realSrc := filepath.Join(srcDir, name)
+	raw, err := os.ReadFile(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(realSrc, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	aliasDir := filepath.Join(t.TempDir(), "alias-to-src")
+	if err := os.Symlink(srcDir, aliasDir); err != nil {
+		t.Skipf("symlink unavailable in this environment: %v", err)
+	}
+	work := filepath.Join(aliasDir, "newwork")
+	if _, err := backup.RecoverIsolated(backup.RecoverOptions{From: realSrc, WorkDir: work}); err == nil {
+		t.Fatalf("work-dir via symlink alias into source dir must be rejected")
+	}
+	if _, err := os.Stat(work); err == nil {
+		t.Fatalf("aliased work-dir should not be created")
+	}
+}

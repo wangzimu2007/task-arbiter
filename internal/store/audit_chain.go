@@ -60,6 +60,14 @@ const auditChainInitMetaKey = "audit_chain.initializedAt"
 //   - 之后每次启动都跑：闸门已存在 + 没有空哈希 → 零写入；闸门已存在 + 出现
 //     event_hash 为空的行 → 判链损坏，只打 ERROR、**不补链、不拒绝启动**
 //     （服务可用性优先；verify 会明确报错）。
+//
+// MigrateAuditChainForRestore 是 R3-V6 C26/P2-1：恢复/迁移路径（不经 Open）在维护锁内
+// 对旧版（pre-T51，无 prev_hash/event_hash 列）备份做幂等审计链补列/补链。
+// 与 Open 的 migrateAuditChain 同一实现；已有链/闸门的篡改态不会被“修好”（VerifyAuditChain 仍会拒）。
+func (d *DB) MigrateAuditChainForRestore() error {
+	return d.migrateAuditChain()
+}
+
 func (d *DB) migrateAuditChain() error {
 	if err := d.ensureAuditChainColumns(); err != nil {
 		return err
