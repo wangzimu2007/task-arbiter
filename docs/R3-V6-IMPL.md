@@ -65,3 +65,12 @@
 - 复检结论：**ACCEPT**（无必须修项）。独立复跑：`TestR3V6_` **7 PASS/1 SKIP**（总 8 用例）、`TestR3V5_` 9 PASS、全量 **38 ok/0 FAIL**、vet 0、build 0；8.3 短名反例复验：`-work-dir ...\R3V6-R~1\ALIAS-~1\newwork-short2` → exit 1 且源目录内未建目录；key-file 经短名别名指向 workdir 内输入副本 → exit 1；正常外部 key-file → exit 0、源 key 哈希不变；旧式样库（events 无哈希列/无闸门/schema 1）`recover` exit 0 且补链；带闸门/既有链的篡改（改 hash、清 hash、改内容、删闸门+非空错 hash 等）均 exit 1；仅“闸门+backfilled 事件+全部 hash 一起抹掉”与真 pre-T51 旧库不可区分，会被当旧库补链（`Open` 首次初始化语义固有边界，非本次引入；有库写权限者可整链重算）。
 - 复检 P3 记录：`SPEC` 的 `verifyErr` 残留与 `IMPL` PASS 计数已修（本提交）；symlink/junction 指向恢复源**子目录**（不经过源目录本身）的边角未覆盖；`endFreezeErr` 分支仍不返回 `verifyPhase` 且第二次故障记录覆盖同一 `restore-failure.json`；`recover` 失败路径未复核原件摘要；单测未覆盖 `-out` 已存在/key-file 失败/symlink；C28 `file:` URI 变体未单测；这些为非阻断 P3/后续加固项。
 - **仍开放**：C31 独立 Windows 环境/第二台机器演练；口令加密源自动化；C24 真实桌面点击；C26 单进程/单写者/现有调用路径；不声称“普通用户可独立停机恢复”。未部署/未切库/未解除冻结/未推广/R4；live `e1e02cd`。
+
+## 6. C1 R3-V6 范围复核对照补证（2026-12-18 21:2x）
+
+C1 `20261218_Arbiter_C1_R3V6_ScopeReview_v1.md`（20:25；范围-only；确认 V5 环境更正、C26–C31 候选范围；`implementation_authorized:false`，用户“开工”为授权）要求/澄清：
+- **C26 三结果**：分别证明新内容通过、回滚后原内容通过、两者都不可确认；前两者锁内核验通过后才放排队写，第三种持续留冻；失败阶段与是否验证回滚分开报告。→ 已补 `TestR3V6_C26_NewContentVerifiedQueuedWritesApplyOnce`：合法新内容 restore + 同步点排队审批/审计 → 200、未冻结、排队审批/AppendEvent 各一次、链 OK、health 200；回滚后原内容通过见 `BadJSONNewContentRollsBackVerified`/`BadAuditChainNewContentRollsBackVerified`；两者都不可确认见 `BadRollbackTargetStaysFrozen`。响应 `verifyPhase`（`new_content`/`rollback_target`/`rollback_failed` 等）+ `rolledBack` 分开报告。
+- **“err==nil 但报告未通过”拒绝**：`VerifyRestoredState` 与 `verifyCandidateState` 均检查 `rep.OK` 与 `audit.OK`（不只看 error）；`TestR3V6_C26_BadAuditChain...` 覆盖 `VerifyAuditChain` 的 `err=nil, OK=false`；新增 `TestR3V6_C26_VerifyExpectedNotOKRefused`：坏 settings JSON 下 `VerifyExpected` 返回 `err=nil` 且 `OK=false`（坏链/缺表同类），`VerifyRestoredState` 必须拒绝。
+- **C27 默认/目录关系**：R3-V6 已取消旧 `-data-dir` 默认（旧默认 out 父目录与“禁 out 落 data-dir”冲突）；新接口 `-work-dir` **必填且独占新建**，`-out` 默认 `<work>/candidate.db` 且必须位于 work-dir 根（不得 input/engine/源目录）；帮助/示例/`docs/R3-V5-RECOVERY.md` 已同步；省略 `-out`、显式合法 Out、别名、重复、重合拒绝均有对照。C1 要求“先澄清目录默认值/同步帮助及示例”已满足。
+- 边界不变：C31 独立 Windows 环境/第二台机器演练未做；C24 真实桌面未点；口令源未自动化；不称普通用户可独立停机恢复。
+- 本轮新增对照后：`TestR3V6_` **9 PASS/1 SKIP**（总 10 用例）；`TestR3V5_` 9 PASS；全量 **38 包 exit 0**；vet 0；资源 `task-ba922ed1`（用户桌面批准）/`lease-a9bbfb43`（结束 release）；仅隔离，不部署/不切库/不推广/R4；live `e1e02cd`。

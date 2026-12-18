@@ -569,3 +569,102 @@ func TestR3V6_C27_WorkDirAliasToSourceRejected(t *testing.T) {
 		t.Fatalf("aliased work-dir should not be created")
 	}
 }
+
+// C1 R3-V6 范围复核：C26 三结果之一——新内容核验通过后放行排队写，各生效一次。
+func TestR3V6_C26_NewContentVerifiedQueuedWritesApplyOnce(t *testing.T) {
+	s := newTestServer(t, reservedState(), goodProbe())
+	backupTaskID := r3v3CreatePending(t, s, "R3V6-C26-新内容-备份中", map[string]int{"cpu": 1}, nil)
+	targetID := r3v3CreatePending(t, s, "R3V6-C26-新内容-目标", map[string]int{"cpu": 1}, nil)
+	_ = backupTaskID
+	validName, _ := r3v6PlainBackup(t, s)
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	store.SetRestorePreFreezeSyncHookForTest(func() {
+		once.Do(func() { close(entered) })
+		<-release
+	})
+	defer store.SetRestorePreFreezeSyncHookForTest(nil)
+
+	restoreCh := make(chan r3v3Result, 1)
+	go func() {
+		c, b := post(t, s, "/api/restore", map[string]any{"name": validName})
+		restoreCh <- r3v3Result{c, b}
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sync hook not reached")
+	}
+	approveCh := make(chan r3v3Result, 1)
+	go func() {
+		c, b := post(t, s, "/api/approve", map[string]any{"id": targetID, "ttlMin": 5})
+		approveCh <- r3v3Result{c, b}
+	}()
+	appendCh := make(chan error, 1)
+	go func() {
+		appendCh <- s.Store.AppendEvent("r3v6_new_content_queued", "test", `{"x":1}`, "2026-11-30T10:00:00")
+	}()
+	time.Sleep(300 * time.Millisecond)
+	close(release)
+
+	rr := <-restoreCh
+	if rr.code != 200 || rr.body["ok"] != true {
+		t.Fatalf("valid new content restore should 200 ok: %d %v", rr.code, rr.body)
+	}
+	if s.Store.WritesFrozen() {
+		t.Fatalf("valid new content restore should unfreeze")
+	}
+	if ar := <-approveCh; ar.code != 200 {
+		t.Fatalf("queued approve should succeed once after new-content verification: %d %v", ar.code, ar.body)
+	}
+	if err := <-appendCh; err != nil {
+		t.Fatalf("queued AppendEvent should succeed once after new-content verification: %v", err)
+	}
+	got := r3v3TaskState(t, s, targetID)
+	if got.Status != core.TaskApproved {
+		t.Fatalf("queued approval should persist after new-content verification: %+v", got)
+	}
+	if evs := recentEventsByKind(t, s, "r3v6_new_content_queued"); len(evs) != 1 {
+		t.Fatalf("queued event should be appended once, got %d", len(evs))
+	}
+	if res, err := s.Store.VerifyAuditChain(); err != nil || !res.OK {
+		t.Fatalf("audit chain should verify after new-content restore: %v %+v", err, res)
+	}
+	if code, hb := get(t, s, "/api/health"); code != 200 || hb["writesFrozen"] != false {
+		t.Fatalf("health after new-content restore: %d %v", code, hb)
+	}
+}
+
+// C1 R3-V6 范围复核：VerifyExpected 可能返回 err==nil 但报告 OK=false（如坏 settings JSON）；
+// VerifyRestoredState 必须拒绝，不得因为“无 error”就放行。
+func TestR3V6_C26_VerifyExpectedNotOKRefused(t *testing.T) {
+	s := newTestServer(t, freeState(), goodProbe())
+	_ = r3v3CreatePending(t, s, "R3V6-C26-报告不OK", map[string]int{"cpu": 1}, nil)
+	_, srcPath := r3v6PlainBackup(t, s)
+	badPath := filepath.Join(t.TempDir(), "report-not-ok.db")
+	raw, err := os.ReadFile(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(badPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r3v6SQL(t, badPath, `UPDATE settings SET data='{' WHERE id=1`)
+	db, err := store.Open(badPath)
+	if err != nil {
+		t.Fatalf("open corrupt-settings backup: %v", err)
+	}
+	defer db.Close()
+	rep, verr := db.VerifyExpected(store.SchemaVersion)
+	if verr != nil {
+		t.Fatalf("VerifyExpected expected err=nil on settings JSON problem, got %v", verr)
+	}
+	if rep == nil || rep.OK {
+		t.Fatalf("VerifyExpected should report OK=false for bad settings JSON: %+v", rep)
+	}
+	if err := db.VerifyRestoredState(); err == nil {
+		t.Fatalf("VerifyRestoredState must refuse when report is not OK")
+	}
+}
