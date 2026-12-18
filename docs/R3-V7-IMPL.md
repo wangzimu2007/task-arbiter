@@ -45,7 +45,13 @@
 
 ## 2. 验证
 
-- 定向（`-v`）：`r3v7-isolated.log`：**11 PASS/0 FAIL/0 SKIP**（C32×5、C33、C34、C35（API DataRoot + backup Reparse/PathNormal）、C36；外加 C36 readable=false 单元）。
+- 定向（`-v`）：`r3v7-isolated.log`：**12 PASS/0 FAIL/0 SKIP**（C32×5、C33、C34、C35（API DataRoot 含 backups/sub 嵌套 + backup ReparseFailStop 含身份 error/PathIdentityNormal）、C36×2（readability/readable=false））。
 - 回归：`r3v7-regression.log`（`TestR3V5_|TestR3V6_`，`-v`，逐例输出）；全量 `r3v7-full-tests.log` **38 包 exit 0**（3 no-test）；`r3v7-vet.log` 空（退出码 0 记录于 state/回执；C1 对空日志的提醒接受，回执另记退出码/完整逐例日志）。
 - 独立 verifier：`verifier-r3v7`（fresh、只读；见回执/state）；CI：待 push 后。
 - 资源：task-1432d6ae（用户桌面批准）/lease-8c1a5bfd；结束 release；live `e1e02cd` 未动；未部署/未改生产；未改设置。
+
+## 3. 独立 verifier 与修正
+
+- `verifier-r3v7`（fresh、只读）首轮 `554541a`：**REJECT**，仅 C35 两处：① 源在 `backups` 更深子目录时数据根保护未启用（实测绕过）；② `ReparseFailStop` 优先撞“work-dir 位于源目录”而未到 reparse 钩子。C32/C33/C34/C36 主体通过。
+- 修正 `61326cc`：`backupDataRoot` 沿祖先找最近 `backups`，覆盖其任意更深子目录；`TestR3V7_C35_DataRootProtection` 加 `backups/sub` 源 + 数据根 work-dir；`TestR3V7_C35_ReparseFailStop` 用独立源/工作父目录并断言 hook 被调用、错误文案、不建目录、身份 error 路径；C36 `freezeHealthDetail(st, readable, stateDecodable)` 支持 readable=false + `TestR3V7_C36_HealthReadableFalseWording`；清理文档草稿句/§6 措辞。
+- 复检 `61326cc`：**ACCEPT（无需再修）**；独立 `TestR3V7_` **12 PASS**、`TestR3V5_|TestR3V6_` 19 PASS、全量 38 包、vet/build 0；8.3 短名 + `backups/sub` 四组 overlay 反例全拒且不建；数据根外可进入后续流程。残余非阻塞 P3：源经 junction/自定义别名传入时 basename 不含 backups 的已声明边界；C34 未构造“源库预置旧 probe”继承反例（代码按本次 probeId 核对）；C1 复核未出。
