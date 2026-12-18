@@ -21,10 +21,10 @@ arbiter recover -from <pre-restore 文件路径> -out <新候选库.db> -data-di
 
 - `-from`：要恢复的 pre-restore/备份文件（明文或 ABK1；只读，不修改）；文件名须为受支持名称（`pre-restore-*` / `arbiter-*`）。
 - `-out`：**必须不存在**的新候选库路径；不得等于 `-from`（拒绝覆盖恢复源/原库）。
-- `-data-dir`：独立恢复目录（默认 `-out` 所在目录）；CLI 把恢复源复制到 `<data-dir>\backups\`；机器密钥加密时要求 `<data-dir>\backup-key.bin` 已存在（不自动读取/复制生产密钥）；口令备份不需要。
+- `-data-dir`：独立恢复目录（默认 `-out` 所在目录）；**不得等于恢复源所在目录、不得含 `arbiter.db`/`arbiter.db.write-frozen`（会直接拒绝）**；CLI 把恢复源复制到 `<data-dir>\backups\`；机器密钥加密时要求 `<data-dir>\backup-key.bin` 已存在（不自动读取/复制生产密钥）；口令备份不需要。
 - `-expect-task`（可重复）：必须存在于候选库的恢复前独有任务 ID；缺一即失败，不返回可用候选。
-- 退出码：0 成功（stdout JSON 摘要：`schemaVersion/tasks/leases/auditEvents/auditOk/stateWriteOk/auditProbeOk/reopenOk/expectFound/out/from`）；1 失败（原现场不动）。
-- 口令只经内存/环境变量，不写日志；建议用环境变量避免出现在命令行历史。
+- 退出码：0 成功（stdout JSON 摘要：`schemaVersion/tasks/leases/auditEvents/auditOk/stateWriteOk/auditProbeOk/reopenOk/expectFound/out/from`）；1 失败（原现场不动；独立目录内可能留下候选/中间文件供排障，重试请换新 `-out`）。
+- 口令只经内存/环境变量，不写日志；建议用环境变量避免出现在命令行历史。**口令加密源目前未纳入自动化测试**（经 `RestoreWith` 复用同一路径；后续补例）。
 
 **内部流程（受支持路径，不是手工拼库）**：复制恢复源到隔离 `backups` → `backup.Manager.RestoreWith`（格式识别/解密/schema 预检/事务替换）→ 候选库 `MigrateTo(当前 schema)`（迁移失败回滚空候选并报错）→ 校验**真实库结构版本** `StoredSchemaVersion()==store.SchemaVersion`（不把 `Load` 的常量字段当版本）→ `Load` 状态/任务数 → `VerifyAuditChain` → 指定任务 ID 核对 → 状态写探针 + 审计写探针 → 关闭并重开候选库再校验版本/状态/审计 → 输出 JSON。**不触碰原库、原 `-wal/-shm`、原哨兵、原日志**。
 
@@ -33,7 +33,7 @@ arbiter recover -from <pre-restore 文件路径> -out <新候选库.db> -data-di
 ## 3. 核验与切换
 
 - 必过：`arbiter recover` exit 0，JSON 中 `schemaVersion==当前 schema`、`auditOk/stateWriteOk/auditProbeOk/reopenOk==true`、`expectFound` 含全部预期独有任务 ID；候选库可被 `arbiter verify`（若适用）/`store.Open` 读取；原现场各文件未被改动（大小/sha 与操作前一致）。
-- 候选可通过隔离实例只读查看（如需）：启动隔离实例时**必须**显式设置 `ARBITER_DATA_DIR=<独立恢复目录>`（否则备份/密钥/日志会落到 `cwd\data` 或生产数据目录）；只读实例不能写/恢复。不要用隔离实例尝试写或绕过访问档。
+- 候选查看优先用离线 `arbiter verify`/`arbiter recover` 结果；如确实起隔离实例查看：**必须**显式设置 `ARBITER_DATA_DIR=<独立恢复目录>`（否则备份/密钥/日志会落到 `cwd\data` 或生产数据目录）。注意默认 `aiAccessMode=readonly` 仍放行部分调度写（如 `/api/tasks`、`/api/acquire`），`serve` 也写全局 `service-addr.json`；不要用隔离实例做写/恢复验证或绕过访问档。
 - **切换与解除原冻结**：即使候选全部通过，是否切换生产、何时解除原冻结仍需**用户/C1 另行批准**；切换是独立步骤，需另立回滚基线/备份/复验；本文不提供直接覆盖主库命令。
 - 失败/格式不明/`expectFound` 缺/版本不符/审计或重开失败：**停止**，保留原冻结与现场，记录失败输出；不删哨兵、不解除冻结、不覆盖主库。
 

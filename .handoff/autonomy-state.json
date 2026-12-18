@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T19:32:00+08:00",
+  "updatedAt": "2026-12-18T20:20:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v4-review-received-wait-user-r3v5",
+  "currentPhase": "r3-v5-verifier-accepted-wait-push-ci-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T19:32:00+08:00",
-    "summary": "收到 C1 R3-V4 复审（partial_acceptance；C10 退回定向修正、C11 补交叉、C15 接收、C16 限定；不授权部署/推广/实施）；按用户 19:07 指示撤回直接替库人工恢复说明（21d9cdf，仅文档/提示文字，无功能行为改变；clean 全量 38 包/vet0）并写 C1 对应接收回执 + docs/R3-V5-SCOPE.md（待用户裁定）；未启动 C20-C25 功能修正；未部署/未推广/R4，live e1e02cd；等用户裁定 R3-V5 开工；CI 50284093624(21d9cdf) success",
-    "next": "等 C1 确认回执/范围与用户裁定 R3-V5 开工（C20-C25）或保持暂停；未获明确开工指令前不改功能、不部署/不推广/R4；下一检查点 2026-12-19 00:05；C17 两步/C18 重新打包/签名/C12/C13 边界/旧 MCP/通知诊断/A5/B7/C1 异机/B6/NSIS 实机仍待"
+    "at": "2026-12-18T20:20:00+08:00",
+    "summary": "用户回复开工 → 实施 R3-V5 C20–C25：C20 维护锁内替换前冻结+排队写锁后复检+维护内失败审计/故障记录+同步点测试；C21 加密/明文 pre-restore 独立副本恢复+撤回直接替库+恢复文档/UI；C22 哨兵创建失败不替换/解除失败保持冻结/审计失败故障记录/Open 前检；C23 lease_keep 503；C24 旧失效前台直接授权；C25 API 文档；提交 c04555f；全量 38 包/vet 绿；TestR3V5_ 9 PASS；独立 verifier 进行中；未 push/CI/部署；live e1e02cd；独立 verifier：首轮 C21 REJECT→修正后 ACCEPT_WITH_CONCERNS（P1/P3 通过；全量 38 ok/vet 0/CLI 冒烟通过）；低风险收尾（data-dir 护栏/文档）；仍开 P2 独立 VM 演练",
+    "next": "等独立 verifier 结果→修/确认→push+CI→写交付回执交 C1；未部署/未推广/R4；C17/C18/C12/C13/旧 MCP/通知诊断/A5/B7/C1 异机/B6/NSIS 实机仍待；C1 此件不授予实施权限（用户开工为授权）；C21 同机隔离边界"
   },
-  "waitingUntil": "2026-12-19T00:05:00+08:00",
+  "waitingUntil": "",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -845,7 +845,7 @@
     "runtime": "4fcadb6",
     "worktree": "clean"
   },
-  "userAuthorization": "开工 R3-V4，按 C1 R3-V3 复审 §3 收口 C11/C15/C10/C16；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核，authorization 写清用户原话；抄 A-2 知。顺便提醒 A-1 两处（跟它说话时可以带上）：C1 要收口的是 C11（升级遗留旧组合 + grant 重授权清标）、C15（个人兼容自动让路传 SignifTitleCompat / IsYieldableWith）、C16（/api/yield、/api/renew 白名单+MCP 混用）、C10（恢复双失败停写方案/审计旁路）——工作树里已有 C11/C15/C16 的 WIP，C10 还没在 WIP，别漏；交付前 commit+CI（C1 复核基线是 67aa8a1），live 保持 e1e02cd。",
+  "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
     "commit": "21d9cdf",
     "what": "withdraw direct-replace manual recovery guidance in docs/error/health text only; pre-restore may be encrypted; no functional change",
@@ -856,17 +856,50 @@
     }
   },
   "r3v5": {
+    "status": "verifier-accepted-low-risk-tail-committed-wait-push-ci-c1",
+    "commit": "c04555f",
+    "parent": "b2039d4",
+    "baseForC1": "67aa8a1",
     "scope": "docs/R3-V5-SCOPE.md",
-    "status": "pending-user-authorization",
-    "items": [
-      "C20 C10 failure-to-freeze ordering under maintenance lock + sync-point tests",
-      "C21 C10 default encrypted pre-restore format detection/supported isolated recovery/minimal offline tool if needed",
-      "C22 C10 sentinel persistence failure/restart/unfreeze ordering tests",
-      "C23 C10 direct Store.Update endpoints (leases/keep) freeze error mapping",
-      "C24 C11 legacy foreground task direct foreground-grant without acquire cross scenario",
-      "C25 C16 API-v1 byTitle desktop-only/docs/callers/old MCP actual"
+    "spec": "docs/R3-V5-SPEC.md",
+    "impl": "docs/R3-V5-IMPL.md",
+    "recovery": "docs/R3-V5-RECOVERY.md",
+    "plan": "plan.json",
+    "fixes": [
+      "C20 freeze-before-release/audit bypass/sync-point tests",
+      "C21 default-encrypted pre-restore isolated recovery + docs/UI/format detection",
+      "C22 sentinel persistence/restart/unfreeze failure + Open precheck",
+      "C23 lease_keep freeze error mapping",
+      "C24 C11 legacy foreground grant without acquire cross",
+      "C25 C16 API-v1 byTitle/external whitelist note"
     ],
-    "implementation": false,
-    "deployed": false
+    "tests": "clean c04555f: full cmd+internal exit0 (38 pkgs), vet0; TestR3V5_ 9 PASS",
+    "evidence": [
+      "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v5-full-tests.log",
+      "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v5-vet.log",
+      "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v5-isolated.log"
+    ],
+    "verifier": {
+      "result": "ACCEPT_WITH_CONCERNS",
+      "at": "2026-12-18T19:55:00+08:00",
+      "firstRound": "REJECT: C21 P1-1/P1-2 (C20/C22/C23/C24/C25 pass)",
+      "fixed": "P1-1/P1-2/P3-1..4 at 1bf15fe; low-risk guard/dead-code/docs after",
+      "independentRuns": "TestR3V5_ 9 PASS+2 subtests; full 38 ok/3 no test/0 FAIL (90s); vet 0; build 0; recover CLI smoke exit0 + 3 negative exits1",
+      "open": "P2 independent Windows VM/second-host stop-recovery drill not done (C1 §4 item3 open); passphrase-source automated test not added",
+      "reviewer": "verifier"
+    },
+    "ci": "pending",
+    "deployed": false,
+    "live": "e1e02cd",
+    "promotion": false,
+    "r4": false,
+    "boundaries": [
+      "C10 single-process/single-writer only; cross-process/all-read/audit atomicity unproven",
+      "C21 same-host temp isolated copy, not separate Windows VM/second host",
+      "no production fault injection",
+      "direct-replace manual recovery guidance suspended"
+    ],
+    "handoff": ".handoff/20261218-2015-R3-V5实施与隔离验收.md",
+    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V5_Delivery_v1.md (to be written)"
   }
 }

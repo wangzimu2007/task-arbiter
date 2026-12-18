@@ -89,6 +89,16 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("recover: data-dir: %w", err)
 	}
+	// 护栏（verifier 低风险注记）：-data-dir 必须独立于原现场；否则会往原数据目录写备份/密钥/快照。
+	if filepath.Clean(dataDirAbs) == filepath.Clean(filepath.Dir(fromAbs)) {
+		return nil, errors.New("recover: -data-dir 不得等于恢复源所在目录（须使用独立恢复目录，保护原现场）")
+	}
+	if _, err := os.Stat(filepath.Join(dataDirAbs, "arbiter.db")); err == nil {
+		return nil, fmt.Errorf("recover: -data-dir 含 arbiter.db（疑似生产/原现场数据目录），拒绝；请指定独立恢复目录：%s", dataDirAbs)
+	}
+	if _, err := os.Stat(filepath.Join(dataDirAbs, "arbiter.db.write-frozen")); err == nil {
+		return nil, fmt.Errorf("recover: -data-dir 含停写哨兵（疑似原现场），拒绝；请指定独立恢复目录：%s", dataDirAbs)
+	}
 	backupDir := filepath.Join(dataDirAbs, BackupDirName)
 	if err := os.MkdirAll(backupDir, 0o750); err != nil {
 		return nil, fmt.Errorf("recover: 创建隔离 backups 目录失败：%w", err)
@@ -111,21 +121,15 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 			return nil, fmt.Errorf("recover: 写入隔离 backups 失败：%w", werr)
 		}
 	}
-	// 机器密钥加密：要求隔离 DataDir 已有 backup-key.bin（不从生产自动复制/不绕过密钥边界）。
-	if _, herr := ReadHeader(dest); herr == nil {
-		// 加密：可能是机器密钥或口令；机器密钥缺失时由 RestoreWith 明确报错（口令备份不受影响）。
-		_ = herr
-	}
+	// 机器密钥加密：要求隔离 DataDir 已有 backup-key.bin（不从生产自动复制/不绕过密钥边界；
+	// 缺失/口令错误由 RestoreWith 明确报错）。
 
 	db, err := store.Open(outAbs)
 	if err != nil {
 		return nil, fmt.Errorf("recover: 创建候选库失败：%w", err)
 	}
-	cleanupOnError := true
-	defer func() {
-		_ = db.Close()
-		_ = cleanupOnError
-	}()
+	// 失败时候选库/中间文件可能保留在独立目录供排障；原现场不受影响；重试请换新 -out。
+	defer func() { _ = db.Close() }()
 	m := New(db, dataDirAbs)
 	preName, rerr := m.RestoreWith(name, opt.Passphrase)
 	if rerr != nil {
@@ -217,6 +221,5 @@ func RecoverIsolated(opt RecoverOptions) (*RecoverResult, error) {
 	}
 	res.ReopenOK = true
 	res.AuditEvents = audit3.Total
-	cleanupOnError = false
 	return res, nil
 }

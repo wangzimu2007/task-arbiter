@@ -63,3 +63,11 @@
 - **P3-1**：`RestoreFrom` 区分提交后 DETACH 失败（记录警告、不再返回“已回滚失败”）；**P3-2**：`/api/health` 冻结说明不再含 `os.PathError` 原始路径（仅布尔 `freezePersistenceError`；桌面 state 才给原文/原因）；**P3-3**：`EnsureDefaultResources`/`ClearResourcesInitialized` 取 `writeGate.RLock`（与维护期/冻结检查一致）；**P3-4**：`docs/BACKUP.md` 两处加“冻结/双失败现场按 R3-V5-RECOVERY，不手工替库/删哨兵/解冻”提示。
 - **P2（仍未关闭）**：C1 §4 序 3 的独立 Windows VM/第二台机器停机恢复演练未做；本轮为同机临时目录 + 离线 CLI 核心测试；如实保留为边界，不冒称。
 - C20/C22/C23/C24/C25 无改动（verifier 已通过）；C21 修正后重跑全量/vet/定向并由 verifier 复核。
+
+## 5. 独立 verifier 复检（`1bf15fe`）与低风险收尾
+
+- 首轮（`c04555f`）：C20/C22/C23/C24/C25 通过；C21 REJECT（P1-1 恢复文档不可执行、P1-2 版本断言恒真）；P3-1…P3-4 建议。
+- 修正（`1bf15fe`）后复检：**ACCEPT_WITH_CONCERNS**；独立复跑：`TestR3V5_` 9 PASS+2 子测、全量 **38 ok/3 no test/0 FAIL**（90s）、vet 0、`go build ./cmd/arbiter` 0；`arbiter recover` CLI 冒烟成功 exit 0（JSON schemaVersion=2/auditOk/stateWriteOk/auditProbeOk/reopenOk/auditEvents=1），重复 `-out`/`-out==-from`/缺参均 exit 1 且错误明确；P1-1/P1-2、P3-1…P3-4 复核通过；C20/C22/C23/C24/C25 相对 `c04555f` 未改且有回归测试；未发现死锁/竞态/回归。
+- 复检后低风险收尾（已做）：`RecoverIsolated` 拒绝 `-data-dir` 等于恢复源目录或含 `arbiter.db`/`arbiter.db.write-frozen`（防误指原现场）；去掉无用 cleanup/空 ReadHeader 代码；`docs/R3-V5-RECOVERY.md` 修正“只读实例”措辞（默认 readonly 仍放行部分调度写、`serve` 写全局 `service-addr.json`）、注明口令加密源未进自动化测试；`-out` 必须不存在、失败留独立目录供排障。
+- **仍开放（如实）**：P2 独立 Windows VM/第二台机器停机恢复演练未做（同机临时目录+离线 CLI 核心测试替代；C1 §4 序 3 未关闭）；口令加密源自动化测试未补；C21 原库字节哈希只读校验未加强（代码静态只读）。
+- 最终全量（本提交前）：`cmd+internal` **exit 0（38 包）**、`go vet` 0；CI 见交付回执/state。
