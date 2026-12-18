@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T12:55:00+08:00",
+  "updatedAt": "2026-12-18T13:55:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v3-review-received-r3v4-closure-wait-user-deploy-decision",
+  "currentPhase": "r3-v4-delivered-wait-c1-review-no-deploy",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-18T12:55:00+08:00",
-    "summary": "12:05检查点：接收C1 R3-V3复核（limited_acceptance/deployment_authorized:false/不推广）；按门禁未部署（live e1e02cd保持）；实施R3-V4收口491df76（C11旧组合+两授权清标记、C15自动让路兼容、C14速率超预算零让路、C16 yield/renew脱敏+MCP混用unknown）；clean HEAD全量exit0(38包)/vet0；回执+R3-V4范围已写；未部署/未推广；等用户/C1；CI 50222947591 success；docs d3596d1（仅文档）；live 仍 e1e02cd 未部署",
-    "next": "等用户裁定上线/R3-V4范围与C1对491df76复核；未获明确部署指令前不部署；若继续，优先 C10 双故障/停写（隔离演练）+ C18 首版配套/重新打包；C16旧MCP/通知诊断包、C17两步、C12/C13签到轻量边界、A5/B7/C1异机/B6/NSIS实机仍待"
+    "at": "2026-12-18T13:55:00+08:00",
+    "summary": "用户授权 R3-V4 收口 C11/C15/C10/C16（仅隔离验收，不部署/不推广/R4）→ C11/C15/C16+C14 在 491df76（CI 50222947591 success）；C10 双失败停写+哨兵+人工恢复+auditGate 旁路闸 与 C16 /api/yield /api/renew 字段白名单在 4fcadb6；clean 全量 exit0(38包)/vet0，C10 隔离 3 PASS；交付回执已写（authorization 用户原话、抄 A-2、交 C1 复核）；未部署（live e1e02cd）；等 C1 复核/用户裁定；CI 50226108902(4fcadb6) success",
+    "next": "等 C1 对 R3-V4（4fcadb6）复核与用户裁定；未获明确指令前不部署；下一检查点 18:05 视回执继续（C17 两步/C18 首版配套/重新打包，或 C10 独立机双失败演练）；C16 旧 MCP/通知诊断包、C12/C13 签到轻量边界、A5/B7/C1 异机/B6/NSIS 实机仍待"
   },
   "waitingUntil": "2026-12-18T18:05:00+08:00",
   "blockedReason": null,
@@ -759,33 +759,53 @@
     }
   },
   "r3v4": {
-    "status": "closure-implemented-ci-pending-wait-user-decision",
-    "commit": "491df76",
-    "baseCommit": "67aa8a1",
-    "fixes": [
-      "C11 legacy approved+invalidated normalization/pending view/reapprove audit",
-      "C11 grant+foreground-grant clear invalidation marker; reapprove only legacy ApprovedAt nil",
-      "C15 pickLowestYieldable SigninTitleCompat + explicit target branch preserved",
-      "C14 rate-mode single-request over-budget zero yield overBudget:true",
-      "C16 /api/yield + /api/renew external redaction incl. concatenated title strings",
-      "C16 MCP new-client/old-service gpuCards=[] + cpuTopology.redacted -> unknown"
+    "status": "delivered-ci-green-wait-c1-review-no-deploy",
+    "commits": [
+      "491df76",
+      "4fcadb6"
     ],
-    "tests": "clean 491df76: ./cmd/... ./internal/... exit 0 (38 pkgs); vet 0; r3v4-full-tests.log/r3v4-vet.log",
+    "baseCommit": "67aa8a1",
+    "scope": [
+      "C11",
+      "C15",
+      "C16",
+      "C10"
+    ],
+    "closed": {
+      "C11": "491df76",
+      "C15": "491df76",
+      "C16": "491df76 + 4fcadb6 whitelist",
+      "C10": "4fcadb6",
+      "C14": "491df76 (C1 §3 C14 collateral)"
+    },
+    "tests": "clean 4fcadb6: ./cmd/... ./internal/... exit0 (38 pkgs); vet 0; C10 isolated 3 PASS",
+    "evidence": [
+      "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v4-c10-full-tests.log",
+      "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v4-c10-vet.log",
+      "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v4-c10-isolated.log"
+    ],
+    "ci": {
+      "491df76": 50222947591,
+      "4fcadb6": 50226108902,
+      "status": "both success",
+      "at": "2026-12-18T12:52:00+08:00"
+    },
+    "deployed": false,
+    "live": "e1e02cd",
+    "promotion": false,
+    "r4": false,
+    "a2Copied": true,
+    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V4_Delivery_v1.md",
+    "handoff": ".handoff/20261218-1345-R3-V4收口交付.md",
     "remaining": [
-      "C10 double-failure/stop-write/AppendEvent bypass/isolated evidence",
-      "C16 old client/old MCP actual/notify/supportbundle",
+      "C10 cross-process/all-read/audit absolute atomicity unproven; manual recovery not drilled on separate host; no production fault injection",
       "C17 two-step import partial/interruption",
       "C18 first-release complete evidence/signing/R3-V4 repackage",
       "C12/C13 explicit signin light boundary/third-party first release",
+      "C16 old client/old MCP actual/notify+supportbundle",
       "C11 unobserved clock (accepted boundary); A5/B7/C1 second machine/B6/NSIS VM",
-      "R4/promotion"
-    ],
-    "deployed": false,
-    "ciRun": 50222947591,
-    "ciStatus": "success",
-    "ciAt": "2026-12-18T12:52:00+08:00",
-    "docsCommit": "d3596d1",
-    "runtimeCommit": "491df76"
+      "deploy/promotion/R4 not authorized"
+    ]
   },
   "checkpoint": {
     "at": "2026-12-18T12:05:00+08:00",
@@ -801,5 +821,6 @@
       "currentSignin": "",
       "health": "ok commit=e1e02cd pid=43992"
     }
-  }
+  },
+  "userAuthorization": "开工 R3-V4，按 C1 R3-V3 复审 §3 收口 C11/C15/C10/C16；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核，authorization 写清用户原话；抄 A-2 知。顺便提醒 A-1 两处（跟它说话时可以带上）：C1 要收口的是 C11（升级遗留旧组合 + grant 重授权清标）、C15（个人兼容自动让路传 SignifTitleCompat / IsYieldableWith）、C16（/api/yield、/api/renew 白名单+MCP 混用）、C10（恢复双失败停写方案/审计旁路）——工作树里已有 C11/C15/C16 的 WIP，C10 还没在 WIP，别漏；交付前 commit+CI（C1 复核基线是 67aa8a1），live 保持 e1e02cd。"
 }
