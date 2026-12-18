@@ -36,7 +36,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|migrate|verify|audit|backup|support|notify-token|version>\n", buildinfo.Snapshot().Version)
+		fmt.Printf("task-arbiter %s\n用法: arbiter <serve|service|status|addr|import|migrate|verify|audit|backup|recover|support|notify-token|version>\n", buildinfo.Snapshot().Version)
 		return
 	}
 	switch os.Args[1] {
@@ -54,6 +54,8 @@ func main() {
 		auditCmd(os.Args[2:])
 	case "backup":
 		backupCmd(os.Args[2:])
+	case "recover":
+		recoverCmd(os.Args[2:])
 	case "support":
 		os.Exit(supportBundleCmd(os.Args[2:]))
 	case "notify-token":

@@ -11,6 +11,8 @@ import (
 // ClearResourcesInitialized 清除“资源已配置”标记（R3-V3 C17，仅供旧档导入缺少 resources
 // 字段时使用）：Save 会把任意写入标成已配置，导入后需回退为“未配置”，以便首启播种默认。
 func (d *DB) ClearResourcesInitialized() error {
+	d.writeGate.RLock()
+	defer d.writeGate.RUnlock()
 	if err := d.checkWrite(); err != nil {
 		return err
 	}
@@ -31,6 +33,8 @@ func (d *DB) ClearResourcesInitialized() error {
 //
 // 仅由 serve/service 启动路径调用；单测/显式 Save 会写标记，不会意外触发默认播种。
 func (d *DB) EnsureDefaultResources(defaults map[string]core.Resource) (bool, error) {
+	d.writeGate.RLock()
+	defer d.writeGate.RUnlock()
 	if err := d.checkWrite(); err != nil {
 		return false, err
 	}

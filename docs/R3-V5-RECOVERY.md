@@ -6,44 +6,42 @@
 
 ## 1. 格式识别（不靠扩展名）
 
-- 明文 SQLite：文件头 `SQLite format 3\0`；可被 `backup.ReadHeader` 判为 `ErrNotEncrypted`。
+- 明文 SQLite：文件头 `SQLite format 3\0`；`backup.ReadHeader` 返回 `ErrNotEncrypted`。
 - 加密备份：ABK1 封装（`backup.ReadHeader` 返回 Header，无错）；机器密钥（默认）来自 `<数据目录>\backup-key.bin`（DPAPI 封装，同机同用户可解）；口令加密需要口令。
-- 不认识的格式/损坏/口令不明 → 不尝试替库、不猜；保留冻结与文件，记录证据，停止切换。
+- 不认识的格式/损坏/口令不明 → 不尝试替库、不猜；保留冻结与文件，记录证据，停止。
 
-## 2. 隔离恢复流程（不改原现场，用受支持路径生成候选库）
+## 2. 最小离线恢复入口：`arbiter recover`（R3-V5 新增；不依赖 HTTP/不改原现场）
 
-1. **保全原现场**：不要删除/覆盖原数据目录里的 `arbiter.db`、`-wal/-shm`、日志、`backups\pre-restore-*.db`、`<db>.write-frozen`、`.restore-failure.json`。记录 `live commit`、数据目录、`pre-restore` 文件名、异常响应（`preRestoreBackup`/`rollbackError`/`faultRecord`/`writesFrozen`/`restartProtected`）。原服务可停可留（冻结状态下只读）。
-2. **建独立恢复目录**（在生产数据目录之外，例如 `E:\task-arbiter-recovery\<时间>\`）：
-   - 新建空库（不要复制原 `arbiter.db`；候选库从 pre-restore 出发，原库不动）；
-   - 把要核验的 `pre-restore-*.db` 复制到 `<rec>\backups\`；
-   - 若 pre-restore 是**机器密钥加密**：把原 `<数据目录>\backup-key.bin` 复制为 `<rec>\backup-key.bin`（同机同用户；跨机需改走口令备份/另定恢复方案）；口令加密则不需要密钥文件、恢复时提供口令；
-   - **不要**复制 `<db>.write-frozen` 或故障记录到恢复目录（候选是隔离实例，不是原现场）。
-3. **起隔离实例**（独立端口/独立数据目录）：按部署/本机 CLI 以 `<rec>\arbiter.db` 为库启动**独立** arbiter（例如 `arbiter serve -db <rec>\arbiter.db -addr 127.0.0.1:<隔离端口>`；以实际 CLI 为准）；确认只连隔离库，不连生产端口/不替换服务。
-4. **经受支持的 `POST /api/restore`** 在隔离实例上恢复：
-   ```json
-   {"name":"pre-restore-YYYYMMDD-HHMMSS.db","passphrase":"（口令加密时）"}
-   ```
-   该路径负责格式识别/解密/schema 预检/事务替换/迁移失败回滚；不要手工解密/拼 SQLite。
-5. **核验候选**（全部通过才可进入切换评估）：
-   - `GET /api/health`（隔离实例）、`GET /api/state` 可读；
-   - 恢复前独有记录（pre-restore 时刻的任务/租约/设置等）存在；schema 版本符合预期；
-   - 审计链完整（`/api/audit/verify` 或 `arbiter verify` 对应校验；以实际命令为准）；
-   - 隔离实例可写（批准/创建一条测试或内部验证写）、**完全退出后重启隔离实例**，数据与审计仍可读；无 `.write-frozen` 哨兵；
-   - 原现场未被改动（原库/哨兵/备份文件 sha/大小与前一致）。
-6. **不可还原/校验不明/格式不明**：停止切换；保留原冻结与现场，记录失败证据；不要解除冻结、不要覆盖主库、不要删日志。
-7. **切换与解除冻结**：即使候选核验通过，是否切换生产、何时解除原冻结仍须**用户/C1 另行批准**；切换是独立步骤，需另立回滚基线、备份与复验；本文不提供直接覆盖命令。
+```powershell
+# 机器密钥加密：先把原数据目录的 backup-key.bin 复制到独立恢复目录（同机同用户）
+# 口令加密：不需要 key 文件，用 -passphrase 或环境变量 ARBITER_BACKUP_PASSPHRASE
+arbiter recover -from <pre-restore 文件路径> -out <新候选库.db> -data-dir <独立恢复目录> `
+    [-passphrase <口令>] [-expect-task <恢复前独有任务ID> ...]
+```
 
-## 3. 离线工具
+- `-from`：要恢复的 pre-restore/备份文件（明文或 ABK1；只读，不修改）；文件名须为受支持名称（`pre-restore-*` / `arbiter-*`）。
+- `-out`：**必须不存在**的新候选库路径；不得等于 `-from`（拒绝覆盖恢复源/原库）。
+- `-data-dir`：独立恢复目录（默认 `-out` 所在目录）；CLI 把恢复源复制到 `<data-dir>\backups\`；机器密钥加密时要求 `<data-dir>\backup-key.bin` 已存在（不自动读取/复制生产密钥）；口令备份不需要。
+- `-expect-task`（可重复）：必须存在于候选库的恢复前独有任务 ID；缺一即失败，不返回可用候选。
+- 退出码：0 成功（stdout JSON 摘要：`schemaVersion/tasks/leases/auditEvents/auditOk/stateWriteOk/auditProbeOk/reopenOk/expectFound/out/from`）；1 失败（原现场不动）。
+- 口令只经内存/环境变量，不写日志；建议用环境变量避免出现在命令行历史。
 
-现有 `POST /api/restore`（隔离实例）+ `backup.ReadHeader`/密钥文件/备份文件即可完成候选生成与核验；**本轮不新增完整运维平台/离线 CLI**。若现场工具无法完成上述任一步（例如隔离实例无法启动/密钥不可用），停止并上报，不降级为手工替库。
+**内部流程（受支持路径，不是手工拼库）**：复制恢复源到隔离 `backups` → `backup.Manager.RestoreWith`（格式识别/解密/schema 预检/事务替换）→ 候选库 `MigrateTo(当前 schema)`（迁移失败回滚空候选并报错）→ 校验**真实库结构版本** `StoredSchemaVersion()==store.SchemaVersion`（不把 `Load` 的常量字段当版本）→ `Load` 状态/任务数 → `VerifyAuditChain` → 指定任务 ID 核对 → 状态写探针 + 审计写探针 → 关闭并重开候选库再校验版本/状态/审计 → 输出 JSON。**不触碰原库、原 `-wal/-shm`、原哨兵、原日志**。
 
-## 4. 隔离验收证据（本轮）
+> 为什么不写“用隔离实例 `POST /api/restore`”：`serve` 的 `DataDir` 只认 `ARBITER_DATA_DIR` 或默认 `data`（不是 `-db` 所在目录），新建空库默认 `aiAccessMode=readonly`，`/api/restore` 会被 403 挡住；在没有桌面身份链时不可用。`arbiter recover` 是经测试的受支持离线入口，不依赖这些前置。
 
-- `TestR3V5_C21_IsolatedPreRestoreRecovery`（`internal/api/r3_v5_test.go`）：
-  - 默认加密与显式明文各一份 pre-restore（由迁移失败自动回滚场景产生，源主库与恢复源异内容）；
-  - 独立恢复目录新空库 + 复制 pre-restore（加密时复制机器密钥）；经 `backup.Manager.RestoreWith`（与 `/api/restore` 同一受支持路径）恢复：
-    - 恢复前独有记录存在、schema 正确、审计链可校验；
-    - 候选可写、关闭重开后可读；
-    - 原库未被改动、原进程未冻结（源场景回滚成功）；
-  - 格式识别：默认加密 pre-restore `backup.ReadHeader` 无错（ABK1）；显式明文为 `ErrNotEncrypted`。
-- **边界**：本轮为**同机临时目录隔离副本**（httptest/API 级），**未**在独立 Windows VM/第二台机器或真实生产数据上演练；生产故障注入未做；`pre-restore` 机器密钥跨机不可用；口令备份跨机需口令。C1 §4 序 3 的“独立 Windows 隔离实例”需在真实隔离机上复验（首次停机/重启流程未实测）。
+## 3. 核验与切换
+
+- 必过：`arbiter recover` exit 0，JSON 中 `schemaVersion==当前 schema`、`auditOk/stateWriteOk/auditProbeOk/reopenOk==true`、`expectFound` 含全部预期独有任务 ID；候选库可被 `arbiter verify`（若适用）/`store.Open` 读取；原现场各文件未被改动（大小/sha 与操作前一致）。
+- 候选可通过隔离实例只读查看（如需）：启动隔离实例时**必须**显式设置 `ARBITER_DATA_DIR=<独立恢复目录>`（否则备份/密钥/日志会落到 `cwd\data` 或生产数据目录）；只读实例不能写/恢复。不要用隔离实例尝试写或绕过访问档。
+- **切换与解除原冻结**：即使候选全部通过，是否切换生产、何时解除原冻结仍需**用户/C1 另行批准**；切换是独立步骤，需另立回滚基线/备份/复验；本文不提供直接覆盖主库命令。
+- 失败/格式不明/`expectFound` 缺/版本不符/审计或重开失败：**停止**，保留原冻结与现场，记录失败输出；不删哨兵、不解除冻结、不覆盖主库。
+
+## 4. 隔离验收证据与边界
+
+- 测试：`TestR3V5_C21_IsolatedPreRestoreRecovery`（`internal/api/r3_v5_test.go`）**调用与 CLI 相同的 `backup.RecoverIsolated` 核心**，对默认加密与显式明文 pre-restore 各一份：
+  - 异内容主库+恢复源（迁移失败自动回滚产生 pre-restore）；`backup.ReadHeader` 识别 ABK1/明文；
+  - 独立目录新候选库 + 复制机器密钥（加密时）；`RecoverIsolated` 全流程；
+  - 校验真实 `StoredSchemaVersion()==store.SchemaVersion`（恢复后/重开）、恢复前独有任务存在（`ExpectTaskIDs`）、审计链、状态写/审计写探针、关闭重开；
+  - 原库未改动、原进程未冻结（源场景回滚成功）；
+- **边界（不冒称）**：C21 测试为**同机临时目录隔离副本 + 离线 CLI 核心**，**未**在独立 Windows VM/第二台机器演练，未做真实生产故障/停机演练（C1 §4 序 3 的“独立 Windows 隔离实例”尚未关闭）；`pre-restore` 机器密钥跨机不可用；口令备份跨机需口令；不新增完整运维平台。

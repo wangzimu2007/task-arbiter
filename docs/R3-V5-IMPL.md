@@ -16,9 +16,9 @@
 
 ### C21 · 默认加密 pre-restore 隔离恢复（高优先，C1 §2.2）
 
-- 直接替库指引已撤回（`21d9cdf`）；新增 `docs/R3-V5-RECOVERY.md`：**不得直接替库/删哨兵/解冻**；pre-restore 可能是 ABK1 加密（默认 `backupEncrypted=true`），按格式识别；在**独立恢复目录**（新空库 + 复制 pre-restore；机器密钥加密时复制 `backup-key.bin`；口令备份带口令；不复制哨兵）经**受支持路径**（隔离实例 `POST /api/restore` / `backup.Manager.RestoreWith`）生成候选库；核验独有记录/schema/审计/读写/重启；不可还原/格式不明 → 保持冻结、停止切换；切换/解除冻结另批；不新增运维平台/离线 CLI（现有工具可完成；不可用则停止上报）；
+- 直接替库指引已撤回（`21d9cdf`）；新增 `docs/R3-V5-RECOVERY.md`：**不得直接替库/删哨兵/解冻**；pre-restore 可能是 ABK1 加密（默认 `backupEncrypted=true`），按格式识别；**新增最小离线入口 `arbiter recover`**（`cmd/arbiter/recover_cmd.go` → `backup.RecoverIsolated`）：独立 `-out` 新候选库 + `-data-dir` 独立目录，复制 pre-restore（机器密钥加密时要求 `<data-dir>\backup-key.bin` 已复制；口令用 `-passphrase`/env），经受支持 `backup.Manager.RestoreWith` → `MigrateTo` → **真实 `StoredSchemaVersion`** → Load/审计链/`-expect-task` → 状态写+审计写探针 → 关闭重开核验；`-out` 必须不存在且不得等于 `-from`；不改原现场；失败/不明/缺任务 → 保持冻结、停止切换；切换/解除另批；不写隔离实例 `POST /api/restore`（`serve` 的 `DataDir` 需 `ARBITER_DATA_DIR`，新库默认 readonly 会 403）；
 - 界面/启动错误/文档：`21d9cdf` 修正 docs/启动/恢复响应/health；本轮在桌面恢复确认文案（中/英）追加“pre-restore 可能为加密封装，不能直接当作主库文件替换；恢复前请保留现场”；
-- 证据：`TestR3V5_C21_IsolatedPreRestoreRecovery`（子测 `default_encrypted`、`plaintext`）：异内容主库+恢复源、迁移失败回滚产生 pre-restore；`backup.ReadHeader` 识别（默认加密无错/明文 `ErrNotEncrypted`）；独立恢复目录新空库+复制 pre-restore（加密复制机器密钥）经 `RestoreWith` 恢复；恢复前独有记录/schema/审计链/可写/关闭重开可读；原库未改动、原进程未冻结；**边界**：同机临时目录隔离（非独立 Windows VM/第二台机器），未做真实生产/停机演练（见恢复文档 §4）。
+- 证据：`TestR3V5_C21_IsolatedPreRestoreRecovery`（子测 `default_encrypted`、`plaintext`）：异内容主库+恢复源、迁移失败回滚产生 pre-restore；`backup.ReadHeader` 识别；调用**与 CLI 相同** `backup.RecoverIsolated`（独立 `-out` 候选库+独立 `DataDir`+复制机器密钥）完成恢复、迁移、真实 `StoredSchemaVersion()==store.SchemaVersion`、`-expect-task` 独有记录、审计链、状态写/审计写探针、关闭重开；原库未改动、原进程未冻结；**边界**：同机临时目录隔离（非独立 Windows VM/第二台机器），未做真实生产/停机演练（见恢复文档 §4；C1 §4 序 3 尚未关闭）。
 
 ### C22 · 持久冻结/重启/解除（高优先，C1 §2.3）
 
@@ -54,3 +54,12 @@
 - C10 仍为单进程/单写者；未证明跨进程、所有读、审计与事件表替换完全原子性；不注入生产故障；C21 未在独立 Windows VM/第二台机器演练；C20 同步点为测试钩子，非生产观测。
 - 直接替库人工恢复说明已暂停，不恢复；恢复切换/解除冻结需 C1 复核 + 用户批准。
 - C17 导入两步/中断；C18 发行/签名/R3-V4/V5 重新打包（`release/67aa8a1` 不含 V4/V5）；C12/C13 显式签到轻量边界；C16 旧客户端/旧 MCP 实际/通知诊断；A5/B7/C1 异机/B6/NSIS 实机；部署/推广/R4 未授权。
+
+## 4. Verifier 复核与修正（2026-12-18 20:xx）
+
+独立 verifier 首轮：C20/C22/C23/C24/C25 通过；**C21 REJECT**（恢复文档按字面不可执行：`serve` 的 `DataDir` 不随 `-db`、新库默认 readonly 使 `/api/restore` 403；测试未走交付路径；`st.SchemaVersion != core.StateVersion` 恒真）。已修：
+- **P1-1**：新增 `arbiter recover`（`cmd/arbiter/recover_cmd.go` + `internal/backup/recover.go` `RecoverIsolated`）作为最小离线入口；`docs/R3-V5-RECOVERY.md` 改写为 CLI 流程，明确 `ARBITER_DATA_DIR`/readonly 不用于 `/api/restore`；不改原库/哨兵；`-out` 必须不存在且不得等于 `-from`；`-expect-task` 校验独有记录；机器密钥需复制 `<data-dir>\backup-key.bin`；口令用 env 优先。
+- **P1-2**：C21 测试改为调用 `backup.RecoverIsolated`（与 CLI 相同核心），断言真实 `StoredSchemaVersion()`（恢复后/重开）而非恒真 `Load` 常量；`-expect-task` 校验 `backupTaskID`/`targetID`；写/审计探针/重开由核心验证。
+- **P3-1**：`RestoreFrom` 区分提交后 DETACH 失败（记录警告、不再返回“已回滚失败”）；**P3-2**：`/api/health` 冻结说明不再含 `os.PathError` 原始路径（仅布尔 `freezePersistenceError`；桌面 state 才给原文/原因）；**P3-3**：`EnsureDefaultResources`/`ClearResourcesInitialized` 取 `writeGate.RLock`（与维护期/冻结检查一致）；**P3-4**：`docs/BACKUP.md` 两处加“冻结/双失败现场按 R3-V5-RECOVERY，不手工替库/删哨兵/解冻”提示。
+- **P2（仍未关闭）**：C1 §4 序 3 的独立 Windows VM/第二台机器停机恢复演练未做；本轮为同机临时目录 + 离线 CLI 核心测试；如实保留为边界，不冒称。
+- C20/C22/C23/C24/C25 无改动（verifier 已通过）；C21 修正后重跑全量/vet/定向并由 verifier 复核。

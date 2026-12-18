@@ -620,94 +620,45 @@ func TestR3V5_C21_IsolatedPreRestoreRecovery(t *testing.T) {
 			}
 			store.SetMigrationFailHookForTest(nil)
 
-			// 独立恢复副本：新空库 + 独立目录 + 复制 pre-restore 与机器密钥（同机同用户）；
-			// 不复制/不修改原库与哨兵。仅经受支持 RestoreWith 还原。
+			// 独立恢复：最小离线入口（arbiter recover 的核心）——独立候选库 + 独立 DataDir；
+			// 不复制/不修改原库与哨兵；机器密钥加密时复制密钥（同机同用户；口令备份不需要）。
 			recDir := t.TempDir()
-			if err := os.MkdirAll(filepath.Join(recDir, "backups"), 0o750); err != nil {
-				t.Fatal(err)
-			}
-			copyFile := func(src, dst string) {
-				t.Helper()
-				raw, err := os.ReadFile(src)
-				if err != nil {
-					t.Fatalf("read %s: %v", src, err)
-				}
-				if err := os.WriteFile(dst, raw, 0o600); err != nil {
-					t.Fatalf("write %s: %v", dst, err)
-				}
-			}
-			copyFile(prePath, filepath.Join(recDir, "backups", pre))
 			if keyPath := s.BackupManager().MachineKeyPath(); keyPath != "" {
 				if _, err := os.Stat(keyPath); err == nil {
-					copyFile(keyPath, filepath.Join(recDir, "backup-key.bin"))
-				}
-			}
-			recDB, err := store.Open(filepath.Join(recDir, "arbiter.db"))
-			if err != nil {
-				t.Fatalf("open isolated db: %v", err)
-			}
-			recM := backup.New(recDB, recDir)
-			if _, err := recM.RestoreWith(pre, ""); err != nil {
-				_ = recDB.Close()
-				t.Fatalf("isolated supported restore (%s) failed: %v", name, err)
-			}
-			st, err := recDB.Load()
-			if err != nil {
-				_ = recDB.Close()
-				t.Fatalf("load isolated state: %v", err)
-			}
-			has := func(id string) bool {
-				for i := range st.Tasks {
-					if st.Tasks[i].ID == id {
-						return true
+					raw, err := os.ReadFile(keyPath)
+					if err != nil {
+						t.Fatalf("read machine key: %v", err)
+					}
+					if err := os.WriteFile(filepath.Join(recDir, "backup-key.bin"), raw, 0o600); err != nil {
+						t.Fatalf("copy machine key: %v", err)
 					}
 				}
-				return false
 			}
-			if !has(backupTaskID) || !has(targetID) {
-				_ = recDB.Close()
-				t.Fatalf("isolated recovery missing pre-restore unique records: backup=%v target=%v", has(backupTaskID), has(targetID))
+			candOut := filepath.Join(t.TempDir(), "candidate.db")
+			res, err := backup.RecoverIsolated(backup.RecoverOptions{
+				From: prePath, Out: candOut, DataDir: recDir,
+				ExpectTaskIDs: []string{backupTaskID, targetID},
+			})
+			if err != nil {
+				t.Fatalf("RecoverIsolated (%s) failed: %v", name, err)
 			}
-			if st.SchemaVersion != core.StateVersion {
-				_ = recDB.Close()
-				t.Fatalf("isolated state schema=%d want %d", st.SchemaVersion, core.StateVersion)
+			if res.SchemaVersion != store.SchemaVersion || !res.AuditOK || !res.StateWriteOK || !res.AuditProbeOK || !res.ReopenOK {
+				t.Fatalf("RecoverIsolated (%s) verification incomplete: %+v", name, res)
 			}
-			if res, err := recDB.VerifyAuditChain(); err != nil || !res.OK {
-				_ = recDB.Close()
-				t.Fatalf("isolated audit chain should verify: %v %+v", err, res)
+			if len(res.ExpectFound) != 2 {
+				t.Fatalf("RecoverIsolated (%s) expected tasks found=%v", name, res.ExpectFound)
 			}
-			// 隔离候选库可读可写、重启后仍可读（不解除原库冻结；仅候选副本）。
-			if err := recDB.Update(func(st *core.State) error {
-				for i := range st.Tasks {
-					if st.Tasks[i].ID == targetID {
-						st.Tasks[i].Reason = "isolated-recovery-verified"
-					}
-				}
-				return nil
-			}); err != nil {
-				_ = recDB.Close()
-				t.Fatalf("isolated candidate write failed: %v", err)
+			// 真实库结构版本（StoredSchemaVersion，不是 Load 恒定 StateVersion）。
+			recDB, err := store.Open(candOut)
+			if err != nil {
+				t.Fatalf("reopen candidate: %v", err)
 			}
+			sv, err := recDB.StoredSchemaVersion()
 			_ = recDB.Close()
-			recDB2, err := store.Open(filepath.Join(recDir, "arbiter.db"))
-			if err != nil {
-				t.Fatalf("reopen isolated candidate: %v", err)
+			if err != nil || sv != store.SchemaVersion {
+				t.Fatalf("candidate stored schema=%d err=%v want=%d", sv, err, store.SchemaVersion)
 			}
-			st2, err := recDB2.Load()
-			if err != nil {
-				_ = recDB2.Close()
-				t.Fatalf("load reopened candidate: %v", err)
-			}
-			ok := false
-			for i := range st2.Tasks {
-				if st2.Tasks[i].ID == targetID && st2.Tasks[i].Reason == "isolated-recovery-verified" {
-					ok = true
-				}
-			}
-			_ = recDB2.Close()
-			if !ok {
-				t.Fatalf("isolated candidate write not durable after reopen")
-			}
+
 			// 原库未动：两个任务仍在、未冻结。
 			if got := r3v3TaskState(t, s, backupTaskID); got.ID == "" {
 				t.Fatalf("original backup task missing")

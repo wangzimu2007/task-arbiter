@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"strings"
 )
 
@@ -134,12 +135,19 @@ func (d *DB) RestoreFrom(path string) (err error) {
 	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE `+quoteSQLString(path)+` AS backup_src`); err != nil {
 		return fmt.Errorf("挂载快照失败：%w", err)
 	}
-	attached := true
+	committed := false
 	defer func() {
-		if !attached {
+		_, derr := conn.ExecContext(ctx, `DETACH DATABASE backup_src`)
+		if derr == nil {
 			return
 		}
-		if _, derr := conn.ExecContext(ctx, `DETACH DATABASE backup_src`); derr != nil && err == nil {
+		if committed {
+			// 事务已提交：数据已生效；DETACH 失败不能把已提交恢复包装成“已回滚失败”
+			// （R3-V5 C21/verifier P3-1）。记录警告，不再改返回值。
+			log.Printf("警告：恢复事务已提交后卸载快照失败（数据已提交）：%v", derr)
+			return
+		}
+		if err == nil {
 			err = fmt.Errorf("卸载快照失败：%w", derr)
 		}
 	}()
@@ -180,6 +188,7 @@ func (d *DB) RestoreFrom(path string) (err error) {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("提交恢复事务失败（已回滚）：%w", err)
 	}
+	committed = true
 	return nil
 }
 
