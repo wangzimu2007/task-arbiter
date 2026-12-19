@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T13:50:00+08:00",
+  "updatedAt": "2026-12-19T15:00:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "c1-r3v8-f1s1-followup-partial-acceptance-wait-user",
+  "currentPhase": "r3-f1-root-cause-study-submitted-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T13:50:00+08:00",
-    "summary": "C1 R3-V8/F1-S1 收尾复审到达，均 partial_acceptance：R3 接收反向归属/拒删策略，退出指引与旧状态图待纠正（等待到期不保证可删；done(false)移除债务）；F1 接收 F1-S1-02/快照门禁/日志，保留设置异步回写 P2 漏报（旧关闭 GetState 晚到覆盖本地开启/整份保存未同步局部状态）；两件 implementation/deployment/promotion=false；已写接收回执+state/handoff；未改代码/未跑测试/未部署；live e1e02cd；等用户裁定",
-    "next": "等用户裁定：R3-V8 是否更正退出说明/旧状态图（文档/注释）+是否定 done(false) 重试语义+是否授权合成验证；F1 是否授权先复用 overlay 补设置竞态对照、若复现做最小状态同步改动；未授权前不实施/不验证/不部署；live e1e02cd"
+    "at": "2026-12-19T15:00:00+08:00",
+    "summary": "用户要求 R3/F1 根因与根治方案专项调查（只读/设计）→ 两份报告已写 INBOX：R3（v1 生命周期迁移缺失+职责混合+资源口径分叉+异常/记录/文档漂移；推荐 Hold+RestoreAttempt+Lease.Purpose+统一资源 staged）；F1（三份设置状态+无版本/无统一读写，nsettings/整份保存/外部 writer/恢复同类；推荐 scoped ServerSettingsStore + 只增 settingsRevision/scanComplete）；提交回执+handoff/state；未改产品源码/测试/配置/文档/DB；未跑测试/构建/真实进程/外发/部署；[F]/[S]/[H] 已标；等 C1 独立复审/用户裁定",
+    "next": "等 C1 对两份根因报告独立复审；用户裁定路线/范围/用户待决项；未获授权前不实施/不验证/不部署；live e1e02cd"
   },
-  "waitingUntil": "等用户裁定 R3-V8 退出说明/旧状态图/失败重试语义与 F1-S1 设置异步回写 P2 补证/最小改动；未授权实施/验证/部署",
+  "waitingUntil": "C1 对 R3/F1 根因专项调查与方案设计独立复审；用户最终裁定；未授权实施/验证/部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -1210,5 +1210,24 @@
       "promotionAuthorized": false,
       "findings": "接收反向归属/拒删策略；退出指引三处(create.go:140/API-v1:1104/OPERATIONS:157-159)与旧状态图(API-v1:118-124)需纠正（等待到期不保证可删；done(true/false)都移除债务；done(false)非回open）；open+自身旧租约拒删保守可接受；自有过期租约复用/done先追加Chain为既有；失败自动回open需用户另定；合成验证需另授权"
     }
+  },
+  "rootCauseStudy": {
+    "status": "submitted-wait-c1",
+    "date": "2026-12-19",
+    "authorization": "用户 2026-12-19 根因及全局影响专项调查与根治方案设计（仅调查/设计）",
+    "reports": [
+      "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261219_Arbiter_A1_R3_RootCauseStudy_v1.md",
+      "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261219_Arbiter_A1_F1_RootCauseStudy_v1.md"
+    ],
+    "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261219_Arbiter_A1_R3_F1_RootCauseStudy_Receipt_v1.md",
+    "baseline": "d92bb5b (C1-reviewed); HEAD 0431104 only .handoff changed",
+    "r3Recommendation": "D: Hold + RestoreAttempt + Lease.Purpose/OwnerDebt + unified resource rules; no new active state, no auto retry, no new SQL table; staged",
+    "f1Recommendation": "B: scoped ServerSettingsStore (single canonical + version/write seq + unified read/write + rollback + derived mirrors + server scanEnabled/scanComplete gate); additive settingsRevision/scanComplete",
+    "productFilesChanged": false,
+    "testsRun": false,
+    "deployed": false,
+    "implementationAuthorized": false,
+    "c1Review": "pending",
+    "userDecision": "pending"
   }
 }
