@@ -1097,9 +1097,11 @@ POST /api/registry
 | `POST /api/debts/repay-start` | `{id}` | 试还；成功则拿 5 分钟还原租约 |
 | `POST /api/debts/done` | `{id,ok}` | 还原完成/失败 |
 | `POST /api/debts/request-repay` | `{id}` | 只打标记 |
-| `POST /api/debts/delete` | `{id}` | 人工清除 |
+| `POST /api/debts/delete` | `{id}` | 人工清除；仅普通非归还债务（归还中/还原租约仍在 → 409 `debt_repaying`） |
 
 语义：`used → reserved`（关）→ `reserved → used`（还）。归还判定用「装得下 + 小余量」，**不是**准入的 2GB。
+
+R3-V8 边界：`debts/delete` 在债务 `state=repaying` 或 `restoreLeaseId` 仍指向现存租约时返回 409 `{"error":"debt_repaying"}`（不删债务/不删租约；普通非归还债务仍可删）；`repay-start` 幂等复用与 `debts/done` 释放租约前核对归属，错绑/错指返回 409 `{"error":"debt_lease_mismatch"}` 且不改动租约/债务。归还中请用 `debts/done` 完成/失败归还，或等还原租约到期；不要靠恢复期跳过孤儿校验。
 
 ### `GET /api/debts`
 

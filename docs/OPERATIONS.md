@@ -152,8 +152,11 @@ v2 从 T75-A 起还有另一道闸：`serve` / `service run` 启动前抢库写�
 ```powershell
 # 看还能不能还
 Invoke-RestMethod http://127.0.0.1:8787/api/debts
-# 还不了：看 hint。确认资源确实空闲后可人工清
+# 还不了：看 hint。确认资源确实空闲后可人工清（仅普通非归还债务）
 Invoke-RestMethod -Method Post http://127.0.0.1:8787/api/debts/delete -Body '{"id":"debt-xxx"}'
+# 归还中（state=repaying 或还原租约仍在）delete 会 409 debt_repaying：
+#   用 /api/debts/done 完成/失败归还（释放归属租约），或等还原租约到期后再删；
+#   不要靠恢复时跳过孤儿检查；租约归属不一致时 repay-start/done 返回 409 debt_lease_mismatch，需人工核查。
 ```
 
 ## 5. 健康检查与看护

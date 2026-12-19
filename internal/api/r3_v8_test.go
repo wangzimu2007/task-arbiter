@@ -35,7 +35,9 @@ func TestR3V8_C32_ReverseLeaseOwnershipTable(t *testing.T) {
 			{ID: "debt-1", State: core.DebtRepaying, RestoreLeaseID: "lease-repay"},
 			{ID: "debt-2", State: core.DebtRepaying, RestoreLeaseID: "lease-repay"},
 		}, false},
-		{"target expired/gone allowed for history", []core.Task{task}, []core.Lease{normal}, []core.Debt{{ID: "debt-1", State: core.DebtRepaying, RestoreLeaseID: "lease-gone"}}, true},
+		{"target missing allowed for history", []core.Task{task}, []core.Lease{normal}, []core.Debt{{ID: "debt-1", State: core.DebtRepaying, RestoreLeaseID: "lease-gone"}}, true},
+		{"owned expired repayment lease allowed", []core.Task{task}, []core.Lease{{ID: "lease-expired", TaskID: "debt-9", Expired: true}}, []core.Debt{{ID: "debt-9", State: core.DebtRepaying, RestoreLeaseID: "lease-expired"}}, true},
+		{"debt points to expired normal task lease rejected", []core.Task{task}, []core.Lease{{ID: "lease-expired-normal", TaskID: "task-1", Expired: true}}, []core.Debt{{ID: "debt-8", State: core.DebtRepaying, RestoreLeaseID: "lease-expired-normal"}}, false},
 		{"same-ID task makes target a normal lease", []core.Task{task, taskDebtID}, []core.Lease{{ID: "lease-x", TaskID: "debt-1"}}, []core.Debt{{ID: "debt-1", State: core.DebtRepaying, RestoreLeaseID: "lease-x"}}, false},
 		{"open debt points to own repayment-ish lease", []core.Task{task}, []core.Lease{legal}, []core.Debt{{ID: "debt-1", State: "open", RestoreLeaseID: "lease-repay"}}, false},
 		{"two correct repayment leases", []core.Task{task}, []core.Lease{legal, {ID: "lease-repay2", TaskID: "debt-2"}}, []core.Debt{
