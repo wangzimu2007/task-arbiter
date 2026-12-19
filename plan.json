@@ -1,16 +1,112 @@
 {
   "version": 1,
   "project_root": "E:\\task-arbiter-v2",
-  "spec": ["docs/R3-V8-IMPL.md", "docs/F1-S1-IMPL.md"],
-  "window": {"start": "2026-12-19T12:30:00+08:00", "hard_stop": "2026-12-19T23:59:00+08:00", "note": "保留时段；用户说直接做，但桌面审批接口拒绝非桌面批准，manual:true 对非桌面来源被忽略；只做代码/文档，测试/构建待桌面批准或 00:00 自由窗口"},
-  "budgets": {"max_parallel": 2, "max_worker_minutes": 200},
+  "spec": [
+    "docs/R3-V8-IMPL.md",
+    "docs/F1-S1-IMPL.md"
+  ],
+  "window": {
+    "start": "2026-12-19T12:30:00+08:00",
+    "hard_stop": "2026-12-19T23:59:00+08:00",
+    "note": "保留时段；用户说直接做，但桌面审批接口拒绝非桌面批准，manual:true 对非桌面来源被忽略；只做代码/文档，测试/构建待桌面批准或 00:00 自由窗口"
+  },
+  "budgets": {
+    "max_parallel": 2,
+    "max_worker_minutes": 200
+  },
   "approval": "manual",
   "change_class": "standard",
   "autonomy": "approve-plan",
   "authorization": "用户 2026-12-19 12:30 对 C1 R3-V7/F1-S1 复审回复“都开”；仅隔离修正/验收；不部署/不切库/未解冻/不推广/R4；live e1e02cd；R3-V8 与 F1-S1 收尾分开提交、不混",
   "tasks": [
-    {"id": "R3-V8-T1", "goal": "§2.1 反向归属/复用释放前归属校验 + §2.2 归还中拒绝人工清除 + 合成测试", "role": "implementer", "workers": ["lead"], "write_scope": ["internal/store/verify.go", "internal/api/debts/ownership.go", "internal/api/debts/repay.go", "internal/api/debts/create.go", "internal/api/r3_v8_test.go", "docs/R3-V8-IMPL.md"], "acceptance": {"commands": ["go test -mod=readonly -count=1 ./internal/store ./internal/api/debts ./internal/api", "go test -mod=readonly -p 1 -count=1 -timeout=900s ./cmd/... ./internal/...", "go vet ./cmd/arbiter ./cmd/desktop ./cmd/arbiter-mcp ./internal/..."]}, "depends_on": [], "parallel_safe": true, "review_required": true, "risk": "high", "estimate_minutes": 60, "status": "implemented-tests-pending-resource"},
-    {"id": "F1-S2-T1", "goal": "F1-S1-01/02 前端与 scanEnabled/代际/严格标志/坏快照门禁 + 测试", "role": "implementer", "workers": ["lead"], "write_scope": ["cmd/desktop/frontend/dist/index.html", "cmd/desktop/frontend/notify.test.js", "cmd/desktop/frontend/foreign.test.js", "internal/api/admin/foreign.go", "internal/api/foreign_test.go", "docs/F1-S1-IMPL.md", "docs/F1-FOREIGN-DETECTION-SPEC.md", "docs/API-v1.md"], "acceptance": {"commands": ["node cmd/desktop/frontend/notify.test.js", "node cmd/desktop/frontend/foreign.test.js", "go test -mod=readonly -count=1 ./internal/api", "go test -mod=readonly -p 1 -count=1 -timeout=900s ./cmd/... ./internal/...", "go vet ./cmd/arbiter ./cmd/desktop ./cmd/arbiter-mcp ./internal/..."]}, "depends_on": [], "parallel_safe": true, "review_required": true, "risk": "high", "estimate_minutes": 60, "status": "implemented-tests-pending-resource"},
-    {"id": "VERIFY", "goal": "运行门禁 + fresh verifier + CI + 分项交付回执", "role": "verifier", "workers": ["lead", "verifier"], "write_scope": [], "acceptance": {"commands": ["r3v8/f1s2 targeted+full Go", "node notify/foreign", "vet", "CI"]}, "depends_on": ["R3-V8-T1", "F1-S2-T1"], "parallel_safe": false, "review_required": true, "risk": "high", "estimate_minutes": 30, "status": "waiting-resource"}
+    {
+      "id": "R3-V8-T1",
+      "goal": "§2.1 反向归属/复用释放前归属校验 + §2.2 归还中拒绝人工清除 + 合成测试",
+      "role": "implementer",
+      "workers": [
+        "lead"
+      ],
+      "write_scope": [
+        "internal/store/verify.go",
+        "internal/api/debts/ownership.go",
+        "internal/api/debts/repay.go",
+        "internal/api/debts/create.go",
+        "internal/api/r3_v8_test.go",
+        "docs/R3-V8-IMPL.md"
+      ],
+      "acceptance": {
+        "commands": [
+          "go test -mod=readonly -count=1 ./internal/store ./internal/api/debts ./internal/api",
+          "go test -mod=readonly -p 1 -count=1 -timeout=900s ./cmd/... ./internal/...",
+          "go vet ./cmd/arbiter ./cmd/desktop ./cmd/arbiter-mcp ./internal/..."
+        ]
+      },
+      "depends_on": [],
+      "parallel_safe": true,
+      "review_required": true,
+      "risk": "high",
+      "estimate_minutes": 60,
+      "status": "implemented-tests-green-awaiting-verifier"
+    },
+    {
+      "id": "F1-S2-T1",
+      "goal": "F1-S1-01/02 前端与 scanEnabled/代际/严格标志/坏快照门禁 + 测试",
+      "role": "implementer",
+      "workers": [
+        "lead"
+      ],
+      "write_scope": [
+        "cmd/desktop/frontend/dist/index.html",
+        "cmd/desktop/frontend/notify.test.js",
+        "cmd/desktop/frontend/foreign.test.js",
+        "internal/api/admin/foreign.go",
+        "internal/api/foreign_test.go",
+        "docs/F1-S1-IMPL.md",
+        "docs/F1-FOREIGN-DETECTION-SPEC.md",
+        "docs/API-v1.md"
+      ],
+      "acceptance": {
+        "commands": [
+          "node cmd/desktop/frontend/notify.test.js",
+          "node cmd/desktop/frontend/foreign.test.js",
+          "go test -mod=readonly -count=1 ./internal/api",
+          "go test -mod=readonly -p 1 -count=1 -timeout=900s ./cmd/... ./internal/...",
+          "go vet ./cmd/arbiter ./cmd/desktop ./cmd/arbiter-mcp ./internal/..."
+        ]
+      },
+      "depends_on": [],
+      "parallel_safe": true,
+      "review_required": true,
+      "risk": "high",
+      "estimate_minutes": 60,
+      "status": "implemented-tests-green-awaiting-verifier"
+    },
+    {
+      "id": "VERIFY",
+      "goal": "运行门禁 + fresh verifier + CI + 分项交付回执",
+      "role": "verifier",
+      "workers": [
+        "lead",
+        "verifier"
+      ],
+      "write_scope": [],
+      "acceptance": {
+        "commands": [
+          "r3v8/f1s2 targeted+full Go",
+          "node notify/foreign",
+          "vet",
+          "CI"
+        ]
+      },
+      "depends_on": [
+        "R3-V8-T1",
+        "F1-S2-T1"
+      ],
+      "parallel_safe": false,
+      "review_required": true,
+      "risk": "high",
+      "estimate_minutes": 30,
+      "status": "in-progress"
+    }
   ]
 }

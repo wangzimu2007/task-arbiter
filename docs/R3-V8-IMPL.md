@@ -16,5 +16,6 @@
 
 ## 3. 验证
 
-- Go 全量、vet、定向测试待资源窗口（保留时段/桌面批准后）运行；证据写 `r3v8-*.log`；未部署。
+- Go：`TestR3V8_` 定向 **3 PASS**（r3v8-isolated.log）；R3-V5/V6/V7 回归通过（r3v8-regression.log）；全量 `go test -mod=readonly -p 1 -count=1 -timeout=900s ./cmd/... ./internal/...` **38 包 exit0**；vet **0**（r3v8-full-tests.log / r3v8-vet.log / r3v8-vet-exit.txt）。
+- 独立 verifier：待 `verifier-r3v8`；CI：待 push 后；未部署；live e1e02cd。
 - 未改 F1 文件；未改 C37 保留项；live `e1e02cd`。
