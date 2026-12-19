@@ -252,8 +252,9 @@ func (s *Server) handleForeignProcesses(w http.ResponseWriter, r *http.Request) 
 	if !ForeignScanOn(st.Settings) {
 		// 用户显式关掉检测：连进程枚举都不做，别偷偷占 CPU。
 		writeJSON(w, http.StatusOK, map[string]any{
-			"scannedAt": core.TimeOf(now),
-			"items":     []foreignItem{},
+			"scannedAt":   core.TimeOf(now),
+			"scanEnabled": false,
+			"items":       []foreignItem{},
 		})
 		return
 	}
@@ -264,8 +265,9 @@ func (s *Server) handleForeignProcesses(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"scannedAt": core.TimeOf(scannedAt),
-		"items":     buildForeignItems(procs, st, now, st.Settings.ForeignScanUnknown),
+		"scannedAt":   core.TimeOf(scannedAt),
+		"scanEnabled": true,
+		"items":       buildForeignItems(procs, st, now, st.Settings.ForeignScanUnknown),
 	})
 }
 

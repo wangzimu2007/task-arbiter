@@ -82,6 +82,9 @@ func TestForeignProcessesShape(t *testing.T) {
 	if body["scannedAt"] == nil || body["scannedAt"] == "" {
 		t.Fatalf("scannedAt 缺失：%v", body)
 	}
+	if body["scanEnabled"] != true {
+		t.Fatalf("启用扫描时 scanEnabled 应为 true：%v", body)
+	}
 	items := foreignItems(t, body)
 	if len(items) != 1 {
 		t.Fatalf("只应列出 BetterGI.exe 一条：%v", items)
@@ -180,6 +183,9 @@ func TestForeignScanDisabled(t *testing.T) {
 	code, body := getDesktop(t, s, "/api/foreign-processes")
 	if code != 200 {
 		t.Fatalf("关闭检测时 GET 也应 200：%d %v", code, body)
+	}
+	if body["scanEnabled"] != false {
+		t.Fatalf("关闭检测时 scanEnabled 应为 false：%v", body)
 	}
 	if items := foreignItems(t, body); len(items) != 0 {
 		t.Fatalf("关闭后不应列出任何进程：%v", items)

@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T12:25:00+08:00",
+  "updatedAt": "2026-12-19T12:45:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v7-c1-partial-acceptance-wait-user + f1-s1-c1-partial-acceptance-wait-user",
+  "currentPhase": "r3-v8-f1-s1-followup-implemented-tests-pending-resource",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T12:25:00+08:00",
-    "summary": "C1 两封复审到达（12:11 R3-V7、12:13 F1-S1），均为 partial_acceptance：R3-V7 原 C32 P1 定向接收、C33–C36 按测试范围接收，未签收整体恢复；新 §2.1 错绑另一有效租约（P1 影响，需合成补证/修）、§2.2 人工清除、§2.3 目录边界；F1-S1 正常路径接收，新 F1-S1-01（坏但可解析响应消耗首次静默/启用来源 race）、F1-S1-02（不完整标志/矛盾字段/面板警告色）、末版 45 vs 49 证据绑定待补；两项均 implementation/deployment/promotion authorized=false；live e1e02cd 未部署；等用户裁定是否开工后续修正",
-    "next": "等用户裁定是否开工 R3-V7 §2.1/§2.2 修正与 F1-S1 §2–3 收尾（分项/不混）；不部署/不切库/未解冻/不推广/R4；live e1e02cd；下一检查点 18:05"
+    "at": "2026-12-19T12:45:00+08:00",
+    "summary": "用户“都开”→C1 R3-V7 §2.1/§2.2 与 F1-S1 §2–3 收尾代码写完：R3-V8 反向归属/复用释放前归属/归还中拒绝清除 + 测试；F1 scanEnabled/代际/坏快照门禁/严格标志/共用资格 + 测试；语法/gofmt/diff-check 通过；保留时段无法自批（desktop_capability_required；非桌面 manual 被忽略），Go/前端测试未运行；等桌面批准或 00:00 自由窗口",
+    "next": "等用户桌面批准 task-71559f6d/task-537662cb 或 00:00 自由窗口→跑 R3-V8/F1 定向+全量+vet+前端；fresh verifier；CI；分项交付 C1；不部署/不切库/未解冻/不推广/R4；live e1e02cd"
   },
-  "waitingUntil": "C1 R3-V7/F1-S1 复审未回；下一检查点 2026-12-19T18:05:00+08:00 再核对",
+  "waitingUntil": "待用户桌面批准 task-71559f6d(R3-V8)/task-537662cb(F1-S1) 或自由窗口 2026-12-20T00:00:00+08:00；批准/窗口后跑测试+verifier+CI",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -1017,7 +1017,7 @@
     "where": "R3-V5 review receipt §2 / R3-V6 scope"
   },
   "f1": {
-    "status": "f1-s1-c1-partial-acceptance-wait-user",
+    "status": "f1-s1-followup-implemented-tests-pending-resource",
     "authorization": "用户 2026-12-18 23:45 批准 task-24460964 开工 F1-S1（按 C1 F1 ScopeReview §2–5；F1 独立不混 R3-V6/R4）",
     "scope": "F1 外部进程检测误报修正（单独立项；不属于 R3-V6/R4）",
     "repoDoc": "docs/F1-FOREIGN-DETECTION-PROPOSAL.md",
@@ -1085,7 +1085,11 @@
       ]
     },
     "externalSend": false,
-    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_F1_S1_Delivery_v1.md"
+    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_F1_S1_Delivery_v1.md",
+    "taskFollowup": "task-537662cb",
+    "followupChanges": "F1-S1-01: scanEnabled additive field, foreignSettingsGen same-settings check, foreignSnapshotIsEligible (success snapshot shape/array items/no error/scanEnabled; empty array valid seed; bad objects don't seed); F1-S1-02: shared foreignNotifyEligible (three exclusion flags explicit false, name non-empty string), panel warning shares helper, tests updated",
+    "followupCommits": [],
+    "followupTests": "NOT RUN (reserved/canRun=false)"
   },
   "r3v7": {
     "scope": "docs/R3-V7-SCOPE.md",
@@ -1154,5 +1158,16 @@
       "promotionAuthorized": false,
       "implementationAuthorized": false
     }
+  },
+  "r3v8": {
+    "status": "implemented-tests-pending-resource",
+    "authorization": "用户 12-19 12:30 “都开”",
+    "task": "task-71559f6d",
+    "commits": [],
+    "changes": "§2.1 reverse ownership in VerifyBusinessRelations + leaseOwnedByDebt before reuse/done (409 debt_lease_mismatch); §2.2 debts/delete 409 debt_repaying while repaying/restore lease live; tests internal/api/r3_v8_test.go; docs/R3-V8-IMPL.md",
+    "tests": "NOT RUN (reserved/canRun=false; non-desktop manual ignored; no self-approval)",
+    "syntax": "gofmt -l/-e pass",
+    "deployed": false,
+    "live": "e1e02cd"
   }
 }

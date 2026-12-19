@@ -311,6 +311,7 @@ func VerifyBusinessRelations(st *core.State) error {
 		debtByID[d.ID] = d
 	}
 	leaseIDs := make(map[string]bool, len(st.Leases))
+	leaseByID := make(map[string]*core.Lease, len(st.Leases))
 	for i := range st.Leases {
 		l := &st.Leases[i]
 		if strings.TrimSpace(l.ID) == "" {
@@ -320,6 +321,7 @@ func VerifyBusinessRelations(st *core.State) error {
 			return fmt.Errorf("状态不变量失败：租约 ID 重复 %s", l.ID)
 		}
 		leaseIDs[l.ID] = true
+		leaseByID[l.ID] = l
 		if l.TaskID == "" {
 			continue
 		}
@@ -331,6 +333,22 @@ func VerifyBusinessRelations(st *core.State) error {
 			continue
 		}
 		return fmt.Errorf("状态不变量失败：租约 %s 引用不存在的任务 %s（且不构成合法归还租约）", l.ID, l.TaskID)
+	}
+	// R3-V8 / C1 R3-V7 §2.1：反向核对债务回指。若 RestoreLeaseID 还能找到租约，
+	// 该租约必须确实是本债务的归还租约（TaskID=债务 ID 且不存在同 ID 任务），
+	// 不能错指普通任务租约或另一债务的租约；目标已过期/消失（历史债务）仍允许。
+	for i := range st.Debts {
+		d := &st.Debts[i]
+		if d.RestoreLeaseID == "" {
+			continue
+		}
+		l := leaseByID[d.RestoreLeaseID]
+		if l == nil {
+			continue // 目标已过期/消失：不要求所有历史债务仍持租
+		}
+		if l.TaskID != d.ID || taskIDs[l.TaskID] {
+			return fmt.Errorf("状态不变量失败：债务 %s 的 RestoreLeaseID %s 指向不属于该债务的租约（租约 TaskID=%s）", d.ID, l.ID, l.TaskID)
+		}
 	}
 	for name, r := range st.Resources {
 		if r.Capacity < 0 {

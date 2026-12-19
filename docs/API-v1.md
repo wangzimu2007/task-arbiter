@@ -1455,6 +1455,8 @@ v2 拆分时只在同一路径注册了 POST，GET 落到建令牌逻辑返回 4
 
 `GET /api/foreign-processes` 保留 `scannedAt`、`items` 与原行字段（`pid/name/image/startedAt/runningMin/workingSetMB/category/foreground/registered/registryName/ignored/protected`），并新增：
 
+- `scanEnabled`: bool（F1-S1-01：服务端本次是否实际启用扫描；关闭时返回 `false` 且不枚举进程；桌面通知层用它确认快照可信；旧服务缺此字段时新桌面只展示不推送）
+
 - `role`: `automation` | `game` | `emulator` | `helper_installer` | `unknown`
 - `confidence`: `high` | `low`
 - `match`: `name` | `path` | `none`（新角色的证据来源）

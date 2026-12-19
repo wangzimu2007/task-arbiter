@@ -34,7 +34,7 @@ const chunk = src.slice(from, to) + `
 ;globalThis.__nt = { NOTIFY_STORAGE_KEY, NOTIFY_MAX_ITEMS, NOTIFY_SILENT_KINDS, NOTIFY_IMPORTANT_KINDS,
   NOTIFY_AUDIT_KEYS, notifySettings, notifyParseClock, notifyMinutesOf, notifyInQuietHours, notifyLocalStamp,
   notifyEntry, notifyParseDetail, notifyAuditParams, notifyAuditEntry, notifyAuditEntries, notifyLatestEventAt,
-  notifyAuditSince, notifyStateEntries, notifyForeignEntries, notifyNormalizeStore, notifyMergeEntries,
+  notifyAuditSince, notifyStateEntries, notifyForeignEntries, foreignNotifyEligible, foreignSnapshotIsEligible, notifyNormalizeStore, notifyMergeEntries,
   notifyUnreadCount, notifyMarkAllRead, notifyClearList, notifyAtText, notifyIsSilent, notifyShouldExternal,
   notifyExternalPlan, notifyInAppMuted, notifyEntryText };`;
 
@@ -207,35 +207,64 @@ const modeEntries = u.notifyStateEntries({ mode: 'reserved' }, { mode: 'availabl
 eq('模式切换只记一条 info（静默类型）', modeEntries.map((x) => [x.kind, x.level, u.notifyIsSilent(x)]),
   [['mode', 'info', true]]);
 
-  // ---------- 7) 外部占用检测（F1-S1：仅 notifyEligible===true 的 automation/high/name 且三排除标记均假） ----------
-  const foreignData = { items: [
-    { name: 'BetterGI.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true },
-    { name: 'ok-ww.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true },
-    { name: 'yuanshen.exe', category: 'game', role: 'game', confidence: 'high', match: 'name', notifyEligible: false },
-    { name: 'March7th Launcher.exe', role: 'automation', confidence: 'low', match: 'name', notifyEligible: false },
-    { name: 'pythonw.exe', role: 'unknown', confidence: 'low', match: 'path', notifyEligible: false },
-    { name: 'legacy-name-only.exe' },
-    { name: 'registered.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: false, registered: true },
-    { name: 'ignored.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ignored: true },
-    { name: 'protected.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, protected: true },
-    { name: 'tampered.exe', role: 'game', confidence: 'high', match: 'name', notifyEligible: true },
-  ] };
-  const fe1 = u.notifyForeignEntries([], foreignData, '2026-12-02T10:00:00');
-  eq('首次只记高置信合格项', fe1.entries.map((x) => x.id), ['state:foreign:BetterGI.exe', 'state:foreign:ok-ww.exe']);
-  eq('已见名单只含合格项（低置信/游戏/旧服务/排除项不进名单）', fe1.seen, ['BetterGI.exe', 'ok-ww.exe']);
-  eq('低置信/游戏/旧服务/排除/不一致项不报也不进名单', (() => {
-    const r = u.notifyForeignEntries([], { items: foreignData.items.slice(2) }, '2026-12-02T10:00:00');
-    return [r.entries.length, r.seen.length];
-  })(), [0, 0]);
-  eq('同一进程不重复报', u.notifyForeignEntries(fe1.seen, foreignData, '2026-12-02T10:00:01').entries, []);
-  eq('新合格进程（名单外）会报', u.notifyForeignEntries(['a.exe'], { items: [{ name: 'b.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true }] }, '2026-12-02T10:00:00')
-    .entries.map((x) => x.params.name), ['b.exe']);
-  const lowRow = { name: 'late.exe', role: 'automation', confidence: 'low', match: 'name', notifyEligible: false };
-  const lowR = u.notifyForeignEntries([], { items: [lowRow] }, '2026-12-02T10:00:00');
-  eq('低置信不报/不进名单', [lowR.entries.length, lowR.seen.length], [0, 0]);
-  const highRow = { name: 'late.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true };
-  eq('低转高后可提醒', u.notifyForeignEntries(lowR.seen, { items: [highRow] }, '2026-12-02T10:00:01').entries.map((x) => x.id), ['state:foreign:late.exe']);
-  eq('名单最多保留 200 个', u.notifyForeignEntries(new Array(200).fill('x'), { items: [] }, '2026-12-02T10:00:00').seen.length, 200);
+// ---------- 7) 外部占用检测（F1-S1-01/02：严格资格 + 有效快照门禁） ----------
+const flags = { registered: false, protected: false, ignored: false };
+const foreignData = { items: [
+  { name: 'BetterGI.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ...flags },
+  { name: 'ok-ww.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ...flags },
+  { name: 'yuanshen.exe', category: 'game', role: 'game', confidence: 'high', match: 'name', notifyEligible: false, ...flags },
+  { name: 'March7th Launcher.exe', role: 'automation', confidence: 'low', match: 'name', notifyEligible: false, ...flags },
+  { name: 'pythonw.exe', role: 'unknown', confidence: 'low', match: 'path', notifyEligible: false, ...flags },
+  { name: 'legacy-name-only.exe' },
+  { name: 'registered.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: false, registered: true, protected: false, ignored: false },
+  { name: 'ignored.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, registered: false, protected: false, ignored: true },
+  { name: 'protected.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, registered: false, protected: true, ignored: false },
+  { name: 'tampered.exe', role: 'game', confidence: 'high', match: 'name', notifyEligible: true, ...flags },
+] };
+const fe1 = u.notifyForeignEntries([], foreignData, '2026-12-02T10:00:00');
+eq('首次只记高置信合格项', fe1.entries.map((x) => x.id), ['state:foreign:BetterGI.exe', 'state:foreign:ok-ww.exe']);
+eq('已见名单只含合格项（低置信/游戏/旧服务/排除项不进名单）', fe1.seen, ['BetterGI.exe', 'ok-ww.exe']);
+eq('低置信/游戏/旧服务/排除/不一致项不报也不进名单', (() => {
+  const r = u.notifyForeignEntries([], { items: foreignData.items.slice(2) }, '2026-12-02T10:00:00');
+  return [r.entries.length, r.seen.length];
+})(), [0, 0]);
+eq('同一进程不重复报', u.notifyForeignEntries(fe1.seen, foreignData, '2026-12-02T10:00:01').entries, []);
+eq('新合格进程（名单外）会报', u.notifyForeignEntries(['a.exe'], { items: [{ name: 'b.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ...flags }] }, '2026-12-02T10:00:00')
+  .entries.map((x) => x.params.name), ['b.exe']);
+const lowRow = { name: 'late.exe', role: 'automation', confidence: 'low', match: 'name', notifyEligible: false, ...flags };
+const lowR = u.notifyForeignEntries([], { items: [lowRow] }, '2026-12-02T10:00:00');
+eq('低置信不报/不进名单', [lowR.entries.length, lowR.seen.length], [0, 0]);
+const highRow = { name: 'late.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ...flags };
+eq('低转高后可提醒', u.notifyForeignEntries(lowR.seen, { items: [highRow] }, '2026-12-02T10:00:01').entries.map((x) => x.id), ['state:foreign:late.exe']);
+// F1-S1-02：不完整标志/错误类型/空名称/矛盾组合一律不报、不进名单。
+const badRows = [
+  { name: 'missing-flags.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true },
+  { name: 'null-flag.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, registered: null, protected: false, ignored: false },
+  { name: 'zero-flag.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, registered: 0, protected: false, ignored: false },
+  { name: 'string-flag.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, registered: 'false', protected: false, ignored: false },
+  { name: '', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ...flags },
+  { name: '   ', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ...flags },
+  { name: 123, role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ...flags },
+  { name: 'contradiction.exe', role: 'game', confidence: 'high', match: 'name', notifyEligible: true, ...flags },
+  { name: 'not-eligible.exe', role: 'automation', confidence: 'high', match: 'name', notifyEligible: false, ...flags },
+];
+const badR = u.notifyForeignEntries([], { items: badRows }, '2026-12-02T10:00:00');
+eq('缺字段/错类型/空名/矛盾不报不进名单', [badR.entries.length, badR.seen.length], [0, 0]);
+eq('名称为字符串且 trim 非空才合格', u.foreignNotifyEligible({ name: '  ok.exe  ', role: 'automation', confidence: 'high', match: 'name', notifyEligible: true, ...flags }), true);
+eq('名单最多保留 200 个', u.notifyForeignEntries(new Array(200).fill('x'), { items: [] }, '2026-12-02T10:00:00').seen.length, 200);
+// F1-S1-01：快照门禁（坏对象/错误对象/非数组 items/缺 scanEnabled 不消耗首次静默；有效空数组可 seed）。
+const goodMeta = { scan: true, enabled: true };
+eq('有效空数组快照可 seed', u.foreignSnapshotIsEligible({ scanEnabled: true, items: [] }, goodMeta), true);
+eq('有效非空数组快照可 seed', u.foreignSnapshotIsEligible({ scanEnabled: true, items: [{ name: 'x' }] }, goodMeta), true);
+eq('坏快照不 seed', [
+  [null, goodMeta], [{}, goodMeta], [{ error: 'scan_failed', items: [] }, goodMeta],
+  [{ items: [] }, goodMeta], [{ scanEnabled: true, items: null }, goodMeta], [{ scanEnabled: true, items: {} }, goodMeta],
+  [{ scanEnabled: false, items: [] }, goodMeta], [{ scanEnabled: true, items: [] }, { scan: true, enabled: false }],
+  [{ scanEnabled: true, items: [] }, { scan: false, enabled: true }], [{ scanEnabled: true, items: [] }, null],
+].map(([d, m]) => u.foreignSnapshotIsEligible(d, m)), [false, false, false, false, false, false, false, false, false, false]);
+// 坏快照不推进状态后，已有合格项 → 后续新合格项：坏快照不产生通知；有效首扫 seed；新增项通知。
+eq('坏快照不产生通知（门禁 false）', u.foreignSnapshotIsEligible({ error: 'x', items: [] }, goodMeta), false);
+eq('有效首扫后新增合格项可通知', u.notifyForeignEntries([], { items: [highRow] }, '2026-12-02T10:00:00').entries.map((x) => x.id), ['state:foreign:late.exe']);
 
 // ---------- 8) 持久化：规范化 / 去重 / 上限 / 已读 ----------
 const rawStore = {

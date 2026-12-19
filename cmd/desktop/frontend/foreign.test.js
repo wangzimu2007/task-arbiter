@@ -82,11 +82,18 @@ hasIn('设置项:高占用未知进程文案', '同时显示高占用未知进�
 hasChunk('复选框变化即保存', /addEventListener\("change", saveForeignSettings\)/);
 hasChunk('保存时带两个字段', /foreignScanEnabled: !!\(\$?\("setForeignScan"\)/);
 
-// 7b) F1-S1：首次静默只由真实且已启用扫描触发（含空首快照）；重绘不通知；关闭/失败/重绘不置 ready；不按 items.length 拦截。
+// 7b) F1-S1：首次静默只由真实、已启用、成功扫描快照（含空数组/服务端 scanEnabled）触发；重绘/关闭/失败/异常对象/非数组不 seed。
 has('重绘不通知', /notify: false/);
-has('真实扫描标记来源与启用状态', /scan: true, notify: foreignScanEnabled, enabled: foreignScanEnabled/);
+has('真实扫描标记来源与启用状态', /scan: true, notify: foreignScanEnabled && sameSettings, enabled: foreignScanEnabled && sameSettings/);
 eq('不按 items.length 拦截首次 seed（真实启用空快照是有效首快照）', /if \(!items\.length\) return;/.test(src), false);
-has('仅真实启用快照才 seed', /meta\.scan !== true \|\| meta\.enabled !== true/);
+has('快照门禁共用 helper', /foreignSnapshotIsEligible\(data, meta\)/);
+has('快照门禁要求 scanEnabled 与数组 items', /data\.scanEnabled === true/);
+has('快照门禁要求 scan+enabled', /meta\.scan === true && meta\.enabled === true/);
+has('快照门禁拒绝 error 对象', /!data\.error && Array\.isArray\(data\.items\)/);
+has('同代设置检查', /gen === foreignSettingsGen/);
+has('三排除标志严格 false', /p\.registered === false && p\.protected === false && p\.ignored === false/);
+has('名称必须是非空字符串', /typeof p\.name === "string" && p\.name\.trim\(\) !== ""/);
+has('面板与通知共用资格检查', /foreignNotifyEligible\(p\)/);
 
 // 8) 安全红线：这一段里没有任何结束/清理进程的调用（只匹配代码路径，不匹配说明文字）
 hasNotChunk('没有 kill 类调用', /\.kill\(|process\.kill|taskkill|TerminateProcess|pkill/i);

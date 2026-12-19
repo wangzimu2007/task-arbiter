@@ -58,3 +58,9 @@
 - **复检 `27c0497`**：原 §4 首次静默四类场景通过（启动前切语言/关闭→开启/失败重绘/重复重绘），但 verifier 发现**过度拦截回归**：真实启用扫描空 items 被 `if (!items.length) return;` 拦截→首个新合格项被静默 seed 且永不通知（C1 §5.4 正常合格项失效）；另发现 `window.//` 笔误（功能无碍）。**已修（本次提交）**：删除 `items.length` 提前返回（仅 meta.scan+enabled 门槛；真实启用空快照=有效首快照/空名单 seed）；修 `window.//`；`foreign.test.js` 断言改为“不按 items.length 拦截”；待 verifier 再复检/CI。
 
 - **复检 `1f6deb4`**：**ACCEPT_WITH_CONCERNS（无必须修项）**。overlay 场景：启用空首扫→新合格项通知；启动前切语言→首轮 seed 静默；关闭→开启；失败/重绘→重试；重绘/重复仅新项一次；既有 seen 保留；非合格首快照→合格项通知；非法 meta 不 seed。前端 `notify.test.js` 181/0、`foreign.test.js` 49/0、`node --check` 0；i18n 82/2 既有；Go 自 bc0d203 未改（全量 38/vet0 仍适用）。仅清两处旧注释（本次 docs/前端注释小提交）；剩余非阻断：AutoHotkey64/32、Yuanshen/NemuPlayer 等精确名未列、C1 §5.2 部分边界测试缺口、i18n 既有 2 项。
+
+## 5. C1 F1-S1 复审后收尾（2026-12-19）
+
+- C1 `20261218_Arbiter_C1_F1_S1_FixReview_v1.md`（reviewed `1f6deb4`）：`partial_acceptance`；正常路径接收，另列 F1-S1-01/F1-S1-02 两个 P2 与末版证据（45 vs 49 日志）待补；未授权实施/部署。用户 12-19 授权“都开”收尾。
+- 修复：`handleForeignProcesses` 响应增加 `scanEnabled`（关闭 false/启用 true；只增字段）；桌面 `refreshForeign` 记录设置代际（`foreignSettingsGen`）并在响应时校验未跨设置；`__notifyForeignScan` 使用 `foreignSnapshotIsEligible(data,meta)` 只接受真实启用扫描的成功快照（`items` 数组、无 `error`、`scanEnabled===true`），null/错误对象/非数组/缺 scanEnabled 不消耗首次静默，有效空数组仍 seed；`foreignNotifyEligible` 面板与通知共用，三排除标志必须显式 false、name 必须非空字符串（trim 后使用）；面板警告色改用同一 helper；测试补坏快照/空数组/缺字段/错类型/空名/矛盾组合。
+- 证据：待用户桌面批准/自由窗口后重新跑 Go 全量、前端 notify/foreign（末版提交绑定日志），不只为数字差异全量重跑；旧 `f1-*.log` 保留，`f1-foreign-test.log` 的 45 为旧版（bc0d203）记录，已如实标注；新结果写入 `f1s2-*.log` 并在回执附版本/命令/退出码/计数。

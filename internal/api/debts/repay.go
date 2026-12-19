@@ -117,10 +117,16 @@ func (s *Server) handleDebtRepayStart(w http.ResponseWriter, r *http.Request) {
 		if d == nil {
 			return http.StatusNotFound, errBody("debt not found", "没有这个令牌")
 		}
-		// 幂等：已在还且还原租约还有效 → 复用
+		// 幂等：已在还且还原租约还有效 → 复用；复用前必须核对租约确实属于本债务（R3-V8 §2.1）。
 		if d.State == core.DebtRepaying && d.RestoreLeaseID != "" {
 			for i := range st.Leases {
 				if st.Leases[i].ID == d.RestoreLeaseID {
+					if !leaseOwnedByDebt(st, d, &st.Leases[i]) {
+						return http.StatusConflict, map[string]any{
+							"error":  "debt_lease_mismatch",
+							"detail": "归还租约归属不一致（租约不属于本债务或指向普通任务租约），拒绝复用；请人工核查，未改动租约",
+						}
+					}
 					return http.StatusOK, map[string]any{"ok": true, "lease": st.Leases[i], "reused": true}
 				}
 			}

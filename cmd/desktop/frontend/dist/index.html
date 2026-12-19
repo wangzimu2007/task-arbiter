@@ -15550,6 +15550,7 @@ function auditCategoryLabel(cat, tf) {
       game: "cat.game", script: "cat.script",
     };
     let foreignScanEnabled = true;   // 与设置卡复选框同步：缺省视为开启
+    let foreignSettingsGen = 0;      // 设置成功读取/保存时自增；在途响应不得跨设置推进首次静默
     let foreignScanUnknown = false;
 
     const fmtRun = (min) => {
@@ -15580,8 +15581,8 @@ function auditCategoryLabel(cat, tf) {
       if (p.protected) return { text: t("foreign.registered"), cls: "muted" };
       if (p.registered) return { text: p.registryName ? t("foreign.registeredAs", { name: p.registryName }) : t("foreign.registeredOnly"), cls: "foreign-ok" };
       if (p.ignored) return { text: t("foreign.ignored"), cls: "muted" };
-      // 非通知项用普通样式；只有服务端 notifyEligible 严格为 true 的才标提醒色。
-      return { text: t("foreign.unregistered"), cls: (p.notifyEligible === true) ? "foreign-warn" : "muted" };
+      // 非通知项用普通样式；与通知共用同一严格资格检查（三排除标志必须显式 false 等）。
+      return { text: t("foreign.unregistered"), cls: foreignNotifyEligible(p) ? "foreign-warn" : "muted" };
     };
 
     function renderForeign(data, opts) {
@@ -15628,10 +15629,13 @@ function auditCategoryLabel(cat, tf) {
     }
 
     async function refreshForeign() {
+      const gen = foreignSettingsGen;
       try {
         const raw = await App().GetForeignProcesses();
-        // F1-S1：标记真实扫描来源与启用状态；通知层据此决定是否可作为首次有效快照。
-        renderForeign(JSON.parse(raw), { scan: true, notify: foreignScanEnabled, enabled: foreignScanEnabled });
+        const data = JSON.parse(raw);
+        const sameSettings = gen === foreignSettingsGen;
+        // F1-S1：真实扫描来源/启用状态 + 同代设置；通知层还校验服务端 scanEnabled 与响应形状。
+        renderForeign(data, { scan: true, notify: foreignScanEnabled && sameSettings, enabled: foreignScanEnabled && sameSettings });
       } catch (err) {
         const status = $("foreignStatus");
         if (status) status.textContent = t("mode.readFailed");
@@ -15651,6 +15655,7 @@ function auditCategoryLabel(cat, tf) {
         await saveSettingsRequest(body);   // script 1 的全局函数：整份校验 + 错误文本
         foreignScanEnabled = body.foreignScanEnabled;
         foreignScanUnknown = body.foreignScanUnknown;
+        foreignSettingsGen += 1;
         showToast(t("foreign.settingsSaved"));
         await refreshForeign();
       } catch (err) {
@@ -15708,6 +15713,7 @@ function auditCategoryLabel(cat, tf) {
         const s = (JSON.parse(raw) || {}).settings || {};
         foreignScanEnabled = s.foreignScanEnabled !== false;
         foreignScanUnknown = s.foreignScanUnknown === true;
+        foreignSettingsGen += 1;
         if ($("setForeignScan")) $("setForeignScan").checked = foreignScanEnabled;
         if ($("setForeignUnknown")) $("setForeignUnknown").checked = foreignScanUnknown;
       } catch (e) { /* 读不到状态就按默认（开启）展示，不阻塞检测 */ }
@@ -16364,6 +16370,22 @@ function auditCategoryLabel(cat, tf) {
     return out;
   }
 
+  // F1-S1：面板与通知共用同一资格检查；排除三标志必须显式 false，名称必须是非空字符串。
+  function foreignNotifyEligible(p) {
+    return !!p && p.notifyEligible === true &&
+      p.role === "automation" && p.confidence === "high" && p.match === "name" &&
+      p.registered === false && p.protected === false && p.ignored === false &&
+      typeof p.name === "string" && p.name.trim() !== "";
+  }
+
+  // F1-S1-01：只有真实成功扫描快照（items 数组、无 error、服务端确认 scanEnabled）才推进首次静默；
+  // null/错误对象/非数组 items/缺 scanEnabled 的异常响应不能消耗首次静默。
+  function foreignSnapshotIsEligible(data, meta) {
+    return !!meta && meta.scan === true && meta.enabled === true &&
+      !!data && typeof data === "object" && !Array.isArray(data) &&
+      !data.error && Array.isArray(data.items) && data.scanEnabled === true;
+  }
+
   // 外部占用检测：新出现的未登记进程 → 通知条目；返回 { entries, seen }（seen 给下次去重）。
   // 已登记 / 受保护 / 已忽略的进程不报。
   function notifyForeignEntries(seen, data, nowText) {
@@ -16372,13 +16394,9 @@ function auditCategoryLabel(cat, tf) {
     const out = [];
     const items = (data && Array.isArray(data.items)) ? data.items : [];
     items.forEach((p) => {
-      // F1-S1：名单检查/写入之前严格校验 notifyEligible 与角色/置信度/来源/排除标记一致；
-      // 低置信、旧服务缺字段、游戏/模拟器/安装器/辅助/未知项既不通知也不进已见名单。
-      const eligible = !!p && p.notifyEligible === true &&
-        p.role === "automation" && p.confidence === "high" && p.match === "name" &&
-        !p.registered && !p.protected && !p.ignored;
-      if (!eligible) return;
-      const name = String(p.name || "");
+      // F1-S1：名单检查/写入之前共用严格资格检查；缺字段/错类型/空名/矛盾项不通知也不进名单。
+      if (!foreignNotifyEligible(p)) return;
+      const name = p.name.trim();
       if (!name || known.indexOf(name) >= 0) return;
       known.push(name);
       out.push(notifyEntry("state:foreign:" + name, "foreign", "warn",
@@ -16947,10 +16965,9 @@ function auditCategoryLabel(cat, tf) {
     // ---------- 外部占用检测回调：新的未登记进程 ----------
     window.__notifyForeignScan = (data, meta) => {
       try {
-        // F1-S1 / C1 §4：只有真实且已启用的扫描（含空 items 的有效首快照）才可作为首次有效快照；
-        // 语言切换/初始化重绘、扫描关闭空结果、失败后的空重绘都不能冒充首次静默。
-        if (!meta || meta.scan !== true || meta.enabled !== true) return;
-        // 真实启用扫描的空快照是有效首快照（空名单 seed）；仅关闭/重绘/失败不参与 seed。
+        // F1-S1 / C1 §4：只有真实且已启用、且响应为成功扫描快照（数组 items、无 error、服务端 scanEnabled）
+        // 才可作为首次有效快照；重绘/关闭/失败/异常对象/非数组不能冒充首次静默；空数组是有效首快照。
+        if (!foreignSnapshotIsEligible(data, meta)) return;
         if (!foreignReady) {
           // 首次只记名单（已登记/忽略的由 notifyForeignEntries 过滤），不报历史进程
           foreignReady = true;
