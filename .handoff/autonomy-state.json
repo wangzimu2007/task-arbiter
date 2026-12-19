@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T13:45:00+08:00",
+  "updatedAt": "2026-12-19T13:50:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v8-f1-s1-followup-delivered-ci-green-wait-c1",
+  "currentPhase": "c1-r3v8-f1s1-followup-partial-acceptance-wait-user",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T13:45:00+08:00",
-    "summary": "R3-V8 与 F1-S1 收尾交付：R3 反向归属/复用释放前归属/归还中拒绝清除（新 409 策略；API/OPERATIONS+过期测试）；F1 scanEnabled/代际/坏快照门禁/三标志显式 false/共用资格；R3 定向 3 PASS/回归 29+1 SKIP/全量 38/vet0；F1 Go 12/全量 38/vet0、notify 188/0、foreign 56/0；verifier-r3v8/verifier-f1s2 均 ACCEPT_WITH_CONCERNS（必须修 0）；回执两封；CI 50448063674/50448962091 success；lease-ed161257/lease-11b56e7b 已 release；未部署/未切库/未解冻/不推广/R4；live e1e02cd；等 C1",
-    "next": "等 C1 对 R3-V8/F1-S1 收尾复审；不部署/不切库/未解冻/不推广/R4；live e1e02cd；下一检查点 18:05"
+    "at": "2026-12-19T13:50:00+08:00",
+    "summary": "C1 R3-V8/F1-S1 收尾复审到达，均 partial_acceptance：R3 接收反向归属/拒删策略，退出指引与旧状态图待纠正（等待到期不保证可删；done(false)移除债务）；F1 接收 F1-S1-02/快照门禁/日志，保留设置异步回写 P2 漏报（旧关闭 GetState 晚到覆盖本地开启/整份保存未同步局部状态）；两件 implementation/deployment/promotion=false；已写接收回执+state/handoff；未改代码/未跑测试/未部署；live e1e02cd；等用户裁定",
+    "next": "等用户裁定：R3-V8 是否更正退出说明/旧状态图（文档/注释）+是否定 done(false) 重试语义+是否授权合成验证；F1 是否授权先复用 overlay 补设置竞态对照、若复现做最小状态同步改动；未授权前不实施/不验证/不部署；live e1e02cd"
   },
-  "waitingUntil": "C1 对 R3-V8 与 F1-S1 收尾复审未回；下一检查点 18:05 核对",
+  "waitingUntil": "等用户裁定 R3-V8 退出说明/旧状态图/失败重试语义与 F1-S1 设置异步回写 P2 补证/最小改动；未授权实施/验证/部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -1017,7 +1017,7 @@
     "where": "R3-V5 review receipt §2 / R3-V6 scope"
   },
   "f1": {
-    "status": "f1-s1-followup-delivered-ci-green-wait-c1",
+    "status": "f1-s1-followup-c1-partial-acceptance-settings-race-open-wait-user",
     "authorization": "用户 2026-12-18 23:45 批准 task-24460964 开工 F1-S1（按 C1 F1 ScopeReview §2–5；F1 独立不混 R3-V6/R4）",
     "scope": "F1 外部进程检测误报修正（单独立项；不属于 R3-V6/R4）",
     "repoDoc": "docs/F1-FOREIGN-DETECTION-PROPOSAL.md",
@@ -1096,7 +1096,20 @@
     "followupTests": "Go 12 PASS; full 38 ok; vet0; notify 188/0; foreign 56/0; i18n 82/2 existing; verifier-f1s2 ACCEPT_WITH_CONCERNS (0 must-fix; overlay 52 PASS/0, negative control 20/29)",
     "followupVerifier": "verifier-f1s2: ACCEPT_WITH_CONCERNS, 0 must-fix; concerns: init/save UI race, cross-gen render, no in-repo callback suite, logs no hash/dir, status wording/truthy priority",
     "followupDelivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261219_Arbiter_A1_F1_S1_Followup_Delivery_v1.md",
-    "followupCi": "50448063674 (8ee7369) success; 50448962091 (d92bb5b) success"
+    "followupCi": "50448063674 (8ee7369) success; 50448962091 (d92bb5b) success",
+    "c1FollowupReview": {
+      "file": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261219_Arbiter_C1_F1_S1_Followup_FixReview_v1.md",
+      "sha256": "379EA3B4F0D998B660412AF5598476674F4D16E67BA99A058DEEA9E11E30234C",
+      "decision": "partial_acceptance",
+      "reviewedCommit": "d92bb5b",
+      "f1S101": "snapshot_gate_accepted_settings_race_open",
+      "f1S102": "accepted",
+      "followupLogs": "accepted_with_provenance_limits",
+      "implementationAuthorized": false,
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false,
+      "findings": "接收F1-S1-02/快照门禁/跨设置拦截/末版日志(来源限制)；保留P2条件性漏报：旧关闭GetState晚到覆盖本地开启(写回false并推进代际→后续扫描服务端true同代但本地false跳过回调→可能持续漏报至下次同步)；整份设置保存路径未同步局部开关/代际；专用保存失败后整份保存成功可分离；建议先复用overlay/补合成双向对照；最小改动=两条保存路径共用状态更新+丢弃过时初始化；{scanEnabled:true,items:[null]}过顶层门禁非阻断防御边界；扫描完整度/回调测试未入库"
+    }
   },
   "r3v7": {
     "scope": "docs/R3-V7-SCOPE.md",
@@ -1167,7 +1180,7 @@
     }
   },
   "r3v8": {
-    "status": "delivered-ci-green-wait-c1",
+    "status": "c1-partial-acceptance-operator-guidance-correction-required-wait-user",
     "authorization": "用户 12-19 12:30 “都开”",
     "task": "task-71559f6d",
     "commits": [
@@ -1183,6 +1196,19 @@
     "verifier": "verifier-r3v8: ACCEPT_WITH_CONCERNS, 0 must-fix; concerns: open+existing corrupt boundary, fail-closed repaying+wrong target, expired reuse preexisting, done chain order, same-parent commit; docs/expired tests added",
     "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261219_Arbiter_A1_R3V8_Delivery_v1.md",
     "ci": "50448063674 (8ee7369) success; 50448962091 (d92bb5b) success",
-    "leaseReleased": true
+    "leaseReleased": true,
+    "c1Review": {
+      "file": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261219_Arbiter_C1_R3V8_FixReview_v1.md",
+      "sha256": "6E1953FB08BBFF13256B92391561DA6E8644975FB500F8562605800F11B978A7",
+      "decision": "partial_acceptance",
+      "reviewedCommit": "d92bb5b",
+      "reverseOwnership": "accepted",
+      "deletePolicy": "accepted",
+      "operatorGuidance": "correction_required",
+      "implementationAuthorized": false,
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false,
+      "findings": "接收反向归属/拒删策略；退出指引三处(create.go:140/API-v1:1104/OPERATIONS:157-159)与旧状态图(API-v1:118-124)需纠正（等待到期不保证可删；done(true/false)都移除债务；done(false)非回open）；open+自身旧租约拒删保守可接受；自有过期租约复用/done先追加Chain为既有；失败自动回open需用户另定；合成验证需另授权"
+    }
   }
 }
