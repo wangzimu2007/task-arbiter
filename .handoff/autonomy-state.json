@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T23:55:00+08:00",
+  "updatedAt": "2026-12-20T01:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-v3.2-unified-regression-submitted-wait-c1",
+  "currentPhase": "r4-candidate-f-review-submitted-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T23:55:00+08:00",
-    "summary": "按 C1 R3 v3.1 回归复审完成 R3 v3.2（C5 两维独立 max/整机+目标卡/RAM own 不双扣；D4 closed 正常成功同轮同结果只读重放 200/错结果 409/旧 epoch stale/旧直接 404/放弃迟到 hold_closed）+ v5 统一模型：BEFORE 2 条实际 v4 反例（C5 need=(5,0)+start200；D4 成功重放 409 hold_closed），AFTER 同一 V5 上 v3 59（4 处输入适配）+ v4 29 + 新 7 = 95/0；原 v3 59/0、v4 29/0 日志保留；短回执+state/handoff；F1 单独未含；未改产品/未接触生产/未部署；live e1e02cd",
-    "next": "等 C1 对 R3 v3.2/v5 复审；F1 另件补证；R4 由 C1 验收 R3 后实施候选版再交 A-1 独立审核；未获授权前不实施/不部署"
+    "at": "2026-12-20T01:05:00+08:00",
+    "summary": "R3 v3.2 获 C1 验收（90B087AC…；r4_candidate_entry_condition_met=true）；按 R4 CandidateF 卡独立审核：F-SHA 34/34、patch 69F42F4D… 核对；临时副本独立 replay 9.66s → 401/0/0、旧 60 预期、1712 0 差异、21 CLI、反向 37，demo/compat 与 C1 逐字节同；接受 F 隔离逻辑为候选基础；阻断 B1 独占 GPU 3 探针均 200（基线同源 F 未修，TestVramDebtAndExclusiveMargin 只测余量）；B2 takeover 4xx 写任务字段（既有，C1 已披露，新拒绝路径扩大）；旧端行为变化待用户确认；未改产品/未合并/未生产验证/未部署；F1 未审；live e1e02cd",
+    "next": "等 C1/用户处置 B1/B2 与旧端兼容；再决定 R4 修复/产品化；F1 另线"
   },
-  "waitingUntil": "C1 对 R3 v3.2（C5/D4 修复）+ v5 统一回归（95/0）复审；F1 单独处理（未含）；R4 由 C1 验收 R3 后实施候选版再交 A-1 独立审核；未授权改产品/生产/部署",
+  "waitingUntil": "C1/用户处置 R4 候选 F 独立审核阻断项（独占 GPU 冲突绕过；takeover 失败写任务字段）与旧端兼容取舍；F1 另线未审；未授权产品修改/合并/生产验证/部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -825,11 +825,11 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-19T23:55:00+08:00",
+    "at": "2026-12-20T01:05:00+08:00",
     "deployment": "skipped",
-    "reason": "本轮仅 R3 回归修复设计/参考模型；不改产品/不碰生产/不部署；live e1e02cd 不变",
+    "reason": "R4 候选 F 独立审核完成，仍为隔离候选；未获授权改产品/合并/生产验证/部署；B1/B2 阻断待 C1/用户处置；live e1e02cd 不变",
     "live": "e1e02cd",
-    "main": "3f5eac8"
+    "main": "ad4dcc5"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1365,8 +1365,82 @@
         "D4: closed forbids writes; normal successful terminal same-attempt/same-result replay with same identity/epoch/round returns 200 replay read-only; wrong result 409 attempt_result_mismatch; stale epoch 409 stale_epoch; old direct 404; abandoned/failed/cancelled closed late done/resolve hold_closed; one result/start unchanged",
         "R4 note: admission selects card, attempt must use same card/headroom (target-card model fixed; bare-gpu multi-card R4 check)"
       ],
-      "c1Review": "pending",
+      "c1Review": {
+        "status": "accepted",
+        "review": "20261219_Arbiter_C1_R3_DesignV32_UnifiedRegressionReview_v1.md",
+        "sha256": "90B087AC2E85F99A67EA1BFCE0D4ABB553B08F133ADFAD235E722672C4A50757",
+        "decision": "accepted_design_and_targeted_synthetic_regression",
+        "r4_candidate_entry_condition_met": true
+      },
       "r4": "C1 accepts R3 then implements candidate R4; A-1 independent audit afterwards"
+    },
+    "r4CandidateF": {
+      "status": "independent_review_submitted-wait-c1",
+      "date": "2026-12-20",
+      "request": "20261219_Arbiter_C1_R4_CandidateF_ReviewRequest_v1.md（05FAD5FC12E232FB2B1119D7438EA27090B74856CBB108E358FBF513690C5359）",
+      "baseline": "ad4dcc5c7e60a8788740983ea622e93d6d55e6fe",
+      "patch": "69F42F4DC17D4AE0F811346BCA68E542DC2A08BCA942C09989903853433BA373",
+      "items": {
+        "review": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateF_IndependentReview_v1.md",
+        "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateF_ReviewReceipt_v1.md"
+      },
+      "hashes": {
+        "review": "365CFD1C9D8EE1666441EF936C18051F94FA390E549B23066A0263DF14BB0035"
+      },
+      "independent_replay": {
+        "seconds": 9.66,
+        "old_leaves": 209,
+        "old_flow_expected_diff": 60,
+        "unified": {
+          "pass": 401,
+          "fail": 0,
+          "skip": 0
+        },
+        "compat": {
+          "samples": 1712,
+          "changed": 0,
+          "normalized_sha256": "256c0114c354126e6ef2da70cdd813fddfa384dd84a86caa381659027786c6b2"
+        },
+        "cli_examples": 21,
+        "reverse_files": 37,
+        "f_sha": "34/34",
+        "demo_compat_same_as_c1": true
+      },
+      "accepted_scope": "F isolated logic (create/card selection, acquire plan, yield selector D21/D34/D27 + full recheck, recovery C5 single-transaction projection, offline preview) within disclosed fragment/fixture boundaries; not product acceptance",
+      "blocking": [
+        {
+          "id": "B1",
+          "title": "ExclusiveGPU conflict bypass in card mode",
+          "severity": "high",
+          "evidence": "3 independent probes all 200 + new lease: exclusive holder gpu:1 + bare gpu; exclusive req gpu:1 + plain holder gpu; exclusive holder gpu + plain req gpu:1. Root: plan.go:64-79 removes card key from load; policy.go:318,334-352 gate/loops only t.Resources[\"gpu\"] / l.Resources[\"gpu\"]; cards.go:556-580 judgeCard only margin. Baseline同源, F unfixed; TestVramDebtAndExclusiveMargin only margin/no holder.",
+          "evidence_hashes": {
+            "probe_log": "F3F9EB9BBDB6C8205B1F5B6FA92C28122C2DE35F246B2D6D8F303EA158C1D9D0",
+            "probe_test": "774B49628294A2B5D4722EB2F68317031FE9332DE5B14C85C200681D48701311",
+            "replay_log": "E87FBF57274AF92C2403360F5C6572BBB636E0E171A244AFE1490C2150E4D208"
+          }
+        },
+        {
+          "id": "B2",
+          "title": "takeover without handoff writes task fields before plan; 4xx persists",
+          "severity": "merge/old-end blocking (preexisting, disclosed C1 README §5; F new rejection paths widen)",
+          "root": "mutate.go:855-856 writes t.ForegroundIntent/TargetPID; handleAcquire uses WithStatePersistAfterAudit (mutate.go:514; apibase/mutate.go:91-97,108-124 commits 4xx); lease reads t.ForegroundIntent/TargetPID (1106,1118-1120); base 851-852 same"
+        }
+      ],
+      "compat_pending": [
+        "card-mode gpu:2/gpu:1:2 -> 400 (clean; breaks old multi-slot)",
+        "explicit positive RAM without CPU -> 409 (clean; old accepted)",
+        "impossible telemetry -> 409",
+        "protected/unyieldable may return resource_busy instead of blocked_by_non_yieldable; D20-22/D34/D35 yield changes",
+        "TestLegacyVramHintWithoutCard still 200 (hint, not claim)"
+      ],
+      "pending": [
+        "fix B1 or explicitly re-scope exclusive semantics",
+        "fix/accept B2 separately",
+        "R3 D4 not transplanted; R3 identity/persistence not in F",
+        "recovery adapter trust (GlobalFreeVRAM/FreeRAM whole-machine), multi-slot unsupported, real DB/hardware/old end/permissions",
+        "F1 separate not reviewed"
+      ],
+      "next": "等 C1/用户对 B1/B2 与旧端兼容取舍的处置；未获授权前不修产品/不合并/不生产验证/不部署"
     }
   },
   "authorization": {
