@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T12:05:00+08:00",
+  "updatedAt": "2026-12-19T12:25:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "f1-s1-delivered-ci-green-wait-c1 + r3-v7-wait-c1",
+  "currentPhase": "r3-v7-c1-partial-acceptance-wait-user + f1-s1-c1-partial-acceptance-wait-user",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T12:05:00+08:00",
-    "summary": "12:05 自主检查点：C1 R3-V7/F1-S1 复审仍未回；无新 handoff/失败记录；canRun=false(reserved)、leases=0、pending=0；main=01b6955 相对 live e1e02cd 仍为待复审且明确不部署的运行时差异→跳过部署、未备份/未重启；清理 preview matched=4 未删除；research 12-24 未到期；无 ready 自动任务",
-    "next": "等 C1 R3-V7/F1-S1 复审；不部署/不切库/未解冻/不推广/R4；live e1e02cd；下一检查点 18:05；research 12-24"
+    "at": "2026-12-19T12:25:00+08:00",
+    "summary": "C1 两封复审到达（12:11 R3-V7、12:13 F1-S1），均为 partial_acceptance：R3-V7 原 C32 P1 定向接收、C33–C36 按测试范围接收，未签收整体恢复；新 §2.1 错绑另一有效租约（P1 影响，需合成补证/修）、§2.2 人工清除、§2.3 目录边界；F1-S1 正常路径接收，新 F1-S1-01（坏但可解析响应消耗首次静默/启用来源 race）、F1-S1-02（不完整标志/矛盾字段/面板警告色）、末版 45 vs 49 证据绑定待补；两项均 implementation/deployment/promotion authorized=false；live e1e02cd 未部署；等用户裁定是否开工后续修正",
+    "next": "等用户裁定是否开工 R3-V7 §2.1/§2.2 修正与 F1-S1 §2–3 收尾（分项/不混）；不部署/不切库/未解冻/不推广/R4；live e1e02cd；下一检查点 18:05"
   },
   "waitingUntil": "C1 R3-V7/F1-S1 复审未回；下一检查点 2026-12-19T18:05:00+08:00 再核对",
   "blockedReason": null,
@@ -1017,7 +1017,7 @@
     "where": "R3-V5 review receipt §2 / R3-V6 scope"
   },
   "f1": {
-    "status": "f1-s1-delivered-ci-green-wait-c1",
+    "status": "f1-s1-c1-partial-acceptance-wait-user",
     "authorization": "用户 2026-12-18 23:45 批准 task-24460964 开工 F1-S1（按 C1 F1 ScopeReview §2–5；F1 独立不混 R3-V6/R4）",
     "scope": "F1 外部进程检测误报修正（单独立项；不属于 R3-V6/R4）",
     "repoDoc": "docs/F1-FOREIGN-DETECTION-PROPOSAL.md",
@@ -1030,7 +1030,17 @@
     "settingsChanged": false,
     "deployed": false,
     "live": "e1e02cd",
-    "c1Review": "pending",
+    "c1Review": {
+      "file": "D:\\\\AI\\\\GPT-EXCHANGE\\\\OUTBOX\\\\GPT_TO_DSH\\\\20261218_Arbiter_C1_F1_S1_FixReview_v1.md",
+      "sha256": "6540159CDC09A78985BCC6AD4C3173675F5DC66E7178703757940599A9321A14",
+      "decision": "partial_acceptance",
+      "reviewedCommit": "1f6deb4",
+      "accepted": "normal scan path (WuWa+ / path-only helpers / game / emulator no important notify; three high names eligible; classification/API additive/normal first scan&amp;dedupe/cmdline no-collection accepted within tested scope)",
+      "open": "F1-S1-01 P2 parseable malformed/error object/non-array items can consume first-silence; enabled-state source race (settings read failure default true/in-flight response); F1-S1-02 P2 missing/null/0 exclusion flags treated false, name coercion, panel warn color only checks notifyEligible (contradiction), valid samples need explicit flags, docs draw order mismatch; evidence 45 vs 49 log version mismatch (final logs need bind to final commit)",
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false,
+      "implementationAuthorized": false
+    },
     "next": "等用户裁定是否开工 F1-S1（按修订范围；需资源协调/SPEC/plan/前端测试+Go全量/vet/CI/fresh verifier；不部署）；C1 可确认修订/名单/matchReason；F1 独立不混 R3-V6/R4；live e1e02cd",
     "review": {
       "file": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261218_Arbiter_C1_F1_ScopeReview_v1.md",
@@ -1079,7 +1089,7 @@
   },
   "r3v7": {
     "scope": "docs/R3-V7-SCOPE.md",
-    "status": "delivered-ci-green-wait-c1",
+    "status": "c1-partial-acceptance-wait-user",
     "items": [
       "C32 P1 legal debt-repayment lease relation + healthy original not frozen",
       "C33 P2 recover/online shared business relation check",
@@ -1126,6 +1136,23 @@
     "live": "e1e02cd",
     "promotion": false,
     "r4": false,
-    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V7_Delivery_v1.md"
+    "delivery": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261218_Arbiter_A1_R3V7_Delivery_v1.md",
+    "c1Review": {
+      "file": "D:\\\\AI\\\\GPT-EXCHANGE\\\\OUTBOX\\\\GPT_TO_DSH\\\\20261218_Arbiter_C1_R3V7_FixReview_v1.md",
+      "sha256": "C57D597D4F35BF074303086DFAD438E25AAC3C6151987015277A4DD8FA179663",
+      "decision": "partial_acceptance",
+      "reviewedCommit": "61326cc",
+      "originalC32P1": "accepted_within_tested_scope",
+      "c32": "accepted_within_tested_scope",
+      "c33": "accepted_within_tested_scope",
+      "c34": "accepted_within_tested_scope",
+      "c35": "accepted_within_tested_scope",
+      "c36": "accepted_within_tested_scope",
+      "c37": "retained",
+      "newFindings": "§2.1 P1 impact: debt.RestoreLeaseID wrongly points to another valid lease (requires corrupted copy; synthetic evidence/fix suggested, priority); §2.2 P2 manual clear during repayment may leave real orphan; §2.3 P2 nested backups/root/alias boundaries; C31 etc retained",
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false,
+      "implementationAuthorized": false
+    }
   }
 }
