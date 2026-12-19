@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T00:16:00+08:00",
+  "updatedAt": "2026-12-19T12:05:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "f1-s1-delivered-ci-green-wait-c1 + r3-v7-wait-c1",
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T00:16:00+08:00",
-    "summary": "00:05 自主检查点：R3-V7/F1-S1 已交付且 CI 绿/verifier ACCEPT；C1 两项复审未回；无 active lease/pending、canRun=true；main 相对 live 有 122 个运行时文件但均属待 C1 复审且用户明确不部署的范围 → 不部署、不备份/不重启；清理 preview 仅 matched=4/未删除；research 12-24 未到期；等 C1 复审/下一检查点 12:05",
-    "next": "等 C1 R3-V7 与 F1-S1 复审；不部署/不切库/未解冻/不推广/R4；live e1e02cd；下一检查点 12:05 再核对；research 12-24"
+    "at": "2026-12-19T12:05:00+08:00",
+    "summary": "12:05 自主检查点：C1 R3-V7/F1-S1 复审仍未回；无新 handoff/失败记录；canRun=false(reserved)、leases=0、pending=0；main=01b6955 相对 live e1e02cd 仍为待复审且明确不部署的运行时差异→跳过部署、未备份/未重启；清理 preview matched=4 未删除；research 12-24 未到期；无 ready 自动任务",
+    "next": "等 C1 R3-V7/F1-S1 复审；不部署/不切库/未解冻/不推广/R4；live e1e02cd；下一检查点 18:05；research 12-24"
   },
-  "waitingUntil": "C1 R3-V7/F1-S1 复审未回；下一检查点 2026-12-19T12:05:00+08:00 再核对",
+  "waitingUntil": "C1 R3-V7/F1-S1 复审未回；下一检查点 2026-12-19T18:05:00+08:00 再核对",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -597,15 +597,15 @@
   },
   "r2ReviewPending": true,
   "lastDeployCheck": {
-    "at": "2026-12-19T00:16:00+08:00",
-    "main": "123ba90",
+    "at": "2026-12-19T12:05:00+08:00",
+    "main": "01b6955",
     "live": "e1e02cd",
     "runtimeDiff": "122 runtime files (R3-V3..R3-V7 + F1-S1; pending C1 review; explicit no-deploy scope)",
     "deployed": false,
-    "reason": "R3-V7 与 F1-S1 均待 C1 复审；用户对两项任务逐次授权仅隔离验收/修正（不部署/不切库/未解冻/不推广/R4）；F1 ScopeReview deployment_authorized:false；不在 AUTONOMY-PLAN 模块能力授权范围；r2ReviewPending=true；live e1e02cd 不变，未备份/未重启"
+    "reason": "R3-V7/F1-S1 仍待 C1 复审；两项任务授权均明确仅隔离修正/验收（不部署/不切库/未解冻/不推广/R4）；F1 ScopeReview deployment_authorized:false；不在 AUTONOMY-PLAN 范围；无用户新部署指令；live e1e02cd 不变，未备份/未重启"
   },
   "cleanupPreview": {
-    "at": "2026-12-19T00:16:00+08:00",
+    "at": "2026-12-19T12:05:00+08:00",
     "dryRun": true,
     "status": "approved",
     "olderThanMin": 10080,
@@ -825,29 +825,29 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-19T00:16:00+08:00",
+    "at": "2026-12-19T12:05:00+08:00",
     "deployment": "skipped",
-    "reason": "R3-V7/F1-S1 待 C1 复审 + 任务范围明确不部署（不切库/未解冻/不推广/R4）；F1 ScopeReview deployment_authorized:false；不在 AUTONOMY-PLAN 范围；r2ReviewPending=true；无新用户部署指令；live e1e02cd 不变；未备份/未重启",
+    "reason": "R3-V7/F1-S1 待 C1 复审 + 明确不部署范围（不切库/未解冻/不推广/R4）；F1 ScopeReview deployment_authorized:false；不在 AUTONOMY-PLAN 范围；无新部署指令；live e1e02cd 不变；未备份/未重启",
     "gates": {
-      "canRun": true,
-      "mode": "available",
+      "canRun": false,
+      "mode": "reserved",
       "leases": 0,
       "pending": 0,
-      "tasks": 797,
-      "health": "ok commit=e1e02cd pid=43992 uptimeSec=78186"
+      "tasks": 820,
+      "health": "ok commit=e1e02cd pid=43992 uptimeSec=120717"
     },
     "exchange": {
       "outboxLatest": "20261218_Arbiter_C1_F1_ScopeReview_v1.md (12-18 22:35)",
-      "c1R3V7Review": "not received as of 00:16",
-      "c1F1S1Review": "not received as of 00:16"
+      "c1R3V7Review": "not received as of 12:05",
+      "c1F1S1Review": "not received as of 12:05"
     },
     "ci": {
-      "latest": "50335744726 123ba90 in_progress",
+      "latest": "50335998296 01b6955 success",
+      "123ba90": "50335744726 success",
       "1f6deb4": "50332662443 success",
-      "931b0bf": "50332802609 success",
-      "11346c4": "50332865343 success"
+      "931b0bf": "50332802609 success"
     },
-    "main": "123ba90",
+    "main": "01b6955",
     "live": "e1e02cd",
     "worktree": "clean",
     "research": "nextAt=2026-12-24T12:05:00+08:00 未到期"
