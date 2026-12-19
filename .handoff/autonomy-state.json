@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T15:00:00+08:00",
+  "updatedAt": "2026-12-19T18:10:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-f1-root-cause-study-submitted-wait-c1",
+  "currentPhase": "c1-root-cause-study-reviewed-wait-user-design-revision",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T15:00:00+08:00",
-    "summary": "用户要求 R3/F1 根因与根治方案专项调查（只读/设计）→ 两份报告已写 INBOX：R3（v1 生命周期迁移缺失+职责混合+资源口径分叉+异常/记录/文档漂移；推荐 Hold+RestoreAttempt+Lease.Purpose+统一资源 staged）；F1（三份设置状态+无版本/无统一读写，nsettings/整份保存/外部 writer/恢复同类；推荐 scoped ServerSettingsStore + 只增 settingsRevision/scanComplete）；提交回执+handoff/state；未改产品源码/测试/配置/文档/DB；未跑测试/构建/真实进程/外发/部署；[F]/[S]/[H] 已标；等 C1 独立复审/用户裁定",
-    "next": "等 C1 对两份根因报告独立复审；用户裁定路线/范围/用户待决项；未获授权前不实施/不验证/不部署；live e1e02cd"
+    "at": "2026-12-19T18:10:00+08:00",
+    "summary": "18:05 检查点：C1 根因复审到达——R3 design_revision_required（四条件：跨轮可辨认 P1/结果与重试分离/持久化位置/兼容行为；资源数字裁决/额度责任选择）；F1 conditional_design_acceptance（B 五规则：确认态与草稿/完整设置默认重建/版本-扫描-恢复分离/三代完整度/发送前复核+最小判别实验）；两件均 implementation/validation/deployment/promotion=false；已写接收回执/state/handoff；未改产品/未跑实验/未部署；live e1e02cd；leases=0/pending=1 非本任务；cleanup preview 4/0；CI success；等用户裁定",
+    "next": "等用户裁定 R3 设计修订/F1 五规则与最小判别实验/是否授权下一步；未获授权前不改代码/不跑实验/不部署；live e1e02cd；下一检查点次日 00:05"
   },
-  "waitingUntil": "C1 对 R3/F1 根因专项调查与方案设计独立复审；用户最终裁定；未授权实施/验证/部署",
+  "waitingUntil": "等用户按 C1 复审意见裁定：R3 设计修订（四条件/资源/额度责任）/F1 五规则与最小判别实验；未授权实施/验证/部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -825,32 +825,31 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-19T12:05:00+08:00",
+    "at": "2026-12-19T18:05:00+08:00",
     "deployment": "skipped",
-    "reason": "R3-V7/F1-S1 待 C1 复审 + 明确不部署范围（不切库/未解冻/不推广/R4）；F1 ScopeReview deployment_authorized:false；不在 AUTONOMY-PLAN 范围；无新部署指令；live e1e02cd 不变；未备份/未重启",
+    "reason": "R3/F1 设计复审已回但仅设计阶段（implementation/validation/deployment=false）；用户此前明确不部署/不切库/未解冻/不推广/R4；且 pending=1；live e1e02cd 不变；未备份/未重启",
     "gates": {
       "canRun": false,
       "mode": "reserved",
       "leases": 0,
-      "pending": 0,
-      "tasks": 820,
-      "health": "ok commit=e1e02cd pid=43992 uptimeSec=120717"
+      "pending": 1,
+      "tasks": 828,
+      "health": "ok commit=e1e02cd pid=43992 uptime=142317"
     },
+    "pending": "task-2befa10c kind=image 非本次任务未动",
     "exchange": {
-      "outboxLatest": "20261218_Arbiter_C1_F1_ScopeReview_v1.md (12-18 22:35)",
-      "c1R3V7Review": "not received as of 12:05",
-      "c1F1S1Review": "not received as of 12:05"
+      "outboxLatest": "20261219_Arbiter_C1_F1_RootCauseStudy_Review_v1.md (14:42)",
+      "c1R3StudyReview": "received 14:41",
+      "c1F1StudyReview": "received 14:42"
     },
     "ci": {
-      "latest": "50335998296 01b6955 success",
-      "123ba90": "50335744726 success",
-      "1f6deb4": "50332662443 success",
-      "931b0bf": "50332802609 success"
+      "latest": "50454961162 21b8169 success"
     },
-    "main": "01b6955",
+    "main": "21b8169",
     "live": "e1e02cd",
     "worktree": "clean",
-    "research": "nextAt=2026-12-24T12:05:00+08:00 未到期"
+    "cleanupPreview": "matched=4 deleted=0 dryRun=true",
+    "research": "nextAt=2026-12-24 未到期"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1212,7 +1211,7 @@
     }
   },
   "rootCauseStudy": {
-    "status": "submitted-wait-c1",
+    "status": "c1-reviewed-wait-user-design-revision",
     "date": "2026-12-19",
     "authorization": "用户 2026-12-19 根因及全局影响专项调查与根治方案设计（仅调查/设计）",
     "reports": [
@@ -1228,6 +1227,46 @@
     "deployed": false,
     "implementationAuthorized": false,
     "c1Review": "pending",
-    "userDecision": "pending"
+    "userDecision": "pending",
+    "c1ReviewR3": {
+      "file": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261219_Arbiter_C1_R3_RootCauseStudy_CrossReview_v1.md",
+      "sha256": "8A61BF6E5F4C7395BA0C73A38C5F588CA944CA7F238BD33292B77DD7B7C7C409",
+      "decision": "design_revision_required",
+      "reviewedCommit": "d92bb5b",
+      "conditions": [
+        "cross-round completion identifiable (conditional P1): attempt/round token auth for repay-start/lease/renew/release/cancel/done; same-round replay returns result; different round rejected; old ID-only ambiguous pause/verify",
+        "separate execution end/result/retry eligibility: due must not re-dispatch old pollers after unknown/failed; expired no authorization; reclaimed unknown verify; confirmed failed+stopped manual retry; abandon vs release reserve; constrain legacy write paths",
+        "persistence location/identity: state JSON top-level not auto-saved; terminal in Debt lost on row removal; evaluate event table vs minimal result table; restore rolls back IDs/permits invalid; no direct downgrade without read/write proof",
+        "compatibility behavior+payload: exact key sets/nested debt; enhanced query explicit; old default ok stays; 409 marks only explicit paths; tookDebts/handoff only actual borrowing, not active attempts"
+      ],
+      "resourceRuling": "release quota may retain restore responsibility; old holds/explicit guarantees keep promise; new normal confirmed-failed/no-residual/no-guarantee default pending-retry and release quota; unknown no default; 10/6/6 example; card 6/5 uses 5+0.5 not 2GB headroom; empty gpu=0 service may still need slot; unknown/empty kind classify first; free-slots slots vs GB",
+      "implementationAuthorized": false,
+      "validationAuthorized": false,
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false
+    },
+    "c1ReviewF1": {
+      "file": "D:\\AI\\GPT-EXCHANGE\\OUTBOX\\GPT_TO_DSH\\20261219_Arbiter_C1_F1_RootCauseStudy_Review_v1.md",
+      "sha256": "8477DE54DBD65C076B3BEF88B86C734F99DE5AC3103DFF9C0DCFF70EC3E0406A",
+      "decision": "conditional_design_acceptance",
+      "reviewedCommit": "d92bb5b",
+      "rules": [
+        "confirmed settings vs drafts separate: single in-flight write; keep intermediate confirmed success; timeout/unknown mark unverified+readback; no blind full save without baseline; full save only changed writable fields",
+        "full settings rebuilt from defaults; omitted flags default on; partial scan response not whole settings/revision; mismatch refresh full settings first; initial unknown no first-silence consumption",
+        "settings version vs scan order vs restore generation separate: server version persisted in same tx/read; client seq not external order; register/ignore invalidate older scans; restart/restore invalidate versions; single desktop ordered writes first; cross-window same-field requires conditional/explicit conflict",
+        "scan completeness three generations: no scanEnabled display only; scanEnabled w/o scanComplete compat accepted rules mark unknown; explicit complete only complete seeds/notifies; truncated/unknown display+reason; cache retains completeness; distinguish normal/truncation/iteration fail; empty array valid; bad rows before callback; low-confidence normal rows still display",
+        "before notification check still-valid settings: stop not-yet-started sends after change; desktop notify missing NotifyEnabled check vs server WeChat; preserve scan-off no enumerate/seen; total-notify-off seen rules; first empty silent; new eligible once; strict flags/low-to-high/200/3/lang"
+      ],
+      "experiments": [
+        "write/readback old-close late after new-open and reverse; dedicated fail then full save success; two consecutive writes first success then reject; server committed but client timeout",
+        "same-version scans reversed; register/session-ignore success then old result returns; old settings-version notify poll late",
+        "restore/mixed version rollback, omitted fields, newer scan before full settings, old desktop & three generation responses, continuous partial scans, bad rows vs real empty array",
+        "channels/external write: external changes one field local saves another; same-field conflict; multi notifications mid-close; scan-off vs notify-off; count center/in-app/system/wechat stub calls"
+      ],
+      "implementationAuthorized": false,
+      "validationAuthorized": false,
+      "deploymentAuthorized": false,
+      "promotionAuthorized": false
+    }
   }
 }
