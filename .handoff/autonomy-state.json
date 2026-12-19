@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T22:55:00+08:00",
+  "updatedAt": "2026-12-19T23:15:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r3-f1-designv2-isolated-verification-submitted-wait-c1",
+  "currentPhase": "r3-designv3-targeted-verification-submitted-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-19T22:55:00+08:00",
-    "summary": "按用户 22:08 新授权完成 R3/F1 第二轮设计修订 v2 + 最小隔离验证：R3 Design_v2（AttemptID/LeaseID/Owner/token/Epoch 跨轮核对、结果/重试分离、结果表+恢复 epoch、资源显式 RestoreRequirement/额度与义务分离、精确键集/旧接口边界）+ R3 参考模型 60/0；F1 Design_v2（confirmed/draft/单写/回读、完整设置默认重建、settingsRevision/扫描/恢复代次、三代完整度、发送前复核）+ F1 参考模型 46/0；四份报告+提交回执入 INBOX；evidence 脚本/日志带 SHA256；未改产品/未接触生产/未部署；[设计参考模型非产品通过]；等 C1 独立复审/用户裁定；task-12a2ca8e pending 未用；live e1e02cd",
-    "next": "等 C1 对 4 份 v2/验证报告独立复审；用户裁定是否进入实施/是否只读审计生产/旧消费者；未获授权前不实施/不验证真实环境/不部署；live e1e02cd"
+    "at": "2026-12-19T23:15:00+08:00",
+    "summary": "按 C1 R3 复审与用户 22:23 指示完成 R3 定向补件：Design_v3（R3-A 最新/当前/无后继+强制凭据+取消未停/停止未知+迟到旧轮拒绝；R3-B 恢复边界 ReviewRequired/verify_hold/ForceNewProtocol/旧协议 legacy 限定/三快照；R3-C full_admit 复合资源+失败零变更；证据口径修正）；v3 参考模型 BEFORE 8 条旧 v2 反例、AFTER 59/0；v2 原件保留；写回执 + state/handoff；F1 按指示分开未混入；未改产品/未接触生产/未部署；live e1e02cd",
+    "next": "等 C1 对 R3 Design_v3/定向验证 v2 复审；F1 另件按复审三路径补证（不混入 R3）；R4 待 C1 验收 R3 后实施候选版；未获授权前不实施/不部署"
   },
-  "waitingUntil": "C1 对 R3/F1 Design_v2 + 最小隔离验证报告独立复审；用户最终裁定是否进入实施；实施/部署/生产审计均未授权",
+  "waitingUntil": "C1 对 R3 Design_v3 + 定向验证 v2 独立复审；F1 按用户指示分开另行补证；R4 由 C1 验收 R3 通过后实施候选版再交 A-1 独立审核；未授权改产品/生产/部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -825,21 +825,16 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-19T22:55:00+08:00",
+    "at": "2026-12-19T23:15:00+08:00",
     "deployment": "skipped",
-    "reason": "本轮授权仅设计修订+最小隔离验证；仍禁止改产品/接触生产/部署；live e1e02cd 不变；未备份/未重启",
-    "gates": {
-      "live": "e1e02cd",
-      "leases": 0,
-      "pending": 2,
-      "pendingIds": [
-        "task-2befa10c（image，非本任务，未动）",
-        "task-12a2ca8e（本验证 verify，保留时段 pending；manual 被忽略；未被用于执行/acquire）"
-      ],
-      "main": "d8a08ee",
-      "worktree": "clean"
-    },
-    "verification": "纯 Python 参考模型秒级（无 GPU/前台/网络）；未跑产品测试/构建；未用重任务租约；未部署"
+    "reason": "本轮仅 R3 设计修订+参考模型定向补件；不改产品/不碰生产/不部署；live e1e02cd 不变",
+    "live": "e1e02cd",
+    "main": "d37f4b3",
+    "pending": [
+      "task-2befa10c（image，非本任务，未动）",
+      "task-12a2ca8e（本验证 verify，保留时段 pending；未用于执行/acquire）"
+    ],
+    "f1": "separate pending"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1286,13 +1281,46 @@
       },
       "c1Review": "pending",
       "userDecision": "pending"
+    },
+    "r3V3": {
+      "status": "submitted-wait-c1",
+      "date": "2026-12-19",
+      "in_reply_to": "20261219_Arbiter_C1_R3_DesignV2_VerificationReview_v1.md（SHA256 3703CB42C90CA0E33DC289CAC22AE7453EF4E7F16F32EB27D9B1DC0F3AD4A3DB）",
+      "reports": {
+        "design": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261219_Arbiter_A1_R3_Design_v3.md",
+        "verification": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261219_Arbiter_A1_R3_IsolatedVerification_v2.md",
+        "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261219_Arbiter_A1_R3_DesignV3_TargetedVerification_Receipt_v1.md"
+      },
+      "hashes": {
+        "design": "19B0F04AF231925C3577E38A2633927DDB662895C6ACEB2DB103A3778CA1E158",
+        "verification": "6E3B665F3FBF33C336D0EB6935D905677895A7F57D5A24F0B93C61B16ABD832C"
+      },
+      "verification": {
+        "after": "R3V3_RESULT pass=59 fail=0",
+        "before": "8 old-v2 counterexamples (not counted)",
+        "artifacts": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r3v3-isolated-harness.py|r3v3-isolated.log",
+        "old_v2_preserved": true
+      },
+      "changes": [
+        "R3-A: latest/current/no-successor authority; mandatory attemptId+leaseId+owner/token+epoch+ok; missing/partial 400 no legacy fallback; resolve only latest unknown non-active; cancel intent != stopped; stop-unknown keeps lease active/current; late old resolve/done/abandon 409 no-write; legacy only own rounds; old direct positive/repeat 404 preserved",
+        "R3-B: ReviewRequired on every non-closed hold after restore/rollback/recover (incl. pre-claim open empty history); epoch rotate + active attempts invalidated; due/old/new writes paused; verify_hold no_effect/external_effect/abandoned; ForceNewProtocol for external effect; three snapshots old/new messages + starts; legacy attempts only old reuse/complete",
+        "R3-C: full_admit checks global VRAM+2GB, RAM+2GB, GPU slots/target card occupancy+free+2GB, combined requirements; no mutation on fail; 5 negatives (card4/global12/req5, service 0 slot, RAM low, card occupied, combined RAM) + 6/5 held positive + released sufficient positive + 10/6/6 no phantom",
+        "evidence: exact error codes/no side effects; Store commit/discard/reload/new instance; terminal replay/mismatch; BEFORE 8 old counterexamples preserved"
+      ],
+      "c1Review": "pending",
+      "r4": "C1 accepts R3 then implements candidate R4; A-1 independent audit afterwards per user 22:23"
+    },
+    "f1SecondRound": {
+      "status": "not_started_separate",
+      "note": "用户 22:23 指示先补 R3、F1 分开处理；F1 复审三路径（F1-A 真实旧报文混版、F1-B 同代重启/回退/迟到写入、F1-C 从发送入口验证中途关闭）待另件补证，不混入 R3 验收",
+      "review": "20261219_Arbiter_C1_F1_DesignV2_VerificationReview_v1.md"
     }
   },
   "authorization": {
-    "scope": "R3/F1 第二轮设计修订 + 最小隔离验证（用户 2026-12-19 22:08）",
+    "scope": "先补 R3：按 C1 R3 复审修订设计与隔离模型，保留反例及修前修后证据，R3 做完即回交 C1（用户 2026-12-19 22:23）；F1 分开处理；不改产品/不碰生产/不部署；R4 由 C1 验收 R3 后实施候选版再交 A-1 独立审核",
     "productModification": false,
     "productionAccess": false,
     "deployment": false,
-    "note": "仍禁止修改产品、接触生产或部署；本授权不包含实施/生产审计/切库/解冻/推广/R4"
+    "r4": false
   }
 }
