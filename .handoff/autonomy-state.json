@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T13:13:45+08:00",
+  "updatedAt": "2026-12-20T14:01:46+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r4-candidate-z31-review-submitted-wait-c1",
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T13:13:45+08:00",
-    "summary": "按 Z31 卡完成独立复审：manifest 9BAC0C4F…/patch 09A0B0C9…/ZIP 3A187948…；临时副本 check_inputs 189/identity 45/97/13；独立封存 audit PASS 870/865/3×50/3×500/双架构；静态确认 Z31 仅 4 文件变化、Z29-UI-1 逐 ID 集合快照修复成立、Firefox 固定 503 模板+data icon+仅离线页 img-src data: 设计可接受；结论隔离候选有条件接受（静态），真实集成/实体手机/生产未通过/未验证；全量独立 Go/浏览器/解包因 canRun=false/task-6ab30deb pending 未完成；未改 C1/产品/未部署；F1 未审",
-    "next": "资源门禁允许后按 RERUN 独立全量复跑 Z31；等 C1/用户处置真实集成/实体手机/生产边界"
+    "at": "2026-12-20T14:01:46+08:00",
+    "summary": "按 A0 建议卡修复 GPU 进程显存观测口径：Local Usage 主口径 localMiB，Dedicated 改名 dedicatedCommittedMiB（WDDM commit/预约，不是实占），排序/UI/docs/PENDING 同步；实测脚本 exit0/47 进程/Overlay Local 76.74 vs commit 3200.5；Go 包编译+JS 语法通过；未跑真实浏览器/全量（保留时段）；未部署；main 077abd3",
+    "next": "谷时/门禁允许后跑 internal/api 与 UI 回归；提醒 A7 下游改用 localMiB/dedicatedCommittedMiB；其他待办（Z31 独立全量、真实集成、实体手机）未变"
   },
   "waitingUntil": "C1/用户处置 Z31 审核后续：独立全量复跑待资源门禁（canRun=false，task-6ab30deb pending；保留时段至24:00）；真实产品集成/实体手机/生产推广未验证；未授权改产品/合并/部署",
   "blockedReason": null,
@@ -1626,5 +1626,16 @@
     "deploy": "skipped",
     "reason": "pending tasks block deploy gate; main ahead of live includes prior merged product work but not independently verified in this round; Z29 candidate isolated not merged; no deploy",
     "waitingFor": "C1/用户处置 Z29 complete review (P1 Z29-UI-1, P3 Firefox favicon, real integration gates); full independent rerun blocked by task-6ab30deb pending/reserved until 24:00 or desktop approval"
+  },
+  "gpuProcessMemoryFix": {
+    "at": "2026-12-20T14:01:46+08:00",
+    "commit": "077abd3",
+    "source": "A0 suggestion card 20261220-1357-gpu-process-memory-semantics.md; PENDING-FIXES P2 marked [x]",
+    "changes": [
+      "scripts/gpu-process-memory.ps1: add Local Usage -> localMiB primary; rename dedicatedMiB -> dedicatedCommittedMiB; sort by localMiB; add commitTotalMiB/adapterTotalMiB/commitWarning",
+      "internal/api/local_models_gpu.go comment; internal/api/local_models_ui.go GPU display local-first with commit/shared supplement; docs/LOCAL-MODELS.md §12"
+    ],
+    "verification": "powershell.exe 5.1 script exit0 ok=true 47 processes; NVIDIA Overlay local=76.74 dedicatedCommit=3200.5; current commitTotal 5590.85<adapter 24463 so warning null; go test ./internal/api -run '^$' pass; node --check embedded JS pass",
+    "not_done": "real browser UI/full regression not run (reserved); no deploy; live e1e02cd; pending tasks 3"
   }
 }
