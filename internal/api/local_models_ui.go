@@ -27,7 +27,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 th{color:#6b7280;font-weight:600}button{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;margin:2px}
 button.primary{background:#2563eb;color:#fff;border-color:#2563eb}button.danger{color:#b91c1c;border-color:#fca5a5}
 input,select{padding:5px 8px;border:1px solid #d1d5db;border-radius:6px;margin:2px}
-pre{background:#111827;color:#d1fae5;padding:10px;border-radius:8px;overflow:auto;font-size:12px;max-height:220px}
+  pre{background:#111827;color:#d1fae5;padding:10px;border-radius:8px;overflow:auto;font-size:12px;max-height:220px}
+  #gpu{white-space:pre-wrap;overflow-wrap:anywhere}
 .muted{color:#6b7280;font-size:12px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 </style></head><body>
 <h1>本地模型管理</h1>
@@ -47,8 +48,8 @@ pre{background:#111827;color:#d1fae5;padding:10px;border-radius:8px;overflow:aut
 <button class="danger" onclick="stopModel()">停止/释放</button>
 </div><pre id="out">等待操作</pre></div>
 <div class="card"><h3>持有者</h3><pre id="holders">无</pre></div>
-  <div class="card"><h3>GPU 进程显存（WDDM best-effort；按 Local 实际驻留排序）</h3><pre id="gpu">点击上方按钮读取</pre>
-  <div class="muted">注意：Local = 实际驻留（主口径）；Dedicated commit = WDDM 预约量，可能超过整卡，不是实占；Shared = 共享系统内存。不是 nvidia-smi 账本；不能强制关闭 sysmem fallback。</div></div>
+  <div class="card"><h3>GPU 进程显存（WDDM best-effort；Local 本地段计数优先）</h3><pre id="gpu">点击上方按钮读取</pre>
+  <div class="muted">Local = 本地段进程计数，优先参考（不保证所有驱动下精确等于物理驻留）；Dedicated Usage = 原计数，可能偏高（不是实测 commit 预约量）；Shared = 原计数。缺项显示未知，真实 0 保留；容量未对齐，不做动态超限告警；仅观测，不是 nvidia-smi 账本，不能强制关闭 sysmem fallback。</div></div>
 <script>
 const API = location.origin;
 async function call(path, opt) {
@@ -94,22 +95,49 @@ async function loadHolders() {
     document.getElementById('holders').textContent = rows.length ? JSON.stringify(rows, null, 2) : '无';
   } catch(e) { document.getElementById('holders').textContent = String(e); }
 }
-  async function loadGPU() {
-    try {
-      const j = await call('/api/local-models/gpu-processes');
-      const rows = Array.isArray(j.processes) ? j.processes.slice() : [];
-      rows.sort((a, b) => (Number(b.localMiB) || 0) - (Number(a.localMiB) || 0)
-        || (Number(b.dedicatedCommittedMiB ?? b.dedicatedMiB) || 0) - (Number(a.dedicatedCommittedMiB ?? a.dedicatedMiB) || 0));
-      const lines = [];
-      if (j.note) lines.push(j.note);
-      if (j.commitWarning) lines.push('警告：' + j.commitWarning);
-      if (!rows.length) lines.push('没有返回进程记录。');
-      rows.forEach(p => {
-        const commit = p.dedicatedCommittedMiB ?? p.dedicatedMiB ?? '?';
-        lines.push((p.process || '?') + ' (pid ' + p.pid + ')  Local ' + (p.localMiB ?? '?') + ' MiB  |  Dedicated commit ' + commit + ' MiB  |  Shared ' + (p.sharedMiB ?? '?') + ' MiB');
-      });
-      document.getElementById('gpu').textContent = lines.join('\n');
-    } catch(e) { document.getElementById('gpu').textContent = String(e); }
-  }
+    async function loadGPU() {
+      try {
+        const j = await call('/api/local-models/gpu-processes');
+        if (!j || j.ok !== true || !Array.isArray(j.processes)) {
+          document.getElementById('gpu').textContent = '采样失败：接口返回结构无效，未显示样本。';
+          return;
+        }
+        const num = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : null;
+        const rows = j.processes.map((p, idx) => ({
+          p, idx, local: num(p.localMiB),
+          ded: num(p.dedicatedUsageMiB ?? p.dedicatedMiB ?? p.dedicatedCommittedMiB)
+        }));
+        rows.sort((a, b) => {
+          const al = a.local !== null ? 1 : 0, bl = b.local !== null ? 1 : 0;
+          if (al !== bl) return bl - al;
+          if (a.local !== null && b.local !== null && a.local !== b.local) return b.local - a.local;
+          const ad = a.ded !== null ? 1 : 0, bd = b.ded !== null ? 1 : 0;
+          if (ad !== bd) return bd - ad;
+          if (a.ded !== null && b.ded !== null && a.ded !== b.ded) return b.ded - a.ded;
+          const ap = Number(a.p.pid), bp = Number(b.p.pid);
+          if (Number.isFinite(ap) && Number.isFinite(bp) && ap !== bp) return ap - bp;
+          return a.idx - b.idx;
+        });
+        const lines = [];
+        if (j.note) lines.push(j.note);
+        if (j.partial) lines.push('部分计数器不可用或样本无效：缺项显示“未知”，详见 counters。');
+        if (rows.length && rows.every(r => r.local === null)) lines.push('Local 不可用：当前按 Dedicated Usage 原计数（可能偏高）排序，不能当实占。');
+        if (j.commitWarning) lines.push('警告：' + j.commitWarning);
+        if (!rows.length) {
+          lines.push('空列表：本次成功采样未返回 GPU 进程记录（不代表零占用）。');
+        }
+        rows.forEach(r => {
+          const p = r.p;
+          const local = r.local === null ? '未知' : r.local + ' MiB';
+          const ded = r.ded === null ? '未知' : r.ded + ' MiB';
+          const shared = num(p.sharedMiB) === null ? '未知' : p.sharedMiB + ' MiB';
+          lines.push((p.process || '?') + ' (pid ' + p.pid + ')  Local（本地段计数） ' + local + '  |  Dedicated Usage 原计数（可能偏高） ' + ded + '  |  Shared ' + shared);
+          if (p.localStatus === 'partial' || p.dedicatedUsageStatus === 'partial' || p.sharedStatus === 'partial') {
+            lines.push('  注：该进程有部分适配器样本不可用。');
+          }
+        });
+        document.getElementById('gpu').textContent = lines.join('\n');
+      } catch(e) { document.getElementById('gpu').textContent = '采样失败：' + String(e); }
+    }
 loadModels(); loadHolders();
 </script></body></html>`

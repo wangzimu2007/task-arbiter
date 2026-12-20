@@ -106,10 +106,41 @@ GUI 未实现；CLI/API 是当前验收入口。
 
 ## 12. GPU per-process best-effort
 
-- `GET /api/local-models/gpu-processes` 读 Windows `GPU Process Memory` 的 **Local（物理驻留，主口径）**、Dedicated（WDDM commit/预约量，不是实占）与 Shared（共享系统内存）计数器。
-- 响应字段：`localMiB`（Local Usage；排序/展示主口径）、`dedicatedCommittedMiB`（Dedicated Usage；**预约/commit 量，可超过整卡，不是实占**）、`sharedMiB`。旧字段 `dedicatedMiB` 已改名；下游不得再把 Dedicated 当实际占用。响应另含 `commitTotalMiB`/`adapterTotalMiB`/`commitWarning`：当 Σ Dedicated commit 超过适配器总量时提示高估。
-- 实测 `NVIDIA Overlay` 的 Dedicated 预约约 3.47 GB，而实际 Local 驻留约 102 MB；`dwm` 等实例会报出超过整卡容量的值；这是 WDDM overcommit/计数器语义造成的**假高**，不是共享显存。
-- 结论：只能用于观测/告警/辅助排查；实际总量看 `nvidia-smi` / `GPU Adapter Memory`。不能替代 `nvidia-smi` 总空闲账本，也不能强制关闭 NVIDIA sysmem fallback。
+- `GET /api/local-models/gpu-processes` 读 Windows `GPU Process Memory` 的 Local/Dedicated/Shared 计数器（单位 **MiB**，保留 2 位小数）；按 **PID + LUID + 物理节点 + 计数器** 对齐，同一实例名去重，先按原始字节汇总（跨卡/多实例），最后再舍入。每个 PID 一行，`adapters[]` 附分卡明细（LUID、physicalNode、分项 MiB；缺项为 null）。
+- **字段语义（不夸大）**：`localMiB` = Local Usage 本地段进程计数，**优先参考**，不保证所有驱动下精确等于物理驻留；`dedicatedUsageMiB` = Dedicated Usage **原计数，可能偏高**，不是已测得的 commit/预约量；`sharedMiB` = Shared Usage 原计数。`localStatus`/`dedicatedUsageStatus`/`sharedStatus` 取 `ok|partial|unknown`：真实 0 是 0 + `ok`；缺项是 `null` + `unknown`/`partial`，不伪造整卡值。
+- **迁移兼容（至少保留一个周期）**：`dedicatedMiB` 是旧字段名，始终与 `dedicatedUsageMiB`/Dedicated 原读数同值，绝不指向 Local；脚本与 HTTP 都会补齐。旧脚本只给 `dedicatedMiB` 仍可读，新脚本也保留该别名。下游（如 A7）改读 `localMiB`，缺值显示未知，**不得回退用 Dedicated 当实占**；确认迁移完成后再按版本移除旧字段。`dedicatedCommittedMiB` 不再作为规范字段；若旧响应含它，HTTP 归一化为 `dedicatedUsageMiB`。
+- **降级/失败**：三项计数器分项读取；某项缺失/不可用只把该分项置 null 并标 `partial`/`unknown`，其余有效分项保留；缺项不等于实测 0。全部不可用脚本退出 2、HTTP 503；成功但空枚举 `processes:[]` 表示“未返回记录”，不表示零占用。HTTP 对无效 200 内容（非对象、缺/非数组 processes、ok=false、非法数值等）校验后返回 503 `gpu_counters_invalid`。当前只保证本机实测的 PowerShell 5.1 计数器路径；未声称覆盖所有 Windows 语言/驱动/机型。
+- **排序/页面**：Local 有值（含真实 0）的行优先、Local 降序，随后 Dedicated Usage 降序、PID 升序；Local 未知的行排在已知/0 之后。旧响应无 Local 时明确显示“Local 不可用，按 Dedicated Usage 参考值排序”；异常结构/失败显示采样失败，不伪装为空列表；说明文字可换行。
+- **容量/告警**：本版去掉同步 `nvidia-smi` 调用与首卡容量比较；`adapterTotalMiB`/`commitWarning` 均为 **null**，不做跨卡/多进程合计的动态超限告警。`dedicatedUsageTotalMiB` 仅在 Dedicated 分项完整且各进程均有有效值时给出（否则 null），仅作原计数汇总、不得据此推算物理占用或超卖。
+- 实测 `NVIDIA Overlay` 的 Dedicated 原计数约 3200.50 + 265.40 MiB = **3465.90 MiB（约 3.38 GiB）**，同刻 Local 约 102 MB；`dwm` 等实例会报出超过整卡容量的值。这些是 WDDM 计数器语义造成的**可能偏高**，不能直接说成实占或精确 commit；也不是共享显存。
+- 结论：只能用于观测/告警/辅助排查；实际总量看 `nvidia-smi` / `GPU Adapter Memory`。不能替代 `nvidia-smi` 总空闲账本，也不能强制关闭 NVIDIA sysmem fallback；**不是准入/调度 gate**。
+
+迁移样例（字段名与空值）：
+
+```json
+{
+  "ok": true,
+  "partial": true,
+  "dedicatedUsageTotalMiB": null,
+  "adapterTotalMiB": null,
+  "commitWarning": null,
+  "counters": {
+    "local": {"available": true, "error": null, "samples": 2, "invalid": 0, "ignored": 0},
+    "dedicated": {"available": true, "error": null, "samples": 2, "invalid": 0, "ignored": 0},
+    "shared": {"available": false, "error": "counter unavailable", "samples": 0, "invalid": 0, "ignored": 0}
+  },
+  "processes": [{
+    "pid": 15624, "process": "NVIDIA Overlay",
+    "localMiB": 76.74, "localStatus": "ok",
+    "dedicatedUsageMiB": 3200.5, "dedicatedUsageStatus": "partial",
+    "dedicatedMiB": 3200.5,
+    "sharedMiB": null, "sharedStatus": "unknown",
+    "adapters": [{"luid": "0x00000000:0x00012f69", "physicalNode": 0, "localMiB": 76.74, "dedicatedUsageMiB": 3200.5, "sharedMiB": null}]
+  }]
+}
+```
+
+旧调用方读 `dedicatedMiB` 时仍是 Dedicated 原计数（上例 3200.5），不会读到 Local（76.74）；新调用方读 `localMiB` 作优先参考，缺值时显示未知而不是拿 Dedicated 回退。迁移一轮确认旧调用方已升级后，再按 API 版本移除 `dedicatedMiB`。
 ## 13. Generic holder（manual-engine）
 
 接口：
