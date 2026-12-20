@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T12:02:43+08:00",
+  "updatedAt": "2026-12-20T12:05:22+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r4-candidate-z29-complete-review-submitted-wait-c1",
@@ -825,11 +825,11 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-20T12:02:43+08:00",
+    "at": "2026-12-20T12:05:22+08:00",
     "deployment": "skipped",
-    "reason": "仅完整独立审核/报告；未获批准改产品/合并/部署；task-6ab30deb pending；live e1e02cd 不变",
+    "reason": "12:05 scheduled: pending=3 (task-2befa10c, task-12a2ca8e, task-6ab30deb) blocks deploy gate; Z29 isolated candidate not merged; live e1e02cd unchanged",
     "live": "e1e02cd",
-    "main": "3e53db3"
+    "main": "c880e26"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1570,5 +1570,24 @@
     "productionAccess": false,
     "deployment": false,
     "r4": false
+  },
+  "lastCheckpoint": {
+    "at": "2026-12-20T12:05:22+08:00",
+    "kind": "scheduled-12:05",
+    "cards": "no new OUTBOX card",
+    "main": "c880e26",
+    "live": "e1e02cd",
+    "mode": "reserved",
+    "canRun": false,
+    "leases": 0,
+    "pending": 3,
+    "pendingIds": [
+      "task-2befa10c",
+      "task-12a2ca8e",
+      "task-6ab30deb"
+    ],
+    "deploy": "skipped",
+    "reason": "pending tasks block deploy gate; main ahead of live includes prior merged product work but not independently verified in this round; Z29 candidate isolated not merged; no deploy",
+    "waitingFor": "C1/用户处置 Z29 complete review (P1 Z29-UI-1, P3 Firefox favicon, real integration gates); full independent rerun blocked by task-6ab30deb pending/reserved until 24:00 or desktop approval"
   }
 }
