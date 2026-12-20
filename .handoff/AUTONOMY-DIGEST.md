@@ -110,3 +110,4 @@
 - 2026-12-20：GPU 观测发布前验证：干净源码副本 Wails 测试包已解包核对（含 scripts 脚本同源）；实际 Wails GUI 本地模式被已安装桌面单实例占用阻断（未关闭用户桌面）；bindings 标签测试构建冲突；live 仍 c88989a；等用户/C1/R5。
 - 2026-12-20：**R5 B4 独立复审（受限）**——verify.py 461/461、seal.py 1006；相对 Z31 12 文件改动静态复核，未发现新阻断级静态缺陷；资源门禁 reserved 未能独立跑 866/5400/兼容/CLI/三引擎/phoneqa（C1 results 仅自测引用）；风险：Firefox 首轮 2/50 点击超时原因未定、RecoveryCounts 负 free 的 P3 建议；未改产品/未部署。
 - 2026-12-20 18:05 检查点：health ok c88989a；reserved/canRun=false；leases=0、pending=1（task-ab33d235 R5 B4 独立全量复验待桌面批准）；live 已最新、main 仅 docs/state，无未部署产品差异；无新卡；不 acquire、不空转。
+- 2026-12-20：**R5 B4 独立全量复跑通过（RERUN 隔离范围）**——用户批准 task-ab33d235；新批 `R5-mynp9qc7`：866（698+168）全 pass、repeat 无 FAIL；extra 5400×2、compat 1712（96 预期/0 意外）、CLI21、walk、三引擎各 50（102/101/101 截图）、capacity/preview/workbench/touch、unpack accept/restart 全 exit0；Firefox 首次全过未复现 C1 首轮两次超时（根因未定 P3）；证据 678 文件/29.6MB；报告 DDD70995…；仅隔离合成通过，不合并部署；真实产品/生产未验。

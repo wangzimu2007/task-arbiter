@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T18:05:10+08:00",
+  "updatedAt": "2026-12-20T18:20:38+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r5-b4-full-rerun-pending-approval-wait",
+  "currentPhase": "r5-b4-independent-full-rerun-passed-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -470,11 +470,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T18:05:10+08:00",
-    "summary": "18:05 检查点：health ok c88989a；reserved/canRun=false；leases=0 pending=1（task-ab33d235 R5 B4 全量复验仍待桌面批准）；live 已是产品最新（c88989a），main 仅 docs/state；无新卡；未 acquire/未跑全量/未部署",
-    "next": "等用户批准 task-ab33d235 或空窗；批准后跑 R5 B4 全量；等 C1 复核"
+    "at": "2026-12-20T18:20:38+08:00",
+    "summary": "用户批准 task-ab33d235 后完成 R5 B4 独立全量复跑：新批 R5-mynp9qc7，run.py 866 全 pass/repeat 无 FAIL；extra 5400×2；compat 1712/96/0；CLI21；walk；三引擎各 50、capacity/preview/workbench/touch 全过；unpack accept/restart 过；Firefox 首次全过未复现超时；证据 678 文件/29.6MB；租约已 release；报告/回执已发；未改 C1/主仓/产品、未合并部署；仅 RERUN 隔离范围通过，真实产品/生产未验",
+    "next": "等 C1/甲方复核；Firefox 超时根因/负free P3 作为观察；不部署"
   },
-  "waitingUntil": "等用户在桌面端批准 task-ab33d235（R5 B4 独立全量复跑）；当前 reserved/canRun=false；批准/空窗后按 R5 RERUN.md 在全新隔离副本执行；不绕过",
+  "waitingUntil": "等 C1/甲方面对 R5 B4 独立全量通过报告的复核/后续；R4/F1/GPU 另案；不合并部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -1634,6 +1634,44 @@
         "physical Android/iOS/Harmony phone",
         "ARM64 actual run (static only)",
         "signed installer/update/migration/SBOM/license/real ops"
+      ]
+    },
+    "r5CandidateB4": {
+      "status": "independent_full_rerun_passed_isolated_scope",
+      "batch": "R5-mynp9qc7",
+      "independent_exe_sha256": "D1B58C2FD7D0BA356C9C0097CFFBD3E9D6C7D65EBAD14D2C148D48F5523F8261",
+      "rerunAt": "2026-12-20T18:20:38+08:00",
+      "lease": "lease-9c519acd / task-ab33d235（released，13.9min）",
+      "independentResults": {
+        "verify": "461/461",
+        "seal": "1006 files",
+        "run": "exit0 69.2s; unified 698 pass; ports 168 pass; repeats no FAIL",
+        "extra": "5400x2: pass1053 wait4347 secondDifferent81 afterRelease1053; TestR5Snapshot PASS",
+        "compat": "1712 samples; changed96 unchanged1616 unexpected[]",
+        "cli": "21 examples",
+        "walk": "exit0 7.0s; leases1 writes2",
+        "browser": {
+          "edge": "50/50 133.4s 102shots",
+          "firefox": "50/50 first pass 220.3s 101shots; no timeout reproduced",
+          "webkit": "50/50 246.1s 101shots"
+        },
+        "capacity": "6 each x3; 500 pending/50 rows/#51 same-name old click zero write only one/#500 search/revoke clears",
+        "preview": "x3 pass; 503 draft retained; stale ignored; zero changes; one current",
+        "workbench": "before/after x3 pass",
+        "touch": "x3 passed; approvalPosts=1; fullyVisible=true",
+        "unpack": "exit0 4.5s; delivery 8ed449... accept/restart pass"
+      },
+      "verdict": "R5 B4 isolated candidate independent full rerun passed (RERUN scope); not real product/production; not merged/deployed",
+      "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r5-b4-independent-rerun-R5-mynp9qc7 (678 files, 29.6MB)",
+      "report": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R5_CandidateB4_IndependentRerun_Report_v1.md",
+      "reportSha256": "DDD70995443396E6E26926056F7AC06838D02694654C12AF93B1D15AEEC2284B",
+      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R5_CandidateB4_RerunReceipt_v1.md",
+      "receiptSha256": "6F6512FC0E474F6EAE726C50730AC8AC393EFCF9F30C1FC95DCF552FE531BB8D",
+      "openObservations": [
+        "Firefox C1 first-round 2 click timeouts not reproduced; root cause unknown P3",
+        "RecoveryCounts negative freeRealGB P3 suggestion",
+        "C1-only accept.py/pages.cjs not independently run (not in review ZIP/RERUN; hardcoded self-test batch)",
+        "real native shell/auth/SQLite/executor/old-end/Harmony/production unverified (outside scope)"
       ]
     }
   },
