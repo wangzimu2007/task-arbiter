@@ -90,3 +90,9 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv → 3607 MiB / 2446
 
 - C1 回执 `20261220_Arbiter_C1_GPUProcessMemorySemantics_Revision2Review_v1.md`：**decision accept**，两项代码整改通过，范围内无剩余必改；建议 P2 记为“**代码复验通过，未部署**”；无需同版本重复定向交审；**deployment_authorized=false**。C1 独立：PS7.6.9 合成 32 组、Go 假命令/httptest 6+36、Edge 39 次点击；打包组装语句抽取/占位 ZIP 验证脚本随包与同源哈希；未验证实际 Wails 成品。
 - 剩余发布前事项（非本次代码必改）：实际交付物/受控安装环境（实际 Wails 成品、干净解压+其他 cwd、程序/脚本摘要与目录写权限）；正式分发建议限定可信安装路径或禁用 cwd 回退；受控服务核对真实启动目录；真实驱动挂死/跨机型矩阵；回退成对恢复并复验。未部署，live e1e02cd。
+
+## 发布前收尾（用户批准部署前，2026-12-20）
+
+- 按 C1 建议禁用 cwd 回退：`findGPUProcessScript` 只接受 exeDir\scripts\gpu-process-memory.ps1；`deploy-elevated.ps1` 重建 bin\arbiter.exe 后复制脚本到 bin\scripts；`package.ps1` 随包携带。
+- 完整 `go test ./internal/api -count=1` ok 42.828s；`go vet ./internal/api` exit0；脚本 BOM/解析通过。
+- 真实 Wails 测试构建阻断：`scripts/package.ps1` hardcode 门禁 112 处预存命中；Wails 生成 bindings/compile 时 `data/backups` ACL 拒绝；未修改 ACL/未绕过；真实便携成品仍未验证。用户已说该 bug 修完可以部署；待提交后按 deploy 门禁执行。

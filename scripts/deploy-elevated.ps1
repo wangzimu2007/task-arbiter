@@ -136,7 +136,12 @@ if ($req.rebuildService) {
     Log ("构建退出码={0} 输出={1}" -f $code, (($o | Select-Object -First 5) -join ' '))
     if ($code -ne 0) { AddStep 'build' $false 'go build 失败' }
     else {
-      Log '启动服务…'
+        $gpuScriptSrc = Join-Path $repo 'scripts\gpu-process-memory.ps1'
+        $gpuScriptDstDir = Join-Path $repo 'bin\scripts'
+        New-Item -ItemType Directory -Force -Path $gpuScriptDstDir | Out-Null
+        Copy-Item -LiteralPath $gpuScriptSrc -Destination (Join-Path $gpuScriptDstDir 'gpu-process-memory.ps1') -Force
+        Log 'GPU 观测脚本已复制到 bin\scripts（与 bin\arbiter.exe 同源）'
+        Log '启动服务…'
       & sc.exe start $svc | Out-Null
       for ($i=0; $i -lt 120; $i++) { if ((Get-Service $svc -ErrorAction SilentlyContinue).Status -eq 'Running') { break }; Start-Sleep -Milliseconds 250 }
       $healthy = $false

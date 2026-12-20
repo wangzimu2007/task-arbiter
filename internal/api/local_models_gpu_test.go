@@ -142,7 +142,7 @@ func TestGPUProcessesRunnerErrorAndMethod(t *testing.T) {
 	}
 }
 
-func TestFindGPUProcessScriptPrefersExecutableDir(t *testing.T) {
+func TestFindGPUProcessScriptRequiresExecutableDir(t *testing.T) {
 	root := t.TempDir()
 	exeDir := filepath.Join(root, "clean-unzip")
 	cwd := filepath.Join(root, "unrelated-cwd")
@@ -156,21 +156,21 @@ func TestFindGPUProcessScriptPrefersExecutableDir(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := findGPUProcessScript(exeDir, cwd)
+	got, err := findGPUProcessScript(exeDir)
 	if err != nil || got != exeScript {
 		t.Fatalf("exe-dir script should win: got=%q err=%v want=%q", got, err, exeScript)
 	}
 	if err := os.Remove(exeScript); err != nil {
 		t.Fatal(err)
 	}
-	got, err = findGPUProcessScript(exeDir, cwd)
-	if err != nil || got != cwdScript {
-		t.Fatalf("cwd fallback: got=%q err=%v want=%q", got, err, cwdScript)
+	// A scripts/ folder in the working directory must never be selected.
+	if _, err := findGPUProcessScript(exeDir); err == nil {
+		t.Fatalf("missing adjacent script must fail even when cwd has one: cwdScript=%q", cwdScript)
 	}
 	if err := os.Remove(cwdScript); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := findGPUProcessScript(exeDir, cwd); err == nil {
+	if _, err := findGPUProcessScript(exeDir); err == nil {
 		t.Fatalf("missing script must fail closed")
 	}
 }

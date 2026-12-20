@@ -25,29 +25,25 @@ var gpuProcessScriptRunner = func(ctx context.Context, script string) ([]byte, e
 
 var gpuProcessScriptLocator = resolveGPUProcessScriptPath
 
-// findGPUProcessScript prefers the script bundled next to the executable
-// (portable zip / controlled install). cwd fallback keeps the existing repo
-// service (bin\arbiter.exe launched from repo root) working until packaging is
-// fully rolled out. Each candidate is checked as a regular file.
-func findGPUProcessScript(exeDir, cwd string) (string, error) {
-	candidates := make([]string, 0, 2)
-	if exeDir != "" {
-		candidates = append(candidates, filepath.Join(exeDir, "scripts", "gpu-process-memory.ps1"))
+// findGPUProcessScript accepts only the script bundled next to the executable
+// (portable zip / controlled install). It deliberately has no cwd fallback:
+// an unrelated or attacker-writable working directory must not select the
+// PowerShell script. Packaging and the service deploy step copy the script
+// into <exeDir>\scripts\gpu-process-memory.ps1.
+func findGPUProcessScript(exeDir string) (string, error) {
+	if exeDir == "" {
+		return "", errors.New("executable directory unavailable for gpu-process-memory.ps1")
 	}
-	if cwd != "" {
-		candidates = append(candidates, filepath.Join(cwd, "scripts", "gpu-process-memory.ps1"))
+	candidate := filepath.Join(exeDir, "scripts", "gpu-process-memory.ps1")
+	info, err := os.Stat(candidate)
+	if err != nil || info.IsDir() {
+		return "", errors.New("gpu-process-memory.ps1 not found next to executable under scripts/")
 	}
-	for _, candidate := range candidates {
-		info, err := os.Stat(candidate)
-		if err == nil && !info.IsDir() {
-			abs, absErr := filepath.Abs(candidate)
-			if absErr != nil {
-				return "", absErr
-			}
-			return abs, nil
-		}
+	abs, err := filepath.Abs(candidate)
+	if err != nil {
+		return "", err
 	}
-	return "", errors.New("gpu-process-memory.ps1 not found next to executable or under scripts/")
+	return abs, nil
 }
 
 func resolveGPUProcessScriptPath() (string, error) {
@@ -55,8 +51,7 @@ func resolveGPUProcessScriptPath() (string, error) {
 	if exe, err := os.Executable(); err == nil {
 		exeDir = filepath.Dir(exe)
 	}
-	cwd, _ := os.Getwd()
-	return findGPUProcessScript(exeDir, cwd)
+	return findGPUProcessScript(exeDir)
 }
 
 func gpuMiBValue(v any) (float64, bool) {
