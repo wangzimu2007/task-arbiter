@@ -22,9 +22,25 @@ $OutputEncoding = [Console]::OutputEncoding
 
 function Read-CounterSet {
     param([string]$CounterPath)
+    $errs = @()
     try {
-        $c = Get-Counter -Counter $CounterPath -MaxSamples 1 -ErrorAction Stop
-        return [pscustomobject]@{ available = $true; error = $null; samples = @($c.CounterSamples) }
+        # Get-Counter can emit a non-terminating error when only some samples
+        # have a bad Status (observed on the service account for Dedicated).
+        # Keep any returned samples; per-sample validation below rejects the
+        # bad ones without discarding the valid counter data.
+        $c = Get-Counter -Counter $CounterPath -MaxSamples 1 -ErrorAction SilentlyContinue -ErrorVariable +errs
+        $samples = @()
+        if ($null -ne $c) { $samples = @($c.CounterSamples) }
+        if ($samples.Count -gt 0) {
+            $msg = $null
+            if ($errs.Count -gt 0) { $msg = (($errs | ForEach-Object { $_.Exception.Message }) -join '; ') }
+            return [pscustomobject]@{ available = $true; error = $msg; samples = $samples }
+        }
+        if ($errs.Count -gt 0) {
+            $msg = (($errs | ForEach-Object { $_.Exception.Message }) -join '; ')
+            return [pscustomobject]@{ available = $false; error = $msg; samples = @() }
+        }
+        return [pscustomobject]@{ available = $true; error = $null; samples = @() }
     } catch {
         return [pscustomobject]@{ available = $false; error = $_.Exception.Message; samples = @() }
     }
