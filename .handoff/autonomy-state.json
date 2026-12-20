@@ -1752,7 +1752,9 @@
     "deployedCommit": "c88989a",
     "deployedAt": "2026-12-20T15:23:17+08:00",
     "liveVerification": "health ok c88989a; 3 real GETs ok=true partial=true dedicated invalid=1; local/ded/shared available; first local851.3 ded27756.1 legacy same; 3 adapters; Chinese note true; total null",
-    "deploymentNote": "user authorized deploy of GPU bug fix; R4 research finished/R5 Codex side; did not deploy R4/R5 candidate or desktop"
+    "deploymentNote": "user authorized deploy of GPU bug fix; R4 research finished/R5 Codex side; did not deploy R4/R5 candidate or desktop",
+    "deploymentReceipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_DeploymentReceipt_v1.md",
+    "deploymentReceiptSha256": "451719246EC212F39C723CC2C7B9DC6380C1A85A075633F5979B37FB58FE492D"
   },
   "scheduleOverride": {
     "at": "2026-12-20T14:43:03+08:00",
