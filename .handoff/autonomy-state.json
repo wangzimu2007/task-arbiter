@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T00:20:25+08:00",
+  "updatedAt": "2026-12-20T11:55:30+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "f1-targeted-fixes-submitted-wait-c1",
+  "currentPhase": "r4-candidate-z29-review-submitted-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T00:20:25+08:00",
-    "summary": "按 C1 F1 复审完成 F1-A/B/C 定向补证：Design v3 + Verification v2；BEFORE 5 实际旧 v2（gen1 真实键集 refetched；同代重启旧读切回；关闭后仍发微信；默认 toast/sound 反）；AFTER 45/0（T1 10/T2 12/T3 2/T4 9/T5 4/T6 8）；原 46 条 17/4/16/9 保留，旧计数 18/4/14/10 更正；模型/夹具修 4 处透明记录；未改产品/未扫描/未发送/未改设置/未部署；F1 单独；R4 B1/B2 仍待 C1/用户",
-    "next": "等 C1 对 F1 定向补证复审；R4 B1/B2 处置；F1 未结案；未获授权前不实施/不改产品/不部署"
+    "at": "2026-12-20T11:55:30+08:00",
+    "summary": "C1 交 Z27→Z29（Z29 替代）；按 Z29 卡独立审核：校验 manifest/patch/baseline；离线 audit PASS（832 文件/865 末级/3×48/3×500/双架构）、identity PASS（45/97/13）；静态确认 F 两原阻断修复路径（GPUExclusiveConflict 整机/Plan 先判；takeoverPID 局部/成功后写/PriorTakeover/Handoff 测试）；条件阻断 Z29-UI-1：已有可见同名时新增可见同名不再检查（app.js:1638；ID/版本仍保护，不错ID）；range/capacity 未覆盖该前置状态；未独立重跑 Go/浏览器全套；未改产品/未合并/未部署；F1 仍待 C1",
+    "next": "等 C1 对 Z29-UI-1 的处置；F1 定向补证等待复审；未授权前不实施/不部署"
   },
-  "waitingUntil": "C1 对 F1 Design v3 + Verification v2（F1-A/B/C 定向补证）复审；R4 候选 F 独立审核阻断 B1 独占 GPU 绕过/B2 takeover 4xx 仍待 C1/用户处置；F1 单独；未授权产品修改/实施/部署",
+  "waitingUntil": "C1/用户处置 Z29 独立审核条件阻断（已有可见同名时新增可见同名不检查）及待决边界；F1 定向补证仍待 C1 复审；未授权产品修改/合并/真实身份/DB/硬件/部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -825,11 +825,11 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-20T00:20:25+08:00",
+    "at": "2026-12-20T11:55:30+08:00",
     "deployment": "skipped",
-    "reason": "仅 F1 设计/隔离模型/报告；未获授权实施/改产品/真实扫描/发送/改设置/生产/部署；R4 B1/B2 待处置；live e1e02cd 不变",
+    "reason": "仅 Z29 隔离候选审核；未获授权改产品/合并/真实验证/部署；live e1e02cd 不变",
     "live": "e1e02cd",
-    "main": "d9d1193"
+    "main": "9d72c7d"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1424,7 +1424,7 @@
       "r4": "C1 accepts R3 then implements candidate R4; A-1 independent audit afterwards"
     },
     "r4CandidateF": {
-      "status": "independent_review_submitted-wait-c1",
+      "status": "superseded-by-Z29-review-submitted（C1 Z29 卡）",
       "date": "2026-12-20",
       "request": "20261219_Arbiter_C1_R4_CandidateF_ReviewRequest_v1.md（05FAD5FC12E232FB2B1119D7438EA27090B74856CBB108E358FBF513690C5359）",
       "baseline": "ad4dcc5c7e60a8788740983ea622e93d6d55e6fe",
@@ -1490,6 +1490,52 @@
         "F1 separate not reviewed"
       ],
       "next": "等 C1/用户对 B1/B2 与旧端兼容取舍的处置；未获授权前不修产品/不合并/不生产验证/不部署"
+    },
+    "r4CandidateZ29": {
+      "status": "independent_review_submitted-wait-c1",
+      "date": "2026-12-20",
+      "request": "20261220_Arbiter_C1_R4_CandidateZ29_ReviewRequest_v1.md",
+      "request_sha256": "C04F17EA8086F1DBBD38644E048E694FD201531BDE9CD29F8DAF2BE1944E7E2A",
+      "supersedes": "Z27（C1 卡 5904EEF3…；Z29 勿叠加）",
+      "baseline": "9d72c7df819d8bee7a0b19967b3ae92a6ad94ba0",
+      "patch_sha256": "C3FDB18B52CEE6295E1183E1CA42D16091D3985C4DDAE7C5B517E4A68829E1A5",
+      "manifest_sha256": "8FD69A1326581309FA3AD0758C306F3CBC5ECB1387DD48C81260BB126CBED873",
+      "items": {
+        "review": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateZ29_IndependentReview_v1.md",
+        "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateZ29_ReviewReceipt_v1.md"
+      },
+      "hashes": {
+        "review": "C5290CCD6BA0B78B92EF1D5A4EB873C2FB4C38192C5C7EBE443CDA36A98C64E7"
+      },
+      "verified": {
+        "audit": "PASS 832 files/865 leaves/3x48 browser/3x500 list/dual archives; 3.6s",
+        "identity": "45 original/97 added/13 modified; main 9d72c7d clean",
+        "evidence": {
+          "audit_log": "86913EC560DCAC45423104576A622DE17EE353FC6699449ED33381AABCF05E54",
+          "identity_log": "607EE6EAF5E35B730894BAFACF7206DF6C64224979A0F8053C58070D9CE95209"
+        },
+        "note": "sealed audit+static only; not independent rerun of Go/browser/bundle"
+      },
+      "accepted_scope": "Z29 as isolated R4 candidate for further productization/merge review; F original blockers have fixes (GPUExclusiveConflict whole-machine before card delete; takeoverPID local and write only after admission); not product acceptance/merge/deploy",
+      "conditional_blocker": {
+        "id": "Z29-UI-1",
+        "title": "new visible same-title not checked when sawSameTitle already true",
+        "detail": "app.js checkCurrent:1638 checks only !sawSameTitle && sameTitle(t,live); sawSameTitle boolean at :2266. If A/B same title visible at open, then new visible C same title appears (slot freed/#51 enters), A unchanged: skip; reviewRange nonnull or liveRange null -> no :1648 block; approve A submitted. Exact ID/version still protect wrong-ID; violates C1 'new visible namesake still checked'. range/capacity only cover no-same-title at open. Fix: store visible same-title set/count at open; block new members; add browser case.",
+        "rating": "conditional blocker / pending if C1 explicitly exempts existing warning",
+        "refs": [
+          "app.js:1638",
+          "app.js:1648",
+          "app.js:2266-2267"
+        ]
+      },
+      "pending": [
+        "not independently rerun Z29 Go/browser/bundle; audit/identity only",
+        "1712 compat/96 exclusive expected differences not independently rerun; old-end no-lease handling",
+        "full desktop shell/real auth pairing/phone/SQLite/executor/old-end chain not verified",
+        "hidden rows uniqueness cannot be guaranteed by client; total==shown with hidden rows undetectable",
+        "F1 separate still pending C1 review"
+      ],
+      "next": "等 C1/用户处置 Z29 条件阻断与边界；未获授权前不修产品/不合并/不真实验证/不部署；F1 原线"
     }
   },
   "authorization": {
