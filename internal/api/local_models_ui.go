@@ -47,8 +47,8 @@ pre{background:#111827;color:#d1fae5;padding:10px;border-radius:8px;overflow:aut
 <button class="danger" onclick="stopModel()">停止/释放</button>
 </div><pre id="out">等待操作</pre></div>
 <div class="card"><h3>持有者</h3><pre id="holders">无</pre></div>
-<div class="card"><h3>GPU 进程显存（WDDM best-effort）</h3><pre id="gpu">点击上方按钮读取</pre>
-<div class="muted">注意：这是 Windows 性能计数器，不是 nvidia-smi 账本；不能强制关闭 sysmem fallback。</div></div>
+  <div class="card"><h3>GPU 进程显存（WDDM best-effort；按 Local 实际驻留排序）</h3><pre id="gpu">点击上方按钮读取</pre>
+  <div class="muted">注意：Local = 实际驻留（主口径）；Dedicated commit = WDDM 预约量，可能超过整卡，不是实占；Shared = 共享系统内存。不是 nvidia-smi 账本；不能强制关闭 sysmem fallback。</div></div>
 <script>
 const API = location.origin;
 async function call(path, opt) {
@@ -94,8 +94,22 @@ async function loadHolders() {
     document.getElementById('holders').textContent = rows.length ? JSON.stringify(rows, null, 2) : '无';
   } catch(e) { document.getElementById('holders').textContent = String(e); }
 }
-async function loadGPU() {
-  try { const j = await call('/api/local-models/gpu-processes'); document.getElementById('gpu').textContent = JSON.stringify(j, null, 2); } catch(e) { document.getElementById('gpu').textContent = String(e); }
-}
+  async function loadGPU() {
+    try {
+      const j = await call('/api/local-models/gpu-processes');
+      const rows = Array.isArray(j.processes) ? j.processes.slice() : [];
+      rows.sort((a, b) => (Number(b.localMiB) || 0) - (Number(a.localMiB) || 0)
+        || (Number(b.dedicatedCommittedMiB ?? b.dedicatedMiB) || 0) - (Number(a.dedicatedCommittedMiB ?? a.dedicatedMiB) || 0));
+      const lines = [];
+      if (j.note) lines.push(j.note);
+      if (j.commitWarning) lines.push('警告：' + j.commitWarning);
+      if (!rows.length) lines.push('没有返回进程记录。');
+      rows.forEach(p => {
+        const commit = p.dedicatedCommittedMiB ?? p.dedicatedMiB ?? '?';
+        lines.push((p.process || '?') + ' (pid ' + p.pid + ')  Local ' + (p.localMiB ?? '?') + ' MiB  |  Dedicated commit ' + commit + ' MiB  |  Shared ' + (p.sharedMiB ?? '?') + ' MiB');
+      });
+      document.getElementById('gpu').textContent = lines.join('\n');
+    } catch(e) { document.getElementById('gpu').textContent = String(e); }
+  }
 loadModels(); loadHolders();
 </script></body></html>`

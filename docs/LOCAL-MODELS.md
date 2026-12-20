@@ -106,9 +106,10 @@ GUI 未实现；CLI/API 是当前验收入口。
 
 ## 12. GPU per-process best-effort
 
-- `GET /api/local-models/gpu-processes` 读 Windows `GPU Process Memory` 的 Dedicated/Shared 计数器。
-- 实测能列出 45 个进程，但 `dwm` 等实例会报出超过整卡容量的值；这是计数器语义/WDDM 共享造成的**高估**。
-- 结论：只能用于观测/告警/辅助排查，不能替代 `nvidia-smi` 总空闲账本，也不能强制关闭 NVIDIA sysmem fallback。
+- `GET /api/local-models/gpu-processes` 读 Windows `GPU Process Memory` 的 **Local（物理驻留，主口径）**、Dedicated（WDDM commit/预约量，不是实占）与 Shared（共享系统内存）计数器。
+- 响应字段：`localMiB`（Local Usage；排序/展示主口径）、`dedicatedCommittedMiB`（Dedicated Usage；**预约/commit 量，可超过整卡，不是实占**）、`sharedMiB`。旧字段 `dedicatedMiB` 已改名；下游不得再把 Dedicated 当实际占用。响应另含 `commitTotalMiB`/`adapterTotalMiB`/`commitWarning`：当 Σ Dedicated commit 超过适配器总量时提示高估。
+- 实测 `NVIDIA Overlay` 的 Dedicated 预约约 3.47 GB，而实际 Local 驻留约 102 MB；`dwm` 等实例会报出超过整卡容量的值；这是 WDDM overcommit/计数器语义造成的**假高**，不是共享显存。
+- 结论：只能用于观测/告警/辅助排查；实际总量看 `nvidia-smi` / `GPU Adapter Memory`。不能替代 `nvidia-smi` 总空闲账本，也不能强制关闭 NVIDIA sysmem fallback。
 ## 13. Generic holder（manual-engine）
 
 接口：
@@ -126,4 +127,3 @@ GUI 未实现；CLI/API 是当前验收入口。
 - `resource_busy` / `blocked_by_arbiter_approval` / `signin_window` 继续沿用。
 
 本轮不做自动抢占/yield；manual-engine TTL 到期只回收账本，不杀进程。
-

@@ -22,6 +22,10 @@
 
 ## 发现
 
+### 2026-12-20 13:57（用户反馈 · GPU 进程显存口径）
+
+- [x] P2 `scripts/gpu-process-memory.ps1:20-51`、`internal/api/local_models_gpu.go:14-16` — “NVIDIA Overlay.exe 占 3.5G 显存”是把 WDDM `Dedicated Usage`（commit 预约量）当成了实占：NVIDIA Overlay 15624 dedicatedMiB=3200.50 + 20752 265.40 ≈3.47GB，但同刻 `Local Usage` 仅 76.7+25.7≈102.4MB、`Shared Usage`≈1MB；全进程 Dedicated 合计 33,942MB > 物理 24,463MiB（dwm 单进程报 27,238MB），nvidia-smi 总 used 3,458–3,607MiB 才对。脚本只读 Dedicated/Shared 未读 Local Usage，字段名 `dedicatedMiB` 且按它排序 → 下游（A7）误报。`docs/LOCAL-MODELS.md` §12 已承认高估但没改字段。建议：加读 `Local Usage`→`localMiB` 作主口径；`dedicatedMiB` 改名 `dedicatedCommittedMiB`（标注“预约量，可超整卡，非实占”）；排序/UI 用 localMiB；Σdedicated>适配器总量时提示高估。**不是调度/准入 bug**（代码注释+文档均说不是 gate）。详见 `.handoff/20261220-1357-gpu-process-memory-semantics.md`。**A-1 2026-12-20 已修**：脚本加读 `Local Usage`→`localMiB` 主口径、Dedicated 改名 `dedicatedCommittedMiB`、按 Local 排序并加 `commitTotalMiB/adapterTotalMiB/commitWarning`；API 注释、UI 展示、`docs/LOCAL-MODELS.md` §12 同步。验证：`powershell.exe -File scripts\gpu-process-memory.ps1` exit0，47 进程，NVIDIA Overlay local=76.74 / commit=3200.5；Go 包编译 `go test ./internal/api -run '^$'` 通过；内嵌 JS `node --check` 通过。未跑真实浏览器 UI/全量回归（保留时段，待谷时）。
+
 ### 2026-12-16 18:05（自主检查点收集）
 
 - [ ] P2 `internal/api/state_snapshot_t80_test.go` — T80 在 `-race`/CI 高负载下仍偶发：17:04 CI `49757480056` 首跑 `TestStateSnapshotConcurrentLoadWritesP95` 第 2/3 轮 5ms 写 P95=3.37s、零成本=1.64s，delta=1.73s>150ms；`gh run rerun --failed` 后 success。T80 固定 3 轮中位数只稳住了绝对上限，delta 单轮仍受负载尖峰影响；建议下一批评估：delta 也取 3 轮中位数/在 `-race` 下放宽或跳过 delta（保留非 race 回归）——需全量/CI 验证，保留时段不重测。证据：`E:	ask-arbiter-r1-merge-logs\exclusive-headroom-ci-fail.log`。

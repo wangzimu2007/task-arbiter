@@ -21,3 +21,5 @@
 - **2026-12-18 09:00**：谷时收工卡（20261218-0900-wrapup）：R1 正式关闭；矩阵 v3 暂停入 R2；R3-V2 上线 e1e02cd；R3-V3 全量实现完成 CI 绿 checklist PASS-WITH-WARN，待 C1 复核+用户决定部署（live 仍 e1e02cd）。
 
 - **2026-12-18 14:00**：谷时收工卡（20261218-1400-wrapup）：C1 复核 R3-V3 为 limited_acceptance（12:05 未部署，live e1e02cd）；R3-V4 收口 491df76+4fcadb6（C11/C15/C16/C10+C14）CI 均绿、C10 隔离 3 PASS，已交 C1 复核；等用户裁定。
+
+- **2026-12-20 13:57**：建议卡（20261220-1357-gpu-process-memory-semantics）：GPU 进程显存只读 Dedicated Usage（WDDM commit 预约量）当实占 → 建议加读 Local Usage 作主口径、dedicatedMiB 改名 committed 并标注，排序/UI 换 localMiB。观测口径，不是调度准入 bug。

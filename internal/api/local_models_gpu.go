@@ -12,7 +12,8 @@ import (
 )
 
 // ServeLocalModelGPUProcesses 返回 Windows GPU Process Memory 的 per-process
-// dedicated/shared 用量。它是 WDDM 下的 best-effort 观测，不是准入闸门。
+// local（物理驻留，主口径）/ dedicatedCommitted（WDDM commit 预约量，不是实占）/ shared 用量。
+// 它是 WDDM 下的 best-effort 观测，不是准入闸门；实际总量看 nvidia-smi / GPU Adapter Memory。
 func (s *Server) ServeLocalModelGPUProcesses(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 GET"))
