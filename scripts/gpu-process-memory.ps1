@@ -14,6 +14,8 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = [Console]::OutputEncoding
 
 function Read-CounterSet {
     param([string]$CounterPath)

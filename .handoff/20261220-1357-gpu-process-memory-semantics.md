@@ -71,3 +71,10 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv → 3607 MiB / 2446
 - 已跑：Go 定向 5 项通过；PS5.1 真实脚本 exit0/48 进程/多适配器明细；合成计数器 base/swap/duplicate/missinglocal/zerolocal/missingdedicated/empty/allfail 通过（allfail 退出 2）；JS 语法/gofmt 通过。
 - **未跑**：真实 PS5.1→Go GET→Edge 原页面点击、打包路径、完整 `internal/api`、全仓/真实驱动超时/语言驱动矩阵；`task-8cbae39e` 仍 pending（保留时段，需桌面批准）。实际打包现状：`scripts/package.ps1` 便携 zip 仅含 `arbiter.exe+README.txt`，未复制 `scripts\gpu-process-memory.ps1`；handler 按 cwd 解析，部署前必须核对/成对恢复，本轮未改路径、未部署。
 - 修订回执：`D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_Revision_v1.md`；diff `..._RevisionDiff_v1.patch`（22A1E736…A59F）。等 C1 复核 + 用户批准 `task-8cbae39e` 后补真实 UI/GET 与完整回归。
+
+## C1 修订本地复验完成（2026-12-20）
+
+- 修订提交 835f708 + UTF-8 stdout 修复（脚本 [Console]::OutputEncoding=UTF8，解决 PS5.1 重定向中文 note 乱码；已提交）。
+- 验证全部通过：`go test ./internal/api -run '^TestGPUProcesses'` 5 项；完整 `go test ./internal/api -count=1` ok 40.460s；`go vet ./internal/api` exit0；真实 PS5.1 脚本 48 进程/三计数器63样本/UTF-8；合成双卡换序/重复/缺Local/缺Dedicated/真实0/空/全失败 exit2；真实 Go 探针 GET 4022ms、48 进程、首进程 local 687.19/dedicatedUsage 27620.23/legacy 同值/3 adapters、中文 note 正常、adapterTotalMiB/commitWarning=null；无头 Edge 原页面真实 GET + 旧响应/缺项/0/partial/空/无效200/503/超时场景 allOk，pageErrors=[]。
+- 证据 `E:\task-arbiter-r3-v1\evidence\raw\gpu-observability-c1-revision\`（gpu-ui-probe.out.json、gpu-real-get-summary.json、gpu-api-revision-test.log、gpu-memory-synthetic.ps1）。租约 task-539ae743/lease-ea625c16 已 release（2min）。
+- 仍未做/仍待：C1 复核；真实驱动挂死/语言机型矩阵；打包 zip 不含 scripts 且 handler cwd 解析（部署前必须处理）；未部署 live e1e02cd。

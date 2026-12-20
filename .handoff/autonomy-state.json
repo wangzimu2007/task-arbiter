@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T14:38:14+08:00",
+  "updatedAt": "2026-12-20T14:42:47+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r4-candidate-z31-independent-rerun-passed-wait-c1",
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T14:38:14+08:00",
-    "summary": "按 C1 accept_with_changes 回执修订 GPU 观测（835f708）：适配器明细/分项降级/null-zero分开/dedicatedUsageMiB canonical+dedicatedMiB同Dedicated兼容/去除nvidia-smi与容量告警/UI降级/5项Go测试/合成PS5.1场景通过；未部署；真实PS5.1→GET→Edge UI、完整internal/api仍待task-8cbae39e桌面批准（当前pending）；打包zip不含scripts风险已记录；未改回执外范围",
-    "next": "等用户桌面批准task-8cbae39e后跑真实PS5.1/GET/Edge页面点击+完整internal/api回归并回交C1；等C1复核修订；不部署"
+    "at": "2026-12-20T14:42:47+08:00",
+    "summary": "C1 GPU 修订已完成本地复验：835f708 + UTF-8 stdout 修复；真实 PS5.1→Go GET 4022ms/48进程/中文 note/48; Edge 原页面真实GET+9合成场景全过；完整 internal/api 40.460s+vet通过；5 Go tests、合成脚本场景通过；租约 task-539ae743 已release；未部署；等 C1 复核；打包 zip 不含 scripts 风险未处理",
+    "next": "回交 C1 复验证据；等 C1 accept/再审与部署决策（当前未授权部署）；打包路径问题另行处理，不夹带"
   },
   "waitingUntil": "Z31 独立全量已通过（隔离候选通过）；真实产品集成/实体手机/生产推广仍未通过/未验证；GPU 修复 C1 审查待回执；不得合并/部署除非另行授权",
   "blockedReason": null,
@@ -1694,6 +1694,22 @@
     "revisionReport": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_Revision_v1.md",
     "revisionStatus": "revision_submitted_partial_verification; not deployed; task-8cbae39e pending; real PS5.1 GET/Edge UI/full internal/api not run",
     "packagingRisk": "handler cwd-relative scripts/gpu-process-memory.ps1; scripts/package.ps1 portable zip staged only arbiter.exe+README.txt, does not copy scripts; actual service cwd/script version not verified; do not deploy",
-    "pendingTask": "task-8cbae39e pending (reserved; needs desktop approval); another lease task-baffccd0 running"
+    "pendingTask": "task-8cbae39e still pending (superseded by task-539ae743 for this free window; task-539ae743/lease-ea625c16 released)",
+    "status": "revision_locally_verified_wait_c1_review; not deployed",
+    "revisionValidation": {
+      "targetedGo": "5 tests PASS",
+      "fullApi": "go test ./internal/api -count=1 ok 40.460s; go vet exit0",
+      "realPS51": "exit0 partial=false 48 processes; UTF-8 note fixed via Console.OutputEncoding; 3 adapters dwm; adapterTotalMiB/commitWarning null",
+      "realGET": "Go probe -> real handler -> PS5.1 script: 4022ms, ok=true, partial=false, 48 processes, local 687.19, dedicatedUsage 27620.23, legacy same, 3 adapters, Chinese note true, adapterTotalMiB/commitWarning null",
+      "synthetic": "base/swap/duplicate local2048 ded3100; missinglocal null/unknown partial; zerolocal 0; missingdedicated null/unknown; empty rows0; allfail exit2",
+      "edgeUI": "allOk true: real GET reads Chinese; normal order zero/unknown, old response, partial missing, valid empty, invalid200, 503, commit warning, timeout abort; pageErrors=[]",
+      "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\gpu-observability-c1-revision"
+    },
+    "remaining": [
+      "C1 re-review",
+      "real driver hang/locale/driver matrix",
+      "packaged zip lacks scripts/gpu-process-memory.ps1; handler cwd-relative; deployment must handle/verify",
+      "not deployed"
+    ]
   }
 }
