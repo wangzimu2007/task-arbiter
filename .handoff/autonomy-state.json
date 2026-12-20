@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T15:23:51+08:00",
+  "updatedAt": "2026-12-20T15:29:54+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "gpu-observability-deployed-live-c88989a",
@@ -470,9 +470,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T15:23:51+08:00",
-    "summary": "用户授权部署 GPU 显存观测 bug 修复：清自有 pending；备份 e1e02cd，deploy c88989a（含 1843e03 代码接受+7e73ecc exe旁限定/deploy复制脚本+c88989a Get-Counter非终止错容忍）；首次 7e73ecc 部署后 live GET 暴露 Dedicated无效样本整项丢失，修 c88989a 重部署；live health ok c88989a，3次GET稳定 ok=true partial=true invalid=1，local/ded可用、首进程 local851.3/ded27756.1/legacy同值/3 adapters、中文正常、total null；live 已部署，桌面/R4/R5/F1未动；实际Wails成品构建仍被既有门禁/ACL阻断",
-    "next": "观察 live；回执 C1 部署状态+新增修复；实际 Wails 成品/跨机型另议；未授权其他部署"
+    "at": "2026-12-20T15:29:54+08:00",
+    "summary": "补充剩余验证：干净 git archive 副本上真实 package.ps1 -SkipHardcodeCheck 成功产出 Wails 测试包（nogit、9.89MB；含 scripts/gpu-process-memory.ps1 同源）；repo 内正式包仍被 hardcode 112 与 data/backups ACL 阻断；未运行实际 Wails GUI 本地模式；live 仍 c88989a 正常；租约已release；R5/R4 未动",
+    "next": "官方发布仍需解决/获批 hardcode/ACL 与真实 GUI 验证；本测试包不是发布物；不自行绕过"
   },
   "waitingUntil": "Z31 独立全量已通过（隔离候选通过）；真实产品集成/实体手机/生产推广仍未通过/未验证；GPU 修复 C1 审查待回执；不得合并/部署除非另行授权",
   "blockedReason": null,
@@ -1710,10 +1710,10 @@
       "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\gpu-observability-c1-revision"
     },
     "remaining": [
-      "actual Wails deliverable/controlled install environment (fresh unzip+other cwd, binary/script digests, dir write perms)",
-      "formal distribution recommends trusted install path / disable cwd fallback when source unverifiable",
-      "real driver hang/cross-model matrix",
-      "not deployed; live e1e02cd"
+      "official repo package gate: 112 preexisting hardcode hits; data/backups ACL blocks GOPATH scan; not bypassed",
+      "actual released Wails package + clean unzip/unrelated cwd GUI local-mode page click (clean test build only; nogit, skip hardcode)",
+      "actual controlled service install startup dir/permissions/digests",
+      "real driver hang/locale/cross-model matrix"
     ],
     "revisionVerificationReport": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_RevisionVerification_v1.md",
     "revisionVerificationSha256": "82AAD0831FD2722D3FFB1A79AE1983B91B2E9E5D91C283550CDE1680F2FD1424",
@@ -1754,7 +1754,26 @@
     "liveVerification": "health ok c88989a; 3 real GETs ok=true partial=true dedicated invalid=1; local/ded/shared available; first local851.3 ded27756.1 legacy same; 3 adapters; Chinese note true; total null",
     "deploymentNote": "user authorized deploy of GPU bug fix; R4 research finished/R5 Codex side; did not deploy R4/R5 candidate or desktop",
     "deploymentReceipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_DeploymentReceipt_v1.md",
-    "deploymentReceiptSha256": "451719246EC212F39C723CC2C7B9DC6380C1A85A075633F5979B37FB58FE492D"
+    "deploymentReceiptSha256": "451719246EC212F39C723CC2C7B9DC6380C1A85A075633F5979B37FB58FE492D",
+    "wailsCleanSourceTest": {
+      "date": "2026-12-20",
+      "source": "git archive HEAD clean temp (no data/)",
+      "build": "package.ps1 -SkipHardcodeCheck; Wails build succeeded; version nogit (no .git in archive)",
+      "zip_sha256": "63C1638B962DB890ADF4D02489981A219A6159A1479937A6177A50A1979C84A0",
+      "zip_bytes": 9894051,
+      "zip_contains": [
+        "arbiter.exe",
+        "README.txt",
+        "scripts/gpu-process-memory.ps1"
+      ],
+      "script_sha256": "247F32CC70E97E758B6688F51E96C61090ED10C64A047ECA632ED1BCCE121AA7",
+      "extracted_exe_sha256": "B65CCB48CD0AB63E042FE6BC6C309E6D880C39FC2DF5C9D7E320E49E3F96CF36",
+      "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\gpu-observability-c1-revision2\\arbiter-clean-test-nogit-win64.zip",
+      "notDone": [
+        "official repo package.ps1 still fails preexisting hardcode gate 112 hits and data/backups ACL; not bypassed in repo",
+        "actual Wails GUI local-mode launch/page click not run; test package built with -SkipHardcodeCheck and not a release artifact"
+      ]
+    }
   },
   "scheduleOverride": {
     "at": "2026-12-20T14:43:03+08:00",
