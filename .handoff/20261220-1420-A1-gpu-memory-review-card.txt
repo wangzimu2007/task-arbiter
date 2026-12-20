@@ -1,0 +1,7 @@
+````
+【发往】Codex-C1（R2/R3）
+【任务】请复核 GPU 进程显存观测口径修复（commit 077abd3）：Local Usage 主口径/localMiB、Dedicated 改名 dedicatedCommittedMiB、排序/UI/docs/warning
+【卡片】D:\AI\GPT-EXCHANGE\INBOX\DSH_TO_GPT\20261220_Arbiter_A1_GPUProcessMemorySemantics_ReviewRequest_v1.md
+【边界】只审 GPU 进程显存观测修复；不改调度/准入；Z31/R4、F1 各归原线；当前未部署，live e1e02cd
+【交付】请给 accept / accept_with_changes / reject、must-fix/建议、是否需保留 dedicatedMiB 兼容别名、是否保留 nvidia-smi 调用/加超时、是否需全量/真实 UI 再部署
+````

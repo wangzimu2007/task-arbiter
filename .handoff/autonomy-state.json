@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T14:01:46+08:00",
+  "updatedAt": "2026-12-20T14:04:01+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r4-candidate-z31-review-submitted-wait-c1",
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T14:01:46+08:00",
-    "summary": "按 A0 建议卡修复 GPU 进程显存观测口径：Local Usage 主口径 localMiB，Dedicated 改名 dedicatedCommittedMiB（WDDM commit/预约，不是实占），排序/UI/docs/PENDING 同步；实测脚本 exit0/47 进程/Overlay Local 76.74 vs commit 3200.5；Go 包编译+JS 语法通过；未跑真实浏览器/全量（保留时段）；未部署；main 077abd3",
-    "next": "谷时/门禁允许后跑 internal/api 与 UI 回归；提醒 A7 下游改用 localMiB/dedicatedCommittedMiB；其他待办（Z31 独立全量、真实集成、实体手机）未变"
+    "at": "2026-12-20T14:04:01+08:00",
+    "summary": "按用户“交给对方审查”把 GPU 进程显存观测修复（077abd3）交 C1：INBOX 审核请求 C83F7208… + diff CC7AFB9F…；列出实测（PS5.1 exit0 47 进程/Overlay local 76.74 commit 3200.5/Go包编译/JS语法）与开放问题（dedicatedMiB 改名兼容、nvidia-smi 可选调用、Local 缺失语义、UI/契约、R1/P2 归属）；未部署 live e1e02cd",
+    "next": "等 C1 复核意见；按 accept_with_changes 修订；Z31 独立全量仍待资源门禁；未授权部署"
   },
   "waitingUntil": "C1/用户处置 Z31 审核后续：独立全量复跑待资源门禁（canRun=false，task-6ab30deb pending；保留时段至24:00）；真实产品集成/实体手机/生产推广未验证；未授权改产品/合并/部署",
   "blockedReason": null,
@@ -1636,6 +1636,12 @@
       "internal/api/local_models_gpu.go comment; internal/api/local_models_ui.go GPU display local-first with commit/shared supplement; docs/LOCAL-MODELS.md §12"
     ],
     "verification": "powershell.exe 5.1 script exit0 ok=true 47 processes; NVIDIA Overlay local=76.74 dedicatedCommit=3200.5; current commitTotal 5590.85<adapter 24463 so warning null; go test ./internal/api -run '^$' pass; node --check embedded JS pass",
-    "not_done": "real browser UI/full regression not run (reserved); no deploy; live e1e02cd; pending tasks 3"
+    "not_done": "real browser UI/full regression not run (reserved); no deploy; live e1e02cd; pending tasks 3",
+    "reviewRequestedAt": "2026-12-20T14:04:01+08:00",
+    "reviewRequest": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_ReviewRequest_v1.md",
+    "reviewRequestSha256": "C83F7208C81F6615F896309AFCE037259CCBE361EED3CA567A2035F988EC2352",
+    "reviewDiff": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_Diff_v1.patch",
+    "reviewDiffSha256": "CC7AFB9FF4EB5578D39F1B77A4BE59AE176EEE7D7E849102BE2A7F31C02DD2B1",
+    "reviewWaits": "C1 对 GPU 观测修复 077abd3 复核（字段改名兼容/nvidia-smi 调用/Local 缺失/UI/范围）"
   }
 }
