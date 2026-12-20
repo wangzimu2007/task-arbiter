@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T15:19:07+08:00",
+  "updatedAt": "2026-12-20T15:23:51+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "gpu-observability-code-accepted-wait-release-gates",
+  "currentPhase": "gpu-observability-deployed-live-c88989a",
   "nextTaskId": "",
   "tasks": [
     {
@@ -438,11 +438,15 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "07b9d63",
-    "lastDeployAt": "2026-12-17T13:50:00+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-r1closure-20261217-1350.exe",
-    "lastDeployPrevCommit": "e29969e",
-    "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 收尾复核 S1-A/B/C1-A/C2-A 后按 AUTONOMY 前置：删前备份+固定筛选/非空IDs+隔离验证）；部署记录 20261217-1350-部署-R1收尾.md"
+    "lastDeployCommit": "c88989a",
+    "lastDeployAt": "2026-12-20T15:23:17+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-gpuobs-20261220-1522.exe",
+    "lastDeployPrevCommit": "e1e02cd",
+    "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 收尾复核 S1-A/B/C1-A/C2-A 后按 AUTONOMY 前置：删前备份+固定筛选/非空IDs+隔离验证）；部署记录 20261217-1350-部署-R1收尾.md",
+    "backupIntermediate": "deploy-artifacts\\arbiter-before-gpuobs-r2-20261220-1523.exe",
+    "oldScriptBackup": "deploy-artifacts\\gpu-process-memory-before-gpuobs-e1e02cd.ps1",
+    "deployRecord": ".handoff\\20261220-1525-部署-GPU观测修复.md",
+    "pendingDeploy": null
   },
   "research": {
     "lastAt": "2026-12-17T12:05:00+08:00",
@@ -466,9 +470,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T15:19:07+08:00",
-    "summary": "读 C1 Revision2Review（15:14:52）：accept；两项 GPU 观测代码整改通过，范围内无剩余必改，建议 P2 记“代码复验通过，未部署”；无需同版本重复交审；deployment_authorized=false；剩余实际 Wails 交付/受控安装、真实驱动挂死/跨机型矩阵；PENDING 已标 [x]，未改代码/未部署，live e1e02cd。R4/R5/F1 不涉及。",
-    "next": "等待用户决定实际交付物/受控安装验证/部署；不再重复交审同版本；未授权部署"
+    "at": "2026-12-20T15:23:51+08:00",
+    "summary": "用户授权部署 GPU 显存观测 bug 修复：清自有 pending；备份 e1e02cd，deploy c88989a（含 1843e03 代码接受+7e73ecc exe旁限定/deploy复制脚本+c88989a Get-Counter非终止错容忍）；首次 7e73ecc 部署后 live GET 暴露 Dedicated无效样本整项丢失，修 c88989a 重部署；live health ok c88989a，3次GET稳定 ok=true partial=true invalid=1，local/ded可用、首进程 local851.3/ded27756.1/legacy同值/3 adapters、中文正常、total null；live 已部署，桌面/R4/R5/F1未动；实际Wails成品构建仍被既有门禁/ACL阻断",
+    "next": "观察 live；回执 C1 部署状态+新增修复；实际 Wails 成品/跨机型另议；未授权其他部署"
   },
   "waitingUntil": "Z31 独立全量已通过（隔离候选通过）；真实产品集成/实体手机/生产推广仍未通过/未验证；GPU 修复 C1 审查待回执；不得合并/部署除非另行授权",
   "blockedReason": null,
@@ -1695,7 +1699,7 @@
     "revisionStatus": "revision_submitted_partial_verification; not deployed; task-8cbae39e pending; real PS5.1 GET/Edge UI/full internal/api not run",
     "packagingRisk": "handler cwd-relative scripts/gpu-process-memory.ps1; scripts/package.ps1 portable zip staged only arbiter.exe+README.txt, does not copy scripts; actual service cwd/script version not verified; do not deploy",
     "pendingTask": "task-8cbae39e still pending (superseded by task-539ae743 for this free window; task-539ae743/lease-ea625c16 released)",
-    "status": "code_review_accepted_not_deployed",
+    "status": "deployed_c88989a_live",
     "revisionValidation": {
       "targetedGo": "5 tests PASS",
       "fullApi": "go test ./internal/api -count=1 ok 40.460s; go vet exit0",
@@ -1744,7 +1748,11 @@
       "reviewed_commit": "1843e03eaa3a4647a121999cef71bd974743d7f1",
       "remaining": "actual Wails deliverable/controlled install, real driver hang/cross-model matrix; no remaining must-fix in code scope",
       "suggestedP2Status": "代码复验通过，未部署"
-    }
+    },
+    "deployedCommit": "c88989a",
+    "deployedAt": "2026-12-20T15:23:17+08:00",
+    "liveVerification": "health ok c88989a; 3 real GETs ok=true partial=true dedicated invalid=1; local/ded/shared available; first local851.3 ded27756.1 legacy same; 3 adapters; Chinese note true; total null",
+    "deploymentNote": "user authorized deploy of GPU bug fix; R4 research finished/R5 Codex side; did not deploy R4/R5 candidate or desktop"
   },
   "scheduleOverride": {
     "at": "2026-12-20T14:43:03+08:00",
