@@ -85,3 +85,8 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv → 3607 MiB / 2446
 - 已完成：脚本只接受 Status 0/1 且 Raw/Cooked 非空有限非负；无效样本计 invalid/按 PID 传递 partial，不进入合计；顶层 partial 汇总计数器与各行状态；实例键含 `#N` 完整性；顶层 total 仅 Dedicated 完整时；UI 在具体不完整指标旁标 `（部分）`。打包：`package.ps1` 随包复制 `scripts/gpu-process-memory.ps1`；handler 先找 exe 旁 scripts 再 cwd 回退，找不到返回 503 `gpu_script_unavailable`。
 - 本地实测通过：Go 定向 6 项（含 findGPUProcessScript exe优先/cwd回退/缺失失败）；完整 internal/api 45.953s + vet；真实 PS5.1→GET→Edge（真实+合成 10 场景 allOk，pageErrors=[]）；合成 14 场景（case1 top partial true、case2 local 0/partial top true、invalidstatus/nullraw rejected、Status=1 accepted、suffix `#1` partial）；干净目录 exe 旁 scripts + 无关 cwd GET 200；移走脚本后 GET 503 gpu_script_unavailable；package.ps1 BOM/解析 0 error。
 - 证据 `E:\task-arbiter-r3-v1\evidence\raw\gpu-observability-c1-revision2\`；租约 task-8014fc29/lease-b365fa7b 待 release。仍未部署；真实 Wails 便携 zip 完整构建/解压运行、真实驱动/语言矩阵未验；不宣称可发布。
+
+## C1 Revision2Review 接受（2026-12-20 15:14:52）
+
+- C1 回执 `20261220_Arbiter_C1_GPUProcessMemorySemantics_Revision2Review_v1.md`：**decision accept**，两项代码整改通过，范围内无剩余必改；建议 P2 记为“**代码复验通过，未部署**”；无需同版本重复定向交审；**deployment_authorized=false**。C1 独立：PS7.6.9 合成 32 组、Go 假命令/httptest 6+36、Edge 39 次点击；打包组装语句抽取/占位 ZIP 验证脚本随包与同源哈希；未验证实际 Wails 成品。
+- 剩余发布前事项（非本次代码必改）：实际交付物/受控安装环境（实际 Wails 成品、干净解压+其他 cwd、程序/脚本摘要与目录写权限）；正式分发建议限定可信安装路径或禁用 cwd 回退；受控服务核对真实启动目录；真实驱动挂死/跨机型矩阵；回退成对恢复并复验。未部署，live e1e02cd。
