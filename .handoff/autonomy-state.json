@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T11:55:30+08:00",
+  "updatedAt": "2026-12-20T12:02:43+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r4-candidate-z29-review-submitted-wait-c1",
+  "currentPhase": "r4-candidate-z29-complete-review-submitted-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T11:55:30+08:00",
-    "summary": "C1 交 Z27→Z29（Z29 替代）；按 Z29 卡独立审核：校验 manifest/patch/baseline；离线 audit PASS（832 文件/865 末级/3×48/3×500/双架构）、identity PASS（45/97/13）；静态确认 F 两原阻断修复路径（GPUExclusiveConflict 整机/Plan 先判；takeoverPID 局部/成功后写/PriorTakeover/Handoff 测试）；条件阻断 Z29-UI-1：已有可见同名时新增可见同名不再检查（app.js:1638；ID/版本仍保护，不错ID）；range/capacity 未覆盖该前置状态；未独立重跑 Go/浏览器全套；未改产品/未合并/未部署；F1 仍待 C1",
-    "next": "等 C1 对 Z29-UI-1 的处置；F1 定向补证等待复审；未授权前不实施/不部署"
+    "at": "2026-12-20T12:02:43+08:00",
+    "summary": "按用户完整交审要求完成 Z29 完整审核：读全量 REVIEW md/html/START、交付/证据；独立封存 audit PASS（832/865/3×48/3×500/双架构）+identity PASS（45/97/13）；结论：隔离候选有条件通过（P1 Z29-UI-1），真实产品集成未通过/未验证，实体手机未验证，生产不通过；Firefox favicon P3 功能性通过仅严格控制台断言退出1；全量独立 Go/浏览器/解包因 task-6ab30deb pending（保留时段/审批桌面端专属）未完成，已明示；未改产品/未部署；F1 未审",
+    "next": "等 C1/用户处置 Z29-UI-1、Firefox favicon、真实集成；如批准 task-6ab30deb/空窗后可补全量独立复跑"
   },
-  "waitingUntil": "C1/用户处置 Z29 独立审核条件阻断（已有可见同名时新增可见同名不检查）及待决边界；F1 定向补证仍待 C1 复审；未授权产品修改/合并/真实身份/DB/硬件/部署",
+  "waitingUntil": "C1/用户处置完整审核 P1 Z29-UI-1（已有可见同名→新增可见同名不检查）、P3 Firefox favicon（不阻断但建议清零）、真实集成/实体手机/生产边界；全量独立 Go/浏览器/解包复跑仍待 task-arbiter 批准（task-6ab30deb pending，保留时段至24:00）；未授权改产品/部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -825,11 +825,11 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-20T11:55:30+08:00",
+    "at": "2026-12-20T12:02:43+08:00",
     "deployment": "skipped",
-    "reason": "仅 Z29 隔离候选审核；未获授权改产品/合并/真实验证/部署；live e1e02cd 不变",
+    "reason": "仅完整独立审核/报告；未获批准改产品/合并/部署；task-6ab30deb pending；live e1e02cd 不变",
     "live": "e1e02cd",
-    "main": "9d72c7d"
+    "main": "3e53db3"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1492,7 +1492,7 @@
       "next": "等 C1/用户对 B1/B2 与旧端兼容取舍的处置；未获授权前不修产品/不合并/不生产验证/不部署"
     },
     "r4CandidateZ29": {
-      "status": "independent_review_submitted-wait-c1",
+      "status": "complete_review_submitted-wait-c1",
       "date": "2026-12-20",
       "request": "20261220_Arbiter_C1_R4_CandidateZ29_ReviewRequest_v1.md",
       "request_sha256": "C04F17EA8086F1DBBD38644E048E694FD201531BDE9CD29F8DAF2BE1944E7E2A",
@@ -1535,7 +1535,33 @@
         "hidden rows uniqueness cannot be guaranteed by client; total==shown with hidden rows undetectable",
         "F1 separate still pending C1 review"
       ],
-      "next": "等 C1/用户处置 Z29 条件阻断与边界；未获授权前不修产品/不合并/不真实验证/不部署；F1 原线"
+      "next": "等 C1/用户处置 Z29 条件阻断与边界；未获授权前不修产品/不合并/不真实验证/不部署；F1 原线",
+      "complete_review": {
+        "path": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateZ29_CompleteReview_v1.md",
+        "sha256": "064BC6EBE5041DEA777AE3B755C5BF72A85E64132D69D376104D4BE331A54823",
+        "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateZ29_CompleteReviewReceipt_v1.md"
+      },
+      "verdict": {
+        "isolated_candidate": "conditional_acceptance_with_P1_Z29-UI-1",
+        "real_product_integration": "not_accepted_not_verified",
+        "physical_mobile": "not_verified",
+        "production_deploy": "not_accepted"
+      },
+      "firefox": {
+        "severity": "P3",
+        "title": "offline page /favicon.ico blocked by CSP img-src/default-src",
+        "actual_impact": "default site icon missing + 2 console policy errors; functional steps passed; no task data/script/form/write/lease/leak; Firefox recovery exit1 only strict zero-console assertion; Edge/WebKit exit0",
+        "recommendation": "keep strict CSP; inline data favicon/link or minimal img-src; fix strict test; do not call Firefox fully green until cleared"
+      },
+      "full_independent_rerun": "NOT completed: task-arbiter canRun=false reserved 09:00-24:00; task-6ab30deb pending; MCP approve rejected desktop-only; not bypassed. audit PASS is seal-check+C1 claims, not full independent runtime",
+      "maturity_gaps": [
+        "unsigned exe/no installer/updater/migration/SBOM/license/CI",
+        "plaintext portable data/backups/exports; loopback temp port accessible to local same-user processes; 15min local grant not device-bound",
+        "real desktop shell/Wails bindings/auth pairing/HTTPS proxy/SQLite/executor/old-end chain not verified",
+        "headless browsers only; no real Android/iOS/Harmony phone; ARM64 static only; no real GUI UX/accessibility manual/i18n",
+        "three large duplicated generated JS bundles (156-184KB, 2576-2980 lines) + 2000+ line mutate.go; 8GB scratch/692MB evidence/76KB PROGRESS maintenance burden",
+        "no real crash/power-loss/concurrency/long-run monitoring/ops runbook"
+      ]
     }
   },
   "authorization": {
