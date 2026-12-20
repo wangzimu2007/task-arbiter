@@ -103,3 +103,4 @@
 - 2026-12-20：**C1 对 GPU 显存口径修复回执 accept_with_changes（暂缓部署 077abd3）**；A-1 修订提交 835f708（适配器对齐/分项读/null-zero分离/legacy dedicatedMiB 同 Dedicated 兼容/去 nvidia-smi 与首卡告警/诚实 UI/5 Go 测试）；已跑定向测试+PS5.1 真实脚本+合成场景；真实 PS5.1→GET→Edge 页面点击/完整 internal/api 待 task-8cbae39e 桌面批准（当前 pending）；打包 zip 不含 scripts 风险记录；未部署。
 - 2026-12-20：GPU 观测 C1 accept_with_changes 修订本地复验通过——835f708 + PS5.1 UTF-8 stdout 修复；完整 internal/api 40.46s+vet；真实 PS5.1→Go GET 4.0s/48进程/中文note；Edge 原页面真实GET+旧响应/缺项/零/partial/空/无效200/503/超时全过；脚本合成场景通过；未部署；等 C1 复核；打包 zip 不含 scripts 风险待处理。
 - 2026-12-20：用户要求今天17点前 free——加一次性 status-override ovr-ac602523（2026-12-20 00:00–17:00 free，priority 90；不改每天09:00–24:00保留段）；access canRun=true/mode=available/freeUntil 17:00；随后在 free 窗口完成 GPU 观测 C1 修订本地复验并回交 C1（7dedeee，未部署）。
+- 2026-12-20：GPU 观测 C1 二次复审收尾完成——提交 1843e03；顶层 partial/行/实例#N 完整性、拒绝无效Status/空Raw、UI“（部分）”、便携包随脚本+exe旁定位/缺失503；Go定向6+完整api45.953s+vet、PS5.1→GET→Edge、合成case1/2/invalid/null/suffix、干净目录200/无脚本503全过；未部署，等C1复核。

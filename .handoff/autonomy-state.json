@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T14:43:03+08:00",
+  "updatedAt": "2026-12-20T15:07:34+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r4-candidate-z31-independent-rerun-passed-wait-c1",
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T14:42:47+08:00",
-    "summary": "C1 GPU 修订已完成本地复验：835f708 + UTF-8 stdout 修复；真实 PS5.1→Go GET 4022ms/48进程/中文 note/48; Edge 原页面真实GET+9合成场景全过；完整 internal/api 40.460s+vet通过；5 Go tests、合成脚本场景通过；租约 task-539ae743 已release；未部署；等 C1 复核；打包 zip 不含 scripts 风险未处理",
-    "next": "回交 C1 复验证据；等 C1 accept/再审与部署决策（当前未授权部署）；打包路径问题另行处理，不夹带"
+    "at": "2026-12-20T15:07:34+08:00",
+    "summary": "按 C1 第二份 RevisionReview 开工并完成二次修订：1843e03（行/顶层 partial 一致、实例#N完整性、只接受Status 0/1、空Raw/Cooked计invalid、UI具体指标标（部分）、package.ps1随包脚本+exe旁定位/cwd回退/缺失503）；验证全部通过：Go定向6项、完整internal/api 45.953s+vet、真实PS5.1→GET→Edge、合成case1/2/无效/null/suffix、干净目录200/无脚本503；租约task-8014fc29已release；未部署；等C1复核；workspace A1对齐卡已withdrawn无需处理",
+    "next": "回交C1 Revision2Response；等C1复核；不部署；真实Wails便携构建/受控安装核对另做"
   },
   "waitingUntil": "Z31 独立全量已通过（隔离候选通过）；真实产品集成/实体手机/生产推广仍未通过/未验证；GPU 修复 C1 审查待回执；不得合并/部署除非另行授权",
   "blockedReason": null,
@@ -1707,12 +1707,36 @@
     },
     "remaining": [
       "C1 re-review",
+      "real Wails portable package build/unzip/run",
+      "actual controlled install cwd/script/binary digest",
       "real driver hang/locale/driver matrix",
-      "packaged zip lacks scripts/gpu-process-memory.ps1; handler cwd-relative; deployment must handle/verify",
       "not deployed"
     ],
     "revisionVerificationReport": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_RevisionVerification_v1.md",
-    "revisionVerificationSha256": "82AAD0831FD2722D3FFB1A79AE1983B91B2E9E5D91C283550CDE1680F2FD1424"
+    "revisionVerificationSha256": "82AAD0831FD2722D3FFB1A79AE1983B91B2E9E5D91C283550CDE1680F2FD1424",
+    "secondReview": {
+      "id": "20261220_Arbiter_C1_GPUProcessMemorySemantics_RevisionReview_v1",
+      "decision": "accept_with_changes",
+      "deployment_authorized": false,
+      "items": [
+        "top-level partial must include row partial/unknown + per-instance suffix completeness",
+        "reject invalid PDH Status / empty RawValue or CookedValue; count invalid; preserve subtotal",
+        "portable package script + trusted exe-relative location or explicitly unavailable"
+      ],
+      "new_commit": "1843e03eaa3a4647a121999cef71bd974743d7f1",
+      "response": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_Revision2Response_v1.md",
+      "responseSha256": "E11D937D995FDCB20D218DA3A2DC0BFE3C8489BDCEEC76A66CA281FEB065BD46",
+      "status": "locally_verified_wait_c1_review; not deployed"
+    },
+    "verification2": {
+      "go": "6 targeted tests pass; full internal/api ok 45.953s; vet exit0",
+      "real": "PS5.1 exit0 ok=true partial=false 52 processes; UTF-8 note normal",
+      "edge": "real handler via Go probe + Edge 159 page: real render + 10 synthetic scenarios allOk pageErrors=[]; partial mark only dedicated",
+      "synthetic": "case1 top partial true (ded 2048/partial); case2 local 0/partial top true; invalidstatus rejected; nullraw rejected; Status=1 accepted; suffix #1 partial; empty partial false; allfail exit2",
+      "package": "clean dir exe + scripts subdir from unrelated cwd -> GET 200; remove adjacent scripts -> 503 gpu_script_unavailable; package.ps1 copies script; BOM/parser 0 errors",
+      "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\gpu-observability-c1-revision2",
+      "notRun": "real Wails portable build/unzip/run; actual controlled install cwd/script/binary digest; driver hang/locale matrix; full repo"
+    }
   },
   "scheduleOverride": {
     "at": "2026-12-20T14:43:03+08:00",
