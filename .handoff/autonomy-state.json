@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T14:04:01+08:00",
+  "updatedAt": "2026-12-20T14:28:12+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r4-candidate-z31-review-submitted-wait-c1",
+  "currentPhase": "r4-candidate-z31-independent-rerun-passed-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T14:04:01+08:00",
-    "summary": "按用户“交给对方审查”把 GPU 进程显存观测修复（077abd3）交 C1：INBOX 审核请求 C83F7208… + diff CC7AFB9F…；列出实测（PS5.1 exit0 47 进程/Overlay local 76.74 commit 3200.5/Go包编译/JS语法）与开放问题（dedicatedMiB 改名兼容、nvidia-smi 可选调用、Local 缺失语义、UI/契约、R1/P2 归属）；未部署 live e1e02cd",
-    "next": "等 C1 复核意见；按 accept_with_changes 修订；Z31 独立全量仍待资源门禁；未授权部署"
+    "at": "2026-12-20T14:28:12+08:00",
+    "summary": "用户桌面批准后独立全量复跑 Z31（Z31-o0c1rr5l）：replay 73.66s/865/旧60/逆向46/CLI21；三引擎 namesakes/offline/50组界面全过，Firefox offline 图标0错误；devices/capacity/limits、check_evidence、bundle、journey、ARM64静态全过；GPU修复 internal/api 41.397s+vet通过；隔离候选通过，真实集成/实体手机/生产仍未通过/未验证；租约已release；未改C1/产品/未部署；F1未审",
+    "next": "回交 C1 独立复跑报告；等 C1 对 GPU 077abd3 审查及真实集成/实体手机/发布下一步；不得把隔离通过当产品可部署"
   },
-  "waitingUntil": "C1/用户处置 Z31 审核后续：独立全量复跑待资源门禁（canRun=false，task-6ab30deb pending；保留时段至24:00）；真实产品集成/实体手机/生产推广未验证；未授权改产品/合并/部署",
+  "waitingUntil": "Z31 独立全量已通过（隔离候选通过）；真实产品集成/实体手机/生产推广仍未通过/未验证；GPU 修复 C1 审查待回执；不得合并/部署除非另行授权",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -1564,7 +1564,7 @@
       ]
     },
     "r4CandidateZ31": {
-      "status": "independent_review_submitted-wait-c1",
+      "status": "independent_rerun_passed-wait-c1",
       "date": "2026-12-20",
       "request": "20261220_Arbiter_C1_R4_CandidateZ31_ReviewRequest_v1.md",
       "candidate": "Z31（唯一；替代Z29；Z30失败对照）",
@@ -1588,7 +1588,7 @@
         "fix_static": "Z29-UI-1: titleGroup per-title ID Set + reviewedPeers snapshot; checkCurrent blocks any new same-title visible ID; pure reorder allowed. Firefox: offlineWorkbench constant 503 template + data PNG + img-src data: only on offline page; fetch(...).catch(...) preserves real responses; no scripts/forms/tasks/cache changes"
       },
       "verdict": {
-        "isolated_candidate": "conditional_acceptance_static (full independent rerun pending gate)",
+        "isolated_candidate": "PASS via independent full rerun",
         "real_product_integration": "not_accepted_not_verified",
         "physical_mobile": "not_verified",
         "production": "not_accepted"
@@ -1598,7 +1598,34 @@
         "865/3x50/3x500/dual archives are sealed audit+C1 claims, not independent runtime",
         "real desktop shell/auth pairing/SQLite/executor/old-end chain/physical phone/signing/update/SBOM/license not verified"
       ],
-      "next": "after gate opens run Z31 replay.py --prepare-browser --bench, proof.cjs namesakes/offline 3 engines, verify 3x50, capacity/limits/journey/bundle; then real integration P1"
+      "next": "after gate opens run Z31 replay.py --prepare-browser --bench, proof.cjs namesakes/offline 3 engines, verify 3x50, capacity/limits/journey/bundle; then real integration P1",
+      "independentRerun": {
+        "date": "2026-12-20",
+        "run": "Z31-o0c1rr5l",
+        "lease": "task-3d902f7f / lease-044b973f released",
+        "elapsedLeaseMin": 14.3,
+        "report": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateZ31_IndependentRerun_Report_v1.md",
+        "reportSha256": "8442BBDA48926C2D296C783F051BB128EE4478919F23EB6C2E156C9527C76EAA",
+        "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\z31-independent-rerun-Z31-o0c1rr5l",
+        "results": {
+          "replay": "exit0 73.66s; 865=697+168; old 49 pass/60 expected fail; reverse 46; CLI21; x64 sha 4dd35c07...4616 matches C1; arm64 static d61a0e8e...50cf not launched",
+          "proof": "namesakes+offline x edge/firefox/webkit exit0; Firefox offline CSP blocked automatic site icons 0 other page errors 0",
+          "verify": "Edge 50/102 screenshots; Firefox 50/101; WebKit 50/101; all exit0",
+          "devices_capacity_limits": "3 engines: 9 viewport / 6 checks 500 tasks window50 once mobile approval / 8 limits; all pass",
+          "check_evidence": "PASS 9 rejected inconsistent manifests; accepted unmodified run",
+          "bundle": "WebKit 10 checks; new zip 6,958,604B; Edge/Firefox compare identical bytes",
+          "journey": "3 engines x 8 steps pass",
+          "arm64_static": "5 checks pass; not launched"
+        },
+        "first_attempt_failure": "temp dir lacked R4_20261219 ancestor; flow/build.py exit1; reran in new correct layout; not product failure",
+        "gpu_fix_regression": "go test ./internal/api -count=1 ok 41.397s; go vet exit0; not deployed; C1 review pending"
+      },
+      "remaining_unverified": [
+        "full Wails desktop shell/real auth pairing/HTTPS proxy/SQLite concurrency recovery/executor/old-end full chain",
+        "physical Android/iOS/Harmony phone",
+        "ARM64 actual run (static only)",
+        "signed installer/update/migration/SBOM/license/real ops"
+      ]
     }
   },
   "authorization": {
