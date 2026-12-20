@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T15:33:55+08:00",
+  "updatedAt": "2026-12-20T18:05:10+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "gpu-observability-deployed-live-c88989a",
+  "currentPhase": "r5-b4-full-rerun-pending-approval-wait",
   "nextTaskId": "",
   "tasks": [
     {
@@ -470,11 +470,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T15:33:55+08:00",
-    "summary": "继续收尾：干净源码副本 Wails 测试包成功解包（9.89MB nogit，含 exe/README/scripts 同源）；尝试实际 Wails 本地模式启动被已安装桌面单实例阻断（未关用户程序）；bindings 标签测试构建与 Wails 冲突；live c88989a 未动；其余发布门禁（hardcode/ACL）仍阻断；等 C1/R5/用户",
-    "next": "等用户允许关闭/协调桌面进行 GUI 实测，或 C1/R5 那边；不自行关用户程序/不绕门禁"
+    "at": "2026-12-20T18:05:10+08:00",
+    "summary": "18:05 检查点：health ok c88989a；reserved/canRun=false；leases=0 pending=1（task-ab33d235 R5 B4 全量复验仍待桌面批准）；live 已是产品最新（c88989a），main 仅 docs/state；无新卡；未 acquire/未跑全量/未部署",
+    "next": "等用户批准 task-ab33d235 或空窗；批准后跑 R5 B4 全量；等 C1 复核"
   },
-  "waitingUntil": "Z31 独立全量已通过（隔离候选通过）；真实产品集成/实体手机/生产推广仍未通过/未验证；GPU 修复 C1 审查待回执；不得合并/部署除非另行授权",
+  "waitingUntil": "等用户在桌面端批准 task-ab33d235（R5 B4 独立全量复跑）；当前 reserved/canRun=false；批准/空窗后按 R5 RERUN.md 在全新隔离副本执行；不绕过",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -829,11 +829,16 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-20T13:13:45+08:00",
-    "deployment": "skipped",
-    "reason": "仅 Z31 独立审核/报告；未获授权改产品/合并/部署；canRun=false/task pending; live e1e02cd 不变",
-    "live": "e1e02cd",
-    "main": "554f35c"
+    "at": "2026-12-20T18:05:10+08:00",
+    "kind": "scheduled-18:05",
+    "health": "ok/c88989a",
+    "mode": "reserved",
+    "canRun": false,
+    "leases": 0,
+    "pending": 1,
+    "pendingId": "task-ab33d235",
+    "deploy": "skipped: live c88989a current, main only docs/state, no undeployed product diff; pending task blocks gate",
+    "cards": "no new OUTBOX card since R5 B4 request/our review"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {

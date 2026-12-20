@@ -109,3 +109,4 @@
 - 2026-12-20：GPU 发布前验证补充——干净 git archive 副本上 `package.ps1 -SkipHardcodeCheck` 成功产出真实 Wails 测试包（nogit，9.89MB，含 exe/README/scripts/gpu-process-memory.ps1 同源）；repo 内正式打包仍被既有 hardcode 112 处与 data/backups ACL 阻断，未绕门禁；实际 Wails GUI 本地模式/页面回读未做。live 仍 c88989a 正常。
 - 2026-12-20：GPU 观测发布前验证：干净源码副本 Wails 测试包已解包核对（含 scripts 脚本同源）；实际 Wails GUI 本地模式被已安装桌面单实例占用阻断（未关闭用户桌面）；bindings 标签测试构建冲突；live 仍 c88989a；等用户/C1/R5。
 - 2026-12-20：**R5 B4 独立复审（受限）**——verify.py 461/461、seal.py 1006；相对 Z31 12 文件改动静态复核，未发现新阻断级静态缺陷；资源门禁 reserved 未能独立跑 866/5400/兼容/CLI/三引擎/phoneqa（C1 results 仅自测引用）；风险：Firefox 首轮 2/50 点击超时原因未定、RecoveryCounts 负 free 的 P3 建议；未改产品/未部署。
+- 2026-12-20 18:05 检查点：health ok c88989a；reserved/canRun=false；leases=0、pending=1（task-ab33d235 R5 B4 独立全量复验待桌面批准）；live 已最新、main 仅 docs/state，无未部署产品差异；无新卡；不 acquire、不空转。
