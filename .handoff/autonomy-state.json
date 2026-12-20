@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T18:20:38+08:00",
+  "updatedAt": "2026-12-21T00:06:01+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r5-b4-independent-full-rerun-passed-wait-c1",
@@ -470,11 +470,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T18:20:38+08:00",
-    "summary": "用户批准 task-ab33d235 后完成 R5 B4 独立全量复跑：新批 R5-mynp9qc7，run.py 866 全 pass/repeat 无 FAIL；extra 5400×2；compat 1712/96/0；CLI21；walk；三引擎各 50、capacity/preview/workbench/touch 全过；unpack accept/restart 过；Firefox 首次全过未复现超时；证据 678 文件/29.6MB；租约已 release；报告/回执已发；未改 C1/主仓/产品、未合并部署；仅 RERUN 隔离范围通过，真实产品/生产未验",
-    "next": "等 C1/甲方复核；Firefox 超时根因/负free P3 作为观察；不部署"
+    "at": "2026-12-21T00:06:01+08:00",
+    "summary": "00:05 检查点：health ok c88989a，mode available/canRun=true，leases=0/pending=0/running=0；main a610777 相对 live 无产品差异（仅 docs/state）；无新 A-1/R5 卡；research 未到期；R5 B4 独立全量已通过待 C1/甲方；无 ready task，记录等待，不空转、不部署",
+    "next": "等 C1/甲方复核/下一版卡；live c88989a 当前无需部署"
   },
-  "waitingUntil": "等 C1/甲方面对 R5 B4 独立全量通过报告的复核/后续；R4/F1/GPU 另案；不合并部署",
+  "waitingUntil": "等 C1/甲方看 R5 B4 独立全量通过报告（R5-mynp9qc7）后决定下一版/真实产品验收；R4/F1/GPU 另案；不合并部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -829,16 +829,18 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-20T18:05:10+08:00",
-    "kind": "scheduled-18:05",
+    "at": "2026-12-21T00:06:01+08:00",
+    "kind": "scheduled-00:05",
     "health": "ok/c88989a",
-    "mode": "reserved",
-    "canRun": false,
+    "mode": "available",
+    "canRun": true,
     "leases": 0,
-    "pending": 1,
-    "pendingId": "task-ab33d235",
-    "deploy": "skipped: live c88989a current, main only docs/state, no undeployed product diff; pending task blocks gate",
-    "cards": "no new OUTBOX card since R5 B4 request/our review"
+    "pending": 0,
+    "running": 0,
+    "deploy": "skipped: live c88989a current; main a610777 only docs/state; no undeployed product diff",
+    "cards": "no new A-1/R5 card since 15:45 B4 request; newest C0 plugin-sharing (to A-2) and C2 interface reply (to X-4) not A-1; workspace tasks not A-1",
+    "research": "nextAt 2026-12-24T12:05+08:00 not due",
+    "action": "no ready task; record waiting; no acquire/no heavy test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
