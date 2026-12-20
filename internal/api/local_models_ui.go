@@ -120,7 +120,7 @@ async function loadHolders() {
         });
         const lines = [];
         if (j.note) lines.push(j.note);
-        if (j.partial) lines.push('部分计数器不可用或样本无效：缺项显示“未知”，详见 counters。');
+        if (j.partial) lines.push('部分计数器不可用、样本无效或实例不全：缺项显示“未知”，不完整指标旁标“部分”（可用小计，不是完整值）。');
         if (rows.length && rows.every(r => r.local === null)) lines.push('Local 不可用：当前按 Dedicated Usage 原计数（可能偏高）排序，不能当实占。');
         if (j.commitWarning) lines.push('警告：' + j.commitWarning);
         if (!rows.length) {
@@ -131,10 +131,10 @@ async function loadHolders() {
           const local = r.local === null ? '未知' : r.local + ' MiB';
           const ded = r.ded === null ? '未知' : r.ded + ' MiB';
           const shared = num(p.sharedMiB) === null ? '未知' : p.sharedMiB + ' MiB';
-          lines.push((p.process || '?') + ' (pid ' + p.pid + ')  Local（本地段计数） ' + local + '  |  Dedicated Usage 原计数（可能偏高） ' + ded + '  |  Shared ' + shared);
-          if (p.localStatus === 'partial' || p.dedicatedUsageStatus === 'partial' || p.sharedStatus === 'partial') {
-            lines.push('  注：该进程有部分适配器样本不可用。');
-          }
+          const mark = s => s === 'partial' ? '（部分）' : '';
+          lines.push((p.process || '?') + ' (pid ' + p.pid + ')  Local（本地段计数） ' + local + mark(p.localStatus) +
+            '  |  Dedicated Usage 原计数（可能偏高） ' + ded + mark(p.dedicatedUsageStatus) +
+            '  |  Shared ' + shared + mark(p.sharedStatus));
         });
         document.getElementById('gpu').textContent = lines.join('\n');
       } catch(e) { document.getElementById('gpu').textContent = '采样失败：' + String(e); }

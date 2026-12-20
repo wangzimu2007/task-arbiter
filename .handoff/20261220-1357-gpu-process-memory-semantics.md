@@ -78,3 +78,10 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv → 3607 MiB / 2446
 - 验证全部通过：`go test ./internal/api -run '^TestGPUProcesses'` 5 项；完整 `go test ./internal/api -count=1` ok 40.460s；`go vet ./internal/api` exit0；真实 PS5.1 脚本 48 进程/三计数器63样本/UTF-8；合成双卡换序/重复/缺Local/缺Dedicated/真实0/空/全失败 exit2；真实 Go 探针 GET 4022ms、48 进程、首进程 local 687.19/dedicatedUsage 27620.23/legacy 同值/3 adapters、中文 note 正常、adapterTotalMiB/commitWarning=null；无头 Edge 原页面真实 GET + 旧响应/缺项/0/partial/空/无效200/503/超时场景 allOk，pageErrors=[]。
 - 证据 `E:\task-arbiter-r3-v1\evidence\raw\gpu-observability-c1-revision\`（gpu-ui-probe.out.json、gpu-real-get-summary.json、gpu-api-revision-test.log、gpu-memory-synthetic.ps1）。租约 task-539ae743/lease-ea625c16 已 release（2min）。
 - 仍未做/仍待：C1 复核；真实驱动挂死/语言机型矩阵；打包 zip 不含 scripts 且 handler cwd 解析（部署前必须处理）；未部署 live e1e02cd。
+
+## C1 第二次复审（RevisionReview）收尾与本地复验（2026-12-20）
+
+- C1 `RevisionReview_v1`（14:54，accept_with_changes）提出两项收尾：行/顶层 partial 一致（含实例编号完整性）、拒绝无效 Status/空 Raw/Cooked；以及便携包脚本/可信定位。
+- 已完成：脚本只接受 Status 0/1 且 Raw/Cooked 非空有限非负；无效样本计 invalid/按 PID 传递 partial，不进入合计；顶层 partial 汇总计数器与各行状态；实例键含 `#N` 完整性；顶层 total 仅 Dedicated 完整时；UI 在具体不完整指标旁标 `（部分）`。打包：`package.ps1` 随包复制 `scripts/gpu-process-memory.ps1`；handler 先找 exe 旁 scripts 再 cwd 回退，找不到返回 503 `gpu_script_unavailable`。
+- 本地实测通过：Go 定向 6 项（含 findGPUProcessScript exe优先/cwd回退/缺失失败）；完整 internal/api 45.953s + vet；真实 PS5.1→GET→Edge（真实+合成 10 场景 allOk，pageErrors=[]）；合成 14 场景（case1 top partial true、case2 local 0/partial top true、invalidstatus/nullraw rejected、Status=1 accepted、suffix `#1` partial）；干净目录 exe 旁 scripts + 无关 cwd GET 200；移走脚本后 GET 503 gpu_script_unavailable；package.ps1 BOM/解析 0 error。
+- 证据 `E:\task-arbiter-r3-v1\evidence\raw\gpu-observability-c1-revision2\`；租约 task-8014fc29/lease-b365fa7b 待 release。仍未部署；真实 Wails 便携 zip 完整构建/解压运行、真实驱动/语言矩阵未验；不宣称可发布。

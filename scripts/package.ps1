@@ -109,8 +109,11 @@ if (-not (Test-Path $exe)) { Fail "找不到 $exe" }
 # 3) 组装
 $stage = Join-Path 'dist' $name
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $stage | Out-Null
-Copy-Item $exe (Join-Path $stage 'arbiter.exe') -Force
+  New-Item -ItemType Directory -Force -Path $stage | Out-Null
+  Copy-Item $exe (Join-Path $stage 'arbiter.exe') -Force
+  $stageScripts = Join-Path $stage 'scripts'
+  New-Item -ItemType Directory -Force -Path $stageScripts | Out-Null
+  Copy-Item (Join-Path $root 'scripts\gpu-process-memory.ps1') (Join-Path $stageScripts 'gpu-process-memory.ps1') -Force
 
 $lines = @(
     "task-arbiter $version ($sha, built $buildTime) —— 任务仲裁桌面版（Windows x64）",
@@ -153,8 +156,9 @@ $lines = @(
     "- SBOM：发布仓库 dist\sbom.json（CycloneDX 1.5，scripts\gen-sbom.ps1 生成）",
     "",
     "## 已知限制",
-    "- 只有 Windows x64",
-    "- 托盘图标可能被 Windows 收进溢出区",
+      "- 只有 Windows x64",
+      "- 便携包已随包携带 scripts\gpu-process-memory.ps1（GPU 进程显存观测用；程序优先从自身目录旁 scripts\ 定位）",
+      "- 托盘图标可能被 Windows 收进溢出区",
     "- 安装包（NSIS）需要额外安装 NSIS 才能生成；当前只提供便携 zip"
 )
 [IO.File]::WriteAllLines((Join-Path $stage 'README.txt'), $lines, (New-Object System.Text.UTF8Encoding($false)))

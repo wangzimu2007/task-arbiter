@@ -114,6 +114,9 @@ GUI 未实现；CLI/API 是当前验收入口。
 - **容量/告警**：本版去掉同步 `nvidia-smi` 调用与首卡容量比较；`adapterTotalMiB`/`commitWarning` 均为 **null**，不做跨卡/多进程合计的动态超限告警。`dedicatedUsageTotalMiB` 仅在 Dedicated 分项完整且各进程均有有效值时给出（否则 null），仅作原计数汇总、不得据此推算物理占用或超卖。
 - 实测 `NVIDIA Overlay` 的 Dedicated 原计数约 3200.50 + 265.40 MiB = **3465.90 MiB（约 3.38 GiB）**，同刻 Local 约 102 MB；`dwm` 等实例会报出超过整卡容量的值。这些是 WDDM 计数器语义造成的**可能偏高**，不能直接说成实占或精确 commit；也不是共享显存。
 - 结论：只能用于观测/告警/辅助排查；实际总量看 `nvidia-smi` / `GPU Adapter Memory`。不能替代 `nvidia-smi` 总空闲账本，也不能强制关闭 NVIDIA sysmem fallback；**不是准入/调度 gate**。
+- **partial 的行值与顶层标志**：某行指标在若干适配器/实例有效、但同一 PID 的其他适配器或带 `#N` 编号的实例缺该计数器样本（或该 PID 的该计数器有无效样本）时，返回**可用小计 + `partial`**；`partial` 不是完整值，不能用于跨卡/整机比较或宣称完整。该指标没有任何有效样本则是 `null + unknown`（未知不等于真实 0）；真实 0 保留 `0 + ok`（若其他实例缺失则仍标 `partial`）。**顶层 `partial` 汇总**：任一计数器不可用、invalid/ignored>0，或任一行的 Local/Dedicated/Shared 状态为 partial/unknown 时为 true；全部计数器正常且成功返回空 `processes:[]` 时单独保持 `partial:false`。行状态与顶层不再互相矛盾。
+- **无效样本**：PowerShell 脚本只接受 `Status` 为 PDH valid/new data（0 或 1）的样本；`RawValue`/`CookedValue` 为 null、空字符串、非数值、NaN/Inf 或负值时**不进入合计**，计入该计数器 `invalid` 及对应 PID 的无效计数，并使该行/顶层 `partial`。正常分项仍保留；`Dedicated` 不完整不会产生 `dedicatedUsageTotalMiB`。采集层忽略无效 PID 实例（`pid_0` 等）并计入 `ignored`；HTTP 仍拒绝非正 PID 的响应。此为合成故障注入边界，不代表所有实机计数器会透传坏样本。
+- **便携/受控安装**：`scripts/package.ps1` 会把 `scripts\gpu-process-memory.ps1` 放入便携 zip 的 `scripts\` 子目录；handler 先定位“可执行文件所在目录\scripts\”，再回退当前工作目录的 `scripts\`（保持现有 repo 服务的兼容）。干净解压目录+无关 cwd 应使用 exe 旁脚本；仅有源码副本时可执行文件旁脚本不存在时回退 cwd。若安装器/服务部署位置不携带该脚本且 cwd 无脚本，接口返回 503 `gpu_script_unavailable`（明确不可用，不用错误脚本猜测）。部署前仍需核对实际 cwd/脚本与二进制摘要，回退成对恢复；未授权不部署。
 
 迁移样例（字段名与空值）：
 

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -13,13 +15,18 @@ import (
 func withGPUProcessScript(t *testing.T, raw string, scriptErr error) {
 	t.Helper()
 	old := gpuProcessScriptRunner
+	oldLocator := gpuProcessScriptLocator
+	gpuProcessScriptLocator = func() (string, error) { return "test-gpu-process-memory.ps1", nil }
 	gpuProcessScriptRunner = func(ctx context.Context, script string) ([]byte, error) {
 		if scriptErr != nil {
 			return nil, scriptErr
 		}
 		return []byte(raw), nil
 	}
-	t.Cleanup(func() { gpuProcessScriptRunner = old })
+	t.Cleanup(func() {
+		gpuProcessScriptRunner = old
+		gpuProcessScriptLocator = oldLocator
+	})
 }
 
 func serveGPUProcesses(t *testing.T, method string) *httptest.ResponseRecorder {
@@ -132,5 +139,38 @@ func TestGPUProcessesRunnerErrorAndMethod(t *testing.T) {
 	rec = serveGPUProcesses(t, http.MethodPost)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST status=%d", rec.Code)
+	}
+}
+
+func TestFindGPUProcessScriptPrefersExecutableDir(t *testing.T) {
+	root := t.TempDir()
+	exeDir := filepath.Join(root, "clean-unzip")
+	cwd := filepath.Join(root, "unrelated-cwd")
+	exeScript := filepath.Join(exeDir, "scripts", "gpu-process-memory.ps1")
+	cwdScript := filepath.Join(cwd, "scripts", "gpu-process-memory.ps1")
+	for _, p := range []string{exeScript, cwdScript} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("# test\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := findGPUProcessScript(exeDir, cwd)
+	if err != nil || got != exeScript {
+		t.Fatalf("exe-dir script should win: got=%q err=%v want=%q", got, err, exeScript)
+	}
+	if err := os.Remove(exeScript); err != nil {
+		t.Fatal(err)
+	}
+	got, err = findGPUProcessScript(exeDir, cwd)
+	if err != nil || got != cwdScript {
+		t.Fatalf("cwd fallback: got=%q err=%v want=%q", got, err, cwdScript)
+	}
+	if err := os.Remove(cwdScript); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := findGPUProcessScript(exeDir, cwd); err == nil {
+		t.Fatalf("missing script must fail closed")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -20,6 +21,42 @@ var gpuProcessScriptRunner = func(ctx context.Context, script string) ([]byte, e
 	//nolint:gosec // script 是仓库内固定脚本路径，参数不含用户输入
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script)
 	return cmd.Output()
+}
+
+var gpuProcessScriptLocator = resolveGPUProcessScriptPath
+
+// findGPUProcessScript prefers the script bundled next to the executable
+// (portable zip / controlled install). cwd fallback keeps the existing repo
+// service (bin\arbiter.exe launched from repo root) working until packaging is
+// fully rolled out. Each candidate is checked as a regular file.
+func findGPUProcessScript(exeDir, cwd string) (string, error) {
+	candidates := make([]string, 0, 2)
+	if exeDir != "" {
+		candidates = append(candidates, filepath.Join(exeDir, "scripts", "gpu-process-memory.ps1"))
+	}
+	if cwd != "" {
+		candidates = append(candidates, filepath.Join(cwd, "scripts", "gpu-process-memory.ps1"))
+	}
+	for _, candidate := range candidates {
+		info, err := os.Stat(candidate)
+		if err == nil && !info.IsDir() {
+			abs, absErr := filepath.Abs(candidate)
+			if absErr != nil {
+				return "", absErr
+			}
+			return abs, nil
+		}
+	}
+	return "", errors.New("gpu-process-memory.ps1 not found next to executable or under scripts/")
+}
+
+func resolveGPUProcessScriptPath() (string, error) {
+	exeDir := ""
+	if exe, err := os.Executable(); err == nil {
+		exeDir = filepath.Dir(exe)
+	}
+	cwd, _ := os.Getwd()
+	return findGPUProcessScript(exeDir, cwd)
 }
 
 func gpuMiBValue(v any) (float64, bool) {
@@ -143,9 +180,9 @@ func (s *Server) ServeLocalModelGPUProcesses(w http.ResponseWriter, r *http.Requ
 		apibase.WriteJSON(w, http.StatusMethodNotAllowed, apibase.ErrBody("method_not_allowed", "只支持 GET"))
 		return
 	}
-	script, err := filepath.Abs(filepath.Join("scripts", "gpu-process-memory.ps1"))
+	script, err := gpuProcessScriptLocator()
 	if err != nil {
-		apibase.WriteJSON(w, http.StatusInternalServerError, apibase.ErrBody("path_failed", err.Error()))
+		apibase.WriteJSON(w, http.StatusServiceUnavailable, apibase.ErrBody("gpu_script_unavailable", err.Error()))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
