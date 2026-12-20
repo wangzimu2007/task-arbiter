@@ -107,3 +107,4 @@
 - 2026-12-20：**C1 Revision2Review：accept（GPU 观测代码）**——两项整改通过，无剩余必改；P2 状态改为“代码复验通过，未部署”；deployment_authorized=false；剩余实际 Wails 交付/受控安装、真实驱动挂死/跨机型矩阵；未改代码/未部署；R4/R5/F1 不在范围。
 - 2026-12-20 15:23：**用户授权后部署 GPU 显存观测修复到 live c88989a**（仅服务、SkipDesktop）：备份 e1e02cd，先部署 7e73ecc 发现服务账户 Get-Counter 无效样本整项抛错→修 c88989a 重部署；health ok c88989a，3次真实 GET 稳定 ok=true/partial=true（dedicated invalid=1），Local/Ded/Shared 可用、首进程 Local851.3、Ded27756.1、legacy同值、3 adapters、中文正常、total=null。回滚备份 deploy-artifacts。R4/R5/F1 未动；实际 Wails 成品构建仍被 hardcode 112 与 data/backups ACL 阻断。
 - 2026-12-20：GPU 发布前验证补充——干净 git archive 副本上 `package.ps1 -SkipHardcodeCheck` 成功产出真实 Wails 测试包（nogit，9.89MB，含 exe/README/scripts/gpu-process-memory.ps1 同源）；repo 内正式打包仍被既有 hardcode 112 处与 data/backups ACL 阻断，未绕门禁；实际 Wails GUI 本地模式/页面回读未做。live 仍 c88989a 正常。
+- 2026-12-20：GPU 观测发布前验证：干净源码副本 Wails 测试包已解包核对（含 scripts 脚本同源）；实际 Wails GUI 本地模式被已安装桌面单实例占用阻断（未关闭用户桌面）；bindings 标签测试构建冲突；live 仍 c88989a；等用户/C1/R5。
