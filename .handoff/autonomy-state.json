@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T14:28:12+08:00",
+  "updatedAt": "2026-12-20T14:38:14+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r4-candidate-z31-independent-rerun-passed-wait-c1",
@@ -466,9 +466,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T14:28:12+08:00",
-    "summary": "用户桌面批准后独立全量复跑 Z31（Z31-o0c1rr5l）：replay 73.66s/865/旧60/逆向46/CLI21；三引擎 namesakes/offline/50组界面全过，Firefox offline 图标0错误；devices/capacity/limits、check_evidence、bundle、journey、ARM64静态全过；GPU修复 internal/api 41.397s+vet通过；隔离候选通过，真实集成/实体手机/生产仍未通过/未验证；租约已release；未改C1/产品/未部署；F1未审",
-    "next": "回交 C1 独立复跑报告；等 C1 对 GPU 077abd3 审查及真实集成/实体手机/发布下一步；不得把隔离通过当产品可部署"
+    "at": "2026-12-20T14:38:14+08:00",
+    "summary": "按 C1 accept_with_changes 回执修订 GPU 观测（835f708）：适配器明细/分项降级/null-zero分开/dedicatedUsageMiB canonical+dedicatedMiB同Dedicated兼容/去除nvidia-smi与容量告警/UI降级/5项Go测试/合成PS5.1场景通过；未部署；真实PS5.1→GET→Edge UI、完整internal/api仍待task-8cbae39e桌面批准（当前pending）；打包zip不含scripts风险已记录；未改回执外范围",
+    "next": "等用户桌面批准task-8cbae39e后跑真实PS5.1/GET/Edge页面点击+完整internal/api回归并回交C1；等C1复核修订；不部署"
   },
   "waitingUntil": "Z31 独立全量已通过（隔离候选通过）；真实产品集成/实体手机/生产推广仍未通过/未验证；GPU 修复 C1 审查待回执；不得合并/部署除非另行授权",
   "blockedReason": null,
@@ -1662,13 +1662,38 @@
       "scripts/gpu-process-memory.ps1: add Local Usage -> localMiB primary; rename dedicatedMiB -> dedicatedCommittedMiB; sort by localMiB; add commitTotalMiB/adapterTotalMiB/commitWarning",
       "internal/api/local_models_gpu.go comment; internal/api/local_models_ui.go GPU display local-first with commit/shared supplement; docs/LOCAL-MODELS.md §12"
     ],
-    "verification": "powershell.exe 5.1 script exit0 ok=true 47 processes; NVIDIA Overlay local=76.74 dedicatedCommit=3200.5; current commitTotal 5590.85<adapter 24463 so warning null; go test ./internal/api -run '^$' pass; node --check embedded JS pass",
+    "verification": {
+      "targetedGoTests": "go test ./internal/api -run '^TestGPUProcesses' -count=1 PASS (5 tests)",
+      "ps51RealScript": "exit0 ok=true partial=false processes=48; counters 63 each invalid0 ignored0; dwm 3 adapters local855.63 dedicatedUsage27606.03 legacy same; adapterTotalMiB/commitWarning null",
+      "synthetic": "base/swap/duplicate local2048 ded3100 adapters2; missinglocal null/unknown partial; zerolocal 0; missingdedicated ded null/unknown; empty rows0; allfail exit2 ok=false",
+      "js": "node --check PASS",
+      "notRun": "real PS5.1->Go GET->Edge page clicks; packaged path; full internal/api/full repo; real driver timeout/locale matrix; old/new client combo"
+    },
     "not_done": "real browser UI/full regression not run (reserved); no deploy; live e1e02cd; pending tasks 3",
     "reviewRequestedAt": "2026-12-20T14:04:01+08:00",
     "reviewRequest": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_ReviewRequest_v1.md",
     "reviewRequestSha256": "C83F7208C81F6615F896309AFCE037259CCBE361EED3CA567A2035F988EC2352",
     "reviewDiff": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_Diff_v1.patch",
     "reviewDiffSha256": "CC7AFB9FF4EB5578D39F1B77A4BE59AE176EEE7D7E849102BE2A7F31C02DD2B1",
-    "reviewWaits": "C1 对 GPU 观测修复 077abd3 复核（字段改名兼容/nvidia-smi 调用/Local 缺失/UI/范围）"
+    "reviewWaits": "C1 对 GPU 观测修复 077abd3 复核（字段改名兼容/nvidia-smi 调用/Local 缺失/UI/范围）",
+    "c1Review": {
+      "id": "20261220_Arbiter_C1_GPUProcessMemorySemantics_Review_v1",
+      "decision": "accept_with_changes",
+      "deployment_authorized": false,
+      "mustChanges": [
+        "per-adapter PID+LUID+phys+counter aggregation/dedupe/raw-bytes-then-round",
+        "remove sync nvidia-smi and first-card capacity compare; adapterTotalMiB/commitWarning null",
+        "separate unknown/zero/failure per counter; null/unknown; all unavailable exit2/503; valid empty array",
+        "field semantics + compatibility: canonical dedicatedUsageMiB, legacy dedicatedMiB same Dedicated never Local, remove dedicatedCommittedMiB canonical; docs migration",
+        "honest UI degradation + Go tests + real PS5.1/GET/UI validation"
+      ]
+    },
+    "revisionCommit": "835f708",
+    "revisionDiff": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_RevisionDiff_v1.patch",
+    "revisionDiffSha256": "22A1E736F6BF2BC2B841120B5F306BB6CF04E11EEDBD1AAF90FEC4514E99A59F",
+    "revisionReport": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_Revision_v1.md",
+    "revisionStatus": "revision_submitted_partial_verification; not deployed; task-8cbae39e pending; real PS5.1 GET/Edge UI/full internal/api not run",
+    "packagingRisk": "handler cwd-relative scripts/gpu-process-memory.ps1; scripts/package.ps1 portable zip staged only arbiter.exe+README.txt, does not copy scripts; actual service cwd/script version not verified; do not deploy",
+    "pendingTask": "task-8cbae39e pending (reserved; needs desktop approval); another lease task-baffccd0 running"
   }
 }

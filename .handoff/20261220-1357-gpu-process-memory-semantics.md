@@ -63,3 +63,11 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv → 3607 MiB / 2446
 - 已按建议修改：`scripts/gpu-process-memory.ps1` 增加 `\GPU Process Memory(*)\Local Usage` → `localMiB`（主口径，按它排序）；`Dedicated Usage` 改字段 `dedicatedCommittedMiB` 并标注为 WDDM commit/预约量；`Shared Usage` 保留；增加 `commitTotalMiB`、`adapterTotalMiB`（仅 nvidia-smi 可用时）、`commitWarning`（ΣDedicated commit > 适配器总量时提示高估）。
 - `internal/api/local_models_gpu.go` 注释、`internal/api/local_models_ui.go` GPU 进程展示（按 localMiB 排序，Local 主展示，Dedicated commit/Shared 补充）、`docs/LOCAL-MODELS.md` §12 同步；`docs/PENDING-FIXES.md` 对应 P2 已勾选并记录验证。
 - 实测：Windows PowerShell 5.1 运行脚本 exit 0、ok=true、47 进程；NVIDIA Overlay `localMiB=76.74`、`dedicatedCommittedMiB=3200.5`；当前 commit 合计 5590.85 MiB < 适配器 24463 MiB（warning 为空，超限逻辑已保留）；Go 包编译 `go test ./internal/api -run '^$'` 通过；内嵌 JS `node --check` 通过。未跑真实浏览器 UI/全量回归（保留时段，待谷时）；未部署、未切服务。
+
+## C1 复核后的修订（2026-12-20）
+
+- C1 回执 `20261220_Arbiter_C1_GPUProcessMemorySemantics_Review_v1.md`：`accept_with_changes`，暂缓部署 077abd3；5 项必改：按适配器对齐/同实例去重/原字节汇总、改读 Local 优先；去掉同步 nvidia-smi/首卡容量比较；未知/零/失败分开；字段释义与旧 `dedicatedMiB` 兼容（新 canonical `dedicatedUsageMiB`）；页面诚实降级；另要求真实 PS5.1/GET/原页面点击/打包入口复验。
+- A-1 修订提交 `835f708`（相对 dae9085；6 文件 +500/−85）：脚本按 PID+LUID+phys+counter 汇总并给 `adapters[]`，分项读三个计数器，缺项 null/unknown/partial、真实 0 保留、全部失败 exit2；`adapterTotalMiB/commitWarning=null`，无 nvidia-smi；HTTP 校验结构并兼容旧 `dedicatedMiB`（同 Dedicated，绝不指向 Local），`dedicatedCommittedMiB` 归一化为 `dedicatedUsageMiB`；UI 诚实显示失败/空/未知/旧响应；新增 `local_models_gpu_test.go` 5 项（通过）；文档 §12/迁移样例/PENDING 状态（修订中）更新。
+- 已跑：Go 定向 5 项通过；PS5.1 真实脚本 exit0/48 进程/多适配器明细；合成计数器 base/swap/duplicate/missinglocal/zerolocal/missingdedicated/empty/allfail 通过（allfail 退出 2）；JS 语法/gofmt 通过。
+- **未跑**：真实 PS5.1→Go GET→Edge 原页面点击、打包路径、完整 `internal/api`、全仓/真实驱动超时/语言驱动矩阵；`task-8cbae39e` 仍 pending（保留时段，需桌面批准）。实际打包现状：`scripts/package.ps1` 便携 zip 仅含 `arbiter.exe+README.txt`，未复制 `scripts\gpu-process-memory.ps1`；handler 按 cwd 解析，部署前必须核对/成对恢复，本轮未改路径、未部署。
+- 修订回执：`D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_Revision_v1.md`；diff `..._RevisionDiff_v1.patch`（22A1E736…A59F）。等 C1 复核 + 用户批准 `task-8cbae39e` 后补真实 UI/GET 与完整回归。
