@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T12:05:22+08:00",
+  "updatedAt": "2026-12-20T13:13:45+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r4-candidate-z29-complete-review-submitted-wait-c1",
+  "currentPhase": "r4-candidate-z31-review-submitted-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -466,11 +466,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-20T12:02:43+08:00",
-    "summary": "按用户完整交审要求完成 Z29 完整审核：读全量 REVIEW md/html/START、交付/证据；独立封存 audit PASS（832/865/3×48/3×500/双架构）+identity PASS（45/97/13）；结论：隔离候选有条件通过（P1 Z29-UI-1），真实产品集成未通过/未验证，实体手机未验证，生产不通过；Firefox favicon P3 功能性通过仅严格控制台断言退出1；全量独立 Go/浏览器/解包因 task-6ab30deb pending（保留时段/审批桌面端专属）未完成，已明示；未改产品/未部署；F1 未审",
-    "next": "等 C1/用户处置 Z29-UI-1、Firefox favicon、真实集成；如批准 task-6ab30deb/空窗后可补全量独立复跑"
+    "at": "2026-12-20T13:13:45+08:00",
+    "summary": "按 Z31 卡完成独立复审：manifest 9BAC0C4F…/patch 09A0B0C9…/ZIP 3A187948…；临时副本 check_inputs 189/identity 45/97/13；独立封存 audit PASS 870/865/3×50/3×500/双架构；静态确认 Z31 仅 4 文件变化、Z29-UI-1 逐 ID 集合快照修复成立、Firefox 固定 503 模板+data icon+仅离线页 img-src data: 设计可接受；结论隔离候选有条件接受（静态），真实集成/实体手机/生产未通过/未验证；全量独立 Go/浏览器/解包因 canRun=false/task-6ab30deb pending 未完成；未改 C1/产品/未部署；F1 未审",
+    "next": "资源门禁允许后按 RERUN 独立全量复跑 Z31；等 C1/用户处置真实集成/实体手机/生产边界"
   },
-  "waitingUntil": "C1/用户处置完整审核 P1 Z29-UI-1（已有可见同名→新增可见同名不检查）、P3 Firefox favicon（不阻断但建议清零）、真实集成/实体手机/生产边界；全量独立 Go/浏览器/解包复跑仍待 task-arbiter 批准（task-6ab30deb pending，保留时段至24:00）；未授权改产品/部署",
+  "waitingUntil": "C1/用户处置 Z31 审核后续：独立全量复跑待资源门禁（canRun=false，task-6ab30deb pending；保留时段至24:00）；真实产品集成/实体手机/生产推广未验证；未授权改产品/合并/部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -825,11 +825,11 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-20T12:05:22+08:00",
+    "at": "2026-12-20T13:13:45+08:00",
     "deployment": "skipped",
-    "reason": "12:05 scheduled: pending=3 (task-2befa10c, task-12a2ca8e, task-6ab30deb) blocks deploy gate; Z29 isolated candidate not merged; live e1e02cd unchanged",
+    "reason": "仅 Z31 独立审核/报告；未获授权改产品/合并/部署；canRun=false/task pending; live e1e02cd 不变",
     "live": "e1e02cd",
-    "main": "c880e26"
+    "main": "554f35c"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1562,6 +1562,43 @@
         "three large duplicated generated JS bundles (156-184KB, 2576-2980 lines) + 2000+ line mutate.go; 8GB scratch/692MB evidence/76KB PROGRESS maintenance burden",
         "no real crash/power-loss/concurrency/long-run monitoring/ops runbook"
       ]
+    },
+    "r4CandidateZ31": {
+      "status": "independent_review_submitted-wait-c1",
+      "date": "2026-12-20",
+      "request": "20261220_Arbiter_C1_R4_CandidateZ31_ReviewRequest_v1.md",
+      "candidate": "Z31（唯一；替代Z29；Z30失败对照）",
+      "baseline": "9d72c7df819d8bee7a0b19967b3ae92a6ad94ba0",
+      "patch_sha256": "09A0B0C9277EDD9CCE4D20C53ACB2EEF77851445480A0D58B5C59F4238019AA5",
+      "manifest_sha256": "9BAC0C4F957A7222D4B85B4C8304DDD206E2673A14B3A37F1EF11B109FA64EBA",
+      "review_inputs_sha256": "3A18794890B39E1F4EED0610575E495BF14BD4E4EF3D7D95923AF9DFC0EEF7C2",
+      "items": {
+        "review": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateZ31_IndependentReview_v1.md",
+        "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_R4_CandidateZ31_ReviewReceipt_v1.md"
+      },
+      "hashes": {
+        "review": "1098F4290BD52040FB1971968B99939F0F9CBA44F0790110D506EF73DA137D16",
+        "audit_log": "41FB9D0B1F6A3A29F63A3F82F9DCAC3C1F099BA09EA51FEDB762246CE32AFF00"
+      },
+      "done": {
+        "check_inputs": 189,
+        "identity": "45/97/13",
+        "audit": "PASS 870 files/865 leaves/3x50/3x500/dual archives; 0.5s",
+        "static_diff": "Z31 vs Z29 only 4 files: app.js, desktop/mobile workbench.js, mobile sw.js",
+        "fix_static": "Z29-UI-1: titleGroup per-title ID Set + reviewedPeers snapshot; checkCurrent blocks any new same-title visible ID; pure reorder allowed. Firefox: offlineWorkbench constant 503 template + data PNG + img-src data: only on offline page; fetch(...).catch(...) preserves real responses; no scripts/forms/tasks/cache changes"
+      },
+      "verdict": {
+        "isolated_candidate": "conditional_acceptance_static (full independent rerun pending gate)",
+        "real_product_integration": "not_accepted_not_verified",
+        "physical_mobile": "not_verified",
+        "production": "not_accepted"
+      },
+      "not_done": [
+        "full independent Go/browser/500/unpack replay not run: canRun=false reserved; task-6ab30deb pending; MCP approval desktop-only rejected; no bypass",
+        "865/3x50/3x500/dual archives are sealed audit+C1 claims, not independent runtime",
+        "real desktop shell/auth pairing/SQLite/executor/old-end chain/physical phone/signing/update/SBOM/license not verified"
+      ],
+      "next": "after gate opens run Z31 replay.py --prepare-browser --bench, proof.cjs namesakes/offline 3 engines, verify 3x50, capacity/limits/journey/bundle; then real integration P1"
     }
   },
   "authorization": {
