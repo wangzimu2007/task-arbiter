@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T14:42:47+08:00",
+  "updatedAt": "2026-12-20T14:43:03+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r4-candidate-z31-independent-rerun-passed-wait-c1",
@@ -1710,6 +1710,19 @@
       "real driver hang/locale/driver matrix",
       "packaged zip lacks scripts/gpu-process-memory.ps1; handler cwd-relative; deployment must handle/verify",
       "not deployed"
-    ]
+    ],
+    "revisionVerificationReport": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261220_Arbiter_A1_GPUProcessMemorySemantics_RevisionVerification_v1.md",
+    "revisionVerificationSha256": "82AAD0831FD2722D3FFB1A79AE1983B91B2E9E5D91C283550CDE1680F2FD1424"
+  },
+  "scheduleOverride": {
+    "at": "2026-12-20T14:43:03+08:00",
+    "id": "ovr-ac602523",
+    "title": "临时可用（今天17点前）",
+    "date": "2026-12-20",
+    "start": "00:00",
+    "end": "17:00",
+    "status": "free",
+    "result": "access.canRun=true, mode=available, freeUntil 2026-12-20T17:00:00+08:00; recurring reserved unchanged (09:00-24:00 all days)",
+    "requestedBy": "user"
   }
 }
