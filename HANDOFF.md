@@ -949,3 +949,12 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（14:00）：/api/health → `e1e02cd`、pid 43992、uptime ≈11.45h（02:33 起未重启）；`main`=`abff1c7`；未 push=0；`canRun=true`（free 到 16:05）；tasks=780、approved=13、pending=0、leases=0；09:30 后无 error/warn；digest 14:00:05 跑过、`jsonl` 0 字节；`/api/state.research` null。
 - 未验证：U1 **R3-V4 待 C1 复核+用户裁定上线（未部署）**｜U2 R3-V4 只有隔离验收（C10 跨进程/原子性未证）｜U3 R3-V4 剩余未结项（C17/C18/R3-V4 重打包/signin 轻量/旧客户端旧 MCP/时钟边界/异机/NSIS/部署推广 R4）｜U4 R3-V3 复核 limited_acceptance 未部署｜U5 R1 规划侧二期未回 / R2 复核未回｜U6 25 个 approved 删除不可恢复/自动清理仅预览｜U7 T80 `-race` 偶发｜U8 digest 0 样本｜U9 research 两套真相/新主题待用户｜U10 11:47 未记录重启｜U11 45 条 lint 债/soak/大模型/桌面 toast/pin 未动/deferred 目录消失｜U12 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-21 09:00 谷时收工
+
+- 周末（12-18 晚→12-20）：**R3-V5→V8**、**F1-S1/收尾**、根因调查与设计 v3.2（C1 验收）多轮隔离交付；**R4 候选 Z29→Z31**、**R5 候选 B4** 独立全量复跑通过（隔离范围，未合并/未部署）。
+- **唯一上线：GPU 观测显存口径修复 `c88989a`**（12-20 15:23，用户授权；Local Usage 主口径 `localMiB` / Dedicated 改名 `dedicatedCommittedMiB`；首发 `7e73ecc` 的 Get-Counter 无效样本问题修复后重部署；备份 `e1e02cd`/`7e73ecc`；live 3 次 GET `ok=true/partial=true`；未部署桌面端）。
+- 12-20 19:33 系统重启（StartMenuExperienceHost，事件 1074；LastBootUpTime 19:34:23）→ 服务自启 pid 7192；非部署，无 error/warn。
+- 线上（09:00）：/api/health → `c88989a`、pid 7192、uptime ≈13.4h；`main`=`2dac979`；未 push=0；`c88989a..main` 运行时 diff 0；`canRun=true`（freeUntil 12:45）；tasks=903、approved=19、pending=0、leases=0；digest 08:59:41 跑过、`jsonl` 0 字节；`/api/state.research` null；cleanupPreview matched=4 未删。
+- 未验证：U1 **R4 Z31 待 C1/甲方**｜U2 **R5 B4 待 C1/甲方**｜U3 R3 产品线未结（V5–V8 复审 partial、设计 v3.2 已验收、未合并/未部署）｜U4 F1 未闭合（复审 partial、补证 v3）｜U5 **GPU c88989a 验证缺口**（Wails 成品构建被 hardcode/ACL 阻断、GUI 本地模式未做、驱动矩阵未测）｜U6 12-20 19:33 重启已查明｜U7 approved=19/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 0 样本｜U11 research 两套真相/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast/pin 未动｜U14 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

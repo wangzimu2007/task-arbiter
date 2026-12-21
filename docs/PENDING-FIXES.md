@@ -1476,3 +1476,25 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` 仍 null；新主题“模块 manifest 落地/Windows 硬配额”待用户拍板。
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动 / `deferred\` 目录已不存在（旧记录不见、无删除记录）**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-21 09:00（谷时收工；周末 R3-V5→V8 / F1 / R4 Z31 / R5 B4 交付；GPU 观测 c88989a 上线）
+
+- [ ] **P1 R4 Z31 候选待 C1/甲方**：独立全量复跑通过（`Z31-o0c1rr5l`，隔离范围）；真实集成/实体手机/生产未验证；未合并/未部署。
+- [ ] **P1 R5 B4 候选待 C1/甲方**：独立全量复跑通过（`R5-mynp9qc7`，隔离范围）；真实产品/生产/原生壳/SQLite/真实执行器/旧端/鸿蒙真机未验；
+  Firefox 首轮超时未复现、根因未定（P3）；未合并/未部署。
+- [ ] **P2 R3 产品线未结项**：R3-V5→V8 多轮 C1 复审 partial_acceptance；R3-V8 退出说明/旧状态图待纠正；
+  根因设计 v3.2 获 C1 验收（r4 入口满足）；未合并/未部署。
+- [ ] **P2 F1 未闭合**：F1-S1+收尾 C1 复审 partial_acceptance；F1 根因 `conditional_design_acceptance`；定向补证 v3 45/0；未改产品/未部署。
+- [x] **GPU 观测显存口径修复上线 `c88989a`**（12-20 15:23，用户授权；7e73ecc 首发暴露 Get-Counter 无效样本抛错→c88989a 重部署；
+  live 3 次 GET ok=true/partial=true；回滚材料 deploy-artifacts）。
+- [ ] **P2 GPU 验证缺口**：实际 Wails 成品构建被 hardcode（112 处）与 data/backups ACL 阻断；Wails GUI 本地模式/页面回读未做；
+  真实驱动挂死/跨机型未测；未部署桌面端。
+- [x] **12-20 19:33 系统重启已查明**：事件 1074 StartMenuExperienceHost、LastBootUpTime 19:34:23、服务自启 pid 7192（非部署）。
+- [ ] **P2 approved=19 / 自动清理仅预览**：12-19 12:05 cleanupPreview matched=4、skipped=0、deleted=0；
+  须先快照 + 固定预览非空 IDs 才真删。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**（`r2ReviewPending=true`）。
+- [ ] **P2 T80 `-race` 偶发**（nearest-rank P95 已合）。
+- [ ] **P2 digest 多事件聚合仍未验**（08:59:41 跑过、`jsonl` 0 字节、state 52 字节）。
+- [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` 仍 null；新主题“模块 manifest 落地/Windows 硬配额”待用户拍板。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动**：延续。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
