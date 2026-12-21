@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T18:06:25+08:00",
+  "updatedAt": "2026-12-22T00:12:48+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r6-b4-limited-review-pending-full-task-ad989661",
+  "currentPhase": "r6-b4-independent-full-rerun-passed-wait-c1",
   "nextTaskId": "",
   "tasks": [
     {
@@ -470,11 +470,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-21T18:06:25+08:00",
-    "summary": "18:05 检查点发现 C1 R6 B4 新卡（R6-960c28c22abc，基线 R5-c47c69102c69）。完成封存/静态：verify.py 158 输入/146 源稿摘要匹配、相对 R5 24 文件 diff、读 execution/plan/rehearsal；无阻断级静态缺陷。新发现 P3：dependent 示例五指向 fail 示例四，永远等不到成功，待 C1 确认。门禁 reserved/canRun=false，创建 pending task-ad989661（30min）未 acquire；报告/回执已交；未改 C1/主仓/产品、未合并部署",
-    "next": "等桌面批准 task-ad989661 后按 R6 RERUN 全量复跑；等 C1 回执/P3 确认"
+    "at": "2026-12-22T00:12:48+08:00",
+    "summary": "00:05 task-ad989661 获批准 → acquire lease-fa0e93e4 → 全新 r6-b4-full-rerun：verify 158/146、regress 738+168/repeat0 FAIL/vet/ARM64、suite 六轮 15/17/13/16/15/15 + Edge10组/28图、conflict、before构建、compare before400/review409均 exit0；独立 exe 6c208f42… 与 C1 一致；证据225文件125.1MB；P3 dependent 夹具待确认；仅 RERUN 隔离演练通过，真实产品/执行器/真机/生产未验；未改 C1/主仓/产品、未合并部署；lease release 7.4min",
+    "next": "等 C1/甲方复核；确认 P3；不合并部署"
   },
-  "waitingUntil": "R6 B4 封存/静态已交，等桌面批准 task-ad989661 后按 RERUN 全新隔离目录独立全量复跑；C1 需确认 dependent 夹具 P3；R5 / R4 / GPU 另案；不合并部署",
+  "waitingUntil": "等 C1/甲方看 R6 B4 独立全量报告（R5-lm6iilhi）并确认 P3 dependent 夹具语义/下一版；R6 仅隔离演练，不合并部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -829,17 +829,17 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-21T18:06:25+08:00",
-    "kind": "scheduled-18:05",
+    "at": "2026-12-22T00:12:48+08:00",
+    "kind": "scheduled-00:05",
     "health": "ok/c88989a",
-    "mode": "reserved",
-    "canRun": false,
+    "mode": "available",
+    "canRun": true,
     "leases": 0,
-    "pending": 1,
-    "pendingId": "task-ad989661",
-    "deploy": "skipped: live c88989a current; main 5f73daf docs only; no product diff",
-    "cards": "new OUTBOX R6 B4 review request at 12:54; processed static/sealed, pending full task created; no newer R5 card; C0/C7 not A-1",
-    "action": "R6 static/sealed review report + receipt written; awaiting approval for full rerun; no acquire/no heavy test/no deploy"
+    "pending": 0,
+    "running": 0,
+    "deploy": "skipped: live c88989a current; main docs only; no product diff",
+    "cards": "R6 B4 review task-ad989661 approved; independent full rerun executed and passed; no new R6 candidate",
+    "action": "full RERUN passed; lease released; report/receipt written; waiting C1"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1681,7 +1681,7 @@
       }
     },
     "r6CandidateB4": {
-      "status": "sealed_static_ok_pending_independent_full_rerun",
+      "status": "independent_full_rerun_passed_isolated_scope",
       "date": "2026-12-21",
       "candidate": "R6-960c28c22abc",
       "baseline": "R5-c47c69102c69",
@@ -1694,11 +1694,32 @@
       "findings": [
         "P3: Rehearse dependent example title '等待第四项成功' points After to b.Tasks[3] which is '模拟失败' (fail), so never succeeds; clarify intent or fix pointer/title"
       ],
-      "report": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261221_Arbiter_A1_R6_CandidateB4_LimitedReview_v1.md",
-      "reportSha256": "D028BF97664B1180E0E6943DBA65B9A011D7FA44F28C0A9D0D5F915D42B3FD3C",
-      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261221_Arbiter_A1_R6_CandidateB4_LimitedReviewReceipt_v1.md",
-      "receiptSha256": "90722331D6BDD30FE939738D70591FE8B29DC73CA990F471B2C2195AD019A0A5",
-      "unverified": "full rerun 738+168/6 browser rounds/10 old flows/restart/conflict/compare unrun; C1 self-test numbers only; real product/executor/auth/SQLite/old-end/Harmony/production unverified"
+      "report": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261222_Arbiter_A1_R6_CandidateB4_IndependentRerun_Report_v1.md",
+      "reportSha256": "D49116A87AC15D6F4CFCBE67A8FC4A7357D9A5B59E7CDFAF6870C41777EF84E6",
+      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261222_Arbiter_A1_R6_CandidateB4_IndependentRerun_Receipt_v1.md",
+      "receiptSha256": "ACD07541A3FBF7E41D9AAEF1B22A7DE72AE45B53C8BDA5BFE447D5DF59F02E8D",
+      "unverified": "full rerun 738+168/6 browser rounds/10 old flows/restart/conflict/compare unrun; C1 self-test numbers only; real product/executor/auth/SQLite/old-end/Harmony/production unverified",
+      "batch": "R5-lm6iilhi",
+      "run": "test-bj_yn527",
+      "independent_exe_sha256": "6c208f42188ba7e5acd42c30274b792eb60a51f7513e7509a42d328f3800cb77",
+      "rerunAt": "2026-12-22T00:12:48+08:00",
+      "lease": "lease-fa0e93e4 / task-ad989661 (released, 7.4min)",
+      "independentResults": {
+        "verify": "158 inputs/146 source/960c...",
+        "regress": "exit0 86.4s; unified 738 pass; ports 168 pass; repeat 0 FAIL; vet/ARM64",
+        "suite": "exit0 278.1s; six browser rounds: edge closure15/reschedule17/revoke13/failure16, firefox closure15, webkit closure15; edge old 10/10, 28 shots",
+        "conflict": "exit0 7.6s; waiting CPU0/1 then release proof PASS",
+        "compare": "exit0; before 400/review 409; only assign, report=false",
+        "exe": "6c208f42...0cb77 matches C1"
+      },
+      "verdict": "R6 B4 isolated rehearsal candidate independent full rerun passed (RERUN scope); not real executor/native/auth/SQLite/old-end/Harmony/system schedule/production; not merged/deployed",
+      "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r6-b4-independent-rerun-R5-lm6iilhi (225 files, 125.1MB)",
+      "openObservations": [
+        "P3 dependent example title '等待第四项成功' points After to b.Tasks[3] fail example -> never succeeds; clarify/fix",
+        "R6 does not rerun R5 full 50x3/1712; R6 pagecheck/docs not independent",
+        "real executor/session/auth/native/SQLite/old-end/Harmony/system schedule/production unverified",
+        "R5 RecoveryCounts negative free P3 unchanged; old Firefox first-round timeout not reproduced/root cause unknown"
+      ]
     }
   },
   "authorization": {
