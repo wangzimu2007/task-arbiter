@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T12:05:26+08:00",
+  "updatedAt": "2026-12-21T18:06:25+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r5-b4-closed-independent-pass-wait-next-candidate",
+  "currentPhase": "r6-b4-limited-review-pending-full-task-ad989661",
   "nextTaskId": "",
   "tasks": [
     {
@@ -470,11 +470,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-21T12:05:26+08:00",
-    "summary": "12:05 检查点：health ok c88989a，available/canRun=true，leases/pending/running=0；main 7579a29 仅 docs，live=c88989a 无产品差异；R5 B4 独立全量报告已被 C1 在 PROGRESS 12:01 记录，确认以正式回执为准（FIRST/REVIEW 封存时待审字样不改）；无新 A-1/R5 卡；等下一版/真实产品验收新卡；不空转/不部署",
-    "next": "等 C1 下一版或甲方面接受 R5 B4 后另开真实产品验收卡；R4/F1/GPU 另案"
+    "at": "2026-12-21T18:06:25+08:00",
+    "summary": "18:05 检查点发现 C1 R6 B4 新卡（R6-960c28c22abc，基线 R5-c47c69102c69）。完成封存/静态：verify.py 158 输入/146 源稿摘要匹配、相对 R5 24 文件 diff、读 execution/plan/rehearsal；无阻断级静态缺陷。新发现 P3：dependent 示例五指向 fail 示例四，永远等不到成功，待 C1 确认。门禁 reserved/canRun=false，创建 pending task-ad989661（30min）未 acquire；报告/回执已交；未改 C1/主仓/产品、未合并部署",
+    "next": "等桌面批准 task-ad989661 后按 R6 RERUN 全量复跑；等 C1 回执/P3 确认"
   },
-  "waitingUntil": "R5 B4 独立全量通过已被 C1 记录（PROGRESS 2026-12-21 12:01，明确以正式回执为准）；等 C1/甲方决定下一版/真实产品验收新卡；R4/F1/GPU 另案；不合并部署",
+  "waitingUntil": "R6 B4 封存/静态已交，等桌面批准 task-ad989661 后按 RERUN 全新隔离目录独立全量复跑；C1 需确认 dependent 夹具 P3；R5 / R4 / GPU 另案；不合并部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -829,17 +829,17 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-21T12:05:26+08:00",
-    "kind": "scheduled-12:05",
+    "at": "2026-12-21T18:06:25+08:00",
+    "kind": "scheduled-18:05",
     "health": "ok/c88989a",
-    "mode": "available",
-    "canRun": true,
+    "mode": "reserved",
+    "canRun": false,
     "leases": 0,
-    "pending": 0,
-    "running": 0,
-    "deploy": "skipped: live c88989a current; main 7579a29 docs only; product diff c88989a..main empty",
-    "cards": "no new A-1/R5 card; R5 PROGRESS 12:01 records C1 acknowledgment of A-1 rerun report; new OUTBOX items C0→A8 and C7→game domain not A-1",
-    "action": "waiting for next R5 candidate / real product acceptance card; no acquire/no heavy test/no deploy"
+    "pending": 1,
+    "pendingId": "task-ad989661",
+    "deploy": "skipped: live c88989a current; main 5f73daf docs only; no product diff",
+    "cards": "new OUTBOX R6 B4 review request at 12:54; processed static/sealed, pending full task created; no newer R5 card; C0/C7 not A-1",
+    "action": "R6 static/sealed review report + receipt written; awaiting approval for full rerun; no acquire/no heavy test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1679,6 +1679,26 @@
         "source": "C1 R5_20261220/PROGRESS.md 新条目：A-1 独立复跑回执核对",
         "text": "确认正式回执取代受限静态结论；R5 B4 隔离 RERUN 通过、批号 R5-mynp9qc7；核对报告/回执哈希、摘要吻合；Firefox 超时未复现、原因未定，恢复计数负容量列 P3；accept.py/pages.cjs 不在独立范围；真实产品/生产未验；无产品改动/合并/部署，后续以该回执为准"
       }
+    },
+    "r6CandidateB4": {
+      "status": "sealed_static_ok_pending_independent_full_rerun",
+      "date": "2026-12-21",
+      "candidate": "R6-960c28c22abc",
+      "baseline": "R5-c47c69102c69",
+      "source_sha256": "960c28c22abc35f997ec5e28520340d731c48610138ebbdd0a8cc7c3e2c07ac4",
+      "manifest_sha256": "43640d7b3c3a6c17e35f0da5b54ae20022e26d3bf3560f509e318ef792a3a384",
+      "review_inputs_sha256": "a9476cb6ef08c90e8fe31e214ee8029d4546e441743f62b9c72bef0ea9fdfea6",
+      "static_verify": "verify.py exit0; inputs 158; source 146; source_sha matches; diff 24 files vs R5",
+      "pending_task": "task-ad989661",
+      "pending_task_status": "pending (reserved/canRun=false at 18:05; not acquired)",
+      "findings": [
+        "P3: Rehearse dependent example title '等待第四项成功' points After to b.Tasks[3] which is '模拟失败' (fail), so never succeeds; clarify intent or fix pointer/title"
+      ],
+      "report": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261221_Arbiter_A1_R6_CandidateB4_LimitedReview_v1.md",
+      "reportSha256": "D028BF97664B1180E0E6943DBA65B9A011D7FA44F28C0A9D0D5F915D42B3FD3C",
+      "receipt": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261221_Arbiter_A1_R6_CandidateB4_LimitedReviewReceipt_v1.md",
+      "receiptSha256": "90722331D6BDD30FE939738D70591FE8B29DC73CA990F471B2C2195AD019A0A5",
+      "unverified": "full rerun 738+168/6 browser rounds/10 old flows/restart/conflict/compare unrun; C1 self-test numbers only; real product/executor/auth/SQLite/old-end/Harmony/production unverified"
     }
   },
   "authorization": {
