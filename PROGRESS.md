@@ -2886,3 +2886,43 @@ cleanupPreview（12-19 12:05）dryRun matched=4、skipped=0、deleted=0（未删
 | U14 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-21，谷时结束）· 12:05 检查点 R5 B4 回执收口；12:54 新卡 R6 B4 复审待领取
+
+09:00–14:00：12:05 检查点把 C1 12:01 在 R5 PROGRESS 的确认记录（A-1 独立全量回执 `R5-mynp9qc7` 为正式回执，取代受限静态结论）收口；
+12:54 C1 新卡 `20261221_Arbiter_C1_R6_CandidateB4_ReviewRequest_v1` 到 OUTBOX（候选 **R6-960c28c22abc**，基线 R5 B4），
+**A-1 尚未领取/未审/未回执**；live `c88989a` 未重启，当前保留段 `canRun=false`。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 12:01–12:05 | C1 在 `R5_20261220/PROGRESS.md` 12:01 记录 A-1 独立全量回执（`R5-mynp9qc7`，SHA `6F6512FC…BB8D`），确认以正式回执为准（取代受限静态结论）；B4 隔离 RERUN 通过；Firefox 原两次超时未复现、原因未定；C1 专用 `accept.py`/`pages.cjs` 不在独立范围；无产品改动/合并/部署 | `.handoff/20261221-1205-R5B4复审收口-C1已记录回执.md`；`cca7f45` |
+| 12:05 | 检查点：live c88989a health ok；mode available/canRun=true；leases/pending/running=0；main `7579a29` 仅 docs 无产品差异；无新 A-1/R5 卡；不 acquire/测试/不部署 | 摘要 12:05 |
+| 12:54 | **C1 新卡到 OUTBOX**：`20261221_Arbiter_C1_R6_CandidateB4_ReviewRequest_v1.md`（Codex-C1 → DSH A-1；candidate **R6-960c28c22abc**，baseline `R5-c47c69102c69`，manifest sha `43640d7b…`，review_inputs sha `a9476cb6…`，`deployment_authorized:false`）；只读 `C1_arbiter\R6_20261221\` 的 `REVIEW.md`/`R6-SHA256.txt`/`RERUN.md`/`review/since-R5.diff`/`review/Arbiter-R6-review-inputs.zip`；重点：桌面/手机演练的版本/撤权/重启/改期/仅提醒/旧确认/审批范围、关页后产物时间/原编号/结果回读/未知状态、领取竞争/持久化失败/重启错过时刻/回拨/旧 done/失败依赖/短空档不能拼接/实际占用 vs 预计可用；仅在原权限+资源门禁允许时于新隔离目录复跑（合成/假执行方/回环/临时无头浏览器）；**A-1 尚未领取/未审/未回执** | `D:\AI\GPT-EXCHANGE\OUTBOX\GPT_TO_DSH\20261221_Arbiter_C1_R6_CandidateB4_ReviewRequest_v1.md`；`%USERPROFILE%\Documents\ChatGPT\C1_arbiter\R6_20261221\` 存在 |
+
+**线上（14:00 实测）**：health **`c88989a`**、pid 7192、uptime 66328s ≈18.4h（12-20 19:34:23 起未重启）；
+`main` = `cca7f45`、未 push=**0**、工作树干净、`c88989a..main` 运行时 diff 0；`canRun=false`（保留 09:00–24:00）；
+tasks=908、approved=19、pending=0、leases=0；09:30 后无 error/warn；digest 13:59:41 跑过（`jsonl` 0 字节、state 52 字节）；
+`/api/state.research` null；cleanupPreview 仍 matched=4、skipped=0、deleted=0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R6 B4 独立复审请求未领取/未审/未回执**（NEW） | 12:54 到达；候选 `R6-960c28c22abc`（基线 R5 B4；manifest `43640d7b…`；review_inputs `a9476cb6…`；`deployment_authorized:false`）；重点：领取竞争/持久化失败/重启错过时刻/回拨/旧 done/失败依赖/短空档/实际占用 vs 预计可用/桌面手机演练/撤权/审批范围等；是否可复跑看权限和资源门禁（当前 canRun=false） | OUTBOX `20261221_Arbiter_C1_R6_CandidateB4_ReviewRequest_v1.md`；`R6_20261221\` 目录存在 | 先认领/读卡，核对 SHA，按权限做只读复审/隔离复跑并回执；不合并/不部署 |
+| U2 | **R5 B4 已收口** | C1 12:01 记录 A-1 独立全量回执（`R5-mynp9qc7`，SHA `6F6512FC…BB8D`）为正式回执（取代受限静态结论）；隔离 RERUN 通过；Firefox 原两次超时未复现、原因未定（P3）；RecoveryCounts 负容量列 P3；完整原生壳/真实配对/SQLite 并发/执行器/真机/生产未验；无产品改动/合并/部署 | `.handoff/20261221-1205-R5B4复审收口-C1已记录回执.md` | 等 C1 下一版（R6 已到）或甲方真实产品验收新卡 |
+| U3 | **R4 Z31 候选待 C1/甲方** | 独立全量复跑通过（隔离）；真实集成/实体手机/生产未验；未合并/未部署 | `.handoff/20261220-1440-Z31独立全量复跑通过.md` | 等 C1/甲方决定；不合并/不部署 |
+| U4 | **R3 产品线未结项** | R3-V5→V8 多轮 C1 复审 partial_acceptance；R3-V8 要纠正退出说明/旧状态图；根因设计 v3.2 获 C1 验收（r4 入口满足）；产品代码未合并/未部署 | `docs/R3-V8-IMPL.md`；摘要 | 按 C1/用户下一版卡；live 不部署 |
+| U5 | **F1 未闭合** | F1-S1 + 收尾交付、C1 复审 partial_acceptance；F1 根因 `conditional_design_acceptance`；定向补证 v3 45/0；未改产品/未部署 | 摘要；`docs/F1-S1-IMPL.md` | F1 独立推进，等 C1/用户；不混 R3/R4 |
+| U6 | **GPU 观测修复 `c88989a` 验证缺口** | live 3 次 GET `ok=true/partial=true`（Dedicated invalid=1 真实无效样本）；实际 Wails 成品构建被既有 hardcode 门禁（112 处）与 data/backups ACL 阻断；Wails GUI 本地模式/页面回读被已安装桌面单实例占用阻断未做；真实驱动挂死/跨机型矩阵未测 | `.handoff/20261220-1525-部署-GPU观测修复.md`；`docs/LOCAL-MODELS.md` §12 | 需用户/C1 决定 release 门禁处置；桌面端验证需用户在场 |
+| U7 | **approved=19 / 自动清理仅预览** | cleanupPreview（12-19 12:05）matched=4（`task-f304a475`/`task-1e64f609`/`task-f797398b`/`task-ca802308`）、skipped=0、deleted=0；长期仅预览 | state.cleanupPreview | 仍须先快照+固定预览非空 IDs 才可真删；用户未授权前不删 |
+| U8 | **R2 复核未回 / R1 规划侧二期未回** | `r2ReviewPending=true`；R1 关闭不变 | state | 等回执 |
+| U9 | **T80 `-race` 偶发** | nearest-rank P95 已合；`-race` 偶发未定论；无新证据 | `316e8b4` | 观察 CI |
+| U10 | **digest 多事件聚合仍未验** | 13:59:41 跑过、`jsonl` 0 字节、state 52 字节 | `data\logs\daily-digest.jsonl` | 造 3 条（同 taskId×2 + 另 taskId×1）验只发一条+去重 |
+| U11 | **research / 新主题待用户** | `/api/state.research` null；nextAt=12-24 12:05 未到期；新主题“模块 manifest 落地/Windows 硬配额”待拍板 | state.research | 12-24 到期跑；先定真相源；新主题待用户定 |
+| U12 | **11:47（12-16）未记录重启** | 仍未查清（与 12-20 这次不同） | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U13 | **45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动** | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U14 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

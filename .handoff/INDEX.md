@@ -25,3 +25,5 @@
 - **2026-12-21 09:00**：谷时收工卡（20261221-0900-wrapup）：周末 R3-V5→V8/F1/R4 Z31/R5 B4 多轮隔离交付；唯一上线 GPU 观测 c88989a（12-20 15:23）；12-20 19:34 系统重启后自启 pid 7192；R4 Z31/R5 B4 待 C1/甲方；live..main 运行时 diff 0。
 
 - **2026-12-20 13:57**：建议卡（20261220-1357-gpu-process-memory-semantics）：GPU 进程显存只读 Dedicated Usage（WDDM commit 预约量）当实占 → 建议加读 Local Usage 作主口径、dedicatedMiB 改名 committed 并标注，排序/UI 换 localMiB。观测口径，不是调度准入 bug。
+
+- **2026-12-21 14:00**：谷时收工卡（20261221-1400-wrapup）：R5 B4 回执收口（C1 12:01 记录正式回执）；12:54 新卡 R6 B4 复审（候选 R6-960c28c22abc）待领取；live c88989a 未重启、canRun=false；approved=19、cleanup matched=4 仅预览。

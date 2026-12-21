@@ -1498,3 +1498,23 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` 仍 null；新主题“模块 manifest 落地/Windows 硬配额”待用户拍板。
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-21 14:00（谷时收工；R5 B4 回执收口，R6 B4 复审新卡待领取）
+
+- [ ] **P1 R6 B4 独立复审请求（12:54 到达）未领取/未审/未回执**：`20261221_Arbiter_C1_R6_CandidateB4_ReviewRequest_v1`；
+  候选 `R6-960c28c22abc`（baseline `R5-c47c69102c69`；manifest `43640d7b…`；review_inputs `a9476cb6…`）；
+  只读 `R6_20261221\` 的 REVIEW.md/R6-SHA256.txt/RERUN.md/review/since-R5.diff/review/Arbiter-R6-review-inputs.zip；
+  `deployment_authorized:false`；仅在原权限+资源门禁允许时于新隔离目录复跑；不合并/不部署。
+- [x] **R5 B4 复审收口**：C1 12:01 在 R5 PROGRESS 记录 A-1 独立全量回执（`R5-mynp9qc7`，SHA `6F6512FC…BB8D`），
+  以正式回执为准；B4 隔离 RERUN 通过；Firefox 两次超时未复现、原因未定（P3）；无产品改动/合并/部署。
+- [ ] **P1 R4 Z31 候选待 C1/甲方**（独立全量复跑通过；真实集成/实体手机/生产未验；未合并/未部署）。
+- [ ] **P2 R3 产品线未结项**（V5→V8 复审 partial；设计 v3.2 获 C1 验收；未合并/未部署）。
+- [ ] **P2 F1 未闭合**（复审 partial；根因 `conditional_design_acceptance`；补证 v3；未改产品/未部署）。
+- [ ] **P2 GPU 验证缺口**（c88989a 已上线；Wails 成品构建 hardcode 112 处/ACL 阻断；Wails GUI 本地模式/页面回读未做；驱动挂死/跨机型未测）。
+- [ ] **P2 approved=19 / 自动清理仅预览**（matched=4、skipped=0、deleted=0）。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**。
+- [ ] **P2 T80 `-race` 偶发**。
+- [ ] **P2 digest 多事件聚合仍未验**（13:59:41 跑过、`jsonl` 0 字节、state 52 字节）。
+- [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` null；新主题待用户。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动**：延续。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

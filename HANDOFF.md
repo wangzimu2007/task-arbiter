@@ -958,3 +958,12 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（09:00）：/api/health → `c88989a`、pid 7192、uptime ≈13.4h；`main`=`2dac979`；未 push=0；`c88989a..main` 运行时 diff 0；`canRun=true`（freeUntil 12:45）；tasks=903、approved=19、pending=0、leases=0；digest 08:59:41 跑过、`jsonl` 0 字节；`/api/state.research` null；cleanupPreview matched=4 未删。
 - 未验证：U1 **R4 Z31 待 C1/甲方**｜U2 **R5 B4 待 C1/甲方**｜U3 R3 产品线未结（V5–V8 复审 partial、设计 v3.2 已验收、未合并/未部署）｜U4 F1 未闭合（复审 partial、补证 v3）｜U5 **GPU c88989a 验证缺口**（Wails 成品构建被 hardcode/ACL 阻断、GUI 本地模式未做、驱动矩阵未测）｜U6 12-20 19:33 重启已查明｜U7 approved=19/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 0 样本｜U11 research 两套真相/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast/pin 未动｜U14 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-21 14:00 谷时收工
+
+- 12:01 C1 在 R5 PROGRESS 记录 A-1 独立全量回执（`R5-mynp9qc7`，SHA `6F6512FC…BB8D`）为正式回执（取代受限静态结论）→ **R5 B4 复审收口**；无产品改动/合并/部署。
+- 12:05 检查点（`cca7f45`）：live c88989a；无新卡；不 acquire/不部署。
+- **12:54 C1 新卡 `20261221_Arbiter_C1_R6_CandidateB4_ReviewRequest_v1` 到 OUTBOX**：候选 `R6-960c28c22abc`（基线 R5 B4；manifest `43640d7b…`；review_inputs `a9476cb6…`；`deployment_authorized:false`）；**A-1 尚未领取/未审/未回执**；只读 `%USERPROFILE%\Documents\ChatGPT\C1_arbiter\R6_20261221\`，仅在权限+资源门禁允许时隔离复跑。
+- 线上（14:00）：/api/health → `c88989a`、pid 7192、uptime ≈18.4h（12-20 19:34:23 起未重启）；`main`=`cca7f45`；未 push=0；`canRun=false`（保留 09:00–24:00）；tasks=908、approved=19、pending=0、leases=0；09:30 后无 error/warn；digest 13:59:41 跑过、`jsonl` 0 字节；cleanupPreview matched=4 未删。
+- 未验证：U1 **R6 B4 复审请求未领取/未审/未回执（NEW）**｜U2 R5 B4 已收口（Firefox 两次超时未复现 P3、原生壳/真机/生产未验）｜U3 R4 Z31 待 C1/甲方｜U4 R3 产品线未结｜U5 F1 未闭合｜U6 GPU c88989a 验证缺口｜U7 approved=19/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 0 样本｜U11 research/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast/pin 未动｜U14 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。
