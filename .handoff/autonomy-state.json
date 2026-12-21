@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T00:06:01+08:00",
+  "updatedAt": "2026-12-21T12:05:26+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r5-b4-independent-full-rerun-passed-wait-c1",
+  "currentPhase": "r5-b4-closed-independent-pass-wait-next-candidate",
   "nextTaskId": "",
   "tasks": [
     {
@@ -470,11 +470,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-21T00:06:01+08:00",
-    "summary": "00:05 检查点：health ok c88989a，mode available/canRun=true，leases=0/pending=0/running=0；main a610777 相对 live 无产品差异（仅 docs/state）；无新 A-1/R5 卡；research 未到期；R5 B4 独立全量已通过待 C1/甲方；无 ready task，记录等待，不空转、不部署",
-    "next": "等 C1/甲方复核/下一版卡；live c88989a 当前无需部署"
+    "at": "2026-12-21T12:05:26+08:00",
+    "summary": "12:05 检查点：health ok c88989a，available/canRun=true，leases/pending/running=0；main 7579a29 仅 docs，live=c88989a 无产品差异；R5 B4 独立全量报告已被 C1 在 PROGRESS 12:01 记录，确认以正式回执为准（FIRST/REVIEW 封存时待审字样不改）；无新 A-1/R5 卡；等下一版/真实产品验收新卡；不空转/不部署",
+    "next": "等 C1 下一版或甲方面接受 R5 B4 后另开真实产品验收卡；R4/F1/GPU 另案"
   },
-  "waitingUntil": "等 C1/甲方看 R5 B4 独立全量通过报告（R5-mynp9qc7）后决定下一版/真实产品验收；R4/F1/GPU 另案；不合并部署",
+  "waitingUntil": "R5 B4 独立全量通过已被 C1 记录（PROGRESS 2026-12-21 12:01，明确以正式回执为准）；等 C1/甲方决定下一版/真实产品验收新卡；R4/F1/GPU 另案；不合并部署",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -829,18 +829,17 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-21T00:06:01+08:00",
-    "kind": "scheduled-00:05",
+    "at": "2026-12-21T12:05:26+08:00",
+    "kind": "scheduled-12:05",
     "health": "ok/c88989a",
     "mode": "available",
     "canRun": true,
     "leases": 0,
     "pending": 0,
     "running": 0,
-    "deploy": "skipped: live c88989a current; main a610777 only docs/state; no undeployed product diff",
-    "cards": "no new A-1/R5 card since 15:45 B4 request; newest C0 plugin-sharing (to A-2) and C2 interface reply (to X-4) not A-1; workspace tasks not A-1",
-    "research": "nextAt 2026-12-24T12:05+08:00 not due",
-    "action": "no ready task; record waiting; no acquire/no heavy test/no deploy"
+    "deploy": "skipped: live c88989a current; main 7579a29 docs only; product diff c88989a..main empty",
+    "cards": "no new A-1/R5 card; R5 PROGRESS 12:01 records C1 acknowledgment of A-1 rerun report; new OUTBOX items C0→A8 and C7→game domain not A-1",
+    "action": "waiting for next R5 candidate / real product acceptance card; no acquire/no heavy test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1674,7 +1673,12 @@
         "RecoveryCounts negative freeRealGB P3 suggestion",
         "C1-only accept.py/pages.cjs not independently run (not in review ZIP/RERUN; hardcoded self-test batch)",
         "real native shell/auth/SQLite/executor/old-end/Harmony/production unverified (outside scope)"
-      ]
+      ],
+      "c1Acknowledgment": {
+        "at": "2026-12-21T12:01:00+08:00",
+        "source": "C1 R5_20261220/PROGRESS.md 新条目：A-1 独立复跑回执核对",
+        "text": "确认正式回执取代受限静态结论；R5 B4 隔离 RERUN 通过、批号 R5-mynp9qc7；核对报告/回执哈希、摘要吻合；Firefox 超时未复现、原因未定，恢复计数负容量列 P3；accept.py/pages.cjs 不在独立范围；真实产品/生产未验；无产品改动/合并/部署，后续以该回执为准"
+      }
     }
   },
   "authorization": {
