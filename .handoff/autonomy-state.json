@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T09:36:00+08:00",
+  "updatedAt": "2026-12-22T09:37:23+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r6-b4-independent-full-rerun-passed-wait-c1",
@@ -470,9 +470,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-22T00:12:48+08:00",
-    "summary": "00:05 task-ad989661 获批准 → acquire lease-fa0e93e4 → 全新 r6-b4-full-rerun：verify 158/146、regress 738+168/repeat0 FAIL/vet/ARM64、suite 六轮 15/17/13/16/15/15 + Edge10组/28图、conflict、before构建、compare before400/review409均 exit0；独立 exe 6c208f42… 与 C1 一致；证据225文件125.1MB；P3 dependent 夹具待确认；仅 RERUN 隔离演练通过，真实产品/执行器/真机/生产未验；未改 C1/主仓/产品、未合并部署；lease release 7.4min",
-    "next": "等 C1/甲方复核；确认 P3；不合并部署"
+    "at": "2026-12-22T09:37:23+08:00",
+    "summary": "用户要求今天中午也 free、连起来到晚上：POST /api/status-overrides 创建一次性 free ovr-d844ced6（2026-12-22 09:00-24:00）；GET /api/access canRun=true, mode=available, freeUntil=2026-12-23 10:55；repeating reserved 未改；无租约/无测试启动；只记录",
+    "next": "今天白天至晚上连续 free；继续等 C1/下一卡"
   },
   "waitingUntil": "等 C1/甲方看 R6 B4 独立全量报告（R5-lm6iilhi）并确认 P3 dependent 夹具语义/下一版；R6 仅隔离演练，不合并部署",
   "blockedReason": null,
@@ -1886,15 +1886,16 @@
     }
   },
   "scheduleOverride": {
-    "at": "2026-12-20T14:43:03+08:00",
-    "id": "ovr-ac602523",
-    "title": "临时可用（今天17点前）",
-    "date": "2026-12-20",
-    "start": "00:00",
-    "end": "17:00",
+    "at": "2026-12-22T09:37:23+08:00",
+    "id": "ovr-d844ced6",
+    "title": "今天白天至晚上临时可用（用户授权）",
+    "date": "2026-12-22",
+    "start": "09:00",
+    "end": "24:00",
     "status": "free",
-    "result": "access.canRun=true, mode=available, freeUntil 2026-12-20T17:00:00+08:00; recurring reserved unchanged (09:00-24:00 all days)",
-    "requestedBy": "user"
+    "result": "POST /api/status-overrides free ok; access.canRun=true; freeUntil 2026-12-23T10:55+08:00; free window 2026-12-22 09:37:18 -> 2026-12-23 10:55 (today noon-evening continuous; beyond midnight until tomorrow class); repeating reserved resv-day-evening 09:00-24:00 unchanged",
+    "requestedBy": "user",
+    "expiresAt": "2026-12-23T00:00:00+08:00"
   },
   "lastAddendum": {
     "at": "2026-12-22T09:36:00+08:00",
