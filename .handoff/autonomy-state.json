@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T09:37:23+08:00",
+  "updatedAt": "2026-12-22T12:05:19+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r6-b4-independent-full-rerun-passed-wait-c1",
@@ -470,9 +470,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-22T09:37:23+08:00",
-    "summary": "用户要求今天中午也 free、连起来到晚上：POST /api/status-overrides 创建一次性 free ovr-d844ced6（2026-12-22 09:00-24:00）；GET /api/access canRun=true, mode=available, freeUntil=2026-12-23 10:55；repeating reserved 未改；无租约/无测试启动；只记录",
-    "next": "今天白天至晚上连续 free；继续等 C1/下一卡"
+    "at": "2026-12-22T12:05:19+08:00",
+    "summary": "12:05 检查点：health ok c88989a；available/freeUntil 12-23 10:55（free override ovr-d844ced6 生效）；当前其他任务 task-709244a1/lease-c67ae4c7 在跑（leases=1/running=1，未触碰）；main 8259393 docs-only、无产品差异，部署跳过；无新 R5/R6/C1 卡；只记录观察",
+    "next": "等 C1 下一版/新卡；等活跃任务结束并有空窗口才考虑后续；不空转/不部署"
   },
   "waitingUntil": "等 C1/甲方看 R6 B4 独立全量报告（R5-lm6iilhi）并确认 P3 dependent 夹具语义/下一版；R6 仅隔离演练，不合并部署",
   "blockedReason": null,
@@ -829,17 +829,19 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-22T00:12:48+08:00",
-    "kind": "scheduled-00:05",
+    "at": "2026-12-22T12:05:19+08:00",
+    "kind": "scheduled-12:05",
     "health": "ok/c88989a",
     "mode": "available",
     "canRun": true,
-    "leases": 0,
+    "freeUntil": "2026-12-23T10:55:00+08:00",
+    "leases": 1,
     "pending": 0,
-    "running": 0,
-    "deploy": "skipped: live c88989a current; main docs only; no product diff",
-    "cards": "R6 B4 review task-ad989661 approved; independent full rerun executed and passed; no new R6 candidate",
-    "action": "full RERUN passed; lease released; report/receipt written; waiting C1"
+    "running": 1,
+    "activeTask": "task-709244a1 / lease-c67ae4c7 (other task; not touched)",
+    "deploy": "skipped: active lease/running task; main 8259393 docs only; c88989a..main product diff empty",
+    "cards": "no new R5/R6/C1 card; R6 PROGRESS still 12-21 12:54; latest OUTBOX C0 orchestration review 00:11 not A-1",
+    "action": "observe only; no acquire/no heavy test/no deploy; free override ovr-d844ced6 active"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
