@@ -1542,3 +1542,27 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` null；新主题待用户。
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-22 14:00（谷时收工；R6 交付页 ZIP/pagecheck 补验通过；free override 生效；其他任务已结束）
+
+- [ ] **P1 R6 B4 待 C1/甲方复核 + 确认 P3**：静态复审 + 独立全量复跑 + 09:35 交付页 ZIP/pagecheck 补验均通过（仅隔离/临时副本）；
+  **P3 dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四**仍待确认/修；不合并/不部署。
+- [ ] **P2 R6 未独立覆盖范围**：R6 未重跑 R5 全 50×3/1712；R6 pagecheck 已补（09:35）；
+  真实执行器/真实原话/认证配对/HTTPS/完整原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验。
+- [x] **R6 交付/阅读版 ZIP 与 pagecheck 补验通过**（09:35 free 窗口）：ZIP `9db474af…0856` 含 启动演练.cmd/Arbiter-Studio.exe/R6.html、
+  version 正确；`pagecheck.cjs` exit0（320/390/1280 无横向溢出，首图 320）；`task-1a893da5` lease released；
+  报告补充件 SHA `B8B9D51A…`；仅临时副本，未改 C1/主仓/产品。
+- [x] **12-22 free override `ovr-d844ced6`**（用户要求）：12-22 09:00–24:00，priority 90；canRun=true/freeUntil 12-23 10:55；重复保留段未改。
+- [x] **12:05 检查点时其他任务 task-709244a1/lease-c67ae4c7 在跑（未触碰）；14:00 已结束**（leases=0/running=0）。
+- [ ] **P2 R5 B4 已收口 / R4 Z31 待 C1/甲方**；均未合并/未部署。
+- [ ] **P2 R3 产品线未结项**（V5→V8 复审 partial；设计 v3.2 获 C1 验收；未合并/未部署）。
+- [ ] **P2 F1 未闭合**。
+- [ ] **P2 GPU 验证缺口**（c88989a 已上线；Wails 成品构建 hardcode 112 处/ACL 阻断；GUI 本地模式/页面回读未做；驱动挂死/跨机型未测）。
+- [ ] **P2 approved=21 / 自动清理仅预览**（matched=4、skipped=0、deleted=0）。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**。
+- [ ] **P2 T80 `-race` 偶发**。
+- [ ] **P2 digest 多事件聚合仍未验**（14:00:04 跑过、`jsonl` 0 字节、state 52 字节）。
+- [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` null；新主题待用户。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动**：延续。
+- [ ] **P2 free override 为一次性**：`ovr-d844ced6` 12-22 09:00–24:00；12-23 00:00 到期后回落行为未观察（freeUntil 已显示 12-23 10:55）。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

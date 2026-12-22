@@ -29,3 +29,5 @@
 - **2026-12-21 14:00**：谷时收工卡（20261221-1400-wrapup）：R5 B4 回执收口（C1 12:01 记录正式回执）；12:54 新卡 R6 B4 复审（候选 R6-960c28c22abc）待领取；live c88989a 未重启、canRun=false；approved=19、cleanup matched=4 仅预览。
 
 - **2026-12-22 09:00**：谷时收工卡（20261222-0900-wrapup）：R6 B4 受限静态复审 + 独立全量复跑通过（R5-lm6iilhi，隔离 RERUN；P3 dependent 示例待 C1 确认）；12-22 00:47 系统重启后服务自启 pid 6844（c88989a）；approved=21、cleanup matched=4 仅预览。
+
+- **2026-12-22 14:00**：谷时收工卡（20261222-1400-wrapup）：R6 交付/阅读版 ZIP 与 pagecheck 补验通过（临时副本，09:35）；free override ovr-d844ced6（12-22 09:00–24:00）生效 canRun=true；12:05 其他任务在跑→14:00 已结束（leases=0/running=0）；live c88989a pid 6844；approved=21、cleanup matched=4 仅预览。

@@ -976,3 +976,13 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（09:00）：/api/health → `c88989a`、pid 6844、uptime ≈8.2h；`main`=`6cad59f`；未 push=0；运行时 diff 0；`canRun=true`（freeUntil 10:55）；tasks=945、approved=21、pending=0、leases=0；digest 09:00:04 跑过、`jsonl` 0 字节；cleanupPreview matched=4 未删。
 - 未验证：U1 **R6 B4 待 C1/甲方复核 + 确认 P3**｜U2 R6 未独立覆盖（R5 全 50×3/1712 未重跑、pagecheck 未跑、真实执行器/原话/认证配对/HTTPS/原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验）｜U3 R5 B4 收口 / R4 Z31 待 C1/甲方｜U4 R3 产品线未结｜U5 F1 未闭合｜U6 GPU c88989a 验证缺口｜U7 12-22 00:47 重启已查明｜U8 approved=21/自动清理仅预览（matched=4）｜U9 R2 复核未回｜U10 T80 `-race` 偶发｜U11 digest 0 样本｜U12 research/新主题待用户｜U13 11:47 未记录重启｜U14 45 条 lint 债/soak/大模型/桌面 toast/pin 未动｜U15 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-22 14:00 谷时收工
+
+- 09:35 free 窗口补验 **R6 交付/阅读版 ZIP 与 pagecheck**：ZIP `9db474af…0856`（启动演练.cmd/Arbiter-Studio.exe/R6.html、version 正确）；`pagecheck.cjs` exit0（320/390/1280 无横向溢出，首图 320）；`task-1a893da5` lease released；报告补充件 SHA `B8B9D51A…`；仅临时副本，未改 C1/主仓/产品；R6 结论不变（隔离演练通过、不合并部署）；P3 dependent 仍待 C1。
+- 09:38 用户要求今天中午到晚上 free：创建一次性 free `ovr-d844ced6`（12-22 09:00–24:00，priority 90）；canRun=true/freeUntil 12-23 10:55；重复保留段未改。
+- 12:05 检查点：health ok c88989a；其他任务 task-709244a1/lease-c67ae4c7 在跑（未触碰）；main 8259393 docs-only、无产品差异，部署跳过；无新卡。
+- 14:00：leases=0/running=0（其他任务已结束，本会话未触碰）；tasks=953、approved=21、pending=0；main `9447890`；未 push=0；clean。
+- 线上（14:00）：/api/health → `c88989a`、pid 6844、uptime ≈13.2h（00:47:46 起未重启）；canRun=true、freeUntil 2026-12-23 10:55（ovr-d844ced6 生效，12-22 09:00–24:00）；digest 14:00:04 跑过、`jsonl` 0 字节；research null；cleanupPreview matched=4 未删。
+- 未验证：U1 R6 B4 待 C1/甲方复核 + 确认 P3｜U2 R6 未独立覆盖（R5 全 50×3/1712 未重跑、真实执行器/原话/认证配对/HTTPS/原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验）｜U3 R5 B4 收口 / R4 Z31 待 C1/甲方｜U4 R3 产品线未结｜U5 F1 未闭合｜U6 GPU c88989a 验证缺口｜U7 approved=21/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 0 样本｜U11 research/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast/pin 未动｜U14 SendKey 仍未吊销（需用户）｜U15 free override 一次性，到期回落待观察。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。
