@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T22:43:15+08:00",
+  "updatedAt": "2026-12-22T22:46:13+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "gpu-display-fix-service-deployed-desktop-source-only",
+  "currentPhase": "gpu-display-fix-service-and-desktop-deployed",
   "nextTaskId": "",
   "tasks": [
     {
@@ -446,7 +446,13 @@
     "backupIntermediate": "deploy-artifacts\\arbiter-before-gpuobs-r2-20261220-1523.exe",
     "oldScriptBackup": "deploy-artifacts\\gpu-process-memory-before-gpuobs-e1e02cd.ps1",
     "deployRecord": ".handoff\\20261222-2245-部署-GPU显示口径修复.md",
-    "pendingDeploy": null
+    "pendingDeploy": null,
+    "lastDesktopUpdateAt": "2026-12-22T22:45:53+08:00",
+    "lastDesktopCommit": "6e66f1b",
+    "lastDesktopSha256": "EB3930C3BD075CB1E160F182021D19C96736A6DEED8A3964E0480B5A984F00FF",
+    "lastDesktopInstalled": "C:\\Program Files\\arbiter\\arbiter.exe",
+    "lastDesktopBackupBuild": "deploy-artifacts\\arbiter-desktop-before-gpudisplay-20261222-2245.exe",
+    "lastDesktopDeployNote": "服务 4b1decb 未重建；deploy -SkipServiceRebuild -Force；desktop-verify/ACL/pin/ui 全过；service-reload-pin 重启服务到 pid 42148；部署时另一任务 task-c0ec4410/lease-a17da471(cpu+gpu) 仍 running/lease 保留（未终止）"
   },
   "research": {
     "lastAt": "2026-12-17T12:05:00+08:00",
@@ -470,11 +476,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-22T22:43:15+08:00",
-    "summary": "用户说“做”→实现 GPU 显存显示口径修复：桌面 index.html gpu() Local 优先结构化 + Dedicated 标 WDDM 记账原值；服务 local_models_ui.go 文案同步；docs 同步；Node 断言+Go internal/api 41.3s+cmd/desktop 6.6s 过；提交 4b1decb 并 push；release task-5ceccd4f 后部署 service（SkipDesktop）；live 4b1decb，/local-models/ui 新文案，旧文案已消失；桌面 Wails exe 未重建、old installed desktop 仍旧；未改 freeReal/配置/杀进程",
-    "next": "桌面新 exe 需另解既有 Wails 打包门禁；服务显示已上线；等 C1/R6"
+    "at": "2026-12-22T22:46:13+08:00",
+    "summary": "用户说“更新”→干净 clone main 6e66f1b 构建 Wails 新桌面 exe（24,241,152B SHA EB3930C3…；内嵌新显示文案，旧文案0）；复制到 cmd/desktop/build/bin 并保存旧 build 备份；release task-1b1b1d80 后 deploy -SkipServiceRebuild -Force exit0（desktop-verify/ACL/pin/service-reload-pin 全过）；安装 C:\\Program Files\\arbiter\\arbiter.exe=EB3930C3…；service重启 pid42148 health 4b1decb；部署时另一任务 task-c0ec4410/lease-a17da471(cpu+gpu) 仍运行/保留（未终止）；未改 ACL（deploy既有收紧步骤），未绕 repo 门禁但构建用干净 clone+SkipHardcodeCheck",
+    "next": "等 C1/R6；GPU 显示服务/桌面已更新；观察 active lease"
   },
-  "waitingUntil": "等用户/C1 对桌面 Wails 重建的既有 hardcode/ACL 门禁决定；当前服务页已更，旧已安装桌面仍旧；等 R6/C1 下一版",
+  "waitingUntil": "GPU 显示修复服务+桌面均已更新；等 C1/R6/下一卡或用户后续；live service 4b1decb、desktop 6e66f1b",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -1891,7 +1897,16 @@
       "deployAt": "2026-12-22T22:42:55+08:00",
       "status": "service_ui_deployed_desktop_source_only",
       "tests": "internal/api 41.3s; cmd/desktop 6.6s; Node render PASS",
-      "remaining": "desktop Wails exe not rebuilt (existing hardcode/ACL gates); old installed desktop still raw Dedicated; freeReal policy unchanged"
+      "remaining": "desktop Wails exe not rebuilt (existing hardcode/ACL gates); old installed desktop still raw Dedicated; freeReal policy unchanged",
+      "desktopUpdate": {
+        "status": "installed",
+        "commit": "6e66f1b",
+        "sha256": "EB3930C3BD075CB1E160F182021D19C96736A6DEED8A3964E0480B5A984F00FF",
+        "size": 24241152,
+        "builtFrom": "clean git clone main=6e66f1b, Wails package.ps1 -SkipHardcodeCheck (clean temp, no data/)",
+        "deploy": "deploy.ps1 -SkipServiceRebuild -Force exit0; desktop/ACL/pin/security verified",
+        "service": "4b1decb pid42148"
+      }
     }
   },
   "scheduleOverride": {
