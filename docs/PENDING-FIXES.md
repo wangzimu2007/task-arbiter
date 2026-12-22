@@ -1518,3 +1518,27 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` null；新主题待用户。
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动**：延续。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-22 09:00（谷时收工；R6 B4 静态复审 + 独立全量复跑通过（隔离 RERUN），待 C1 复核）
+
+- [ ] **P1 R6 B4 待 C1/甲方复核 + 确认 P3**：受限静态复审（verify 158/146；相对 R5 24 文件；无阻断级静态缺陷）+
+  RERUN 隔离全量通过（`R5-lm6iilhi`；738+168、repeat 0 FAIL、六轮浏览器、Edge 10/10、conflict/before/compare exit0；
+  exe `6c208f42…` 与 C1 一致）；**P3 dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四**待确认/修；不合并/不部署。
+- [ ] **P2 R6 未独立覆盖范围**：R6 未重跑 R5 全 50×3/1712；R6 pagecheck 未独立跑；真实执行器/真实原话/认证配对/HTTPS/
+  完整原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验。
+- [x] **R6 B4 受限静态复审 + 独立全量复跑通过（隔离 RERUN）**：18:05 受限静态复审回交；00:05 全量复跑通过；
+  `lease-fa0e93e4` 已 release（7.4min）；证据 225 文件/125.1MB。
+- [x] **12-22 00:47 系统重启已查明**（事件 1074 StartMenuExperienceHost 00:46:58；LastBootUpTime 00:47:46；
+  服务自启 pid 6844 `c88989a`；非部署/无 error/warn）。
+- [ ] **P2 R5 B4 已收口**（C1 12-21 12:01 记录正式回执；等 C1 下一版/甲方真实产品验收）。
+- [ ] **P1 R4 Z31 候选待 C1/甲方**。
+- [ ] **P2 R3 产品线未结项**（V5→V8 复审 partial；设计 v3.2 获 C1 验收；未合并/未部署）。
+- [ ] **P2 F1 未闭合**。
+- [ ] **P2 GPU 验证缺口**。
+- [ ] **P2 approved=21 / 自动清理仅预览**（matched=4、skipped=0、deleted=0）。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**。
+- [ ] **P2 T80 `-race` 偶发**。
+- [ ] **P2 digest 多事件聚合仍未验**（09:00:04 跑过、`jsonl` 0 字节、state 52 字节）。
+- [ ] **P2 research**：nextAt 12-24 12:05 未到期；`/api/state.research` null；新主题待用户。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动**：延续。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

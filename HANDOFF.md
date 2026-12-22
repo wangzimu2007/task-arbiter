@@ -967,3 +967,12 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（14:00）：/api/health → `c88989a`、pid 7192、uptime ≈18.4h（12-20 19:34:23 起未重启）；`main`=`cca7f45`；未 push=0；`canRun=false`（保留 09:00–24:00）；tasks=908、approved=19、pending=0、leases=0；09:30 后无 error/warn；digest 13:59:41 跑过、`jsonl` 0 字节；cleanupPreview matched=4 未删。
 - 未验证：U1 **R6 B4 复审请求未领取/未审/未回执（NEW）**｜U2 R5 B4 已收口（Firefox 两次超时未复现 P3、原生壳/真机/生产未验）｜U3 R4 Z31 待 C1/甲方｜U4 R3 产品线未结｜U5 F1 未闭合｜U6 GPU c88989a 验证缺口｜U7 approved=19/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 0 样本｜U11 research/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast/pin 未动｜U14 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-22 09:00 谷时收工
+
+- **R6 B4 受限静态复审回交 C1**（18:05）：封存 verify 158/146；相对 R5 改 24 文件；无阻断级静态缺陷；**P3** dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四，待 C1 确认；当时 reserved → 建 pending `task-ad989661`（未 acquire）；未改 C1/主仓/产品。
+- **R6 B4 独立全量复跑通过**（00:05，`task-ad989661` 批准 → `lease-fa0e93e4`，7.4min 已 release）：`R5-lm6iilhi`；verify 158/146；regress 738+168/repeat 0 FAIL/vet/ARM64；suite 六轮浏览器（Edge closure15/reschedule17/revoke13/failure16、Firefox 15、WebKit 15）+ Edge 旧流程 10/10/28 截图；conflict/before/compare 全 exit0；exe `6c208f42…` 与 C1 一致；证据 225 文件/125.1MB；**仅隔离 RERUN，不合并/不部署，等 C1/甲方复核**。
+- **12-22 00:46:58 系统重启**（StartMenuExperienceHost 事件 1074；6006 00:47:13；LastBootUpTime 00:47:46）→ 服务自启 **pid 6844**（仍 `c88989a`；部署日志最后 12-20 15:23:17；非部署、无 error/warn）。
+- 线上（09:00）：/api/health → `c88989a`、pid 6844、uptime ≈8.2h；`main`=`6cad59f`；未 push=0；运行时 diff 0；`canRun=true`（freeUntil 10:55）；tasks=945、approved=21、pending=0、leases=0；digest 09:00:04 跑过、`jsonl` 0 字节；cleanupPreview matched=4 未删。
+- 未验证：U1 **R6 B4 待 C1/甲方复核 + 确认 P3**｜U2 R6 未独立覆盖（R5 全 50×3/1712 未重跑、pagecheck 未跑、真实执行器/原话/认证配对/HTTPS/原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验）｜U3 R5 B4 收口 / R4 Z31 待 C1/甲方｜U4 R3 产品线未结｜U5 F1 未闭合｜U6 GPU c88989a 验证缺口｜U7 12-22 00:47 重启已查明｜U8 approved=21/自动清理仅预览（matched=4）｜U9 R2 复核未回｜U10 T80 `-race` 偶发｜U11 digest 0 样本｜U12 research/新主题待用户｜U13 11:47 未记录重启｜U14 45 条 lint 债/soak/大模型/桌面 toast/pin 未动｜U15 **SendKey 仍未吊销（需用户）**。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

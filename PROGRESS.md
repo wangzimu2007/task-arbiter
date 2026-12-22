@@ -2926,3 +2926,41 @@ tasks=908、approved=19、pending=0、leases=0；09:30 后无 error/warn；diges
 | U14 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-22，谷时结束）· R6 B4 静态复审 + 独立全量复跑通过（隔离 RERUN，待 C1）
+
+12-21 14:00 → 12-22 09:00：18:05 **R6 B4 受限静态复审**回交 C1（封存 verify 158/146、相对 R5 改 24 文件、无阻断级静态缺陷；P3 dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四待确认）；
+00:05 **R6 B4 独立全量复跑通过**（`R5-lm6iilhi`：738+168、repeat 0 FAIL、六轮浏览器、Edge 旧流程 10/10、conflict/before/compare 全 exit0；独立 exe `6c208f42…` 与 C1 一致）；
+仅隔离演练 RERUN 通过，**不合并/不部署**，等 C1/甲方复核。00:46:58 系统重启（StartMenuExperienceHost 事件 1074；boot 00:47:46）→ 服务自启 pid 6844（仍 `c88989a`，非部署）。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 18:05 | **R6 B4 受限静态复审回交 C1**（新卡 12:54 的 `R6-960c28c22abc`，基线 `R5-c47c69102c69`）：解 ZIP 到临时 `r6-b4-independent-review`，verify.py exit0（158 inputs/146 source）；相对 R5 改 24 文件（execution.go/plan.go/rehearsal.go/slots.go 等）；读 REVIEW/RERUN/PLANNER 与状态机；**无阻断级静态缺陷**；**P3**：`plan.go:18` 示例五 dependent 的 `After=b.Tasks[3]` 指向示例四 fail（永远等不到成功），待 C1 确认；当时 reserved → 建 pending `task-ad989661`（30min，未 acquire）；报告 SHA `D028BF97…`、回执 SHA `90722331…`；未改 C1/主仓/产品 | `.handoff/20261221-1805-R6B4受限静态复审回交C1.md`；INBOX `20261221_Arbiter_A1_R6_CandidateB4_LimitedReview_v1.md` + Receipt |
+| 00:05 | **R6 B4 独立全量复跑通过**（`task-ad989661` 获批准 → acquire `lease-fa0e93e4`）：全新 `r6-b4-full-rerun`；verify 158/146；regress 86.4s（batch `R5-lm6iilhi`/run `test-bj_yn527`；738+168 全 pass；repeat 0 FAIL；vet/ARM64）；suite 278.1s（Edge closure15/reschedule17/revoke13/failure16、Firefox closure15、WebKit closure15；Edge 旧流程 10/10、28 截图）；conflict 7.6s；before.exe 构建 exit0；compare before review exit0（before400/review409，仅 assign，report=false）；独立 exe SHA `6c208f42…` 与 C1 记录一致；证据 225 文件/125.1MB；报告 SHA `D49116A8…`、回执 SHA `ACD07541…`；lease released（7.4min）；**仅隔离 RERUN，不合并/不部署** | `.handoff/20261222-0005-R6B4独立全量复跑通过.md`；INBOX `20261222_Arbiter_A1_R6_CandidateB4_IndependentRerun_Report_v1.md` + Receipt |
+| 00:46–00:47 | **系统重启**（事件 1074 StartMenuExperienceHost 00:46:58；6006 00:47:13；LastBootUpTime 00:47:46）→ 服务自启 **pid 6844**（仍 `c88989a`）；部署日志最后仍 12-20 15:23:17；无 error/warn | Windows System 事件；health uptime 29523s；`deploy-elevated.log` |
+
+**线上（09:00 实测）**：health **`c88989a`**、pid 6844、uptime 29523s ≈8.2h（00:47:46 开机后自启）；`main` = `6cad59f`、未 push=**0**、工作树干净、`c88989a..main` 运行时 diff 0；`canRun=true`（freeUntil 10:55）；tasks=945、approved=21、pending=0、leases=0；digest 09:00:04 跑过（`jsonl` 0 字节、state 52 字节）；`/api/state.research` null、nextAt 12-24；cleanupPreview 仍 matched=4、skipped=0、deleted=0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R6 B4 待 C1/甲方复核 + 确认 P3** | 受限静态复审 + RERUN 隔离全量通过（`R5-lm6iilhi`；738+168 等）；**P3 dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四**待确认/修；**不合并/不部署** | `.handoff/20261222-0005-R6B4独立全量复跑通过.md`；报告 `D49116A8…` | 等 C1/甲方回执；P3 按 C1 口径修/解释 |
+| U2 | **R6 未独立覆盖的范围** | R6 未重跑 R5 全 50×3/1712；R6 pagecheck 未独立跑；真实执行器/真实原话/认证配对/HTTPS/完整原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验 | `.handoff/20261222-0005-R6B4独立全量复跑通过.md` | 等 C1/甲方；仅隔离演练结果不冒称生产 |
+| U3 | **R5 B4 已收口 / R4 Z31 待 C1/甲方** | R5 收口（C1 12-21 12:01 记录正式回执）；Firefox 原两次超时未复现（P3）；R4 Z31 独立全量复跑通过（隔离）；均未合并/未部署 | 摘要；`.handoff/20261220-1440-Z31独立全量复跑通过.md` | 等 C1/甲方决定；不合并/不部署 |
+| U4 | **R3 产品线未结项** | R3-V5→V8 多轮 C1 复审 partial_acceptance；R3-V8 要纠正退出说明/旧状态图；根因设计 v3.2 获 C1 验收（r4 入口满足）；产品代码未合并/未部署 | `docs/R3-V8-IMPL.md`；摘要 | 按 C1/用户下一版卡；live 不部署 |
+| U5 | **F1 未闭合** | F1-S1 + 收尾交付、C1 复审 partial_acceptance；根因 `conditional_design_acceptance`；定向补证 v3 45/0；未改产品/未部署 | 摘要；`docs/F1-S1-IMPL.md` | F1 独立推进，等 C1/用户 |
+| U6 | **GPU 观测修复 `c88989a` 验证缺口** | live 3 次 GET `ok=true/partial=true`（Dedicated invalid=1）；Wails 成品构建被 hardcode 门禁（112 处）与 data/backups ACL 阻断；Wails GUI 本地模式/页面回读未做；真实驱动挂死/跨机型矩阵未测 | `.handoff/20261220-1525-部署-GPU观测修复.md`；`docs/LOCAL-MODELS.md` §12 | 需用户/C1 决定 release 门禁处置；桌面端验证需用户在场 |
+| U7 | **12-22 00:47 系统重启已查明（非异常）** | 事件 1074 StartMenuExperienceHost 00:46:58；LastBootUpTime 00:47:46；服务自启 pid 6844；部署日志最后 12-20 15:23:17 `c88989a`；无 error/warn | Windows System 事件；health uptime 29523s | 已查明，无需再查；记录备查 |
+| U8 | **approved=21 / 自动清理仅预览** | cleanupPreview（12-19 12:05）matched=4（`task-f304a475`/`task-1e64f609`/`task-f797398b`/`task-ca802308`）、skipped=0、deleted=0；长期仅预览 | state.cleanupPreview | 仍须先快照+固定预览非空 IDs 才可真删；用户未授权前不删 |
+| U9 | **R2 复核未回 / R1 规划侧二期未回** | `r2ReviewPending=true`；R1 关闭不变 | state | 等回执 |
+| U10 | **T80 `-race` 偶发** | nearest-rank P95 已合；`-race` 偶发未定论；无新证据 | `316e8b4` | 观察 CI |
+| U11 | **digest 多事件聚合仍未验** | 09:00:04 跑过、`jsonl` 0 字节、state 52 字节 | `data\logs\daily-digest.jsonl` | 造 3 条（同 taskId×2 + 另 taskId×1）验只发一条+去重 |
+| U12 | **research / 新主题待用户** | `/api/state.research` null；nextAt=12-24 12:05 未到期；新主题“模块 manifest 落地/Windows 硬配额”待拍板 | state.research | 12-24 到期跑；先定真相源；新主题待用户定 |
+| U13 | **11:47（12-16）未记录重启** | 仍未查清（与 12-20/12-22 两次不同） | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U14 | **45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动** | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U15 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

@@ -27,3 +27,5 @@
 - **2026-12-20 13:57**：建议卡（20261220-1357-gpu-process-memory-semantics）：GPU 进程显存只读 Dedicated Usage（WDDM commit 预约量）当实占 → 建议加读 Local Usage 作主口径、dedicatedMiB 改名 committed 并标注，排序/UI 换 localMiB。观测口径，不是调度准入 bug。
 
 - **2026-12-21 14:00**：谷时收工卡（20261221-1400-wrapup）：R5 B4 回执收口（C1 12:01 记录正式回执）；12:54 新卡 R6 B4 复审（候选 R6-960c28c22abc）待领取；live c88989a 未重启、canRun=false；approved=19、cleanup matched=4 仅预览。
+
+- **2026-12-22 09:00**：谷时收工卡（20261222-0900-wrapup）：R6 B4 受限静态复审 + 独立全量复跑通过（R5-lm6iilhi，隔离 RERUN；P3 dependent 示例待 C1 确认）；12-22 00:47 系统重启后服务自启 pid 6844（c88989a）；approved=21、cleanup matched=4 仅预览。
