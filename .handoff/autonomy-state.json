@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T22:46:13+08:00",
+  "updatedAt": "2026-12-23T00:05:11+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "gpu-display-fix-service-and-desktop-deployed",
@@ -476,9 +476,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-22T22:46:13+08:00",
-    "summary": "用户说“更新”→干净 clone main 6e66f1b 构建 Wails 新桌面 exe（24,241,152B SHA EB3930C3…；内嵌新显示文案，旧文案0）；复制到 cmd/desktop/build/bin 并保存旧 build 备份；release task-1b1b1d80 后 deploy -SkipServiceRebuild -Force exit0（desktop-verify/ACL/pin/service-reload-pin 全过）；安装 C:\\Program Files\\arbiter\\arbiter.exe=EB3930C3…；service重启 pid42148 health 4b1decb；部署时另一任务 task-c0ec4410/lease-a17da471(cpu+gpu) 仍运行/保留（未终止）；未改 ACL（deploy既有收紧步骤），未绕 repo 门禁但构建用干净 clone+SkipHardcodeCheck",
-    "next": "等 C1/R6；GPU 显示服务/桌面已更新；观察 active lease"
+    "at": "2026-12-23T00:05:11+08:00",
+    "summary": "00:05 检查点：health ok 4b1decb；available/freeUntil 12-23 10:55；leases/pending/running=0；main 7dd94d8 docs-only、无产品差异，部署跳过；桌面已更新 GPU 显示修复构建 6e66f1b；最新 C0 卡都非 A-1；R6 无新卡；只观察记录，等 C1",
+    "next": "等 C1/R6 下一版或真实产品验收新卡；无 ready A-1 任务；不空转/不部署"
   },
   "waitingUntil": "GPU 显示修复服务+桌面均已更新；等 C1/R6/下一卡或用户后续；live service 4b1decb、desktop 6e66f1b",
   "blockedReason": null,
@@ -835,19 +835,18 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-22T18:05:15+08:00",
-    "kind": "scheduled-18:05",
-    "health": "ok/c88989a",
+    "at": "2026-12-23T00:05:11+08:00",
+    "kind": "scheduled-00:05",
+    "health": "ok/4b1decb",
     "mode": "available",
     "canRun": true,
     "freeUntil": "2026-12-23T10:55:00+08:00",
     "leases": 0,
     "pending": 0,
     "running": 0,
-    "deploy": "skipped: live c88989a current; main a6f5970 docs only; c88989a..main product diff empty; free override active",
-    "cards": "no new R5/R6/C1 card; R6 PROGRESS still 12-21 12:54; new OUTBOX C8→A-2 cross-env peer isolation request and C0→A-2 reply not A-1",
-    "research": "nextAt 2026-12-24T12:05+08:00 not due",
-    "action": "observe only; no acquire/no heavy test/no deploy; R6 B4 independent rerun passed; waiting C1"
+    "deploy": "skipped: live 4b1decb current; main 7dd94d8 docs only; product diff empty; desktop installed from 6e66f1b with display fix",
+    "cards": "no new A-1/R5/R6 card; newest OUTBOX C0→A2/A9/A0/A4 not A-1; R6 latest 12-21 12:54",
+    "action": "observe only; no acquire/no heavy test/no deploy; R6 B4 independent rerun passed; GPU display fix live service+desktop; wait C1"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
