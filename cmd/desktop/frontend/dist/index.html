@@ -2023,9 +2023,9 @@
         <pre id="lmHolders" style="margin-top:8px">无</pre>
       </div>
       <div class="card">
-        <div class="label">GPU 进程显存（best-effort）</div>
-        <pre id="lmGpuOut" style="margin-top:8px">点击上方按钮读取</pre>
-        <div class="sub">Windows 性能计数器可能高估；不能替代 nvidia-smi 总账本，也不能强制关闭 sysmem fallback。</div>
+          <div class="label">GPU 进程显存（Local Usage 优先）</div>
+          <pre id="lmGpuOut" style="margin-top:8px">点击上方按钮读取</pre>
+          <div class="sub">Local Usage 是本地段进程计数，优先参考；Dedicated Usage 是 WDDM 每进程预约/记账原值，可能虚高且不可相加，不能当物理占用或可释放显存。整卡实际用量看 nvidia-smi memory.used，可申请余量看 memory.free；不能强制关闭 sysmem fallback。</div>
       </div>
     </section>
     <div class="row" data-tab="overview">
@@ -20482,10 +20482,50 @@ function auditCategoryLabel(cat, tf) {
       $("lmHolders").textContent = rows.length ? JSON.stringify(rows, null, 2) : "无";
     } catch (e) { $("lmHolders").textContent = String(e); }
   }
-  async function gpu() {
-    try { const data = await invoke("LocalModelGPUProcesses"); $("lmGpuOut").textContent = JSON.stringify(data, null, 2); }
-    catch (e) { $("lmGpuOut").textContent = String(e); }
-  }
+    async function gpu() {
+      try {
+        const data = await invoke("LocalModelGPUProcesses");
+        if (!data || data.ok !== true || !Array.isArray(data.processes)) {
+          $("lmGpuOut").textContent = "采样失败：接口返回结构无效，未显示样本。";
+          return;
+        }
+        const num = v => (typeof v === "number" && Number.isFinite(v) && v >= 0) ? v : null;
+        const rows = data.processes.map((p, idx) => ({
+          p, idx,
+          local: num(p.localMiB),
+          ded: num(p.dedicatedUsageMiB ?? p.dedicatedMiB ?? p.dedicatedCommittedMiB)
+        }));
+        rows.sort((a, b) => {
+          const al = a.local !== null ? 1 : 0, bl = b.local !== null ? 1 : 0;
+          if (al !== bl) return bl - al;
+          if (a.local !== null && b.local !== null && a.local !== b.local) return b.local - a.local;
+          const ad = a.ded !== null ? 1 : 0, bd = b.ded !== null ? 1 : 0;
+          if (ad !== bd) return bd - ad;
+          if (a.ded !== null && b.ded !== null && a.ded !== b.ded) return b.ded - a.ded;
+          const ap = Number(a.p.pid), bp = Number(b.p.pid);
+          if (Number.isFinite(ap) && Number.isFinite(bp) && ap !== bp) return ap - bp;
+          return a.idx - b.idx;
+        });
+        const lines = ["整卡实际用量/可申请余量请以 nvidia-smi（memory.used / memory.free）或适配器级计数为准；本页仅用于进程归因，不作为准入账本。"];
+        if (data.note) lines.push(data.note);
+        if (data.partial) lines.push("部分计数器不可用、样本无效或实例不全：缺项显示“未知”，不完整指标旁标“部分”（可用小计，不是完整值）。");
+        if (rows.length && rows.every(r => r.local === null)) lines.push("Local 不可用：当前只能显示 Dedicated Usage 记账原值，不能当实际占用或可释放显存。");
+        if (data.commitWarning) lines.push("警告：" + data.commitWarning);
+        if (!rows.length) lines.push("空列表：本次成功采样未返回 GPU 进程记录（不代表零占用）。");
+        rows.forEach(r => {
+          const p = r.p;
+          const local = r.local === null ? "未知" : r.local + " MiB";
+          const ded = r.ded === null ? "未知" : r.ded + " MiB";
+          const shared = num(p.sharedMiB) === null ? "未知" : p.sharedMiB + " MiB";
+          const mark = s => s === "partial" ? "（部分）" : "";
+          lines.push((p.process || "?") + " (pid " + p.pid + ")  Local（本地段实际驻留参考） " + local + mark(p.localStatus) +
+            "  |  Dedicated Usage（WDDM 记账原值，可能虚高，不计入合计） " + ded + mark(p.dedicatedUsageStatus) +
+            "  |  Shared " + shared + mark(p.sharedStatus));
+        });
+        $("lmGpuOut").textContent = lines.join("\n");
+      }
+      catch (e) { $("lmGpuOut").textContent = String(e); }
+    }
   $("lmRefresh").addEventListener("click", refresh);
   $("lmGpu").addEventListener("click", gpu);
   $("lmPreflight").addEventListener("click", preflight);

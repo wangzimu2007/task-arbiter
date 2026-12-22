@@ -48,8 +48,8 @@ input,select{padding:5px 8px;border:1px solid #d1d5db;border-radius:6px;margin:2
 <button class="danger" onclick="stopModel()">停止/释放</button>
 </div><pre id="out">等待操作</pre></div>
 <div class="card"><h3>持有者</h3><pre id="holders">无</pre></div>
-  <div class="card"><h3>GPU 进程显存（WDDM best-effort；Local 本地段计数优先）</h3><pre id="gpu">点击上方按钮读取</pre>
-  <div class="muted">Local = 本地段进程计数，优先参考（不保证所有驱动下精确等于物理驻留）；Dedicated Usage = 原计数，可能偏高（不是实测 commit 预约量）；Shared = 原计数。缺项显示未知，真实 0 保留；容量未对齐，不做动态超限告警；仅观测，不是 nvidia-smi 账本，不能强制关闭 sysmem fallback。</div></div>
+<div class="card"><h3>GPU 进程显存（WDDM best-effort；Local Usage 优先）</h3><pre id="gpu">点击上方按钮读取</pre>
+<div class="muted">Local Usage = 本地段进程计数，优先参考（不保证所有驱动下精确等于物理驻留）；Dedicated Usage = WDDM 每进程预约/记账原值，可能虚高且不可相加，不能当物理占用或可释放显存；Shared Usage = 系统内存共享/原计数，不是 dedicated VRAM。整卡实际用量看 nvidia-smi memory.used，可申请余量看 memory.free。缺项显示未知，真实 0 保留；仅用于进程归因，不是 nvidia-smi 账本，也不能强制关闭 sysmem fallback。</div></div>
 <script>
 const API = location.origin;
 async function call(path, opt) {
@@ -121,7 +121,7 @@ async function loadHolders() {
         const lines = [];
         if (j.note) lines.push(j.note);
         if (j.partial) lines.push('部分计数器不可用、样本无效或实例不全：缺项显示“未知”，不完整指标旁标“部分”（可用小计，不是完整值）。');
-        if (rows.length && rows.every(r => r.local === null)) lines.push('Local 不可用：当前按 Dedicated Usage 原计数（可能偏高）排序，不能当实占。');
+          if (rows.length && rows.every(r => r.local === null)) lines.push('Local 不可用：当前按 Dedicated Usage 记账原值（可能虚高）排序，不能当实际占用或可释放显存。');
         if (j.commitWarning) lines.push('警告：' + j.commitWarning);
         if (!rows.length) {
           lines.push('空列表：本次成功采样未返回 GPU 进程记录（不代表零占用）。');
@@ -132,8 +132,8 @@ async function loadHolders() {
           const ded = r.ded === null ? '未知' : r.ded + ' MiB';
           const shared = num(p.sharedMiB) === null ? '未知' : p.sharedMiB + ' MiB';
           const mark = s => s === 'partial' ? '（部分）' : '';
-          lines.push((p.process || '?') + ' (pid ' + p.pid + ')  Local（本地段计数） ' + local + mark(p.localStatus) +
-            '  |  Dedicated Usage 原计数（可能偏高） ' + ded + mark(p.dedicatedUsageStatus) +
+            lines.push((p.process || '?') + ' (pid ' + p.pid + ')  Local（本地段实际驻留参考） ' + local + mark(p.localStatus) +
+              '  |  Dedicated Usage（WDDM 记账原值，可能虚高，不计入合计） ' + ded + mark(p.dedicatedUsageStatus) +
             '  |  Shared ' + shared + mark(p.sharedStatus));
         });
         document.getElementById('gpu').textContent = lines.join('\n');
