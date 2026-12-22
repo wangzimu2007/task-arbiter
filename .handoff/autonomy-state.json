@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T00:12:48+08:00",
+  "updatedAt": "2026-12-22T09:36:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r6-b4-independent-full-rerun-passed-wait-c1",
@@ -1715,11 +1715,26 @@
       "verdict": "R6 B4 isolated rehearsal candidate independent full rerun passed (RERUN scope); not real executor/native/auth/SQLite/old-end/Harmony/system schedule/production; not merged/deployed",
       "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r6-b4-independent-rerun-R5-lm6iilhi (225 files, 125.1MB)",
       "openObservations": [
-        "P3 dependent example title '等待第四项成功' points After to b.Tasks[3] fail example -> never succeeds; clarify/fix",
-        "R6 does not rerun R5 full 50x3/1712; R6 pagecheck/docs not independent",
+        "P3 dependent example points to fail example (never succeeds); wait C1 confirm/fix",
         "real executor/session/auth/native/SQLite/old-end/Harmony/system schedule/production unverified",
-        "R5 RecoveryCounts negative free P3 unchanged; old Firefox first-round timeout not reproduced/root cause unknown"
-      ]
+        "R6 does not rerun R5 full 50x3/1712; R5 RecoveryCounts negative free P3 unchanged; old Firefox timeout root cause unknown"
+      ],
+      "pageDeliveryAddendum": {
+        "at": "2026-12-22T09:36:00+08:00",
+        "task": "task-1a893da5 / lease-4d47f1d4（released）",
+        "pagecheck": "exit0 1.3s; widths 320/390/1280 scrollWidth==width; first image naturalWidth 320; contains 仅提醒",
+        "delivery_zip_sha256": "9db474af857d47682b8893a678db37d19154d08a91cbe81519d9d8226ff10856",
+        "zip_entries": [
+          "启动演练.cmd",
+          "Arbiter-Studio.exe",
+          "R6.html"
+        ],
+        "version": "Arbiter Studio · R6 隔离候选 · R6-960c28c22abc · windows/amd64",
+        "evidence": "pages-rmUkhu/ + logs/pagecheck.log in E r6 rerun evidence",
+        "note": "closes report's unrun R6 pagecheck/docs item; verdict unchanged; P3 dependent still open; no C1/main/product edits"
+      },
+      "reportAddendum": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261222_Arbiter_A1_R6_CandidateB4_PageDeliveryAddendum_v1.md",
+      "reportAddendumSha256": "B8B9D51A7B5D334F3E601F8414BFF9C5371CFEA16D1E78557A1B008CBD8783AE"
     }
   },
   "authorization": {
@@ -1880,5 +1895,10 @@
     "status": "free",
     "result": "access.canRun=true, mode=available, freeUntil 2026-12-20T17:00:00+08:00; recurring reserved unchanged (09:00-24:00 all days)",
     "requestedBy": "user"
+  },
+  "lastAddendum": {
+    "at": "2026-12-22T09:36:00+08:00",
+    "summary": "free窗口内补做 R6 交付 ZIP 与 pagecheck：ZIP 9db474af…0856 含 启动演练.cmd/Arbiter-Studio.exe/R6.html、-version 正确；pagecheck 320/390/1280 无横向溢出（首图320）exit0；task-1a893da5 lease released；只复制临时副本未改 C1/主仓/产品；报告补充件已写",
+    "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r6-b4-independent-rerun-R5-lm6iilhi\\pages-rmUkhu"
   }
 }
