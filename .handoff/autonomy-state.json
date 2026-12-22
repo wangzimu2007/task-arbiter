@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T18:05:15+08:00",
+  "updatedAt": "2026-12-22T22:43:15+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r6-b4-independent-full-rerun-passed-wait-c1",
+  "currentPhase": "gpu-display-fix-service-deployed-desktop-source-only",
   "nextTaskId": "",
   "tasks": [
     {
@@ -438,14 +438,14 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "c88989a",
-    "lastDeployAt": "2026-12-20T15:23:17+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-gpuobs-20261220-1522.exe",
-    "lastDeployPrevCommit": "e1e02cd",
+    "lastDeployCommit": "4b1decb",
+    "lastDeployAt": "2026-12-22T22:42:55+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-gpudisplay-20261222-2242.exe",
+    "lastDeployPrevCommit": "c88989a",
     "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 收尾复核 S1-A/B/C1-A/C2-A 后按 AUTONOMY 前置：删前备份+固定筛选/非空IDs+隔离验证）；部署记录 20261217-1350-部署-R1收尾.md",
     "backupIntermediate": "deploy-artifacts\\arbiter-before-gpuobs-r2-20261220-1523.exe",
     "oldScriptBackup": "deploy-artifacts\\gpu-process-memory-before-gpuobs-e1e02cd.ps1",
-    "deployRecord": ".handoff\\20261220-1525-部署-GPU观测修复.md",
+    "deployRecord": ".handoff\\20261222-2245-部署-GPU显示口径修复.md",
     "pendingDeploy": null
   },
   "research": {
@@ -470,11 +470,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-22T18:05:15+08:00",
-    "summary": "18:05 检查点：health ok c88989a；available/canRun=true/freeUntil 12-23 10:55（override 仍生效）；leases/pending/running=0（其他任务已结束）；main a6f5970 docs/wrap-only、无产品差异，部署跳过；新 OUTBOX C8→A-2/C0→A-2 跨环境协议不属 A-1；无新 R6/C1 卡；research 12-24 未到期；只观察记录",
-    "next": "等 C1 回 R6 P3/下一版；无 ready A-1 任务；不空转/不部署"
+    "at": "2026-12-22T22:43:15+08:00",
+    "summary": "用户说“做”→实现 GPU 显存显示口径修复：桌面 index.html gpu() Local 优先结构化 + Dedicated 标 WDDM 记账原值；服务 local_models_ui.go 文案同步；docs 同步；Node 断言+Go internal/api 41.3s+cmd/desktop 6.6s 过；提交 4b1decb 并 push；release task-5ceccd4f 后部署 service（SkipDesktop）；live 4b1decb，/local-models/ui 新文案，旧文案已消失；桌面 Wails exe 未重建、old installed desktop 仍旧；未改 freeReal/配置/杀进程",
+    "next": "桌面新 exe 需另解既有 Wails 打包门禁；服务显示已上线；等 C1/R6"
   },
-  "waitingUntil": "等 C1/甲方看 R6 B4 独立全量报告（R5-lm6iilhi）并确认 P3 dependent 夹具语义/下一版；R6 仅隔离演练，不合并部署",
+  "waitingUntil": "等用户/C1 对桌面 Wails 重建的既有 hardcode/ACL 门禁决定；当前服务页已更，旧已安装桌面仍旧；等 R6/C1 下一版",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -1885,6 +1885,13 @@
       "result": "blocked_by_existing_desktop_instance",
       "detail": "clean test exe launched from clean dir + unrelated cwd, isolated ARBITER_DATA_DIR, -allow-local-write; exited immediately; desktop.log says existing desktop instance, requested activate then exit; installed C:\\Program Files\\arbiter\\arbiter.exe pid 10384 running; did not close it. Wails -tags bindings build conflicts with production tags (duplicate App.Run/CreateApp). No live service touched.",
       "evidence": "wails-actual-localmode-startup.log"
+    },
+    "displayFix": {
+      "commit": "4b1decb",
+      "deployAt": "2026-12-22T22:42:55+08:00",
+      "status": "service_ui_deployed_desktop_source_only",
+      "tests": "internal/api 41.3s; cmd/desktop 6.6s; Node render PASS",
+      "remaining": "desktop Wails exe not rebuilt (existing hardcode/ACL gates); old installed desktop still raw Dedicated; freeReal policy unchanged"
     }
   },
   "scheduleOverride": {
