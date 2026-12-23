@@ -33,3 +33,5 @@
 - **2026-12-22 14:00**：谷时收工卡（20261222-1400-wrapup）：R6 交付/阅读版 ZIP 与 pagecheck 补验通过（临时副本，09:35）；free override ovr-d844ced6（12-22 09:00–24:00）生效 canRun=true；12:05 其他任务在跑→14:00 已结束（leases=0/running=0）；live c88989a pid 6844；approved=21、cleanup matched=4 仅预览。
 
 - **2026-12-23 09:00**：谷时收工卡（20261223-0900-wrapup）：GPU 显示口径修复上线 4b1decb（服务）+ 6e66f1b 构建新桌面已装（SHA EB3930C3…，pid 42148）；daily-digest 首条事件（HSR-Daily-Grind 08:59:59）；R6 仍待 C1；override 已到期，canRun=true 到 10:55；approved=22、cleanup matched=4 仅预览。
+
+- **2026-12-23 14:00**：谷时收工卡（20261223-1400-wrapup）：12:05 检查点 reserved/无新卡（4689ee2）；digest 单事件已消费（09:00:51 每日摘要 sent，13:59:51 jsonl 清空），同日两次同 hash 摘要待查；14:00 其他任务租约 lease-c426b72f/task-6ccdd683（至 15:07）；live 4b1decb pid 42148；approved=22、cleanup matched=4 仅预览。

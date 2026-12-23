@@ -996,3 +996,12 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（09:00）：/api/health → `4b1decb`、pid 42148、uptime ≈10.24h（22:45:36 起）；`main`=`ac2968b`；未 push=0；clean；`canRun=true`、freeUntil 10:55（`ovr-d844ced6` 00:00 到期，常规 free，下一段 13:50–17:05）；tasks=993、approved=22、pending=0、leases=0；research null；cleanupPreview matched=4 未删。
 - 未验证：U1 **GPU 显示修复验证边界**（新桌面 Wails 端到端视觉未人工确认；hardcode/ACL 门禁仍在；freeReal 未改）｜U2 R6 B4 待 C1/甲方复核 + 确认 P3｜U3 R6 未独立覆盖（R5 全 50×3/1712 未重跑、真实产品/生产等）｜U4 R5 B4 收口 / R4 Z31 待 C1/甲方｜U5 R3 产品线未结｜U6 F1 未闭合｜U7 approved=22/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 首条事件样本（消费/多事件聚合未验）｜U11 research/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast 未手验｜U14 **SendKey 仍未吊销（需用户）**｜U15 HSR-Daily-Grind 失败两次（只观察）。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-23 14:00 谷时收工
+
+- 12:05 检查点：health ok `4b1decb`；reserved/canRun=false（override 到期）；leases/pending/running=0；main `d1e4713` docs-only、无产品差异，部署跳过；无新 A-1/R6 卡；只观察记录（`4689ee2`）。
+- digest 单事件已消费：08:59:59 `task_reported_failed` HSR-Daily-Grind（task-19567646）→ 09:00:51 每日摘要 sent → 13:59:51 jsonl 清空、state lastDigestAt=13:59:51；**同日 08:46:52 / 09:00:51 两条同 title/bodyHash 摘要 sent，是否重复待查**；多事件聚合仍未验。
+- 14:00：canRun=true、freeUntil 17:05；**其他任务活跃租约 `lease-c426b72f`/`task-6ccdd683`（至 15:07，holderPid 52808，未触碰）**；tasks=1001、approved=22、pending=0、leases=1。
+- 线上（14:00）：health `4b1decb`、pid 42148、uptime ≈15.2h（22:45:36 起未重启）；main `4689ee2`；未 push=0；clean；cleanupPreview matched=4 未删；research null。
+- 未验证：U1 R6 B4 待 C1/甲方复核 + 确认 P3｜U2 R6 未独立覆盖（R5 全 50×3/1712 未重跑、真实产品/生产等）｜U3 GPU 显示修复验证边界（新桌面视觉未人工确认；hardcode/ACL 门禁未改；freeReal 未改）｜U4 R5 B4 收口 / R4 Z31 待 C1/甲方｜U5 R3 产品线未结｜U6 F1 未闭合｜U7 approved=22/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 单事件已消费 + 同日两次摘要待查（多事件聚合未验）｜U11 research/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast 未手验｜U14 **SendKey 仍未吊销（需用户）**｜U15 HSR-Daily-Grind 失败两次（只观察）｜U16 其他任务活跃租约未触碰、结果未跟踪。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

@@ -1589,3 +1589,24 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验**：延续。
 - [ ] **P2 HSR-Daily-Grind 失败两次**（08:46:06 task-d372c29c skipped；08:59:59 task-19567646）：属游戏域，本会话只读观察未处理。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-23 14:00（谷时收工；无新码/部署；digest 单事件已消费；14:00 有他任务活跃租约）
+
+- [ ] **P1 R6 B4 待 C1/甲方复核 + 确认 P3**：静态复审 + 独立全量复跑 + 09:35 交付页 ZIP/pagecheck 补验通过（仅隔离/临时副本）；
+  **P3 dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四**仍待确认/修；不合并/不部署。
+- [ ] **P2 R6 未独立覆盖**：R6 未重跑 R5 全 50×3/1712；真实执行器/原话/认证配对/HTTPS/完整原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验。
+- [ ] **P2 GPU 显示修复验证边界**：新桌面（`6e66f1b` 构建，SHA EB3930C3…）仅过自动检查，未做 Wails 端到端视觉人工确认；
+  repo 内 hardcode 112 处/data/backups ACL 仍在、门禁未改（干净 clone + `-SkipHardcodeCheck`）；`freeReal` 口径未改。
+- [ ] **P2 R5 B4 已收口 / R4 Z31 待 C1/甲方**；均未合并/未部署。
+- [ ] **P2 R3 产品线未结项**（V5→V8 复审 partial；设计 v3.2 获 C1 验收；未合并/未部署）。
+- [ ] **P2 F1 未闭合**。
+- [ ] **P2 approved=22 / 自动清理仅预览**（matched=4、skipped=0、deleted=0）。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**。
+- [ ] **P2 T80 `-race` 偶发**。
+- [x] **digest 单事件已消费**：08:59:59 `task_reported_failed` HSR-Daily-Grind（task-19567646）→ 09:00:51 每日摘要 sent →
+  13:59:51 `daily-digest.jsonl` 清空、state lastDigestAt=13:59:51；**同日 08:46:52 / 09:00:51 两条同 title/bodyHash（dc26…）摘要 sent，是否重复待查**；多事件聚合未验。
+- [ ] **P2 research**：nextAt 12-24 12:05（明天）未到期；`/api/state.research` null；新主题待用户。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验**：延续。
+- [ ] **P2 HSR-Daily-Grind 失败两次**（08:46:06 task-d372c29c skipped；08:59:59 task-19567646）：属游戏域，本会话只读观察未处理。
+- [ ] **P2 其他任务活跃租约** `lease-c426b72f`/`task-6ccdd683`（14:00 起，至 15:07，holderPid 52808）：未触碰；运行结果未跟踪。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

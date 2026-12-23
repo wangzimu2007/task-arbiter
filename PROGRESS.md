@@ -3054,3 +3054,49 @@ tasks=993、approved=22、pending=0、leases=0、running=0；digest `jsonl` 121 
 | U15 | **HSR-Daily-Grind 失败两次** | 08:46:06 task-d372c29c skipped；08:59:59 task-19567646；属游戏域，本会话只读观察未处理；state 中两任务状态 done、标题被脱敏 | `notify-deliveries.jsonl`；`daily-digest.jsonl` | 转游戏域追根因（如需）；本会话未动 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-23，谷时结束）· 无新码/部署；digest 事件已消费；14:00 又有其他任务租约
+
+09:00 → 14:00：12:05 检查点记录 reserved、无新 A-1 卡、main `d1e4713` docs-only → `4689ee2`；
+昨夜 08:59:59 的 `task_reported_failed`（HSR-Daily-Grind）已消费：09:00:51 每日摘要 sent，
+13:59:51 再跑后 `daily-digest.jsonl` 清空、state lastDigestAt=13:59:51；
+**同日 08:46:52 与 09:00:51 两条同 title/bodyHash 每日摘要 sent，是否重复待查**。
+14:00 当前 free 到 17:05；另一活跃租约 `lease-c426b72f`/`task-6ccdd683`（至 15:07，holderPid 52808，未触碰）；
+live `4b1decb` pid 42148 未重启。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 12:05 | 检查点：health ok `4b1decb`；reserved/canRun=false（free override 到期）；leases/pending/running=0；main `d1e4713` docs-only、无产品差异，部署跳过；最新 C0 卡均发 A-2 非 A-1；R6 无新卡；只观察记录 | 摘要 12:05；`4689ee2` |
+| 13:59:51 | daily-digest 再跑：jsonl 清空（0 字节）、state lastDigestAt=13:59:51；09:00:51 已发「每日摘要：2026-12-23」→ 08:59:59 `task_reported_failed` HSR-Daily-Grind（task-19567646）事件已被消费（单事件样本）；**同日 08:46:52 与 09:00:51 各有一条同 title/bodyHash 的「每日摘要」sent，是否重复待查**；多事件聚合仍未验 | `data\logs\daily-digest.*`；`notify-deliveries.jsonl` |
+| 14:00 | 观察：canRun=true、freeUntil 17:05（常规 free 13:50–17:05）；**另一活跃租约 lease-c426b72f / task-6ccdd683，至 15:07，holderPid 52808**（未触碰）；tasks=1001、approved=22、pending=0、leases=1 | `/api/state` |
+
+**线上（14:00 实测）**：health **`4b1decb`**、pid 42148、uptime 54858s ≈15.2h（22:45:36 起未重启）；
+`main` = `4689ee2`、未 push=**0**、工作树干净；`canRun=true`、freeUntil 17:05；
+tasks=1001、approved=22、pending=0、leases=1（`lease-c426b72f`/`task-6ccdd683`，至 15:07，holderPid 52808）；
+digest `jsonl` 0 字节、state 52 字节（lastDigestAt 13:59:51）；13:00 后无新 notify-deliveries；09:30 后无 error/warn；
+`/api/state.research` null；cleanupPreview 仍 matched=4、skipped=0、deleted=0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R6 B4 待 C1/甲方复核 + 确认 P3** | 静态复审 + 独立全量复跑 + 09:35 交付页 ZIP/pagecheck 补验通过（仅隔离/临时副本）；**P3 dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四**仍待确认/修；不合并/不部署 | `.handoff/20261222-0005-R6B4独立全量复跑通过.md` | 等 C1/甲方回执；P3 按 C1 口径修/解释 |
+| U2 | **R6 未独立覆盖的范围** | R6 未重跑 R5 全 50×3/1712；真实执行器/真实原话/认证配对/HTTPS/完整原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验 | 同上 | 等 C1/甲方；仅隔离演练结果不冒称生产 |
+| U3 | **GPU 显示修复验证边界** | 新桌面（`6e66f1b` 构建，SHA EB3930C3…）仅过自动检查，未做 Wails 端到端视觉人工确认；repo 内 Wails 构建 hardcode 112 处/data/backups ACL 仍在、门禁未改（干净 clone + `-SkipHardcodeCheck`）；`freeReal` 口径未改 | `.handoff/20261222-2246-更新桌面-GPU显示修复.md` | 人工确认新桌面显示；正式发布仍须处理两个门禁 |
+| U4 | **R5 B4 已收口 / R4 Z31 待 C1/甲方** | R5 收口；R4 Z31 独立全量复跑通过（隔离）；均未合并/未部署 | 摘要；`.handoff/20261220-1440-Z31独立全量复跑通过.md` | 等 C1/甲方决定；不合并/不部署 |
+| U5 | **R3 产品线未结项** | R3-V5→V8 多轮 C1 复审 partial_acceptance；根因设计 v3.2 获 C1 验收（r4 入口满足）；产品代码未合并/未部署 | `docs/R3-V8-IMPL.md`；摘要 | 按 C1/用户下一版卡；live 不部署 |
+| U6 | **F1 未闭合** | F1-S1 + 收尾交付、C1 复审 partial_acceptance；根因 `conditional_design_acceptance`；定向补证 v3 45/0；未改产品/未部署 | 摘要；`docs/F1-S1-IMPL.md` | F1 独立推进，等 C1/用户 |
+| U7 | **approved=22 / 自动清理仅预览** | cleanupPreview（12-19 12:05）matched=4（`task-f304a475`/`task-1e64f609`/`task-f797398b`/`task-ca802308`）、skipped=0、deleted=0；长期仅预览 | state.cleanupPreview | 仍须先快照+固定预览非空 IDs 才可真删；用户未授权前不删 |
+| U8 | **R2 复核未回 / R1 规划侧二期未回** | `r2ReviewPending=true`；R1 关闭不变 | state | 等回执 |
+| U9 | **T80 `-race` 偶发** | nearest-rank P95 已合；`-race` 偶发未定论 | `316e8b4` | 观察 CI |
+| U10 | **digest：单事件已消费 + 同日两次摘要待查** | 08:59:59 `task_reported_failed` HSR-Daily-Grind（task-19567646）→ 09:00:51 每日摘要 sent → 13:59:51 jsonl 清空、state lastDigestAt=13:59:51；**08:46:52 与 09:00:51 两条同 title/bodyHash（dc26…）每日摘要 sent**，是否重复未查；多事件聚合仍未验 | `data\logs\daily-digest.*`；`notify-deliveries.jsonl` | 查 08:46:52/09:00:51 两次摘要是否重复；造 3 条验聚合 |
+| U11 | **research / 新主题待用户** | `/api/state.research` null；nextAt=12-24 12:05（明天）未到期；新主题“模块 manifest 落地/Windows 硬配额”待拍板 | state.research | 12-24 到期跑；先定真相源；新主题待用户定 |
+| U12 | **11:47（12-16）未记录重启** | 仍未查清 | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U13 | **45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验** | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U14 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U15 | **HSR-Daily-Grind 失败两次** | 08:46:06 task-d372c29c skipped；08:59:59 task-19567646；属游戏域，本会话只读观察未处理 | `notify-deliveries.jsonl`；`daily-digest.jsonl` | 转游戏域追根因（如需）；本会话未动 |
+| U16 | **其他任务活跃租约** | `lease-c426b72f`/`task-6ccdd683`（14:00 起，至 15:07，holderPid 52808）为其他任务，未触碰；运行结果未跟踪 | `/api/state` leases | 不干预；如影响检查点按规则等其结束 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
