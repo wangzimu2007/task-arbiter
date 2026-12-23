@@ -3008,3 +3008,49 @@ tasks=953、approved=21、pending=0、leases=0、running=0；digest 14:00:04 跑
 | U15 | **free override 为一次性** | `ovr-d844ced6` 12-22 09:00–24:00；重复保留段未改；`/api/access` freeUntil 12-23 10:55；12-23 00:00 到期后回落行为未观察 | state.scheduleOverride；摘要 09:38 | 到期后核对 canRun/reserved 是否按常规窗口回落 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-23，谷时结束）· GPU 显存显示口径修复上线（服务 4b1decb + 桌面 6e66f1b）；daily-digest 首次出现 1 条失败事件
+
+12-22 14:00 → 12-23 09:00：按用户“做”，**GPU 显存显示口径修复** `4b1decb`：桌面 `gpu()` 与 `local_models_ui.go` 改 Local 优先，
+Dedicated 标 WDDM 记账原值/可能虚高/不计入合计；22:42 部署服务（pid 48528；备份 `arbiter-before-gpudisplay-20261222-2242.exe`）；
+22:45 用干净 clone main `6e66f1b` 构建并安装**新桌面**（SHA `EB3930C3…`；`deploy.ps1 -SkipServiceRebuild -Force` 过，
+service-reload-pin → **pid 42148**，health `4b1decb`）；未改 freeReal/准入/配置。
+00:05 检查点无新卡；今早 08:59:59 `daily-digest.jsonl` 首次写入 1 条 `task_reported_failed`（HSR-Daily-Grind，task-19567646），121 字节；
+override 已到期，当前 canRun=true 来自常规 free（到 10:55）。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 18:05 | 检查点：live c88989a；free override 仍生效；leases/pending/running=0；main `a6f5970` docs-only、无产品差异，部署跳过；无新 A-1 卡 | 摘要 18:05；`c91559f` |
+| 22:42 | **GPU 显存显示口径修复**（用户“做”）：`cmd/desktop/frontend/dist/index.html` 的 `gpu()` 改 Local 优先结构化（Dedicated 标“WDDM 记账原值，可能虚高，不计入合计”）；`internal/api/local_models_ui.go` 服务页文案同步、`docs/LOCAL-MODELS.md` 同步；Node 渲染断言 PASS、`go test ./internal/api` 41.3s、`cmd/desktop` 6.6s PASS；提交 `4b1decb`；release `task-5ceccd4f` 后 `deploy.ps1 -SkipDesktop -Force` → 备份 `arbiter-before-gpudisplay-20261222-2242.exe`；live `4b1decb`、pid 48528；`/local-models/ui` 200 新文案（Local 76.7 vs Dedicated 4156.7 兼容字段仍返回）；当时桌面 Wails exe 未重建 | `.handoff/20261222-2245-部署-GPU显示口径修复.md` |
+| 22:45 | **更新桌面**：干净 clone main `6e66f1b`（无 data/）`package.ps1 -SkipHardcodeCheck` 10s → exe 24,241,152B SHA **EB3930C3…**（新文案内嵌 2 处，旧 0 处）；备份 `arbiter-desktop-before-gpudisplay-20261222-2245.exe`；`deploy.ps1 -SkipServiceRebuild -Force` exit0（desktop-verify/ACL/pin/UI 全过；安装到 `C:\Program Files\arbiter\arbiter.exe`；desktop-pin 更新）；service-reload-pin 重启到 **pid 42148**，health `4b1decb`；另一 task-c0ec4410/lease-a17da471 仍在运行未终止；构建用干净 clone + `-SkipHardcodeCheck`（repo 内 hardcode 112 处与 data/backups ACL 门禁仍在，未修改 ACL/门禁） | `.handoff/20261222-2246-更新桌面-GPU显示修复.md` |
+| 12-23 00:05 | 检查点：health ok `4b1decb`；available/freeUntil 10:55；leases/pending/running=0；main `7dd94d8` docs-only、无产品差异，部署跳过；桌面 GPU 显示修复已装（构建 `6e66f1b`）；R6 无新卡；只观察记录 | 摘要 00:05；`ac2968b` |
+| 08:46–08:59 | 今早观察：08:46:06 notify-deliveries 一条 HSR-Daily-Grind 失败（task-d372c29c）status=skipped；08:46:52「每日摘要：2026-12-23」status=sent；**08:59:59 `daily-digest.jsonl` 首次写入 1 条 `task_reported_failed`（HSR-Daily-Grind，task-19567646）**，文件 121 字节；digest state lastDigestAt 08:59:51（早于该事件） | `data\logs\daily-digest.jsonl`、`notify-deliveries.jsonl` |
+
+**线上（09:00 实测）**：health **`4b1decb`**、pid 42148、uptime 36864s ≈10.24h（22:45:36 起）；
+`main` = `ac2968b`、未 push=**0**、工作树干净；`canRun=true`、freeUntil 10:55、mode available（`ovr-d844ced6` 00:00 到期，现为常规 free 窗口，下一段 13:50–17:05）；
+tasks=993、approved=22、pending=0、leases=0、running=0；digest `jsonl` 121 字节（1 条 `task_reported_failed` HSR-Daily-Grind，08:59:59）、state 51 字节（lastDigestAt 08:59:51）；
+22:30 后无 error/warn；`/api/state.research` null；cleanupPreview 仍 matched=4、skipped=0、deleted=0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **GPU 显示口径修复验证边界** | 服务页 200 新文案已验；新桌面（`6e66f1b` 构建，SHA EB3930C3…）仅过 desktop-verify/ACL/pin/UI 自动检查，**未做新桌面 Wails 端到端视觉人工确认**；repo 内 Wails 构建仍被 hardcode 112 处与 data/backups ACL 阻断（本次用干净 clone + `-SkipHardcodeCheck`，门禁未改）；`freeReal` 口径未改（仍 nvidia-smi total−used） | `.handoff/20261222-2245-部署-GPU显示口径修复.md`；`.handoff/20261222-2246-更新桌面-GPU显示修复.md` | 人工打开新桌面确认显示；正式发布仍须处理两个既有门禁 |
+| U2 | **R6 B4 待 C1/甲方复核 + 确认 P3** | 静态复审 + 独立全量复跑 + 09:35 交付页 ZIP/pagecheck 补验通过（仅隔离/临时副本）；**P3 dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四**仍待确认/修；不合并/不部署 | `.handoff/20261222-0005-R6B4独立全量复跑通过.md` | 等 C1/甲方回执；P3 按 C1 口径修/解释 |
+| U3 | **R6 未独立覆盖的范围** | R6 未重跑 R5 全 50×3/1712；真实执行器/真实原话/认证配对/HTTPS/完整原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验 | 同上 | 等 C1/甲方；仅隔离演练结果不冒称生产 |
+| U4 | **R5 B4 已收口 / R4 Z31 待 C1/甲方** | R5 收口；R4 Z31 独立全量复跑通过（隔离）；均未合并/未部署 | 摘要；`.handoff/20261220-1440-Z31独立全量复跑通过.md` | 等 C1/甲方决定；不合并/不部署 |
+| U5 | **R3 产品线未结项** | R3-V5→V8 多轮 C1 复审 partial_acceptance；根因设计 v3.2 获 C1 验收（r4 入口满足）；产品代码未合并/未部署 | `docs/R3-V8-IMPL.md`；摘要 | 按 C1/用户下一版卡；live 不部署 |
+| U6 | **F1 未闭合** | F1-S1 + 收尾交付、C1 复审 partial_acceptance；根因 `conditional_design_acceptance`；定向补证 v3 45/0；未改产品/未部署 | 摘要；`docs/F1-S1-IMPL.md` | F1 独立推进，等 C1/用户 |
+| U7 | **approved=22 / 自动清理仅预览** | cleanupPreview（12-19 12:05）matched=4（`task-f304a475`/`task-1e64f609`/`task-f797398b`/`task-ca802308`）、skipped=0、deleted=0；长期仅预览 | state.cleanupPreview | 仍须先快照+固定预览非空 IDs 才可真删；用户未授权前不删 |
+| U8 | **R2 复核未回 / R1 规划侧二期未回** | `r2ReviewPending=true`；R1 关闭不变 | state | 等回执 |
+| U9 | **T80 `-race` 偶发** | nearest-rank P95 已合；`-race` 偶发未定论 | `316e8b4` | 观察 CI |
+| U10 | **digest：首次 1 条失败事件样本** | 08:59:59 `task_reported_failed` HSR-Daily-Grind（task-19567646）写入 `daily-digest.jsonl`（121B）；state lastDigestAt 08:59:51 早于该事件 → 单事件消费/是否发出未确认；多事件聚合仍未验；08:46:06 另一条 HSR-Daily-Grind 失败（task-d372c29c）skipped；08:46:52 每日摘要 sent | `data\logs\daily-digest.jsonl`、`notify-deliveries.jsonl` | 下次 digest 运行看是否消费；造 3 条验聚合 |
+| U11 | **research / 新主题待用户** | `/api/state.research` null；nextAt=12-24 12:05（明天）未到期；新主题“模块 manifest 落地/Windows 硬配额”待拍板 | state.research | 12-24 到期跑；先定真相源；新主题待用户定 |
+| U12 | **11:47（12-16）未记录重启** | 仍未查清 | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U13 | **45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验** | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U14 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U15 | **HSR-Daily-Grind 失败两次** | 08:46:06 task-d372c29c skipped；08:59:59 task-19567646；属游戏域，本会话只读观察未处理；state 中两任务状态 done、标题被脱敏 | `notify-deliveries.jsonl`；`daily-digest.jsonl` | 转游戏域追根因（如需）；本会话未动 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

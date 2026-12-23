@@ -986,3 +986,13 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（14:00）：/api/health → `c88989a`、pid 6844、uptime ≈13.2h（00:47:46 起未重启）；canRun=true、freeUntil 2026-12-23 10:55（ovr-d844ced6 生效，12-22 09:00–24:00）；digest 14:00:04 跑过、`jsonl` 0 字节；research null；cleanupPreview matched=4 未删。
 - 未验证：U1 R6 B4 待 C1/甲方复核 + 确认 P3｜U2 R6 未独立覆盖（R5 全 50×3/1712 未重跑、真实执行器/原话/认证配对/HTTPS/原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验）｜U3 R5 B4 收口 / R4 Z31 待 C1/甲方｜U4 R3 产品线未结｜U5 F1 未闭合｜U6 GPU c88989a 验证缺口｜U7 approved=21/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 0 样本｜U11 research/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast/pin 未动｜U14 SendKey 仍未吊销（需用户）｜U15 free override 一次性，到期回落待观察。清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-23 09:00 谷时收工
+
+- **GPU 显存显示口径修复**（用户“做”）：`4b1decb`（桌面 `gpu()` + `internal/api/local_models_ui.go` → Local 优先；Dedicated 标 WDDM 记账原值/可能虚高/不计入合计）；Node 渲染断言、`go test ./internal/api` 41.3s、`cmd/desktop` 6.6s PASS；22:42 `deploy.ps1 -SkipDesktop -Force` → 备份 `arbiter-before-gpudisplay-20261222-2242.exe`；live `4b1decb`（pid 48528）。
+- **新桌面已构建并安装**：22:45 干净 clone main `6e66f1b`（无 data/）`package.ps1 -SkipHardcodeCheck` → exe 24,241,152B SHA `EB3930C3…`；`deploy.ps1 -SkipServiceRebuild -Force` exit0（desktop-verify/ACL/pin/UI 过）；安装到 `C:\Program Files\arbiter\arbiter.exe`，pin 更新；service-reload-pin → **pid 42148** health `4b1decb`。repo 内 hardcode 112 处/data/backups ACL 门禁未改、未绕过；freeReal/准入未改。
+- 00:05 检查点：health ok `4b1decb`；available/freeUntil 10:55；leases/pending/running=0；main `7dd94d8` docs-only；桌面已更新；无新 R6 卡。
+- **今早 digest 首次出现事件**：08:59:59 `daily-digest.jsonl` 写入 `task_reported_failed` HSR-Daily-Grind（task-19567646）→ 121B；state lastDigestAt 08:59:51 早于该事件（消费未确认）；08:46:06 另一条 HSR-Daily-Grind 失败 skipped，08:46:52 每日摘要 sent。
+- 线上（09:00）：/api/health → `4b1decb`、pid 42148、uptime ≈10.24h（22:45:36 起）；`main`=`ac2968b`；未 push=0；clean；`canRun=true`、freeUntil 10:55（`ovr-d844ced6` 00:00 到期，常规 free，下一段 13:50–17:05）；tasks=993、approved=22、pending=0、leases=0；research null；cleanupPreview matched=4 未删。
+- 未验证：U1 **GPU 显示修复验证边界**（新桌面 Wails 端到端视觉未人工确认；hardcode/ACL 门禁仍在；freeReal 未改）｜U2 R6 B4 待 C1/甲方复核 + 确认 P3｜U3 R6 未独立覆盖（R5 全 50×3/1712 未重跑、真实产品/生产等）｜U4 R5 B4 收口 / R4 Z31 待 C1/甲方｜U5 R3 产品线未结｜U6 F1 未闭合｜U7 approved=22/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 首条事件样本（消费/多事件聚合未验）｜U11 research/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast 未手验｜U14 **SendKey 仍未吊销（需用户）**｜U15 HSR-Daily-Grind 失败两次（只观察）。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

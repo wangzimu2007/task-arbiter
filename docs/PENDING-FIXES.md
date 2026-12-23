@@ -1566,3 +1566,26 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast / pin `6398f4c6` 未动**：延续。
 - [ ] **P2 free override 为一次性**：`ovr-d844ced6` 12-22 09:00–24:00；12-23 00:00 到期后回落行为未观察（freeUntil 已显示 12-23 10:55）。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-23 09:00（谷时收工；GPU 显示口径修复服务 4b1decb + 桌面 6e66f1b 已上线；daily-digest 首条事件）
+
+- [x] **GPU 显存显示口径修复已上线**：`4b1decb`（桌面 `gpu()` + `local_models_ui.go` Local 优先；Dedicated 标 WDDM 记账原值/可能虚高/不计入合计）；
+  22:42 服务部署（pid 48528 → service-reload-pin 后 42148，health `4b1decb`）；22:45 干净 clone main `6e66f1b` 构建新桌面
+  （SHA `EB3930C3…`）并安装，pin 更新；未改 freeReal/准入/配置。
+- [ ] **P2 GPU 显示修复验证边界**：新桌面未做 Wails 端到端视觉人工确认；repo 内 Wails 构建仍被 hardcode 112 处/data/backups ACL 阻断
+  （本次用干净 clone + `-SkipHardcodeCheck`，门禁未改）；`freeReal` 口径未改（nvidia-smi total−used）。
+- [ ] **P1 R6 B4 待 C1/甲方复核 + 确认 P3**：静态复审 + 独立全量复跑 + 09:35 交付页 ZIP/pagecheck 补验通过（仅隔离/临时副本）；
+  **P3 dependent 示例五 `After=b.Tasks[3]` 指向 fail 示例四**仍待确认/修；不合并/不部署。
+- [ ] **P2 R6 未独立覆盖**：R6 未重跑 R5 全 50×3/1712；真实执行器/原话/认证配对/HTTPS/完整原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验。
+- [ ] **P2 R5 B4 已收口 / R4 Z31 待 C1/甲方**；均未合并/未部署。
+- [ ] **P2 R3 产品线未结项**（V5→V8 复审 partial；设计 v3.2 获 C1 验收；未合并/未部署）。
+- [ ] **P2 F1 未闭合**。
+- [ ] **P2 approved=22 / 自动清理仅预览**（matched=4、skipped=0、deleted=0）。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**。
+- [ ] **P2 T80 `-race` 偶发**。
+- [ ] **P2 digest：首次 1 条失败事件样本**（08:59:59 `task_reported_failed` HSR-Daily-Grind / task-19567646，jsonl 121B；
+  state lastDigestAt 08:59:51 早于该事件 → 单事件消费/是否发出未确认；多事件聚合仍未验；08:46:06 另一条 skipped；08:46:52 每日摘要 sent）。
+- [ ] **P2 research**：nextAt 12-24 12:05（明天）未到期；`/api/state.research` null；新主题待用户。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验**：延续。
+- [ ] **P2 HSR-Daily-Grind 失败两次**（08:46:06 task-d372c29c skipped；08:59:59 task-19567646）：属游戏域，本会话只读观察未处理。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

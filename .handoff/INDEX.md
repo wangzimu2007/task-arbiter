@@ -31,3 +31,5 @@
 - **2026-12-22 09:00**：谷时收工卡（20261222-0900-wrapup）：R6 B4 受限静态复审 + 独立全量复跑通过（R5-lm6iilhi，隔离 RERUN；P3 dependent 示例待 C1 确认）；12-22 00:47 系统重启后服务自启 pid 6844（c88989a）；approved=21、cleanup matched=4 仅预览。
 
 - **2026-12-22 14:00**：谷时收工卡（20261222-1400-wrapup）：R6 交付/阅读版 ZIP 与 pagecheck 补验通过（临时副本，09:35）；free override ovr-d844ced6（12-22 09:00–24:00）生效 canRun=true；12:05 其他任务在跑→14:00 已结束（leases=0/running=0）；live c88989a pid 6844；approved=21、cleanup matched=4 仅预览。
+
+- **2026-12-23 09:00**：谷时收工卡（20261223-0900-wrapup）：GPU 显示口径修复上线 4b1decb（服务）+ 6e66f1b 构建新桌面已装（SHA EB3930C3…，pid 42148）；daily-digest 首条事件（HSR-Daily-Grind 08:59:59）；R6 仍待 C1；override 已到期，canRun=true 到 10:55；approved=22、cleanup matched=4 仅预览。
