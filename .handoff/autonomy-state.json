@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23T18:05:27+08:00",
+  "updatedAt": "2026-12-24T00:05:16+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "gpu-display-fix-service-and-desktop-deployed",
@@ -476,9 +476,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-23T18:05:27+08:00",
-    "summary": "18:05 检查点：health ok 4b1decb；mode reserved/canRun=false；leases=0/running=0/pending=1（task-841a970d file cpu，别人创建，未触碰）；main 65188c8 docs/wrap-only、无产品差异，部署跳过；无新 R5/R6/C1 卡；只记录观察",
-    "next": "等 C1/R6/用户；当前 reserved + 其他 pending，无 A-1 可执行任务；不空转/不部署"
+    "at": "2026-12-24T00:05:16+08:00",
+    "summary": "00:05 检查点：health ok 4b1decb；available/freeUntil 09:00；leases/pending/running=0；main c7fe9e6 docs-only、无产品差异，部署跳过；C1 B5 ReviewStatus v2 确认 A-1 独立全量通过并可作为 R7 基线；R7 仍在开发（22:36），未见 A-1 验收请求；最新 AL23 卡发 A-10/A-2；只观察记录",
+    "next": "等 C1/R7 的独立验收请求或新卡；当前 available；无 ready A-1 任务；不空转/不部署"
   },
   "waitingUntil": "GPU 显示修复服务+桌面均已更新；等 C1/R6/下一卡或用户后续；live service 4b1decb、desktop 6e66f1b",
   "blockedReason": null,
@@ -835,19 +835,19 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-23T18:05:27+08:00",
-    "kind": "scheduled-18:05",
+    "at": "2026-12-24T00:05:16+08:00",
+    "kind": "scheduled-00:05",
+    "date": "2026-12-24",
     "health": "ok/4b1decb",
-    "mode": "reserved",
-    "canRun": false,
-    "freeUntil": "",
+    "mode": "available",
+    "canRun": true,
+    "freeUntil": "2026-12-24T09:00:00+08:00",
     "leases": 0,
-    "pending": 1,
-    "pendingId": "task-841a970d",
+    "pending": 0,
     "running": 0,
-    "deploy": "skipped: live 4b1decb current; main 65188c8 docs/wrap-only; product diff empty; reserved; other pending task",
-    "cards": "no new A-1/R5/R6 card; latest OUTBOX C0/C7 other recipients; R6 latest 12-21 12:54",
-    "action": "observe only; pending task-841a970d (kind=file cpu, created 18:04 by other) not touched; no acquire/no test/no deploy"
+    "deploy": "skipped: live 4b1decb current; main c7fe9e6 docs-only; product diff empty",
+    "cards": "no new A-1/R6 review request; C1 R6 B5 ReviewStatus v2 confirms A-1 independent rerun passed, R7 baseline; R7_20261223 in progress (PROGRESS 22:36), no A-1 review request; latest OUTBOX AL23 to A-10/A-2 not A-1; cross-end read-only AL23 ping answered one-line ACK only",
+    "action": "observe only; no acquire/no test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
