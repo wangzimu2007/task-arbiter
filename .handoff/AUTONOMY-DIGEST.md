@@ -124,3 +124,4 @@
 - 2026-12-23 00:05 检查点：health ok 4b1decb；available/freeUntil 10:55；leases/pending/running=0；main 7dd94d8 docs-only、无产品差异，部署跳过；桌面 GPU 显示修复已装（构建 6e66f1b）；最新 C0 卡都非 A-1；R6 无新卡；只观察记录。
 - 2026-12-23 12:05 检查点：health ok 4b1decb；mode reserved/canRun=false（free override 到期）；leases/pending/running=0；main d1e4713 docs-only、无产品差异，部署跳过；最新 C0 卡均发 A-2 非 A-1；R6 无新卡；只观察记录，等 C1。
 - 2026-12-23 18:05 检查点：health ok 4b1decb；reserved/canRun=false；leases=0/running=0/pending=1（task-841a970d file/cpu，别人创建，未触碰）；main 65188c8 docs-only、无产品差异，部署跳过；无新 R5/R6/C1 卡；只观察记录。
+- 2026-12-23 18:13 用户问验收→发现 C1 新 R6_20261223 **B5**（R6-5e00748b7afa，150 源）与 R7 交接；B5 之前只自测、未见 A-1 审结。补做受限复审：ZIP 7FCCCB0A…、SHA256.json 160 项全匹配、19 文件 diff、静态 agents.go/server.go/agents_test；未发现阻断级静态缺陷；B5 仅 Agent 偏好/提示词，无真实接入/插件/硬门。当前 reserved/canRun=false（另有 lease），建 pending `task-7b7c914f` 30min 未 acquire；报告 148D5BEB…、回执 93D753ABDE849DE90872064DFA8356A657AC7ED348A1D1E81E9F8C97D4A2D28C；未改 C1/主仓/产品、未部署。
