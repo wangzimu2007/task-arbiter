@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23T12:05:11+08:00",
+  "updatedAt": "2026-12-23T18:05:27+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "gpu-display-fix-service-and-desktop-deployed",
@@ -476,9 +476,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-23T12:05:11+08:00",
-    "summary": "12:05 检查点：health ok 4b1decb；mode reserved/canRun=false（override 到期）；leases/pending/running=0；main d1e4713 docs/wrap-only、无产品差异，部署跳过；最新 C0 卡均发 A-2 非 A-1；R6 无新卡；只观察记录，等 C1",
-    "next": "等 C1/R6 下一版或用户后续；当前 reserved，无 ready A-1 任务；不空转/不部署"
+    "at": "2026-12-23T18:05:27+08:00",
+    "summary": "18:05 检查点：health ok 4b1decb；mode reserved/canRun=false；leases=0/running=0/pending=1（task-841a970d file cpu，别人创建，未触碰）；main 65188c8 docs/wrap-only、无产品差异，部署跳过；无新 R5/R6/C1 卡；只记录观察",
+    "next": "等 C1/R6/用户；当前 reserved + 其他 pending，无 A-1 可执行任务；不空转/不部署"
   },
   "waitingUntil": "GPU 显示修复服务+桌面均已更新；等 C1/R6/下一卡或用户后续；live service 4b1decb、desktop 6e66f1b",
   "blockedReason": null,
@@ -835,18 +835,19 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-23T12:05:11+08:00",
-    "kind": "scheduled-12:05",
+    "at": "2026-12-23T18:05:27+08:00",
+    "kind": "scheduled-18:05",
     "health": "ok/4b1decb",
     "mode": "reserved",
     "canRun": false,
     "freeUntil": "",
     "leases": 0,
-    "pending": 0,
+    "pending": 1,
+    "pendingId": "task-841a970d",
     "running": 0,
-    "deploy": "skipped: live 4b1decb current; main d1e4713 docs/wrap-only; product diff empty; reserved gate",
-    "cards": "no new A-1/R5/R6 card; newest OUTBOX C0→A-2 Dynamic23 interface note/joint request not A-1; R6 latest 12-21 12:54",
-    "action": "observe only; no acquire/no heavy test/no deploy; GPU display fix live service+desktop; R6 B4 passed awaiting C1"
+    "deploy": "skipped: live 4b1decb current; main 65188c8 docs/wrap-only; product diff empty; reserved; other pending task",
+    "cards": "no new A-1/R5/R6 card; latest OUTBOX C0/C7 other recipients; R6 latest 12-21 12:54",
+    "action": "observe only; pending task-841a970d (kind=file cpu, created 18:04 by other) not touched; no acquire/no test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
