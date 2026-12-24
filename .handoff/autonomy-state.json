@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24T00:53:48+08:00",
+  "updatedAt": "2026-12-24T12:06:02+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r7-b8-one-step-integration-requested-waiting-c1-r7",
@@ -455,13 +455,15 @@
     "lastDesktopDeployNote": "服务 4b1decb 未重建；deploy -SkipServiceRebuild -Force；desktop-verify/ACL/pin/ui 全过；service-reload-pin 重启服务到 pid 42148；部署时另一任务 task-c0ec4410/lease-a17da471(cpu+gpu) 仍 running/lease 保留（未终止）"
   },
   "research": {
-    "lastAt": "2026-12-17T12:05:00+08:00",
-    "nextAt": "2026-12-24T12:05:00+08:00",
+    "lastAt": "2026-12-24T12:05:00+08:00",
+    "nextAt": "2026-12-31T12:05:00+08:00",
     "topics": [
       "RAR/capability 本地多模块适配（已完成 2026-12-14）",
       "PPT/修图模块接口与资源声明模式（已完成 2026-12-17；.handoff/20261217-1205-调研-模块资源声明.md）",
       "模块 manifest 落地/Windows 硬配额（待用户拍板，另卡）"
-    ]
+    ],
+    "lastResult": "2026-12-24 12:05 调研 B8 真实 trust：NIST SP 800-162 ABAC / SP 800-207 zero trust / RFC 9396 RAR / IETF Idempotency-Key -09；建议结构化限时限量 grant、逐请求属性求值、授权扣次同事务、不可复用申请代次+幂等、严格拒绝/审计；仅研究未改代码",
+    "lastDoc": ".handoff\\20261224-1205-调研-B8真实trust.md"
   },
   "reporting": {
     "mode": "milestone_or_blocked_only",
@@ -476,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-24T00:53:48+08:00",
-    "summary": "用户“做吧”→“一步到位”B8：确认 C1/R7 最新仍 22:36 B7、无集成分支，C1 不在线；量出 B7 177 源中 127 文件 main 无（独立 fork），trust 仅 JS 模拟/测试无真实后端。按 A-1 角色写正式 B8 集成需求+合入门禁 G1–G7 到 EX INBOX（20261224_Arbiter_A1_R7_B8_OneStepIntegrationRequest_v1.md），要求基于 main 7e8fa0d 的完整候选、真实 trust 事务/撤销/重启/去重、无模拟 hook 进产品、全量/原生/真实 loopback 证据；未改 C1/主仓产品、未合并部署。",
-    "next": "等 C1/R7 交付 B8 候选（branch/commit + since-main.diff + review zip + RERUN）；收到后 A-1 按 G1–G7 审；在之前不进行 merge、不拿 B7 演练版合入"
+    "at": "2026-12-24T12:06:02+08:00",
+    "summary": "12:05 检查点：health 4b1decb；available/freeUntil 12:45；leases=2（其他任务）pending/running 0→2；main ee0e420 docs-only、无产品差异，部署跳过；C1/R7 无新活动/无 B8 候选；research 到期完成《20261224-1205-调研-B8真实trust.md》（NIST 800-162/800-207、RFC 9396、IETF Idempotency-Key -09；B8 trust 设计建议）；更新 lastAt/nextAt；未 acquire/未部署。",
+    "next": "等 C1/R7 B8 候选；其他租约在跑不打扰；research 下轮 12-31；不空转/不部署"
   },
   "waitingUntil": "已向 C1/R7 发 B8 一步到位集成需求（真实 trust + UI 融合，G1–G7 门）；C1/R7 当前离线、无 B8 分支；main 保持 7e8fa0d 不动；等 B8 候选后 A-1 审",
   "blockedReason": null,
@@ -835,19 +837,24 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-24T00:05:16+08:00",
-    "kind": "scheduled-00:05",
+    "at": "2026-12-24T12:06:02+08:00",
+    "kind": "scheduled-12:05",
     "date": "2026-12-24",
     "health": "ok/4b1decb",
     "mode": "available",
     "canRun": true,
-    "freeUntil": "2026-12-24T09:00:00+08:00",
-    "leases": 0,
+    "freeUntil": "2026-12-24T12:45:00+08:00",
+    "leases": 2,
     "pending": 0,
-    "running": 0,
-    "deploy": "skipped: live 4b1decb current; main c7fe9e6 docs-only; product diff empty",
-    "cards": "no new A-1/R6 review request; C1 R6 B5 ReviewStatus v2 confirms A-1 independent rerun passed, R7 baseline; R7_20261223 in progress (PROGRESS 22:36), no A-1 review request; latest OUTBOX AL23 to A-10/A-2 not A-1; cross-end read-only AL23 ping answered one-line ACK only",
-    "action": "observe only; no acquire/no test/no deploy"
+    "running": 2,
+    "leaseIds": [
+      "lease-f748d627/task-2d247bef",
+      "lease-a624868e/task-54fd10f7"
+    ],
+    "deploy": "skipped: live 4b1decb current; main ee0e420 docs/wrap-only; product diff empty; other leases active",
+    "cards": "no new A-1/B8 reply; C1/R7 latest 22:36 B7; no B8 branch; C1 root latest 22:14; OUTBOX latest C0 AL25 not A-1",
+    "research": "due 12:05 done: 20261224-1205-调研-B8真实trust.md; lastAt/nextAt updated",
+    "action": "observe + research only; no acquire/no test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
