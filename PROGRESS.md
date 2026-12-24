@@ -3145,3 +3145,50 @@ digest `jsonl` 0 字节、state 51 字节（08:59:51）；18:00 后无 error/war
 | U15 | **其他任务活跃租约** | `lease-c979f8c9`/`task-8f947fc5`（09:00 起，至 09:55:06）为其他任务，未触碰；运行结果未跟踪 | `/api/state` leases | 不干预；如影响检查点按规则等其结束 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-24，谷时结束）· 矩阵 v3 退役上线 fb5f44a；B8 已获授权、R7 仅存储层；research 到期完成
+
+09:00 → 14:00：12:05 research 到期完成（B8 真实 trust 调研；nextAt→12-31）；12:35 B8 需求经 AgentLink wake 送达 R7；
+用户确认“矩阵没必要再留”→ **审批矩阵 v3 退役** `fb5f44a` 合 main 并部署（12:42，pid 10744，binary strings 0，历史审计保留）；
+12:48 用户授权 R7 B8 候选开发（R7 12:43 已确认，仅存储层：trust.go 同事务、TestB8 10 轮；G1/G3–G7 未做、无包）；
+12:52 纠正 R7 写锁归属（桌面 Codex 5648 持锁，DSH 60188 未占；A-1 误报已纠；不要杀进程/删锁；AgentLink 优先 send）。
+当前 free 到 18:45；leases=1（`lease-5856b498`/`task-d7184277` 至 14:36，其他任务未触碰）；tasks=1051、approved=23、pending=0。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 12:05 | 检查点：health `4b1decb`；available/freeUntil 12:45；leases=2（别的任务）、pending=0、running=2；main `ee0e420` docs-only、无产品差异，部署跳过；C1/R7 仍 22:36 B7、无 B8 回复/分支；**research 到期完成**（NIST SP 800-162/207、RFC 9396、IETF Idempotency-Key -09；结构化限时限量 grant、逐请求属性求值、授权扣次同事务、不可复用申请代次+幂等、严格拒绝/审计）；lastAt 12-24、nextAt 12-31；只观察+调研 | `20261224-1205-调研-B8真实trust.md`；`0b6f0c2` |
+| 12:35 | **B8 需求经 AgentLink wake 送达 R7 线程**：resolve `codex:thread-01a2a263-0b61-7c60-a49c-66cadac9dfb9`；requestId `a1-r7-b8-wake-20261224-1235`；messageId `b3c80618…`；accepted/wake started/replyArmed=true；线程 updated 12:35:14；尚无回复；result unconfirmed，不重发 | 摘要 12:35；`6ed39fd` |
+| 12:40–12:45 | 用户“矩阵没必要再留”→ **审批矩阵 v3 退役**（worktree `retire/approval-matrix-v3`，基于 `6ed39fd`）：删 `ARBITER_APPROVAL_MATRIX`/shadow/on 分支、`resolveMatrixV3`/`resolveMatrix`/`taskImpactV3`/`taskSourceV3`、matrix 审计字段与 acquire shadow 事件；`decideApproval` 只走正式规则；加防退化 `TestApprovalMatrixRetired`；`go vet ./...` 2.5s、`go test ./...` 47.8s、`go build ./...` 0；**ff main `fb5f44a`**；门禁干净后备份 `arbiter-before-retirematrix-20261224-1241.exe` → deploy exit0；**live health=`fb5f44a` pid 10744**；二进制 matrix 字符串 0；历史审计数据保留 | `.handoff/20261224-1245-退役审批矩阵v3.md`、`20261224-1245-部署-矩阵退役.md`；`d979e51` |
+| 12:48 | 用户选择“授权 B8 候选开发（推荐）”；AgentLink wake 到 R7（requestId `a1-r7-b8-auth-20261224-1248`，messageId `8b55011b…`）；授权在 E:\task-arbiter-v2 建集成分支/worktree+提交候选（不合并/不部署/不改 live/配置/ACL），候选内真实 trust 本机来源登记/校验/自动领取 API（仅隔离合成数据、不改 OS/网络/账号认证边界），租约内 Wails 构建/隔离冒烟/全量测试；新基线 main `d979e51`（含矩阵退役 fb5f44a；6ed39fd 过时）；R7 预计 1–2 工作日；尚无 B8 包 | 摘要 12:48；`90a3c61`、`00a68b1` |
+| 12:43–12:52 | R7 状态：12:43:16 已确认收到 B8 授权并核对来源/线程归属/新版 main/矩阵退役/租约；**B8 仅存储层阶段**（`B8/src/internal/store/trust.go` 同 SQLite 事务授权/代次/扣次/租约回执/审计；TestB8 10 轮过；来源仍测试传入；G1 无分支/提交/since-main.diff；G2 只覆盖事务；G3–G7 未做；无 review 包）。**12:52 写锁归属纠正**：A-1 误推测 DSH 60188 持锁并报 C0-0；C0-0 实查：无第二对话/thread；12:51 是桌面 Codex（5648）占 R7 writer lock，DSH 60188 未占用；建议电脑切出 R7 对话、稍等手机重试、不要杀进程/删锁；后续 AgentLink 优先 send 留言；锁 12:52+ 仍被持有、R7 thread 仍停 12:47:13 | 摘要 12:43/12:52；`ead3ee7` |
+
+**线上（14:00 实测）**：health **`fb5f44a`**、pid 10744、uptime 4703s ≈1.3h（12:42 起）；
+`main` = `ead3ee7`、未 push=**0**、工作树干净；`canRun=true`、freeUntil 18:45；
+tasks=1051、approved=23、pending=0、leases=1（`lease-5856b498`/`task-d7184277`，至 14:36:20，其他任务未触碰）；
+digest 13:59:54 跑过（`jsonl` 0 字节、state 50 字节）；12:30 后无 error/warn；
+research API null；ledger lastAt 12-24 12:05、nextAt 12-31 12:05；cleanupPreview 仍 matched=4、skipped=0、deleted=0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R7 B8 候选未交付** | 12:43 仅存储层阶段（`B8/src/internal/store/trust.go` 同 SQLite 事务/代次/扣次/租约回执/审计，TestB8 10 轮；来源仍测试传入；G1 无分支/提交/since-main.diff；G2 只覆盖事务；G3–G7 未做；无 review 包）；等 R7 推进（预计 1–2 工作日）；授权范围：不合并/不部署/不改 live/配置/ACL，仅隔离合成数据，不得带 v3 shadow | 摘要 12:43/12:48；`90a3c61`、`00a68b1` | 等 R7 交付候选；按 G1–G7 独立审；未过门不 merge |
+| U2 | **R7 writer lock** | 12:51 桌面 Codex（5648）占 R7 writer lock（DSH 60188 未占用；A-1 误报已纠正）；锁 12:52+ 仍被持有、R7 thread 仍停 12:47:13 | 摘要 12:52；`ead3ee7` | 需用户在电脑切出 R7 对话后手机重试（不要杀进程/删锁）；后续 AgentLink 优先 send |
+| U3 | **审批矩阵 v3 退役后验证边界 + state 旧值** | 已合 main `fb5f44a` + 部署 live（pid 10744；binary strings 0；历史审计保留；TestApprovalMatrixRetired 4 子测 PASS；go test ./... 47.8s）；**未做部署后线上正式审批行为对照**；**state.shadowMatrix 字段仍为旧 paused 值（mode=shadow）未更新** | `.handoff/20261224-1245-部署-矩阵退役.md`；state.shadowMatrix | 补线上正式审批回归；更新/清理 state.shadowMatrix 旧值（非本会话写） |
+| U4 | **research 到期完成** | B8 真实 trust（NIST SP 800-162/207、RFC 9396、IETF Idempotency-Key -09）；lastAt 12-24 12:05、nextAt 12-31 12:05；`/api/state.research` 仍 null | `.handoff/20261224-1205-调研-B8真实trust.md` | 12-31 到期再跑；先定真相源 |
+| U5 | **R7 B7 / R6 B5 复审边界** | B7 仅隔离演练（来源/资源模拟）；P3 根 RERUN/review 仍指旧候选 R7-11dd915f4ebe；B5 Agent 只是偏好/提示词，B4 P3 dependent 未改未测，未复跑 B4 全矩阵；未合并/未部署 | 早晨 09:00 清单；`.handoff/20261224-0048-…`、`20261223-1820-…` | 等 C1/用户；不冒称真实接入 |
+| U6 | **GPU 显示修复验证边界** | 新桌面（6e66f1b 构建，SHA EB3930C3…）仅过自动检查，未做 Wails 端到端视觉人工确认；repo 内 hardcode 112 处/data/backups ACL 仍在、门禁未改；`freeReal` 口径未改 | `.handoff/20261222-2246-更新桌面-GPU显示修复.md` | 人工确认新桌面显示；正式发布仍须处理两个门禁 |
+| U7 | **其他线待 C1/用户** | R5 B4 已收口；R4 Z31 待 C1/甲方；R3 产品线未结；F1 未闭合；均未合并/未部署 | 摘要 | 等 C1/甲方；不合并/不部署 |
+| U8 | **approved=23 / 自动清理仅预览** | cleanupPreview（12-19 12:05）matched=4（`task-f304a475`/`task-1e64f609`/`task-f797398b`/`task-ca802308`）、skipped=0、deleted=0；长期仅预览 | state.cleanupPreview | 仍须先快照+固定预览非空 IDs 才可真删；用户未授权前不删 |
+| U9 | **R2 复核未回 / R1 规划侧二期未回** | `r2ReviewPending=true`；R1 关闭不变 | state | 等回执 |
+| U10 | **T80 `-race` 偶发** | nearest-rank P95 已合；`-race` 偶发未定论 | `316e8b4` | 观察 CI |
+| U11 | **digest** | 13:59:54 跑过、`jsonl` 0 字节；昨天 1 条事件已消费、多事件聚合仍未验；同日两次同 hash 每日摘要是否重复仍未查 | `data\logs\daily-digest.*`、`notify-deliveries.jsonl` | 查两次摘要是否重复；造 3 条验聚合 |
+| U12 | **11:47（12-16）未记录重启** | 仍未查清 | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U13 | **45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验** | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U14 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U15 | **HSR-Daily-Grind 失败两次** | 12-23 08:46:06 task-d372c29c、08:59:59 task-19567646；属游戏域，本会话只读观察未处理 | `notify-deliveries.jsonl` | 转游戏域追根因（如需）；本会话未动 |
+| U16 | **其他任务活跃租约** | `lease-5856b498`/`task-d7184277`（14:00 起，至 14:36:20）为其他任务，未触碰；结果未跟踪 | `/api/state` leases | 不干预；如影响检查点按规则等其结束 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

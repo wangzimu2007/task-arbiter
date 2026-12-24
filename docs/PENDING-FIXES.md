@@ -1633,3 +1633,29 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 HSR-Daily-Grind 失败两次**（12-23 08:46:06 task-d372c29c、08:59:59 task-19567646）：属游戏域，本会话只读观察未处理。
 - [ ] **P2 其他任务活跃租约** `lease-c979f8c9`/`task-8f947fc5`（09:00 起，至 09:55:06）：未触碰；运行结果未跟踪。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+## 2026-12-24 14:00（谷时收工；矩阵 v3 退役上线 fb5f44a；B8 已获授权 R7 仅存储层；research 到期完成）
+
+- [x] **审批矩阵 v3 退役 + 部署 live `fb5f44a`**（用户确认“矩阵没必要再留”）：worktree `retire/approval-matrix-v3` 基于 `6ed39fd`；
+  删 `ARBITER_APPROVAL_MATRIX`/shadow/on 分支、`resolveMatrixV3`/`resolveMatrix`/`taskImpactV3`/`taskSourceV3`、matrix 审计字段与 acquire shadow 事件；
+  `decideApproval` 只走正式规则；`TestApprovalMatrixRetired` 防退化；go vet ./... 2.5s、go test ./... 47.8s、go build 0；ff main `fb5f44a`；
+  备份 `arbiter-before-retirematrix-20261224-1241.exe` → deploy exit0；live pid 10744；binary matrix 字符串 0；历史审计保留。
+- [ ] **P2 矩阵退役后验证边界 + state 旧值**：未做部署后线上正式审批行为对照；**state.shadowMatrix 字段仍为旧 paused 值（mode=shadow）未更新**。
+- [x] **research 到期完成**（12-24 12:05）：B8 真实 trust（NIST SP 800-162/207、RFC 9396、IETF Idempotency-Key -09）；
+  lastAt 12-24 12:05、nextAt 12-31 12:05；`/api/state.research` 仍 null。
+- [ ] **P1 R7 B8 候选未交付**：12:43 仅存储层阶段（`B8/src/internal/store/trust.go` 同 SQLite 事务/代次/扣次/租约回执/审计；
+  TestB8 10 轮；来源仍测试传入；G1 无分支/提交/since-main.diff；G2 只覆盖事务；G3–G7 未做；无 review 包）；
+  授权：不合并/不部署/不改 live/配置/ACL，仅隔离合成数据，不得带 v3 shadow；等 R7 推进（预计 1–2 工作日）。
+- [ ] **P2 R7 writer lock**：12:51 桌面 Codex（5648）占 R7 writer lock（DSH 60188 未占用；A-1 误报已纠正）；
+  锁 12:52+ 仍被持有、R7 thread 仍停 12:47:13；需用户在电脑切出 R7 对话后手机重试（不要杀进程/删锁）；后续 AgentLink 优先 send。
+- [ ] **P2 R7 B7 / R6 B5 复审边界**（早晨记录）：B7 仅隔离演练、P3 根指针旧候选；B5 Agent 只是偏好/提示词、B4 P3 dependent 未改未测；未合并/未部署。
+- [ ] **P2 GPU 显示修复验证边界**（新桌面视觉未人工确认；hardcode/ACL 门禁未改；freeReal 未改）。
+- [ ] **P2 其他线待 C1/用户**（R5/R4/R3/F1）。
+- [ ] **P2 approved=23 / 自动清理仅预览**（matched=4、skipped=0、deleted=0）。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**。
+- [ ] **P2 T80 `-race` 偶发**。
+- [ ] **P2 digest**：13:59:54 跑过、`jsonl` 0 字节；昨日 1 条事件已消费、多事件聚合仍未验；同日两次同 hash 每日摘要是否重复仍未查。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验**：延续。
+- [ ] **P2 HSR-Daily-Grind 失败两次**（12-23）：属游戏域，本会话只读观察未处理。
+- [ ] **P2 其他任务活跃租约** `lease-5856b498`/`task-d7184277`（14:00 起，至 14:36:20）：未触碰；结果未跟踪。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

@@ -1015,3 +1015,15 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（09:00）：/api/health → `4b1decb`、pid 42148、uptime ≈34.2h（12-22 22:45:36 起未重启）；`main`=`4763239`；未 push=0；clean；`canRun=false`（reserved 09:00–24:00）；tasks=1037、approved=24、pending=0、leases=1（`lease-c979f8c9`/`task-8f947fc5`，至 09:55，其他任务未触碰）；digest `jsonl` 0 字节；research null（ledger nextAt 今天 12:05）；cleanupPreview matched=4 未删。
 - 未验证：U1 **R7 B8 一步到位集成待 C1/R7 交付（G1–G7）**｜U2 R7 B7 复审边界 + P3 根指针漂移｜U3 R6 B5 复审边界（Agent 仅偏好/提示词；B4 P3 dependent 未改未测；未复跑 B4 全矩阵）｜U4 GPU 显示修复验证边界｜U5 其他线待 C1/用户（R5/R4/R3/F1）｜U6 approved=24/自动清理仅预览（matched=4）｜U7 R2 复核未回｜U8 T80 `-race` 偶发｜U9 digest 0 样本/多事件未验/同日两次摘要待查｜U10 **research 今天 12:05 到期**｜U11 11:47 未记录重启｜U12 45 条 lint 债/soak/大模型/桌面 toast 未手验｜U13 **SendKey 仍未吊销（需用户）**｜U14 HSR-Daily-Grind 失败两次（只观察）｜U15 其他任务活跃租约未触碰。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-24 14:00 谷时收工
+
+- **research 到期完成**（12-24 12:05）：B8 真实 trust 调研（NIST SP 800-162/207、RFC 9396、IETF Idempotency-Key -09）；nextAt 12-31；`/api/state.research` 仍 null。
+- **B8 需求经 AgentLink wake 送达 R7**（12:35；requestId `a1-r7-b8-wake-20261224-1235`；messageId `b3c80618…`；accepted/wake started/replyArmed=true；无回复）。
+- **审批矩阵 v3 退役 + 部署 live `fb5f44a`**（12:40–12:45；用户“矩阵没必要再留”）：`retire/approval-matrix-v3` 基于 `6ed39fd`；删矩阵分支/影子字段/acquire shadow 事件；加 `TestApprovalMatrixRetired`；go test ./... 47.8s；ff main fb5f44a；备份 `arbiter-before-retirematrix-20261224-1241.exe`；live pid 10744；binary strings 0；历史审计保留。
+- **用户 12:48 授权 R7 B8 候选开发**（AgentLink wake `a1-r7-b8-auth-20261224-1248`；messageId `8b55011b…`）：在 E:\task-arbiter-v2 建集成分支/worktree+提交候选（不合并/不部署/不改 live/配置/ACL），真实 trust 本机来源登记/校验/自动领取 API（仅隔离合成数据），租约内 Wails 构建/隔离冒烟/全量测试；新基线 main `d979e51`（含矩阵退役 fb5f44a）；R7 预计 1–2 工作日。
+- R7 12:43 状态：已确认授权并核对；**B8 仅存储层阶段**（`B8/src/internal/store/trust.go` 同 SQLite 事务/代次/扣次/租约回执/审计；TestB8 10 轮；来源仍测试传入；G1 无分支/提交/since-main.diff；G2 只覆盖事务；G3–G7 未做；无 review 包）。
+- **12:52 写锁归属纠正**：A-1 误报 DSH 60188 持锁；C0-0 实查无第二对话，12:51 是桌面 Codex（5648）占 R7 writer lock，DSH 60188 未占用；建议电脑切出 R7 对话、稍等手机重试、不要杀进程/删锁；后续 AgentLink 优先 send；锁仍持有、thread 仍停 12:47:13。
+- 线上（14:00）：/api/health → `fb5f44a`、pid 10744、uptime ≈1.3h（12:42 起）；`main`=`ead3ee7`；未 push=0；clean；`canRun=true`（freeUntil 18:45）；tasks=1051、approved=23、pending=0、leases=1（`lease-5856b498`/`task-d7184277` 至 14:36，其他任务未触碰）；digest `jsonl` 0 字节；research ledger nextAt 12-31；cleanupPreview matched=4 未删。
+- 未验证：U1 **R7 B8 候选未交付（仅存储层；G1/G3–G7 未做；无 review 包）**｜U2 R7 writer lock 桌面 Codex 持锁、手机回复受阻｜U3 矩阵退役未做线上正式审批行为对照 + state.shadowMatrix 旧值｜U4 research nextAt 12-31 / API null｜U5 R7 B7/R6 B5 复审边界｜U6 GPU 显示修复验证边界｜U7 其他线待 C1｜U8 approved=23/清理仅预览｜U9 R2 未回｜U10 T80｜U11 digest 0 样本/多事件未验/同日两次摘要待查｜U12 11:47 未记录重启｜U13 45 条 lint/soak/大模型/桌面 toast｜U14 **SendKey 未吊销**｜U15 HSR-Daily-Grind 两次失败｜U16 其他任务活跃租约未触碰。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。
