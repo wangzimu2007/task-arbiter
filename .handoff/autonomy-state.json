@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24T12:06:02+08:00",
+  "updatedAt": "2026-12-24T12:35:29+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r7-b8-one-step-integration-requested-waiting-c1-r7",
+  "currentPhase": "r7-b8-request-delivered-to-r7-awaiting-reply",
   "nextTaskId": "",
   "tasks": [
     {
@@ -478,11 +478,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-24T12:06:02+08:00",
-    "summary": "12:05 检查点：health 4b1decb；available/freeUntil 12:45；leases=2（其他任务）pending/running 0→2；main ee0e420 docs-only、无产品差异，部署跳过；C1/R7 无新活动/无 B8 候选；research 到期完成《20261224-1205-调研-B8真实trust.md》（NIST 800-162/800-207、RFC 9396、IETF Idempotency-Key -09；B8 trust 设计建议）；更新 lastAt/nextAt；未 acquire/未部署。",
-    "next": "等 C1/R7 B8 候选；其他租约在跑不打扰；research 下轮 12-31；不空转/不部署"
+    "at": "2026-12-24T12:35:29+08:00",
+    "summary": "用户问“怎么样了？”→查：C1/R7 文件仍 22:36，无 B8；加载 agentlink，resolve 到 codex thread 01a2a263…（hasThreadWriterLock=false→wake），12:35 把 B8 需求摘要 wake 到 R7 线程：accepted/wake started/replyArmed=true，messageId b3c80618…；线程 updated_at 12:35:14，rollout 17.86MB/history 1081，最新项是我们的 userMessage，尚无 agent 回复；result 查询 unconfirmed/result_mapping_missing，不重发。research 12:05 已完成；main 0b6f0c2 docs-only、live 4b1decb；未改产品/未部署。",
+    "next": "等 R7 线程回复/接单；B8 候选到后 A-1 按 G1–G7 审；不重复 wake、不合并部署"
   },
-  "waitingUntil": "已向 C1/R7 发 B8 一步到位集成需求（真实 trust + UI 融合，G1–G7 门）；C1/R7 当前离线、无 B8 分支；main 保持 7e8fa0d 不动；等 B8 候选后 A-1 审",
+  "waitingUntil": "B8 需求已按用户“一步到位/做吧”通过 AgentLink wake 送达 R7 Codex 线程（12:35:14，accepted/started/replyArmed）；R7 尚无回复、无 B8 分支；main 0b6f0c2 docs-only、live 4b1decb；等 R7 接单/交付后 A-1 按 G1–G7 审",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -1754,7 +1754,7 @@
     "r7CandidateB7": {
       "userDecision": "一步到位：R7 UI融合 + 真实 trust 一起进 main，不先合半套",
       "b8": {
-        "status": "requested_waiting_c1_r7",
+        "status": "request_delivered_to_r7_thread_awaiting_reply",
         "request": "D:\\AI\\GPT-EXCHANGE\\INBOX\\DSH_TO_GPT\\20261224_Arbiter_A1_R7_B8_OneStepIntegrationRequest_v1.md",
         "requestSha256": "0BC32F59A27F1071FF6836E5CC22BD2956939314EBF31329DFE8891F0A2618BD",
         "scope": "基于 main 7e8fa0d 的集成候选：R7 桌面/手机融合产品 + 真实 trust 纵切（非 B7 模拟）；一次验收后一次 merge；部署另走",
@@ -1768,7 +1768,21 @@
           "G7 A-1 independent review"
         ],
         "blocker": "C1/R7 offline; no B8/integration branch yet; B7 snapshot is 177-source isolated fork (127 files absent from main); trust in B7 is JS simulation, no real backend trust policy",
-        "facts": "B7 src has cmd/arbiter-studio + internal/studio/desktopreview etc absent from main; main has no arbiter-studio; B7 192-entry review; main 7e8fa0d docs-only; live 4b1decb"
+        "facts": "B7 src has cmd/arbiter-studio + internal/studio/desktopreview etc absent from main; main has no arbiter-studio; B7 192-entry review; main 7e8fa0d docs-only; live 4b1decb",
+        "agentlinkDelivery": {
+          "at": "2026-12-24T12:35:14+08:00",
+          "via": "AgentLink external codex wake",
+          "target": "codex:thread-01a2a263-0b61-7c60-a49c-66cadac9dfb9",
+          "requestId": "a1-r7-b8-wake-20261224-1235",
+          "messageId": "b3c80618-113f-41c9-a6b3-ad88e9332777",
+          "state": "accepted",
+          "wake": "started",
+          "replyArmed": true,
+          "threadActivityBefore": "2026-12-23 22:36",
+          "threadActivityAfter": "2026-12-24 12:35:14",
+          "latestItem": "userMessage (our B8 request); no agent reply yet",
+          "resultLookup": "unconfirmed/result_mapping_missing at 12:35; not retried"
+        }
       }
     }
   },
