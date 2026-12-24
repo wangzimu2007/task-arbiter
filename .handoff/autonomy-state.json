@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24T18:05:35+08:00",
+  "updatedAt": "2026-12-24T23:40:57+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r7-b8-quota-plan-agreed-awaiting-development-progress",
+  "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
   "nextTaskId": "",
   "tasks": [
     {
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-24T18:05:35+08:00",
-    "summary": "18:05 检查点：health ok fb5f44a；available/freeUntil 18:45；leases/pending/running=0；main 22f6414 docs-only，部署跳过；R7/B8 文件仍12:47无新改动；线程有用户13:55–13:57额度对话，R7估15%周额度有希望完成B8核心/完整候选、先核心功能少重复验证、周六不完成周日续；写锁仍被占（桌面R7）；未投递R7、未改产品、未部署。",
-    "next": "等R7 B8实际开发/候选或用户处理桌面会话；不向R7投递（锁仍未释放）；候选到A-1按G1–G7审；不部署"
+    "at": "2026-12-24T23:40:57+08:00",
+    "summary": "session-94de4467 交接非谷时轻检查→A-1 接下（并入 checkpoint，原 schedule 已删）；23:40 首次轻检查无新发现（health fb5f44a/expiredLeases=0/service Running/log 近300行无 ERROR/E:160.99GB）→ PENDING-FIXES 追加“23:40 无新发现”仅提交该文件 2ef5dbf；schedule-fca47af7（谷时收工）target session-148feaf7 活跃且用户23:39在对话、不在 duty registry、非 A-1 target → 暂不接、不废弃，留用户/A-9 决定。",
+    "next": "按 checkpoint 执行轻检查；等 B8；谷时收工 schedule 归属待用户/A-9"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2011,5 +2011,24 @@
     "at": "2026-12-22T09:36:00+08:00",
     "summary": "free窗口内补做 R6 交付 ZIP 与 pagecheck：ZIP 9db474af…0856 含 启动演练.cmd/Arbiter-Studio.exe/R6.html、-version 正确；pagecheck 320/390/1280 无横向溢出（首图320）exit0；task-1a893da5 lease released；只复制临时副本未改 C1/主仓/产品；报告补充件已写",
     "evidence": "E:\\task-arbiter-r3-v1\\evidence\\raw\\r6-b4-independent-rerun-R5-lm6iilhi\\pages-rmUkhu"
+  },
+  "lightCheck": {
+    "owner": "A-1",
+    "acceptedAt": "2026-12-24T23:40:57+08:00",
+    "handoffFrom": "session-94de4467-4d64-453b-9c5c-65d020e564ab",
+    "mode": "并入 A-1 00:05/12:05/18:05 checkpoint；原 schedule-2301de10 已删除，不恢复",
+    "items": "health ok/commit vs main; state mode/leases/expiredLeases/pending; logs/service.log panic/ERROR/启动失败; TaskArbiterV2 Running; E: free<5GB; 有发现仅append E:\\task-arbiter-v2\\docs\\PENDING-FIXES.md（不重复）；无发现记 HH:mm 无新发现；只读不修",
+    "firstCheck": "23:40 无新发现；health ok fb5f44a；expiredLeases=0；leases=1/running=1（reserved 正常）；service Running；service.log 近300行无 panic/ERROR；E: 160.99GB；shadow-writes.log 旧999B 未增长",
+    "logCommit": "2ef5dbf"
+  },
+  "legacySchedules": {
+    "fca47af7": {
+      "status": "not_taken_keep_for_user_decision",
+      "schedule": "schedule-fca47af7-3060-4210-9cd5-f1396d550864",
+      "title": "谷时收工写未验证清单并提交",
+      "target": "session-148feaf7-bd68-4be0-b23b-ae298a643742",
+      "findings": "target 是活跃独立会话（标题同名，用户 23:39 仍在对话）；不在 duty registry；非 A-1 target session-46112e03…；仍在 active 工作日09:00/14:00；A-1 不擅自收/停；请用户明确或 A-9 登记/换绑",
+      "decisionAt": "2026-12-24T23:40:57+08:00"
+    }
   }
 }
