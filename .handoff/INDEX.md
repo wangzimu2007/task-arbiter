@@ -35,3 +35,5 @@
 - **2026-12-23 09:00**：谷时收工卡（20261223-0900-wrapup）：GPU 显示口径修复上线 4b1decb（服务）+ 6e66f1b 构建新桌面已装（SHA EB3930C3…，pid 42148）；daily-digest 首条事件（HSR-Daily-Grind 08:59:59）；R6 仍待 C1；override 已到期，canRun=true 到 10:55；approved=22、cleanup matched=4 仅预览。
 
 - **2026-12-23 14:00**：谷时收工卡（20261223-1400-wrapup）：12:05 检查点 reserved/无新卡（4689ee2）；digest 单事件已消费（09:00:51 每日摘要 sent，13:59:51 jsonl 清空），同日两次同 hash 摘要待查；14:00 其他任务租约 lease-c426b72f/task-6ccdd683（至 15:07）；live 4b1decb pid 42148；approved=22、cleanup matched=4 仅预览。
+
+- **2026-12-24 09:00**：谷时收工卡（20261224-0900-wrapup）：R6 B5 静态+独立全量复审通过；R7 B7 独立全量复审通过（P3 根指针旧候选）；已发 R7 B8 一步到位集成需求+G1–G7；live 4b1decb pid 42148 reserved；approved=24、leases=1（其他任务）；research 今天 12:05 到期。

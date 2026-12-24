@@ -1005,3 +1005,13 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（14:00）：health `4b1decb`、pid 42148、uptime ≈15.2h（22:45:36 起未重启）；main `4689ee2`；未 push=0；clean；cleanupPreview matched=4 未删；research null。
 - 未验证：U1 R6 B4 待 C1/甲方复核 + 确认 P3｜U2 R6 未独立覆盖（R5 全 50×3/1712 未重跑、真实产品/生产等）｜U3 GPU 显示修复验证边界（新桌面视觉未人工确认；hardcode/ACL 门禁未改；freeReal 未改）｜U4 R5 B4 收口 / R4 Z31 待 C1/甲方｜U5 R3 产品线未结｜U6 F1 未闭合｜U7 approved=22/自动清理仅预览（matched=4）｜U8 R2 复核未回｜U9 T80 `-race` 偶发｜U10 digest 单事件已消费 + 同日两次摘要待查（多事件聚合未验）｜U11 research/新主题待用户｜U12 11:47 未记录重启｜U13 45 条 lint 债/soak/大模型/桌面 toast 未手验｜U14 **SendKey 仍未吊销（需用户）**｜U15 HSR-Daily-Grind 失败两次（只观察）｜U16 其他任务活跃租约未触碰、结果未跟踪。清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-24 09:00 谷时收工
+
+- **R6 B5**（18:13–18:20）：新 `R6_20261223` B5（R6-5e00748b7afa，150 源）受限静态复审（160/160 SHA、19 文件 diff、无阻断级缺陷；Agent 只是偏好/提示词）+ 独立全量 RERUN 通过（`lease-767034f6`；build tag R6-5e00748b7afa、exe 626282f9…、九包 go test、TestAgentPreferences×3、prompt 108、三引擎 onboard、Edge closure 15、compare 对 B4 exit0；163 文件/110.2MB；报告 4C3D529D…）；仅隔离，不合并部署。
+- **R7 B7**（00:47）：补读并独立全量复审通过（R7-0135a97d157c，177 源；192/192 SHA；build 3.4s、16 JS、TestB[67]、12 包 vet/test、demo、trial 77.1s、caller 16、flows 103/103、Edge onboard/closure 15、report 320/1366 全过；143 文件/43.9MB）；**P3** 根 RERUN/review 仍指旧候选 R7-11dd915f4ebe；B7 仅隔离演练（来源/资源模拟）。
+- **R7 B8 一步到位集成需求已发**（00:55，用户“一步到位”“做吧”）：给 C1/R7 `20261224_Arbiter_A1_R7_B8_OneStepIntegrationRequest_v1.md`（SHA 0BC32F59…），基于 main `7e8fa0d` 的完整候选（UI 融合 + 真实 trust 事务/撤销/重启/去重，无模拟 hook 进产品）；G1–G7 合入门禁；等 B8 候选，**不 merge/不部署**；B7 的 177 源中 127 个 main 不存在、trust 仅 JS 模拟。
+- 00:05 检查点：health `4b1decb`；available/freeUntil 09:00；leases/pending/running=0；C1 B5 ReviewStatus v2 确认 A-1 独立全量通过（B5 可作 R7 基线）；R7 进行中尚无 A-1 验收请求。
+- 线上（09:00）：/api/health → `4b1decb`、pid 42148、uptime ≈34.2h（12-22 22:45:36 起未重启）；`main`=`4763239`；未 push=0；clean；`canRun=false`（reserved 09:00–24:00）；tasks=1037、approved=24、pending=0、leases=1（`lease-c979f8c9`/`task-8f947fc5`，至 09:55，其他任务未触碰）；digest `jsonl` 0 字节；research null（ledger nextAt 今天 12:05）；cleanupPreview matched=4 未删。
+- 未验证：U1 **R7 B8 一步到位集成待 C1/R7 交付（G1–G7）**｜U2 R7 B7 复审边界 + P3 根指针漂移｜U3 R6 B5 复审边界（Agent 仅偏好/提示词；B4 P3 dependent 未改未测；未复跑 B4 全矩阵）｜U4 GPU 显示修复验证边界｜U5 其他线待 C1/用户（R5/R4/R3/F1）｜U6 approved=24/自动清理仅预览（matched=4）｜U7 R2 复核未回｜U8 T80 `-race` 偶发｜U9 digest 0 样本/多事件未验/同日两次摘要待查｜U10 **research 今天 12:05 到期**｜U11 11:47 未记录重启｜U12 45 条 lint 债/soak/大模型/桌面 toast 未手验｜U13 **SendKey 仍未吊销（需用户）**｜U14 HSR-Daily-Grind 失败两次（只观察）｜U15 其他任务活跃租约未触碰。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

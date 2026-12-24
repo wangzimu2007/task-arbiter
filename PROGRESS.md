@@ -3100,3 +3100,48 @@ digest `jsonl` 0 字节、state 52 字节（lastDigestAt 13:59:51）；13:00 后
 | U16 | **其他任务活跃租约** | `lease-c426b72f`/`task-6ccdd683`（14:00 起，至 15:07，holderPid 52808）为其他任务，未触碰；运行结果未跟踪 | `/api/state` leases | 不干预；如影响检查点按规则等其结束 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-24，谷时结束）· R6 B5 静态+全量复审通过；R7 B7 全量复审通过；R7 B8 一步到位集成需求已发
+
+12-23 14:00 → 12-24 09:00：18:13 发现 C1 新 `R6_20261223` **B5**（R6-5e00748b7afa，150 源）→ 受限静态复审 + 独立全量 RERUN 通过（隔离；Agent 接入只是提示词/偏好）；
+00:47 补读并完成 R7 试用版 **B7**（R7-0135a97d157c，177 源）独立全量复审通过（P3：根 RERUN/review 仍指旧候选 R7-11dd915f4ebe）；
+00:55 按用户“一步到位/做吧”向 C1/R7 发 **R7 B8 一次性集成需求 + G1–G7 硬门**（基于 main 7e8fa0d；真实 trust + UI 融合；B7 模拟 trust 不进产品路径）；
+等 B8 候选，未合并/未部署。live 仍 `4b1decb`（pid 42148 未重启），当前 reserved（canRun=false）；
+tasks=1037、approved=24、leases=1（`lease-c979f8c9`/`task-8f947fc5` 其他任务，至 09:55，未触碰）；research 今天 12:05 到期。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 18:05 | 检查点：health ok `4b1decb`；reserved/canRun=false；leases=0/running=0/pending=1（task-841a970d file/cpu，别人创建，未触碰）；main `65188c8` docs-only、无产品差异，部署跳过；无新 R5/R6/C1 卡；只观察记录 | 摘要 18:05；`bc75f14` |
+| 18:13–18:20 | 用户问验收→发现 C1 新 `R6_20261223` **B5**（R6-5e00748b7afa，150 源）；补做受限静态复审（ZIP 7FCCCB0A…、SHA256.json 160/160、19 文件 diff；无阻断级静态缺陷；Agent 只是偏好/提示词，无真实接入/插件/硬门）；建 pending `task-7b7c914f` 未 acquire；用户批准后 acquire `lease-767034f6` → **独立全量 RERUN 通过**（5 JS check、build.py tag R6-5e00748b7afa、exe 626282f9…、go vet、九包 go test -shuffle=71、TestAgentPreferences ×3、prompt 108、三引擎 onboard、Edge browser closure 15 cases、compare 对 B4 exit0；证据 163 文件/110.2MB）；报告 4C3D529D…、回执 50F6D178…；仅隔离，不合并部署 | `.handoff/20261223-1815-R6B5受限复审回交C1.md`、`20261223-1820-R6B5独立全量复跑通过.md`、`c7fe9e6` |
+| 00:05 | 检查点：health ok `4b1decb`；available/freeUntil 09:00；leases/pending/running=0；main `c7fe9e6` docs-only；C1 B5 ReviewStatus v2 确认 A-1 独立全量通过（B5 可作 R7 基线）；R7_20261223 进行中（22:36），尚无 A-1 验收请求；只观察记录 | 摘要 00:05；`91f9f59` |
+| 00:47 | 用户“R7 你没看到？”→补读并 **独立全量复审 R7 当前试用版 B7**（R7-0135a97d157c，177 源）通过：192/192 SHA；build/16 JS/TestB[67]/12 包 vet+test/demo/trial 77.1s、caller 16、flows 103/103、onboard Edge PASS、closure 15 PASS/重启无重复、report 320/1366 全过；证据 143 文件/43.9MB；报告 7CF99658…、回执 872C0CA5…；**P3**：根 RERUN/review 仍指旧候选 R7-11dd915f4ebe（150 源、旧包），建议 C1 改根指针并出 B7 送审；B7 仅隔离演练（来源/资源模拟）；不合并部署 | `.handoff/20261224-0048-R7B7独立全量复审通过.md`、`7e8fa0d` |
+| 00:55 | 用户“一步到位”+“做吧”→ 发 **R7 B8 一次性集成需求 + G1–G7 硬门**（INBOX `20261224_Arbiter_A1_R7_B8_OneStepIntegrationRequest_v1.md`，SHA 0BC32F59…）：基于 main 7e8fa0d 的一次完整候选（UI 融合 + 真实 trust 事务/撤销/重启/去重，无模拟 hook 进产品；全量/原生/真实 loopback 证据）；B7 的 177 源中 127 个 main 不存在、trust 仅 JS 模拟；未改 C1/主仓产品、未合并未部署；等 B8 候选 | `.handoff/20261224-0055-R7B8一步到位集成需求已发.md`、`4763239` |
+
+**线上（09:00 实测）**：health **`4b1decb`**、pid 42148、uptime 123269s ≈34.2h（12-22 22:45:36 起未重启）；
+`main` = `4763239`、未 push=**0**、工作树干净；`canRun=false`、mode reserved（09:00–24:00 保留）；
+tasks=1037、approved=24、pending=0、leases=1（`lease-c979f8c9`/`task-8f947fc5`，至 09:55:06，其他任务未触碰）；
+digest `jsonl` 0 字节、state 51 字节（08:59:51）；18:00 后无 error/warn；`/api/state.research` null；cleanupPreview 仍 matched=4、skipped=0、deleted=0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R7 B8 一步到位集成待 C1/R7 交付** | 需求+门禁 G1–G7 已发（SHA 0BC32F59…）；等候选（branch/commit + since-main.diff + review zip + RERUN）；未合/未部署；**B7 是试用版，模拟 trust 不得进产品路径**；真实 trust 后端缺失已指出 | `.handoff/20261224-0055-R7B8一步到位集成需求已发.md` | 等 B8 候选；按 G1–G7 审；未过门不 merge |
+| U2 | **R7 B7 复审边界 + P3 根指针漂移** | 隔离演练通过（R7-0135a97d157c，177 源）；来源身份/离线资源判断为模拟；真实来源注册、审批服务、执行器、矩阵、生产未验；请求代次/授权扣次同事务/并发撤销/断连重启去重未验；**P3** 根 `RERUN.md`/`review` 仍指旧候选 R7-11dd915f4ebe | `.handoff/20261224-0048-R7B7独立全量复审通过.md`；报告 7CF99658… | 请 C1 改根指针并出 B7 送审；真实产品接入另案 |
+| U3 | **R6 B5 复审边界** | 隔离 RERUN 通过（R6-5e00748b7afa，150 源）；B5 的 Agent 接入只是本机偏好/提示词（`/board/agents`），没有插件/硬门/授权开关/真实 Agent 会话适配；未复跑 B4 全矩阵/1712；B4 P3 dependent 夹具未改/未测（另案）；真实执行器/认证/原生壳/SQLite/旧端/鸿蒙真机/系统计划/生产未验；不合并部署 | `.handoff/20261223-1820-R6B5独立全量复跑通过.md`；报告 4C3D529D… | 等 C1/用户；不冒称真实接入 |
+| U4 | **GPU 显示修复验证边界** | 新桌面（`6e66f1b` 构建，SHA EB3930C3…）仅过自动检查，未做 Wails 端到端视觉人工确认；repo 内 hardcode 112 处/data/backups ACL 仍在、门禁未改；`freeReal` 口径未改 | `.handoff/20261222-2246-更新桌面-GPU显示修复.md` | 人工确认新桌面显示；正式发布仍须处理两个门禁 |
+| U5 | **其他线待 C1/用户** | R5 B4 已收口；R4 Z31 待 C1/甲方；R3 产品线未结（V5→V8 复审 partial；设计 v3.2 获 C1 验收）；F1 未闭合；均未合并/未部署 | 摘要；`.handoff/20261220-1440-Z31独立全量复跑通过.md` | 等 C1/甲方；不合并/不部署 |
+| U6 | **approved=24 / 自动清理仅预览** | cleanupPreview（12-19 12:05）matched=4（`task-f304a475`/`task-1e64f609`/`task-f797398b`/`task-ca802308`）、skipped=0、deleted=0；长期仅预览 | state.cleanupPreview | 仍须先快照+固定预览非空 IDs 才可真删；用户未授权前不删 |
+| U7 | **R2 复核未回 / R1 规划侧二期未回** | `r2ReviewPending=true`；R1 关闭不变 | state | 等回执 |
+| U8 | **T80 `-race` 偶发** | nearest-rank P95 已合；`-race` 偶发未定论 | `316e8b4` | 观察 CI |
+| U9 | **digest** | 08:59:51 跑过、`jsonl` 0 字节；昨天 1 条事件已消费、多事件聚合仍未验；同日两次同 hash 每日摘要是否重复仍未查 | `data\logs\daily-digest.*`；`notify-deliveries.jsonl` | 查两次摘要是否重复；造 3 条验聚合 |
+| U10 | **research：今天 12:05 到期** | `/api/state.research` null；ledger `nextAt=2026-12-24 12:05`；新主题“模块 manifest 落地/Windows 硬配额”待用户拍板 | state.research | 12:05 到期跑；先定真相源；新主题待用户定 |
+| U11 | **11:47（12-16）未记录重启** | 仍未查清 | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U12 | **45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验** | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U13 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U14 | **HSR-Daily-Grind 失败两次** | 12-23 08:46:06 task-d372c29c、08:59:59 task-19567646；属游戏域，本会话只读观察未处理 | `notify-deliveries.jsonl`；`daily-digest.jsonl` | 转游戏域追根因（如需）；本会话未动 |
+| U15 | **其他任务活跃租约** | `lease-c979f8c9`/`task-8f947fc5`（09:00 起，至 09:55:06）为其他任务，未触碰；运行结果未跟踪 | `/api/state` leases | 不干预；如影响检查点按规则等其结束 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
