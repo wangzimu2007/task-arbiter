@@ -4,8 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/core"
@@ -29,43 +27,8 @@ func decisionView(d approvalDecision) map[string]any {
 		"scheduleRevision": d.ScheduleRevision,
 		"inputDigest":      d.InputDigest,
 		"scope":            d.Scope,
-		"presence":         d.Presence,
-		"impact":           d.Impact,
 		"priority":         d.Priority,
-		"sourceClass":      d.SourceClass,
-		"automation":       d.Automation,
-		"matrix": map[string]any{
-			"allow": d.MatrixAllow, "effect": d.MatrixEffect, "code": d.MatrixCode,
-		},
 	}
-}
-
-// taskImpact 是影子分类：foreground / gpu / io / light。
-// 矩阵 v2 用 gpu/io 区分“后台 GPU”和“普通后台 IO”，避免 background 挡位误挡 GPU。
-func taskImpact(t *core.Task) string {
-	if requiresForeground(t) {
-		return "foreground"
-	}
-	for k := range t.Resources {
-		lk := strings.ToLower(k)
-		if strings.HasPrefix(lk, "gpu") || strings.EqualFold(k, "igpu") {
-			return "gpu"
-		}
-	}
-	switch strings.ToLower(strings.TrimSpace(t.Kind)) {
-	case "image", "video", "model", "audio":
-		return "gpu"
-	}
-	if t.VramGB != nil && *t.VramGB > 6 {
-		return "gpu"
-	}
-	for k := range t.Resources {
-		lk := strings.ToLower(k)
-		if lk == "network" || lk == "disk" || lk == "io" {
-			return "io"
-		}
-	}
-	return "light"
 }
 func requiresForeground(t *core.Task) bool {
 	_, ok := t.Resources["foreground"]
@@ -108,87 +71,19 @@ type approvalDecision struct {
 	ScheduleRevision string
 	InputDigest      string
 	Scope            map[string]any
-	// 影子字段：为后续 automation/impact 矩阵积累决策数据，不参与当前放行。
-	Presence     string
-	Impact       string
-	Priority     string
-	SourceClass  string
-	Automation   string
-	MatrixAllow  bool
-	MatrixCode   string
-	MatrixEffect string
+	Priority         string
 }
 
 // decideApproval 只做“规则判定”，不在这里读时钟以外的外部事实。
 // 元数据（decisionId/revision/digest/scope）由外层补齐，保证同一份规则可重放。
 func decideApproval(st *core.State, t *core.Task, now time.Time) approvalDecision {
-	d := decideApprovalCore(st, t, now)
+	d := decideApprovalLegacy(st, t, now)
 	d.DecisionID = "dec-" + core.NewID(10)
 	d.PolicyRevision = "approval-v3"
 	d.ScheduleRevision = scheduleRevision(st)
 	d.InputDigest = taskInputDigest(t)
 	d.Scope = decisionScope(t)
-	d.Impact = taskImpactV3(t)
 	d.Priority = t.Priority
-	d.SourceClass = taskSourceV3(t)
-	presence, automation := core.PolicyBusy, core.AutomationInherit
-	if st != nil {
-		presence, automation = st.Timetable.AdmissionAt(now)
-	}
-	if presence == core.PolicyFree {
-		d.Presence = "free"
-	} else {
-		d.Presence = "busy"
-	}
-	d.Automation = string(automation)
-	return d
-}
-
-func decideApprovalCore(st *core.State, t *core.Task, now time.Time) approvalDecision {
-	// 模式：
-	//   off      只走旧规则（回滚）
-	//   shadow   旧规则裁决 + 矩阵只计算/记录（默认，行为不变）
-	//   1/on     矩阵裁决
-	mode := strings.ToLower(strings.TrimSpace(os.Getenv("ARBITER_APPROVAL_MATRIX")))
-	if mode == "" {
-		mode = "shadow"
-	}
-	legacy := decideApprovalLegacy(st, t, now)
-	if mode == "off" {
-		return legacy
-	}
-	if mode != "1" && mode != "on" {
-		presence, automation := core.PolicyBusy, core.AutomationInherit
-		if st != nil {
-			presence, automation = st.Timetable.AdmissionAt(now)
-		}
-		m := resolveMatrixV3(presence, automation, taskImpactV3(t), taskSourceV3(t), t.Priority, approvalFresh(st, t, now))
-		legacy.MatrixAllow = m.Allow
-		legacy.MatrixCode = m.Code
-		legacy.MatrixEffect = "defer"
-		if m.Allow {
-			legacy.MatrixEffect = "allow"
-		}
-		legacy.Presence = legacyPresence(st, now)
-		legacy.Automation = string(automation)
-		legacy.Impact = taskImpactV3(t)
-		return legacy
-	}
-	if t.Manual {
-		return approvalDecision{Allow: true, Code: "approved_manual", Reason: "手动任务：直接放行", Source: "manual"}
-	}
-	if isSigninTask(st, t) {
-		return approvalDecision{Allow: true, Code: "approved_signin", Reason: "签到类：不拦截", Source: "signin"}
-	}
-	presence, automation := core.PolicyBusy, core.AutomationInherit
-	if st != nil {
-		presence, automation = st.Timetable.AdmissionAt(now)
-	}
-	fresh := approvalFresh(st, t, now)
-	d := resolveMatrixV3(presence, automation, taskImpactV3(t), taskSourceV3(t), t.Priority, fresh)
-	d.Presence = legacyPresence(st, now)
-	d.Automation = string(automation)
-	d.Impact = taskImpactV3(t)
 	return d
 }
 
@@ -255,144 +150,6 @@ func approvalFresh(st *core.State, t *core.Task, now time.Time) bool {
 		return false
 	}
 	return t.ApprovalScope == "" || t.ApprovalScope == scheduleRevision(st)
-}
-
-func legacyPresence(st *core.State, now time.Time) string {
-	if st != nil && st.Timetable.ModeAt(now) == core.ModeAvailable {
-		return "free"
-	}
-	return "busy"
-}
-
-// ---- approval-v3 shadow dimensions ----
-func taskImpactV3(t *core.Task) string {
-	if requiresForeground(t) {
-		return "foreground"
-	}
-	if t.ExclusiveGPU || (t.Kind == "model" && t.VramGB != nil && *t.VramGB >= 16) {
-		return "gpu-exclusive"
-	}
-	for k := range t.Resources {
-		lk := strings.ToLower(k)
-		if strings.HasPrefix(lk, "gpu") || strings.EqualFold(k, "igpu") {
-			return "gpu-shared"
-		}
-	}
-	switch strings.ToLower(strings.TrimSpace(t.Kind)) {
-	case "image", "video", "model", "audio":
-		return "gpu-shared"
-	}
-	if t.VramGB != nil && *t.VramGB > 6 {
-		return "gpu-shared"
-	}
-	if strings.EqualFold(t.NetworkClass, "stream") {
-		return "network-stream"
-	}
-	if strings.EqualFold(t.NetworkClass, "bulk") || t.NetworkKBps >= 50 {
-		return "network-bulk"
-	}
-	for k := range t.Resources {
-		lk := strings.ToLower(k)
-		if lk == "network" || lk == "disk" || lk == "io" {
-			return "io"
-		}
-	}
-	return "light"
-}
-func taskSourceV3(t *core.Task) string {
-	if t.Manual {
-		return "desktop/manual"
-	}
-	if t.Preapproved {
-		return "trusted-preapproved"
-	}
-	if strings.HasPrefix(t.BatchID, "runtime-batch:") || strings.HasPrefix(t.Origin, "rule:") {
-		return "scheduler"
-	}
-	return "api/self-report"
-}
-func resolveMatrixV3(presence core.Policy, automation core.Automation, impact, source, priority string, fresh bool) approvalDecision {
-	allow := func(code, reason, src string) approvalDecision {
-		return approvalDecision{Allow: true, Code: code, Reason: reason, Source: src}
-	}
-	ask := func(code, reason string) approvalDecision {
-		return approvalDecision{Allow: false, Code: code, Reason: reason, Source: "matrix-v3"}
-	}
-	automation = core.NormalizeAutomation(automation)
-	// 人工/最高优先级是逃生口；closed 也不拦。
-	if source == "desktop/manual" || priority == "P-1" || source == "trusted-preapproved" {
-		return allow("approved_human_or_pinned", "人工任务/P-1/可信预批准", "matrix-v3")
-	}
-	if automation == core.AutomationClosed {
-		return ask("automation_closed", "该时段禁止自动化自动开始")
-	}
-	if automation == core.AutomationOpen {
-		return allow("approved_automation_open", "该时段自动化全放行", "automation")
-	}
-	if presence == core.PolicyFree && automation == core.AutomationInherit {
-		return allow("approved_available", "非保留时段，可自动使用", "timetable")
-	}
-	if fresh {
-		return allow("approved_fresh", "保留时段内已获批准", "approval")
-	}
-	if automation == core.AutomationBackground {
-		switch impact {
-		case "foreground":
-			return ask("pending_foreground_approval", "后台允许，但前台仍需批准")
-		case "gpu-exclusive", "network-stream", "network-bulk":
-			return ask("pending_high_impact", "高影响任务在后台挡位仍需批准")
-		default:
-			return allow("approved_background", "该时段允许普通后台任务", "matrix-v3")
-		}
-	}
-	if impact == "light" && (automation == core.AutomationInherit || automation == core.AutomationLight) {
-		return allow("approved_light", "轻任务在保留时段可自动", "matrix-v3")
-	}
-	return ask("pending_reserved", "保留时段，需要批准")
-}
-
-// resolveMatrix 是三层策略的唯一裁决点：presence × automation × impact。
-// 返回 allow/defer；deny 用 Code=automation_closed 表达（当前统一映射 pending）。
-func resolveMatrix(presence core.Policy, automation core.Automation, impact string, fresh bool) approvalDecision {
-	allow := func(code, reason, source string) approvalDecision {
-		return approvalDecision{Allow: true, Code: code, Reason: reason, Source: source}
-	}
-	ask := func(code, reason string) approvalDecision {
-		return approvalDecision{Allow: false, Code: code, Reason: reason, Source: "matrix"}
-	}
-	automation = core.NormalizeAutomation(automation)
-	if automation == core.AutomationClosed {
-		return ask("automation_closed", "该时段禁止自动化自动开始")
-	}
-	if automation == core.AutomationOpen {
-		return allow("approved_automation_open", "该时段自动化全放行", "automation")
-	}
-	if automation == core.AutomationBackground {
-		if impact == "foreground" && !fresh {
-			return ask("pending_foreground_approval", "后台允许，但前台仍需批准")
-		}
-		if impact == "foreground" && fresh {
-			return allow("approved_fresh", "前台任务已获 fresh 批准", "approval")
-		}
-		return allow("approved_background", "该时段允许后台任务", "automation")
-	}
-	if presence == core.PolicyFree && automation == core.AutomationInherit {
-		return allow("approved_available", "非保留时段，可自动使用", "timetable")
-	}
-	// busy 或显式 light/ask：light 可自动；gpu/io/foreground 需要 fresh。
-	if impact == "light" && (automation == core.AutomationInherit || automation == core.AutomationLight) {
-		return allow("approved_light", "轻任务在保留时段可自动", "matrix")
-	}
-	if fresh {
-		return allow("approved_fresh", "保留时段内已获批准（60 分钟内）", "approval")
-	}
-	if automation == core.AutomationAsk {
-		return ask("pending_approval", "该时段所有自动化都需要批准")
-	}
-	if impact == "light" {
-		return allow("approved_light", "轻任务在保留时段可自动", "matrix")
-	}
-	return ask("pending_reserved", "保留时段，需要批准")
 }
 
 func scheduleRevision(st *core.State) string {

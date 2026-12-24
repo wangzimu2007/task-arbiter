@@ -1448,7 +1448,7 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 R3-V2 复核“有限接收”**：C1 认为 9 FAIL 未全部闭合、不放行推广；live 保持 `e1e02cd` + 回滚材料；等 R3-V3 复核。
 - [x] **R1 正式关闭**（Codex Closure2 ACCEPT、must_fix=[]；main `0aeda0a`；live `07b9d63` 运行差异 0 不部署；
   CI `50034787203` success）；规划侧二期未回。
-- [ ] **P2 矩阵 v3 暂停**（用户 21:35 决定）：维持 shadow、正式审批继续；纳入 R2 通用化审查；未切 enforce。
+  - [x] **P2 矩阵 v3 已退役**（2026-12-24 用户确认不再保留）：删除 v3 矩阵规则、`ARBITER_APPROVAL_MATRIX` 开关、shadow 计算/审计字段与 `approval_matrix_acquire_shadow` 事件；正式审批继续按原规则；历史审计数据不删除。此前 2026-12-17 决定为暂停/保留，详见 `docs/APPROVAL-MATRIX-V3.md` 顶部退役说明与 `.handoff/20261224-1245-退役审批矩阵v3.md`。
 - [ ] **P2 R2 复核/接续未回**（`r2ReviewPending=true`；R1→R2 证据增量 16 项已交）。
 - [ ] **P2 25 个 approved 被删不可恢复 / 自动清理仅预览**（00:05 dryRun matched=0；
   执行须带 status/olderThanMin/limit 且只接受固定预览非空 IDs）。

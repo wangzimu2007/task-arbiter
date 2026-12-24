@@ -352,11 +352,9 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		after(func() {
 			if detail, err := json.Marshal(map[string]any{
 				"taskId": t.ID, "status": t.Status, "decisionCode": decision.Code,
-				"decisionSource": decision.Source, "matrixEffect": decision.MatrixEffect,
-				"matrixCode": decision.MatrixCode, "policyRevision": decision.PolicyRevision,
-				"presence": decision.Presence, "automation": decision.Automation, "impact": decision.Impact,
-				"priority": decision.Priority, "sourceClass": decision.SourceClass,
-				"batchId": t.BatchID, "onBehalfOf": t.OnBehalfOf,
+				"decisionSource": decision.Source, "policyRevision": decision.PolicyRevision,
+				"priority": decision.Priority,
+				"batchId":  t.BatchID, "onBehalfOf": t.OnBehalfOf,
 				"claimedManual":      req.Manual,
 				"claimedPreapproved": req.Preapproved, "warnings": t.Warnings, "grantId": t.GrantID,
 			}); err == nil {
@@ -487,21 +485,6 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		if len(req.Execution.Module) > 64 || len(req.Execution.Action) > 64 {
 			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "execution.module/action 最长 64 字符"))
 			return
-		}
-	}
-	// v3 shadow：acquire 侧也记录 would-be 结果；只读旁路，不改裁决。
-	if st, err := s.Store.Load(); err == nil {
-		if task := FindTask(st, req.ID); task != nil {
-			d := decideApproval(st, task, s.CurTime())
-			if d.MatrixEffect != "" {
-				if detail, e := json.Marshal(map[string]any{
-					"taskId": task.ID, "status": task.Status, "effect": d.MatrixEffect,
-					"code": d.MatrixCode, "impact": d.Impact, "presence": d.Presence,
-					"automation": d.Automation, "priority": d.Priority, "sourceClass": d.SourceClass,
-				}); e == nil {
-					_ = s.Store.AppendEvent("approval_matrix_acquire_shadow", ActorOfRequest(r), string(detail), s.CurTime().Format("2006-01-02T15:04:05"))
-				}
-			}
 		}
 	}
 	// T70：成功签发租约后补一条结构化日志（taskId/leaseId/requestId 可关联审计与排障）。

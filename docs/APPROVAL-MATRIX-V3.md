@@ -1,5 +1,7 @@
 # 审批矩阵 v3（shadow 观察）
 
+> **已退役（2026-12-24，用户确认不再保留）**：矩阵 v3 的规则、`ARBITER_APPROVAL_MATRIX` 开关、影子计算/审计写入（`matrixEffect`/`matrixCode`/`approval_matrix_acquire_shadow`）已从产品移除；正式审批继续按原规则执行。历史审计事件/观察数据不删除。**本文仅作历史设计与观察记录，不再描述当前行为。** 退役记录：`.handoff/20261224-1245-退役审批矩阵v3.md`。
+
 - 日期：2026-12-12
 - 状态：**shadow，不 enforce**；`ARBITER_APPROVAL_MATRIX` 默认空 = shadow。
 - **2026-12-17 用户决策（暂停 / 转 R2 候选）**：审批矩阵 v3 调整为**待验证技术候选**；**维持现有 shadow，正式审批机制继续使用**；**暂停矩阵规则开发、观察字段扩充、专项回放开发及 enforce 上线**；保留现有代码、观察数据与复核结论（不删除、不切换）；纳入 **R2 Arbiter 通用化审查**，重新评估实际必要性/收益/复杂度/维护成本与更简单替代方案（可保留/简化/替换/退役）；已发现的来源归因、前台授权等问题保留记录，若独立影响正式机制另行评估、不与矩阵上线绑定。决策记录：`.handoff/20261217-2115-矩阵暂停决策.md`；Codex 复核：`20261217_Arbiter_ShadowMatrix_Review_v1.md`（keep_shadow / enforce_ready=false）。
