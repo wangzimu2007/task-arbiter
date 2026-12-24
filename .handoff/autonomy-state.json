@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24T12:43:47+08:00",
+  "updatedAt": "2026-12-24T12:53:01+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "r7-b8-authorized-r7-verifying-baseline-started",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-24T12:43:47+08:00",
-    "summary": "用户问“现在啥情况/开发怎么样”→查：R7 12:43:16 已确认收到B8授权，正在核对来源/线程/新main/矩阵退役/租约，核实前不写主仓不构建；B8 仅存储层阶段（trust.go/trust_test/store.go/core types，TestB8 10轮通过，8笔双投最多领3、失败无扣次、重开DB回执一致），G1未建分支/提交/since-main.diff，G2 仅事务且来源测试传入，G3-G7未做，无review包；main d979e51/live fb5f44a，A-1 无新动作。",
-    "next": "等R7 完成核对并推进 B8；候选到后 A-1 按 G1–G7 审；不催/不重复 wake"
+    "at": "2026-12-24T12:53:01+08:00",
+    "summary": "用户问手机回复失败/是否新开对话→A-1 误推测 DSH 60188 持锁并发机制报告给 C0-0；C0-0 实查纠正：无新对话，12:51 是桌面 Codex 5648 占 R7 写锁，DSH 60188 未占用；建议电脑上切出 R7 对话后手机重试、不要杀进程/删锁、后续 AgentLink 优先 send 不用 wake。锁刚测仍被持有；等用户切出。",
+    "next": "等用户在电脑切出 R7 对话/重试；C0 指引 AgentLink 用 send；B8 仍等用户本人确认与租约入口"
   },
   "waitingUntil": "R7 已获用户补充授权（B8 候选开发），AgentLink wake 已送达；R7 预计 1–2 工作日出候选；等待其更新计划/回复/交付。main d979e51（含矩阵 v3 退役 fb5f44a），live 4b1decb→? 已 live fb5f44a；B8 不得把 v3 shadow 带入。",
   "blockedReason": null,
@@ -1816,6 +1816,14 @@
           "notDone": "G1未完成（无分支/提交/since-main.diff）；G2仅覆盖存储事务，来源仍测试传入（未证明真实来源/规范化/HTTP入口/完整acquire/自动领取/跨进程恢复/全部拒绝审计）；G3/G4/G5/G6/G7未做；无review包",
           "r7Ack": "12:43:16 已收到B8补充授权，将先用codex-directory/agentlink核对来源与线程归属，再查新版main、矩阵退役状态与租约条件；核实前不写主仓、不启动构建",
           "updatedBaseline": "main d979e51（含矩阵v3退役fb5f44a）；B8/RERUN 的 6ed39fd 基线已告知过时，待R7更新"
+        },
+        "writerLockIssue": {
+          "reportedAt": "2026-12-24T12:53:01+08:00",
+          "symptom": "手机端 R7 线程可读但不能回复，提示关闭另一个 Codex 会话；12:47 send turn interrupted",
+          "c0Reply": "C0-0 12:51 实查：没有新开第二个对话；是桌面 Codex（pid 5648）占 R7 写锁，DSH 60188 没有占用；当时手机报错持锁方无法追溯；C9 登记正常无需改",
+          "correction": "A-1 之前根据进程列表推测 pid 60188 持锁，错误；以 C0 实查为准",
+          "guidance": "电脑上切出 R7 对话，稍等后手机点重试；不要杀进程或删除锁文件；后续 AgentLink 优先 send 留言，避免用户回复时用 wake 抢占会话",
+          "lockNow": "12:52+ 仍被持有（A-1 只读打开测试失败）；R7 thread updated_at 仍 12:47:13"
         }
       }
     }
