@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24T12:43:19+08:00",
+  "updatedAt": "2026-12-24T12:43:47+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r7-b8-user-authorized-r7-developing",
+  "currentPhase": "r7-b8-authorized-r7-verifying-baseline-started",
   "nextTaskId": "",
   "tasks": [
     {
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-24T12:43:19+08:00",
-    "summary": "C1 R7 回执接 B8 但有授权阻塞；经用户确认选择“授权 B8 候选开发（推荐）”，通过 AgentLink wake 发送明确补充授权（requestId a1-r7-b8-auth-20261224-1248，messageId 8b55011b…，accepted/wake started/replyArmed=true），并告知最新 main d979e51 含矩阵 v3 退役 fb5f44a；R7 将按计划 1–2 工作日出 B8 候选。",
-    "next": "等 R7 回复/候选；候选到后 A-1 按 G1–G7 审；不合并/不部署；矩阵 v3 已退役 live fb5f44a"
+    "at": "2026-12-24T12:43:47+08:00",
+    "summary": "用户问“现在啥情况/开发怎么样”→查：R7 12:43:16 已确认收到B8授权，正在核对来源/线程/新main/矩阵退役/租约，核实前不写主仓不构建；B8 仅存储层阶段（trust.go/trust_test/store.go/core types，TestB8 10轮通过，8笔双投最多领3、失败无扣次、重开DB回执一致），G1未建分支/提交/since-main.diff，G2 仅事务且来源测试传入，G3-G7未做，无review包；main d979e51/live fb5f44a，A-1 无新动作。",
+    "next": "等R7 完成核对并推进 B8；候选到后 A-1 按 G1–G7 审；不催/不重复 wake"
   },
   "waitingUntil": "R7 已获用户补充授权（B8 候选开发），AgentLink wake 已送达；R7 预计 1–2 工作日出候选；等待其更新计划/回复/交付。main d979e51（含矩阵 v3 退役 fb5f44a），live 4b1decb→? 已 live fb5f44a；B8 不得把 v3 shadow 带入。",
   "blockedReason": null,
@@ -1807,6 +1807,15 @@
           "state": "accepted",
           "wake": "started",
           "replyArmed": true
+        },
+        "progress": {
+          "asOf": "2026-12-24T12:43+08:00",
+          "stage": "storage-layer-isolated-only",
+          "files": "R7_20261223/B8 (RERUN.md, src/internal/store/trust.go, trust_test.go, store.go, core/types.go, evidence/*)",
+          "done": "可信来源免批存储层试验：UpdateWithAudit 同一 SQLite 事务内处理授权/申请代次/扣次/租约回执/审计；创建顺序绑定，旧待批不追认；领取复核30min/1或3次/5min申请期限/保留时段/声明/来源/代次；重放读历史回执；TestB8 10轮通过（8笔各投2次最多领3；内存不足/审计插入失败无扣次租约；重开DB回执一致）；go vet/build store/core/desktopreview exit0",
+          "notDone": "G1未完成（无分支/提交/since-main.diff）；G2仅覆盖存储事务，来源仍测试传入（未证明真实来源/规范化/HTTP入口/完整acquire/自动领取/跨进程恢复/全部拒绝审计）；G3/G4/G5/G6/G7未做；无review包",
+          "r7Ack": "12:43:16 已收到B8补充授权，将先用codex-directory/agentlink核对来源与线程归属，再查新版main、矩阵退役状态与租约条件；核实前不写主仓、不启动构建",
+          "updatedBaseline": "main d979e51（含矩阵v3退役fb5f44a）；B8/RERUN 的 6ed39fd 基线已告知过时，待R7更新"
         }
       }
     }
