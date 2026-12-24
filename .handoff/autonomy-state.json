@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24T12:53:01+08:00",
+  "updatedAt": "2026-12-24T18:05:35+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "r7-b8-authorized-r7-verifying-baseline-started",
+  "currentPhase": "r7-b8-quota-plan-agreed-awaiting-development-progress",
   "nextTaskId": "",
   "tasks": [
     {
@@ -478,11 +478,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-24T12:53:01+08:00",
-    "summary": "用户问手机回复失败/是否新开对话→A-1 误推测 DSH 60188 持锁并发机制报告给 C0-0；C0-0 实查纠正：无新对话，12:51 是桌面 Codex 5648 占 R7 写锁，DSH 60188 未占用；建议电脑上切出 R7 对话后手机重试、不要杀进程/删锁、后续 AgentLink 优先 send 不用 wake。锁刚测仍被持有；等用户切出。",
-    "next": "等用户在电脑切出 R7 对话/重试；C0 指引 AgentLink 用 send；B8 仍等用户本人确认与租约入口"
+    "at": "2026-12-24T18:05:35+08:00",
+    "summary": "18:05 检查点：health ok fb5f44a；available/freeUntil 18:45；leases/pending/running=0；main 22f6414 docs-only，部署跳过；R7/B8 文件仍12:47无新改动；线程有用户13:55–13:57额度对话，R7估15%周额度有希望完成B8核心/完整候选、先核心功能少重复验证、周六不完成周日续；写锁仍被占（桌面R7）；未投递R7、未改产品、未部署。",
+    "next": "等R7 B8实际开发/候选或用户处理桌面会话；不向R7投递（锁仍未释放）；候选到A-1按G1–G7审；不部署"
   },
-  "waitingUntil": "R7 已获用户补充授权（B8 候选开发），AgentLink wake 已送达；R7 预计 1–2 工作日出候选；等待其更新计划/回复/交付。main d979e51（含矩阵 v3 退役 fb5f44a），live 4b1decb→? 已 live fb5f44a；B8 不得把 v3 shadow 带入。",
+  "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -837,24 +837,19 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-24T12:06:02+08:00",
-    "kind": "scheduled-12:05",
+    "at": "2026-12-24T18:05:35+08:00",
+    "kind": "scheduled-18:05",
     "date": "2026-12-24",
-    "health": "ok/4b1decb",
+    "health": "ok/fb5f44a",
     "mode": "available",
     "canRun": true,
-    "freeUntil": "2026-12-24T12:45:00+08:00",
-    "leases": 2,
+    "freeUntil": "2026-12-24T18:45:00+08:00",
+    "leases": 0,
     "pending": 0,
-    "running": 2,
-    "leaseIds": [
-      "lease-f748d627/task-2d247bef",
-      "lease-a624868e/task-54fd10f7"
-    ],
-    "deploy": "skipped: live 4b1decb current; main ee0e420 docs/wrap-only; product diff empty; other leases active",
-    "cards": "no new A-1/B8 reply; C1/R7 latest 22:36 B7; no B8 branch; C1 root latest 22:14; OUTBOX latest C0 AL25 not A-1",
-    "research": "due 12:05 done: 20261224-1205-调研-B8真实trust.md; lastAt/nextAt updated",
-    "action": "observe + research only; no acquire/no test/no deploy"
+    "running": 0,
+    "deploy": "skipped: live fb5f44a current; main 22f6414 docs-only",
+    "cards": "no new A-1 card; R7 thread user quota conversation 13:55–13:57; no B8 files after 12:47; writer lock still held; C0 reply read",
+    "action": "observe only; no acquire/no test/no deploy; do not send/wake R7 while lock held"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
@@ -1824,7 +1819,15 @@
           "correction": "A-1 之前根据进程列表推测 pid 60188 持锁，错误；以 C0 实查为准",
           "guidance": "电脑上切出 R7 对话，稍等后手机点重试；不要杀进程或删除锁文件；后续 AgentLink 优先 send 留言，避免用户回复时用 wake 抢占会话",
           "lockNow": "12:52+ 仍被持有（A-1 只读打开测试失败）；R7 thread updated_at 仍 12:47:13"
-        }
+        },
+        "quotaConversation": {
+          "at": "2026-12-24T13:55-13:57+08:00",
+          "who": "用户本人在桌面 R7 线程直接沟通",
+          "user": "15%左右周额度应该够开发；不要为赶进度降质量；实在做不完可在凌晨把额度用尽或等周日刷新继续；重点是额度消耗与实际产出比，不要大量无效验证",
+          "r7": "15%左右周额度有希望完成 B8 核心开发甚至完整候选；之前8小时估计偏保守；测试/编译等待与额度消耗不成正比；已有桌面/手机界面、SQLite授权扣次并发回滚、v3退役兼容基础；剩下正式接入和兼容性验证；周六若15%按12%可用+3%预留，周六做不完留断点周日继续；先核心功能尽快跑通真实审批/自动领取/双端回执；验证围绕实际风险，已有证据复用，不反复自证"
+        },
+        "progressAsOf": "2026-12-24T18:05+08:00",
+        "progressNow": "R7/B8 files latest 12:47, no new code/branch/commit since; R7 thread updated 13:57:29 (quota conversation); writer lock still held (desktop Codex); user personally engaged; no B8 candidate"
       }
     }
   },
