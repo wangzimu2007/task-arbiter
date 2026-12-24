@@ -1664,3 +1664,8 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 ### 2026-12-24 23:40（非谷时轻检查 · 只读）
 
 - 23:40 无新发现（health ok fb5f44a；state expiredLeases=0；service Running；service.log 近300行无 panic/ERROR；E: 剩余 160.99GB；shadow-writes.log 旧 999B 未增长）。
+
+
+### 2026-12-25 00:05（非谷时轻检查 · 只读）
+
+- 00:05 无新发现（health ok fb5f44a；available 至 09:00；leases/pending/running=0、expiredLeases=0；service Running；service.log 近200行无 panic/ERROR；E: 剩余 160.96GB；shadow-writes.log 旧 999B 未增长；R7 B8 仍停 12:47，线程最后活动 13:57；写锁仍被占）。
