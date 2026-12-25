@@ -1705,3 +1705,27 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] P2 新版核对（B7/B8 快照）：无 `RedactTitlesDeep`/`redactStateForExternal`（不是完整 server）；`/api/mobile/state` 不含 registry；新 UI 不读 state.registry → 无新版独有同 bug，也没有在新版里修；B8 须基于 main ≥ 560a36e。已 send 留言 R7（queue-only，未 wake）。
 - [ ] P2 `blocked_by_non_yieldable` detail 文案把“不可让路类别”和“优先级不足”混在一起；`mutate.go:1090` 全有或全无让路也待评估（B-0 提，A-1 后续）。
 - [ ] P2 D-8 百度网盘下载 `task-aaf8651d` 声明 `cpu:1+network:1`、240 分；04:10 与 HSR-Daily 占满 CPU 槽；已转 D-8 评估是否改只 `network`（不属 A-1）。
+
+## 2026-12-25 14:00（谷时收工；registry.name 脱敏修复 1b1902d 上线；B-0 复测通过、Daily-All 补跑进行中；C0 batchId 刷屏待修）
+
+- [x] **registry.name 脱敏修复 + 上线 `1b1902d`**：`redactStateForExternal` 脱敏前快照 registry[].name、后恢复；title 仍遮；
+  `TestExternalStatePreservesRegistryNames`；`560a36e`；go test ./... 45.2s / vet / build exit0；13:05 部署 live `1b1902d` pid 44848
+  （备份 `arbiter-before-registry-redact-20261225-130515.exe`）；state registry 48/name 被遮 0/Daily-All 命中 1。
+- [ ] **P1 B-0 Daily-All 真补跑结果未回**：`task-5e55ccd4`/`lease-022b2183`（13:50:22 起，至 16:05:22，预计 ~15:00）子进程 24728；
+  另 ZZZ-Daily 待结果；13:50 只确认 DryRun exit0 无 409 + P1/preapproved/100min/game。
+- [ ] **P1 C0 Runtime-Batch-Auto 待批刷屏 bug 未修**：根因 guard 回退 batchId 按时间；12:50 用户确认归 C-0，
+  A-1 已发报修 `dsh:session-6507befa…`（requestId `a1-c0-guardian-batchid-fix-20261225`）；等 C0 修复/回执；pending=0 服务正常。
+- [ ] **P2 R7 B8 未交付**：文件仍停 12-24 12:47（无分支/提交/候选；仅存储层；G1/G3–G7 未做）；R7 写锁仍被桌面 R7 持有；
+  B8 须基于 main≥560a36e（queue-only 留言）；授权范围不变（不合并/不部署/不改 live/配置/ACL、仅隔离合成数据、不得带 v3 shadow）。
+- [ ] **P2 轻检查交接 + 谷时 schedule 归属**：`lightCheck.owner=A-1`（session-46112e03）并入其 00:05/12:05/18:05 checkpoint；
+  **legacySchedules.fca47af7 = not_taken_keep_for_user_decision**；等用户或 A-9 决定；本会话仍按该 schedule 提醒做收工。
+- [ ] **P2 审批矩阵 v3 退役后验证边界**：未做部署后线上正式审批行为对照；state.shadowMatrix 旧值仍在。
+- [ ] **P2 research**：nextAt 12-31 12:05；`/api/state.research` null。
+- [ ] **P2 R7 B7 / R6 B5 复审边界**；**GPU 显示修复验证边界**；**其他线待 C1/用户**：延续。
+- [ ] **P2 B-0 提的两项 P2 待评估**：`blocked_by_non_yieldable` detail 文案混类；`mutate.go:1090` 全有或全无让路待评估。
+- [ ] **P2 D-8 百度网盘下载声明**：`task-aaf8651d` cpu:1+network:1、240 分；已转 D-8 评估改只 `network`（不属 A-1）。
+- [ ] **P2 approved=49 / 自动清理仅预览**（matched=4、skipped=0、deleted=0）。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**；**T80 `-race` 偶发**；**digest** 13:59:20 跑过、`jsonl` 0 字节、多事件聚合未验、同日两次摘要待查。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验**：延续。
+- [ ] **P2 HSR-Daily-Grind 失败两次**（12-23）：属游戏域，只读观察未处理。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。

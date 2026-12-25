@@ -1036,3 +1036,13 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 09:00 实测：health fb5f44a、pid 10744、uptime ≈20.3h（12-24 12:42 起未重启）；canRun=false（reserved 09:00–24:00）；tasks=1109、approved=26、pending=0、leases=1（`lease-84628371`/`task-0779bb4e` 至 12:34，其他任务未触碰）；main `24105f6`；未 push=0；clean；E: 160.67GB；service Running、无 panic/ERROR；digest 09:00:54 跑过、`jsonl` 0 字节；research nextAt 12-31；cleanupPreview matched=4 未删。
 - 未验证：U1 **R7 B8 未交付**（停 12:47；仅存储层；G1/G3–G7 未做；等 R7 周六/日）｜U2 R7 writer lock 桌面 R7 持锁未投递｜U3 **轻检查交接 + 谷时 schedule 归属待用户/A-9 决定**｜U4 矩阵退役未做线上正式审批行为对照 + state.shadowMatrix 旧值｜U5 research nextAt 12-31｜U6 R7 B7/R6 B5 复审边界｜U7 GPU 显示修复验证边界｜U8 其他线待 C1｜U9 approved=26/清理仅预览｜U10 R2 未回｜U11 T80｜U12 digest 0 样本/多事件未验/同日两次摘要待查｜U13 11:47 未记录重启｜U14 45 条 lint/soak/大模型/桌面 toast｜U15 **SendKey 未吊销**｜U16 HSR-Daily-Grind 两次失败｜U17 其他任务活跃租约未触碰。清单在 `PROGRESS.md` 09:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-25 14:00 谷时收工
+
+- **registry.name 脱敏 bug 修复 + 上线**：B-0 报 `/api/state` 非桌面脱敏把 registry[].name 也遮（48 条中 31 条）→ wrap-task 查不到 Daily-All → 04:10 原神日常 409。A-1 修 `redactStateForExternal`（脱敏前快照/后恢复 registry[].name，title 仍遮）+ 回归 `TestExternalStatePreservesRegistryNames`；`560a36e`；go test ./... 45.2s、vet、build exit0；13:05 部署 live **`1b1902d`** pid 44848（备份 `arbiter-before-registry-redact-20261225-130515.exe`）；state registry 48 / name 被遮 0 / Daily-All 命中 1（title 仍 [redacted]）。
+- B-0 13:06 复测通过；**13:50 DryRun wrap-task exit0 无 409**（命中 registry → P1/preapproved/100min/game）；**真补跑 Daily-All `task-5e55ccd4`/`lease-022b2183` running**（预计 ~15:00，至 16:05:22）；等结果与 ZZZ-Daily。
+- **C0 Runtime-Batch-Auto 待批刷屏 bug**：早间已清 pending 14→0（11:14 edit 显存不足 832MiB 失败、lease 正常释放）；根因 guard 回退 batchId 按时间；12:50 用户确认归 C-0，A-1 已发报修给 session-6507befa（requestId `a1-c0-guardian-batchid-fix-20261225`）；未修。
+- A-9 确认 C-core 仍归 C-0（6507）并加 6 别名（rev9）；12:05 检查点+轻检查无新发现（d10c9e1）。
+- 线上（14:00）：/api/health → `1b1902d`、pid 44848、uptime ≈54.7m（13:05 起）；`main`=`9e208af`；未 push=0；clean；canRun=true（freeUntil 16:05）；tasks=1142、approved=49、pending=0、leases=1（`lease-022b2183`/`task-5e55ccd4`，B-0 补跑，至 16:05:22，未触碰）；digest 13:59:20 跑过、`jsonl` 0 字节；research null；cleanupPreview matched=4 未删。
+- 未验证：U1 **B-0 Daily-All 补跑结果未回**（`task-5e55ccd4` 至 16:05，预计 ~15:00；ZZZ-Daily 待）｜U2 **C0 batchId 刷屏 bug 未修**（等 C0 回执）｜U3 R7 B8 未交付（停 12-24 12:47；R7 写锁仍被占；B8 须基于 main≥560a36e）｜U4 轻检查交接 + 谷时 schedule 归属待用户/A-9｜U5 矩阵退役后验证边界 + state.shadowMatrix 旧值｜U6 research nextAt 12-31｜U7 R7 B7/R6 B5 复审边界｜U8 GPU 显示修复验证边界｜U9 其他线待 C1｜U10 B-0 两项 P2 待评估｜U11 D-8 下载声明待 D-8｜U12 approved=49/清理仅预览｜U13 R2 未回｜U14 T80｜U15 digest 0 样本/多事件未验/同日两次摘要待查｜U16 11:47 未记录重启｜U17 45 条 lint/soak/大模型/桌面 toast｜U18 **SendKey 未吊销**｜U19 HSR-Daily-Grind 两次失败（只观察）。清单在 `PROGRESS.md` 14:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

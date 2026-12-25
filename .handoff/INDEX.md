@@ -41,3 +41,5 @@
 - **2026-12-24 14:00**：谷时收工卡（20261224-1400-wrapup）：审批矩阵 v3 退役上线 fb5f44a（pid 10744；历史审计保留）；research 到期完成（B8 trust，nextAt 12-31）；B8 需求经 AgentLink wake 送达 R7；用户授权 R7 B8 候选开发（R7 已确认，仅存储层）；12:52 纠正 R7 写锁归桌面 Codex；free 到 18:45；approved=23、leases=1（其他任务）。
 
 - **2026-12-25 09:00**：谷时收工卡（20261225-0900-wrapup）：无新码/部署；R7 B8 停 12-24 12:47（等周日续）；轻检查已交另一会话 A-1（session-46112e03），本会话谷时 schedule 记 legacySchedules 待用户/A-9 定；live fb5f44a pid 10744 reserved；tasks=1109 approved=26 leases=1 其他任务；E: 160.67GB。
+
+- **2026-12-25 14:00**：谷时收工卡（20261225-1400-wrapup）：registry.name 脱敏修复 560a36e → 13:05 上线 1b1902d（pid 44848；registry 48/name 被遮 0/Daily-All 命中 1）；B-0 DryRun exit0 无 409、真补跑 task-5e55ccd4 running；C0 batchId 刷屏待修；R7 B8 停 12:47；tasks=1142 approved=49。

@@ -3238,3 +3238,51 @@ digest 09:00:54 跑过（`jsonl` 0 字节、state 52 字节）；research lastAt
 | U17 | **其他任务活跃租约** | `lease-84628371`/`task-0779bb4e`（09:00 起，至 12:34:26）为其他任务，未触碰；结果未跟踪 | `/api/state` leases | 不干预；如影响检查点按规则等其结束 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 14:00 收工（12-25，谷时结束）· 修复 registry.name 脱敏（1b1902d 上线）；B-0 复测通过 DryRun、补跑进行中；C0 batchId 刷屏 bug 待修
+
+09:00 → 14:00：12:05 检查点+轻检查无新发现；早间 Runtime-Batch-Auto 待批刷屏已清（pending 14→0），11:14 edit 作业显存不足（832MiB）失败、lease 正常释放；
+根因 guard 回退 batchId 按时间待 C0 修（12:50 用户确认归 C-0，A-1 已发报修）；A-9 确认 C-core 仍归 C-0（6507）并加 6 别名（rev9）；
+12:55 B-0 报 `/api/state` 非桌面脱敏连 `registry[].name` 也遮（48 条中 31 条），wrap-task 查不到 Daily-All → 04:10 原神日常 409；
+A-1 修 `redactStateForExternal`（脱敏前快照 registry[].name、后恢复；title 仍遮）+ 回归 `TestExternalStatePreservesRegistryNames`；main `560a36e`；
+13:05 部署 live `1b1902d` pid 44848（备份 `arbiter-before-registry-redact-20261225-130515.exe`；registry 48/name 被遮 0/Daily-All 命中 1）；
+13:06 B-0 复测通过；13:50 DryRun wrap-task exit0 无 409（P1/preapproved=true/100min），真补跑 Daily-All `task-5e55ccd4`/`lease-022b2183` running（预计~15:00，等结果与 ZZZ-Daily）。
+R7/B8 仍停 12-24 12:47，无进展。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 12:05 | 检查点+轻检查：health ok `fb5f44a`；reserved；leases/pending/running=0、expiredLeases=0；service Running；service.log 近 200 行无 ERROR；E:160.68GB；**无新发现**（PENDING-FIXES 追加 `d10c9e1`）；早间 Runtime-Batch-Auto 待批刷屏已清（pending 14→0）：11:14 edit 作业执行后显存不足（832MiB）失败、lease 正常释放；guard idle；根因（回退 batchId 按时间）待用户确认修复；R7/B8 仍停 12:47 | 摘要 12:05；`597e4e3`、`d10c9e1` |
+| 12:44–12:50 | A-9 回 C-core 登记：仍归 C-0（6507）未换绑；旧 4880 archived；给 dsh.c-0 加 6 个别名→全 resolve 6507；registry rev9（`6ae1916`/LR `1dac674`）。用户确认 Runtime-Batch-Auto 刷屏 bug 归 **C-0（兼 C-core）** 修 → A-1 已发报修任务给 `dsh:session-6507befa…`（requestId `a1-c0-guardian-batchid-fix-20261225` / messageId `07b0113f…`）：稳定 batchId、pending 复用同一 task、退避、提交端 batchId、备份/测试/回执；bug 未修；pending=0 服务正常 | 摘要 12:50；`ca7a84d`、`559e6e3` |
+| 12:55 | **B-0 报 `/api/state` 非桌面脱敏 bug**：registry 48 条中 31 条 name 含 `[redacted]`（30 纯 + 1 `[redacted]-Manual`）→ `wrap-task.ps1:216` 按 name 查找永远 miss → 回退 P2/30 → 04:10 原神日常（Daily-All）CPU 槽满时 409 `blocked_by_non_yieldable`。**A-1 修**：`redactStateForExternal` 脱敏前快照 registry[].name、后恢复；title/自由文本仍脱敏；新增 `TestExternalStatePreservesRegistryNames`；main `560a36e`；`go test ./...` 45.2s、`go vet ./...`、`go build ./...` exit0；待部署（C0 verify lease 占闸）；同步回 B-0/D-8，R7 仅 queue-only 留言（B8 须基于 main≥560a36e；B7/B8 快照无此代码路径） | 摘要 12:55；`560a36e`、`fb365ca`；PENDING-FIXES 12:50 段 |
+| 13:05 | **部署 live `1b1902d`**：C0 verify lease 13:05:15 清场 → 备份 `arbiter-before-registry-redact-20261225-130515.exe` → `deploy -SkipDesktop -Force` exit0；live health ok `1b1902d` pid 44848；非桌面 state `registry 48 / name 被遮 0 / Daily-All 匹配 1`（P1/preapproved/duration100/game，title 仍 `[redacted]`）；租约已释放；回执 `.handoff/20261225-1305-部署-registry-name脱敏.md`。后台等待脚本短哈希误报 DEPLOY_FAILED，人工复验排除（未回滚） | 摘要 13:05；部署卡 |
+| 13:06–13:50 | B-0 部署复测通过（health 1b1902d；registry 48/name 被遮 0；Daily-All 命中 1）。13:50 复测：access free；**DryRun wrap-task `task-667404c8`/`lease-9f1a86f1` exit0 无 409**，命中 registry→P1/preapproved=True/cpu1+foreground1+gpu1/100min/game（不再 P2/30 兜底）；**真补跑 Daily-All 13:50:22 `task-5e55ccd4`/`lease-022b2183` 子进程 24728 running，预计~15:00**；等最终结果与 ZZZ-Daily | 摘要 13:50；`848cc3d`、`9e208af` |
+
+**线上（14:00 实测）**：health **`1b1902d`**、pid 44848、uptime 3284s ≈54.7m（13:05 起）；
+`main` = `9e208af`、未 push=**0**、工作树干净；`canRun=true`、freeUntil 16:05、mode available；
+tasks=1142、approved=49、pending=0、leases=1（`lease-022b2183`/`task-5e55ccd4`，至 16:05:22，B-0 Daily-All 补跑，未触碰）；
+digest 13:59:20 跑过（`jsonl` 0 字节、state 52 字节）；12:30 后无 error/warn；research null；cleanupPreview 仍 matched=4、skipped=0、deleted=0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **B-0 Daily-All 真补跑结果未回** | `task-5e55ccd4`/`lease-022b2183`（13:50:22 起，至 16:05:22，预计 ~15:00 完），子进程 24728；还有 ZZZ-Daily 待结果；13:50 只确认 DryRun exit0 无 409 + P1/preapproved/100min/game | 摘要 13:50；`9e208af`；/api/state lease | 等最终结果（~15:00）和 ZZZ-Daily |
+| U2 | **C0 Runtime-Batch-Auto 待批刷屏 bug 未修** | 根因 guard 回退 batchId 按时间；12:50 用户确认归 C-0，A-1 已发报修给 `dsh:session-6507befa…`（requestId `a1-c0-guardian-batchid-fix-20261225`）；等 C0 修复/回执 | 摘要 12:50；`ca7a84d` | 等 C0；pending=0 服务正常 |
+| U3 | **R7 B8 未交付** | 文件仍停 12-24 12:47（无分支/提交/候选；仅存储层；G1/G3–G7 未做）；R7 写锁仍被桌面 R7 持有；R7 称 15% 周额度可做核心/完整候选，周六做不完周日续；B8 须基于 main≥560a36e（已 queue-only 留言）；授权范围不变（不合并/不部署/不改 live/配置/ACL、仅隔离合成数据、不得带 v3 shadow） | 摘要 12:05；C1_arbiter R7 文件 mtime 12-24 12:47 | 等 R7 交付；按 G1–G7 审 |
+| U4 | **轻检查交接 + 谷时 schedule 归属** | `lightCheck.owner=A-1`（session-46112e03）并入其 00:05/12:05/18:05 checkpoint；**legacySchedules.fca47af7 = not_taken_keep_for_user_decision**；等用户或 A-9 决定；本会话仍按该 schedule 提醒做收工 | state.lightCheck / state.legacySchedules | 由用户或 A-9 定是否登记/换绑；本会话照常收工 |
+| U5 | **审批矩阵 v3 退役后验证边界** | 未做部署后线上正式审批行为对照；state.shadowMatrix 旧值仍在 | 12-24 14:00 清单 | 补线上正式审批回归；清理 state 旧值 |
+| U6 | **research** | nextAt 12-31 12:05；`/api/state.research` null | state.research | 12-31 到期跑 |
+| U7 | **R7 B7 / R6 B5 复审边界** | B7 仅隔离演练、P3 根指针旧候选；B5 Agent 仅偏好/提示词、B4 P3 dependent 未改未测；未合并/未部署 | 早晨清单 | 等 C1/用户 |
+| U8 | **GPU 显示修复验证边界** | 新桌面视觉未人工确认；repo 内 hardcode 112 处/data/backups ACL 门禁未改；freeReal 未改 | `.handoff/20261222-2246-更新桌面-GPU显示修复.md` | 人工确认；正式发布须处理门禁 |
+| U9 | **其他线待 C1/用户** | R5 B4 已收口；R4 Z31 待 C1/甲方；R3 产品线未结；F1 未闭合 | 摘要 | 等 C1/甲方 |
+| U10 | **B-0 提的两项 P2 待评估** | `blocked_by_non_yieldable` detail 文案把“不可让路类别”和“优先级不足”混在一起；`mutate.go:1090` 全有或全无让路待评估 | PENDING-FIXES 12:50 段 | A-1 后续评估 |
+| U11 | **D-8 百度网盘下载声明** | `task-aaf8651d` 声明 cpu:1+network:1、240 分，04:10 与 HSR-Daily 占满 CPU 槽；已转 D-8 评估是否改只 `network`（不属 A-1） | PENDING-FIXES 12:50 段 | 等 D-8 回复 |
+| U12 | **approved=49 / 自动清理仅预览** | cleanupPreview（12-19 12:05）matched=4、skipped=0、deleted=0；长期仅预览 | state.cleanupPreview | 仍须先快照+固定预览非空 IDs 才真删 |
+| U13 | **R2 / R1 / T80 / digest** | R2 复核未回；R1 规划侧二期未回；T80 `-race` 偶发；digest 13:59:20 跑过 `jsonl` 0 字节、多事件聚合未验、同日两次摘要待查 | state；`data\logs\daily-digest.*` | 等回执；观察 CI；查摘要重复 |
+| U14 | **11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验** | 延续 | — | 分批 triage；大模型与桌面需用户在场 |
+| U15 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U16 | **HSR-Daily-Grind 失败两次** | 12-23 08:46:06 task-d372c29c、08:59:59 task-19567646；属游戏域，只读观察未处理 | `notify-deliveries.jsonl` | 转游戏域追根因（如需） |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
