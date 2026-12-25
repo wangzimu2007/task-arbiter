@@ -1764,3 +1764,10 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] P1 `internal/api/tasks/mutate.go` + `internal/api/runtime_batch_vram_test.go` — **runtime-batch 无 vramGB 守卫** main `1ba9914`：create 时 `kind=runtime-batch` 且声明 gpu 而 `vramGB` 空/≤0 → 400 `invalid_param`；acquire 时旧已批准任务同条件 → 409 `vram_declaration_required`（不给遗留绕过；目前约 21 个 11:02–11:07 flood 遗留 approved runtime-batch 无 vramGB 会被拒，需重建）。带 vramGB 正常、非 runtime-batch 不变；单测+全量 go test 57.7s/vet/build pass；待部署（与 3b567a5 同批）。
 - [x] A-7 restore guard（`_vram.ps1` Restore-VramPrep，main 08ba247）：有 lease foreground>0 或 kind=game、或 `ledger.vram.freeRealGB<20.5`、或 arbiter 不可达 → 跳过恢复 Basalt，输出 `VRAM_RESTORED_SKIPPED_GUARD`；已用当前 game lease task-0ebf5250 端到端测 skip/8095 未起；Basalt 恢复 pwsh Hidden。**仍待真实 GPU 正例**（freeReal≥20.5 且无 game 时正常恢复），等 B-4 lease 结束/窗口。
 - [x] A-7 根因定位：runtime-batch vramGB 缺失是 `ccore_daemon.RunnerDaemon(lease_vram_gb=0.0)` 将 job vramGB 覆盖成 None（`0.0 or None`），task body 不写 vramGB；已发 C-0 改默认 None+更新 test。A-1 的 `1ba9914` 守卫防止再次无 vramGB 提交/领取。
+
+
+### 2026-12-26 00:54（C-0 回：vramGB 0.0 默认会被 headroom 误杀 → A-1 定 A+C）
+
+- [x] P1 `internal/core/policy.go` + `internal/api/tasks/mutate.go` — **runtime-batch 非 exclusive 豁免 2GB headroom** main `82f1ad3` / `e60b5de`：新增 `core.AdmitConfigForTask`；`core.Admit` 与按卡 `gpucards.Resolve` 同源应用；runtime-batch 非 exclusive → VramHeadroomGB=0，按 `vramGB≤freeReal`（0 余量）；其他 kind 仍 2GB，exclusiveGpu 仍 0.5GB，不设专用 headroom、不默认 exclusive。测试：21≤free21.3 放行、22 拒、普通 image 21 仍拒（+2GB）、exclusive 21+0.5>21.3 拒、14 在 13.8 拒；go test ./... 53.6s / vet / build exit0。**待部署**（与 3b567a5/1ba9914 同批，等 B-4 lease 01:29）。
+- [ ] P1 **C-0 必须在 01:29 部署前把 `lease_vram_gb` 默认从 0.0 改为实测峰值（job.vramGB，缺则 needMiB/1024）**；否则 `1ba9914` 守卫会 400/409。A-1 已告知 C0（al24-448191…）：若 01:29 前改不完回我，推迟部署/另约窗口；不要带 0.0 默认上线。
+- [x] C-0 口径确认：zimage 14 在 00:06 的 13.8 → 应拦；qwen edit 21 在 21.3 → 可过；22 在 21.3 → 拦；用实测峰值校准 defaultVramGB（C），不要为过闸写低 vramGB。两段式（先卸后 acquire）继续；foreground 不声明。
