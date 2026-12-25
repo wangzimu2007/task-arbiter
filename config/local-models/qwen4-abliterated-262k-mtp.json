@@ -1,0 +1,43 @@
+{
+  "id": "qwen4-abliterated-262k-mtp",
+  "displayName": "Qwen4 35B 262K MTP",
+  "backend": "basalt",
+  "managed": true,
+  "exclusiveGpu": true,
+  "vramPeakGB": 22.7,
+  "ramPeakGB": 0.9,
+  "fileGB": 32.02,
+  "port": 8095,
+  "healthUrl": "http://127.0.0.1:8095/health",
+  "healthModel": "qwen4-abliterated-262k-mtp",
+  "startScript": "D:\\qwen-image-2.1\\启动BasaltQwen4-262k-mtp.ps1",
+  "stopScript": "D:\\qwen-image-2.1\\停止Basalt.ps1",
+  "launchKind": "powershell",
+  "contexts": [
+    {
+      "name": "262k",
+      "maxContext": 262144,
+      "kvCacheGB": 3.0,
+      "vramPeakGB": 22.7
+    },
+    {
+      "name": "262144",
+      "maxContext": 262144,
+      "kvCacheGB": 3.0,
+      "vramPeakGB": 22.7
+    }
+  ],
+  "allowedCoTasks": [
+    "cpu",
+    "network",
+    "cloud-game"
+  ],
+  "forbiddenCoTasks": [
+    "gpu",
+    "foreground-gpu"
+  ],
+  "notes": "MTP drafter (spec 8) variant of Qwen4 35B 262K NVFP4; health alias=qwen4-abliterated-262k-mtp. 2026-12-26 补 manifest 修 adopt 404；VRAM 峰值先沿用 262K 的 22.7GB（待实测校准）；context 同时提供 262k 与 262144 两个名字，兼容 start-basalt-detached 用 health.max_context 作为 context。",
+  "class": "heavy",
+  "ownerDomain": "llm",
+  "preemptible": false
+}

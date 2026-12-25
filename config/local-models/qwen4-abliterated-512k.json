@@ -1,0 +1,43 @@
+{
+  "id": "qwen4-abliterated-512k",
+  "displayName": "Qwen4 35B 512K",
+  "backend": "basalt",
+  "managed": true,
+  "exclusiveGpu": true,
+  "vramPeakGB": 22.7,
+  "ramPeakGB": 0.9,
+  "fileGB": 32.02,
+  "port": 8095,
+  "healthUrl": "http://127.0.0.1:8095/health",
+  "healthModel": "qwen4-abliterated-512k",
+  "startScript": "D:\\qwen-image-2.1\\启动BasaltQwen4-512k.ps1",
+  "stopScript": "D:\\qwen-image-2.1\\停止Basalt.ps1",
+  "launchKind": "powershell",
+  "contexts": [
+    {
+      "name": "512k",
+      "maxContext": 524288,
+      "kvCacheGB": 3.0,
+      "vramPeakGB": 22.7
+    },
+    {
+      "name": "524288",
+      "maxContext": 524288,
+      "kvCacheGB": 3.0,
+      "vramPeakGB": 22.7
+    }
+  ],
+  "allowedCoTasks": [
+    "cpu",
+    "network",
+    "cloud-game"
+  ],
+  "forbiddenCoTasks": [
+    "gpu",
+    "foreground-gpu"
+  ],
+  "notes": "512K nvfp4 spec 8; health alias=qwen4-abliterated-512k. 2026-12-10 bench loaded 22,992 MiB（≈22.45GiB，含桌面基线，和 262K 的 22,996 MiB 相近）→ vramPeak 先沿用 22.7GB；kvCacheGB 3.0 为估算待校准。context 同时提供 512k 与 524288 两个名字，兼容 start-basalt-detached 用 health.max_context 作为 context。",
+  "class": "heavy",
+  "ownerDomain": "llm",
+  "preemptible": false
+}

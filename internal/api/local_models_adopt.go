@@ -109,13 +109,13 @@ func (s *Server) ServeLocalModelAdopt(w http.ResponseWriter, r *http.Request) {
 		apibase.WriteJSON(w, http.StatusServiceUnavailable, apibase.ErrBody("catalog_unavailable", err.Error()))
 		return
 	}
-	m, ok := c.ByID(req.Model)
+	m, ok := resolveLocalModel(c, req.Model)
 	if !ok {
 		apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("model_not_found", "未知模型："+req.Model))
 		return
 	}
 	ctxName := strings.TrimSpace(req.Context)
-	mc, ok := m.ContextByName(ctxName)
+	mc, ok := resolveLocalModelContext(m, ctxName)
 	if !ok {
 		apibase.WriteJSON(w, http.StatusBadRequest, apibase.ErrBody("context_not_found", "未知上下文档位："+ctxName))
 		return
@@ -201,7 +201,7 @@ func (s *Server) ServeLocalModelRelease(w http.ResponseWriter, r *http.Request) 
 		apibase.WriteJSON(w, http.StatusServiceUnavailable, apibase.ErrBody("catalog_unavailable", err.Error()))
 		return
 	}
-	m, ok := c.ByID(req.Model)
+	m, ok := resolveLocalModel(c, req.Model)
 	if !ok {
 		apibase.WriteJSON(w, http.StatusNotFound, apibase.ErrBody("model_not_found", "未知模型："+req.Model))
 		return

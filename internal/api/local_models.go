@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
@@ -22,6 +23,53 @@ func localModelsDir() string {
 
 func (s *Server) loadModelCatalog() (*modelcatalog.Catalog, error) {
 	return modelcatalog.LoadDir(localModelsDir())
+}
+
+// resolveLocalModel 按 manifest id 查模型；找不到时再按 healthModel 别名查。
+//
+// 手动/借还入口的 start-basalt-detached 会把 /health 返回的 model 名（如 Inkling
+// 的 Inkling-2-Mini-Unbound）作为 adopt 的 model；manifest 的 id 是 inkling-2-mini。
+// 两者指向同一模型，adopt/release 都应接受，避免“需要调用方猜 manifest id”。
+func resolveLocalModel(c *modelcatalog.Catalog, name string) (modelcatalog.Model, bool) {
+	if c == nil {
+		return modelcatalog.Model{}, false
+	}
+	if m, ok := c.ByID(name); ok {
+		return m, true
+	}
+	key := strings.ToLower(strings.TrimSpace(name))
+	if key == "" {
+		return modelcatalog.Model{}, false
+	}
+	for _, m := range c.Models {
+		if strings.ToLower(strings.TrimSpace(m.HealthModel)) == key {
+			return m, true
+		}
+	}
+	return modelcatalog.Model{}, false
+}
+
+// resolveLocalModelContext 接受 context 名（如 262k/default）或 health 的 max_context
+// 数值（如 262144/65536）。start-basalt-detached 用 health.max_context 作为 adopt 的
+// context，原来只按名字查会把已存在的 262k/Inkling 也拒成 context_not_found。
+func resolveLocalModelContext(m modelcatalog.Model, ctxName string) (modelcatalog.Context, bool) {
+	if mc, ok := m.ContextByName(ctxName); ok {
+		return mc, true
+	}
+	raw := strings.TrimSpace(ctxName)
+	if raw == "" {
+		return modelcatalog.Context{}, false
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return modelcatalog.Context{}, false
+	}
+	for _, mc := range m.Contexts {
+		if mc.MaxContext == n {
+			return mc, true
+		}
+	}
+	return modelcatalog.Context{}, false
 }
 
 // ServeLocalModels 处理 GET /api/local-models。
