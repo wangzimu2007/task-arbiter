@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T15:22:18+08:00",
+  "updatedAt": "2026-12-25T18:03:34+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T15:22:18+08:00",
-    "summary": "B-0 13:50 补跑最終：registry 命中/P1/无409 确认。原神日常 14:08 failed（幽境危战 BossSelect 未配队，非 arbiter）；狗粮 14:52 success；ZZZ-Daily 15:12:58 success；B-1 改 bossNum=2+fightTeamName=火神 后 15:20:33 幽境危战 success。daily-verify 剩 2 项（崩铁待登录→B-2；锁定方案过期旧账）；arbiter 侧正常。",
-    "next": "registry bug 闭环；等 C0 batchId / D-8 回执；18:05 checkpoint"
+    "at": "2026-12-25T18:03:34+08:00",
+    "summary": "用户问现在能否临时free批准：18:02 reserved, canRun=false, pending0/leases0。A-1 使用一次性 calendar free block (tmpfree-a1-20261225-1803, 18:00–19:05, priority50) 覆盖保留段；temp-change 登记+OS watchdog 19:05；check PASS；canRun=True/freeUntil19:05；全局 reserved 未改。",
+    "next": "19:05 自动失效/清理；可提前 Rollback；18:05 checkpoint 将照常"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2110,5 +2110,20 @@
         "status": "registry redaction fix validated end-to-end; game side residual unrelated"
       }
     }
+  },
+  "tempFree": {
+    "at": "2026-12-25T18:03:34+08:00",
+    "userAsk": "现在能不能临时free批准？",
+    "mechanism": "one-off calendar free block (priority 50) overrides reserved; auto-expires 19:05; no global reserved change",
+    "blockId": "tmpfree-a1-20261225-1803",
+    "date": "2026-12-25",
+    "start": "18:00",
+    "end": "19:05",
+    "tempChangeId": "a1-tempfree-20261225-1803",
+    "until": "2026-12-25 19:05:00",
+    "watchdogTask": "TempChange-a1-tempfree-20261225-1803",
+    "watchdogNext": "19:05:00",
+    "rollback": "POST /api/calendar/delete id; 404 tolerated; OS task at 19:05; check-temp-change PASS",
+    "verified": "canRun=True mode=available freeUntil 19:05 currentReserved=null; check-temp-change PASS (1 registration)"
   }
 }
