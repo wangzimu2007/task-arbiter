@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T07:06:25+08:00",
+  "updatedAt": "2026-12-26T07:56:05+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T07:06:25+08:00",
-    "summary": "A7 报 adopt 仍 409：done task-ebc57a70 被 localModelPortHolder 当 port holder。A-1 删 stale done task（07:05 ok；model tasks=0），修 main bd2fe5c：localModelTaskActive 接入 localModelPortHolder+findLocalModelTask；测试+全量50.6s pass；已通知 A7 可立即重跑 mtp。部署 job 等 game lease 08:05。",
-    "next": "等 A7 adopt→release 正例；08:05 后部署 bd2fe5c（含所有修复）→校验 live commit→通知 B4/C0/A2/A7"
+    "at": "2026-12-26T07:56:05+08:00",
+    "summary": "07:55:26 部署成功 1b1902d→088c1a2 pid70208；leases/pending/running=0、local-models7、registry48/0；已独立复核；已通知 A2/A7/B4/C0；A2 定 A4/A7 重跑窗口；A7 约 A4 §6 正例；B4/C0 复测待回。回执 .handoff/20261226-0755-部署-088c1a2.md。",
+    "next": "等 A2 窗口裁定→A7/A4 §6 正例；B4/C0 复测；收回到 lease 0"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2140,7 +2140,26 @@
       "reportedBy": "B-4",
       "symptom": "Wuthering Waves 4.0 Client-Win64-Shipping.exe foreground -> isGame=false -> foreground_user_other; no reacquire path",
       "fix": "main 3b567a5: add path to foreground report; match process/title/path; default patterns add wuthering,wuthering waves,鸣潮,client-win64-shipping; tests for 4.0/future rename/notepad/legacy; full go test 51.8s vet build pass",
-      "deploy": "pending lease-5fb318d2(task-0ebf5250) until 01:29:29; background wait+deploy; desktop update needed for path field; current deploy recognizes by process/title",
+      "deploy": {
+        "at": "2026-12-26T07:55:26+08:00",
+        "target": "088c1a29102723b3daead3df5ae47ba764155e3d",
+        "liveBefore": "1b1902d",
+        "liveAfter": "088c1a2",
+        "pid": 70208,
+        "backup": "deploy-artifacts\\arbiter-before-wuwa-foreground-v2-20261226-075520.exe",
+        "receipt": ".handoff/20261226-0755-部署-088c1a2.md",
+        "job": "pwsh-b0b097fe98be4dd9 exit0",
+        "gate": "game task-ea60d0d2/lease-d778d46c ended early before 08:05; job saw leases=0 pending=0 running=0 at 07:55:20",
+        "verify": "health ok commit 088c1a2 pid 70208; leases0 pending0 running0; local-models 7; registry48 redacted0; canRun True freeUntil 09:00",
+        "includes": [
+          "3b567a5",
+          "1ba9914",
+          "82f1ad3",
+          "f623217",
+          "bd2fe5c"
+        ],
+        "notes": "-SkipDesktop; desktop reporter lacks path (process/title works for 4.0); C0 default None verified; C0 runner 45268"
+      },
       "ccore": "3 issues sent C0 requestId a1-c0-b4-ccore-vram-foreground-issues-20261226-0038: runtime-batch no vramGB/foreground; ccore_vram_bridge PS window 68344 steals foreground; vram-restore pulls Basalt while game running",
       "reattach": "still missing; design pending user approval",
       "b4Msg": "34cc2f40-bc56-4223-b782-e48bb59edab1",

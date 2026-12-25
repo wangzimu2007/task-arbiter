@@ -1802,3 +1802,11 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] **清理**：`task-ebc57a70` 是 done、无 lease；按用户“清理类小任务不必审批”口径，A-1 07:05 `POST /api/tasks/delete` → ok；当前 model tasks=0，仅 game `task-ea60d0d2` lease（cpu+network，到 08:05:03）。A7 可立刻在老 live 重跑 mtp adopt（已通知 e10f4aba…）。
 - [x] **代码修** main `bd2fe5c`：新增 `localModelTaskActive`（有 lease，或状态 pending/approved/running/preempted 才算活跃；done/expired/failed 且无 lease 不算）；`localModelPortHolder` 与 `findLocalModelTask` 均接入。新增 `local_models_port_active_test.go`（done 不挡 port/holder、running 仍挡、done+lease 仍活跃、同端口 done 时 adopt 200+release）。全量 go test 50.6s / vet / build exit0。
 - [ ] 等 A7 重跑 adopt→exact release 真机正例（mtp/512k 现在可；Inkling 部署后）；部署仍等 game lease 到 08:05:03，job `pwsh-b0b097fe98be4dd9` 清场后部署当前 main（现 bd2fe5c；含 3b567a5+1ba9914+e60b5de+f623217+bd2fe5c）。
+
+
+### 2026-12-26 07:55（部署完成 live 088c1a2）
+
+- [x] **部署成功**：`1b1902d` → **`088c1a2`**，07:55:26，新 PID **70208**，health ok。目标 main `088c1a2`（`3b567a5` Wuthering + `1ba9914` vramGB 守卫 + `82f1ad3` headroom 豁免[原 e60b5de] + `f623217` manifest/alias + `bd2fe5c` port-holder）。备份 `deploy-artifactsrbiter-before-wuwa-foreground-v2-20261226-075520.exe`；回执 `.handoff61226-0755-部署-088c1a2.md`。
+- [x] 独立复核 07:55:34：health ok=True/commit=088c1a2/pid=70208；leases=0/pending=0/running=0；local-models=7；registry=48/redacted 0；service.log 无新 error/warn；access canRun=True/freeUntil 09:00。game lease 提前结束后 gate 清 0；job 07:55:20 进入部署。
+- [x] 已通知：A-2（a0412d87…，请它定 now/08:05 窗口）、A-7（9a196213…，约 A-4 重跑 §6）、B-4（866b1aeb…，下个 job 复测）、C0（5ff8b1aa…，zimage 复测）。A-1 未直接叫 A-7 开跑，遵守 A-2 窗口规则。
+- [ ] 待 A-7/A-4 §6 adopt→exact release 正例（arbiterTaskId/LeaseId 非空、restore 后 state.leases 不含 adopt lease）；待 B-4/C0 复测（zimage vramGB=14、先卸后 acquire、无 Console 抢前台、game 时 restore skip、Wuthering 前台识别报错码）。本次 `-SkipDesktop`：旧桌面 reporter 无 path（4.0 仍可 process/title 认；未来 exe 改名 path 匹配需桌面更新）。
