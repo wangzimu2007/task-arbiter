@@ -27,7 +27,13 @@ func redactStateForExternal(body map[string]any) {
 	if err := json.Unmarshal(raw, &generic); err != nil {
 		return
 	}
+	// registry[].name 是本机执行器（wrap-task 等）匹配登记项的稳定标识符，不是展示标题。
+	// RedactTitlesDeep 会把与 title 同名的 name 一起替换成 [redacted]，导致非桌面请求
+	// 查不到登记项、资源/时长/preapproved 全部退回兜底。这里只在脱敏前保存 name，脱敏后
+	// 恢复它；title 与其他自由文本仍按原规则脱敏。
+	registryNames := snapshotRegistryNames(generic)
 	apibase.RedactTitlesDeep(generic)
+	restoreRegistryNames(generic, registryNames)
 	if _, ok := generic["devices"]; ok {
 		generic["devices"] = map[string]any{"redacted": true}
 	}
@@ -43,5 +49,35 @@ func redactStateForExternal(body map[string]any) {
 	}
 	for k, v := range generic {
 		body[k] = v
+	}
+}
+
+// snapshotRegistryNames 保存 /api/state 中 registry[].name 的原值（缺失项留空）。
+func snapshotRegistryNames(generic map[string]any) []string {
+	items, ok := generic["registry"].([]any)
+	if !ok {
+		return nil
+	}
+	names := make([]string, len(items))
+	for i, item := range items {
+		if m, ok := item.(map[string]any); ok {
+			if s, ok := m["name"].(string); ok {
+				names[i] = s
+			}
+		}
+	}
+	return names
+}
+
+// restoreRegistryNames 把脱敏时被误替换的 registry[].name 恢复为标识符原值。
+func restoreRegistryNames(generic map[string]any, names []string) {
+	items, ok := generic["registry"].([]any)
+	if !ok || len(names) != len(items) {
+		return
+	}
+	for i, item := range items {
+		if m, ok := item.(map[string]any); ok {
+			m["name"] = names[i]
+		}
 	}
 }
