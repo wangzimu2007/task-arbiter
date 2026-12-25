@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T13:51:00+08:00",
+  "updatedAt": "2026-12-25T15:22:18+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T13:51:00+08:00",
-    "summary": "B-0 13:50 复测：live 1b1902d/access free; DryRun wrap-task 命中 registry→P1/preapproved/100min，无 409；真补跑 Daily-All 13:50:22 task-5e55ccd4/lease-022b2183 pid24728 running，预计~15:00完；等最终结果+ZZZ-Daily。",
-    "next": "等 B-0 Daily-All 最终结果/ZZZ-Daily；C0 batchId 回执；D-8 回执；18:05 checkpoint"
+    "at": "2026-12-25T15:22:18+08:00",
+    "summary": "B-0 13:50 补跑最終：registry 命中/P1/无409 确认。原神日常 14:08 failed（幽境危战 BossSelect 未配队，非 arbiter）；狗粮 14:52 success；ZZZ-Daily 15:12:58 success；B-1 改 bossNum=2+fightTeamName=火神 后 15:20:33 幽境危战 success。daily-verify 剩 2 项（崩铁待登录→B-2；锁定方案过期旧账）；arbiter 侧正常。",
+    "next": "registry bug 闭环；等 C0 batchId / D-8 回执；18:05 checkpoint"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2097,6 +2097,17 @@
       "b0Retest1350": {
         "at": "2026-12-25T13:50+08:00",
         "result": "health 1b1902d ok; canRun=True freeUntil 16:05; registry 48 name_redacted 0; Daily-All hit; DryRun wrap-task task-667404c8 / lease-9f1a86f1 exit0 no 409; priority=P1/P1, preapproved=True(registry), resources cpu1/foreground1/gpu1, duration100, kind=game; real catch-up task-5e55ccd4 / lease-022b2183 started 13:50:22 child pid 24728 running; run-status 20261225-135022-daily-all.json status=running; ETA ~15:00; B-0 will report final genshin/daily and ZZZ-Daily"
+      },
+      "b0FinalResult": {
+        "at": "2026-12-25T15:22+08:00",
+        "title": "13:50 补跑最终结果",
+        "schedule": "reg命中/P1/无409 confirmed; real run task-5e55ccd4/lease-022b2183",
+        "genshin_daily": "14:08:32 failed at 幽境危战 BossSelect (未配队→不换队→开始挑战无效×5; 体力False; 委托/奖励正常) → wake B-1 14:08:35 accepted first real; 狗粮 14:52 success; daily-all partial",
+        "zzz": "ZZZ-Daily 14:52:23→15:12:58 success (20.6min)",
+        "genshin_retry": "B-1 changed bossNum=2 + fightTeamName=火神 + 幽境危战.json → 15:13:18→15:20:33 幽境危战 success (435s, 体力True, 挑战成功×3, 浓缩×2+原粹20)",
+        "verify": "daily-verify 15:20:59 still attention 2 (was 4): 崩铁 1 real anomaly (04:05 差分宇宙#1 待登录, 待B-2) + 锁定方案过期 12.6 天 (old debt); 无运行判据/绝区零未运行 cleared; verify-genshin FAIL is V-62/V-63 old debt, business criteria OK (V-37 体力耗尽=1)",
+        "arbiter": "no new anomaly; rerun normal; B-0 record 2af24f8 at E:\\tools\\bgi-scan\\.handoff\\20261225-0840-b0-daily-verify-handle.md",
+        "status": "registry redaction fix validated end-to-end; game side residual unrelated"
       }
     }
   }
