@@ -1739,3 +1739,8 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 ### 2026-12-26 00:05（非谷时轻检查 · 只读）
 
 - 00:05 无新发现（health ok `1b1902d`；夜间 free，canRun=True freeUntil 09:00；leases=1/pending=1/running=1 为 C-core 新 runner 正常作业；expiredLeases=0；service Running；service.log 近200行无 panic/ERROR；E: 剩余 161.56GB）。备注：temp-change `a1-tempfree-20261225-1803` 已在 19:05:00 由 watchdog restored（check PASS）；C0 已切 C-core 新 runner（queue-owner=c-core，ccore_daemon/api 23:52 起；00:02 job failed 但 lease 正常 release，00:05:37 新 job task-12abb1f9 running）；R7 B8 仍停 17:57（通用对话授权存储层试验，无候选/分支）。
+
+
+### 2026-12-26 00:14（B-4 报 · 前台判据/失租重取）
+
+- [ ] P1 `internal/apibase/foreground.go` / `internal/api/tasks/mutate.go` — B-4 鸣潮自动化（task-74c41427 approved，pipeline pid 24188，game pid 68016 Client-Win64-Shipping.exe）在旧租约（holderPid 短命退出）被回收后重新 acquire 连续 409：`foreground_user_other`（isGame=false，因 ForegroundPatterns 未含 client-win64-shipping.exe）；idleSec=0（ok-ww 每秒 pydirect click 刷新 GetLastInputInfo）；takeover 被 `takeover_approval_required`（非 manual）；`foreground-grant` 只允许 pending，approved 的 task 不能 grant → **已批准非 manual 游戏任务失租后没有重取通路**。即使 isGame=true 仍 409 `foreground_user_playing`（isGame 只改错误码）。**临时绕行**：A-1 建 `away-a1-20261226-0014`（00:00–00:40 priority50，temp-change `a1-away-20261226-0014`，watchdog 00:40）让 ForegroundAway=true；但 network=1 被 task-017f1005/lease-0651d10d 占至 00:28:53，B-4 需等释放后普通 avoid 重取。**修法待用户确认**：客户端名字识游戏（只改错误码）+ approved game task 失租 reattach 专用通路（taskId+原批准+同前台PID/进程归属校验，不开放任意 takeover/不绕资源冲突）；idle 不简单忽略注入；未改代码。
