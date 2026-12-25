@@ -1734,3 +1734,8 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 ### 2026-12-25 18:05（非谷时轻检查 · 只读）
 
 - 18:05 无新发现（health ok `1b1902d`；temporary free block `tmpfree-a1-20261225-1803` 生效到 19:05；leases/pending/running=0；expiredLeases=0；service Running；service.log 近200行无 panic/ERROR；E: 剩余 161.79GB）。备注：R7 B8 17:57 更新到「通用对话授权」存储层试验（conversation.go/test，仍无候选/分支）；C0 的 作业守护.ps1/arbiter-batch-lease.ps1 12:44 已改、12:50 测试跑过，但运行中的守护仍是 12-22 的 pid 27896（未重启生效）→ 等 C0 回执/维护窗口。
+
+
+### 2026-12-26 00:05（非谷时轻检查 · 只读）
+
+- 00:05 无新发现（health ok `1b1902d`；夜间 free，canRun=True freeUntil 09:00；leases=1/pending=1/running=1 为 C-core 新 runner 正常作业；expiredLeases=0；service Running；service.log 近200行无 panic/ERROR；E: 剩余 161.56GB）。备注：temp-change `a1-tempfree-20261225-1803` 已在 19:05:00 由 watchdog restored（check PASS）；C0 已切 C-core 新 runner（queue-owner=c-core，ccore_daemon/api 23:52 起；00:02 job failed 但 lease 正常 release，00:05:37 新 job task-12abb1f9 running）；R7 B8 仍停 17:57（通用对话授权存储层试验，无候选/分支）。
