@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T00:50:55+08:00",
+  "updatedAt": "2026-12-26T00:54:07+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T00:50:55+08:00",
-    "summary": "A-7 回：restore guard 已加（game lease/freeReal<20.5/arbiter 不可达→skip；实测 skip；main 08ba247）；vramGB 缺失根因 ccore_daemon 0.0 or None→None，已发 C0 修。A-1 决定并实现 runtime-batch vramGB 守卫 main 1ba9914：create 400、旧 approved acquire 409 vram_declaration_required；全量测试 pass；与 3b567a5 一起待 B-4 lease 01:29 后部署。",
-    "next": "等 B-4 lease 清场自动部署（3b567a5+1ba9914）；等 A-7 真正 GPU 正例 / C0/C0 vramGB 实施"
+    "at": "2026-12-26T00:54:07+08:00",
+    "summary": "C0 回：vramGB=0.0默认会被headroom误杀（21/22GB）；A-1 定 A+C：runtime-batch 非exclusive 豁免2GB headroom（need≤freeReal），其他/ exclusive不变；main 82f1ad3/e60b5de，测试+全量53.6s pass；已提交C0（al24-448191），要求01:29前把默认改回实测峰值；否则1ba9914 400/409，改不完回我推迟部署。后台job仍等B-4 lease。",
+    "next": "等 C0 确认改默认 before 01:29 / 后台部署 82f1ad3 → 校验"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2157,6 +2157,18 @@
         "summary": "A7 _vram.ps1 Restore-VramPrep guard: skip if lease.foreground>0 or kind=game, or ledger.vram.freeRealGB<20.5, or arbiter unreachable; VRAM_RESTORED_SKIPPED_GUARD; tested skip with game lease task-0ebf5250; Basalt restore pwsh Hidden; main 08ba247; real GPU positive pending",
         "rootCause": "ccore_daemon.RunnerDaemon(lease_vram_gb=0.0) overwrote job vramGB to None via 0.0 or None; sent C0 fix; tests",
         "a1Guard": "main 1ba9914: runtime-batch GPU create requires vramGB>0 (400 invalid_param); legacy approved acquire 409 vram_declaration_required; tests; full go test 57.7s/vet/build pass; merge main; deploy pending same background job (lease-5fb318d2 until 01:29:29)"
+      },
+      "c0HeadroomDecision": {
+        "at": "2026-12-26T00:54:07+08:00",
+        "requestId": "al24-4481913556f34d13b958e3ea094700d2",
+        "messageId": "d6e71ad4-408b-4520-8b72-a433c1725381",
+        "decision": "A+C",
+        "detail": "runtime-batch non-exclusive headroom 0 (need<=freeReal); other kinds 2GB; exclusive 0.5; vramGB measured peak (job.vramGB else needMiB/1024), no fudge; no exclusive default",
+        "commit": "e60b5de",
+        "main": "82f1ad3",
+        "tests": "TestRuntimeBatchHeadroomExemption (21<=21.3 pass,22 rejected,image21 rejected, exclusive21+0.5 rejected,14 at13.8 rejected); full go test 53.6s vet build pass",
+        "deadline": "C0 must change default 0.0 -> measured before 01:29 deploy; otherwise 1ba9914 guard 400/409; if not, tell A1 to delay",
+        "note": "C0 temporarily set default 0.0 and restarted runner 46244 to keep queue alive; two-phase code/tests retained"
       }
     }
   },
