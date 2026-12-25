@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T18:03:34+08:00",
+  "updatedAt": "2026-12-25T18:05:34+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T18:03:34+08:00",
-    "summary": "用户问现在能否临时free批准：18:02 reserved, canRun=false, pending0/leases0。A-1 使用一次性 calendar free block (tmpfree-a1-20261225-1803, 18:00–19:05, priority50) 覆盖保留段；temp-change 登记+OS watchdog 19:05；check PASS；canRun=True/freeUntil19:05；全局 reserved 未改。",
-    "next": "19:05 自动失效/清理；可提前 Rollback；18:05 checkpoint 将照常"
+    "at": "2026-12-25T18:05:34+08:00",
+    "summary": "18:05 检查点+轻检查：health 1b1902d；temp free tmpfree 到19:05；leases/pending/running=0；service Running log clean E:161.79GB；18:05无新发现→PENDING-FIXES。R7 B8 17:57 更新到通用对话授权存储层试验（conversation.go/test/预览；无真实身份/HTTP；无分支/提交/候选）；C0 守护脚本12:44已改、测试12:50-13:05，但运行守护仍是12-22旧pid27896→未重启生效/无回执。main docs-only 不部署。",
+    "next": "19:05 临时free自动失效；等 C0 guardian 重启回执/D8回执/R7 B8 候选；00:05 checkpoint"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -837,23 +837,26 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-25T12:05:34+08:00",
-    "kind": "scheduled-12:05",
+    "at": "2026-12-25T18:05:34+08:00",
+    "kind": "scheduled-18:05",
     "date": "2026-12-25",
-    "health": "ok/fb5f44a",
-    "mode": "reserved",
-    "canRun": false,
+    "health": "ok/1b1902d",
+    "mode": "available",
+    "access": "tempFree active until 19:05 (tmpfree-a1-20261225-1803 priority50)",
+    "canRun": true,
+    "freeUntil": "2026-12-25T19:05:00+08:00",
     "leases": 0,
     "pending": 0,
     "running": 0,
     "expiredLeases": 0,
     "service": "TaskArbiterV2 Running",
-    "diskFreeGB": 160.68,
+    "diskFreeGB": 161.79,
     "logRecentErrors": 0,
-    "deploy": "skipped: live fb5f44a current; main d10c9e1 docs-only; no product diff",
-    "lightCheck": "12:05 无新发现（PENDING-FIXES appended, 12:05 commit d10c9e1）",
-    "r7": "B8 files still 12:47; no new candidate; B8 no progress",
-    "incident": "早间 Runtime-Batch-Auto 待批刷屏已清（pending=14→0）；11:14 edit job ran then failed insufficient VRAM (832 MiB), lease released ok; guard idle; no new pending; root cause guard retry fallback batchId time-based (待修)",
+    "deploy": "skipped: live 1b1902d is deployed product; main 4f6015b docs-only",
+    "lightCheck": "18:05 无新发现（PENDING-FIXES appended）",
+    "r7": "B8 updated 17:57: general conversation authorization store stage: src/internal/store/conversation.go + conversation_test.go + Conversation.html/conversation-check.cjs, evidence/conversation-*; synthetic identities/lease; no HTTP/real identity; no branch/commit/candidate; G1-G7 incomplete",
+    "c0": "guardian scripts modified 12:44 + test 12:50-13:05 (C0), but running guard pid 27896 still from 12-22 -> not restarted/effective yet; no receipt yet",
+    "d8": "no reply yet",
     "action": "observe + light check only; no acquire/no test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
