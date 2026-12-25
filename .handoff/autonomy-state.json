@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T18:05:34+08:00",
+  "updatedAt": "2026-12-26T00:06:05+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T18:05:34+08:00",
-    "summary": "18:05 检查点+轻检查：health 1b1902d；temp free tmpfree 到19:05；leases/pending/running=0；service Running log clean E:161.79GB；18:05无新发现→PENDING-FIXES。R7 B8 17:57 更新到通用对话授权存储层试验（conversation.go/test/预览；无真实身份/HTTP；无分支/提交/候选）；C0 守护脚本12:44已改、测试12:50-13:05，但运行守护仍是12-22旧pid27896→未重启生效/无回执。main docs-only 不部署。",
-    "next": "19:05 临时free自动失效；等 C0 guardian 重启回执/D8回执/R7 B8 候选；00:05 checkpoint"
+    "at": "2026-12-26T00:06:05+08:00",
+    "summary": "00:05 检查点+轻检查：health 1b1902d；夜间free canRun=True到09:00；temp-free 19:05 watchdog restored PASS；leases=1/pending=1/running=1 为 C-core 新 runner 作业；service/log clean；E:161.56GB；00:05 无新发现→PENDING-FIXES。C0 已切 C-core runner（queue-owner=c-core）；R7 B8 仍停17:57；main docs-only 不部署。",
+    "next": "等 C0 C-core rollout 回执/D8回执/R7 B8 候选；12:05 checkpoint"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -837,27 +837,26 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-25T18:05:34+08:00",
-    "kind": "scheduled-18:05",
-    "date": "2026-12-25",
+    "at": "2026-12-26T00:06:05+08:00",
+    "kind": "scheduled-00:05",
+    "date": "2026-12-26",
     "health": "ok/1b1902d",
     "mode": "available",
-    "access": "tempFree active until 19:05 (tmpfree-a1-20261225-1803 priority50)",
     "canRun": true,
-    "freeUntil": "2026-12-25T19:05:00+08:00",
-    "leases": 0,
-    "pending": 0,
-    "running": 0,
+    "freeUntil": "2026-12-26T09:00:00+08:00",
+    "leases": 1,
+    "pending": 1,
+    "running": 1,
     "expiredLeases": 0,
     "service": "TaskArbiterV2 Running",
-    "diskFreeGB": 161.79,
+    "diskFreeGB": 161.56,
     "logRecentErrors": 0,
-    "deploy": "skipped: live 1b1902d is deployed product; main 4f6015b docs-only",
-    "lightCheck": "18:05 无新发现（PENDING-FIXES appended）",
-    "r7": "B8 updated 17:57: general conversation authorization store stage: src/internal/store/conversation.go + conversation_test.go + Conversation.html/conversation-check.cjs, evidence/conversation-*; synthetic identities/lease; no HTTP/real identity; no branch/commit/candidate; G1-G7 incomplete",
-    "c0": "guardian scripts modified 12:44 + test 12:50-13:05 (C0), but running guard pid 27896 still from 12-22 -> not restarted/effective yet; no receipt yet",
-    "d8": "no reply yet",
-    "action": "observe + light check only; no acquire/no test/no deploy"
+    "deploy": "skipped: main 2f7a0df docs-only; live 1b1902d product",
+    "lightCheck": "00:05 无新发现（PENDING-FIXES appended）",
+    "tempFree": "restored by watchdog at 19:05:00; check-temp-change PASS",
+    "r7": "B8 unchanged since 17:57 (conversation-stage); no candidate/branch; G1-G7 incomplete",
+    "c0": "legacy guardian replaced by C-core runner: queue-owner=c-core (23:52:58 pid60928); ccore_daemon.py/ccore_api_v0.py/ccore_legacy_worker.py; 00:02 job failed but lease released ok; 00:05:37 task-12abb1f9/lease-95917618 running; pending1",
+    "action": "observe + light check; no acquire/no test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
   "safetySuspension": {
