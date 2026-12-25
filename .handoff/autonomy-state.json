@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T06:57:17+08:00",
+  "updatedAt": "2026-12-26T07:00:48+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T06:57:17+08:00",
-    "summary": "06:57 pending task-74ee926d 经用户授权删除(pending=0)；现 active game lease task-ea60d0d2 到 08:05:03；新后台 job pwsh-b0b097fe98be4dd9 等清场部署 main 0678621；C0 默认仍0.0 已 wake 要求08:05前改，job 给15分钟宽限。",
-    "next": "08:05 后 job 自动部署→读输出/校验→回 B-4/C0；C0 改默认"
+    "at": "2026-12-26T07:00:48+08:00",
+    "summary": "A-7 报 adopt 404（mtp/512k 缺 manifest；Inkling id/healthModel；脚本传 health.max_context 数值）。A-1 补 2 manifest（含数值 context 别名）+ adopt/release health/context 别名解析，main f623217，全量 pass；live GET 已见 7 条；已通知 A7 mtp/512k 可现试、Inkling 等08:05部署；Adopt holder 快测快放。部署 job 等 game lease 到08:05。",
+    "next": "等 A7 adopt→release 正例；08:05 后部署 f623217（含manifest/别名+3b567a5+1ba9914+e60b5de）→校验"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2179,6 +2179,15 @@
         "c0Default": "ccore_daemon.py mtime 00:50:38 still lease_vram_gb=0.0; woken 06:57 a1-c0-vram-default-urgent-20261226-0657 msg 88f37c43",
         "plan": "job waits gate; if c0 default still 0.0 waits 15min; then WARN and deploy per user authorization; verify health commit + registry"
       }
+    },
+    "localModelsAdoptManifest20261226": {
+      "at": "2026-12-26T07:00:48+08:00",
+      "reportedBy": "A-7",
+      "symptom": "adopt qwen4-abliterated-262k-mtp -> 404 model_not_found; after End -> 409 secondary; no arbiterTaskId/LeaseId; Inkling healthModel != id; start-detached sends model=/health model and context=/health max_context (262144/524288/65536), old adopt matched only manifest id + context name",
+      "fix": "main f623217: new manifests qwen4-abliterated-262k-mtp/512k (contexts include name+numeric alias; vram 22.7 placeholder), resolveLocalModel (id or healthModel), resolveLocalModelContext (name or max_context numeric); adopt+release use; tests; full go test 51.4s/vet/build pass",
+      "live": "GET /api/local-models now 7 models includes both; no reload needed (per-request read); old live 1b1902d accepts mtp/512k with numeric context; Inkling alias needs deploy",
+      "a7Notified": "246cf91d-0f73-46ae-a513-99a656752171 (request a1-a7-local-models-manifest-ready-20261226-0702)",
+      "pending": "A7 real adopt->exact release positive; deploy at ~08:05 after game lease"
     }
   },
   "tempFree": {
