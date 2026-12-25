@@ -1729,3 +1729,8 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验**：延续。
 - [ ] **P2 HSR-Daily-Grind 失败两次**（12-23）：属游戏域，只读观察未处理。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+
+### 2026-12-25 18:05（非谷时轻检查 · 只读）
+
+- 18:05 无新发现（health ok `1b1902d`；temporary free block `tmpfree-a1-20261225-1803` 生效到 19:05；leases/pending/running=0；expiredLeases=0；service Running；service.log 近200行无 panic/ERROR；E: 剩余 161.79GB）。备注：R7 B8 17:57 更新到「通用对话授权」存储层试验（conversation.go/test，仍无候选/分支）；C0 的 作业守护.ps1/arbiter-batch-lease.ps1 12:44 已改、12:50 测试跑过，但运行中的守护仍是 12-22 的 pid 27896（未重启生效）→ 等 C0 回执/维护窗口。
