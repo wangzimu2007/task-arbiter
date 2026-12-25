@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T00:06:05+08:00",
+  "updatedAt": "2026-12-26T00:13:36+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T00:06:05+08:00",
-    "summary": "00:05 检查点+轻检查：health 1b1902d；夜间free canRun=True到09:00；temp-free 19:05 watchdog restored PASS；leases=1/pending=1/running=1 为 C-core 新 runner 作业；service/log clean；E:161.56GB；00:05 无新发现→PENDING-FIXES。C0 已切 C-core runner（queue-owner=c-core）；R7 B8 仍停17:57；main docs-only 不部署。",
-    "next": "等 C0 C-core rollout 回执/D8回执/R7 B8 候选；12:05 checkpoint"
+    "at": "2026-12-26T00:13:36+08:00",
+    "summary": "B-4 报鸣潮自动化失租后 acquire 409：确认 isGame=false (ForegroundPatterns 无 client-win64-shipping.exe) 但 isGame true 仍 foreground_user_playing；takeover 要 manual，foreground-grant 仅 pending → approved 非manual 游戏任务无重取通路（设计缺口）。已建临时 away 窗 away-a1-20261226-0014 (00:00–00:40, priority50, watchdog) 让 ForegroundAway=true；但 network 槽被 task-017f1005/lease-0651d10d 占至00:28:53，已告 B-4 等释放后普通 avoid 重取 task-74c41427。未改代码/未放宽安全边界；长期 reattach 修法待用户确认。",
+    "next": "等 B-4 00:29-00:40 重取结果；00:40 away watchdog 删块"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2111,6 +2111,23 @@
         "arbiter": "no new anomaly; rerun normal; B-0 record 2af24f8 at E:\\tools\\bgi-scan\\.handoff\\20261225-0840-b0-daily-verify-handle.md",
         "status": "registry redaction fix validated end-to-end; game side residual unrelated"
       }
+    },
+    "foregroundReattachGap20261226": {
+      "reportedBy": "B-4 session-ab1d150d",
+      "at": "2026-12-26T00:13:36+08:00",
+      "status": "workaround_window_active_pending_acquire",
+      "summary": "B-4 game auto task-74c41427 approved, pipeline 24188, game 68016; old lease revoked after short-lived holder exit; reacquire 409 foreground_user_other (isGame false for client-win64-shipping.exe), idle 0 (ok-ww clicks), takeover needs manual, foreground-grant pending-only -> approved non-manual game task has no reattach path; isGame=true alone still foreground_user_playing",
+      "workaround": {
+        "awayBlock": "away-a1-20261226-0014",
+        "window": "2026-12-26 00:00-00:40",
+        "priority": 50,
+        "tempChange": "a1-away-20261226-0014",
+        "watchdog": "00:40:00",
+        "currentAway": "active 00:00-00:40",
+        "blocker": "lease-0651d10d task-017f1005 cpu1+network1 until 00:28:53; network capacity 1 -> wait release then normal avoid acquire task-74c41427",
+        "messageId": "7b9d5e2b-d21a-409e-8b8c-05797c5a5f66"
+      },
+      "proposedFix": "recognize client-win64-shipping.exe as game (error-code only) + approved game task reattach/retry path bound to taskId/original approval/same foreground PID or process ownership; no arbitrary takeover/resource bypass; idle injection exclusion risky; needs user confirmation; no code changed"
     }
   },
   "tempFree": {
