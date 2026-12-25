@@ -21,6 +21,7 @@ type ForegroundReport struct {
 	PID           int       `json:"pid,omitempty"`
 	Process       string    `json:"process,omitempty"`
 	Title         string    `json:"title,omitempty"`
+	Path          string    `json:"path,omitempty"`
 	SessionID     uint32    `json:"sessionId,omitempty"`
 	Source        string    `json:"source,omitempty"`
 	Locked        bool      `json:"locked,omitempty"`
@@ -38,6 +39,7 @@ const ForegroundTTL = 5 * time.Second
 func (s *Server) SetForegroundReport(rep ForegroundReport) {
 	rep.Process = strings.ToLower(strings.TrimSpace(rep.Process))
 	rep.Title = strings.TrimSpace(rep.Title)
+	rep.Path = strings.ToLower(strings.TrimSpace(rep.Path))
 	if rep.Source == "" {
 		rep.Source = "desktop"
 	}
@@ -181,17 +183,38 @@ func (s *Server) ApplyForegroundReport(p *core.ProbeResult) {
 	p.ForegroundPID = rep.PID
 	p.ForegroundProcess = strings.ToLower(strings.TrimSpace(rep.Process))
 	p.ForegroundTitle = strings.TrimSpace(rep.Title)
+	p.ForegroundPath = strings.ToLower(strings.TrimSpace(rep.Path))
 	p.ForegroundSessionID = rep.SessionID
-	proc := strings.TrimSuffix(strings.ToLower(p.ForegroundProcess), ".exe")
 	patterns := s.ForegroundPatterns
 	if len(patterns) == 0 {
 		patterns = p.Foreground
 	}
+	if foregroundGameMatch(p.ForegroundProcess, p.ForegroundTitle, p.ForegroundPath, patterns) {
+		p.ForegroundIsGame = true
+	}
+}
+
+// foregroundGameMatch 判定前台窗口是否游戏：模式可匹配进程名（兼容原逻辑）、
+// 窗口标题或完整安装路径。后两者用于进程名随版本变化的游戏（如鸣潮 4.0 的
+// Client-Win64-Shipping.exe，路径含 Wuthering Waves、标题「鸣潮」）。
+func foregroundGameMatch(process, title, path string, patterns []string) bool {
+	proc := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(process)), ".exe")
+	tt := strings.ToLower(strings.TrimSpace(title))
+	pp := strings.ToLower(strings.TrimSpace(path))
 	for _, g := range patterns {
 		gg := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(g)), ".exe")
-		if gg != "" && (strings.Contains(proc, gg) || strings.Contains(gg, proc)) {
-			p.ForegroundIsGame = true
-			break
+		if gg == "" {
+			continue
+		}
+		if proc != "" && (strings.Contains(proc, gg) || strings.Contains(gg, proc)) {
+			return true
+		}
+		if tt != "" && strings.Contains(tt, gg) {
+			return true
+		}
+		if pp != "" && strings.Contains(pp, gg) {
+			return true
 		}
 	}
+	return false
 }

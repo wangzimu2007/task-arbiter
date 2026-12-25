@@ -52,6 +52,7 @@ type ProbeResult struct {
 	ForegroundPID       int
 	ForegroundProcess   string
 	ForegroundTitle     string
+	ForegroundPath      string
 	ForegroundSessionID uint32
 	ForegroundIsGame    bool
 	// ForegroundIdleSec / ForegroundLocked 来自用户会话 provider，用于“用户空闲”判定。

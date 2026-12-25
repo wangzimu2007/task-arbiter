@@ -44,10 +44,10 @@ func ForegroundWindowNow() ForegroundWindowInfo {
 	if pid == 0 {
 		return ForegroundWindowInfo{At: now}
 	}
-	name := foregroundProcessName(pid)
+	name, path := foregroundProcessIdentity(pid)
 	title := foregroundWindowTitle(hwnd)
 	return ForegroundWindowInfo{
-		OK: true, PID: pid, Process: name, Title: title,
+		OK: true, PID: pid, Process: name, Path: path, Title: title,
 		SessionID: processSessionID(pid), IdleSec: idle, Locked: locked, At: now,
 	}
 }
@@ -94,18 +94,27 @@ func inputDesktopLocked() bool {
 	return false
 }
 
-func foregroundProcessName(pid uint32) string {
+// foregroundProcessIdentity 返回可见前台窗口所属进程的小写 exe 名与完整路径。
+// 路径用于按安装目录识别进程名会随版本变化的游戏（例如鸣潮的
+// Client-Win64-Shipping.exe）；所有比较都在调用方做小写归一。
+func foregroundProcessIdentity(pid uint32) (string, string) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
 	var buf [windows.MAX_PATH]uint16
 	size := uint32(len(buf))
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err != nil {
-		return ""
+		return "", ""
 	}
-	return strings.ToLower(filepath.Base(windows.UTF16ToString(buf[:size])))
+	full := strings.ToLower(windows.UTF16ToString(buf[:size]))
+	return strings.ToLower(filepath.Base(full)), full
+}
+
+func foregroundProcessName(pid uint32) string {
+	name, _ := foregroundProcessIdentity(pid)
+	return name
 }
 
 const (

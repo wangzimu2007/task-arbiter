@@ -10,7 +10,10 @@ import (
 // 注意：探针的实现是把 tasklist 的全部进程名与这些模式做包含匹配，因此它回答的是
 // 「这些游戏进程是否在跑」，不是严格的 Windows 当前前台窗口；真正的前台 PID 由
 // ScanProcesses 的 GetForegroundWindow 逻辑标记。
-var defaultForegroundPatterns = []string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail"}
+// wuthering / wuthering waves / 鸣潮 / client-win64-shipping：鸣潮 4.0 实际进程名为
+// Client-Win64-Shipping.exe，仅按 exe 名会漏；ApplyForegroundReport 会同时匹配
+// 窗口标题与安装路径（含 Wuthering Waves / 鸣潮），未来版本改 exe 名仍可识别。
+var defaultForegroundPatterns = []string{"yuanshen", "genshinimpact", "zenlesszonezero", "starrail", "wuthering", "wuthering waves", "鸣潮", "client-win64-shipping"}
 
 // DefaultForegroundPatterns 返回生效的前台进程模式：
 //   - 环境变量 ARBITER_FOREGROUND_PATTERNS（逗号/分号分隔，大小写不敏感）优先；

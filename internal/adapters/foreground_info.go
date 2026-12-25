@@ -10,6 +10,7 @@ type ForegroundWindowInfo struct {
 	OK        bool
 	PID       uint32
 	Process   string
+	Path      string
 	Title     string
 	SessionID uint32
 	IdleSec   int64

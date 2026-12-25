@@ -35,7 +35,7 @@ func (a *App) startForegroundReporter() {
 			info := adapters.ForegroundWindowNow()
 			body, err := json.Marshal(map[string]any{
 				"ok": info.OK, "pid": info.PID, "process": info.Process,
-				"title": info.Title, "sessionId": info.SessionID,
+				"title": info.Title, "path": info.Path, "sessionId": info.SessionID,
 				"source": "desktop", "sampledAt": info.At,
 				"idleSec": info.IdleSec, "locked": info.Locked,
 				"providerToken": providerToken,
