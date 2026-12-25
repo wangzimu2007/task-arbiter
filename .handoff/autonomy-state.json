@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T12:57:56+08:00",
+  "updatedAt": "2026-12-25T13:05:50+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -438,15 +438,15 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "4b1decb",
-    "lastDeployAt": "2026-12-22T22:42:55+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-gpudisplay-20261222-2242.exe",
-    "lastDeployPrevCommit": "c88989a",
+    "lastDeployCommit": "1b1902d",
+    "lastDeployAt": "2026-12-25T13:05:50+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-registry-redact-20261225-130515.exe",
+    "lastDeployPrevCommit": "fb5f44a",
     "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 收尾复核 S1-A/B/C1-A/C2-A 后按 AUTONOMY 前置：删前备份+固定筛选/非空IDs+隔离验证）；部署记录 20261217-1350-部署-R1收尾.md",
     "backupIntermediate": "deploy-artifacts\\arbiter-before-gpuobs-r2-20261220-1523.exe",
     "oldScriptBackup": "deploy-artifacts\\gpu-process-memory-before-gpuobs-e1e02cd.ps1",
-    "deployRecord": ".handoff\\20261222-2245-部署-GPU显示口径修复.md",
-    "pendingDeploy": null,
+    "deployRecord": ".handoff\\20261225-1305-部署-registry-name脱敏.md",
+    "pendingDeploy": [],
     "lastDesktopUpdateAt": "2026-12-22T22:45:53+08:00",
     "lastDesktopCommit": "6e66f1b",
     "lastDesktopSha256": "EB3930C3BD075CB1E160F182021D19C96736A6DEED8A3964E0480B5A984F00FF",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T12:57:56+08:00",
-    "summary": "B-0 报 /api/state 非桌面 registry.name 脱敏 bug：复现 31/48 name 被遮；修 state_redact.go 恢复 registry.name（title仍脱敏）+回归；main 560a36e/ docs fb365ca；全量 go test 45.2s/vet/build pass；已发 B-0/D-8/R7（R7 queue-only）；已写 PENDING-FIXES；待部署——lease task-e12b0952 (C0测试) 挡闸，后台 job 等清场自动部署校验。",
-    "next": "等后台部署 job 完成→写部署回执/state；回用户"
+    "at": "2026-12-25T13:05:50+08:00",
+    "summary": "B-0 报 registry.name 脱敏 bug：已修 560a36e→main 1b1902d，通过全量 go test 45.2s/vet/build；13:05:15 gate clear（C0 verify lease 结束）→备份→deploy -SkipDesktop -Force 成功（新 pid 44848，健康 1b1902d）；复验非桌面 registry 48 条 0 条 name 被遮、Daily-All 匹配 1（P1/preapproved/duration100，title仍遮）；已写部署回执/state；已回 B-0/D-8/R7（R7 queue-only）。后台脚本短哈希误报 DEPLOY_FAILED，人工确认未回滚。",
+    "next": "通知 B-0 已部署/可复测；等 B-0 13:50 补跑；C0 batchId 修复回执；后续 P2 文案/yield/D-8"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2059,7 +2059,7 @@
       }
     },
     "registryNameRedaction20261225": {
-      "status": "fixed_merged_pending_deploy",
+      "status": "fixed_deployed_verified",
       "reportedBy": "B-0 session-a828172c via AgentLink",
       "bug": "non-desktop /api/state redacts registry.name (31/48: 30 [redacted]+1 [redacted]-Manual); wrap-task name match fails -> P2/30 fallback; 04:10 Daily-All 409",
       "rootCause": "apibase.RedactTitlesDeep substring replaces title values across entire state incl registry.name",
@@ -2082,7 +2082,13 @@
       "followups": [
         "blocked_by_non_yieldable detail wording; all-or-nothing yield",
         "D-8 download task-aaf8651d cpu:1+network:1 declared; sent to D-8"
-      ]
+      ],
+      "deployedCommit": "1b1902d",
+      "deployedAt": "2026-12-25T13:05:50+08:00",
+      "backup": "deploy-artifacts\\arbiter-before-registry-redact-20261225-130515.exe",
+      "verify": "health ok=true commit=1b1902d pid=44848; non-desktop state registry=48 name_with_redacted=0 Daily-All matches=1 (P1/preapproved/duration100; title [redacted]); leases/pending/running=0; service Running",
+      "falseAlarm": "background wait script compared full target to short health commit -> printed DEPLOY_FAILED after successful deploy; manually verified commit prefix equal; no rollback",
+      "deployLog": ".handoff\\20261225-registry-redact-deploy-wait.log"
     }
   }
 }
