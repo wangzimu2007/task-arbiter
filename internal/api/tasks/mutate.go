@@ -106,6 +106,24 @@ func validateResourceGB(name string, v *float64) error {
 	return nil
 }
 
+// runtimeBatchMissingVram 判断一个 runtime-batch 的 GPU 任务是否未声明显存峰值。
+// runtime-batch 由 C-core 媒体作业提交；Admit 只在 VramGB>0 时比较显存余量，
+// 所以 GPU runtime-batch 必须显式带 vramGB（job 的真实峰值），不能缺省为 0。
+func runtimeBatchMissingVram(kind string, resources map[string]int, vramGB *float64) bool {
+	if !strings.EqualFold(strings.TrimSpace(kind), "runtime-batch") {
+		return false
+	}
+	if vramGB != nil && *vramGB > 0 {
+		return false
+	}
+	for k, n := range resources {
+		if n > 0 && strings.HasPrefix(strings.ToLower(k), "gpu") {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	var req taskReq
 	if !s.Decode(w, r, &req) {
@@ -180,6 +198,13 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, errBody("invalid_param", err.Error()))
 			return
 		}
+	}
+	// runtime-batch 是 C-core 媒体作业的通用 kind；声明 GPU 却不带 vramGB 会让
+	// Admit 的显存闸门看到 0 而放行（B-4 2026-12-26：14.3GB 需求与 10GB 游戏并存）。
+	// 这里在入口直接拒，要求提交方按 job 真实峰值声明 vramGB；非 runtime-batch 不变。
+	if runtimeBatchMissingVram(req.Kind, req.Resources, req.VramGB) {
+		writeJSON(w, http.StatusBadRequest, errBody("invalid_param", "kind=runtime-batch 且声明 GPU 时必须提供 vramGB>0（按 job 峰值；不要用 0 绕过显存准入）"))
+		return
 	}
 	dur := 30
 	if req.DurationMin != nil {
@@ -637,6 +662,14 @@ func (s *Server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 				return http.StatusConflict, map[string]any{
 					"error": "not approved", "status": string(t.Status),
 				}
+			}
+		}
+		// 兼容 2026-12-26 之前已创建/已批准的旧 runtime-batch：它们没有 vramGB，
+		// 若继续放行会重新打开“无显存声明”的绕过口；领取时拒绝并要求重建（带 vramGB）。
+		if runtimeBatchMissingVram(t.Kind, t.Resources, t.VramGB) {
+			return http.StatusConflict, map[string]any{
+				"error": "vram_declaration_required", "code": "vram_declaration_required",
+				"detail": "runtime-batch 声明 GPU 但任务未带 vramGB；请重建任务并按 job 峰值填写 vramGB（旧任务不再放行）",
 			}
 		}
 		// T24 任务队列 DAG 的三道闸（都在批准之后、资源判定之前，错误码各自独立）：
