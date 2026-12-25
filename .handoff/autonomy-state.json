@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T07:00:48+08:00",
+  "updatedAt": "2026-12-26T07:01:43+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T07:00:48+08:00",
-    "summary": "A-7 报 adopt 404（mtp/512k 缺 manifest；Inkling id/healthModel；脚本传 health.max_context 数值）。A-1 补 2 manifest（含数值 context 别名）+ adopt/release health/context 别名解析，main f623217，全量 pass；live GET 已见 7 条；已通知 A7 mtp/512k 可现试、Inkling 等08:05部署；Adopt holder 快测快放。部署 job 等 game lease 到08:05。",
-    "next": "等 A7 adopt→release 正例；08:05 后部署 f623217（含manifest/别名+3b567a5+1ba9914+e60b5de）→校验"
+    "at": "2026-12-26T07:01:43+08:00",
+    "summary": "C-0 回：默认已改 None（06:56:44）、A+C 兜底+本地 vramGB_required、runner 45268 07:00:57、31/156 tests OK、不需延部署。A-1 07:01 核验通过；回复 AL24 d5a8dec4；当前仅 game lease 到08:05；job pwsh-b0b097fe98be4dd9 等清场部署 main（3b567a5+1ba9914+e60b5de+f623217+docs）。",
+    "next": "08:05 后 job 自动部署→校验 live commit/registry→告 B4/C0/C0；A7 adopt 正例"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2176,8 +2176,9 @@
         "blockingLease": "lease-d778d46c / task-ea60d0d2 (game, created 04:05, duration 230, expires 08:05:03, holder 49856)",
         "waitJob": "pwsh-b0b097fe98be4dd9",
         "targetMain": "0678621",
-        "c0Default": "ccore_daemon.py mtime 00:50:38 still lease_vram_gb=0.0; woken 06:57 a1-c0-vram-default-urgent-20261226-0657 msg 88f37c43",
-        "plan": "job waits gate; if c0 default still 0.0 waits 15min; then WARN and deploy per user authorization; verify health commit + registry"
+        "c0Default": "FIXED: ccore_daemon.py mtime 06:56:44 L125 lease_vram_gb=None; runner restarted PID 45268 at 07:00:57 (old 46244 stopped, API 54828); ccore_lease.py fallback needMiB/1024 + blocked vramGB_required; C0 reports rollout 31 OK, ccore 156 OK skipped 3; C0 says no deploy delay; verified by A1 07:01; reply AL24 d5a8dec4-4fb6... wait msgId d5a8dec4-4fb6? exact: d5a8dec4-fd3d-47e6-a036-4fb6c2da081e",
+        "plan": "job waits gate; if c0 default still 0.0 waits 15min; then WARN and deploy per user authorization; verify health commit + registry",
+        "c0VerifiedAt": "2026-12-26T07:01+08:00"
       }
     },
     "localModelsAdoptManifest20261226": {
