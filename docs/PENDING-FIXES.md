@@ -1778,3 +1778,12 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] **pending 清理**：`task-74ee926d`（23:36 的「更新 csk-GH v1.7.3.7 与 Focalors V1.2.0 备份并设每天社区检测」，file/cpu+foreground+network）卡部署闸门；用户 06:56 明确授权删除，A-1 06:57 `POST /api/tasks/delete` → `{"ok":true}`，pending=0。不执行该任务，仅取消待批。
 - [ ] **部署仍等 active lease**：`task-ea60d0d2` / `lease-d778d46c`（game，04:05 起，duration 230，租约到 **08:05:03**，holder 49856）——不能打断。新后台 job **pwsh-b0b097fe98be4dd9** 等 gate（leases/pending/running=0）→ 若 C0 `lease_vram_gb` 仍 0.0 等 15 分钟 → 仍零记 WARN 后按用户授权部署 → 备份/校验 health commit + registry。目标 main `0678621`（`3b567a5`+`1ba9914`+`e60b5de`）。
 - [ ] **C0 默认仍 0.0**：`ccore_daemon.py` mtime 00:50:38，`lease_vram_gb=0.0` 未改；已 wake C0（`a1-c0-vram-default-urgent-20261226-0657`，msg 88f37c43…），要求 08:05 前改实测峰值；否则 `1ba9914` 守卫会 400/409。A-1 新 job 会等待最多 15 分钟，之后仍部署并再催 C0。
+
+
+### 2026-12-26 07:02（A-7 真机 adopt 404 → 补 manifest + adopt/release 别名解析）
+
+- [x] P1 **manifest 补齐** main `f623217`：新增 `config/local-models/qwen4-abliterated-262k-mtp.json`、`qwen4-abliterated-512k.json`。healthModel 分别为 `qwen4-abliterated-262k-mtp` / `qwen4-abliterated-512k`；contexts 各放名字+数值别名（`262k`+`262144`、`512k`+`524288`）以兼容 A7 start-detached 传 health.max_context；vramPeakGB 22.7（512K bench loaded 22,992MiB≈22.45GiB；待实测校准）；startScript/stopScript 对应。**catalog 每请求重读，无需 reload/重启**；GET `/api/local-models` 已见 7 条含两者。
+- [x] P1 **adopt/release 别名解析** main `f623217`：`internal/api/local_models.go` 新增 `resolveLocalModel`（manifest id 或 healthModel）与 `resolveLocalModelContext`（context 名或健康 `max_context` 数字）；`local_models_adopt.go` adopt/release 使用；新增 `local_models_adopt_alias_test.go`（Inkling `Inkling-2-Mini-Unbound`+`65536`→id/default；mtp `262144`；release 用 health 别名）。全量 go test 51.4s / vet / build exit0。
+- [x] 结论：A7 脚本 model 取 /health `model`、context 取 health `max_context`，与旧 manifest context 名不匹配；原 adopt 只按 id/context 名查，所以**即使有 262k 也会 400 context_not_found；Inkling 还会 404**。已通过数值别名（旧 live 立即兼容 mtp/512k）+ 新代码别名解析（Inkling 部署后）解决。
+- [ ] **A7 重跑 adopt→exact release 真机正例**：已通知 A7（msg 246cf91d…）；mtp/512k 现在可跑，Inkling 等 08:05 部署。提醒测试后立即释放 exclusive holder，否则阻部署闸门。
+- [ ] 部署：当前 live 1b1902d；active game `task-ea60d0d2`/`lease-d778d46c` 到 **08:05:03**；job `pwsh-b0b097fe98be4dd9` 等清场部署 main（现 `f623217` + docs；含 `3b567a5`+`1ba9914`+`e60b5de`+manifest/别名）。
