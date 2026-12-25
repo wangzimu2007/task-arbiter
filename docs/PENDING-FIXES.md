@@ -1794,3 +1794,11 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] **C-0 `lease_vram_gb` 已改**：`ccore_daemon.py` mtime 06:56:44、L125 `lease_vram_gb=None`、L297 传给 acquire；runner 重启 **45268**（07:00:57；旧 46244 已停，API 54828）；A+C 兜底在 `ccore_lease.py`（`needMiB/1024`、GPU batch 两者都缺→本地 blocked `vramGB_required`）；C0 报 rollout 31 OK、ccore 156 OK（skipped 3）。
 - [x] A-1 核验：07:01 state leases=1（仅 game `task-ea60d0d2`/`lease-d778d46c`，cpu+network，到 08:05:03）、pending=0、running=1；部署 job `pwsh-b0b097fe98be4dd9` 正常等清场。C0 明确 **不需延部署**；A-1 已回 AL24（d5a8dec4…）。
 - [ ] 08:05 后部署当前 main（含 `3b567a5`+`1ba9914`+`e60b5de`+`f623217`）；部署后请 B-4 复测 zimage vramGB=14、先卸后 acquire、无 console 抢前台、game 时 restore skip；C0 配合。注意 A7 若重跑 adopt→release 会短暂拿 exclusive GPU holder，job 会等释放。
+
+
+### 2026-12-26 07:06（A7 adopt 409 → 历史 done model task 误判 port holder；A-1 修）
+
+- [x] **根因**：A7 补 manifest 后普通 borrow adopt 仍 409 bytes=111（`port_in_use_by_model`）：`local_models_start.go` 的 `localModelPortHolder(port, exceptID)` 遍历 **全部 status** 的 `local-model:*` task，把 12/12 的 **done** `task-ebc57a70`（batch `local-model:qwen4-abliterated-262k`，同 port 8095，无 lease）当成占用；`findLocalModelTask` 也有同样问题（同模型 start 会被历史 done 挡）。
+- [x] **清理**：`task-ebc57a70` 是 done、无 lease；按用户“清理类小任务不必审批”口径，A-1 07:05 `POST /api/tasks/delete` → ok；当前 model tasks=0，仅 game `task-ea60d0d2` lease（cpu+network，到 08:05:03）。A7 可立刻在老 live 重跑 mtp adopt（已通知 e10f4aba…）。
+- [x] **代码修** main `bd2fe5c`：新增 `localModelTaskActive`（有 lease，或状态 pending/approved/running/preempted 才算活跃；done/expired/failed 且无 lease 不算）；`localModelPortHolder` 与 `findLocalModelTask` 均接入。新增 `local_models_port_active_test.go`（done 不挡 port/holder、running 仍挡、done+lease 仍活跃、同端口 done 时 adopt 200+release）。全量 go test 50.6s / vet / build exit0。
+- [ ] 等 A7 重跑 adopt→exact release 真机正例（mtp/512k 现在可；Inkling 部署后）；部署仍等 game lease 到 08:05:03，job `pwsh-b0b097fe98be4dd9` 清场后部署当前 main（现 bd2fe5c；含 3b567a5+1ba9914+e60b5de+f623217+bd2fe5c）。
