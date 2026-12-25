@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T13:06:24+08:00",
+  "updatedAt": "2026-12-25T13:51:00+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T13:06:24+08:00",
-    "summary": "B-0 部署复测通过：1b1902d/ok/pid44848；非桌面 registry 48 name_redacted 0；Daily-All 命中 1（P1/preapproved/100min/game，title redacted）；$entry 查找命中，不再走兜底。完整 wrap-task/补跑 13:50 窗口（现在 reserved），B-0 会回结果。",
-    "next": "等 B-0 13:50 补跑回执；C0 batchId 修复回执；D-8 回执"
+    "at": "2026-12-25T13:51:00+08:00",
+    "summary": "B-0 13:50 复测：live 1b1902d/access free; DryRun wrap-task 命中 registry→P1/preapproved/100min，无 409；真补跑 Daily-All 13:50:22 task-5e55ccd4/lease-022b2183 pid24728 running，预计~15:00完；等最终结果+ZZZ-Daily。",
+    "next": "等 B-0 Daily-All 最终结果/ZZZ-Daily；C0 batchId 回执；D-8 回执；18:05 checkpoint"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2093,6 +2093,10 @@
         "at": "2026-12-25T13:06+08:00",
         "result": "health commit 1b1902d ok=true pid 44848 uptime46s; registry 48 names redacted 0; Daily-All hit 1 P1 preapproved duration100 kind game enabled title [redacted]; lookup now hits entry so fallback not used; full wrap-task test postponed 13:50 (reserved now canRun=false); B-0 c1276f8 defense added",
         "todo": "B-0 13:50 DryRun/补跑 Daily-All→ZZZ-Daily results"
+      },
+      "b0Retest1350": {
+        "at": "2026-12-25T13:50+08:00",
+        "result": "health 1b1902d ok; canRun=True freeUntil 16:05; registry 48 name_redacted 0; Daily-All hit; DryRun wrap-task task-667404c8 / lease-9f1a86f1 exit0 no 409; priority=P1/P1, preapproved=True(registry), resources cpu1/foreground1/gpu1, duration100, kind=game; real catch-up task-5e55ccd4 / lease-022b2183 started 13:50:22 child pid 24728 running; run-status 20261225-135022-daily-all.json status=running; ETA ~15:00; B-0 will report final genshin/daily and ZZZ-Daily"
       }
     }
   }
