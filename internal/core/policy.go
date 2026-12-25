@@ -274,6 +274,7 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 	if st == nil || t == nil {
 		return false, "任务或状态为空"
 	}
+	cfg = AdmitConfigForTask(cfg, t)
 
 	// 1) 只从槽位需求移除 CPU。后面的内存和 CPU 利用率检查仍读完整声明。
 	slots := t.Resources
@@ -366,6 +367,20 @@ func Admit(st *State, t *Task, p ProbeResult, cfg AdmitConfig) (bool, string) {
 	}
 
 	return true, ""
+}
+
+// AdmitConfigForTask 返回针对该任务的准入配置。
+//
+// runtime-batch 是 C-core 受控媒体执行器提交的批任务：由 C-core 的 vram bridge
+// 先卸载聊天后端、按 job 的实测峰值声明 vramGB，再立刻 acquire。它不套普通任务
+// 的 2GB 全局余量（否则 21GB 的 qwen-edit 在 21.3GB 真可用时 21+2>21.3 被永久
+// 拦死），但只认 `need≤freeReal`，仍不允许超卖；其他 kind 仍保留原余量，
+// exclusiveGpu 仍走独占余量。此口径由 A-1 2026-12-26 定（A+C）。
+func AdmitConfigForTask(cfg AdmitConfig, t *Task) AdmitConfig {
+	if t != nil && !t.ExclusiveGPU && strings.EqualFold(strings.TrimSpace(t.Kind), "runtime-batch") {
+		cfg.VramHeadroomGB = 0
+	}
+	return cfg
 }
 
 // ---------- 优先级与让路 ----------
