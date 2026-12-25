@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T00:41:26+08:00",
+  "updatedAt": "2026-12-26T00:50:55+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T00:41:26+08:00",
-    "summary": "C-0 回 B-4 三条：vramGB 两段式问 A-1 口径；console 已隐藏（27 tests/runner 69120）；vram-restore guard 归A-7。A-1 已提交口径（al24-77c9…）：job.vramGB/needMiB，非exclusive，2GB headroom不降，接受大任务被挡；两段卸->acquire可过渡；foreground不声明；guard 提醒外部门面无foreground；已转B-4。",
-    "next": "等 B-4 复测 console / 部署 job 等 lease 清场；C0 实施后回执"
+    "at": "2026-12-26T00:50:55+08:00",
+    "summary": "A-7 回：restore guard 已加（game lease/freeReal<20.5/arbiter 不可达→skip；实测 skip；main 08ba247）；vramGB 缺失根因 ccore_daemon 0.0 or None→None，已发 C0 修。A-1 决定并实现 runtime-batch vramGB 守卫 main 1ba9914：create 400、旧 approved acquire 409 vram_declaration_required；全量测试 pass；与 3b567a5 一起待 B-4 lease 01:29 后部署。",
+    "next": "等 B-4 lease 清场自动部署（3b567a5+1ba9914）；等 A-7 真正 GPU 正例 / C0/C0 vramGB 实施"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2151,7 +2151,13 @@
         "summary": "C0 vramGB needs two-phase due freeReal pre-unload; qwen-edit 21GB blocked by headroom; console hidden fix done (27 tests, runner 69120 00:39:42); vram-restore guard; A-7 policy",
         "a1Decision": "vramGB use job.vramGB or needMiB/1024 (never 0); runtime-batch not exclusiveGpu default; no lowered headroom; accept large jobs blocked; two-phase unload->acquire allowed as interim if no other GPU lease, immediately acquire same task, restore on fail, no lease while unloaded; foreground not declared (root cause console hidden); agree vram-restore guard, note non-desktop state lacks foreground facts; A-7 owns; forwarded to B-4"
       },
-      "c0ConsoleFix": "ccore_daemon._run_bridge + ccore_runner Popen/taskkill + legacy worker CREATE_NO_WINDOW; 27 tests; runner restart PID 69120 00:39:42"
+      "c0ConsoleFix": "ccore_daemon._run_bridge + ccore_runner Popen/taskkill + legacy worker CREATE_NO_WINDOW; 27 tests; runner restart PID 69120 00:39:42",
+      "a7Reply": {
+        "at": "2026-12-26T00:50+08:00",
+        "summary": "A7 _vram.ps1 Restore-VramPrep guard: skip if lease.foreground>0 or kind=game, or ledger.vram.freeRealGB<20.5, or arbiter unreachable; VRAM_RESTORED_SKIPPED_GUARD; tested skip with game lease task-0ebf5250; Basalt restore pwsh Hidden; main 08ba247; real GPU positive pending",
+        "rootCause": "ccore_daemon.RunnerDaemon(lease_vram_gb=0.0) overwrote job vramGB to None via 0.0 or None; sent C0 fix; tests",
+        "a1Guard": "main 1ba9914: runtime-batch GPU create requires vramGB>0 (400 invalid_param); legacy approved acquire 409 vram_declaration_required; tests; full go test 57.7s/vet/build pass; merge main; deploy pending same background job (lease-5fb318d2 until 01:29:29)"
+      }
     }
   },
   "tempFree": {
