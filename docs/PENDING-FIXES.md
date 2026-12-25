@@ -1771,3 +1771,10 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] P1 `internal/core/policy.go` + `internal/api/tasks/mutate.go` — **runtime-batch 非 exclusive 豁免 2GB headroom** main `82f1ad3` / `e60b5de`：新增 `core.AdmitConfigForTask`；`core.Admit` 与按卡 `gpucards.Resolve` 同源应用；runtime-batch 非 exclusive → VramHeadroomGB=0，按 `vramGB≤freeReal`（0 余量）；其他 kind 仍 2GB，exclusiveGpu 仍 0.5GB，不设专用 headroom、不默认 exclusive。测试：21≤free21.3 放行、22 拒、普通 image 21 仍拒（+2GB）、exclusive 21+0.5>21.3 拒、14 在 13.8 拒；go test ./... 53.6s / vet / build exit0。**待部署**（与 3b567a5/1ba9914 同批，等 B-4 lease 01:29）。
 - [ ] P1 **C-0 必须在 01:29 部署前把 `lease_vram_gb` 默认从 0.0 改为实测峰值（job.vramGB，缺则 needMiB/1024）**；否则 `1ba9914` 守卫会 400/409。A-1 已告知 C0（al24-448191…）：若 01:29 前改不完回我，推迟部署/另约窗口；不要带 0.0 默认上线。
 - [x] C-0 口径确认：zimage 14 在 00:06 的 13.8 → 应拦；qwen edit 21 在 21.3 → 可过；22 在 21.3 → 拦；用实测峰值校准 defaultVramGB（C），不要为过闸写低 vramGB。两段式（先卸后 acquire）继续；foreground 不声明。
+
+
+### 2026-12-26 06:58（部署闸门：pending 清理 + 新等待 job）
+
+- [x] **pending 清理**：`task-74ee926d`（23:36 的「更新 csk-GH v1.7.3.7 与 Focalors V1.2.0 备份并设每天社区检测」，file/cpu+foreground+network）卡部署闸门；用户 06:56 明确授权删除，A-1 06:57 `POST /api/tasks/delete` → `{"ok":true}`，pending=0。不执行该任务，仅取消待批。
+- [ ] **部署仍等 active lease**：`task-ea60d0d2` / `lease-d778d46c`（game，04:05 起，duration 230，租约到 **08:05:03**，holder 49856）——不能打断。新后台 job **pwsh-b0b097fe98be4dd9** 等 gate（leases/pending/running=0）→ 若 C0 `lease_vram_gb` 仍 0.0 等 15 分钟 → 仍零记 WARN 后按用户授权部署 → 备份/校验 health commit + registry。目标 main `0678621`（`3b567a5`+`1ba9914`+`e60b5de`）。
+- [ ] **C0 默认仍 0.0**：`ccore_daemon.py` mtime 00:50:38，`lease_vram_gb=0.0` 未改；已 wake C0（`a1-c0-vram-default-urgent-20261226-0657`，msg 88f37c43…），要求 08:05 前改实测峰值；否则 `1ba9914` 守卫会 400/409。A-1 新 job 会等待最多 15 分钟，之后仍部署并再催 C0。
