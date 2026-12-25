@@ -1027,3 +1027,12 @@ powershell -File .\scripts\rollback-to-v1.ps1 -Confirm   # 卸服务 → 拉起 
 - 线上（14:00）：/api/health → `fb5f44a`、pid 10744、uptime ≈1.3h（12:42 起）；`main`=`ead3ee7`；未 push=0；clean；`canRun=true`（freeUntil 18:45）；tasks=1051、approved=23、pending=0、leases=1（`lease-5856b498`/`task-d7184277` 至 14:36，其他任务未触碰）；digest `jsonl` 0 字节；research ledger nextAt 12-31；cleanupPreview matched=4 未删。
 - 未验证：U1 **R7 B8 候选未交付（仅存储层；G1/G3–G7 未做；无 review 包）**｜U2 R7 writer lock 桌面 Codex 持锁、手机回复受阻｜U3 矩阵退役未做线上正式审批行为对照 + state.shadowMatrix 旧值｜U4 research nextAt 12-31 / API null｜U5 R7 B7/R6 B5 复审边界｜U6 GPU 显示修复验证边界｜U7 其他线待 C1｜U8 approved=23/清理仅预览｜U9 R2 未回｜U10 T80｜U11 digest 0 样本/多事件未验/同日两次摘要待查｜U12 11:47 未记录重启｜U13 45 条 lint/soak/大模型/桌面 toast｜U14 **SendKey 未吊销**｜U15 HSR-Daily-Grind 两次失败｜U16 其他任务活跃租约未触碰。清单在 `PROGRESS.md` 14:00 段。
 - 本轮未改代码；未暂停目标（无活动 goal）。
+
+## 2026-12-25 09:00 谷时收工
+
+- 18:05 检查点（`71e0467`）：health ok fb5f44a；freeUntil 18:45；leases/pending/running=0；R7 B8 文件停 12:47（无新代码/分支/提交/候选）；R7 线程 13:55–13:57 用户谈额度：R7 称 15% 周额度有希望完成 B8 核心/完整候选，周六做不完周日续，不降质量；写锁仍被占，不投递。
+- **轻检查交接**：另一会话（session-94de4467→A-1 session-46112e03）接手「非谷时轻检查」，并入其 00:05/12:05/18:05 checkpoint，原 schedule-2301 已删；23:40、00:05 均无新发现；PENDING-FIXES 已由其 append（`2ef5dbf`、`95d0f3f`）。state.lightCheck.owner=A-1。
+- **谷时 schedule 归属**：`legacySchedules.fca47af7 = not_taken_keep_for_user_decision`：target session-148feaf7 活跃、不在 duty registry、非其 A-1 target → 它不接不停，等用户或 A-9 决定；本会话仍按该 schedule 提醒做收工。
+- 09:00 实测：health fb5f44a、pid 10744、uptime ≈20.3h（12-24 12:42 起未重启）；canRun=false（reserved 09:00–24:00）；tasks=1109、approved=26、pending=0、leases=1（`lease-84628371`/`task-0779bb4e` 至 12:34，其他任务未触碰）；main `24105f6`；未 push=0；clean；E: 160.67GB；service Running、无 panic/ERROR；digest 09:00:54 跑过、`jsonl` 0 字节；research nextAt 12-31；cleanupPreview matched=4 未删。
+- 未验证：U1 **R7 B8 未交付**（停 12:47；仅存储层；G1/G3–G7 未做；等 R7 周六/日）｜U2 R7 writer lock 桌面 R7 持锁未投递｜U3 **轻检查交接 + 谷时 schedule 归属待用户/A-9 决定**｜U4 矩阵退役未做线上正式审批行为对照 + state.shadowMatrix 旧值｜U5 research nextAt 12-31｜U6 R7 B7/R6 B5 复审边界｜U7 GPU 显示修复验证边界｜U8 其他线待 C1｜U9 approved=26/清理仅预览｜U10 R2 未回｜U11 T80｜U12 digest 0 样本/多事件未验/同日两次摘要待查｜U13 11:47 未记录重启｜U14 45 条 lint/soak/大模型/桌面 toast｜U15 **SendKey 未吊销**｜U16 HSR-Daily-Grind 两次失败｜U17 其他任务活跃租约未触碰。清单在 `PROGRESS.md` 09:00 段。
+- 本轮未改代码；未暂停目标（无活动 goal）。

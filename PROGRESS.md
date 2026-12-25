@@ -3192,3 +3192,49 @@ research API null；ledger lastAt 12-24 12:05、nextAt 12-31 12:05；cleanupPrev
 | U16 | **其他任务活跃租约** | `lease-5856b498`/`task-d7184277`（14:00 起，至 14:36:20）为其他任务，未触碰；结果未跟踪 | `/api/state` leases | 不干预；如影响检查点按规则等其结束 |
 
 **本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。
+
+## 09:00 收工（12-25，谷时结束）· 无新码/部署；R7 B8 停更等周日续；轻检查已交另一会话；本会话谷时 schedule 归 legacySchedules 待定
+
+12-24 14:00 → 12-25 09:00：18:05 检查点（R7 线程 13:55–13:57 用户谈额度：R7 称 15% 周额度有希望完成 B8 核心/完整候选，周六做不完周日续，不降质量；写锁仍被占）；
+23:40 另一会话接手「非谷时轻检查」并入其 00:05/12:05/18:05 checkpoint（23:40、00:05 均无新发现），
+并把本会话的谷时收工 schedule 记为 legacySchedules（**not_taken_keep_for_user_decision**：target 活跃、不在 duty registry、非其 A-1 target → 等用户或 A-9 决定，我仍按提醒收工）。
+R7/B8 文件仍停 12-24 12:47（无分支/提交/候选）。live `fb5f44a`（pid 10744，未重启）；当前 reserved；E: 160.67GB；
+tasks=1109、approved=26、pending=0、leases=1（`lease-84628371`/`task-0779bb4e`，至 12:34，其他任务未触碰）。
+
+### 本窗口完成
+
+| 时间 | 内容 | 证据 |
+|---|---|---|
+| 18:05 | 检查点：health ok `fb5f44a`；freeUntil 18:45；leases/pending/running=0；main `22f6414` docs-only，部署跳过；R7/B8 文件停 12:47（无新代码/分支/提交/候选）；R7 线程 13:55–13:57 用户谈额度：R7 称 15% 周额度有希望完成 B8 核心甚至完整候选，之前 8h 偏保守；先核心功能/实际风险验证/少反复自证；周六做不完留断点周日继续；用户要求不为赶降质量；写锁仍被占（桌面 R7），不投递 | 摘要 18:05；`71e0467` |
+| 23:40 | **非谷时轻检查**交接（session-94de4467）：并入 00:05/12:05/18:05 checkpoint，原 schedule-2301 已删；首次 23:40 无新发现（health ok fb5f44a；expiredLeases=0；leases=1/running=1 正常；service Running；service.log 近 300 行无 panic/ERROR；E:160.99GB；shadow-writes.log 旧 999B 未增长）→ PENDING-FIXES 追加并仅提交该文件 `2ef5dbf`；**谷时收工 schedule-fca47af7 target session-148feaf7 活跃、不在 duty registry、非其 A-1 target → 暂不接/不废弃**，记入 legacySchedules 等用户或 A-9 决定 | 摘要 23:40；`d428ad4` |
+| 00:05 | checkpoint + 轻检查：health ok `fb5f44a`；available/freeUntil 09:00；leases/pending/running=0、expiredLeases=0；service Running；service.log 近 200 行无 ERROR；E:160.96GB；无新发现（`95d0f3f`）；main docs-only 不部署；R7 B8 仍停 12:47、线程最后 13:57、写锁仍被占 | 摘要 00:05；`24105f6` |
+
+**线上（09:00 实测）**：health **`fb5f44a`**、pid 10744、uptime 73103s ≈20.3h（12-24 12:42 起未重启）；
+`main` = `24105f6`、未 push=**0**、工作树干净；`canRun=false`、mode reserved（09:00–24:00）；
+tasks=1109、approved=26、pending=0、leases=1（`lease-84628371`/`task-0779bb4e`，至 12:34:26，其他任务未触碰）；
+E: 剩余 160.67GB；`TaskArbiterV2` Running；`logs\service.log` 无 panic/ERROR；
+digest 09:00:54 跑过（`jsonl` 0 字节、state 52 字节）；research lastAt 12-24 12:05、nextAt 12-31；cleanupPreview 仍 matched=4、skipped=0、deleted=0。
+
+### 未验证清单
+
+| # | 未验证项 | 现象 | 证据 | 下一步 |
+|---|---|---|---|---|
+| U1 | **R7 B8 未交付** | 文件停 12-24 12:47（无分支/提交/候选；仅存储层 `trust.go`、TestB8 10 轮；G1/G3–G7 未做、无 review 包）；R7 称 15% 周额度可做核心/完整候选，周六做不完周日续；授权范围不变（不合并/不部署/不改 live/配置/ACL、仅隔离合成数据、不得带 v3 shadow） | 摘要 18:05；C1_arbiter `R7_20261223` 文件 mtime 12:47 | 等 R7 实际开发/交付；按 G1–G7 审 |
+| U2 | **R7 writer lock** | 仍被桌面 R7 持有（不投递）；R7 线程最后活动 13:57 | 摘要 18:05；state.waitingUntil | 等用户处理/切出；不要杀进程/删锁 |
+| U3 | **轻检查交接 + 谷时 schedule 归属** | `lightCheck.owner=A-1`（session-46112e03）并入其 00:05/12:05/18:05 checkpoint；23:40/00:05 无新发现；**legacySchedules.fca47af7 = not_taken_keep_for_user_decision**（target session-148feaf7 活跃、不在 duty registry、非其 A-1 target → 它不接不停；等用户或 A-9 登记/换绑/决定）；本会话仍按该 schedule 提醒做收工 | state.lightCheck / state.legacySchedules | 由用户或 A-9 定是否登记/换绑；本会话照常收工 |
+| U4 | **审批矩阵 v3 退役后验证边界** | 未做部署后线上正式审批行为对照；state.shadowMatrix 旧值（paused/shadow）记录仍在 | 12-24 14:00 清单；state.shadowMatrix | 补线上正式审批回归；清理 state 旧值 |
+| U5 | **research** | nextAt 12-31 12:05；`/api/state.research` null | state.research | 12-31 到期跑 |
+| U6 | **R7 B7 / R6 B5 复审边界** | B7 仅隔离演练、P3 根指针旧候选；B5 Agent 仅偏好/提示词、B4 P3 dependent 未改未测、未复跑 B4 全矩阵；未合并/未部署 | 早晨清单 | 等 C1/用户 |
+| U7 | **GPU 显示修复验证边界** | 新桌面视觉未人工确认；repo 内 hardcode 112 处/data/backups ACL 门禁未改；freeReal 未改 | `.handoff/20261222-2246-更新桌面-GPU显示修复.md` | 人工确认；正式发布须处理门禁 |
+| U8 | **其他线待 C1/用户** | R5 B4 已收口；R4 Z31 待 C1/甲方；R3 产品线未结；F1 未闭合 | 摘要 | 等 C1/甲方 |
+| U9 | **approved=26 / 自动清理仅预览** | cleanupPreview（12-19 12:05）matched=4、skipped=0、deleted=0；长期仅预览 | state.cleanupPreview | 仍须先快照+固定预览非空 IDs 才真删 |
+| U10 | **R2 复核未回 / R1 规划侧二期未回** | `r2ReviewPending=true`；R1 关闭不变 | state | 等回执 |
+| U11 | **T80 `-race` 偶发** | nearest-rank P95 已合；`-race` 偶发未定论 | `316e8b4` | 观察 CI |
+| U12 | **digest** | 09:00:54 跑过、`jsonl` 0 字节；多事件聚合仍未验；同日两次同 hash 每日摘要是否重复仍未查 | `data\logs\daily-digest.*` | 查两次摘要是否重复；造 3 条验聚合 |
+| U13 | **11:47（12-16）未记录重启** | 仍未查清 | 12-16 14:00 wrapup | 查清来源并补记录 |
+| U14 | **45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验** | 延续 | — | 分批 triage；定 soak 策略；大模型与桌面需用户在场 |
+| U15 | **Server酱旧 SendKey 仍未吊销**（安全） | `48U1` 结尾的 key 可能仍有效 | `…defects7.md` §7 | **需用户**扫码 `sct.ftqq.com` |
+| U16 | **HSR-Daily-Grind 失败两次** | 12-23 08:46:06 task-d372c29c、08:59:59 task-19567646；属游戏域，只读观察未处理 | `notify-deliveries.jsonl` | 转游戏域追根因（如需） |
+| U17 | **其他任务活跃租约** | `lease-84628371`/`task-0779bb4e`（09:00 起，至 12:34:26）为其他任务，未触碰；结果未跟踪 | `/api/state` leases | 不干预；如影响检查点按规则等其结束 |
+
+**本轮未改代码**（只读核查 + 文档）；**没有暂停目标**（`get_goal` = null）。

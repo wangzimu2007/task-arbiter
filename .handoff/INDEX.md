@@ -39,3 +39,5 @@
 - **2026-12-24 09:00**：谷时收工卡（20261224-0900-wrapup）：R6 B5 静态+独立全量复审通过；R7 B7 独立全量复审通过（P3 根指针旧候选）；已发 R7 B8 一步到位集成需求+G1–G7；live 4b1decb pid 42148 reserved；approved=24、leases=1（其他任务）；research 今天 12:05 到期。
 
 - **2026-12-24 14:00**：谷时收工卡（20261224-1400-wrapup）：审批矩阵 v3 退役上线 fb5f44a（pid 10744；历史审计保留）；research 到期完成（B8 trust，nextAt 12-31）；B8 需求经 AgentLink wake 送达 R7；用户授权 R7 B8 候选开发（R7 已确认，仅存储层）；12:52 纠正 R7 写锁归桌面 Codex；free 到 18:45；approved=23、leases=1（其他任务）。
+
+- **2026-12-25 09:00**：谷时收工卡（20261225-0900-wrapup）：无新码/部署；R7 B8 停 12-24 12:47（等周日续）；轻检查已交另一会话 A-1（session-46112e03），本会话谷时 schedule 记 legacySchedules 待用户/A-9 定；live fb5f44a pid 10744 reserved；tasks=1109 approved=26 leases=1 其他任务；E: 160.67GB。

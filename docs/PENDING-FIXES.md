@@ -1669,3 +1669,26 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 ### 2026-12-25 00:05（非谷时轻检查 · 只读）
 
 - 00:05 无新发现（health ok fb5f44a；available 至 09:00；leases/pending/running=0、expiredLeases=0；service Running；service.log 近200行无 panic/ERROR；E: 剩余 160.96GB；shadow-writes.log 旧 999B 未增长；R7 B8 仍停 12:47，线程最后活动 13:57；写锁仍被占）。
+
+## 2026-12-25 09:00（谷时收工；无新码/部署；R7 B8 停更；轻检查交另一会话；谷时 schedule 待定）
+
+- 09:00 收工核查：无新发现（health ok `fb5f44a`；pid 10744 uptime ≈20.3h；leases=1 其他任务 `lease-84628371`/`task-0779bb4e` 至 12:34；pending=0；service Running；service.log 无 panic/ERROR；E: 160.67GB；R7 B8 文件停 12-24 12:47）。
+- [ ] **P1 R7 B8 未交付**：文件停 12-24 12:47（无分支/提交/候选；仅存储层 trust.go、TestB8 10 轮；G1/G3–G7 未做、无 review 包）；
+  R7 称 15% 周额度可做核心/完整候选，周六做不完周日续，不降质量；授权范围不变（不合并/不部署/不改 live/配置/ACL、仅隔离合成数据、不得带 v3 shadow）。
+- [ ] **P2 R7 writer lock**：仍被桌面 R7 持有（不投递）；R7 线程最后活动 13:57；等用户处理/切出，不要杀进程/删锁。
+- [ ] **P2 轻检查交接 + 谷时 schedule 归属**：`lightCheck.owner=A-1`（session-46112e03）并入其 00:05/12:05/18:05 checkpoint；
+  23:40/00:05 无新发现；**legacySchedules.fca47af7 = not_taken_keep_for_user_decision**（target session-148feaf7 活跃、不在 duty registry、
+  非其 A-1 target → 它不接不停；等用户或 A-9 登记/换绑/决定）；本会话仍按该 schedule 提醒做收工。
+- [ ] **P2 审批矩阵 v3 退役后验证边界**：未做部署后线上正式审批行为对照；state.shadowMatrix 旧值（paused/shadow）记录仍在。
+- [ ] **P2 research**：nextAt 12-31 12:05；`/api/state.research` null。
+- [ ] **P2 R7 B7 / R6 B5 复审边界**：B7 仅隔离演练、P3 根指针旧候选；B5 Agent 仅偏好/提示词、B4 P3 dependent 未改未测；未合并/未部署。
+- [ ] **P2 GPU 显示修复验证边界**（新桌面视觉未人工确认；hardcode/ACL 门禁未改；freeReal 未改）。
+- [ ] **P2 其他线待 C1/用户**（R5/R4/R3/F1）。
+- [ ] **P2 approved=26 / 自动清理仅预览**（matched=4、skipped=0、deleted=0）。
+- [ ] **P2 R2 复核未回 / R1 规划侧二期未回**。
+- [ ] **P2 T80 `-race` 偶发**。
+- [ ] **P2 digest**：09:00:54 跑过、`jsonl` 0 字节；多事件聚合仍未验；同日两次同 hash 每日摘要是否重复仍未查。
+- [ ] **P2 11:47 未记录重启 / 45 条 lint 债 / soak / 真实大模型 grant+start / 桌面托盘 toast 未手验**：延续。
+- [ ] **P2 HSR-Daily-Grind 失败两次**（12-23）：属游戏域，只读观察未处理。
+- [ ] **P2 其他任务活跃租约** `lease-84628371`/`task-0779bb4e`（09:00 起，至 12:34:26）：未触碰；结果未跟踪。
+- [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
