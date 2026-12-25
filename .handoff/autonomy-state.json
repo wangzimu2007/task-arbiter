@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T00:06:02+08:00",
+  "updatedAt": "2026-12-25T12:05:34+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T00:06:02+08:00",
-    "summary": "00:05 检查点+轻检查：health ok fb5f44a；available/freeUntil 09:00；leases/pending/running=0/expiredLeases=0；service Running；service.log 近200行无 ERROR；E: 160.96GB；00:05 无新发现并 append PENDING-FIXES→95d0f3f；main 95d0f3f docs-only 不部署；R7 B8 仍停 12:47，线程活动 13:57，写锁仍被占，无新候选。",
-    "next": "等 R7 实际开发/候选；写锁仍占不投递；下轮 12:05（research next 12-31）；轻检查随 checkpoint"
+    "at": "2026-12-25T12:05:34+08:00",
+    "summary": "12:05 检查点+轻检查：health ok fb5f44a；reserved；leases/pending/running=0 expiredLeases=0；service Running；service.log 近200行无 ERROR；E: 160.68GB；12:05 无新发现→PENDING-FIXES 追加仅提交 d10c9e1；早间 Runtime-Batch 待批刷屏已清空，11:14 edit 作业因显存不足失败后租约正常释放，guard idle；R7/B8 仍停 12:47；main docs-only 不部署。",
+    "next": "等 R7 B8 候选；guard 回退 batchId 机制待用户确认修复；下轮 18:05"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -837,23 +837,23 @@
     }
   },
   "checkpoint": {
-    "at": "2026-12-25T00:06:02+08:00",
-    "kind": "scheduled-00:05",
+    "at": "2026-12-25T12:05:34+08:00",
+    "kind": "scheduled-12:05",
     "date": "2026-12-25",
     "health": "ok/fb5f44a",
-    "mode": "available",
-    "canRun": true,
-    "freeUntil": "2026-12-25T09:00:00+08:00",
+    "mode": "reserved",
+    "canRun": false,
     "leases": 0,
     "pending": 0,
     "running": 0,
     "expiredLeases": 0,
     "service": "TaskArbiterV2 Running",
-    "diskFreeGB": 160.96,
+    "diskFreeGB": 160.68,
     "logRecentErrors": 0,
-    "deploy": "skipped: live fb5f44a current; main 95d0f3f docs-only; no product diff",
-    "lightCheck": "00:05 无新发现（PENDING-FIXES appended, commit 95d0f3f）",
-    "r7": "B8 files still 12:47; thread last activity 13:57; writer lock still held; no new candidate; no code/branch progress",
+    "deploy": "skipped: live fb5f44a current; main d10c9e1 docs-only; no product diff",
+    "lightCheck": "12:05 无新发现（PENDING-FIXES appended, 12:05 commit d10c9e1）",
+    "r7": "B8 files still 12:47; no new candidate; B8 no progress",
+    "incident": "早间 Runtime-Batch-Auto 待批刷屏已清（pending=14→0）；11:14 edit job ran then failed insufficient VRAM (832 MiB), lease released ok; guard idle; no new pending; root cause guard retry fallback batchId time-based (待修)",
     "action": "observe + light check only; no acquire/no test/no deploy"
   },
   "userAuthorization": "用户对上轮 R3-V5 计划回复：开工。（沿用上轮：按 C1 R3-V3 复审 §3 / R3-V4 复审 §2–4 范围收口；只做隔离验收，不部署生产、不推广、不 R4；交付后交 C1 复核；live 保持 e1e02cd。）",
