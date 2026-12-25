@@ -1697,3 +1697,11 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 ### 2026-12-25 12:05（非谷时轻检查 · 只读）
 
 - 12:05 无新发现（health ok fb5f44a；reserved；leases=0、expiredLeases=0、pending=0、running=0；service Running；service.log 近200行无 panic/ERROR；E: 剩余 160.68GB；shadow-writes.log 未动）。早间 Runtime-Batch 待批刷屏已清空：11:14 edit 作业短暂执行后因显存不足失败，lease 正常释放；当前无 pending。
+
+
+### 2026-12-25 12:50（B-0 报 · 只读/修复中）
+
+- [x] P1 `internal/api/state_redact.go` — 非桌面 `GET /api/state` 把 registry 的 `name` 也脱敏（48 条中 31 条 name 含 `[redacted]`：30 个纯 `[redacted]` + 1 个 `[redacted]-Manual`；`Daily-All` 查不到）。`wrap-task.ps1:216` 用 `$_.name -eq $Task` 永远 miss → 回退 `foreground+gpu+cpu` / P2 / 30 分，04:10 原神日常（Daily-All）在 CPU 槽满时 409 `blocked_by_non_yieldable`。根因：`apibase.RedactTitlesDeep` 收集 title 后对全响应字符串做包含替换，registry.name 与 title 同名被连带替换。**修复**：`redactStateForExternal` 脱敏前快照 registry[].name、脱敏后恢复；title 与自由文本仍按原规则脱敏；新增 `TestExternalStatePreservesRegistryNames`（name 保留 / title 仍 `[redacted]`）。main `560a36e`；`go test ./...` 45.2s、`go vet ./...`、`go build ./...` exit0；**待部署**（12:50 时另一 verify lease task-e12b0952 占着，等闸门）。
+- [ ] P2 新版核对（B7/B8 快照）：无 `RedactTitlesDeep`/`redactStateForExternal`（不是完整 server）；`/api/mobile/state` 不含 registry；新 UI 不读 state.registry → 无新版独有同 bug，也没有在新版里修；B8 须基于 main ≥ 560a36e。已 send 留言 R7（queue-only，未 wake）。
+- [ ] P2 `blocked_by_non_yieldable` detail 文案把“不可让路类别”和“优先级不足”混在一起；`mutate.go:1090` 全有或全无让路也待评估（B-0 提，A-1 后续）。
+- [ ] P2 D-8 百度网盘下载 `task-aaf8651d` 声明 `cpu:1+network:1`、240 分；04:10 与 HSR-Daily 占满 CPU 槽；已转 D-8 评估是否改只 `network`（不属 A-1）。
