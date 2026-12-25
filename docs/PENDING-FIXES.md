@@ -1692,3 +1692,8 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [ ] **P2 HSR-Daily-Grind 失败两次**（12-23）：属游戏域，只读观察未处理。
 - [ ] **P2 其他任务活跃租约** `lease-84628371`/`task-0779bb4e`（09:00 起，至 12:34:26）：未触碰；结果未跟踪。
 - [ ] **P1 Server酱旧 SendKey 仍未吊销（安全，需用户）**。
+
+
+### 2026-12-25 12:05（非谷时轻检查 · 只读）
+
+- 12:05 无新发现（health ok fb5f44a；reserved；leases=0、expiredLeases=0、pending=0、running=0；service Running；service.log 近200行无 panic/ERROR；E: 剩余 160.68GB；shadow-writes.log 未动）。早间 Runtime-Batch 待批刷屏已清空：11:14 edit 作业短暂执行后因显存不足失败，lease 正常释放；当前无 pending。
