@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T07:01:43+08:00",
+  "updatedAt": "2026-12-26T07:06:25+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T07:01:43+08:00",
-    "summary": "C-0 回：默认已改 None（06:56:44）、A+C 兜底+本地 vramGB_required、runner 45268 07:00:57、31/156 tests OK、不需延部署。A-1 07:01 核验通过；回复 AL24 d5a8dec4；当前仅 game lease 到08:05；job pwsh-b0b097fe98be4dd9 等清场部署 main（3b567a5+1ba9914+e60b5de+f623217+docs）。",
-    "next": "08:05 后 job 自动部署→校验 live commit/registry→告 B4/C0/C0；A7 adopt 正例"
+    "at": "2026-12-26T07:06:25+08:00",
+    "summary": "A7 报 adopt 仍 409：done task-ebc57a70 被 localModelPortHolder 当 port holder。A-1 删 stale done task（07:05 ok；model tasks=0），修 main bd2fe5c：localModelTaskActive 接入 localModelPortHolder+findLocalModelTask；测试+全量50.6s pass；已通知 A7 可立即重跑 mtp。部署 job 等 game lease 08:05。",
+    "next": "等 A7 adopt→release 正例；08:05 后部署 bd2fe5c（含所有修复）→校验 live commit→通知 B4/C0/A2/A7"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2189,6 +2189,15 @@
       "live": "GET /api/local-models now 7 models includes both; no reload needed (per-request read); old live 1b1902d accepts mtp/512k with numeric context; Inkling alias needs deploy",
       "a7Notified": "246cf91d-0f73-46ae-a513-99a656752171 (request a1-a7-local-models-manifest-ready-20261226-0702)",
       "pending": "A7 real adopt->exact release positive; deploy at ~08:05 after game lease"
+    },
+    "localModelsPortHolderDoneTask20261226": {
+      "at": "2026-12-26T07:06:25+08:00",
+      "reportedBy": "A-7",
+      "symptom": "after manifest fix, adopt mtp -> 409 bytes=111 port_in_use_by_model because localModelPortHolder scans all-status model tasks; stale done task-ebc57a70 (12/12, local-model:qwen4-abliterated-262k, port 8095, no lease) treated as port holder; findLocalModelTask had same all-status bug",
+      "fix": "main bd2fe5c: localModelTaskActive (lease or pending/approved/running/preempted; done/expired/failed ignored); localModelPortHolder+findLocalModelTask use it; tests local_models_port_active_test.go (done no block, running blocks, leased done active, adopt 200 with stale done); full go test 50.6s/vet/build pass",
+      "staleCleanup": "deleted task-ebc57a70 via /api/tasks/delete at 07:05 (done, no lease; user preference cleanup no approval); model tasks now 0",
+      "a7Notified": "e10f4aba-49ed-4170-b1d0-e35583cfdb24 (request a1-a7-port-holder-stale-fixed-20261226-0707); A7 can rerun mtp adopt on old live now; Inkling after deploy",
+      "deploy": "still waits game lease task-ea60d0d2/lease-d778d46c until 08:05:03; job pwsh-b0b097fe98be4dd9; main bd2fe5c"
     }
   },
   "tempFree": {
