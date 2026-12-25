@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T00:32:09+08:00",
+  "updatedAt": "2026-12-26T00:37:22+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T00:32:09+08:00",
-    "summary": "A-2 请确认本地模型借还门禁与 arbiter 并行不互锁：已确认并回（msg 31aaa8a1）；附 adopt 24h TTL、restore 后按 arbiterTaskId/leaseId exact 释放、借条/租约互不阻塞、验收 leases 无残留；不改代码（A-7 主实现）。",
-    "next": "等 A-2/A-7 回卡（如需 exact-id release/TTL）；00:40 away watchdog 应自动删块；B-4 task running"
+    "at": "2026-12-26T00:37:22+08:00",
+    "summary": "B-4 报 Wuthering 4.0 前台识别 + C-core 3 条：A-1 修 foreground 匹配（main 3b567a5：path+title/process+默认 wuthering/鸣潮/client-win64-shipping，单测/全量 pass）；部署待 B-4 lease 到 01:29:29；C-core 3 条（runtime-batch vramGB/foreground、bridge 窗口抢前台、vram-restore 拉回 Basalt）已转 C0；reattach 仍待用户确认。",
+    "next": "等 B-4 lease 清场→后台部署→校验；C0 回执；reattach 设计待用户"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2134,6 +2134,16 @@
         "causeOfPreviousLoss": "holderPid = server-side TCP source-port lookup (T22); req.PID ignored unless lookup unavailable; short-lived acquire client pwsh=37788 reaped immediately; fixed by resident holder process",
         "codeRef": "internal/api/tasks/mutate.go:1205 RequestHolderPID(RemoteAddr); server.go:88 T22; reattach must use connection-owner holder and not allow self-reported PID"
       }
+    },
+    "wutheringForegroundRecognition20261226": {
+      "at": "2026-12-26T00:37:22+08:00",
+      "reportedBy": "B-4",
+      "symptom": "Wuthering Waves 4.0 Client-Win64-Shipping.exe foreground -> isGame=false -> foreground_user_other; no reacquire path",
+      "fix": "main 3b567a5: add path to foreground report; match process/title/path; default patterns add wuthering,wuthering waves,鸣潮,client-win64-shipping; tests for 4.0/future rename/notepad/legacy; full go test 51.8s vet build pass",
+      "deploy": "pending lease-5fb318d2(task-0ebf5250) until 01:29:29; background wait+deploy; desktop update needed for path field; current deploy recognizes by process/title",
+      "ccore": "3 issues sent C0 requestId a1-c0-b4-ccore-vram-foreground-issues-20261226-0038: runtime-batch no vramGB/foreground; ccore_vram_bridge PS window 68344 steals foreground; vram-restore pulls Basalt while game running",
+      "reattach": "still missing; design pending user approval",
+      "b4Msg": "34cc2f40-bc56-4223-b782-e48bb59edab1"
     }
   },
   "tempFree": {
