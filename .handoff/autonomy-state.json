@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T12:44:03+08:00",
+  "updatedAt": "2026-12-25T12:57:56+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T12:44:03+08:00",
-    "summary": "A-9回：C-core仍归C-0(6507)，未换绑；修可发现性：dsh.c-0加6别名(C-core/媒体运行时/本地媒体运行时/作业守护等)→6507；旧4880标archived不再映射；main 6ae1916/LR 1dac674；已转告用户。C0修任务已发。",
-    "next": "等 C-0 修复回执；A9 如用户另指定 target 再换绑"
+    "at": "2026-12-25T12:57:56+08:00",
+    "summary": "B-0 报 /api/state 非桌面 registry.name 脱敏 bug：复现 31/48 name 被遮；修 state_redact.go 恢复 registry.name（title仍脱敏）+回归；main 560a36e/ docs fb365ca；全量 go test 45.2s/vet/build pass；已发 B-0/D-8/R7（R7 queue-only）；已写 PENDING-FIXES；待部署——lease task-e12b0952 (C0测试) 挡闸，后台 job 等清场自动部署校验。",
+    "next": "等后台部署 job 完成→写部署回执/state；回用户"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2057,6 +2057,32 @@
         "conclusion": "C-core仍归C-0(6507); 无独立槽/未换绑; 旧4880 archived不再映射; 已给dsh.c-0加6别名(C-core/Ccore/C-core 媒体运行时/媒体运行时/本地媒体运行时/作业守护); registry rev9 aliases 50; 提交 main 6ae1916 / LR 1dac674; 验证 .handoff/20261225-1250-ccore-registration-verify.md",
         "receivedAt": "2026-12-25T12:44:03+08:00"
       }
+    },
+    "registryNameRedaction20261225": {
+      "status": "fixed_merged_pending_deploy",
+      "reportedBy": "B-0 session-a828172c via AgentLink",
+      "bug": "non-desktop /api/state redacts registry.name (31/48: 30 [redacted]+1 [redacted]-Manual); wrap-task name match fails -> P2/30 fallback; 04:10 Daily-All 409",
+      "rootCause": "apibase.RedactTitlesDeep substring replaces title values across entire state incl registry.name",
+      "fixCommit": "560a36e",
+      "main": "fb365ca",
+      "branch": "fix/state-registry-name-redact",
+      "files": [
+        "internal/api/state_redact.go",
+        "internal/api/state_redact_registry_test.go"
+      ],
+      "gate": "go test ./... 45.2s exit0; go vet ./... exit0; go build ./... exit0; targeted 8.1s",
+      "lease": "task-22d3ac1b lease-3bc99480 released ok (actual 1.3min)",
+      "deploy": "pending: other verify lease task-e12b0952 (C0 guardian batchid test) until 13:18; background job pwsh-28f93f3485a24d75 waits gate then backs up bin/arbiter.exe and deploys -SkipDesktop -Force; verify health commit + non-desktop registry Daily-All match",
+      "messages": {
+        "b0": "bad081ae-b87b-46e1-ab6e-ea2e7e671bf4 (wake)",
+        "d8": "6dda78b2-017e-4a33-98ab-be2da17f78ec (wake)",
+        "r7": "01a2ab89-62b4-7f20-8cdd-ae62c020400e (send queue-only, no wake)"
+      },
+      "newVersion": "B7/B8 have no RedactTitlesDeep/redactStateForExternal; mobile state excludes registry; new UI doesn't read registry; not new-version bug nor fixed there; B8 must rebase on main>=560a36e",
+      "followups": [
+        "blocked_by_non_yieldable detail wording; all-or-nothing yield",
+        "D-8 download task-aaf8651d cpu:1+network:1 declared; sent to D-8"
+      ]
     }
   }
 }
