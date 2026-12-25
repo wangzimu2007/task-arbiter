@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T00:13:36+08:00",
+  "updatedAt": "2026-12-26T00:30:02+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T00:13:36+08:00",
-    "summary": "B-4 报鸣潮自动化失租后 acquire 409：确认 isGame=false (ForegroundPatterns 无 client-win64-shipping.exe) 但 isGame true 仍 foreground_user_playing；takeover 要 manual，foreground-grant 仅 pending → approved 非manual 游戏任务无重取通路（设计缺口）。已建临时 away 窗 away-a1-20261226-0014 (00:00–00:40, priority50, watchdog) 让 ForegroundAway=true；但 network 槽被 task-017f1005/lease-0651d10d 占至00:28:53，已告 B-4 等释放后普通 avoid 重取 task-74c41427。未改代码/未放宽安全边界；长期 reattach 修法待用户确认。",
-    "next": "等 B-4 00:29-00:40 重取结果；00:40 away watchdog 删块"
+    "at": "2026-12-26T00:30:02+08:00",
+    "summary": "B-4 00:29 等 network lease 释放后 acquire 成功但短命连接 holder 被 reap；确认 holderPid=T22 服务端 TCP 源端口反查（req.PID 仅兜底），非常驻连接必被回收。B-4 00:29:32 改常驻 holder 自取→task-0ebf5250/lease-5fb318d2 holder67228 expires01:29:29 running（A-1复核）；away窗00:40自动撤；不改代码。",
+    "next": "00:40 away watchdog auto-delete；等 B-4 任务结果"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2115,7 +2115,7 @@
     "foregroundReattachGap20261226": {
       "reportedBy": "B-4 session-ab1d150d",
       "at": "2026-12-26T00:13:36+08:00",
-      "status": "workaround_window_active_pending_acquire",
+      "status": "resolved_by_workaround",
       "summary": "B-4 game auto task-74c41427 approved, pipeline 24188, game 68016; old lease revoked after short-lived holder exit; reacquire 409 foreground_user_other (isGame false for client-win64-shipping.exe), idle 0 (ok-ww clicks), takeover needs manual, foreground-grant pending-only -> approved non-manual game task has no reattach path; isGame=true alone still foreground_user_playing",
       "workaround": {
         "awayBlock": "away-a1-20261226-0014",
@@ -2127,7 +2127,13 @@
         "blocker": "lease-0651d10d task-017f1005 cpu1+network1 until 00:28:53; network capacity 1 -> wait release then normal avoid acquire task-74c41427",
         "messageId": "7b9d5e2b-d21a-409e-8b8c-05797c5a5f66"
       },
-      "proposedFix": "recognize client-win64-shipping.exe as game (error-code only) + approved game task reattach/retry path bound to taskId/original approval/same foreground PID or process ownership; no arbitrary takeover/resource bypass; idle injection exclusion risky; needs user confirmation; no code changed"
+      "proposedFix": "recognize client-win64-shipping.exe as game (error-code only) + approved game task reattach/retry path bound to taskId/original approval/same foreground PID or process ownership; no arbitrary takeover/resource bypass; idle injection exclusion risky; needs user confirmation; no code changed",
+      "resolution": {
+        "at": "2026-12-26T00:29:32+08:00",
+        "detail": "B-4 acquired with resident holder self-acquire: task-0ebf5250 / lease-5fb318d2 holder=67228 expires 01:29:29 running; away window auto-expires 00:40; no extension needed",
+        "causeOfPreviousLoss": "holderPid = server-side TCP source-port lookup (T22); req.PID ignored unless lookup unavailable; short-lived acquire client pwsh=37788 reaped immediately; fixed by resident holder process",
+        "codeRef": "internal/api/tasks/mutate.go:1205 RequestHolderPID(RemoteAddr); server.go:88 T22; reattach must use connection-owner holder and not allow self-reported PID"
+      }
     }
   },
   "tempFree": {
