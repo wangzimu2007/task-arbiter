@@ -1787,3 +1787,10 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] 结论：A7 脚本 model 取 /health `model`、context 取 health `max_context`，与旧 manifest context 名不匹配；原 adopt 只按 id/context 名查，所以**即使有 262k 也会 400 context_not_found；Inkling 还会 404**。已通过数值别名（旧 live 立即兼容 mtp/512k）+ 新代码别名解析（Inkling 部署后）解决。
 - [ ] **A7 重跑 adopt→exact release 真机正例**：已通知 A7（msg 246cf91d…）；mtp/512k 现在可跑，Inkling 等 08:05 部署。提醒测试后立即释放 exclusive holder，否则阻部署闸门。
 - [ ] 部署：当前 live 1b1902d；active game `task-ea60d0d2`/`lease-d778d46c` 到 **08:05:03**；job `pwsh-b0b097fe98be4dd9` 等清场部署 main（现 `f623217` + docs；含 `3b567a5`+`1ba9914`+`e60b5de`+manifest/别名）。
+
+
+### 2026-12-26 07:01（C-0 默认已改回 None；A-1 核验）
+
+- [x] **C-0 `lease_vram_gb` 已改**：`ccore_daemon.py` mtime 06:56:44、L125 `lease_vram_gb=None`、L297 传给 acquire；runner 重启 **45268**（07:00:57；旧 46244 已停，API 54828）；A+C 兜底在 `ccore_lease.py`（`needMiB/1024`、GPU batch 两者都缺→本地 blocked `vramGB_required`）；C0 报 rollout 31 OK、ccore 156 OK（skipped 3）。
+- [x] A-1 核验：07:01 state leases=1（仅 game `task-ea60d0d2`/`lease-d778d46c`，cpu+network，到 08:05:03）、pending=0、running=1；部署 job `pwsh-b0b097fe98be4dd9` 正常等清场。C0 明确 **不需延部署**；A-1 已回 AL24（d5a8dec4…）。
+- [ ] 08:05 后部署当前 main（含 `3b567a5`+`1ba9914`+`e60b5de`+`f623217`）；部署后请 B-4 复测 zimage vramGB=14、先卸后 acquire、无 console 抢前台、game 时 restore skip；C0 配合。注意 A7 若重跑 adopt→release 会短暂拿 exclusive GPU holder，job 会等释放。
