@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T12:38:16+08:00",
+  "updatedAt": "2026-12-25T12:44:03+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-25T12:38:16+08:00",
-    "summary": "用户确认 Runtime-Batch 刷屏归 C-0 修 → 已发报修任务给 DSH C-0（兼 C-core，session-6507…），含根因/证据/修复要求/验收；A-9 同步核 C-core 登记（12-20 曾定 C-0 兼 C-core，旧 4880 非当前槽）。当前 pending=0、服务正常；bug 未修，等 C0 接单。",
-    "next": "等 C-0 接单/回执；A-9 回登记结论；不要改 arbiter 服务端"
+    "at": "2026-12-25T12:44:03+08:00",
+    "summary": "A-9回：C-core仍归C-0(6507)，未换绑；修可发现性：dsh.c-0加6别名(C-core/媒体运行时/本地媒体运行时/作业守护等)→6507；旧4880标archived不再映射；main 6ae1916/LR 1dac674；已转告用户。C0修任务已发。",
+    "next": "等 C-0 修复回执；A9 如用户另指定 target 再换绑"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2053,7 +2053,9 @@
         "sentAt": "2026-12-25T12:45+08:00",
         "requestId": "a1-a9-ccore-ownership-20261225-1245",
         "messageId": "09add2ab-64d1-4044-9eb8-2a1406674501",
-        "note": "12-20 治理记录 C-0 兼任 C-core，原独立 C-core 槽取消；旧 4880 是旧媒体共用对话；请 A9 核实 owner/target，若需独立/换绑按 duty-dns 流程"
+        "note": "A9称6507正在修batchId刷屏",
+        "conclusion": "C-core仍归C-0(6507); 无独立槽/未换绑; 旧4880 archived不再映射; 已给dsh.c-0加6别名(C-core/Ccore/C-core 媒体运行时/媒体运行时/本地媒体运行时/作业守护); registry rev9 aliases 50; 提交 main 6ae1916 / LR 1dac674; 验证 .handoff/20261225-1250-ccore-registration-verify.md",
+        "receivedAt": "2026-12-25T12:44:03+08:00"
       }
     }
   }
