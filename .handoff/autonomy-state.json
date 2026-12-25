@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T00:54:07+08:00",
+  "updatedAt": "2026-12-26T06:57:17+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T00:54:07+08:00",
-    "summary": "C0 回：vramGB=0.0默认会被headroom误杀（21/22GB）；A-1 定 A+C：runtime-batch 非exclusive 豁免2GB headroom（need≤freeReal），其他/ exclusive不变；main 82f1ad3/e60b5de，测试+全量53.6s pass；已提交C0（al24-448191），要求01:29前把默认改回实测峰值；否则1ba9914 400/409，改不完回我推迟部署。后台job仍等B-4 lease。",
-    "next": "等 C0 确认改默认 before 01:29 / 后台部署 82f1ad3 → 校验"
+    "at": "2026-12-26T06:57:17+08:00",
+    "summary": "06:57 pending task-74ee926d 经用户授权删除(pending=0)；现 active game lease task-ea60d0d2 到 08:05:03；新后台 job pwsh-b0b097fe98be4dd9 等清场部署 main 0678621；C0 默认仍0.0 已 wake 要求08:05前改，job 给15分钟宽限。",
+    "next": "08:05 后 job 自动部署→读输出/校验→回 B-4/C0；C0 改默认"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2169,6 +2169,15 @@
         "tests": "TestRuntimeBatchHeadroomExemption (21<=21.3 pass,22 rejected,image21 rejected, exclusive21+0.5 rejected,14 at13.8 rejected); full go test 53.6s vet build pass",
         "deadline": "C0 must change default 0.0 -> measured before 01:29 deploy; otherwise 1ba9914 guard 400/409; if not, tell A1 to delay",
         "note": "C0 temporarily set default 0.0 and restarted runner 46244 to keep queue alive; two-phase code/tests retained"
+      },
+      "deployGate20261226_0658": {
+        "at": "2026-12-26T06:57:17+08:00",
+        "pendingTaskRemoved": "task-74ee926d (23:36 csk-GH/Focalors pending; user authorized 06:56; DELETE ok 06:57; not executed)",
+        "blockingLease": "lease-d778d46c / task-ea60d0d2 (game, created 04:05, duration 230, expires 08:05:03, holder 49856)",
+        "waitJob": "pwsh-b0b097fe98be4dd9",
+        "targetMain": "0678621",
+        "c0Default": "ccore_daemon.py mtime 00:50:38 still lease_vram_gb=0.0; woken 06:57 a1-c0-vram-default-urgent-20261226-0657 msg 88f37c43",
+        "plan": "job waits gate; if c0 default still 0.0 waits 15min; then WARN and deploy per user authorization; verify health commit + registry"
       }
     }
   },
