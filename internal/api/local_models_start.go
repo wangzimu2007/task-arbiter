@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wangzimu2007/task-arbiter/internal/apibase"
+	"github.com/wangzimu2007/task-arbiter/internal/core"
 	"github.com/wangzimu2007/task-arbiter/internal/modelcatalog"
 )
 
@@ -276,12 +277,40 @@ func (s *Server) findLocalModelTask(modelID string) *localModelTaskRef {
 		return nil
 	}
 	batchID := "local-model:" + modelID
+	leaseTaskIDs := localModelLeaseTaskIDs(st)
 	for i := range st.Tasks {
-		if st.Tasks[i].BatchID == batchID {
+		if st.Tasks[i].BatchID == batchID && localModelTaskActive(st.Tasks[i], leaseTaskIDs) {
 			return &localModelTaskRef{ID: st.Tasks[i].ID, Status: st.Tasks[i].Status}
 		}
 	}
 	return nil
+}
+
+// localModelLeaseTaskIDs 返回仍持有租约的 task 集合（用于判断本地模型任务是否活跃）。
+func localModelLeaseTaskIDs(st *core.State) map[string]bool {
+	out := make(map[string]bool, len(st.Leases))
+	for i := range st.Leases {
+		out[st.Leases[i].TaskID] = true
+	}
+	return out
+}
+
+// localModelTaskActive 判断一条本地模型 task 是否仍算“在跑/占着端口”。
+//
+// v1 的 release 会把 task 留成 done（而不是删除），所以历史上用过的模型会留下
+// done 的 local-model:* task；它们不代表进程/端口仍被占用。只有仍持有租约，或
+// 处于 pending/approved/running/preempted 的任务才应阻挡同模型 start 或同端口
+// adopt（A7 2026-12-26：adopt 262k-mtp 被 12/12 的 done task-ebc57a70 误挡 409）。
+func localModelTaskActive(t core.Task, leaseTaskIDs map[string]bool) bool {
+	if leaseTaskIDs[t.ID] {
+		return true
+	}
+	switch t.Status {
+	case core.TaskPending, core.TaskApproved, core.TaskRunning, core.TaskPreempted:
+		return true
+	default:
+		return false
+	}
 }
 
 type localModelTaskRef struct {
@@ -318,8 +347,12 @@ func (s *Server) localModelPortHolder(port int, exceptID string) string {
 	if err != nil {
 		return ""
 	}
+	leaseTaskIDs := localModelLeaseTaskIDs(st)
 	for _, t := range st.Tasks {
 		if !strings.HasPrefix(t.BatchID, "local-model:") {
+			continue
+		}
+		if !localModelTaskActive(t, leaseTaskIDs) {
 			continue
 		}
 		id := strings.TrimPrefix(t.BatchID, "local-model:")
