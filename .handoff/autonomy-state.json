@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T08:12:44+08:00",
+  "updatedAt": "2026-12-26T08:13:30+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T08:12:44+08:00",
-    "summary": "§6 最终通过（A4 lm-bc3354…；A2 596b350）；A2 纠正 lm-10fe 是它故意 End 的重复借条（非 A7 时序失败/非 bug），已 STOP A7、不再要求重跑；当前 state 0、无 active borrow、8095 down；全部功能验收已过，只剩用户授权后的 DSH 重启重验（不 restart）。",
-    "next": "等 B-4/C0 复测回执；用户授权后再做 DSH 重启重验；若 A7 新建 active borrow 告 A2/按指示 End；不再叫 A7 重跑"
+    "at": "2026-12-26T08:13:30+08:00",
+    "summary": "C0 zimage live 正例收到（task-b6a3a4e2, vramGB14, 07:57:20–07:58:06 done；-Wait exit1 是 wrapper 等 Basalt 超时非 job 失败）；A-1 定：adopted/local-model holder 不允许 queue 卸载（external_model_holder 正确）；先卸 live 用非 adopt 的已加载 Basalt（VRAM_RESTORED/普通 chat），无窗口先用单测；当前 state 0、无 active borrow；只余用户授权后的 DSH 重启重验。",
+    "next": "等 B-4 下批复测 console/Wuthering、game restore skip 窗口；用户授权后才做 DSH 重启重验；A7 不再重跑"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2239,6 +2239,16 @@
         "note": "§6 final passed via A4 lm-bc3354; A2 record .handoff/20261226-0805-section6-adopt-release-final-A2.md (596b350); only user-authorized DSH restart re-verification left; do not restart",
         "a2Msg": "0a7e3792-b42d-4d39-8dc4-81a5e365f72a"
       }
+    },
+    "c0ZimageLiveRetest20261226": {
+      "at": "2026-12-26T08:16+08:00",
+      "task": "task-b6a3a4e2",
+      "vramGB": 14,
+      "result": "zimage live pass; output 0569-zimg-t2i-20261226-075805.png; -Wait exit1/303.8s is wrapper backend wait timeout not job fail; console 52/52 samples all devenv 0 powershell/conhost",
+      "holderPolicy": "adopted/local-model holder must NOT be unloaded by C-core queue; external_model_holder/holder_conflict is correct; no ignore/no bypass; only A7/borrow owner releases. 08:03:53 task-e3469b33/lease-8bb7ebfc was A4 active borrow until 08:04:03.",
+      "firstUnloadLiveTest": "use a loaded Basalt that is NOT adopted as local-model holder (e.g. C-core VRAM_RESTORED chat backend or normal chat Basalt without borrow/adopt); then runtime-batch -> before_acquire Start-VramPrep -> acquire ok; do not use A4/A7 borrow holder; if no window use unit/stub and don't call VRAM_NOOP positive.",
+      "pending": "game restore skip window; B4 console/Wuthering retest; DSH restart re-verification after user authorization only",
+      "a1Reply": "al24-8d7a02a84608463187e2a853b778a18c / 072c3db6-1a69-442d-81da-ac845feef016"
     }
   },
   "tempFree": {
