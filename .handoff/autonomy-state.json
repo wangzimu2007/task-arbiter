@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T08:12:03+08:00",
+  "updatedAt": "2026-12-26T08:12:44+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T08:12:03+08:00",
-    "summary": "§6 A4 正例成功：lm-bc3354b2…，task-e3469b33/lease-8bb7ebfc 写入借条，08:03:50 adopt200，08:04:03 restored，state leases0；task done 留档。A7 自测 lm-10fea0da 是 End 太早（start 08:10:24 无 ready，08:10:34 End），非 bug；已告重跑。C0 zimage vramGB=14 live 正例；Wuthering foreground_user_playing 已出现。",
-    "next": "等 A7 重跑完；B4/C0 复测回执；§6 证据入 handoff"
+    "at": "2026-12-26T08:12:44+08:00",
+    "summary": "§6 最终通过（A4 lm-bc3354…；A2 596b350）；A2 纠正 lm-10fe 是它故意 End 的重复借条（非 A7 时序失败/非 bug），已 STOP A7、不再要求重跑；当前 state 0、无 active borrow、8095 down；全部功能验收已过，只剩用户授权后的 DSH 重启重验（不 restart）。",
+    "next": "等 B-4/C0 复测回执；用户授权后再做 DSH 重启重验；若 A7 新建 active borrow 告 A2/按指示 End；不再叫 A7 重跑"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2220,7 +2220,7 @@
     },
     "section6AdoptRelease20261226": {
       "at": "2026-12-26T08:12:03+08:00",
-      "result": "A4 success",
+      "result": "A4 success — final passed; A2 record 596b350; all functional acceptance passed; only DSH restart re-verification after user authorization remains (no restart)",
       "borrow": "lm-bc3354b2096e4f61a2cacc7f7b8a0ad1",
       "owner": "session-debf52cd-2696-4c8e-a468-9aa3b28b0106",
       "taskId": "T7-A4-ADOPT-RELEASE-02",
@@ -2228,12 +2228,17 @@
       "arbiterLeaseId": "lease-8bb7ebfc",
       "timeline": "created 08:03:16; start 08:03:32; ready+adopt200 08:03:50; borrow restoring 08:03:59; restored 08:04:03; state lease 0 at 08:04:03; task done; model task batch local-model:qwen4-abliterated-262k-mtp",
       "adoptEarly409": "5x409 bytes=56 before ready; 200 bytes=191 at 08:03:50",
-      "current": "leases0 pending0 running0 at 08:07:47; model task task-e3469b33 done only",
+      "current": "08:12:19 leases=0 pending=0 running=0; no active borrow; 8095 down; model task task-e3469b33 done only",
       "a4GuardOnly": "lm-fed4fd33... T7-A4-GUARD-LIVE-01 restored 08:08:05 no arbiter ids (expected guard-only)",
-      "a7Failure": "lm-10fea0da... created 08:10:17; Basalt start 08:10:24 no ready; End 08:10:34; adopt 409 bytes=56 at 26/29 then 213 after End -> End too early; notified A7 08:12",
       "otherPositive": "C0 task-b6a3a4e2 runtime-batch vramGB=14 07:57:07-07:58:06; audit 08:00:59 foreground_user_playing task-fffaa184",
       "handoff": ".handoff/20261226-0804-A4-adopt-release-正例.md",
-      "a2Notified": "33a69517-e628-4d58-883a-f4c7d5472cee"
+      "a2Notified": "33a69517-e628-4d58-883a-f4c7d5472cee",
+      "a7DuplicateNote": "A2 correction 08:13: lm-10fea0da... was a duplicate borrow A7 created without seeing §6 already passed; A2 deliberately -Action End at 08:10:34 before start (restored). NOT A7 timing failure, NOT a bug; do not ask A7 to rerun/adopt. STOP sent to A7 0813; A2 ack 0814.",
+      "a2Final": {
+        "at": "2026-12-26T08:13+08:00",
+        "note": "§6 final passed via A4 lm-bc3354; A2 record .handoff/20261226-0805-section6-adopt-release-final-A2.md (596b350); only user-authorized DSH restart re-verification left; do not restart",
+        "a2Msg": "0a7e3792-b42d-4d39-8dc4-81a5e365f72a"
+      }
     }
   },
   "tempFree": {
