@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T14:19:02+08:00",
+  "updatedAt": "2026-12-26T18:05:45+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "accepted-awaiting-b4-c0-retest",
@@ -479,11 +479,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T14:19:02+08:00",
-    "summary": "用户要求今天下午临时 free：已用 temp-change Begin 登记 a1-tempfree-20261226-1418 + 一次性 free 块 tmpfree-a1-20261226-1418（14:18–18:00, priority 50），check-temp-change PASS；canRun=True/freeUntil 18:00；watchdog 18:00 自动回滚。",
-    "next": "18:00 自动回滚；无需重启/重测试。"
+    "at": "2026-12-26T18:05:45+08:00",
+    "summary": "18:05 自主检查点：live 088c1a2 / main 606fe0e，runtime diff 为空仅 docs/.handoff → 跳过部署；canRun=False reserved（下午临时 free 已由 watchdog 18:00:01 恢复），leases=0/running=0/pending=1(task-821ae1d5，非本轮)；cleanup dryRun matched=16/deleted=0；service Running、E free 160.85GB。RC4-B 预审过但未合并/缺 G3 客体 Full 与 G7。",
+    "next": "等清洁 Windows 客体 G3 Full 与 G7；下一检查点 00:05。"
   },
-  "waitingUntil": "下一检查点 2026-12-26T18:05:00+08:00；无 ready 代码任务；等 B-4/C0 复测回执（非阻塞）；R7/B8 仍无新候选（12-25 17:57，G1 未完成）；重启真实启动正例 optional 顺延",
+  "waitingUntil": "下一检查点 2026-12-26T00:05:00+08:00；B8 RC4-B 预审过但缺清洁 Windows G3 Full（含符号链接/ACL）与 G7，未合并/不可部署；无 ready 代码任务，等 B-4/C0 非阻塞回执",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -610,20 +610,20 @@
   },
   "r2ReviewPending": true,
   "lastDeployCheck": {
-    "at": "2026-12-26T12:05:16+08:00",
-    "main": "6401d67",
+    "at": "2026-12-26T18:05:45+08:00",
+    "main": "606fe0e",
     "live": "088c1a2",
-    "runtimeDiff": "none (git diff --name-only 088c1a2..main -- internal cmd scripts config = empty; only docs/.handoff 5 files)",
+    "runtimeDiff": "none (git diff --name-only 088c1a2..main -- internal cmd scripts config empty; only docs/.handoff)",
     "deployed": false,
-    "reason": "main vs live only docs/.handoff (PENDING-FIXES, AUTONOMY-DIGEST, autonomy-state, deploy receipt, evidence); no runtime change; skip deploy/restart per AUTONOMY §2"
+    "reason": "main vs live only docs/.handoff; runtime diff none; no deploy/restart per AUTONOMY §2"
   },
   "cleanupPreview": {
-    "at": "2026-12-26T12:05:16+08:00",
+    "at": "2026-12-26T18:05:45+08:00",
     "dryRun": true,
     "status": "approved",
     "olderThanMin": 10080,
     "limit": 200,
-    "matched": 14,
+    "matched": 16,
     "skipped": 0,
     "deleted": 0,
     "matchedIds": [
@@ -640,9 +640,12 @@
       "task-d7c9c0d4",
       "task-4468f7c0",
       "task-238c40f8",
-      "task-d727a92c"
+      "task-d727a92c",
+      "task-716fce58",
+      "task-e82a3d6d"
     ],
-    "note": "仅预览，未删除；approved 52 total；自动清理前置未启用（仍待 S1-A/B、C1-A、C2-A 复核+删前备份）"
+    "approvedTotal": 52,
+    "note": "仅预览，未删除；自动清理前置未启用（仍待 S1-A/B、C1-A、C2-A 复核+删前备份）"
   },
   "r2Review": {
     "at": "2026-12-18T00:56:00+08:00",
@@ -1857,29 +1860,31 @@
     "r4": false
   },
   "lastCheckpoint": {
-    "at": "2026-12-26T12:05:16+08:00",
-    "kind": "scheduled-12:05",
+    "at": "2026-12-26T18:05:45+08:00",
+    "kind": "scheduled-18:05",
     "cards": "no new OUTBOX card",
-    "main": "6401d67",
+    "main": "606fe0e",
     "live": "088c1a2",
     "mode": "reserved",
     "canRun": false,
     "leases": 0,
-    "pending": 0,
+    "pending": 1,
+    "pendingTaskId": "task-821ae1d5",
     "running": 0,
     "approved": 52,
     "deploy": "skipped",
-    "reason": "main vs live only docs/.handoff (5 files); runtime diff none; no deploy/restart",
+    "reason": "main vs live only docs/.handoff; runtime diff live..main empty; no runtime change to deploy/restart",
     "service": "Running pid 70208",
-    "logErrorsSince1018": 0,
     "diskEfreeGB": 160.85,
-    "tempChanges": "a1-away-20261226-0014 restored 00:40; a1-tempfree-20251225-1803 restored 19:05",
+    "tempChanges": "a1-tempfree-20261226-1418 restored by watchdog 18:00:01; check-temp-change PASS (3); a1-away-20261226-0014 restored 00:40",
     "cleanupPreview": {
-      "matched": 14,
-      "deleted": 0
+      "matched": 16,
+      "deleted": 0,
+      "dryRun": true
     },
-    "r7b8": "no new candidate; RERUN.md mtime 12-25 17:57; G1 not complete",
-    "waitingFor": "B-4/C0 retest receipts; next checkpoint 18:05"
+    "r7b8": "RC4-B fixed pre-review passed (patch 43950fb9..., review zip 3f3c38b4...); clean Windows guest G3 Full not executed; G7 not signed; not merged/deployable",
+    "waitingFor": "clean Windows guest G3 Full (incl symlink/ACL); G7 after that; B-4/C0 retest receipts non-blocking; next checkpoint 00:05",
+    "action": "observe + light check; cleanup dryRun only; no acquire/no test/no deploy/no restart"
   },
   "gpuProcessMemoryFix": {
     "at": "2026-12-20T14:01:46+08:00",
@@ -2294,8 +2299,11 @@
     "until": "2026-12-26 18:00:00",
     "watchdogTask": "TempChange-a1-tempfree-20261226-1418",
     "rollback": "POST /api/calendar/delete {id: tmpfree-a1-20261226-1418}; 404 tolerated; OS watchdog at 18:00",
-    "verified": "canRun=True; mode=available; freeUntil=2026-12-26 18:00:00; currentAway=14:18-18:00; check-temp-change PASS (3 records)",
-    "status": "active"
+    "verified": "check-temp-change PASS (3); access canRun=False mode=reserved; temp block deleted by watchdog",
+    "status": "restored",
+    "restoredAt": "2026-12-26 18:00:01",
+    "restoredBy": "watchdog",
+    "lastError": ""
   },
   "borrowGateConfirm": {
     "at": "2026-12-26T00:32:09+08:00",
