@@ -1828,3 +1828,9 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] **A-1 口径（C0 问 holder_conflict）**：**adopted/local-model holder 不允许 C-core queue 卸载**；`external_model_holder`/`holder_conflict` 是正确保护，不能忽略 local-model holder，也不加受控卸载旁路。08:03:53 的 holder=task-e3469b33/lease-8bb7ebfc 是 A4 正在借用的模型（08:04:03 才 release），C-core 当时被拒正确；只有 A7/借条 owner 能释放。
 - [ ] **“先卸 Basalt” live 测试**：须用**未被 adopt 为 holder 的已加载 Basalt**（如 C-core 自己 `VRAM_RESTORED` 拉回的聊天后端 / 无 borrow-adopt 的普通 chat Basalt），再提交 runtime-batch 观察 before_acquire 先 Start-VramPrep→acquire ok；不要用 A4/A7 borrow holder。当前无此窗口时先用单测/stub；不把 `VRAM_NOOP` 说成先卸正例。game 在场 restore skip 待 game lease 窗口。B-4 下批复测 console/Wuthering。
 - 当前 state 08:12:50：leases=0/pending=0/running=0、无 active borrow、8095 down；全部功能验收已过，只剩用户授权后的 DSH 重启重验（不 restart）。C0 回复 AL24 `al24-8d7a…` / msg `072c3db6…`。
+
+
+### 2026-12-26 08:15（A7 before=loaded 附加正例；外部 End 归属 A-2）
+
+- [x] **A-7 附加 §6 正例**：借条 `lm-8f59cfb3…`（owner A7，`T7-A7-ADOPT-LOADED-01`，before=loaded，restoreTo=loaded:qwen4-abliterated-262k-mtp）；08:15:05 adopt 200 bytes=191 → `arbiterTaskId=task-cfce6664`/`arbiterLeaseId=lease-bcd63095`；A-7 报 `LEASE_RELEASE ... remaining=0`；08:15:06 restored/restoredBy=end；adoptErr 空。另 `lm-787c7f1e…`（owner=user，open-basalt normal，task-5c85eb90/lease-8caf8de1）08:14:54 adopt 200 也 restored。08:15:49 state：leases=0/pending=0/running=0；3 个 done model task（e3469b33/5c85eb90/cfce6664）无 lease，`bd2fe5c` 生效。证据补入 `.handoff\20261226-0804-A4-adopt-release-正例.md`。
+- [x] **外部 End 归属澄清**：A-2 08:13 明确纠正 `lm-10fe` 是它 08:10:34 前故意 `-Action End` 的 duplicate（并提到 End 过 lm-fed4）；不是 watchdog/未知脚本/A7 时序失败。已告 A-7（f7361d79…）停止调查与重跑；A-2 同步（8bae44dd…）。最终 §6 以 A-4 `lm-bc3354…` + A-2 596b350 为准；全部功能验收已过，只余用户授权后的 DSH 重启重验（不 restart）。
