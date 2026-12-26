@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T12:05:16+08:00",
+  "updatedAt": "2026-12-26T14:19:02+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "accepted-awaiting-b4-c0-retest",
@@ -479,9 +479,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T12:05:16+08:00",
-    "summary": "12:05 自主检查点：health ok commit 088c1a2 pid70208；canRun=False reserved；leases0/pending0/running0；service Running；log error/warn since 10:18 = 0；E free 160.85GB；temp restored；main 6401d67 vs live 088c1a2 仅 docs/.handoff（runtime diff none）→ 跳过部署/不重启；cleanup dryRun matched14 deleted0；R7/B8 无新候选；已修正 deploy.lastDeployCommit=088c1a2/写 lastCheckpoint。",
-    "next": "无 ready 代码任务；等 B-4/C0 复测回执（非阻塞）；下一检查点 18:05；用户授权后才重启真实启动正例 optional"
+    "at": "2026-12-26T14:19:02+08:00",
+    "summary": "用户要求今天下午临时 free：已用 temp-change Begin 登记 a1-tempfree-20261226-1418 + 一次性 free 块 tmpfree-a1-20261226-1418（14:18–18:00, priority 50），check-temp-change PASS；canRun=True/freeUntil 18:00；watchdog 18:00 自动回滚。",
+    "next": "18:00 自动回滚；无需重启/重测试。"
   },
   "waitingUntil": "下一检查点 2026-12-26T18:05:00+08:00；无 ready 代码任务；等 B-4/C0 复测回执（非阻塞）；R7/B8 仍无新候选（12-25 17:57，G1 未完成）；重启真实启动正例 optional 顺延",
   "blockedReason": null,
@@ -2283,19 +2283,19 @@
     }
   },
   "tempFree": {
-    "at": "2026-12-25T18:03:34+08:00",
-    "userAsk": "现在能不能临时free批准？",
-    "mechanism": "one-off calendar free block (priority 50) overrides reserved; auto-expires 19:05; no global reserved change",
-    "blockId": "tmpfree-a1-20261225-1803",
-    "date": "2026-12-25",
-    "start": "18:00",
-    "end": "19:05",
-    "tempChangeId": "a1-tempfree-20261225-1803",
-    "until": "2026-12-25 19:05:00",
-    "watchdogTask": "TempChange-a1-tempfree-20261225-1803",
-    "watchdogNext": "19:05:00",
-    "rollback": "POST /api/calendar/delete id; 404 tolerated; OS task at 19:05; check-temp-change PASS",
-    "verified": "canRun=True mode=available freeUntil 19:05 currentReserved=null; check-temp-change PASS (1 registration)"
+    "at": "2026-12-26T14:19:02+08:00",
+    "userAsk": "今天下午改成临时free",
+    "mechanism": "one-off calendar free block priority 50 overrides reserved; auto-expires 18:00; no global reserved change",
+    "blockId": "tmpfree-a1-20261226-1418",
+    "date": "2026-12-26",
+    "start": "14:18",
+    "end": "18:00",
+    "tempChangeId": "a1-tempfree-20261226-1418",
+    "until": "2026-12-26 18:00:00",
+    "watchdogTask": "TempChange-a1-tempfree-20261226-1418",
+    "rollback": "POST /api/calendar/delete {id: tmpfree-a1-20261226-1418}; 404 tolerated; OS watchdog at 18:00",
+    "verified": "canRun=True; mode=available; freeUntil=2026-12-26 18:00:00; currentAway=14:18-18:00; check-temp-change PASS (3 records)",
+    "status": "active"
   },
   "borrowGateConfirm": {
     "at": "2026-12-26T00:32:09+08:00",
