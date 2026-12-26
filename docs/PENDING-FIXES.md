@@ -1810,3 +1810,12 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] 独立复核 07:55:34：health ok=True/commit=088c1a2/pid=70208；leases=0/pending=0/running=0；local-models=7；registry=48/redacted 0；service.log 无新 error/warn；access canRun=True/freeUntil 09:00。game lease 提前结束后 gate 清 0；job 07:55:20 进入部署。
 - [x] 已通知：A-2（a0412d87…，请它定 now/08:05 窗口）、A-7（9a196213…，约 A-4 重跑 §6）、B-4（866b1aeb…，下个 job 复测）、C0（5ff8b1aa…，zimage 复测）。A-1 未直接叫 A-7 开跑，遵守 A-2 窗口规则。
 - [ ] 待 A-7/A-4 §6 adopt→exact release 正例（arbiterTaskId/LeaseId 非空、restore 后 state.leases 不含 adopt lease）；待 B-4/C0 复测（zimage vramGB=14、先卸后 acquire、无 Console 抢前台、game 时 restore skip、Wuthering 前台识别报错码）。本次 `-SkipDesktop`：旧桌面 reporter 无 path（4.0 仍可 process/title 认；未来 exe 改名 path 匹配需桌面更新）。
+
+
+### 2026-12-26 08:04（§6 正例：A-4 adopt→exact release 成功；A-7 自测 End 太早）
+
+- [x] **§6 正例成立**（A-4，owner=session-debf52cd-…，普通 borrow）：借条 `lm-bc3354b2096e4f61a2cacc7f7b8a0ad1.json`，`T7-A4-ADOPT-RELEASE-02`；08:03:16 created → 08:03:32 start → **08:03:50 ready + adopt 200 bytes=191** → `arbiterTaskId=task-e3469b33`、`arbiterLeaseId=lease-8bb7ebfc` 写借条；08:03:59 restoring → **08:04:03 restored/restoredBy=end**；state 当时 lease 消失；现 `task-e3469b33` done（batch `local-model:qwen4-abliterated-262k-mtp`、无 lease）；当前 `leases=0 pending=0 running=0`。证据 `.handoff\20261226-0804-A4-adopt-release-正例.md`。adopt 前 08:03:35–47 有 5 次 409 bytes=56 启动期 not-ready，08:03:50 200。
+- [x] 第二笔 A-4 `lm-fed4fd33…`（`T7-A4-GUARD-LIVE-01`，host-guard ordinary borrow positive guard-only）：08:07:18–08:08:05 restored，arbiter 字段空（guard-only 不走 adopt，符合预期）。
+- [ ] **A-7 自测 `lm-10fea0da…` 失败=End 太早，不是新 bug**：created 08:10:17；Basalt log 08:10:24 starting、**无 ready**；08:10:34 被 End restored（仅 10s）。adopt 08:10:26/29 409 bytes=56（启动期 not-ready），End 后 08:10:35+ 409 bytes=213（health 拒连）。对比 A-4 08:03:32→08:03:50 ready(18s)。已告 A-7（0812 消息）：等 start-basalt-detached 返回/ready/adopt ids 非空后再 End，请重跑。
+- [x] 其它 live 正例：C0 `task-b6a3a4e2` runtime-batch **vramGB=14** 07:57:07–07:58:06 done/released；audit 08:00:59 `acquire_rejected code=foreground_user_playing`（task-fffaa184，Wuthering isGame 分支 live 生效，具体进程待 B-4 复测确认）。
+- [ ] 待：A-7 重跑成功收尾；B-4/C0 复测（zimage/console/restore skip/Wuthering）回执。

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T07:56:05+08:00",
+  "updatedAt": "2026-12-26T08:12:03+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T07:56:05+08:00",
-    "summary": "07:55:26 部署成功 1b1902d→088c1a2 pid70208；leases/pending/running=0、local-models7、registry48/0；已独立复核；已通知 A2/A7/B4/C0；A2 定 A4/A7 重跑窗口；A7 约 A4 §6 正例；B4/C0 复测待回。回执 .handoff/20261226-0755-部署-088c1a2.md。",
-    "next": "等 A2 窗口裁定→A7/A4 §6 正例；B4/C0 复测；收回到 lease 0"
+    "at": "2026-12-26T08:12:03+08:00",
+    "summary": "§6 A4 正例成功：lm-bc3354b2…，task-e3469b33/lease-8bb7ebfc 写入借条，08:03:50 adopt200，08:04:03 restored，state leases0；task done 留档。A7 自测 lm-10fea0da 是 End 太早（start 08:10:24 无 ready，08:10:34 End），非 bug；已告重跑。C0 zimage vramGB=14 live 正例；Wuthering foreground_user_playing 已出现。",
+    "next": "等 A7 重跑完；B4/C0 复测回执；§6 证据入 handoff"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2217,6 +2217,23 @@
       "staleCleanup": "deleted task-ebc57a70 via /api/tasks/delete at 07:05 (done, no lease; user preference cleanup no approval); model tasks now 0",
       "a7Notified": "e10f4aba-49ed-4170-b1d0-e35583cfdb24 (request a1-a7-port-holder-stale-fixed-20261226-0707); A7 can rerun mtp adopt on old live now; Inkling after deploy",
       "deploy": "still waits game lease task-ea60d0d2/lease-d778d46c until 08:05:03; job pwsh-b0b097fe98be4dd9; main bd2fe5c"
+    },
+    "section6AdoptRelease20261226": {
+      "at": "2026-12-26T08:12:03+08:00",
+      "result": "A4 success",
+      "borrow": "lm-bc3354b2096e4f61a2cacc7f7b8a0ad1",
+      "owner": "session-debf52cd-2696-4c8e-a468-9aa3b28b0106",
+      "taskId": "T7-A4-ADOPT-RELEASE-02",
+      "arbiterTaskId": "task-e3469b33",
+      "arbiterLeaseId": "lease-8bb7ebfc",
+      "timeline": "created 08:03:16; start 08:03:32; ready+adopt200 08:03:50; borrow restoring 08:03:59; restored 08:04:03; state lease 0 at 08:04:03; task done; model task batch local-model:qwen4-abliterated-262k-mtp",
+      "adoptEarly409": "5x409 bytes=56 before ready; 200 bytes=191 at 08:03:50",
+      "current": "leases0 pending0 running0 at 08:07:47; model task task-e3469b33 done only",
+      "a4GuardOnly": "lm-fed4fd33... T7-A4-GUARD-LIVE-01 restored 08:08:05 no arbiter ids (expected guard-only)",
+      "a7Failure": "lm-10fea0da... created 08:10:17; Basalt start 08:10:24 no ready; End 08:10:34; adopt 409 bytes=56 at 26/29 then 213 after End -> End too early; notified A7 08:12",
+      "otherPositive": "C0 task-b6a3a4e2 runtime-batch vramGB=14 07:57:07-07:58:06; audit 08:00:59 foreground_user_playing task-fffaa184",
+      "handoff": ".handoff/20261226-0804-A4-adopt-release-正例.md",
+      "a2Notified": "33a69517-e628-4d58-883a-f4c7d5472cee"
     }
   },
   "tempFree": {
