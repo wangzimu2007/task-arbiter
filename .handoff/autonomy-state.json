@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T10:17:33+08:00",
+  "updatedAt": "2026-12-26T12:05:16+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
-  "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
+  "currentPhase": "accepted-awaiting-b4-c0-retest",
   "nextTaskId": "",
   "tasks": [
     {
@@ -438,21 +438,22 @@
   ],
   "deploy": {
     "policy": "auto_in_checkpoint_after_gates",
-    "lastDeployCommit": "1b1902d",
-    "lastDeployAt": "2026-12-25T13:05:50+08:00",
-    "backup": "deploy-artifacts\\arbiter-before-registry-redact-20261225-130515.exe",
-    "lastDeployPrevCommit": "fb5f44a",
+    "lastDeployCommit": "088c1a2",
+    "lastDeployAt": "2026-12-26T07:55:26+08:00",
+    "backup": "deploy-artifacts\\arbiter-before-wuwa-foreground-v2-20261226-075520.exe",
+    "lastDeployPrevCommit": "1b1902d",
     "notes": "自动检查点门禁满足自动部署；当前 stale 自动清理仅预览（待 Codex 收尾复核 S1-A/B/C1-A/C2-A 后按 AUTONOMY 前置：删前备份+固定筛选/非空IDs+隔离验证）；部署记录 20261217-1350-部署-R1收尾.md",
     "backupIntermediate": "deploy-artifacts\\arbiter-before-gpuobs-r2-20261220-1523.exe",
     "oldScriptBackup": "deploy-artifacts\\gpu-process-memory-before-gpuobs-e1e02cd.ps1",
-    "deployRecord": ".handoff\\20261225-1305-部署-registry-name脱敏.md",
+    "deployRecord": ".handoff\\20261226-0755-部署-088c1a2.md",
     "pendingDeploy": [],
     "lastDesktopUpdateAt": "2026-12-22T22:45:53+08:00",
     "lastDesktopCommit": "6e66f1b",
     "lastDesktopSha256": "EB3930C3BD075CB1E160F182021D19C96736A6DEED8A3964E0480B5A984F00FF",
     "lastDesktopInstalled": "C:\\Program Files\\arbiter\\arbiter.exe",
     "lastDesktopBackupBuild": "deploy-artifacts\\arbiter-desktop-before-gpudisplay-20261222-2245.exe",
-    "lastDesktopDeployNote": "服务 4b1decb 未重建；deploy -SkipServiceRebuild -Force；desktop-verify/ACL/pin/ui 全过；service-reload-pin 重启服务到 pid 42148；部署时另一任务 task-c0ec4410/lease-a17da471(cpu+gpu) 仍 running/lease 保留（未终止）"
+    "lastDesktopDeployNote": "服务 4b1decb 未重建；deploy -SkipServiceRebuild -Force；desktop-verify/ACL/pin/ui 全过；service-reload-pin 重启服务到 pid 42148；部署时另一任务 task-c0ec4410/lease-a17da471(cpu+gpu) 仍 running/lease 保留（未终止）",
+    "lastDeployNotes": "deployed 088c1a2 at 07:55:26 pid 70208 (3b567a5 Wuthering + 1ba9914 vramGB guard + 82f1ad3 headroom exemption + f623217 local-model manifest/alias + bd2fe5c port-holder); post health ok; state 0"
   },
   "research": {
     "lastAt": "2026-12-24T12:05:00+08:00",
@@ -478,11 +479,11 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T10:17:33+08:00",
-    "summary": "重启重验通过（A2 接受）：10:09:53 DSH 重启成功、10:14:01 guard 负例 PASS、10:15:40 DryRun allow 探针 PASS；A-1 10:17 只读复核 state0、8095 down、canRun=False、live 088c1a2、无 active borrow。全部验收收尾，不再动作，不 restart；重启后真实启动正例顺延 optional。",
-    "next": "收尾完成；无新动作。B-4/C0 复测回执如有问题再处理；不 restart。"
+    "at": "2026-12-26T12:05:16+08:00",
+    "summary": "12:05 自主检查点：health ok commit 088c1a2 pid70208；canRun=False reserved；leases0/pending0/running0；service Running；log error/warn since 10:18 = 0；E free 160.85GB；temp restored；main 6401d67 vs live 088c1a2 仅 docs/.handoff（runtime diff none）→ 跳过部署/不重启；cleanup dryRun matched14 deleted0；R7/B8 无新候选；已修正 deploy.lastDeployCommit=088c1a2/写 lastCheckpoint。",
+    "next": "无 ready 代码任务；等 B-4/C0 复测回执（非阻塞）；下一检查点 18:05；用户授权后才重启真实启动正例 optional"
   },
-  "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
+  "waitingUntil": "下一检查点 2026-12-26T18:05:00+08:00；无 ready 代码任务；等 B-4/C0 复测回执（非阻塞）；R7/B8 仍无新候选（12-25 17:57，G1 未完成）；重启真实启动正例 optional 顺延",
   "blockedReason": null,
   "rootFixes": [
     "T80 delta median merged 34925f5",
@@ -609,29 +610,39 @@
   },
   "r2ReviewPending": true,
   "lastDeployCheck": {
-    "at": "2026-12-19T12:05:00+08:00",
-    "main": "01b6955",
-    "live": "e1e02cd",
-    "runtimeDiff": "122 runtime files (R3-V3..R3-V7 + F1-S1; pending C1 review; explicit no-deploy scope)",
+    "at": "2026-12-26T12:05:16+08:00",
+    "main": "6401d67",
+    "live": "088c1a2",
+    "runtimeDiff": "none (git diff --name-only 088c1a2..main -- internal cmd scripts config = empty; only docs/.handoff 5 files)",
     "deployed": false,
-    "reason": "R3-V7/F1-S1 仍待 C1 复审；两项任务授权均明确仅隔离修正/验收（不部署/不切库/未解冻/不推广/R4）；F1 ScopeReview deployment_authorized:false；不在 AUTONOMY-PLAN 范围；无用户新部署指令；live e1e02cd 不变，未备份/未重启"
+    "reason": "main vs live only docs/.handoff (PENDING-FIXES, AUTONOMY-DIGEST, autonomy-state, deploy receipt, evidence); no runtime change; skip deploy/restart per AUTONOMY §2"
   },
   "cleanupPreview": {
-    "at": "2026-12-19T12:05:00+08:00",
+    "at": "2026-12-26T12:05:16+08:00",
     "dryRun": true,
     "status": "approved",
     "olderThanMin": 10080,
     "limit": 200,
-    "matched": 4,
+    "matched": 14,
     "skipped": 0,
     "deleted": 0,
     "matchedIds": [
       "task-f304a475",
       "task-1e64f609",
       "task-f797398b",
-      "task-ca802308"
+      "task-ca802308",
+      "task-06f5afa8",
+      "task-35213b3c",
+      "task-a73ab241",
+      "task-8d5521f1",
+      "task-1323cb9f",
+      "task-7c6a3d94",
+      "task-d7c9c0d4",
+      "task-4468f7c0",
+      "task-238c40f8",
+      "task-d727a92c"
     ],
-    "note": "仅预览；未删除（approved 7 天，自动清理仍需前置条件）"
+    "note": "仅预览，未删除；approved 52 total；自动清理前置未启用（仍待 S1-A/B、C1-A、C2-A 复核+删前备份）"
   },
   "r2Review": {
     "at": "2026-12-18T00:56:00+08:00",
@@ -1846,23 +1857,29 @@
     "r4": false
   },
   "lastCheckpoint": {
-    "at": "2026-12-20T12:05:22+08:00",
+    "at": "2026-12-26T12:05:16+08:00",
     "kind": "scheduled-12:05",
     "cards": "no new OUTBOX card",
-    "main": "c880e26",
-    "live": "e1e02cd",
+    "main": "6401d67",
+    "live": "088c1a2",
     "mode": "reserved",
     "canRun": false,
     "leases": 0,
-    "pending": 3,
-    "pendingIds": [
-      "task-2befa10c",
-      "task-12a2ca8e",
-      "task-6ab30deb"
-    ],
+    "pending": 0,
+    "running": 0,
+    "approved": 52,
     "deploy": "skipped",
-    "reason": "pending tasks block deploy gate; main ahead of live includes prior merged product work but not independently verified in this round; Z29 candidate isolated not merged; no deploy",
-    "waitingFor": "C1/用户处置 Z29 complete review (P1 Z29-UI-1, P3 Firefox favicon, real integration gates); full independent rerun blocked by task-6ab30deb pending/reserved until 24:00 or desktop approval"
+    "reason": "main vs live only docs/.handoff (5 files); runtime diff none; no deploy/restart",
+    "service": "Running pid 70208",
+    "logErrorsSince1018": 0,
+    "diskEfreeGB": 160.85,
+    "tempChanges": "a1-away-20261226-0014 restored 00:40; a1-tempfree-20251225-1803 restored 19:05",
+    "cleanupPreview": {
+      "matched": 14,
+      "deleted": 0
+    },
+    "r7b8": "no new candidate; RERUN.md mtime 12-25 17:57; G1 not complete",
+    "waitingFor": "B-4/C0 retest receipts; next checkpoint 18:05"
   },
   "gpuProcessMemoryFix": {
     "at": "2026-12-20T14:01:46+08:00",

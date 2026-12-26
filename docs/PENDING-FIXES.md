@@ -1841,3 +1841,12 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 - [x] **用户授权重启后重验通过（A-2 接受）**：10:09:53 DSH 重启成功；10:14:01 guard 负例 PASS（audit16）；10:15:40 `-BorrowId … -DryRun` allow 探针 PASS（无 WMI），借条 `lm-31d8c38…` restored。A-2 记录 `.handoff\20261226-1018-restart-recheck-final-A2.md`（297d143）。
 - [x] A-1 10:17 只读复核：health ok/commit=088c1a2/pid=70208；**canRun=False（reserved）**、leases=0/pending=0/running=0；8095 down；3 个 done model task（e3469b33/5c85eb90/cfce6664）无 lease。A-4 的 post-restart allow 探针 `lm-44a42e83…`（`-NoSuchParam`，10:17:08–10:17:13）已 restored、无 arbiter task/lease；**无 active/restoring borrow**。
 - [x] **全部验收收尾，不再动作、不 restart**。重启后真实启动正例保留时段不启动、顺延 00:00–09:00 optional，不阻塞收尾。
+
+
+### 2026-12-26 12:05 自主检查点
+
+- health ok/commit=088c1a2/pid=70208；access `canRun=False mode=reserved`；leases=0/pending=0/running=0/expired=0；TaskArbiterV2 Running；service.log 10:18 后 error/warn=0；E 盘 free 160.85GB。
+- main `6401d67` vs live `088c1a2`：`git diff --name-only 088c1a2..main` 仅 docs/.handoff 5 个文件；`internal cmd scripts config` runtime diff 为空 → **跳过部署、不重启**（已更新 state.deploy/lastDeployCheck）。
+- cleanup dryRun 预览：matched=14、skipped=0、deleted=0（**仅预览，未删**；approved 共 52）；temp-change `a1-away-20261226-0014`/`a1-tempfree-20251225-1803` 均 restored。
+- R7/B8：RERUN.md 仍 12-25 17:57，无新候选/G1 未完成；无新 OUTBOX。
+- 无新发现；仅更新 state（deploy.lastDeployCommit 088c1a2、lastCheckpoint、cleanupPreview、waitingUntil）与 digest。全部验收收尾；等 B-4/C0 复测回执；不 restart。
