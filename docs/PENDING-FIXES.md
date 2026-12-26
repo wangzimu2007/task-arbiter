@@ -1834,3 +1834,10 @@ A/B 49/0 / 前端 20 套 / harness 26/26 / check-bom / check-hardcodes / `wails 
 
 - [x] **A-7 附加 §6 正例**：借条 `lm-8f59cfb3…`（owner A7，`T7-A7-ADOPT-LOADED-01`，before=loaded，restoreTo=loaded:qwen4-abliterated-262k-mtp）；08:15:05 adopt 200 bytes=191 → `arbiterTaskId=task-cfce6664`/`arbiterLeaseId=lease-bcd63095`；A-7 报 `LEASE_RELEASE ... remaining=0`；08:15:06 restored/restoredBy=end；adoptErr 空。另 `lm-787c7f1e…`（owner=user，open-basalt normal，task-5c85eb90/lease-8caf8de1）08:14:54 adopt 200 也 restored。08:15:49 state：leases=0/pending=0/running=0；3 个 done model task（e3469b33/5c85eb90/cfce6664）无 lease，`bd2fe5c` 生效。证据补入 `.handoff\20261226-0804-A4-adopt-release-正例.md`。
 - [x] **外部 End 归属澄清**：A-2 08:13 明确纠正 `lm-10fe` 是它 08:10:34 前故意 `-Action End` 的 duplicate（并提到 End 过 lm-fed4）；不是 watchdog/未知脚本/A7 时序失败。已告 A-7（f7361d79…）停止调查与重跑；A-2 同步（8bae44dd…）。最终 §6 以 A-4 `lm-bc3354…` + A-2 596b350 为准；全部功能验收已过，只余用户授权后的 DSH 重启重验（不 restart）。
+
+
+### 2026-12-26 10:18（重启重验通过；全部验收收尾）
+
+- [x] **用户授权重启后重验通过（A-2 接受）**：10:09:53 DSH 重启成功；10:14:01 guard 负例 PASS（audit16）；10:15:40 `-BorrowId … -DryRun` allow 探针 PASS（无 WMI），借条 `lm-31d8c38…` restored。A-2 记录 `.handoff\20261226-1018-restart-recheck-final-A2.md`（297d143）。
+- [x] A-1 10:17 只读复核：health ok/commit=088c1a2/pid=70208；**canRun=False（reserved）**、leases=0/pending=0/running=0；8095 down；3 个 done model task（e3469b33/5c85eb90/cfce6664）无 lease。A-4 的 post-restart allow 探针 `lm-44a42e83…`（`-NoSuchParam`，10:17:08–10:17:13）已 restored、无 arbiter task/lease；**无 active/restoring borrow**。
+- [x] **全部验收收尾，不再动作、不 restart**。重启后真实启动正例保留时段不启动、顺延 00:00–09:00 optional，不阻塞收尾。

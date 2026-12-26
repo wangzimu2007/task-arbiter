@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T08:16:12+08:00",
+  "updatedAt": "2026-12-26T10:17:33+08:00",
   "mode": "autonomous",
   "goal": "按计划推进 task-arbiter 模块能力授权：P0 契约 → S4/U 前置 → 音频 P1 → 第二模块 → 多模块 P2；自动门禁/提交/部署；只在里程碑或阻塞汇报。",
   "currentPhase": "lightcheck-handed-to-a1-first-check-clean",
@@ -478,9 +478,9 @@
     "连续 3 轮同一阻塞"
   ],
   "lastRun": {
-    "at": "2026-12-26T08:16:12+08:00",
-    "summary": "A7 before=loaded 附加正例核实：lm-8f59cfb3… task-cfce6664/lease-bcd63095 adopt200 08:15:05→release remaining0→restored 08:15:06；state 0、3 done model task 无 lease（bd2fe5c生效）；另 user normal task-5c85eb90/lease-8caf8de1 adopt200 08:14:54。已告 A7 外部 End=A2（停止调查/重跑），同步 A2。最终 §6 以 A4 + A2 596b350 为准；只余用户授权后 DSH 重启重验。",
-    "next": "无新动作；等 B-4/C0 复测回执；用户授权后才做 DSH 重启重验；不 restart；不再要求 A7 重跑"
+    "at": "2026-12-26T10:17:33+08:00",
+    "summary": "重启重验通过（A2 接受）：10:09:53 DSH 重启成功、10:14:01 guard 负例 PASS、10:15:40 DryRun allow 探针 PASS；A-1 10:17 只读复核 state0、8095 down、canRun=False、live 088c1a2、无 active borrow。全部验收收尾，不再动作，不 restart；重启后真实启动正例顺延 optional。",
+    "next": "收尾完成；无新动作。B-4/C0 复测回执如有问题再处理；不 restart。"
   },
   "waitingUntil": "用户 13:55–13:57 已与 R7 谈额度：R7 称15%周额度有希望完成 B8 核心/完整候选，先核心功能、少反复自证、周六做不完周日续；B8 文件仍停12:47，无新代码/分支/候选；R7写锁仍被占（桌面端）、本轮不投递；等 R7 开工/交付，或用户处理桌面会话",
   "blockedReason": null,
@@ -2286,5 +2286,13 @@
     "doc": "default-workspace/docs/20261226_本地模型借还门禁_设计要求_A2.md §5 (eff2adf)",
     "reply": "confirmed borrow gate (borrow file only) and arbiter lease operate in parallel, no mutual lock; arbiter doesn't use borrow slip as resource credential; borrow gate doesn't read arbiter state; conditions: record adopt taskId/leaseId; release only exact ids after restore; adopt fixed 24h TTL (no param) => restore must release immediately, not wait TTL; if arbiter lease expires first borrow still must restore; no mutual waiting; acceptance ensure state.leases has no adopt lease after restore; exact-id release/TTL param A-1 later if asked",
     "messageId": "31aaa8a1-6fa1-4f00-a92a-e86a6ac4870c"
+  },
+  "restartRecheck20261226": {
+    "at": "2026-12-26T10:18+08:00",
+    "result": "PASS (A2 accepted)",
+    "timeline": "10:09:53 DSH restart success; 10:14:01 guard negative PASS audit16; 10:15:40 -BorrowId -DryRun allow probe PASS no WMI, lm-31d8 restored; A2 record .handoff/20261226-1018-restart-recheck-final-A2.md (297d143)",
+    "a1Observed": "10:17:07 health ok commit 088c1a2 pid 70208; canRun=False reserved; leases=0 pending=0 running=0; 8095 down; 3 done model tasks no lease; lm-44a42e83 post-restart allow probe (-NoSuchParam) restored 10:17:13; no active/restoring borrow",
+    "realStartPositive": "not done due reserved window; optional deferred 00:00-09:00, non-blocking",
+    "closure": "ALL ACCEPTANCE CLOSED; no more actions; do not restart"
   }
 }
